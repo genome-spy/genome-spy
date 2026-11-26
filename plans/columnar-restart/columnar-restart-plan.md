@@ -80,6 +80,46 @@ Core integration. [Verification](verification.md#isolated-acceptance)
 Tentative commits by family, ending with
 `refactor(dataflow): complete the isolated transform inventory`.
 
+#### Optimize the standard columnar path before Core integration
+
+Keep the work in `packages/dataflow` and `packages/dataflow-bench`. Use the
+current paired results to find costs in the ordinary path. Every improvement
+should apply through the existing block, operator, or settlement contracts
+across supported inputs. Keep one graph, one ordinary implementation per
+transform, and the existing publication and ownership boundaries. The PoC's
+source and pipeline admission rules made graph behavior depend on the shape of
+individual specs. [Paired results](journal.md#isolated-performance-pass)
+[PoC evidence](poc-reference.md#shared-columnar-performance)
+
+- **Block reads and writes.** Profile row iteration, field binding, and output
+  allocation. Bind readers, validate reusable column properties, and resolve
+  scoped values at the block or revision boundary that owns them. Use indexed
+  loops over the existing arrays and selections where they can replace row
+  wrappers, callback chains, or temporary per-row objects.
+- **Data movement.** Share immutable columns and accepted inputs. Trace copies
+  through the next consumer before changing how selections are stored or read.
+  The PoC's repeated reads of a large permutation showed that avoiding a copy
+  can increase total work. Preserve numeric precision and field presence across
+  the existing storage layouts.
+- **Replay.** Check which operators run on parameter changes, regrouping, and
+  source replacement. Profile repeated work through the existing dependency and
+  revision rules. Preserve settlement order, successful empty results, failure
+  boundaries, and the lifetime of published snapshots.
+
+Leave ordered Stack paths, producer-specific category codes, compiled loop
+variants, transform fusion, and workload-specific admission to follow-up work
+after the standard Core path has been measured. The PoC's specialized ChromHMM
+speedup is historical context for the measurements.
+
+Extend the paired correctness suite around the contracts being tuned. Measure
+changes against both the current columnar baseline and the pinned row engine.
+Record improvements, unsuccessful experiments, and remaining costs in the
+journal. Review the evidence and stop at the standalone boundary before the Core
+probe.
+[Pre-Core performance verification](verification.md#pre-core-performance-verification)
+
+Tentative commit `perf(dataflow): reduce shared columnar execution costs`.
+
 ### 3. Prove the Core boundary after isolated acceptance
 
 Use a test-scoped Core entry point to run the first graph with CSV and
@@ -114,8 +154,8 @@ Add optimizer rules after the standard graph is working and measured. Use
 operator and edge semantics for rewrites. A rule must preserve order,
 dependencies, observable outputs, and replay on other graphs with the same
 operator pattern. Measure native decoding, domain scans, viewport indexing, GPU
-buffer layouts independently. Pull an optimization forward only when profiling
-shows it is needed for cutover.
+buffer layouts independently. Revisit additional execution strategies against
+profiles of the standard Core path.
 
 Prototype asynchronous execution separately for a worker, GPU, or remote
 workload. The restart keeps subgraph inputs and publication explicit to support

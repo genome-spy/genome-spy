@@ -150,3 +150,12 @@ category deletion and reinsertion order. Consider compiled expression loops on a
 workload where evaluation dominates. Compare prepared execution, replay,
 packing, and retained memory at equivalent boundaries.
 [PoC experiments](poc-reference.md)
+
+### Scope of the next performance pass
+
+Carry forward the PoC evidence on field binding, indexed reads, immutable
+storage reuse, and phase attribution. The Stack and category-code proposals
+above are deferred with other specialized paths. Before further tuning, add
+focused parity cases for the contracts that the current composed tests exercise
+only narrowly. Review the results in isolation before the Core probe.
+[Revised performance scope](columnar-restart-plan.md#optimize-the-standard-columnar-path-before-core-integration)

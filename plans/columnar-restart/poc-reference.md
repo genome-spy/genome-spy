@@ -54,6 +54,26 @@ Check provenance and license compatibility before carrying over externally
 adapted code. Preserve the source and notice where the old implementation
 identifies one.
 
+## Shared columnar performance
+
+At `e79ea68e3`, these PoC logs identify work to remove from the restart's
+ordinary execution path.
+
+- `plans/columnar-dataflow-poc/expressions-plan.md`, **Compiled block loops**.
+  The generic expression results motivate binding columns and scoped values
+  outside row loops. The recorded gains include the PoC's compiled loop
+  variants.
+- `plans/columnar-dataflow-poc/grammar-parity-plan.md`, **Merge and publication
+  profiles** and **Selection retention results**. Row packing and reconstruction
+  dominated parts of the handoff. Repeated reads of a large permutation made
+  retained selections more expensive, and direct indexed fills reduced the cost
+  of an existing collector operation.
+- `plans/columnar-restart/experiment-lessons.md`, **Which representation choices
+  earned their keep** and **Integration lessons**. Reuse immutable columns,
+  preserve logical order and physical provenance, and measure at the boundary
+  where consumers read the result. The region design records how
+  workload-specific admission multiplied execution paths.
+
 ## First-slice architecture review
 
 Trace a concrete execution through the new package and compare it with the

@@ -77,8 +77,8 @@ rendering in the Core cutover checks.
       or the executable graph is enough to identify nodes, dependencies, and
       collector outputs.
 - [x] Every in-scope transform or graph operation runs through one columnar
-      graph and has passing correctness coverage. Ingress is the normal place to
-      pack rows and output snapshots are the explicit place to read them.
+      graph and has a passing representative check. Ingress is the normal place
+      to pack rows and output snapshots are the explicit place to read them.
 - [x] Composed tests cover input replacement, file and facet boundaries,
       fan-out, parameter replay, side-input replacement, successful empty
       publication, shared and independent failures, and recovery. Observers see
@@ -136,9 +136,39 @@ separate worktree once Core is switched. The isolated phase has a correctness
 gate and a measurement requirement. The end-to-end speed gate applies at
 cutover.
 
+### Pre-Core performance verification
+
+Use `fc8e73d31` as the columnar baseline for this pass and `d9c18e8fa` as the
+row reference. Run default and wide cases of the existing pipelines with
+equivalent measurement boundaries. Exercise ordinary and typed inputs where the
+fixture supports both. Keep selection order and block fragmentation
+representative of actual operator outputs. Profile CPU and allocation separately
+from the paired timing runs. When changing storage or reuse, compare heap and
+array-buffer usage with equivalent inputs and outputs retained.
+
+Add tests through Vitest before changing a path whose contract is thinly
+covered. Start with Window frame membership with and without `ignorePeers`, and
+categorical coverage across files and chromosome boundaries. Reuse the row
+reference fixtures for distinct behaviors. For changes to shared reads and
+selection handling, cover sparse fields, present `undefined`, logical row order,
+and provenance as applicable. Test reuse across replacement while holding an
+older snapshot when storage or revision ownership changes.
+
+Finish the pass when the following evidence is available for review.
+
+- Focused and composed correctness checks pass through the ordinary graph.
+- Retained changes show a repeatable benefit in a profiled operation and its
+  composed workload. Check neighboring workloads and account for material
+  regressions outside run-to-run variation.
+- The journal records results, unsuccessful trials, remaining gaps against the
+  row engine, and costs that require real Core callers to measure. The Core
+  review can then focus on those boundaries.
+
 ## Core cutover
 
-Begin once isolated acceptance and the first-slice user review are complete.
+Begin once isolated acceptance, the pre-Core performance review, and the
+first-slice user review are complete.
+
 Start with a test-scoped Core probe on CSV and `datasets.set()`. Check parameter
 changes, a derived side relation, replacement and failure, collector-driven
 scale updates, and independent mark identities. Keep source lifecycle and
