@@ -55,9 +55,10 @@ export function bindBlockRowField(path) {
  * Publish ordered runs as selections over existing columns. Runs remember
  * their physical file, even when a logical ordering interleaves several files.
  * @param {readonly BlockRow[]} rows
+ * @param {(block: Block) => Block} [outputBlock] Replaces the columns for a sorted run.
  * @returns {Block[]}
  */
-export function selectBlockRuns(rows) {
+export function selectBlockRuns(rows, outputBlock) {
     /** @type {Block[]} */
     const blocks = [];
     let start = 0;
@@ -68,7 +69,10 @@ export function selectBlockRuns(rows) {
 
         const selection = new Uint32Array(end - start);
         for (let i = start; i < end; i++) selection[i - start] = rows[i].index;
-        blocks.push({ ...block, selection });
+        blocks.push({
+            ...(outputBlock ? outputBlock(block) : block),
+            selection,
+        });
         start = end;
     }
     return blocks;

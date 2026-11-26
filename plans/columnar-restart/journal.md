@@ -307,3 +307,37 @@ grouped heap sampled about 4,652 MB of sweep allocation and 158 ms in GC. Fewer
 heap entries alone did not offset the bucket maintenance. The callback trial
 reduced allocation without reducing GC or wall time on this workload. The
 production sweep retains its existing heap and Map iteration.
+
+## 2026-11-27
+
+### Stack grouping and row references
+
+A logical-ordinal rewrite retained the ordered output but did not improve
+ChromHMM Stack time. The retained changes are smaller. Tuple refinement reuses a
+group when the next key is equal throughout. Stack keeps the original row
+references while ordering the output and resolves the output columns per run.
+Neither change requires ordered input. A control with 100,000 distinct
+single-field keys exposed a regression in the first grouping prototype. The
+final code uses the original Map grouping for the first key and applies deferred
+allocation during later refinement.
+
+On the same prepared inputs, four implementations ran in rotating order across
+35 measured repetitions per arm after warmup. Two process medians are shown for
+each workload. All arms matched the ordered row output.
+
+| Stack only             | Baseline, ms | Reuse row references, ms | Refine on split, ms | Combined, ms |
+| ---------------------- | -----------: | -----------------------: | ------------------: | -----------: |
+| 274,365 ChromHMM rows  | 27.63, 27.66 |             27.54, 27.68 |        23.13, 23.96 | 23.08, 23.34 |
+| 197,706 synthetic rows | 19.91, 19.69 |             19.19, 18.74 |        16.42, 16.53 | 15.91, 15.77 |
+
+The final full ChromHMM pair measured prepared execution at 68.12 → 66.63 ms
+against 94.72 ms for rows. Regrouping took 73.19 → 66.90 ms. Stack itself took
+28.51 → 25.31 ms on prepared execution. The same-size allocation samples
+attributed about 5,409 → 3,281 MB of cumulative allocation to Stack across the
+benchmark phases. Prepared-phase CPU sampling attributed 146 → 138 ms to GC
+across the separately profiled runs.
+
+The paired Collect fixture now checks first encounter order across complete
+tuples. A Stack case checks distinct endpoints for repeated selected positions,
+sorting ties, negative values, and file provenance. Core and App integration
+remain a separate milestone.

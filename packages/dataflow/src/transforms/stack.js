@@ -121,10 +121,15 @@ export function createStack({
                         );
                         lower[row.index] = left;
                         upper[row.index] = right;
-                        ordered.push({ block, index: row.index });
+                        ordered.push(row);
                     }
                 }
-                return { ...facet, blocks: selectBlockRuns(ordered) };
+                return {
+                    ...facet,
+                    blocks: selectBlockRuns(ordered, (block) =>
+                        blocks.get(block)
+                    ),
+                };
             });
         },
     };
