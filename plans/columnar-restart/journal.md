@@ -287,3 +287,23 @@ from about 2,026 MB to 792 MB. The array-growth version spends more on gathered
 lanes than the optimistic preallocated trial. Its design still removes most of
 the short-lived block and typed-array view allocations while preserving the
 existing block contract.
+
+### Coverage sweep experiments
+
+Measured two independent candidates on top of the batched merge. A distinct
+endpoint heap stored pending categories in parallel arrays and reused their
+slots. A second candidate used callbacks bound once per facet for the active
+counts and pending changes, removing the Map entry tuples from the traversal.
+Both preserved ordered parity on the two synthetic fixtures and the real
+66-profile ChromHMM case.
+
+On ChromHMM, the categorical sweep medians were 30.43 ms for the ordinary sweep,
+40.53 ms for the grouped endpoint heap, and 35.51 ms for the callback traversal.
+The grouped heap also regressed on the output-heavy synthetic fixture. The
+callbacks reduced cumulative sampled sweep allocation from 4,350 MB to 2,745 MB
+in separate, equally sized runs. CPU time sampled in GC was about 146 ms with
+the ordinary sweep and 145 ms with callbacks over the prepared trials. The
+grouped heap sampled about 4,652 MB of sweep allocation and 158 ms in GC. Fewer
+heap entries alone did not offset the bucket maintenance. The callback trial
+reduced allocation without reducing GC or wall time on this workload. The
+production sweep retains its existing heap and Map iteration.
