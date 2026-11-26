@@ -41,7 +41,7 @@ test("lets expressions observe the whole record and a computed field", () => {
     expect(output.readRow(1).observed).toEqual([true, true, 5]);
 });
 
-test("validates selected fields after replacement and preserves the previous snapshot", () => {
+test.each([1, 2])("rejects missing replacement cell %s", (missing) => {
     const formula = createFormula(
         { expr: "isDefined(datum.value)", as: "defined" },
         compileExpression
@@ -68,8 +68,12 @@ test("validates selected fields after replacement and preserves the previous sna
     const initial = replace(packRows([{ value: 3 }, { value: 4 }]));
     if (initial.status !== "ready")
         throw new Error("Expected the initial output.");
-    const sparse = packRows([{}, { value: undefined }]);
-    const selected = replace({ ...sparse, selection: Uint32Array.of(1) });
+    const sparse = packRows(
+        Array.from({ length: 3 }, (_, row) =>
+            row === missing ? {} : { value: undefined }
+        )
+    );
+    const selected = replace({ ...sparse, selection: Uint32Array.of(0) });
     if (selected.status !== "ready")
         throw new Error("Expected the selected output.");
     expect(selected.snapshot.readRow(0)).toStrictEqual({
@@ -80,7 +84,12 @@ test("validates selected fields after replacement and preserves the previous sna
     const failed = replace(sparse);
     expect(failed).toMatchObject({
         status: "failed",
-        error: { message: expect.stringContaining('Invalid field "value"') },
+        error: {
+            message: expect.stringContaining('Invalid field "value"'),
+        },
     });
-    expect(initial.snapshot.readRow(0)).toEqual({ value: 3, defined: true });
+    expect(initial.snapshot.readRow(0)).toEqual({
+        value: 3,
+        defined: true,
+    });
 });

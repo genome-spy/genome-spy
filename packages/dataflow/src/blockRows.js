@@ -15,21 +15,34 @@ export function* blockRows(blocks) {
 }
 
 /**
- * Bind a field once for each column set. Sorted runs can share that set while
+ * Bind readers once for each column set. Sorted runs can share that set while
  * carrying distinct selections, so the logical block is not the cache key.
- * @param {readonly string[]} path
+ * @template T
+ * @param {(block: Block) => T} bind
  */
-export function bindSharedField(path) {
-    /** @type {WeakMap<Columns, ReturnType<typeof bindField>>} */
+function bindByColumnSet(bind) {
+    /** @type {WeakMap<Columns, T>} */
     const readers = new WeakMap();
     return (/** @type {Block} */ block) => {
         let read = readers.get(block.columns);
-        if (!read) {
-            read = bindField(block, path);
+        if (read === undefined) {
+            read = bind(block);
             readers.set(block.columns, read);
         }
         return read;
     };
+}
+
+/** @param {readonly string[]} path */
+export function bindSharedField(path) {
+    return bindByColumnSet((block) => bindField(block, path));
+}
+
+/** @param {readonly (readonly string[] | undefined)[]} paths */
+export function bindSharedFields(paths) {
+    return bindByColumnSet((block) =>
+        paths.map((path) => path && bindField(block, path))
+    );
 }
 
 /** @param {readonly string[]} path */

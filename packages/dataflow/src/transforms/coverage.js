@@ -1,4 +1,5 @@
-import { bindBlockRowField, blockRows } from "../blockRows.js";
+import { physicalIndex, rowCount } from "../block.js";
+import { bindSharedFields } from "../blockRows.js";
 import { fieldPath } from "../fields.js";
 import CoverageSweep from "../kernels/coverageSweep.js";
 
@@ -16,10 +17,12 @@ export function createCoverage({
     asEnd = end,
     asChrom = chrom,
 }) {
-    const readStart = bindBlockRowField(fieldPath(start));
-    const readEnd = bindBlockRowField(fieldPath(end));
-    const readChrom = chrom && bindBlockRowField(fieldPath(chrom));
-    const readWeight = weight ? bindBlockRowField(fieldPath(weight)) : () => 1;
+    const bind = bindSharedFields([
+        fieldPath(start),
+        fieldPath(end),
+        chrom ? fieldPath(chrom) : undefined,
+        weight ? fieldPath(weight) : undefined,
+    ]);
 
     return {
         name: "coverage",
@@ -60,14 +63,17 @@ export function createCoverage({
                 for (const block of facet.blocks) {
                     if (facet.key === null && block.file !== file) flush();
                     file = block.file;
-                    for (const row of blockRows([block])) {
+                    const [readStart, readEnd, readChrom, readWeight] =
+                        bind(block);
+                    for (let i = 0, count = rowCount(block); i < count; i++) {
+                        const row = physicalIndex(block, i);
                         const nextChromosome = readChrom?.(row);
                         if (nextChromosome !== chromosome) flush();
                         chromosome = nextChromosome;
                         sweep.add(
                             readStart(row),
                             readEnd(row),
-                            readWeight(row)
+                            readWeight ? readWeight(row) : 1
                         );
                     }
                 }

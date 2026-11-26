@@ -214,3 +214,46 @@ across fragmented input runs, and interval sweeping. The standalone case
 measures prepared in-memory submission through settled snapshots. The Core probe
 will need to measure real input block shapes, ingress, and the consumers of
 those snapshots.
+
+### Shared reader binding and packed-column presence
+
+The 103,680-interval profile spent time in repeated binding across short merge
+runs and own-property checks on complete scalar columns. Both interval sweeps
+now bind their readers together once per immutable column set. Weighted Coverage
+also iterates the selected positions directly. Row packing counts own cells as
+it writes them and records complete columns in the existing presence cache.
+Later readers reuse that evidence across replays. The paired tests cover
+weighted Coverage after a Collect reorders multiple files. The Formula
+replacement test checks both interior and trailing holes alongside an explicitly
+present `undefined`.
+
+The baseline is `f71140c01` with the same pinned row engine, fixtures, and seed
+as the previous pass. On Apple M5 and Node `v26.8.1`, the table uses the median
+of three process medians with 31 paired measurements each after warmups. The
+largest grouped workload has 576 samples with 180 intervals each.
+
+| Workload and phase                   | Columns before, ms | Columns after, ms | Paired rows after, ms |
+| ------------------------------------ | -----------------: | ----------------: | --------------------: |
+| 25,920 intervals, prepared coverage  |              7.868 |             6.892 |                 7.366 |
+| 103,680 intervals, prepared coverage |             25.995 |            22.051 |                22.659 |
+| 103,680 intervals, regroup           |             25.120 |            21.649 |                21.805 |
+| 144,000 rows, prepared signals       |              6.592 |             5.999 |                 8.488 |
+| 25,920 intervals, Float64 input      |              7.880 |             7.396 |                 7.241 |
+
+Packing 103,680 intervals cost 4.950 → 5.476 ms. Letting ordinary arrays grow
+with the input cost more ingress time in the exploratory run, so the packer kept
+its preallocated arrays. In a separate control that packed immediately before
+submission, the combined columnar operation took 31.503 → 28.196 ms against
+22.901 ms on the prepared-row control. That control also split an unstable
+combined replacement median by target window. Widening took 25.971 → 22.604 ms
+against 22.571 ms for rows. Narrowing took 13.659 → 11.895 ms against 11.585 ms
+for rows. Both targets ran 31 times per arm in each process, alternating between
+them after warmup.
+
+All paired runs checked ordered output equality. A retained-memory sample after
+GC held the same 16,286 output rows and 1.52 MB of array buffers in each
+process. Whole-process heap usage was 51.07 MB before and 51.28 MB after. The
+latest CPU profile shifted time away from binding and presence checks. Heap
+operations in the merge, the interval sweep, and allocation still account for
+most of the grouped workload. The prepared gains carry through to fresh
+submissions, with row packing still a material cost for object-array input.

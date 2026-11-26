@@ -10,6 +10,11 @@ const ordinaryRecord = Object.freeze({});
 /** @type {WeakSet<import("./block.js").Column>} */
 const denseColumns = new WeakSet();
 
+/** @param {import("./block.js").Column} column An immutable column with every cell present. */
+export function markDenseColumn(column) {
+    denseColumns.add(column);
+}
+
 /** @param {string} field */
 export function fieldPath(field) {
     return splitAccessPath(field);
@@ -79,7 +84,7 @@ export function firstMissingCell(block, column) {
             return row;
         }
     }
-    if (!block.selection && count === column.length) denseColumns.add(column);
+    if (!block.selection && count === column.length) markDenseColumn(column);
 }
 
 /**

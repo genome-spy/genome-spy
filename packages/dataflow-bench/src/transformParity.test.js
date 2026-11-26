@@ -119,7 +119,7 @@ test.each([false, true])(
     }
 );
 
-test("weights coverage across files within a facet and retains exact boundary semantics", () => {
+test("weights coverage in selected order across files within a facet", () => {
     const spec = /** @type {const} */ ({
         type: "coverage",
         start: "start",
@@ -127,9 +127,10 @@ test("weights coverage across files within a facet and retains exact boundary se
         weight: "value",
         chrom: "chrom",
     });
+    const sort = { field: "start" };
     compare(
-        [spec],
-        [createCoverage(spec)],
+        [{ type: "collect", sort }, spec],
+        [createCollect({ sort }), createCoverage(spec)],
         [
             {
                 key: ["A"],
@@ -141,8 +142,8 @@ test("weights coverage across files within a facet and retains exact boundary se
                     {
                         file: "two",
                         rows: [
-                            { chrom: "chr1", start: 1, end: 4, value: 0.2 },
                             { chrom: "chr1", start: 5, end: 8, value: -0.3 },
+                            { chrom: "chr1", start: 1, end: 4, value: 0.2 },
                         ],
                     },
                 ],

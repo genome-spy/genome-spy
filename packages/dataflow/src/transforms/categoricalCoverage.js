@@ -1,6 +1,6 @@
 import FlatQueue from "flatqueue";
 import { physicalIndex, rowCount } from "../block.js";
-import { bindSharedField } from "../blockRows.js";
+import { bindSharedFields } from "../blockRows.js";
 import { fieldPath } from "../fields.js";
 import { UNIQUE_ID_KEY } from "../kernels/identifierAllocator.js";
 
@@ -39,10 +39,12 @@ export function createCategoricalCoverage({
             "Categorical coverage requires distinct output field names."
         );
     }
-    const bindStart = bindSharedField(fieldPath(start));
-    const bindEnd = bindSharedField(fieldPath(end));
-    const bindChrom = chrom && bindSharedField(fieldPath(chrom));
-    const bindCategory = bindSharedField(fieldPath(category));
+    const bind = bindSharedFields([
+        fieldPath(start),
+        fieldPath(end),
+        fieldPath(category),
+        chrom ? fieldPath(chrom) : undefined,
+    ]);
     return {
         name: "categoricalCoverage",
         run(table) {
@@ -93,10 +95,8 @@ export function createCategoricalCoverage({
                 for (const block of facet.blocks) {
                     const count = rowCount(block);
                     if (!count) continue;
-                    const readStart = bindStart(block);
-                    const readEnd = bindEnd(block);
-                    const readChrom = bindChrom && bindChrom(block);
-                    const readCategory = bindCategory(block);
+                    const [readStart, readEnd, readCategory, readChrom] =
+                        bind(block);
                     for (let i = 0; i < count; i++) {
                         const row = physicalIndex(block, i);
                         const category = readCategory(row);

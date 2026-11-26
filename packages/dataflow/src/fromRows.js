@@ -1,3 +1,5 @@
+import { markDenseColumn } from "./fields.js";
+
 /**
  * Copy own enumerable data fields from plain records. Sparse columns preserve
  * absent fields. Structural cell values and file metadata are shared under the
@@ -7,8 +9,8 @@
  * @returns {import("./block.js").Block}
  */
 export function packRows(rows, file) {
-    /** @type {Record<string, unknown[]>} */
-    const columns = Object.create(null);
+    /** @type {Record<string, {values: unknown[], present: number}>} */
+    const fields = Object.create(null);
     for (let i = 0; i < rows.length; i++) {
         const record = rows[i];
         const prototype = Object.getPrototypeOf(record);
@@ -22,8 +24,20 @@ export function packRows(rows, file) {
                     `Input field "${name}" must be a data property.`
                 );
             }
-            (columns[name] ??= new Array(rows.length))[i] = descriptor.value;
+            const field = (fields[name] ??= {
+                values: new Array(rows.length),
+                present: 0,
+            });
+            field.values[i] = descriptor.value;
+            field.present++;
         }
+    }
+    /** @type {Record<string, unknown[]>} */
+    const columns = Object.create(null);
+    for (const name of Object.keys(fields)) {
+        const { values, present } = fields[name];
+        if (present === rows.length) markDenseColumn(values);
+        columns[name] = values;
     }
     return { length: rows.length, columns, file };
 }
