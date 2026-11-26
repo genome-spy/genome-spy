@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { arch, cpus, platform } from "node:os";
 import process from "node:process";
+import { parseArgs } from "node:util";
 import {
     createAggregate,
     createCategoricalCoverage,
@@ -25,8 +26,59 @@ import { rowReference } from "./rowReference.js";
 
 const rowBase = "d9c18e8fac2df9b2ee2db925882b388719699ac1";
 const seed = 20261126;
+const { values: options } = parseArgs({
+    options: {
+        workload: { type: "string", default: "all" },
+        scale: { type: "string", default: "1" },
+        input: { type: "string", default: "rows" },
+        arm: { type: "string", default: "paired" },
+        repeats: { type: "string", default: "11" },
+    },
+});
 const warmup = 3;
-const repeats = 11;
+const repeats = Number(options.repeats);
+const scale = Number(options.scale);
+assert(
+    Number.isSafeInteger(repeats) && repeats > 0,
+    "repeats must be a positive integer"
+);
+assert(
+    Number.isSafeInteger(scale) && scale > 0,
+    "scale must be a positive integer"
+);
+assert(
+    ["rows", "typed"].includes(options.input),
+    "input must be rows or typed"
+);
+assert(
+    ["paired", "row", "column"].includes(options.arm),
+    "arm must be paired, row, or column"
+);
+
+/** @param {InputFacet[]} input */
+function prepareInput(input) {
+    const table = prepareColumns(input);
+    if (options.input === "rows") return table;
+    return table.map((facet) => ({
+        ...facet,
+        blocks: facet.blocks.map((block) => ({
+            ...block,
+            columns: Object.fromEntries(
+                Object.entries(block.columns).map(([name, column]) => {
+                    const values = Array.from(column);
+                    return [
+                        name,
+                        values.every(Number.isFinite)
+                            ? Float64Array.from(
+                                  /** @type {number[]} */ (values)
+                              )
+                            : column,
+                    ];
+                })
+            ),
+        })),
+    }));
+}
 
 /** @param {number} seed */
 function seededRandom(seed) {
@@ -62,16 +114,21 @@ function paired(arms) {
                 ? /** @type {const} */ (["row", "column"])
                 : /** @type {const} */ (["column", "row"]);
         for (const name of order) {
+            if (options.arm !== "paired" && options.arm !== name) continue;
             const duration = time(arms[name]);
             if (i >= 0) times[name].push(duration);
         }
     }
-    return { row: summarize(times.row), column: summarize(times.column) };
+    return Object.fromEntries(
+        Object.entries(times)
+            .filter(([, samples]) => samples.length)
+            .map(([arm, samples]) => [arm, summarize(samples)])
+    );
 }
 
 /** @param {InputFacet[]} input @param {Spec[]} specs @param {Operator[]} operators @param {Record<string, unknown>} [initial] @param {Record<string, unknown>[]} [updates] */
 function measure(input, specs, operators, initial, updates) {
-    const prepared = prepareColumns(input);
+    const prepared = prepareInput(input);
     const row = rowReference(specs, initial);
     const column = columnPipeline(operators, initial);
     try {
@@ -112,7 +169,7 @@ function measure(input, specs, operators, initial, updates) {
 
 function signalFixture() {
     const random = seededRandom(seed);
-    const count = 18000;
+    const count = 18000 * scale;
     const rows = Array.from({ length: count }, () => ({
         signal: Math.floor(random() * 100),
         group: Math.floor(random() ** 2 * 32),
@@ -162,7 +219,7 @@ function signalFixture() {
 
 function expansionFixture() {
     const random = seededRandom(seed);
-    const count = 1400;
+    const count = 1400 * scale;
     const rows = Array.from({ length: count }, (_, id) => ({
         id,
         children: Array.from({ length: Math.floor(random() * 6) }, (_, i) => ({
@@ -207,7 +264,7 @@ function mergeRowFacets(samples, groups) {
 
 function groupingFixture() {
     const random = seededRandom(seed);
-    const sampleCount = 18;
+    const sampleCount = 18 * scale;
     const segmentsPerSample = 180;
     const samples = Array.from({ length: sampleCount }, (_, sample) => ({
         key: [String(sample)],
@@ -234,7 +291,7 @@ function groupingFixture() {
         }));
     const base = partition(3);
     const alternate = partition(2);
-    const prepared = prepareColumns(samples);
+    const prepared = prepareInput(samples);
     /** @type {Spec[]} */
     const specs = [
         {
@@ -295,7 +352,7 @@ function groupingFixture() {
             key,
             files: files.map(({ rows }) => ({ rows: rows.slice(40, 140) })),
         }));
-        const windowColumns = prepareColumns(window);
+        const windowColumns = prepareInput(window);
         row.submit(mergeRowFacets(window, base));
         column.replay({ groups: base });
         column.submit(windowColumns);
@@ -338,6 +395,22 @@ assert.equal(
     "",
     "The row reference checkout must match the pinned sources."
 );
+const workloads = {
+    signals: signalFixture,
+    groupedCoverage: groupingFixture,
+    nestedExpansion: expansionFixture,
+};
+assert(
+    options.workload === "all" || Object.hasOwn(workloads, options.workload),
+    "Unknown workload"
+);
+const results = Object.fromEntries(
+    Object.entries(workloads)
+        .filter(
+            ([name]) => options.workload === "all" || name === options.workload
+        )
+        .map(([name, run]) => [name, run()])
+);
 console.log(
     JSON.stringify(
         {
@@ -354,9 +427,10 @@ console.log(
             warmup,
             repeats,
             unit: "ms",
-            signals: signalFixture(),
-            groupedCoverage: groupingFixture(),
-            nestedExpansion: expansionFixture(),
+            scale,
+            input: options.input,
+            arm: options.arm,
+            ...results,
         },
         null,
         2

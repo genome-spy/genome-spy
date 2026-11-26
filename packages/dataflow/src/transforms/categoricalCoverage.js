@@ -1,5 +1,6 @@
 import FlatQueue from "flatqueue";
-import { blockRows, bindBlockRowField } from "../blockRows.js";
+import { physicalIndex, rowCount } from "../block.js";
+import { bindSharedField } from "../blockRows.js";
 import { fieldPath } from "../fields.js";
 import { UNIQUE_ID_KEY } from "../kernels/identifierAllocator.js";
 
@@ -38,10 +39,10 @@ export function createCategoricalCoverage({
             "Categorical coverage requires distinct output field names."
         );
     }
-    const readStart = bindBlockRowField(fieldPath(start));
-    const readEnd = bindBlockRowField(fieldPath(end));
-    const readChrom = chrom && bindBlockRowField(fieldPath(chrom));
-    const readCategory = bindBlockRowField(fieldPath(category));
+    const bindStart = bindSharedField(fieldPath(start));
+    const bindEnd = bindSharedField(fieldPath(end));
+    const bindChrom = chrom && bindSharedField(fieldPath(chrom));
+    const bindCategory = bindSharedField(fieldPath(category));
     return {
         name: "categoricalCoverage",
         run(table) {
@@ -89,46 +90,55 @@ export function createCategoricalCoverage({
                     }
                 }
 
-                for (const row of blockRows(facet.blocks)) {
-                    const category = readCategory(row);
-                    if (category == null) continue;
-                    if (
-                        typeof category !== "string" &&
-                        typeof category !== "boolean" &&
-                        !Number.isFinite(category)
-                    )
-                        throw new Error(
-                            "Invalid categoricalCoverage category."
-                        );
-                    const next = readChrom?.(row);
-                    const from = readStart(row);
-                    const to = readEnd(row);
-                    if (
-                        (chrom && typeof next !== "string") ||
-                        !Number.isFinite(from) ||
-                        !Number.isFinite(to) ||
-                        from >= to
-                    )
-                        throw new Error(
-                            "categoricalCoverage requires valid half-open intervals."
-                        );
-                    if (next !== chromosome) {
-                        if (seen.has(next))
+                for (const block of facet.blocks) {
+                    const count = rowCount(block);
+                    if (!count) continue;
+                    const readStart = bindStart(block);
+                    const readEnd = bindEnd(block);
+                    const readChrom = bindChrom && bindChrom(block);
+                    const readCategory = bindCategory(block);
+                    for (let i = 0; i < count; i++) {
+                        const row = physicalIndex(block, i);
+                        const category = readCategory(row);
+                        if (category == null) continue;
+                        if (
+                            typeof category !== "string" &&
+                            typeof category !== "boolean" &&
+                            !Number.isFinite(category)
+                        )
                             throw new Error(
-                                "categoricalCoverage requires contiguous chromosomes."
+                                "Invalid categoricalCoverage category."
                             );
-                        seen.add(next);
-                        advance(Infinity);
-                        chromosome = next;
-                        position = -Infinity;
+                        const next = readChrom?.(row);
+                        const from = readStart(row);
+                        const to = readEnd(row);
+                        if (
+                            (chrom && typeof next !== "string") ||
+                            !Number.isFinite(from) ||
+                            !Number.isFinite(to) ||
+                            from >= to
+                        )
+                            throw new Error(
+                                "categoricalCoverage requires valid half-open intervals."
+                            );
+                        if (next !== chromosome) {
+                            if (seen.has(next))
+                                throw new Error(
+                                    "categoricalCoverage requires contiguous chromosomes."
+                                );
+                            seen.add(next);
+                            advance(Infinity);
+                            chromosome = next;
+                            position = -Infinity;
+                        }
+                        if (from < position)
+                            throw new Error(
+                                "categoricalCoverage requires start-sorted intervals."
+                            );
+                        advance(from);
+                        addCount(changes, category, 1);
+                        ends.push(category, to);
                     }
-                    if (from < position)
-                        throw new Error(
-                            "categoricalCoverage requires start-sorted intervals."
-                        );
-                    advance(from);
-                    addCount(changes, category, 1);
-                    ends.push(category, to);
                 }
                 advance(Infinity);
                 return {

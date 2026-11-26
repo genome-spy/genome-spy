@@ -101,3 +101,52 @@ performance gate is the later end-to-end cutover test.
 
 The work stops before the Core probe. Core and App callers still use the row
 executor, and asynchronous subgraphs remain a design follow-up.
+
+### Isolated performance pass
+
+Scaled the seeded workloads eightfold before tuning to expose allocation and
+replay costs. The wide coverage case uses 144 samples × 180 segments, and the
+wide signal case uses 144,000 rows. Both retain the previous seed and row
+revision. The table compares 21 alternating measurements after three warmups on
+the same Apple M5 with Node `v26.8.1`. All ordered parity checks passed. Columns
+start from prepared input, and the wider run times row packing separately. The
+before column engine is from `37ef78af8`.
+
+| Wide workload and phase                  | Columns before, ms | Columns after, ms | Paired rows after, ms |
+| ---------------------------------------- | -----------------: | ----------------: | --------------------: |
+| Grouped coverage, prepared execution     |              26.47 |              7.96 |                  7.08 |
+| Grouped coverage, regroup                |              26.43 |              7.09 |                  6.18 |
+| Grouped coverage, window replacement     |              22.95 |              6.34 |                  6.05 |
+| Grouped coverage, prepared Float64 input |              27.41 |              8.19 |                  7.81 |
+| Signals, prepared execution              |              12.19 |              6.78 |                  8.46 |
+| Signals, parameter replay                |              11.47 |              6.62 |                  6.47 |
+| Nested expansion, prepared execution     |               1.72 |              1.82 |                  1.66 |
+
+The wide grouped execution range for columns tightened from 21.72–127.44 ms to
+6.55–10.76 ms. The first profile put most engine samples in the field-reader
+cache called by categorical coverage. A merged group interleaved thousands of
+short runs whose selections differed while their source columns were shared.
+Caching readers by column set and binding before each run cut the median to
+10.87 ms. Iterating merge cursors and sharing the output index storage brought
+it to 9.37 ms. After both changes, the grouped column-only profile had about 7%
+of samples in garbage collection, down from about 45% in the first profile.
+These profiles include a parity check and reporting outside the timed loops.
+
+The signal profile put Aggregate and field presence checks ahead of expression
+evaluation. Primitive keys now use ordinary maps until a group needs object-key
+interning. Scalar readers avoid structural dispatch, and a shared immutable
+column can reuse its full presence check. The signal improvement applies to that
+combination. The small nested case remained close to the row control. Preparing
+numeric input lanes as Float64 alone did not close the original coverage gap.
+
+The PoC's generic ChromHMM pipeline regrouped 66 profiles in 67.86 ms against
+131.04 ms for rows. The specialized pipeline took 15.08 ms. Its roughly 10×
+regroup result was the larger specialized case, with packed states and reused
+work from prior stages. The restart's synthetic benchmark measures a different
+physical pipeline, so the PoC numbers serve as leads for experiments. Compare
+checked ordered runs against general Stack grouping, including late inversions.
+Try the dense categorical sweep with codes supplied by the producer and verify
+category deletion and reinsertion order. Consider compiled expression loops on a
+workload where evaluation dominates. Compare prepared execution, replay,
+packing, and retained memory at equivalent boundaries.
+[PoC experiments](poc-reference.md)

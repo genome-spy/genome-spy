@@ -27,7 +27,7 @@ const reducers = {
 };
 
 /** @typedef {keyof reducers | "count"} AggregateOp */
-/** @typedef {{children: InternMap<unknown, Group>, count: number, values: unknown[][]}} Group */
+/** @typedef {{children: Map<unknown, Group>, count: number, values: unknown[][]}} Group */
 
 /**
  * @param {{groupby?: readonly string[], fields?: readonly string[], ops?: readonly AggregateOp[], as?: readonly string[]}} spec
@@ -63,7 +63,7 @@ export function createAggregate({ groupby = [], fields, ops, as }) {
     /** @returns {Group} */
     function newGroup() {
         return {
-            children: new InternMap(),
+            children: new Map(),
             count: 0,
             values: paths.map(() => /** @type {unknown[]} */ ([])),
         };
@@ -72,9 +72,9 @@ export function createAggregate({ groupby = [], fields, ops, as }) {
     return {
         name: "aggregate",
         run(table) {
-            return table.map(({ key, blocks }) => {
+            return table.map((facet) => {
                 const root = newGroup();
-                for (const block of blocks) {
+                for (const block of facet.blocks) {
                     const groupReaders = keys.map((path) =>
                         bindField(block, path)
                     );
@@ -86,9 +86,17 @@ export function createAggregate({ groupby = [], fields, ops, as }) {
                         let group = root;
                         for (const read of groupReaders) {
                             const value = read(row);
-                            if (!group.children.has(value))
-                                group.children.set(value, newGroup());
-                            group = group.children.get(value);
+                            if (
+                                value !== null &&
+                                typeof value === "object" &&
+                                !(group.children instanceof InternMap)
+                            ) {
+                                group.children = new InternMap(group.children);
+                            }
+                            let child = group.children.get(value);
+                            if (!child)
+                                group.children.set(value, (child = newGroup()));
+                            group = child;
                         }
                         group.count++;
                         for (let j = 0; j < valueReaders.length; j++) {
@@ -120,7 +128,7 @@ export function createAggregate({ groupby = [], fields, ops, as }) {
                 emit(root, []);
 
                 return {
-                    key,
+                    ...facet,
                     blocks: [
                         {
                             length,

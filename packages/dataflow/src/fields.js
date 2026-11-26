@@ -6,6 +6,10 @@ import { hasCell, isList, isStruct, readCell } from "./nestedColumns.js";
 
 const ordinaryRecord = Object.freeze({});
 
+// A full presence check remains valid while a published column is immutable.
+/** @type {WeakSet<import("./block.js").Column>} */
+const denseColumns = new WeakSet();
+
 /** @param {string} field */
 export function fieldPath(field) {
     return splitAccessPath(field);
@@ -33,6 +37,17 @@ export function bindField(block, path) {
     const direct = nested.length ? findColumnPath(block, path) : undefined;
     if (direct) return (row) => readCell(direct, row);
 
+    if (column && !nested.length && !isList(column) && !isStruct(column)) {
+        if (denseColumns.has(column) && block.length === column.length)
+            return (row) => column[row];
+        return (row) => {
+            if (Object.hasOwn(column, row)) return column[row];
+            if (name in ordinaryRecord)
+                return Reflect.get(ordinaryRecord, name);
+            throw missingField(block, name, row);
+        };
+    }
+
     return (row) => {
         let value;
         if (column && hasCell(column, row)) {
@@ -59,10 +74,14 @@ export function requireColumn(block, name) {
     const direct = column && !(name in ordinaryRecord);
     const count = rowCount(block);
     if (direct) {
+        if (denseColumns.has(column) && block.length === column.length)
+            return column;
         for (let i = 0; i < count; i++) {
             const row = physicalIndex(block, i);
             if (!hasCell(column, row)) throw missingField(block, name, row);
         }
+        if (!block.selection && count === column.length)
+            denseColumns.add(column);
         return column;
     }
     const read = bindField(block, [name]);

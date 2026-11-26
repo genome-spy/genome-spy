@@ -25,7 +25,11 @@ test("groups across files, interns keys, and preserves nested first-seen order w
     const output = snapshot(
         aggregate.run(
             [
-                { key: ["A"], blocks: [first, second] },
+                {
+                    key: ["A"],
+                    blocks: [first, second],
+                    metadata: { sampleCount: 3 },
+                },
                 { key: ["B"], blocks: [second] },
             ],
             {},
@@ -34,6 +38,7 @@ test("groups across files, interns keys, and preserves nested first-seen order w
         1
     );
     expect(output.facets[0].blocks[0].file).toBeUndefined();
+    expect(output.facets[0].metadata.sampleCount).toBe(3);
     expect(
         Array.from({ length: output.rowCount }, (_, i) => output.readRow(i))
     ).toEqual([

@@ -103,6 +103,19 @@ Run the paired workloads from the restart checkout.
 npm run benchmark:isolated -w @genome-spy/dataflow-bench
 ```
 
+Use `--scale 8` to increase signal and parent rows and the number of coverage
+samples. `--input typed` prepares dense finite numeric fields as Float64 columns
+outside the execution timer. Ingress always measures packing the original
+records. Point the CPU profiler at one workload and one arm to reduce samples
+from the other engine. Each run still compares output from both engines before
+timing.
+
+```sh
+npm run benchmark:isolated -w @genome-spy/dataflow-bench -- --scale 8 --repeats 21
+node --cpu-prof --cpu-prof-dir=/tmp packages/dataflow-bench/src/isolatedBenchmark.js \
+  --workload groupedCoverage --scale 8 --arm column --repeats 43
+```
+
 | Pipeline                                              | Vary                                                         | Replay to measure                    |
 | ----------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------ |
 | Filter, Formula, Project, and grouped Aggregate       | Row count, filter selectivity, group count and skew          | Threshold and formula parameter      |
