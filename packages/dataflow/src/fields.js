@@ -63,6 +63,26 @@ export function bindField(block, path) {
 }
 
 /**
+ * Check presence in logical row order, with storage resolved once per column.
+ * @param {Block} block
+ * @param {import("./block.js").Column} column
+ */
+export function firstMissingCell(block, column) {
+    if (denseColumns.has(column) && block.length === column.length) return;
+
+    const presence =
+        isList(column) || isStruct(column) ? column.presence : column;
+    const count = rowCount(block);
+    for (let i = 0; i < count; i++) {
+        const row = physicalIndex(block, i);
+        if (presence ? !Object.hasOwn(presence, row) : row >= column.length) {
+            return row;
+        }
+    }
+    if (!block.selection && count === column.length) denseColumns.add(column);
+}
+
+/**
  * Bind a direct column after checking required fields on the selected rows.
  * Keep holes in unselected positions, and share storage for ordinary columns.
  * @param {Block} block
@@ -72,21 +92,14 @@ export function bindField(block, path) {
 export function requireColumn(block, name) {
     const column = getColumn(block, name);
     const direct = column && !(name in ordinaryRecord);
-    const count = rowCount(block);
     if (direct) {
-        if (denseColumns.has(column) && block.length === column.length)
-            return column;
-        for (let i = 0; i < count; i++) {
-            const row = physicalIndex(block, i);
-            if (!hasCell(column, row)) throw missingField(block, name, row);
-        }
-        if (!block.selection && count === column.length)
-            denseColumns.add(column);
+        const row = firstMissingCell(block, column);
+        if (row !== undefined) throw missingField(block, name, row);
         return column;
     }
     const read = bindField(block, [name]);
     const values = new Array(block.length);
-    for (let i = 0; i < count; i++) {
+    for (let i = 0, count = rowCount(block); i < count; i++) {
         const row = physicalIndex(block, i);
         values[row] = read(row);
     }

@@ -87,16 +87,25 @@ export function createFlatten({ fields, as = fields, index }) {
                     () => /** @type {unknown[]} */ ([])
                 );
                 const parentRows = [];
-                const childIndices = [];
+                /** @type {number[] | undefined} */
+                const childIndices = index ? [] : undefined;
+                const arrays = new Array(inputs.length);
+                const sizes = new Array(inputs.length);
                 for (let i = 0, count = rowCount(block); i < count; i++) {
                     const row = physicalIndex(block, i);
-                    const arrays = inputs.map(({ read }) => read?.(row) ?? []);
-                    const sizes = inputs.map(({ column }, field) =>
-                        column ? listSize(column, row) : arrays[field].length
-                    );
+                    for (let field = 0; field < inputs.length; field++) {
+                        const { column, read } = inputs[field];
+                        if (column) {
+                            sizes[field] = listSize(column, row);
+                        } else {
+                            const array = read(row);
+                            arrays[field] = array;
+                            sizes[field] = array?.length ?? 0;
+                        }
+                    }
                     for (let child = 0; child < sizes[0]; child++) {
                         parentRows.push(row);
-                        childIndices.push(child);
+                        childIndices?.push(child);
                         for (let field = 0; field < inputs.length; field++) {
                             const { column } = inputs[field];
                             const present = child < sizes[field];

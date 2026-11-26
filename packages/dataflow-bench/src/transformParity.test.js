@@ -98,6 +98,27 @@ test("collect, window and joinaggregate preserve window order and multi-file fac
     );
 });
 
+test.each([false, true])(
+    "applies window frame boundaries with ignorePeers=%s",
+    (ignorePeers) => {
+        /** @type {import("../../core/src/spec/transform.js").WindowParams} */
+        const spec = {
+            type: "window",
+            sort: { field: "value" },
+            ops: ["sum"],
+            fields: ["value"],
+            as: ["total"],
+            frame: [0, 0],
+            ignorePeers,
+        };
+        compare(
+            [spec],
+            [createWindow(spec)],
+            ungrouped([{ value: 1 }, { value: 1 }, { value: 2 }])
+        );
+    }
+);
+
 test("weights coverage across files within a facet and retains exact boundary semantics", () => {
     const spec = /** @type {const} */ ({
         type: "coverage",
@@ -122,6 +143,70 @@ test("weights coverage across files within a facet and retains exact boundary se
                         rows: [
                             { chrom: "chr1", start: 1, end: 4, value: 0.2 },
                             { chrom: "chr1", start: 5, end: 8, value: -0.3 },
+                        ],
+                    },
+                ],
+            },
+        ]
+    );
+});
+
+test("categorical coverage combines files and resets at chromosome and facet boundaries", () => {
+    const spec = /** @type {const} */ ({
+        type: "categoricalCoverage",
+        chrom: "chrom",
+        start: "start",
+        end: "end",
+        category: "state",
+    });
+    compare(
+        [spec],
+        [createCategoricalCoverage(spec)],
+        [
+            {
+                key: ["A"],
+                files: [
+                    {
+                        file: "first",
+                        rows: [
+                            {
+                                chrom: "chr1",
+                                start: 0,
+                                end: 2,
+                                state: "active",
+                            },
+                        ],
+                    },
+                    {
+                        file: "second",
+                        rows: [
+                            {
+                                chrom: "chr1",
+                                start: 1,
+                                end: 2,
+                                state: "active",
+                            },
+                            {
+                                chrom: "chr2",
+                                start: 0,
+                                end: 1,
+                                state: "active",
+                            },
+                        ],
+                    },
+                ],
+            },
+            {
+                key: ["B"],
+                files: [
+                    {
+                        rows: [
+                            {
+                                chrom: "chr1",
+                                start: 0,
+                                end: 2,
+                                state: "quiescent",
+                            },
                         ],
                     },
                 ],

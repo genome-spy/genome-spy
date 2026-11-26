@@ -3,6 +3,7 @@ import { compileExpression } from "../../../core/src/paramRuntime/expressionComp
 import { createFormula } from "./formula.js";
 import { packRows } from "../fromRows.js";
 import { snapshot } from "../collector.js";
+import { Graph } from "../graph.js";
 
 test("replaces one column without changing the input and preserves numeric precision", () => {
     const block = packRows([{ value: 16777217, untouched: true }]);
@@ -40,22 +41,46 @@ test("lets expressions observe the whole record and a computed field", () => {
     expect(output.readRow(1).observed).toEqual([true, true, 5]);
 });
 
-test("reports a missing literal field but accepts a present undefined value", () => {
+test("validates selected fields after replacement and preserves the previous snapshot", () => {
     const formula = createFormula(
         { expr: "isDefined(datum.value)", as: "defined" },
         compileExpression
     );
-    const block = packRows([{ value: undefined }, {}]);
-    expect(() => formula.run([{ key: null, blocks: [block] }], {}, {})).toThrow(
-        'Invalid field "value"'
-    );
-    const selected = { ...block, selection: Uint32Array.of(0) };
-    const output = snapshot(
-        formula.run([{ key: null, blocks: [selected] }], {}, {}),
-        1
-    );
-    expect(output.readRow(0)).toStrictEqual({
+    const graph = new Graph();
+    const source = graph.source("input");
+    const output = graph.collect(graph.transform(source, formula), "output");
+    /** @param {import("../block.js").Block} block */
+    function replace(block) {
+        graph.settle({
+            sources: new Map([
+                [
+                    source,
+                    {
+                        status: "ready",
+                        table: [{ key: null, blocks: [block] }],
+                    },
+                ],
+            ]),
+        });
+        return graph.read(output);
+    }
+
+    const initial = replace(packRows([{ value: 3 }, { value: 4 }]));
+    if (initial.status !== "ready")
+        throw new Error("Expected the initial output.");
+    const sparse = packRows([{}, { value: undefined }]);
+    const selected = replace({ ...sparse, selection: Uint32Array.of(1) });
+    if (selected.status !== "ready")
+        throw new Error("Expected the selected output.");
+    expect(selected.snapshot.readRow(0)).toStrictEqual({
         value: undefined,
         defined: false,
     });
+
+    const failed = replace(sparse);
+    expect(failed).toMatchObject({
+        status: "failed",
+        error: { message: expect.stringContaining('Invalid field "value"') },
+    });
+    expect(initial.snapshot.readRow(0)).toEqual({ value: 3, defined: true });
 });

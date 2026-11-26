@@ -159,3 +159,58 @@ above are deferred with other specialized paths. Before further tuning, add
 focused parity cases for the contracts that the current composed tests exercise
 only narrowly. Review the results in isolation before the Core probe.
 [Revised performance scope](columnar-restart-plan.md#optimize-the-standard-columnar-path-before-core-integration)
+
+### Shared columnar performance pass
+
+Added paired Window cases for peer expansion and `ignorePeers`, and a
+categorical coverage case that carries the sweep across files and resets at
+chromosome and facet boundaries. The Formula replacement case now checks a
+selected present `undefined`, a missing field after lifting the selection, and
+readback of a snapshot from the previous input. All 42 isolated tests passed.
+
+The wide signals and nested-expansion CPU profiles both put required-field
+validation among the busiest operations. Formula, Filter and Project now resolve
+presence storage before scanning the rows, and Project uses the same check for
+direct nested fields. Named Flatten reuses its input arrays and lengths across
+parents and builds child indices only when requested. Scalar gathering uses its
+already-resolved storage type. These changes use the existing block layouts,
+graph, and revision rules.
+
+The timings use the same Apple M5, Node `v26.8.1`, seed `20261126`, and pinned
+row revision `d9c18e8fa`. The baseline loaded the previous versions of the four
+changed runtime modules from `fc8e73d31` at their ordinary paths. Each wide
+number is the median of three process medians with 21 paired trials each and
+three warmups per process. Default numbers use five processes with 41 paired
+trials each. Baseline and candidate process order alternated, and each benchmark
+checked ordered output parity with the row engine. The typed input case supplies
+existing Float64 lanes for eligible fields, including parent IDs in the nested
+fixture.
+
+| Workload and phase               | Columns before, ms | Columns after, ms | Paired rows after, ms |
+| -------------------------------- | -----------------: | ----------------: | --------------------: |
+| Default nested expansion         |              0.235 |             0.177 |                 0.219 |
+| Wide nested expansion            |              1.723 |             1.376 |                 1.598 |
+| Wide nested expansion, typed     |              2.434 |             1.680 |                 1.589 |
+| Wide signal execution            |              6.822 |             6.575 |                 8.798 |
+| Wide signal parameter replay     |              6.548 |             6.313 |                 6.677 |
+| Default grouped coverage         |              2.163 |             2.116 |                 2.162 |
+| Wide grouped coverage            |              8.095 |             7.742 |                 7.286 |
+| Wide grouped coverage, regroup   |              7.472 |             7.386 |                 6.579 |
+| Wide coverage window replacement |              6.380 |             6.486 |                 5.062 |
+
+An initial end-of-run heap profile mainly showed retained objects and startup
+allocations. A separate inspector sampling run included objects collected during
+the benchmark. It attributed about 828 MB of cumulative sampled allocation to
+Flatten and its direct allocation calls before the change and 274 MB after,
+across 81 measured loads, 81 measured replacements, warmups, and output
+verification. These are cumulative allocation estimates. The paired timing runs
+used neither profiler.
+
+The first default grouped-coverage run suggested a regression. Alternating five
+processes per arm gave overlapping process medians and did not reproduce it.
+Wide grouped coverage remains slower than the row control, particularly on
+window replacement. The profile still points to the heap merge, field binding
+across fragmented input runs, and interval sweeping. The standalone case
+measures prepared in-memory submission through settled snapshots. The Core probe
+will need to measure real input block shapes, ingress, and the consumers of
+those snapshots.

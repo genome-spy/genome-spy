@@ -171,7 +171,7 @@ export function gatherColumn(column, order) {
     for (let i = 0; i < order.length; i++) {
         const row = order[i];
         if (row < 0) values[i] = null;
-        else if (hasCell(column, row)) values[i] = column[row];
+        else if (Object.hasOwn(column, row)) values[i] = column[row];
     }
     return values;
 }

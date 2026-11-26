@@ -1,9 +1,9 @@
-import { hasCell } from "../nestedColumns.js";
 import { mapBlocks, physicalIndex, rowCount } from "../block.js";
 import {
     bindField,
     fieldPath,
     findColumnPath,
+    firstMissingCell,
     requireColumn,
 } from "../fields.js";
 
@@ -28,17 +28,11 @@ export function createProject({ fields, as }) {
                             return [names[i], requireColumn(block, path[0])];
 
                         const existing = findColumnPath(block, path);
-                        const count = rowCount(block);
-                        if (existing) {
-                            let complete = true;
-                            for (let j = 0; j < count; j++) {
-                                if (hasCell(existing, physicalIndex(block, j)))
-                                    continue;
-                                complete = false;
-                                break;
-                            }
-                            if (complete) return [names[i], existing];
-                        }
+                        if (
+                            existing &&
+                            firstMissingCell(block, existing) === undefined
+                        )
+                            return [names[i], existing];
                         const read = bindField(block, path);
                         const column = new Array(block.length);
                         for (
