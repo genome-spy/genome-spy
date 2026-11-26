@@ -257,3 +257,33 @@ latest CPU profile shifted time away from binding and presence checks. Heap
 operations in the merge, the interval sweep, and allocation still account for
 most of the grouped workload. The prepared gains carry through to fresh
 submissions, with row packing still a material cost for object-array input.
+
+### Bounded merge output batches
+
+The 66-profile, 16 Mb PoC input was available locally. The restart benchmark
+used its decoded intervals and tissue and stage groups through the ordinary
+merge, categorical coverage, frequency formula, and Stack. It used the pinned
+row engine with the same graph semantics. This measures the restart's frequency
+chain on real input. The PoC's published scoring results used a larger chain.
+
+The old merge published 171,276 blocks for 192,818 input intervals. Same-file
+rows with compatible complete field layouts now share batches of up to 4,096
+rows. Single-source runs still share their columns. Sparse and packed layouts
+retain their source representation. A parity case checks equal-start order, file
+metadata, sparse fields, and packed children across the new boundary.
+
+On Apple M5 and Node `v26.8.1`, the final 21-trial paired control measured
+prepared execution at 80.81 → 70.11 ms and regrouping at 85.08 → 74.89 ms. The
+merge phase fell from 12.62 to 8.50 ms, and coverage from 32.54 to 27.89 ms.
+Output parity held, and only 52 merge blocks were published. The row prepared
+control in the candidate run took 91.69 ms. The earlier preallocated batch trial
+also improved both synthetic variants, including the output-heavy case. The
+final builder grows each gathered lane with the actual batch so a short run at a
+file boundary uses proportionate capacity.
+
+In separate runs, prepared-phase CPU samples in GC fell from 12.1% to 6.9%.
+Cumulative sampled allocation attributed to merge over the benchmark phases fell
+from about 2,026 MB to 792 MB. The array-growth version spends more on gathered
+lanes than the optimistic preallocated trial. Its design still removes most of
+the short-lived block and typed-array view allocations while preserving the
+existing block contract.
