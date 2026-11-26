@@ -29,6 +29,9 @@ Start from row-based `master` at `d9c18e8fa`. Use the paused
 
 ### 1. Build and review the first isolated slice
 
+Implemented in isolation and ready for user review.
+[First-slice interface review](first-slice-review.md)
+
 Run `Filter → Formula → Project → Aggregate` with two collectors in Node. Use
 adjacent transform tests and the shared synthetic fixture. Bind actual GenomeSpy
 expressions to column reads and parameter dependencies. Show replay and check
@@ -107,8 +110,13 @@ Add optimizer rules after the standard graph is working and measured. Use
 operator and edge semantics for rewrites. A rule must preserve order,
 dependencies, observable outputs, and replay on other graphs with the same
 operator pattern. Measure native decoding, domain scans, viewport indexing, GPU
-buffer layouts, and asynchronous subgraphs independently. Pull an optimization
-forward only when profiling shows it is needed for cutover.
+buffer layouts independently. Pull an optimization forward only when profiling
+shows it is needed for cutover.
+
+Prototype asynchronous execution separately for a worker, GPU, or remote
+workload. The restart keeps subgraph inputs and publication explicit to support
+this extension.
+[Asynchronous subgraph design](engine-design.md#future-asynchronous-subgraphs)
 
 ## Reading order
 

@@ -59,6 +59,18 @@ publication and replay paths.
 [Reactive publication](../../packages/core/docs/architecture/reactivity.md#L60)
 [Expression scale helpers](../../docs/grammar/expressions.md#scale-functions)
 
+### Nested cases
+
+Compare ordinary nested cells and packed lists of structs through
+`Flatten → Project` with the same logical values. Include empty lists, a shorter
+parallel list, child index output, and a parent selection that changes logical
+order. Verify that a sibling can still read the unexpanded snapshot and that an
+explicit row read preserves required nested values and missingness. Use a
+GFF3-shaped fixture with a shared child to check both root and named flattening,
+attribute paths, and repeated logical occurrences. Keep real GFF3 loading and
+rendering in the Core cutover checks.
+[Nested data design](engine-design.md#nested-data)
+
 ## Isolated acceptance
 
 - [ ] The engine runs in Node without Core or App runtime classes. A graph dump
@@ -133,3 +145,23 @@ control. Check that:
 
 See the [pinned evidence](poc-reference.md) for the original fixture inventory,
 known parity exclusions, and performance measurements.
+
+## Future asynchronous subgraphs
+
+When an async backend is introduced, use a controllable runner with an
+independent detail branch and an asynchronous summary branch that share an
+input. Start with both collectors ready. Update a shared dependency and check
+that detail publishes immediately and summary becomes pending in the same pass.
+Cover a scoped parameter and a derived side relation. Update again while the
+first job is running. Complete the jobs out of order and verify that only the
+current job can publish. Also submit an obsolete completion alongside the input
+update that supersedes it. Exercise an obsolete error, a current failure
+followed by recovery to a ready empty result, and completion after branch
+disposal. A change to an unrelated input must leave a current job eligible to
+publish.
+
+Run one representative backend case to verify row order, facet and file
+metadata, field presence, and any required CPU readback. Hold a previously
+published snapshot through dispatch to verify that handing buffers to the
+backend preserves the snapshot's data and readiness contract.
+[Asynchronous subgraph design](engine-design.md#future-asynchronous-subgraphs)

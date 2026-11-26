@@ -30,6 +30,44 @@ relation. `values` exports ordered values as a parameter output. They can use
 the graph and publication mechanisms shared with ordinary transforms. Side
 consumers track the revision they actually read.
 
+## Future asynchronous subgraphs
+
+`Graph.settle()` settles the publications available in one synchronous pass.
+Preserve that contract when a subgraph runs on a worker, GPU, or remote server.
+An asynchronous subgraph has declared primary and side relations, scoped values
+or host-service dependencies, and output endpoints. Keep these edges visible to
+the owning graph. The host owns dispatch, transport, cancellation, and backend
+resource lifetime. The engine owns dependency readiness and acceptance of
+results. Explicit dataset and signal boundaries have a precedent in VegaFusion.
+[First-slice graph](../../packages/dataflow/src/graph.js)
+[VegaFusion communication plan](https://vegafusion.io/about/how_it_works.html)
+
+- **On invalidation**, the affected outputs become pending for a new invocation
+  in the same settlement. Pending or failed upstream dependencies propagate
+  through the ordinary graph rules. Independent branches can still publish. When
+  the required inputs are ready, the host can dispatch work from their accepted
+  column snapshots and scoped values after settlement.
+- **On completion**, submit the outputs together in a later settlement. Apply
+  the pass's input updates before accepting a result or error. Check that the
+  subgraph instance and the dependency revisions it consumed are still current.
+  Unrelated settlements can advance independently. Supersession and disposal
+  invalidate the old invocation even if the backend finishes it. Downstream
+  tables use ordinary ready, pending, and failed states. Successful empty tables
+  are ready. `values` retains its last accepted value on failure and suppresses
+  equal values through its usual publication rules.
+- **At the storage boundary**, preserve logical row order, facets, required file
+  metadata, and field presence. A backend may copy, serialize, or transfer
+  buffers it owns. Shared input buffers and previously handed-out snapshots
+  retain their storage. A device-resident result can stay on the device for
+  device consumers. A CPU reader that needs those values requires an explicit
+  readback boundary before synchronous snapshot reads.
+
+For the isolated transform inventory, keep dependencies and publication
+explicit, including `publish` and `values`. Operators use the synchronous path.
+The host interface for dispatch and targeted waiting, transport formats, and
+subgraph selection can be designed with the first asynchronous workload.
+[Future verification](verification.md#future-asynchronous-subgraphs)
+
 ## Blocks and publication
 
 A publication contains ordered blocks with logical facet IDs and physical file
@@ -47,10 +85,9 @@ expression results and preserve missing-value distinctions where the contract
 requires them.
 
 The ingress adapter accepts plain JavaScript records with own enumerable data
-fields. It captures the supplied field values into engine-owned output.
-Supported structural values and ownership must be specified before dependent
-transforms are ported. A caller changes a dataset by publishing a new input.
-Sources can later supply native blocks through the same input interface.
+fields. It copies field values into engine-owned columns. Nested cell values
+follow the ownership rules below. A caller changes a dataset by publishing a new
+input. Sources can later supply native blocks through the same interface.
 
 Each collector exposes a read-only snapshot after successful settlement. It
 holds columns and the information needed for indexed reads. Scale and renderer
@@ -64,6 +101,49 @@ successful empty input settles as ready with zero rows. A pending or failed
 revision must not look like an accepted publication. Exercise independent branch
 completion and recovery in focused graph tests. Use the host transaction
 boundary for coherent parameter and source updates when Core integration starts.
+
+## Nested data
+
+Milestone 1 stores ordinary nested objects, arrays, and dates as values in
+column cells. The ingress adapter copies top-level fields and shares structural
+cell values under the same immutability convention as typed buffers. A row read
+returns a fresh top-level record. The Core embedding boundary should apply its
+existing copy semantics when it hands out detached records.
+[First-slice ownership](first-slice-review.md#inputs-outputs-and-ownership)
+[Embedding copy](../../packages/core/src/data/copyDatum.js)
+
+Keep that representation for input that already works as cell values. Add
+structural columns with the nested transforms in the isolated phase. Start with
+the PoC's two layouts:
+
+- A **struct** holds one aligned column per field. A path such as
+  `attributes.gene_name` can bind directly to a child column.
+- A **list** holds offsets into child values. Optional child indices allow
+  repeated links to share the same stored child. A list can contain structs, and
+  a struct field can itself be a list.
+
+Use one expansion path for named `Flatten` fields from either representation.
+Adapt raw arrays to an offset reader when Flatten needs them. Expand one level
+at a time in logical parent order, carrying inherited fields and any requested
+child index. Parallel lists follow Core's first-list cardinality and null
+padding rules. Use the same field binding for `Project` and expression reads
+where their grammar overlaps. Preserve missing, null, and empty values where a
+supported reader distinguishes them.
+
+Use a small GFF3-shaped fixture to exercise root-array Flatten, then
+`child_features` expansion and nested attribute reads. Packed features can store
+forward links by index so shared children retain each logical occurrence.
+Preserve authored identifiers and attributes that consumers read. Parser back
+references and nested object identity need a concrete compatibility case before
+they become part of the engine contract.
+[PoC nested implementation](poc-reference.md#candidate-code-at-82a287a81)
+[Existing GFF3 example](../../examples/docs/examples/genomic-data/gff3-gene-annotations.json)
+
+A snapshot row read can traverse the selected struct fields and list range on
+demand. Keep the packed columns as the source of those values. A GFF3 packer can
+initially consume the existing parser output. The core nested operators work
+from the same layouts with synthetic inputs, so real decoders and their
+performance stay in the later integration phase.
 
 ## Expressions and host services
 
