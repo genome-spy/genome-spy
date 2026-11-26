@@ -35,17 +35,29 @@ expressions to column reads and parameter dependencies. Show replay and check
 rows, columns, publication, and failure in focused fixtures.
 [First slice](engine-design.md#first-slice)
 
-Review the **implemented** code before continuing. Trace the fixture through
-construction, execution, and publication. Inspect the module layout, expression
-binding, storage ownership, and how branches attach and dispose. Compare the
-code with the paused PoC's useful pieces and the problems documented in its
-architecture review. Check whether layers, facets, scoped parameters, side
-inputs, and scale and picking readers can fit through the proposed boundary.
-Distinguish demonstrated behavior from assumptions that need a later Core probe.
-Record findings with code references, address actionable issues, and revise the
-plan where needed. Show the user the code structure, test fixture, and findings,
-then pause for their review.
+#### Evaluate and refactor the engine interface
+
+Once the isolated slice works, trace its code from graph construction through
+replay and collector publication. Review code organization and compare the
+implementation with the paused PoC. Use the pinned Core and App call sites to
+check the provisional interface against real callers while the engine still runs
+in isolation.
 [Review references](poc-reference.md#first-slice-architecture-review)
+
+- **Ingress and graph ownership.** Trace accepted source revisions, file and
+  facet boundaries, and attachment and disposal of branches with shared inputs.
+- **Reactive inputs and settlement.** Trace scoped parameters, scale helpers,
+  side relations, replay, and which collectors remain readable after failure.
+- **Output readers.** Trace how scales, renderers, picking, and embedding would
+  read a snapshot. Identify column copies, bulk row reconstruction, and
+  unnecessary exposure of internal graph state.
+
+Record the proposed inputs, outputs, and owners, along with issues backed by the
+slice or a concrete caller. Refactor the standalone boundary and update the
+first fixture to exercise the revised interface before porting the remaining
+transforms. Record assumptions that only a real Core probe can settle. Present
+the code structure, interface changes, fixture, and findings to the user, then
+pause for review.
 
 Tentative commit `refactor(dataflow): establish the isolated columnar graph`.
 
@@ -68,9 +80,10 @@ Use a test-scoped Core entry point to run the first graph with CSV and
 construction, scoped parameters, and output consumers within the probe. Verify
 real replacement, domain invalidation, picking across two marks, and failure
 isolated to a child. Use a small composed case with a derived side input to
-verify revision and readiness. Review low-level extension compatibility here and
-refine the interface before binding the remaining Core and App consumers.
-[Core verification](verification.md#core-cutover)
+verify revision and readiness. Resolve the assumptions recorded in the isolated
+interface review. Refactor Core's adapters and affected call sites, including
+supported extension boundaries, before binding the remaining Core and App
+consumers. [Core verification](verification.md#core-cutover)
 
 Tentative commit `refactor(core): bind the isolated graph to Core`.
 

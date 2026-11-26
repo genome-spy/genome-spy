@@ -1,7 +1,9 @@
 # Isolated engine design
 
-The module boundaries below are proposed. Revise them after the first
-implementation review, using the small working graph as evidence.
+The module boundaries below are provisional. Evaluate and refactor the
+standalone interface once the first graph works and before porting the remaining
+transforms.
+[Interface milestone](columnar-restart-plan.md#evaluate-and-refactor-the-engine-interface)
 
 ## Package layout
 
