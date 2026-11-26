@@ -1,0 +1,13 @@
+{
+  "name": "@genome-spy/dataflow-bench",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:tsc": "tsc --noEmit",
+    "fixture:first-slice": "node src/firstSlice.js"
+  },
+  "dependencies": {
+    "@genome-spy/dataflow": "0.0.0"
+  }
+}

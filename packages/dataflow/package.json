@@ -1,0 +1,19 @@
+{
+  "name": "@genome-spy/dataflow",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.js",
+  "scripts": {
+    "test:tsc": "tsc --noEmit"
+  },
+  "dependencies": {
+    "d3-array": "^3.2.4",
+    "vega-expression": "^6.1.0",
+    "vega-util": "^2.1.3"
+  },
+  "devDependencies": {
+    "@types/d3-array": "^3.2.2",
+    "@types/estree": "^1.0.9"
+  }
+}
