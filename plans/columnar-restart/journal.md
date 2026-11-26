@@ -341,3 +341,39 @@ The paired Collect fixture now checks first encounter order across complete
 tuples. A Stack case checks distinct endpoints for repeated selected positions,
 sorting ties, negative values, and file provenance. Core and App integration
 remain a separate milestone.
+
+### Per-row validation and coordinate storage
+
+Timed CategoricalCoverage on the same merged blocks in each arm. Separate
+operator instances retained the ordinary sweep, conditionally elided only the
+category check, elided the category and coordinate value checks, or also elided
+the interval and start-order checks. All arms preserved the skip for null
+categories, chromosome transitions, and ordered output. Each arm ran 37 times
+after nine warmups in rotating order in each of three processes on Apple M5 and
+Node `v26.8.1`. The table uses process medians.
+
+| Input                                                                   | Checked, ms | Category check elided, ms | Scalar and finite checks elided, ms | Per-row guards elided, ms |
+| ----------------------------------------------------------------------- | ----------: | ------------------------: | ----------------------------------: | ------------------------: |
+| Synthetic numeric categories, 103,680 intervals                         |       6.716 |                     6.689 |                               6.692 |                     6.609 |
+| 66-profile ChromHMM string categories and chromosome, 192,818 intervals |      25.550 |                    25.623 |                              25.611 |                    25.340 |
+
+The category and coordinate value checks had no repeatable timing effect on
+these fixtures. The widest elision saved about 0.11 and 0.21 ms at the median,
+with mixed results across processes. A separate preflight loop that read and
+checked the scalar fields took 0.44 ms on the synthetic fixture and 1.09 ms on
+ChromHMM. Revalidating before every sweep would introduce a second traversal.
+
+In another paired control, the same already merged coordinates were stored in
+prevalidated Uint32 arrays. Ordinary arrays with checks took 6.65 and 25.72 ms.
+Uint32 arrays with the value checks elided took 6.61 and 25.65 ms. These timings
+exclude conversion and include the existing sweep, queue, and output writing.
+Ordered equality held in both controls.
+
+The current immutable-column cache records field presence. A source or operator
+contract could also publish field kind and nullability, with value evidence such
+as finite coordinates where the producer can establish it. This evidence can
+travel with unchanged column buffers and should be joined conservatively when a
+merge gathers multiple buffers. Interval order and start-before-end need
+separate guarantees. Unschematized records and expressions with mixed outputs
+still need a place in the model. The value of typing the boundary extends beyond
+eliding these particular guards.
