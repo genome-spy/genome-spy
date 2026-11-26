@@ -18,9 +18,10 @@ Core will translate view specs into bound inputs, operators, and outputs.
 Standalone tests build the same graph directly from in-memory data and existing
 transform options. Use explicit dependencies for named inputs and parameters.
 Core resolves scopes and supplies identities for the resulting bindings. The
-engine owns topology and replay on that graph. Start with a simple execution
-model and add caching where replay can reuse an accepted publication. Keep the
-graph inspectable from input through output.
+engine owns topology and replay on that graph. Core can attach or remove a view
+branch while leaving shared inputs and surviving branches live. Start with a
+simple execution model and add caching where replay can reuse an accepted
+publication. Keep the graph inspectable from input through output.
 
 `branch` defines a fork. `publish` makes an accepted table available as a named
 relation. `values` exports ordered values as a parameter output. They can use
@@ -70,7 +71,10 @@ readers and resolve parameter references outside the row loop. Share the binding
 between Filter and Formula while keeping their transform modules separate. Begin
 with field access, comparisons, arithmetic, parameter changes, and meaningful
 error cases in the synthetic fixture. Add the full supported expression behavior
-as the inventory is completed.
+as the inventory is completed. Bind reactive scale helpers to a scoped host
+mapping and its invalidation dependency. Check a representative whole-record
+expression against the compatibility target before carrying over the PoC
+binder's restrictions. Keep supported behavior in the same executor.
 
 Genomic linearization can take assembly lengths and chromosome offsets. Text and
 layout operators can take metrics and geometry. Coordinate lookup takes a

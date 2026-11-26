@@ -46,6 +46,19 @@ same registry and publication API used by the benchmark. Keep equivalence
 comparisons aligned to the rule above when a row result contains an incidental
 artifact.
 
+Include a focused case where a named table from `publish` and a parameter from
+`values` feed reactive consumers. Check accepted revisions, suppression of
+unchanged parameter values, and preservation of the last published value on
+failure. Test Filter selection field mappings and empty-selection behavior. Use
+a controllable clock for debounce, including replacement data that uses current
+parameters and satisfies a pending replay. Use a deterministic host scale
+mapping to check that a scoped reactive scale helper updates when placement
+changes while the domain stays the same. These later fixtures use the ordinary
+publication and replay paths.
+[Transform types](../../packages/core/src/spec/transform.d.ts#L109)
+[Reactive publication](../../packages/core/docs/architecture/reactivity.md#L60)
+[Expression scale helpers](../../docs/grammar/expressions.md#scale-functions)
+
 ## Isolated acceptance
 
 - [ ] The engine runs in Node without Core or App runtime classes. A graph dump
@@ -72,24 +85,33 @@ artifact.
 | Nested Flatten or CIGAR expansion and collection      | Records per batch, expansion per record, facet size          | Source replacement                   |
 
 Separate prepared-input execution, warm replay, and ingress packing. Use the
-same logical inputs and verify output outside timed runs. Prepare row inputs and
-typed blocks before the execution timer. Time row packing separately for a
-supported record-array input. Warm up both arms and alternate run order. Report
-medians and variability. Profile a representative case when time moves between
-stages or allocation patterns change. Keep benchmark commands and fixtures
-repeatable from both revisions. The pinned row harness can run from a separate
-worktree once Core is switched. The isolated phase has a correctness gate and a
-measurement requirement. The end-to-end speed gate applies at cutover.
+same logical inputs and verify output outside timed runs. Prepare raw rows and
+typed blocks outside the execution timer. On both arms, time from submitting
+those inputs to the graph through settled collectors, including source delivery
+or buffering. A helper that feeds a source during setup changes this boundary.
+Measure warm replay on previously settled graphs and time row packing separately
+for a supported record-array input. Warm up both arms and alternate run order.
+Report medians and variability. Profile a representative case when time moves
+between stages or allocation patterns change. Keep benchmark commands and
+fixtures repeatable from both revisions. The pinned row harness can run from a
+separate worktree once Core is switched. The isolated phase has a correctness
+gate and a measurement requirement. The end-to-end speed gate applies at
+cutover.
 
 ## Core cutover
 
 Begin once isolated acceptance and the first-slice user review are complete.
-First prove that a small Core integration behaves coherently on CSV and
-`datasets.set()`. Check parameter changes, a derived side relation, replacement
-and failure, collector-driven scale updates, and independent mark identities.
-Keep source lifecycle and publication boundaries explicit.
+Start with a test-scoped Core probe on CSV and `datasets.set()`. Check parameter
+changes, a derived side relation, replacement and failure, collector-driven
+scale updates, and independent mark identities. Keep source lifecycle and
+publication boundaries explicit. Extend the existing view mutation checks with
+two scoped views sharing an input. Remove one, then verify replay in the
+remaining view and subscription cleanup for the removed view.
+[View mutation tests](../../packages/core/src/view/viewMutationApi.acid.test.js)
 
-Before switching Core, verify:
+Before landing the cutover, verify the restart worktree with columnar execution
+as its sole ordinary route and use a separate pinned worktree for the row
+control. Check that:
 
 - The full pinned inventory under `examples/` renders identically for
   deterministic inputs on its supported renderers. Compare within the same
