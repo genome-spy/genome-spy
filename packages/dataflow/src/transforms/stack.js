@@ -1,0 +1,131 @@
+import { sum } from "d3-array";
+import { compare } from "vega-util";
+import { separateRepeatedRows } from "../block.js";
+import { blockRows, bindBlockRowField, selectBlockRuns } from "../blockRows.js";
+import { fieldPath } from "../fields.js";
+import partitionRows from "../kernels/partitionRows.js";
+
+/** @typedef {import("../blockRows.js").BlockRow} BlockRow */
+/** @param {import("../../../core/src/spec/transform.js").StackParams} spec @returns {import("../graph.js").Operator} */
+export function createStack({
+    groupby,
+    field,
+    baseField,
+    sort,
+    offset = "zero",
+    cardinality = 4,
+    as = ["y0", "y1"],
+}) {
+    const keyReaders = groupby.map((name) =>
+        bindBlockRowField(fieldPath(name))
+    );
+    const readValue = field ? bindBlockRowField(fieldPath(field)) : () => 1;
+    const readBase = baseField
+        ? bindBlockRowField(fieldPath(baseField))
+        : undefined;
+    const compareRows = sort
+        ? compare(
+              [sort.field]
+                  .flat()
+                  .map((name) => bindBlockRowField(fieldPath(name))),
+              sort.order
+          )
+        : undefined;
+    return {
+        name: "stack",
+        run(table) {
+            return table.map((facet) => {
+                const source = facet.blocks.map(separateRepeatedRows);
+                const dates = new Map();
+                const groups = partitionRows(
+                    Array.from(blockRows(source)),
+                    keyReaders.map((read) => (row) => {
+                        const key = read(row);
+                        if (!(key instanceof Date)) return key;
+                        const time = +key;
+                        if (!dates.has(time)) dates.set(time, key);
+                        return dates.get(time);
+                    })
+                );
+                const blocks = new Map(
+                    source.map((block) => [
+                        block,
+                        {
+                            ...block,
+                            columns: {
+                                ...block.columns,
+                                [as[0]]: new Float64Array(block.length),
+                                [as[1]]: new Float64Array(block.length),
+                            },
+                        },
+                    ])
+                );
+                /** @type {BlockRow[]} */
+                const ordered = [];
+                for (const group of groups) {
+                    if (compareRows) group.sort(compareRows);
+                    const included = readBase
+                        ? group.filter((row) => readBase(row) !== null)
+                        : group;
+                    const total =
+                        offset === "zero" || offset === "diverging"
+                            ? 1
+                            : sum(group, readValue);
+                    let denominator = total;
+                    if (offset === "information") {
+                        const nonGaps =
+                            total - (group.length - included.length);
+                        let entropy = 0;
+                        for (const row of included) {
+                            const probability = readValue(row) / nonGaps;
+                            entropy -= probability * Math.log2(probability);
+                        }
+                        denominator =
+                            (nonGaps / (Math.log2(cardinality) - entropy)) *
+                            (nonGaps / total);
+                    }
+                    let positive = 0;
+                    let negative = 0;
+                    for (const row of included) {
+                        const value = readValue(row);
+                        let left;
+                        let right;
+                        if (
+                            offset === "diverging" &&
+                            (!Number.isFinite(value) || value === 0)
+                        )
+                            left = right = value === 0 ? 0 : NaN;
+                        else if (offset === "diverging" && value < 0) {
+                            right = negative;
+                            left = negative += value;
+                        } else {
+                            left = positive;
+                            right = positive += value;
+                            if (
+                                offset === "normalize" ||
+                                offset === "information"
+                            ) {
+                                left /= denominator;
+                                right /= denominator;
+                            } else if (offset === "center") {
+                                left -= total / 2;
+                                right -= total / 2;
+                            }
+                        }
+                        const block = blocks.get(row.block);
+                        const lower = /** @type {Float64Array} */ (
+                            block.columns[as[0]]
+                        );
+                        const upper = /** @type {Float64Array} */ (
+                            block.columns[as[1]]
+                        );
+                        lower[row.index] = left;
+                        upper[row.index] = right;
+                        ordered.push({ block, index: row.index });
+                    }
+                }
+                return { ...facet, blocks: selectBlockRuns(ordered) };
+            });
+        },
+    };
+}

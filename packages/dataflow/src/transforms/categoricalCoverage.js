@@ -1,0 +1,148 @@
+import FlatQueue from "flatqueue";
+import { blockRows, bindBlockRowField } from "../blockRows.js";
+import { fieldPath } from "../fields.js";
+import { UNIQUE_ID_KEY } from "../kernels/identifierAllocator.js";
+
+/** @typedef {string | boolean | number} Category */
+
+/** @param {Map<Category, number>} counts @param {Category} key @param {number} change */
+function addCount(counts, key, change) {
+    const count = (counts.get(key) ?? 0) + change;
+    if (count) counts.set(key, count);
+    else counts.delete(key);
+}
+
+/**
+ * Sweep sorted half-open intervals, committing starts and ends at a coordinate
+ * together so unchanged count vectors merge into one output span.
+ * @param {import("./coverage.js").Coordinates & {category: string, as?: string[]}} spec
+ * @returns {import("../graph.js").Operator}
+ */
+export function createCategoricalCoverage({
+    start,
+    end,
+    chrom,
+    category,
+    asStart = start,
+    asEnd = end,
+    asChrom = chrom,
+    as = ["category", "count", "total"],
+}) {
+    const names = [asStart, asEnd, ...as, ...(asChrom ? [asChrom] : [])];
+    if (
+        as.length !== 3 ||
+        new Set(names).size !== names.length ||
+        names.some((name) => !name || name === UNIQUE_ID_KEY)
+    ) {
+        throw new Error(
+            "Categorical coverage requires distinct output field names."
+        );
+    }
+    const readStart = bindBlockRowField(fieldPath(start));
+    const readEnd = bindBlockRowField(fieldPath(end));
+    const readChrom = chrom && bindBlockRowField(fieldPath(chrom));
+    const readCategory = bindBlockRowField(fieldPath(category));
+    return {
+        name: "categoricalCoverage",
+        run(table) {
+            return table.map((facet) => {
+                /** @type {unknown[][]} */
+                const columns = names.map(() => /** @type {unknown[]} */ ([]));
+                /** @type {Map<Category, number>} */
+                const counts = new Map();
+                /** @type {Map<Category, number>} */
+                const changes = new Map();
+                /** @type {FlatQueue<Category>} */
+                const ends = new FlatQueue();
+                const seen = new Set();
+                let position = -Infinity;
+                let spanStart = 0;
+                let total = 0;
+                /** @type {unknown} */
+                let chromosome;
+
+                /** @param {number} target */
+                function advance(target) {
+                    while (position < target) {
+                        if (changes.size) {
+                            for (const [category, count] of counts) {
+                                columns[0].push(spanStart);
+                                columns[1].push(position);
+                                columns[2].push(category);
+                                columns[3].push(count);
+                                columns[4].push(total);
+                                if (asChrom) columns[5].push(chromosome);
+                            }
+                            for (const [category, delta] of changes) {
+                                addCount(counts, category, delta);
+                                total += delta;
+                            }
+                            changes.clear();
+                            spanStart = position;
+                        }
+                        position = Math.min(
+                            target,
+                            ends.peekValue() ?? Infinity
+                        );
+                        while (ends.peekValue() === position)
+                            addCount(changes, ends.pop(), -1);
+                    }
+                }
+
+                for (const row of blockRows(facet.blocks)) {
+                    const category = readCategory(row);
+                    if (category == null) continue;
+                    if (
+                        typeof category !== "string" &&
+                        typeof category !== "boolean" &&
+                        !Number.isFinite(category)
+                    )
+                        throw new Error(
+                            "Invalid categoricalCoverage category."
+                        );
+                    const next = readChrom?.(row);
+                    const from = readStart(row);
+                    const to = readEnd(row);
+                    if (
+                        (chrom && typeof next !== "string") ||
+                        !Number.isFinite(from) ||
+                        !Number.isFinite(to) ||
+                        from >= to
+                    )
+                        throw new Error(
+                            "categoricalCoverage requires valid half-open intervals."
+                        );
+                    if (next !== chromosome) {
+                        if (seen.has(next))
+                            throw new Error(
+                                "categoricalCoverage requires contiguous chromosomes."
+                            );
+                        seen.add(next);
+                        advance(Infinity);
+                        chromosome = next;
+                        position = -Infinity;
+                    }
+                    if (from < position)
+                        throw new Error(
+                            "categoricalCoverage requires start-sorted intervals."
+                        );
+                    advance(from);
+                    addCount(changes, category, 1);
+                    ends.push(category, to);
+                }
+                advance(Infinity);
+                return {
+                    ...facet,
+                    blocks: [
+                        {
+                            length: columns[0].length,
+                            columns: Object.fromEntries(
+                                names.map((name, i) => [name, columns[i]])
+                            ),
+                        },
+                    ],
+                };
+            });
+        },
+    };
+}

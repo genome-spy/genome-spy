@@ -26,9 +26,13 @@ simple execution model and add caching where replay can reuse an accepted
 publication. Keep the graph inspectable from input through output.
 
 `branch` defines a fork. `publish` makes an accepted table available as a named
-relation. `values` exports ordered values as a parameter output. They can use
-the graph and publication mechanisms shared with ordinary transforms. Side
-consumers track the revision they actually read.
+relation. `values` exports ordered values as a parameter output. Operators can
+bind produced values or host-supplied parameters. The graph evaluates the
+producer before its consumer, reuses the previous accepted value on pending or
+failed production, and preserves the publication revision for equal values.
+Settlement reports changed collector states and value output states. A value
+output reports both the latest producer state and the accepted publication. Side
+consumers track the relation revision they actually read.
 
 ## Future asynchronous subgraphs
 
@@ -161,8 +165,11 @@ binder's restrictions. Keep supported behavior in the same executor.
 Genomic linearization can take assembly lengths and chromosome offsets. Text and
 layout operators can take metrics and geometry. Coordinate lookup takes a
 settled side relation with its covered domain. App supplies `mergeFacets` group
-membership as an explicit input. Tests pass deterministic values or services for
-these dependencies. Core and App bind them during integration.
+membership as an explicit input. Its group size travels with the output facet,
+including members with no rows. The App binding can resolve the documented
+`sampleCount` expression name from that facet when preparing aggregate-track
+expressions. Tests pass deterministic values or services for these dependencies.
+Core and App bind them during integration.
 
 ## First slice
 

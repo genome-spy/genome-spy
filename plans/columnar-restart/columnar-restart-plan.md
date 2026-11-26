@@ -66,6 +66,10 @@ Tentative commit `refactor(dataflow): establish the isolated columnar graph`.
 
 ### 2. Complete the isolated transform inventory
 
+The standalone inventory and paired Node checks are in place. The restart
+journal records the verification results and the performance baseline.
+[Restart journal](journal.md)
+
 Port the remaining Core and App transforms in related groups. Reuse pure PoC
 kernels selectively. Keep one operator module per transform and one ordinary
 execution path. Add operator and composed cases as each group is complete.

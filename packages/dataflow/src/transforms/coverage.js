@@ -1,0 +1,89 @@
+import { bindBlockRowField, blockRows } from "../blockRows.js";
+import { fieldPath } from "../fields.js";
+import CoverageSweep from "../kernels/coverageSweep.js";
+
+/** @typedef {import("../block.js").Block} Block */
+/** @typedef {{start: string, end: string, chrom?: string, asStart?: string, asEnd?: string, asChrom?: string}} Coordinates */
+
+/** @param {Coordinates & {weight?: string, as?: string}} spec @returns {import("../graph.js").Operator} */
+export function createCoverage({
+    start,
+    end,
+    chrom,
+    weight,
+    as = "coverage",
+    asStart = start,
+    asEnd = end,
+    asChrom = chrom,
+}) {
+    const readStart = bindBlockRowField(fieldPath(start));
+    const readEnd = bindBlockRowField(fieldPath(end));
+    const readChrom = chrom && bindBlockRowField(fieldPath(chrom));
+    const readWeight = weight ? bindBlockRowField(fieldPath(weight)) : () => 1;
+
+    return {
+        name: "coverage",
+        run(table) {
+            return table.map((facet) => {
+                /** @type {number[]} */
+                const starts = [];
+                /** @type {number[]} */
+                const ends = [];
+                /** @type {number[]} */
+                const depths = [];
+                /** @type {unknown[]} */
+                const chromosomes = [];
+                /** @type {unknown} */
+                let chromosome;
+                /** @type {[number, number, number] | undefined} */
+                let span;
+                function publish() {
+                    starts.push(span[0]);
+                    ends.push(span[1]);
+                    depths.push(span[2]);
+                    if (asChrom) chromosomes.push(chromosome);
+                }
+                const sweep = new CoverageSweep((left, right, depth) => {
+                    if (span?.[2] === depth) span[1] = right;
+                    else {
+                        if (span && span[2] !== 0) publish();
+                        span = [left, right, depth];
+                    }
+                });
+                function flush() {
+                    sweep.flush();
+                    if (span) publish();
+                    span = undefined;
+                }
+
+                let file;
+                for (const block of facet.blocks) {
+                    if (facet.key === null && block.file !== file) flush();
+                    file = block.file;
+                    for (const row of blockRows([block])) {
+                        const nextChromosome = readChrom?.(row);
+                        if (nextChromosome !== chromosome) flush();
+                        chromosome = nextChromosome;
+                        sweep.add(
+                            readStart(row),
+                            readEnd(row),
+                            readWeight(row)
+                        );
+                    }
+                }
+                flush();
+                /** @type {Block} */
+                const output = {
+                    length: starts.length,
+                    columns: {
+                        [asStart]: starts,
+                        [asEnd]: ends,
+                        [as]: depths,
+                        ...(asChrom ? { [asChrom]: chromosomes } : {}),
+                    },
+                };
+                return { ...facet, blocks: [output] };
+            });
+        },
+    };
+}

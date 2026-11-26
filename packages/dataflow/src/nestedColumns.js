@@ -1,0 +1,187 @@
+/** @typedef {import("./block.js").Column} Column */
+/** @typedef {import("./block.js").Columns} Columns */
+/** @typedef {ReadonlyArray<true | null | undefined>} Presence */
+/** @typedef {ArrayLike<unknown> & Readonly<{kind: "struct", fields: Columns, presence?: Presence}>} Struct */
+/** @typedef {ArrayLike<unknown> & Readonly<{kind: "list", offsets: Uint32Array, values: Column, indices?: Uint32Array, presence?: Presence}>} List */
+
+/**
+ * An omitted presence array means every entry is valid. Sparse entries are
+ * absent, and present null or undefined entries retain their distinct values.
+ * @param {number} length
+ * @param {Columns} fields
+ * @param {Presence} [presence]
+ * @returns {Struct}
+ */
+export function structColumn(length, fields, presence) {
+    if (
+        Object.values(fields).some((field) => field.length !== length) ||
+        (presence && presence.length !== length)
+    ) {
+        throw new Error("Struct column lengths must align.");
+    }
+    return { kind: "struct", length, fields, presence };
+}
+
+/**
+ * A list can refer to a shared child through its indices.
+ * @param {Uint32Array} offsets
+ * @param {Column} values
+ * @param {{indices?: Uint32Array, presence?: Presence}} [options]
+ * @returns {List}
+ */
+export function listColumn(offsets, values, { indices, presence } = {}) {
+    const length = offsets.length - 1;
+    const limit = indices?.length ?? values.length;
+    if (
+        length < 0 ||
+        offsets[length] > limit ||
+        (presence && presence.length !== length)
+    ) {
+        throw new Error("List offsets must be within their values.");
+    }
+    for (let row = 0; row < length; row++) {
+        if (offsets[row] > offsets[row + 1])
+            throw new Error("List offsets must be nondecreasing.");
+    }
+    if (indices) {
+        for (let i = offsets[0]; i < offsets[length]; i++) {
+            if (indices[i] >= values.length)
+                throw new Error("List indices must be within their values.");
+        }
+    }
+    return { kind: "list", length, values, offsets, indices, presence };
+}
+
+/** @param {List} root @param {unknown} [file] @returns {import("./block.js").Block} */
+export function rootListBlock(root, file) {
+    return { length: root.length, columns: {}, root, file };
+}
+
+/** @param {Column} column @returns {column is List} */
+export function isList(column) {
+    return /** @type {List | undefined} */ (column)?.kind === "list";
+}
+
+/** @param {Column} column @returns {column is Struct} */
+export function isStruct(column) {
+    return /** @type {Struct | undefined} */ (column)?.kind === "struct";
+}
+
+/** @param {Column} column @param {number} row */
+export function hasCell(column, row) {
+    if (isList(column) || isStruct(column)) {
+        return column.presence
+            ? Object.hasOwn(column.presence, row)
+            : row >= 0 && row < column.length;
+    }
+    return Object.hasOwn(column, row);
+}
+
+/** @param {List} list @param {number} row */
+export function listSize(list, row) {
+    return !list.presence || list.presence[row] === true
+        ? list.offsets[row + 1] - list.offsets[row]
+        : 0;
+}
+
+/** @param {List} list @param {number} row @param {number} position */
+export function listIndex(list, row, position) {
+    const index = list.offsets[row] + position;
+    return list.indices?.[index] ?? index;
+}
+
+/** @param {Columns} columns @param {number} row */
+export function readFields(columns, row) {
+    /** @type {[string, unknown][]} */
+    const fields = [];
+    for (const [name, column] of Object.entries(columns)) {
+        if (hasCell(column, row)) fields.push([name, readCell(column, row)]);
+    }
+    return Object.fromEntries(fields);
+}
+
+/** @param {Column} column @param {number} row @returns {unknown} */
+export function readCell(column, row) {
+    if (isList(column)) {
+        if (column.presence && column.presence[row] !== true)
+            return column.presence[row];
+        const result = new Array(listSize(column, row));
+        for (let i = 0; i < result.length; i++) {
+            const index = listIndex(column, row, i);
+            if (hasCell(column.values, index))
+                result[i] = readCell(column.values, index);
+        }
+        return result;
+    }
+    if (isStruct(column)) {
+        return column.presence && column.presence[row] !== true
+            ? column.presence[row]
+            : readFields(column.fields, row);
+    }
+    return column[row];
+}
+
+/**
+ * Gather logical positions and represent the -1 padding marker as null.
+ * Selected packed lists share child storage, even for repeated references.
+ * @param {Column} column
+ * @param {ArrayLike<number>} order
+ * @returns {Column}
+ */
+export function gatherColumn(column, order) {
+    if (isList(column) || isStruct(column)) {
+        /** @type {(true | null | undefined)[] | undefined} */
+        let presence;
+        for (let i = 0; i < order.length; i++) {
+            const row = order[i];
+            if (row < 0 || (column.presence && column.presence[row] !== true)) {
+                presence ??= new Array(order.length).fill(true);
+                if (row < 0) presence[i] = null;
+                else if (hasCell(column, row))
+                    presence[i] = column.presence[row];
+                else delete presence[i];
+            }
+        }
+        if (isStruct(column)) {
+            return structColumn(
+                order.length,
+                gatherFields(column.fields, order),
+                presence
+            );
+        }
+        const offsets = new Uint32Array(order.length + 1);
+        const indices = [];
+        for (let i = 0; i < order.length; i++) {
+            const row = order[i];
+            for (
+                let j = 0, count = row < 0 ? 0 : listSize(column, row);
+                j < count;
+                j++
+            ) {
+                indices.push(listIndex(column, row, j));
+            }
+            offsets[i + 1] = indices.length;
+        }
+        return listColumn(offsets, column.values, {
+            indices: Uint32Array.from(indices),
+            presence,
+        });
+    }
+    const values = new Array(order.length);
+    for (let i = 0; i < order.length; i++) {
+        const row = order[i];
+        if (row < 0) values[i] = null;
+        else if (hasCell(column, row)) values[i] = column[row];
+    }
+    return values;
+}
+
+/** @param {Columns} columns @param {ArrayLike<number>} order @returns {Columns} */
+export function gatherFields(columns, order) {
+    return Object.fromEntries(
+        Object.entries(columns).map(([name, column]) => [
+            name,
+            gatherColumn(column, order),
+        ])
+    );
+}

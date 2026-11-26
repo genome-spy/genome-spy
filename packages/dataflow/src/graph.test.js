@@ -38,8 +38,8 @@ test("settles a successful sibling when a child fails, and invalidates both on s
 
     const initial = graph
         .settle({ sources: new Map([[source, input(1)]]) })
-        .get(right);
-    const failed = graph.settle({
+        .collectors.get(right);
+    const { collectors: failed } = graph.settle({
         sources: new Map([[source, input(2)]]),
         parameters: new Map([[child, true]]),
     });
@@ -63,7 +63,7 @@ test("settles a successful sibling when a child fails, and invalidates both on s
     });
     expect(graph.read(right)).toBe(graph.read(left));
 
-    const recovered = graph.settle({
+    const { collectors: recovered } = graph.settle({
         parameters: new Map([
             [shared, false],
             [child, false],
@@ -77,9 +77,9 @@ test("settles a successful sibling when a child fails, and invalidates both on s
         status: "ready",
         snapshot: { rowCount: 1 },
     });
-    expect(graph.settle({ parameters: new Map([[child, false]]) }).size).toBe(
-        0
-    );
+    expect(
+        graph.settle({ parameters: new Map([[child, false]]) }).collectors.size
+    ).toBe(0);
 });
 
 test("replays a derived side relation and disposes a branch with shared input", () => {
@@ -106,11 +106,13 @@ test("replays a derived side relation and disposes a branch with shared input", 
 
     graph.settle({ sources: new Map([[primary, input(1)]]) });
     expect(graph.read(dependent).status).toBe("pending");
-    const changes = graph.settle({ sources: new Map([[foreign, input(4)]]) });
+    const { collectors: changes } = graph.settle({
+        sources: new Map([[foreign, input(4)]]),
+    });
     expect([...changes.keys()]).toEqual([dependent]);
     const next = graph
         .settle({ sources: new Map([[foreign, input(6)]]) })
-        .get(dependent);
+        .collectors.get(dependent);
     if (next.status !== "ready")
         throw new Error("Expected the replacement side input.");
     expect(next.snapshot.readRow(0)).toEqual({ value: 6 });
@@ -137,8 +139,8 @@ test("replays a derived side relation and disposes a branch with shared input", 
     graph.dispose([dependent, relation, derived, foreign]);
     expect(() => graph.read(dependent)).toThrow(/unknown collector/i);
     const attached = graph.collect(primary, "attached");
-    expect([...graph.settle().keys()]).toEqual([attached]);
-    const replacement = graph.settle({
+    expect([...graph.settle().collectors.keys()]).toEqual([attached]);
+    const { collectors: replacement } = graph.settle({
         sources: new Map([[primary, input(7)]]),
     });
     expect([...replacement.keys()]).toEqual([independent, attached]);

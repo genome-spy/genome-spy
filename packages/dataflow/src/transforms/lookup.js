@@ -1,0 +1,183 @@
+import { hasCell } from "../nestedColumns.js";
+import { mapBlocks, physicalIndex, rowCount } from "../block.js";
+import { bindBlockRowField, blockRows } from "../blockRows.js";
+import { bindField, fieldPath, getColumn } from "../fields.js";
+
+/** @typedef {import("../block.js").Block} Block */
+/** @typedef {import("../block.js").Table} Table */
+/** @typedef {import("../blockRows.js").BlockRow} BlockRow */
+/** @typedef {{children: Map<unknown, KeyNode>, match?: BlockRow}} KeyNode */
+
+/** @param {KeyNode} root @param {readonly unknown[]} key @param {BlockRow} [match] */
+function findKey(root, key, match) {
+    let node = root;
+    for (const value of key) {
+        let next = node.children.get(value);
+        if (!next) {
+            if (!match) return;
+            next = { children: new Map() };
+            node.children.set(value, next);
+        }
+        node = next;
+    }
+    if (match) {
+        if (node.match)
+            throw new Error(`Duplicate lookup key ${JSON.stringify(key)}.`);
+        node.match = match;
+    }
+    return node.match;
+}
+
+/**
+ * Build one key index per accepted side table or self-lookup batch.
+ * @param {{key: string | string[], fields?: string | string[], values?: string[], as?: string[], default?: unknown}} spec
+ * @param {{side?: string, self?: boolean}} [binding]
+ * @returns {import("../graph.js").Operator}
+ */
+export function createLookup(
+    { key, fields = key, values, as, default: fallback = null },
+    { side = "lookup", self = false } = {}
+) {
+    const keys = [key].flat();
+    const primaryFields = [fields ?? key].flat();
+    if (!keys.length || keys.length !== primaryFields.length) {
+        throw new Error(
+            'The "fields" and "key" properties must have the same nonzero number of fields.'
+        );
+    }
+    if (values?.length === 0 || (as && as.length !== values?.length)) {
+        throw new Error(
+            'Lookup "as" must name each explicit, nonempty "values" field.'
+        );
+    }
+    const readKeys = keys.map((name) => bindBlockRowField(fieldPath(name)));
+    const primaryPaths = primaryFields.map(fieldPath);
+    const defaultValue = fallback ?? null;
+    const copyDefault =
+        defaultValue && typeof defaultValue === "object"
+            ? () => structuredClone(defaultValue)
+            : () => defaultValue;
+
+    /** @param {readonly Block[]} blocks */
+    function prepare(blocks) {
+        /** @type {KeyNode} */
+        const index = { children: new Map() };
+        /** @type {BlockRow | undefined} */
+        let first;
+        for (const row of blockRows(blocks)) {
+            first ??= row;
+            findKey(
+                index,
+                readKeys.map((read) => read(row)),
+                row
+            );
+        }
+        let projected = values;
+        if (!projected && first) {
+            const fields = Object.keys(first.block.columns).filter((name) =>
+                hasCell(first.block.columns[name], first.index)
+            );
+            if (keys.some((name) => !fields.includes(name))) {
+                throw new Error(
+                    'Omitting "values" requires top-level lookup key fields.'
+                );
+            }
+            projected = fields.filter((name) => !keys.includes(name));
+        }
+        return {
+            index,
+            names: as ?? projected ?? [],
+            reads: (projected ?? []).map((name) =>
+                bindBlockRowField(values ? fieldPath(name) : [name])
+            ),
+        };
+    }
+
+    /** @param {Block} block @param {ReturnType<typeof prepare>} lookup */
+    function extend(block, { index, names, reads }) {
+        const count = rowCount(block);
+        if (!count || !names.length) return block;
+
+        if (!(self && !values)) {
+            for (const name of names) {
+                const column = getColumn(block, name);
+                for (let i = 0; column && i < count; i++) {
+                    if (hasCell(column, physicalIndex(block, i))) {
+                        throw new Error(
+                            `Lookup output field "${name}" already exists in primary data.`
+                        );
+                    }
+                }
+            }
+        }
+        const keys = primaryPaths.map((path) => bindField(block, path));
+        const columns = names.map(() => new Array(block.length));
+        for (let i = 0; i < count; i++) {
+            const row = physicalIndex(block, i);
+            const match = findKey(
+                index,
+                keys.map((read) => read(row))
+            );
+            for (let j = 0; j < columns.length; j++) {
+                columns[j][row] = match ? reads[j](match) : copyDefault();
+            }
+        }
+        return {
+            ...block,
+            columns: {
+                ...block.columns,
+                ...Object.fromEntries(
+                    names.map((name, i) => [name, columns[i]])
+                ),
+            },
+        };
+    }
+
+    /** @type {WeakMap<Table, ReturnType<typeof prepare>>} */
+    const indices = new WeakMap();
+    return {
+        name: "lookup",
+        run(table, _parameters, sides) {
+            if (self) {
+                return table.map((facet) => {
+                    if (facet.key !== null) {
+                        const lookup = prepare(facet.blocks);
+                        return {
+                            ...facet,
+                            blocks: facet.blocks.map((block) =>
+                                extend(block, lookup)
+                            ),
+                        };
+                    }
+                    /** @type {Map<unknown, Block[]>} */
+                    const files = new Map();
+                    for (const block of facet.blocks) {
+                        if (!files.has(block.file)) files.set(block.file, []);
+                        files.get(block.file).push(block);
+                    }
+                    const indexes = new Map(
+                        Array.from(files, ([file, blocks]) => [
+                            file,
+                            prepare(blocks),
+                        ])
+                    );
+                    return {
+                        ...facet,
+                        blocks: facet.blocks.map((block) =>
+                            extend(block, indexes.get(block.file))
+                        ),
+                    };
+                });
+            }
+            const foreign = sides[side];
+            if (!foreign)
+                throw new Error(`Lookup needs the "${side}" side relation.`);
+            let lookup = indices.get(foreign);
+            if (!lookup) {
+                lookup = prepare(foreign.flatMap(({ blocks }) => blocks));
+                indices.set(foreign, lookup);
+            }
+            return mapBlocks(table, (block) => extend(block, lookup));
+        },
+    };
+}

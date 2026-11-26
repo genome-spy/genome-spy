@@ -1,0 +1,255 @@
+import { expect, test, vi } from "vitest";
+import {
+    createCoordinateLookup,
+    createCross,
+    createLinearizeGenomicCoordinate,
+    createCoverage,
+    createFilter,
+    createFormula,
+    createIdentifier,
+    createMergeFacets,
+    createSample,
+    Graph,
+    packRows,
+} from "@genome-spy/dataflow";
+import { createCategorySelection } from "../../core/src/selection/categorySelection.js";
+import { makeSelectionTestExpression } from "../../core/src/selection/selection.js";
+import { compileExpression } from "../../core/src/paramRuntime/expressionCompiler.js";
+import { columnPipeline } from "./columnPipeline.js";
+import { ready } from "./firstSlice.js";
+import { rowsInput } from "./graphOutputs.js";
+import { rowReference } from "./rowReference.js";
+
+test("regrouped coverage uses facet membership, including members without rows", () => {
+    const pipeline = columnPipeline(
+        [
+            createMergeFacets({ field: "start" }),
+            createCoverage({ start: "start", end: "end" }),
+            createFormula(
+                { expr: "datum.coverage / sampleCount", as: "normalized" },
+                compileExpression,
+                { sampleCount: "sampleCount" }
+            ),
+        ],
+        {
+            groups: [
+                { key: ["G1"], members: [["A"], ["B"]] },
+                { key: ["G2"], members: [["C"]] },
+            ],
+        }
+    );
+    pipeline.submit([
+        { key: ["A"], blocks: [packRows([{ start: 0, end: 2 }])] },
+        { key: ["C"], blocks: [packRows([{ start: 0, end: 2 }])] },
+    ]);
+    expect(pipeline.read().map(({ normalized }) => normalized)).toEqual([
+        0.5, 1,
+    ]);
+    pipeline.replay({
+        groups: [{ key: ["merged"], members: [["A"], ["B"], ["C"]] }],
+    });
+    expect(pipeline.read().map(({ normalized }) => normalized)).toEqual([
+        2 / 3,
+    ]);
+});
+
+test("coordinate lookup distinguishes a pending viewport from ready clipped results", () => {
+    const graph = new Graph();
+    const primary = graph.source("points");
+    const side = graph.source("coordinate annotations");
+    const coverage = graph.parameter("coverage", [0, 4]);
+    const target = graph.parameter("target", [0, 5]);
+    const projected = graph.transform(
+        primary,
+        createCoordinateLookup({ key: "position", values: ["score"] }),
+        {
+            parameters: { loadedDomain: coverage, targetDomain: target },
+            sides: { lookup: side },
+        }
+    );
+    const result = graph.collect(projected, "covered points");
+    graph.settle({
+        sources: new Map([
+            [primary, rowsInput([{ position: 2 }, { position: 8 }])],
+            [side, rowsInput([{ position: 2, score: 3 }])],
+        ]),
+    });
+    expect(graph.read(result).status).toBe("pending");
+    const published = graph.settle({
+        parameters: new Map([[coverage, [0, 6]]]),
+    });
+    const accepted = ready(published.collectors.get(result));
+    expect(accepted.rowCount).toBe(1);
+    expect(accepted.readRow(0)).toEqual({ position: 2, score: 3 });
+});
+
+test("selection expressions retain field mapping and empty-selection policy", () => {
+    const selected = createCategorySelection("color", ["A"]);
+    const predicate = makeSelectionTestExpression(
+        {
+            type: "filter",
+            param: "selection",
+            fields: { color: "group.name" },
+            empty: false,
+        },
+        selected
+    );
+    const pipeline = columnPipeline(
+        [createFilter({ expr: predicate }, compileExpression)],
+        { selection: selected }
+    );
+    pipeline.submit([
+        {
+            key: null,
+            blocks: [
+                packRows([{ group: { name: "A" } }, { group: { name: "B" } }]),
+            ],
+        },
+    ]);
+    expect(pipeline.read()).toEqual([{ group: { name: "A" } }]);
+    pipeline.replay({ selection: createCategorySelection("color") });
+    expect(pipeline.read()).toEqual([]);
+});
+
+test("a scale helper replays on a scoped mapping revision with the same domain", () => {
+    let pixels = 10;
+    const pipeline = columnPipeline(
+        [
+            createFormula(
+                { expr: 'scale("x", datum.value)', as: "projected" },
+                (text) => {
+                    const helpers = {};
+                    const resolution = {
+                        getScale: () => (/** @type {number} */ value) =>
+                            value * pixels,
+                        getMappingRef: () => ({}),
+                    };
+                    const expression = compileExpression(text, helpers, {
+                        resolveScaleResolution: () => resolution,
+                    });
+                    return {
+                        globals: expression.globals,
+                        dependencies: ["mapping"],
+                        createEvaluator: (values) =>
+                            expression.createEvaluator(
+                                Object.create(
+                                    helpers,
+                                    Object.getOwnPropertyDescriptors(values)
+                                )
+                            ),
+                    };
+                }
+            ),
+        ],
+        { mapping: 0 }
+    );
+    pipeline.submit([{ key: null, blocks: [packRows([{ value: 2 }])] }]);
+    expect(pipeline.read()[0].projected).toBe(20);
+    pixels = 30;
+    pipeline.replay({ mapping: 1 });
+    expect(pipeline.read()[0].projected).toBe(60);
+});
+
+test("sample has distinct rows and identifier handles repeated physical positions", () => {
+    const block = {
+        ...packRows([{ name: "A" }, { name: "B" }, { name: "C" }]),
+        selection: Uint32Array.of(0, 0, 1, 2),
+    };
+    const pipeline = columnPipeline([
+        createIdentifier(),
+        createSample({ size: 2 }, () => 0.4),
+    ]);
+    pipeline.submit([{ key: null, blocks: [block] }]);
+    expect(new Set(pipeline.read().map((row) => row.__uniqueId)).size).toBe(2);
+});
+
+test("cross uses primary-major order and accepts an empty side revision", () => {
+    const graph = new Graph();
+    const primary = graph.source("primary");
+    const secondary = graph.source("secondary");
+    const relation = graph.transform(primary, createCross(), {
+        sides: { cross: secondary },
+    });
+    const result = graph.collect(relation, "product");
+    graph.settle({
+        sources: new Map([
+            [primary, rowsInput([{ x: 1 }, { x: 2 }])],
+            [secondary, rowsInput([{ label: "a" }, { label: "b" }])],
+        ]),
+    });
+    const product = ready(graph.read(result));
+    expect(
+        Array.from({ length: product.rowCount }, (_, i) => product.readRow(i))
+    ).toEqual([
+        { x: 1, label: "a" },
+        { x: 1, label: "b" },
+        { x: 2, label: "a" },
+        { x: 2, label: "b" },
+    ]);
+    graph.settle({ sources: new Map([[secondary, rowsInput([])]]) });
+    expect(ready(graph.read(result)).rowCount).toBe(0);
+});
+
+test("assembly configuration is a scoped input to coordinate linearization", () => {
+    const pipeline = columnPipeline(
+        [
+            createLinearizeGenomicCoordinate({
+                chrom: "chrom",
+                pos: ["start", "end"],
+                as: ["left", "right"],
+                offset: 1,
+            }),
+        ],
+        { chromosomeOffsets: new Map([["contig", 200]]) }
+    );
+    pipeline.submit([
+        {
+            key: null,
+            blocks: [packRows([{ chrom: "contig", start: 1, end: 4 }])],
+        },
+    ]);
+    expect(pipeline.read()[0]).toMatchObject({ left: 200, right: 203 });
+    pipeline.replay({ chromosomeOffsets: new Map([["contig", 240]]) });
+    expect(pipeline.read()[0]).toMatchObject({ left: 240, right: 243 });
+});
+
+test("replacement data satisfies a queued debounce using the current parameter", () => {
+    vi.useFakeTimers();
+    const expr = "datum.value >= cutoff";
+    const row = rowReference([{ type: "filter", expr, debounce: 25 }], {
+        cutoff: 1,
+    });
+    const graph = new Graph();
+    const source = graph.source("named rows");
+    const cutoff = graph.parameter("cutoff", 1);
+    const filtered = graph.transform(
+        source,
+        createFilter({ expr }, compileExpression),
+        { parameters: { cutoff } }
+    );
+    const output = graph.collect(filtered, "output");
+    try {
+        const rows = [{ value: 1 }, { value: 3 }];
+        row.submit([{ key: null, files: [{ rows }] }]);
+        graph.settle({ sources: new Map([[source, rowsInput(rows)]]) });
+        row.replay({ cutoff: 2 });
+        expect(row.read()).toEqual(rows);
+        vi.advanceTimersByTime(10);
+        const replacement = [{ value: 1 }, { value: 4 }];
+        row.submit([{ key: null, files: [{ rows: replacement }] }]);
+        graph.settle({
+            sources: new Map([[source, rowsInput(replacement)]]),
+            parameters: new Map([[cutoff, 2]]),
+        });
+        expect(ready(graph.read(output)).readRow(0)).toEqual(row.read()[0]);
+        const accepted = graph.read(output);
+        vi.advanceTimersByTime(25);
+        // A host flush delivering the already consumed value causes no replay.
+        graph.settle({ parameters: new Map([[cutoff, 2]]) });
+        expect(graph.read(output)).toBe(accepted);
+        expect(row.read()).toEqual([{ value: 4 }]);
+    } finally {
+        row.dispose();
+        vi.useRealTimers();
+    }
+});

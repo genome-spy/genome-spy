@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "test:tsc": "tsc --noEmit",
-    "fixture:first-slice": "node src/firstSlice.js"
+    "fixture:first-slice": "node src/firstSlice.js",
+    "benchmark:isolated": "node src/isolatedBenchmark.js"
   },
   "dependencies": {
     "@genome-spy/dataflow": "0.0.0"

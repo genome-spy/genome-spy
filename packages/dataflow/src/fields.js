@@ -1,5 +1,6 @@
 import { splitAccessPath } from "vega-util";
 import { physicalIndex, rowCount } from "./block.js";
+import { hasCell, isList, isStruct, readCell } from "./nestedColumns.js";
 
 /** @typedef {import("./block.js").Block} Block */
 
@@ -18,7 +19,7 @@ export function getColumn(block, name) {
 /** @param {Block} block @param {string} name @param {number} row */
 function missingField(block, name, row) {
     const fields = Object.keys(block.columns).filter((key) =>
-        Object.hasOwn(block.columns[key], row)
+        hasCell(block.columns[key], row)
     );
     return new Error(
         `Invalid field "${name}". Available fields or properties: ${fields.join(", ")}`
@@ -29,10 +30,13 @@ function missingField(block, name, row) {
 export function bindField(block, path) {
     const [name, ...nested] = path;
     const column = getColumn(block, name);
+    const direct = nested.length ? findColumnPath(block, path) : undefined;
+    if (direct) return (row) => readCell(direct, row);
+
     return (row) => {
         let value;
-        if (column && Object.hasOwn(column, row)) {
-            value = column[row];
+        if (column && hasCell(column, row)) {
+            value = readCell(column, row);
         } else if (name in ordinaryRecord) {
             value = Reflect.get(ordinaryRecord, name);
         } else if (!nested.length) {
@@ -57,8 +61,7 @@ export function requireColumn(block, name) {
     if (direct) {
         for (let i = 0; i < count; i++) {
             const row = physicalIndex(block, i);
-            if (!Object.hasOwn(column, row))
-                throw missingField(block, name, row);
+            if (!hasCell(column, row)) throw missingField(block, name, row);
         }
         return column;
     }
@@ -69,4 +72,44 @@ export function requireColumn(block, name) {
         values[row] = read(row);
     }
     return values;
+}
+
+/**
+ * A nested path can borrow a child lane while all of its parent structs are
+ * present. Missing or nullable parents use ordinary member-access semantics.
+ * @param {Block} block
+ * @param {readonly string[]} path
+ */
+export function findColumnPath(block, path) {
+    let column = getColumn(block, path[0]);
+    for (let i = 1; i < path.length; i++) {
+        if (
+            !isStruct(column) ||
+            column.presence ||
+            !Object.hasOwn(column.fields, path[i])
+        )
+            return;
+        column = column.fields[path[i]];
+    }
+    return column;
+}
+
+/** @param {number} length @param {(row: number) => unknown} read */
+export function indexedReader(length, read) {
+    return new Proxy(
+        { length },
+        {
+            get(target, name) {
+                if (name === "length") return target.length;
+                if (typeof name === "string") return read(Number(name));
+            },
+        }
+    );
+}
+
+/** @param {import("./block.js").Column} column */
+export function indexedColumn(column) {
+    return isStruct(column) || isList(column)
+        ? indexedReader(column.length, (row) => readCell(column, row))
+        : column;
 }

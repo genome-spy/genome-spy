@@ -73,22 +73,35 @@ rendering in the Core cutover checks.
 
 ## Isolated acceptance
 
-- [ ] The engine runs in Node without Core or App runtime classes. A graph dump
+- [x] The engine runs in Node without Core or App runtime classes. A graph dump
       or the executable graph is enough to identify nodes, dependencies, and
       collector outputs.
-- [ ] Every in-scope transform or graph operation runs through one columnar
+- [x] Every in-scope transform or graph operation runs through one columnar
       graph and has passing correctness coverage. Ingress is the normal place to
       pack rows and output snapshots are the explicit place to read them.
-- [ ] Composed tests cover input replacement, file and facet boundaries,
+- [x] Composed tests cover input replacement, file and facet boundaries,
       fan-out, parameter replay, side-input replacement, successful empty
       publication, shared and independent failures, and recovery. Observers see
       settled publications.
-- [ ] The benchmark harness records paired measurements for the workloads below.
+- [x] The benchmark harness records paired measurements for the workloads below.
       Record the machine, Node version, fixture seed and size, and both engine
       revisions. An unexplained semantic mismatch blocks acceptance. Performance
       measurements establish the baseline for integration.
 
+The isolated checks exercise the transform factories with synthetic host values
+for fonts, scale mappings, assembly offsets, and App group membership. The
+placement operators compute target layout. Core's actual request scheduling,
+font lifecycle, and interpolation of displayed positions belong to the Core
+probe. The debounce case compares accepted publications against the row executor
+under a controlled clock.
+
 ### Synthetic benchmarks
+
+Run the paired workloads from the restart checkout.
+
+```sh
+npm run benchmark:isolated -w @genome-spy/dataflow-bench
+```
 
 | Pipeline                                              | Vary                                                         | Replay to measure                    |
 | ----------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------ |

@@ -1,31 +1,43 @@
 import { codegenExpression, parseExpression } from "vega-expression";
 import { materializeRow } from "../block.js";
-import { requireColumn } from "../fields.js";
+import {
+    bindField,
+    findColumnPath,
+    indexedColumn,
+    indexedReader,
+    requireColumn,
+} from "../fields.js";
 
 /** @typedef {import("estree").Node} Node */
 /** @typedef {import("estree").Identifier} Identifier */
 /** @typedef {import("estree").MemberExpression} MemberExpression */
 /** @typedef {import("../block.js").Block} Block */
 /** @typedef {import("../graph.js").Values} Values */
-/** @typedef {(expr: string) => {globals: readonly string[], createEvaluator?: (globals: Values) => (datum: any) => unknown}} ExpressionCompiler */
+/** @typedef {(expr: string) => {globals: readonly string[], dependencies?: readonly string[], createEvaluator?: (globals: Values) => (datum: any) => unknown}} ExpressionCompiler */
 
 /** @param {string} name @returns {Identifier} */
 function identifier(name) {
     return { type: "Identifier", name };
 }
 
-/** @param {MemberExpression} node */
-function datumField(node) {
-    if (node.object.type !== "Identifier" || node.object.name !== "datum")
-        return;
+/** @param {MemberExpression} node @returns {readonly string[] | undefined} */
+function datumPath(node) {
     const property = node.property;
-    if (!node.computed && property.type === "Identifier") return property.name;
-    if (
+    let field;
+    if (!node.computed && property.type === "Identifier") field = property.name;
+    else if (
         property.type === "Literal" &&
         (typeof property.value === "string" ||
             typeof property.value === "number")
-    ) {
-        return String(property.value);
+    )
+        field = String(property.value);
+    else return;
+
+    const object = node.object;
+    if (object.type === "Identifier" && object.name === "datum") return [field];
+    if (object.type === "MemberExpression") {
+        const prefix = datumPath(object);
+        if (prefix) return [...prefix, field];
     }
 }
 
@@ -36,8 +48,9 @@ function datumField(node) {
  * record for that evaluation, so expressions observing a record still work.
  * @param {string} expr
  * @param {ExpressionCompiler} compile
+ * @param {Readonly<Record<string, string>>} [facetBindings]
  */
-export function compileColumnExpression(expr, compile) {
+export function compileColumnExpression(expr, compile, facetBindings = {}) {
     /** @type {ReturnType<typeof parseExpression> & {visit: (fn: (node: Node) => void) => void}} */
     let tree;
     try {
@@ -48,11 +61,12 @@ export function compileColumnExpression(expr, compile) {
         });
     }
 
-    /** @type {Map<MemberExpression, string>} */
+    /** @type {Map<MemberExpression, readonly string[]>} */
     const fieldReads = new Map();
     /** @type {Identifier[]} */
     const datumIdentifiers = [];
     const syntax = new WeakSet();
+    const nestedReads = new WeakSet();
     const identifiers = new Set();
     const calls = new Set();
     tree.visit((node) => {
@@ -60,10 +74,12 @@ export function compileColumnExpression(expr, compile) {
             identifiers.add(node.name);
             if (node.name === "datum") datumIdentifiers.push(node);
         } else if (node.type === "MemberExpression") {
-            const field = datumField(node);
-            if (field !== undefined) {
-                syntax.add(node.object);
-                fieldReads.set(node, field);
+            const path = datumPath(node);
+            if (path) {
+                if (node.object.type === "MemberExpression")
+                    nestedReads.add(node.object);
+                else syntax.add(node.object);
+                fieldReads.set(node, path);
             }
             if (!node.computed) syntax.add(node.property);
         } else if (node.type === "Property") {
@@ -86,11 +102,13 @@ export function compileColumnExpression(expr, compile) {
         return slot;
     }
 
-    /** @type {Map<string, string>} */
+    /** @type {Map<string, {path: readonly string[], slot: string}>} */
     const columns = new Map();
-    for (const [node, field] of fieldReads) {
-        if (!columns.has(field)) columns.set(field, allocateSlot());
-        node.object = identifier(columns.get(field));
+    for (const [node, path] of fieldReads) {
+        if (nestedReads.has(node)) continue;
+        const key = JSON.stringify(path);
+        if (!columns.has(key)) columns.set(key, { path, slot: allocateSlot() });
+        node.object = identifier(columns.get(key).slot);
         node.property = identifier("datum");
         node.computed = true;
     }
@@ -120,17 +138,45 @@ export function compileColumnExpression(expr, compile) {
             "The expression compiler must supply an evaluator factory."
         );
 
-    const internal = new Set(columns.values());
+    const internal = new Set(columns.values().map(({ slot }) => slot));
     internal.add(record);
-    const parameters = evaluator.globals.filter((name) => !internal.has(name));
+    const globalsUsed = evaluator.globals.filter((name) => !internal.has(name));
+    const facetFields = globalsUsed.filter((name) =>
+        Object.hasOwn(facetBindings, name)
+    );
+    const parameters = Array.from(
+        new Set([
+            ...globalsUsed.filter(
+                (name) => !Object.hasOwn(facetBindings, name)
+            ),
+            ...(evaluator.dependencies ?? []),
+        ])
+    );
 
     return {
         parameters,
-        /** @param {Block} block @param {Values} values */
-        bind(block, values) {
+        /** @param {Block} block @param {Values} values @param {Values} [facet] */
+        bind(block, values, facet = {}) {
             const globals = { ...values };
-            for (const [name, slot] of columns) {
-                globals[slot] = requireColumn(block, name);
+            for (const name of facetFields)
+                globals[name] = facet[facetBindings[name]];
+            const required = new Set(
+                columns.values().map(({ path }) => path[0])
+            );
+            /** @type {Map<string, import("../block.js").Column>} */
+            const roots = new Map(
+                required
+                    .keys()
+                    .map((name) => [name, requireColumn(block, name)])
+            );
+            for (const { path, slot } of columns.values()) {
+                const direct =
+                    path.length === 1
+                        ? roots.get(path[0])
+                        : findColumnPath(block, path);
+                globals[slot] = direct
+                    ? indexedColumn(direct)
+                    : indexedReader(block.length, bindField(block, path));
             }
             let row = -1;
             /** @type {Record<string, unknown> | undefined} */

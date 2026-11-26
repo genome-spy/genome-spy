@@ -1,0 +1,99 @@
+import { mapBlocks, physicalIndex, rowCount } from "../block.js";
+import { hasCell, readCell } from "../nestedColumns.js";
+
+/** @param {{columnRegex: string | string[], asValue: string | string[], skipRegex?: string, asKey?: string}} spec @returns {import("../graph.js").Operator} */
+export function createRegexFold({
+    columnRegex,
+    asValue,
+    skipRegex,
+    asKey = "sample",
+}) {
+    const patterns = [columnRegex].flat().map((pattern) => new RegExp(pattern));
+    const names = [asValue].flat();
+    if (patterns.length !== names.length)
+        throw new Error('Lengths of "columnRegex" and "asValue" must match.');
+    for (const pattern of patterns) {
+        // Prefix an empty alternative to ask JavaScript for the capture count.
+        // Based on the Core implementation (stackoverflow.com/a/79047655).
+        if (new RegExp("|" + pattern.source).exec("").length !== 2)
+            throw new Error(`Regex ${pattern} must have one capturing group.`);
+    }
+    const skip = skipRegex && new RegExp(skipRegex);
+    /** @param {string[]} fields */
+    function schema(fields) {
+        /** @type {Map<string, string[]>} */
+        const samples = new Map();
+        for (const [i, pattern] of patterns.entries()) {
+            let matched = false;
+            for (const field of fields) {
+                const sample = pattern.exec(field)?.[1];
+                if (sample === undefined) continue;
+                matched = true;
+                if (!samples.has(sample)) samples.set(sample, []);
+                samples.get(sample)[i] = field;
+            }
+            if (!matched)
+                throw new Error(`No columns matching ${pattern} were found.`);
+        }
+        return {
+            samples,
+            retained: fields.filter(
+                (field) =>
+                    !patterns.some((pattern) => pattern.test(field)) &&
+                    !skip?.test(field)
+            ),
+        };
+    }
+    return {
+        name: "regexFold",
+        run(table) {
+            /** @type {Map<unknown, ReturnType<typeof schema>>} */
+            const schemas = new Map();
+            return mapBlocks(table, (block) => {
+                const count = rowCount(block);
+                if (!count) return { length: 0, columns: {}, file: block.file };
+                const file = block.file ?? block;
+                let layout = schemas.get(file);
+                if (!layout) {
+                    const first = physicalIndex(block, 0);
+                    layout = schema(
+                        Object.keys(block.columns).filter((field) =>
+                            hasCell(block.columns[field], first)
+                        )
+                    );
+                    schemas.set(file, layout);
+                }
+                const length = count * layout.samples.size;
+                const fields = [...layout.retained, asKey, ...names];
+                const columns = fields.map(() => new Array(length));
+                let out = 0;
+                /** @param {string} field @param {number} row */
+                const read = (field, row) =>
+                    Object.hasOwn(block.columns, field)
+                        ? readCell(block.columns[field], row)
+                        : undefined;
+                for (let i = 0; i < count; i++) {
+                    const row = physicalIndex(block, i);
+                    for (const [sample, sources] of layout.samples) {
+                        for (let j = 0; j < layout.retained.length; j++)
+                            columns[j][out] = read(layout.retained[j], row);
+                        columns[layout.retained.length][out] = sample;
+                        for (let j = 0; j < names.length; j++)
+                            columns[layout.retained.length + 1 + j][out] = read(
+                                sources[j],
+                                row
+                            );
+                        out++;
+                    }
+                }
+                return {
+                    length,
+                    columns: Object.fromEntries(
+                        fields.map((field, i) => [field, columns[i]])
+                    ),
+                    file: block.file,
+                };
+            });
+        },
+    };
+}

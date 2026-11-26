@@ -1,0 +1,114 @@
+import { bindField, fieldPath, getColumn } from "../fields.js";
+import { walkCigar } from "../kernels/cigarUtils.js";
+import { parseMdTag } from "../kernels/mdUtils.js";
+import { hasCell, readCell } from "../nestedColumns.js";
+import { expandBlock } from "./expandBlock.js";
+
+/** @param {{start?: string, cigar?: string, sequence?: string, quality?: string, md?: string, copyFields?: string[]}} [spec] */
+export function createAlignmentMismatches({
+    start = "start",
+    cigar = "cigar",
+    sequence = "seq",
+    quality = "qual",
+    md = "md",
+    copyFields,
+} = {}) {
+    const names = [
+        "mismatchStart",
+        "mismatchEnd",
+        "readOffset",
+        "base",
+        "refBase",
+        "baseQuality",
+    ];
+    const paths = [start, cigar, sequence, md].map(fieldPath);
+    const qualityPath = fieldPath(quality);
+    return expandBlock(
+        "alignmentMismatches",
+        names,
+        (block) => {
+            const [readStart, readCigar, readSeq, readMd] = paths.map((path) =>
+                bindField(block, path)
+            );
+            const qualityColumn = getColumn(block, qualityPath[0]);
+            const readQuality = bindField(block, qualityPath);
+            return (row, emit) => {
+                const cigar = readCigar(row);
+                if (typeof cigar !== "string" || !cigar.length)
+                    throw new Error(
+                        `Malformed CIGAR string: ${JSON.stringify(cigar)}`
+                    );
+                if (cigar === "*") return;
+                const start = readStart(row);
+                if (!Number.isFinite(start))
+                    throw new Error(`Invalid CIGAR start coordinate: ${start}`);
+                const md = readMd(row);
+                if (typeof md !== "string" || !md.length)
+                    throw new Error("alignmentMismatches requires the MD tag");
+                const mismatches = new Map(
+                    parseMdTag(md).flatMap((event) =>
+                        event.type === "mismatch"
+                            ? [[event.refOffset, event.refBase]]
+                            : []
+                    )
+                );
+                const quality =
+                    qualityColumn && hasCell(qualityColumn, row)
+                        ? qualityPath.length === 1
+                            ? readCell(qualityColumn, row)
+                            : readQuality(row)
+                        : undefined;
+                /** @param {number} position @param {number} offset @param {string} reference */
+                const emitMismatch = (position, offset, reference) => {
+                    const sequence = readSeq(row);
+                    if (typeof sequence !== "string")
+                        throw new Error(
+                            "alignmentMismatches requires read sequence"
+                        );
+                    const base = sequence[offset];
+                    if (typeof base !== "string")
+                        throw new Error(
+                            `Read sequence is too short for mismatch offset: ${offset}`
+                        );
+                    const values = [
+                        position,
+                        position + 1,
+                        offset,
+                        base,
+                        reference,
+                    ];
+                    if (Array.isArray(quality) && quality[offset] != null)
+                        values.push(quality[offset]);
+                    emit(...values);
+                };
+                for (const op of walkCigar(cigar, start)) {
+                    if (op.cigarOp === "M") {
+                        for (const [offset, reference] of mismatches) {
+                            const position = start + offset;
+                            if (
+                                position >= op.cigarStart &&
+                                position < op.cigarEnd
+                            )
+                                emitMismatch(
+                                    position,
+                                    op.readStart + position - op.cigarStart,
+                                    reference
+                                );
+                        }
+                    } else if (op.cigarOp === "X") {
+                        for (let i = 0; i < op.cigarLength; i++) {
+                            const position = op.cigarStart + i;
+                            const reference = mismatches.get(position - start);
+                            if (reference === undefined)
+                                throw new Error(
+                                    "MD tag does not provide a reference base for X operation"
+                                );
+                            emitMismatch(position, op.readStart + i, reference);
+                        }
+                    }
+                }
+            };
+        },
+        { copyFields, fixedFileShape: true }
+    );
+}

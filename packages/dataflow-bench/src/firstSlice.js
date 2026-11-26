@@ -83,7 +83,7 @@ if (
         { parameters: new Map([[gain, 3]]) },
     ];
     for (const update of updates) {
-        const changes = graph.settle(update);
+        const { collectors: changes } = graph.settle(update);
         const scores = ready(changes.get(detail));
         const totals = ready(changes.get(summary));
         console.log(

@@ -5,14 +5,21 @@ import { snapshot } from "./collector.js";
 /** @typedef {symbol} Handle */
 /** @typedef {Readonly<Record<string, Handle>>} Bindings */
 /** @typedef {Readonly<Record<string, unknown>>} Values */
-/** @typedef {{name: string, parameters?: readonly string[], run: (input: Table, values: Values, sides: Readonly<Record<string, Table>>) => Table}} Operator */
-/** @typedef {{status: "ready", table: Table, revision: number}} Publication */
+/** @typedef {{initial: unknown, read: (table: Table) => unknown, equals: (previous: any, next: any) => boolean}} ValueOutput */
+/** @typedef {{name: string, parameters?: readonly string[], output?: ValueOutput, ready?: (values: Values, sides: Readonly<Record<string, Table>>) => boolean, run: (input: Table, values: Values, sides: Readonly<Record<string, Table>>) => Table}} Operator */
+/** @typedef {Readonly<{value: unknown, revision: number}>} PublishedValue */
+/** @typedef {{status: "ready", table: Table, revision: number, value?: PublishedValue}} Publication */
 /** @typedef {Readonly<{status: "failed", origin: Handle, error: unknown, revision: number}>} Failure */
 /** @typedef {Publication | Failure | typeof pending} Result */
 /** @typedef {{status: "ready", table: Table} | {status: "failed", error: unknown} | typeof pending} SourceUpdate */
 /** @typedef {Readonly<{status: "ready", snapshot: Snapshot}> | Failure | typeof pending} CollectorState */
+/** @typedef {Readonly<{publication: PublishedValue} & ({status: "ready"} | Failure | typeof pending)>} ValueState */
+/** @typedef {Readonly<{collectors: ReadonlyMap<Handle, CollectorState>, values: ReadonlyMap<Handle, ValueState>}>} Settlement */
 /** @typedef {{kind: "source", result: Result}} Source */
 /** @typedef {{kind: "transform", primary: Handle, operator: Operator, parameters: [string, Handle][], sides: [string, Handle][], cache?: {dependencies: unknown[], result: Result}}} Transform */
+
+// Some value producers only have an accepted candidate on nonempty input.
+export const retainValue = Symbol("retain produced value");
 
 const pending = Object.freeze(/** @type {const} */ ({ status: "pending" }));
 
@@ -31,6 +38,9 @@ export class Graph {
 
     /** @type {Map<Handle, {value: unknown}>} */
     #parameters = new Map();
+
+    /** @type {Map<Handle, {result: Result, state: ValueState}>} */
+    #outputs = new Map();
 
     /** @type {Map<Handle, {input: Handle, result: Result, state: CollectorState}>} */
     #collectors = new Map();
@@ -62,7 +72,7 @@ export class Graph {
         this.#requireRelation(primary);
         const boundParameters = (operator.parameters ?? []).map((name) => {
             const input = parameters[name];
-            if (!this.#parameters.has(input)) {
+            if (!this.#parameters.has(input) && !this.#outputs.has(input)) {
                 throw new Error(
                     `Missing parameter binding "${name}" for ${operator.name}.`
                 );
@@ -80,6 +90,18 @@ export class Graph {
             parameters: boundParameters,
             sides: boundSides,
         });
+        if (operator.output) {
+            this.#outputs.set(handle, {
+                result: pending,
+                state: Object.freeze({
+                    status: "pending",
+                    publication: Object.freeze({
+                        value: operator.output.initial,
+                        revision: 0,
+                    }),
+                }),
+            });
+        }
         return handle;
     }
 
@@ -103,11 +125,19 @@ export class Graph {
         return endpoint.state;
     }
 
+    /** @param {Handle} output @returns {ValueState} */
+    readValue(output) {
+        const endpoint = this.#outputs.get(output);
+        if (!endpoint)
+            throw new Error(`Unknown value output ${String(output)}.`);
+        return endpoint.state;
+    }
+
     /**
      * Apply accepted source and parameter updates and settle every active
-     * collector. The returned changes are available after the full pass.
+     * collector and value output. Changes are available after the full pass.
      * @param {{sources?: ReadonlyMap<Handle, SourceUpdate>, parameters?: ReadonlyMap<Handle, unknown>}} [updates]
-     * @returns {ReadonlyMap<Handle, CollectorState>}
+     * @returns {Settlement}
      */
     settle({ sources = new Map(), parameters = new Map() } = {}) {
         const revision = this.#revision + 1;
@@ -165,12 +195,35 @@ export class Graph {
                     : result
             );
         }
+        /** @type {Map<Handle, ValueState>} */
+        const values = new Map();
+        for (const [handle, endpoint] of this.#outputs) {
+            const result = this.#evaluate(handle, results, revision);
+            if (result === endpoint.result) continue;
+            const previous = endpoint.state;
+            /** @type {ValueState} */
+            const next =
+                result.status === "ready"
+                    ? { status: "ready", publication: result.value }
+                    : { ...result, publication: previous.publication };
+            if (
+                next.status === "ready" &&
+                previous.status === "ready" &&
+                next.publication === previous.publication
+            )
+                continue;
+            values.set(handle, Object.freeze(next));
+        }
         for (const [handle, state] of changed) {
             const endpoint = this.#collectors.get(handle);
             endpoint.result = results.get(endpoint.input);
             endpoint.state = state;
         }
-        return changed;
+        for (const [handle, endpoint] of this.#outputs) {
+            endpoint.result = results.get(handle);
+            if (values.has(handle)) endpoint.state = values.get(handle);
+        }
+        return { collectors: changed, values };
     }
 
     /**
@@ -201,6 +254,7 @@ export class Graph {
             this.#collectors.delete(handle);
             this.#relations.delete(handle);
             this.#parameters.delete(handle);
+            this.#outputs.delete(handle);
         }
     }
 
@@ -245,9 +299,15 @@ export class Graph {
             );
         }
 
-        const params = node.parameters.map(([, input]) =>
-            this.#parameters.get(input)
-        );
+        const params = node.parameters.map(([, input]) => {
+            const parameter = this.#parameters.get(input);
+            if (parameter) return parameter;
+
+            const producer = this.#evaluate(input, results, revision);
+            return producer.status === "ready"
+                ? producer.value
+                : this.#outputs.get(input).state.publication;
+        });
         const dependencies = [...inputs, ...params];
         const cache = node.cache;
         if (
@@ -266,8 +326,27 @@ export class Graph {
         /** @type {Result} */
         let result;
         try {
-            const table = node.operator.run(inputs[0].table, values, tables);
-            result = { status: "ready", table, revision };
+            if (node.operator.ready && !node.operator.ready(values, tables)) {
+                result = pending;
+            } else {
+                const table = node.operator.run(
+                    inputs[0].table,
+                    values,
+                    tables
+                );
+                result = { status: "ready", table, revision };
+                const output = node.operator.output;
+                if (output) {
+                    const previous =
+                        this.#outputs.get(handle).state.publication;
+                    const value = output.read(table);
+                    result.value =
+                        value === retainValue ||
+                        output.equals(previous.value, value)
+                            ? previous
+                            : Object.freeze({ value, revision });
+                }
+            }
         } catch (error) {
             result = failed(handle, error, revision);
         }

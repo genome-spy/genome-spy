@@ -4,7 +4,7 @@ import { firstSlice, firstSliceInput, ready } from "./firstSlice.js";
 test("publishes ordered detail columns and facet summaries through parameter replay", () => {
     const { graph, source, cutoff, gain, detail, summary } = firstSlice();
     const table = firstSliceInput();
-    const initial = graph.settle({
+    const { collectors: initial } = graph.settle({
         sources: new Map([[source, { status: "ready", table }]]),
     });
     const details = ready(initial.get(detail));
@@ -21,7 +21,9 @@ test("publishes ordered detail columns and facet summaries through parameter rep
     expect(blocks[0].columns.score[1]).toBe(6);
     expect(details.readRow(1)).toEqual({ signal: 6, score: 12 });
 
-    const threshold = graph.settle({ parameters: new Map([[cutoff, 4]]) });
+    const { collectors: threshold } = graph.settle({
+        parameters: new Map([[cutoff, 4]]),
+    });
     const afterCutoff = ready(threshold.get(summary));
     expect([afterCutoff.readRow(0), afterCutoff.readRow(1)]).toEqual([
         { total: 12 },
@@ -31,7 +33,9 @@ test("publishes ordered detail columns and facet summaries through parameter rep
         ready(threshold.get(detail)).facets[0].blocks[0].selection
     ).toHaveLength(0);
 
-    const scaled = graph.settle({ parameters: new Map([[gain, 3]]) });
+    const { collectors: scaled } = graph.settle({
+        parameters: new Map([[gain, 3]]),
+    });
     const afterGain = ready(scaled.get(summary));
     expect([afterGain.readRow(0), afterGain.readRow(1)]).toEqual([
         { total: 18 },
