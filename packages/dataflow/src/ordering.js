@@ -2,7 +2,8 @@
 /** @typedef {import("./block.js").Table} Table */
 /** @typedef {readonly string[]} FieldPath */
 /** @typedef {{path: FieldPath, descending: boolean}} NumericOrder */
-/** @typedef {{numericOrder?: NumericOrder, contiguousBy?: readonly FieldPath[]}} Ordering */
+/** @typedef {{keys: readonly FieldPath[], ends?: Uint32Array}} ContiguousGroups */
+/** @typedef {{numericOrder?: NumericOrder, contiguous?: ContiguousGroups}} Ordering */
 
 // A new facet starts without guarantees until its producer certifies them.
 /** @type {WeakMap<Facet, Ordering>} */
@@ -10,8 +11,11 @@ const orderings = new WeakMap();
 
 /**
  * Certify order across all logical blocks before publishing the facet.
- * Numeric order requires finite values. Contiguity uses SameValueZero for
- * each field in the complete tuple, with Dates grouped by timestamp.
+ * Numeric order requires finite values. Contiguity uses SameValueZero on
+ * primitive values in the complete tuple. Optional ends mark the exclusive
+ * logical row positions of successive nonempty groups across all blocks.
+ * The last end equals the logical row count. The vector is empty for an empty
+ * facet and immutable after publication.
  * @param {Facet} facet
  * @param {Ordering} ordering
  * @returns {Facet}
@@ -40,41 +44,52 @@ export function hasNumericOrder(facet, expected) {
 }
 
 /** @param {Facet} facet @param {readonly FieldPath[]} keys */
-export function hasContiguousGroups(facet, keys) {
-    const actual = orderings.get(facet)?.contiguousBy;
-    return (
-        actual?.length === keys.length &&
-        actual.every((path, i) => samePath(path, keys[i]))
-    );
+export function getContiguousGroups(facet, keys) {
+    const actual = orderings.get(facet)?.contiguous;
+    if (
+        actual?.keys.length === keys.length &&
+        actual.keys.every((path, i) => samePath(path, keys[i]))
+    )
+        return actual;
 }
 
 /**
- * Transfer guarantees after retaining a subsequence or writing one top-level
- * field without changing logical row order.
+ * Transfer guarantees between corresponding facets after writing top-level
+ * fields without reordering rows.
+ * A filter may also keep a subsequence, preserving runs but changing their ends.
  * @param {Table} input
  * @param {Table} output
- * @param {string} [writtenField]
+ * @param {{writtenFields?: readonly string[], filtered?: boolean}} [changes]
  */
-export function preserveOrdering(input, output, writtenField) {
+export function preserveOrdering(
+    input,
+    output,
+    { writtenFields = [], filtered = false } = {}
+) {
     for (let i = 0; i < input.length; i++) {
         const ordering = orderings.get(input[i]);
         if (!ordering) continue;
-        const numericOrder =
-            ordering.numericOrder?.path[0] === writtenField
-                ? undefined
-                : ordering.numericOrder;
-        const contiguousBy = ordering.contiguousBy?.some(
-            ([name]) => name === writtenField
+        let { numericOrder, contiguous } = ordering;
+        if (numericOrder && writtenFields.includes(numericOrder.path[0]))
+            numericOrder = undefined;
+        if (contiguous?.keys.some(([name]) => writtenFields.includes(name)))
+            contiguous = undefined;
+        if (
+            contiguous?.ends &&
+            filtered &&
+            (output[i].blocks.length !== input[i].blocks.length ||
+                output[i].blocks.some(
+                    (block, j) => block !== input[i].blocks[j]
+                ))
         )
-            ? undefined
-            : ordering.contiguousBy;
+            contiguous = { keys: contiguous.keys };
         if (
             numericOrder === ordering.numericOrder &&
-            contiguousBy === ordering.contiguousBy
+            contiguous === ordering.contiguous
         )
             withOrdering(output[i], ordering);
-        else if (numericOrder || contiguousBy)
-            withOrdering(output[i], { numericOrder, contiguousBy });
+        else if (numericOrder || contiguous)
+            withOrdering(output[i], { numericOrder, contiguous });
     }
     return output;
 }

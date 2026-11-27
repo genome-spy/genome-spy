@@ -46,22 +46,21 @@ export function createCategoricalCoverage({
         fieldPath(category),
         chrom ? fieldPath(chrom) : undefined,
     ]);
-    /** @type {import("../ordering.js").Ordering} */
-    const ordering = {
-        numericOrder: chrom
+    const numericOrder = chrom
+        ? undefined
+        : { path: [asStart], descending: false };
+    const contiguousKeys =
+        chrom && !asChrom
             ? undefined
-            : { path: [asStart], descending: false },
-        contiguousBy:
-            chrom && !asChrom
-                ? undefined
-                : [...(chrom ? [[asChrom]] : []), [asStart], [asEnd]],
-    };
+            : [...(chrom ? [[asChrom]] : []), [asStart], [asEnd]];
     return {
         name: "categoricalCoverage",
         run(table) {
             return table.map((facet) => {
                 /** @type {unknown[][]} */
                 const columns = names.map(() => /** @type {unknown[]} */ ([]));
+                /** @type {number[] | undefined} */
+                const groupEnds = contiguousKeys ? [] : undefined;
                 /** @type {Map<Category, number>} */
                 const counts = new Map();
                 /** @type {Map<Category, number>} */
@@ -87,6 +86,8 @@ export function createCategoricalCoverage({
                                 columns[4].push(total);
                                 if (asChrom) columns[5].push(chromosome);
                             }
+                            if (groupEnds && counts.size)
+                                groupEnds.push(columns[0].length);
                             for (const [category, delta] of changes) {
                                 addCount(counts, category, delta);
                                 total += delta;
@@ -165,7 +166,13 @@ export function createCategoricalCoverage({
                             },
                         ],
                     },
-                    ordering
+                    {
+                        numericOrder,
+                        contiguous: contiguousKeys && {
+                            keys: contiguousKeys,
+                            ends: groupEnds && Uint32Array.from(groupEnds),
+                        },
+                    }
                 );
             });
         },

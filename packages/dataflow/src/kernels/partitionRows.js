@@ -73,8 +73,32 @@ export default function partitionRows(rows, accessors) {
  * @template Row
  * @param {Iterable<Row>} rows
  * @param {((datum: Row) => unknown)[]} accessors
+ * @param {Uint32Array} [ends] Exclusive logical ends of the groups.
  */
-export function* contiguousGroups(rows, accessors) {
+export function contiguousGroups(rows, accessors, ends) {
+    return ends ? groupsByEnd(rows, ends) : groupsByKey(rows, accessors);
+}
+
+/** @template Row @param {Iterable<Row>} rows @param {Uint32Array} ends */
+function* groupsByEnd(rows, ends) {
+    let offset = 0;
+    let groupIndex = 0;
+    /** @type {Row[]} */
+    let group = [];
+    for (const row of rows) {
+        group.push(row);
+        if (++offset === ends[groupIndex]) {
+            yield group;
+            group = [];
+            groupIndex++;
+        }
+    }
+    if (group.length || groupIndex !== ends.length)
+        throw new Error("Group ends do not cover the facet's logical rows.");
+}
+
+/** @template Row @param {Iterable<Row>} rows @param {((datum: Row) => unknown)[]} accessors */
+function* groupsByKey(rows, accessors) {
     const keys = new Array(accessors.length);
     /** @type {Row[]} */
     let group = [];

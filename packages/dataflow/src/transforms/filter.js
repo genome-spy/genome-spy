@@ -28,7 +28,7 @@ export function createFilter({ expr }, compile, facetBindings) {
                     ? block
                     : { ...block, selection: selection.subarray(0, size) };
             });
-            return preserveOrdering(input, output);
+            return preserveOrdering(input, output, { filtered: true });
         },
     };
 }

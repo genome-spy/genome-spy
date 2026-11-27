@@ -4,7 +4,7 @@ import { separateRepeatedRows } from "../block.js";
 import { blockRows, bindBlockRowField, selectBlockRuns } from "../blockRows.js";
 import { fieldPath } from "../fields.js";
 import partitionRows, { contiguousGroups } from "../kernels/partitionRows.js";
-import { hasContiguousGroups } from "../ordering.js";
+import { getContiguousGroups } from "../ordering.js";
 
 /** @typedef {import("../blockRows.js").BlockRow} BlockRow */
 /** @param {import("../../../core/src/spec/transform.js").StackParams} spec @returns {import("../graph.js").Operator} */
@@ -36,20 +36,11 @@ export function createStack({
         run(table) {
             return table.map((facet) => {
                 const source = facet.blocks.map(separateRepeatedRows);
-                const dates = new Map();
-                const accessors = keyReaders.map(
-                    (read) => (/** @type {BlockRow} */ row) => {
-                        const key = read(row);
-                        if (!(key instanceof Date)) return key;
-                        const time = +key;
-                        if (!dates.has(time)) dates.set(time, key);
-                        return dates.get(time);
-                    }
-                );
+                const contiguous = getContiguousGroups(facet, groupPaths);
                 const rows = blockRows(source);
-                const groups = hasContiguousGroups(facet, groupPaths)
-                    ? contiguousGroups(rows, accessors)
-                    : partitionRows(Array.from(rows), accessors);
+                const groups = contiguous
+                    ? contiguousGroups(rows, keyReaders, contiguous.ends)
+                    : partitionStackRows(rows, keyReaders);
                 const blocks = new Map(
                     source.map((block) => [
                         block,
@@ -136,4 +127,19 @@ export function createStack({
             });
         },
     };
+}
+
+/** @param {Iterable<BlockRow>} rows @param {((row: BlockRow) => any)[]} keyReaders */
+function partitionStackRows(rows, keyReaders) {
+    const dates = new Map();
+    const accessors = keyReaders.map(
+        (read) => (/** @type {BlockRow} */ row) => {
+            const key = read(row);
+            if (!(key instanceof Date)) return key;
+            const time = +key;
+            if (!dates.has(time)) dates.set(time, key);
+            return dates.get(time);
+        }
+    );
+    return partitionRows(Array.from(rows), accessors);
 }

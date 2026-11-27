@@ -2,8 +2,9 @@ import { compare } from "vega-util";
 import { separateRepeatedRows } from "../block.js";
 import { blockRows, bindBlockRowField } from "../blockRows.js";
 import { fieldPath } from "../fields.js";
-import partitionRows from "../kernels/partitionRows.js";
+import partitionRows, { contiguousGroups } from "../kernels/partitionRows.js";
 import { prepareWindow, evaluateWindow } from "../kernels/windowPartition.js";
+import { getContiguousGroups, preserveOrdering } from "../ordering.js";
 
 /** @typedef {import("../blockRows.js").BlockRow} BlockRow */
 /** @typedef {import("../block.js").Block} Block */
@@ -14,9 +15,9 @@ export function createWindow(spec) {
     const plan = prepareWindow(spec, (index) =>
         bindBlockRowField(fieldPath(spec.fields[index]))
     );
-    const groupKeys = (spec.groupby ?? []).map((name) =>
-        bindBlockRowField(fieldPath(name))
-    );
+    const groupPaths = (spec.groupby ?? []).map(fieldPath);
+    const groupKeys = groupPaths.map(bindBlockRowField);
+    const changes = { writtenFields: plan.outputFields };
     const sort = spec.type === "window" ? spec.sort : undefined;
     const compareRows = sort
         ? compare(
@@ -29,12 +30,13 @@ export function createWindow(spec) {
     return {
         name: spec.type,
         run(table) {
-            return table.map((facet) => {
+            const output = table.map((facet) => {
                 const blocks = facet.blocks.map(separateRepeatedRows);
-                const groups = partitionRows(
-                    Array.from(blockRows(blocks)),
-                    groupKeys
-                );
+                const rows = blockRows(blocks);
+                const contiguous = getContiguousGroups(facet, groupPaths);
+                const groups = contiguous
+                    ? contiguousGroups(rows, groupKeys, contiguous.ends)
+                    : partitionRows(Array.from(rows), groupKeys);
                 /** @type {Map<Block, unknown[][]>} */
                 const outputs = new Map(
                     blocks.map((block) => [
@@ -72,6 +74,7 @@ export function createWindow(spec) {
                     })),
                 };
             });
+            return preserveOrdering(table, output, changes);
         },
     };
 }

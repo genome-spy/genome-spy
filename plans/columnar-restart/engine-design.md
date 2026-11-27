@@ -117,16 +117,21 @@ checks its current input, including after replacement and replay. An eventual
 asynchronous boundary can transfer or re-establish the same guarantee on the
 receiving publication.
 
-The prototype distinguishes finite numeric order on a field from contiguity of a
-complete grouping tuple. Contiguity means every equal tuple occupies one logical
-run, using Stack's key equality, including grouping Dates by timestamp. It gives
-no order between runs. Collect can reuse a facet when its numeric sort matches a
-guarantee and no regrouping is requested. Stack can form runs for an exact group
-key match and use the usual Stack calculation on each run. Uncertified facets
-use the ordinary sort or partition. The categorical coverage sweep can certify
-ascending linear starts and contiguous span tuples. When coordinates can restart
-at chromosome boundaries, the contiguous tuple must also identify the
-chromosome.
+The engine distinguishes finite numeric order on a field from contiguity of a
+complete grouping tuple with primitive values. Contiguity means each tuple equal
+under SameValueZero occupies one logical run. Collect can reuse a facet when its
+numeric sort matches a guarantee and no regrouping is requested. The categorical
+coverage sweep can certify ascending linear starts and contiguous span tuples.
+When coordinates can restart at chromosome boundaries, the contiguous tuple must
+also identify the chromosome.
+
+A producer that emits the runs can also publish their exclusive logical row ends
+across all blocks. Stack and the shared Window and JoinAggregate operator
+consume exact matching tuples through the same group iterator. Group ends
+require the same logical row positions. Formula and Window can forward them when
+their writes leave the keys intact. A Filter that removes rows keeps the weaker
+contiguity guarantee. These decisions use the current facet's published facts
+and each operator's local effects.
 
 Order constraints attached to data are sufficient for these runtime decisions.
 Removing an operator from the graph would require a guarantee across future

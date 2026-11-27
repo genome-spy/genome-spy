@@ -4,6 +4,7 @@ import {
     createCategoricalCoverage,
     createCollect,
     createCoverage,
+    createFilter,
     createFlatten,
     createFlattenCigar,
     createFlattenCompressedExons,
@@ -18,6 +19,7 @@ import {
     createStack,
     createWindow,
 } from "@genome-spy/dataflow";
+import { compileExpression } from "../../core/src/paramRuntime/expressionCompiler.js";
 import { columnPipeline, prepareColumns } from "./columnPipeline.js";
 import { rowReference } from "./rowReference.js";
 
@@ -242,6 +244,56 @@ test("categorical coverage and stack preserve half-open category counts and dive
         ])
     );
 });
+
+test.each(["filter", "write"])(
+    "preserves group semantics through Window and a subsequent Stack (%s)",
+    (change) => {
+        const coverage = /** @type {const} */ ({
+            type: "categoricalCoverage",
+            start: "start",
+            end: "end",
+            category: "state",
+        });
+        /** @type {import("../../core/src/spec/transform.js").WindowParams} */
+        const window = {
+            type: "window",
+            groupby: ["start", "end"],
+            ops:
+                change === "write"
+                    ? ["row_number", "row_number"]
+                    : ["row_number"],
+            sort: { field: "category", order: "descending" },
+            as: change === "write" ? ["rank", "start"] : ["rank"],
+        };
+        /** @type {import("../../core/src/spec/transform.js").StackParams} */
+        const stack = {
+            type: "stack",
+            groupby: ["start", "end"],
+            field: "count",
+        };
+        const filter = /** @type {const} */ ({
+            type: "filter",
+            expr: "datum.category !== 'B'",
+        });
+        compare(
+            [coverage, window, ...(change === "filter" ? [filter] : []), stack],
+            [
+                createCategoricalCoverage(coverage),
+                createWindow(window),
+                ...(change === "filter"
+                    ? [createFilter(filter, compileExpression)]
+                    : []),
+                createStack(stack),
+            ],
+            ungrouped([
+                { start: 0, end: 3, state: "A" },
+                { start: 0, end: 3, state: "B" },
+                { start: 4, end: 5, state: "B" },
+                { start: 6, end: 8, state: "C" },
+            ])
+        );
+    }
+);
 
 test("nested Flatten and Project preserve logical rows and padding", () => {
     compare(

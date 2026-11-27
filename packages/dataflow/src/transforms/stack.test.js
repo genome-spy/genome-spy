@@ -6,9 +6,9 @@ import { withOrdering } from "../ordering.js";
 import { createFormula } from "./formula.js";
 import { createStack } from "./stack.js";
 
-test.each([false, true])(
-    "stacks repeated rows in sorted order across files (certified contiguity: %s)",
-    (certified) => {
+test.each(["unknown", "contiguous", "group ends"])(
+    "stacks repeated rows in sorted order across files (%s)",
+    (grouping) => {
         const first = {
             ...packRows(
                 [
@@ -28,7 +28,16 @@ test.each([false, true])(
             offset: "diverging",
         });
         const facet = { key: null, blocks: [first, second] };
-        if (certified) withOrdering(facet, { contiguousBy: [["group"]] });
+        if (grouping !== "unknown")
+            withOrdering(facet, {
+                contiguous: {
+                    keys: [["group"]],
+                    ends:
+                        grouping === "group ends"
+                            ? Uint32Array.of(1, 5)
+                            : undefined,
+                },
+            });
         const result = stack.run([facet], {}, {});
         const output = snapshot(result, 1);
         expect(result[0].blocks.map((block) => block.file)).toEqual([
@@ -58,7 +67,7 @@ test("regroups noncontiguous keys after Formula overwrites a certified field", (
                 key: null,
                 blocks: [packRows([{ group: 0 }, { group: 1 }, { group: 2 }])],
             },
-            { contiguousBy: [["group"]] }
+            { contiguous: { keys: [["group"]], ends: Uint32Array.of(1, 2, 3) } }
         ),
     ];
     const rewritten = createFormula(

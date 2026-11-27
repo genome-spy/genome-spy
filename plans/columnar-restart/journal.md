@@ -646,3 +646,47 @@ output. The table reports ranges of medians from two processes per fixture.
 | Wide synthetic | Regroup            |                     35.93–39.03 |                 33.70–34.17 |
 | ChromHMM       | Prepared execution |                     61.47–62.37 |                 58.09–59.15 |
 | ChromHMM       | Regroup            |                     64.93–65.92 |                 61.34–62.69 |
+
+#### Logical group ends
+
+CategoricalCoverage records exclusive logical run ends while it emits spans. The
+facet carries the vector together with the exact primitive grouping tuple.
+Stack, Window, and JoinAggregate reuse an iterator over those ends. Formula and
+Window forward the vector through writes to other fields. A Filter that removes
+rows drops the vector and preserves contiguity. The independent review confirmed
+the primitive-key restriction because Stack and Window group Date values
+differently on their ordinary paths.
+
+These graph controls keep dense output certification enabled. Both arms matched
+the pinned row output on initial submission and regroup. The paired Stack
+measurements use two processes of 37 repetitions per arm, after ten warmups. The
+Window, Window → Stack, and neighboring controls use 31 repetitions in one
+process per fixture. Except for the Window-only consumer control, the timings
+include building the group ends and passing them through the graph.
+
+| Workload                                                                 | Prepared wide synthetic (ms) |    Prepared ChromHMM (ms) |
+| ------------------------------------------------------------------------ | ---------------------------: | ------------------------: |
+| Coverage → Formula → Stack, group scan → group ends                      |    34.46–35.14 → 30.53–31.40 | 56.38–56.71 → 51.39–51.84 |
+| Coverage → Formula → Window, hash grouping → group ends                  |                35.64 → 30.58 |             57.52 → 47.80 |
+| Coverage → Formula → Window → Stack, group scan → group ends             |                44.92 → 37.63 |             72.57 → 62.55 |
+| Coverage → Formula → Filter → Stack, group scan → emitted ends discarded |                41.26 → 41.49 |             58.51 → 58.66 |
+| Coverage → Formula → Stack with within-group sort                        |                            — |             67.72 → 63.40 |
+
+Group ends also reduced Stack regroup medians from 33.45–34.87 to 29.66–31.16 ms
+on wide synthetic and from 58.73–60.26 to 53.99–54.17 ms on ChromHMM. The Window
+→ Stack case shows reuse across two consumers, including Window's scatter back
+into the original logical order. The selective Filter case removed 9,435
+synthetic and 108,282 ChromHMM rows and showed less than 1% prepared-execution
+overhead from creating an index that Filter discarded.
+
+The tests cover exact results when a bounded group spans blocks with repeated
+selected positions, when Window sorts a group temporarily, when a later Window
+output writes a key, and when a Filter removes a complete group and part of
+another. The runtime checks that a bounded traversal consumes all certified ends
+and logical rows.
+
+An uninstrumented branch comparison against `05e8a0b3a` measured ChromHMM
+prepared execution at 62.33 → 56.52 ms and regroup at 67.05 → 56.42 ms with both
+changes. The neighboring typed `--scale 8` suite kept prepared signals and
+grouped coverage within 0.05 ms of the base and nested expansion within 0.14 ms.
+These were single-process comparisons with 21 repetitions.

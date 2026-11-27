@@ -162,6 +162,12 @@ ordinary graph with the producer's guarantees and check the paired row output.
 Measure allocations as well as time when the change removes temporary rows or
 grouping state.
 
+Compare producer presence certification and logical group ends with the existing
+columnar paths separately. Time group-end construction in composed graphs. Check
+Stack and the shared Window and JoinAggregate operator, including temporary
+within-group sorts, a change to a grouping key, a filter that changes row
+positions, and logical groups spanning physical blocks.
+
 When paired timing and CPU or allocation profiles leave the cause unclear,
 inspect the relevant V8 optimization and deoptimization traces. Inspect
 optimized IR only when it can answer a specific question, such as whether a type

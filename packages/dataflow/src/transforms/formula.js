@@ -11,6 +11,7 @@ import { preserveOrdering } from "../ordering.js";
  */
 export function createFormula({ expr, as }, compile, facetBindings) {
     const expression = compileColumnExpression(expr, compile, facetBindings);
+    const changes = { writtenFields: [as] };
     return {
         name: "formula",
         parameters: expression.parameters,
@@ -35,7 +36,7 @@ export function createFormula({ expr, as }, compile, facetBindings) {
                     columns: { ...block.columns, [as]: column },
                 };
             });
-            return preserveOrdering(input, output, as);
+            return preserveOrdering(input, output, changes);
         },
     };
 }
