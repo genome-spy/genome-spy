@@ -39,7 +39,11 @@ export function mapBlocks(table, run) {
 export function separateRepeatedRows(block) {
     const selection = block.selection;
     if (!selection || uniqueSelections.has(selection)) return block;
-    if (new Set(selection).size === selection.length) {
+
+    // A strictly increasing selection is already unique.
+    let i = 1;
+    while (i < selection.length && selection[i - 1] < selection[i]) i++;
+    if (i >= selection.length || new Set(selection).size === selection.length) {
         uniqueSelections.add(selection);
         return block;
     }

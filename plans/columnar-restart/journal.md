@@ -1376,3 +1376,18 @@ The separate wide-stage trace measured 5.46 ms for Window and 8.98 ms for the
 three Lookup calls. Across 50 updates per arm, separately sampled cumulative
 JavaScript allocation fell from about 4,077 MB to 2,008 MB. These are allocation
 estimates rather than retained or peak memory measurements.
+
+#### Checking increasing selections
+
+An increasing selection has distinct physical positions. The repeated-row
+preparation now proves this with one adjacent scan, before falling back to its
+existing Set check for arbitrary order. The same selection identity still caches
+successful checks. Tests cover increasing selections, reversed unique
+selections, and nonadjacent repeated positions.
+
+On the same six-frame windows in two fresh processes per arm, wide execution
+went from 25.51–26.56 to 24.54–24.62 ms and replacement from 25.45–26.87 to
+23.55–24.15 ms. Each process timed 23 calls per window after 13 warmups.
+Separate sampling across 50 updates put estimated cumulative JavaScript
+allocation at 2,008 MB before and 1,758 MB after, about 5 MB less per update.
+The six-frame and GFF3 outputs matched the pinned row executor.
