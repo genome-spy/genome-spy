@@ -1,7 +1,7 @@
 import { mapBlocks, physicalIndex, rowCount } from "../block.js";
 import { blockRows } from "../blockRows.js";
 import { markDenseColumn } from "../fields.js";
-import { gatherFields, hasCell, readCell } from "../nestedColumns.js";
+import { gatherColumn, hasCell, readCell } from "../nestedColumns.js";
 
 /** @typedef {import("../block.js").Table} Table */
 
@@ -69,14 +69,7 @@ export function createCross(side = "cross") {
                         }
                     }
                 }
-                const parents = new Uint32Array(length);
-                for (let i = 0; i < count; i++)
-                    parents.fill(
-                        physicalIndex(block, i),
-                        i * inner.size,
-                        (i + 1) * inner.size
-                    );
-                const columns = { ...gatherFields(block.columns, parents) };
+                const columns = repeatPrimaryColumns(block, count, inner.size);
                 for (const [name, values] of Object.entries(inner.fields)) {
                     const column = new Array(length);
                     for (let start = 0; start < length; start += inner.size) {
@@ -90,4 +83,43 @@ export function createCross(side = "cross") {
             });
         },
     };
+}
+
+/**
+ * @param {import("../block.js").Block} block
+ * @param {number} count
+ * @param {number} copies
+ */
+function repeatPrimaryColumns(block, count, copies) {
+    const length = count * copies;
+    /** @type {Uint32Array | undefined} */
+    let parents;
+    return Object.fromEntries(
+        Object.entries(block.columns).map(([name, source]) => {
+            if (!Array.isArray(source) && !ArrayBuffer.isView(source)) {
+                if (!parents) {
+                    parents = new Uint32Array(length);
+                    for (let i = 0; i < count; i++)
+                        parents.fill(
+                            physicalIndex(block, i),
+                            i * copies,
+                            (i + 1) * copies
+                        );
+                }
+                return [name, gatherColumn(source, parents)];
+            }
+            const column = new Array(length);
+            let dense = true;
+            for (let i = 0; i < count; i++) {
+                const row = physicalIndex(block, i);
+                if (Object.hasOwn(source, row)) {
+                    column.fill(source[row], i * copies, (i + 1) * copies);
+                } else {
+                    dense = false;
+                }
+            }
+            if (dense) markDenseColumn(column);
+            return [name, column];
+        })
+    );
 }

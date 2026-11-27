@@ -12,6 +12,7 @@ import {
     createSample,
     Graph,
     packRows,
+    structColumn,
 } from "@genome-spy/dataflow";
 import { createCategorySelection } from "../../core/src/selection/categorySelection.js";
 import { makeSelectionTestExpression } from "../../core/src/selection/selection.js";
@@ -267,6 +268,52 @@ test("cross scores selected rows with repeated keys across side replacements", (
     });
     expect(ready(graph.read(productOutput)).rowCount).toBe(3);
     expect(firstProduct.readRow(1).weight).toBe(5);
+});
+
+test("cross repeats sparse and structured primary cells in selected order", () => {
+    const graph = new Graph();
+    const primary = graph.source("primary");
+    const secondary = graph.source("secondary");
+    const relation = graph.transform(primary, createCross(), {
+        sides: { cross: secondary },
+    });
+    const result = graph.collect(relation, "product");
+    const packed = packRows(
+        [{ label: undefined }, {}, { label: null }],
+        "file"
+    );
+    const block = {
+        ...packed,
+        columns: {
+            ...packed.columns,
+            nested: structColumn(3, { value: Uint32Array.of(1, 2, 3) }),
+        },
+        selection: Uint32Array.of(2, 0, 1),
+    };
+    graph.settle({
+        sources: new Map([
+            [
+                primary,
+                { status: "ready", table: [{ key: null, blocks: [block] }] },
+            ],
+            [secondary, rowsInput([{ weight: 4 }, { weight: 5 }])],
+        ]),
+    });
+    const output = ready(graph.read(result));
+    expect(output.readRow(1)).toStrictEqual({
+        label: null,
+        nested: { value: 3 },
+        weight: 5,
+    });
+    expect(output.readRow(2)).toStrictEqual({
+        label: undefined,
+        nested: { value: 1 },
+        weight: 4,
+    });
+    expect(output.readRow(5)).toStrictEqual({
+        nested: { value: 2 },
+        weight: 5,
+    });
 });
 
 test("assembly configuration is a scoped input to coordinate linearization", () => {

@@ -819,3 +819,39 @@ the same ASCAT fixture. The mixed-reducer side replacement was 24.56 → 24.17 m
 Avoiding the sum buffers did not provide a repeatable composed speedup. The
 candidate added per-value dispatch and a deferred lane, so the ordinary
 reduction remains in production.
+
+A follow-up Aggregate control reused the last group when consecutive primitive
+tuples matched. It still read every key and kept ordinary group lookup for
+objects and tuple changes. Two paired runs measured S96 replay at 156.53–160.02
+ms before and 160.14–176.36 ms with the cache. S100 took 183.41–188.27 →
+185.96–200.23 ms. The mixed-reducer side replacement went from 25.07 to 26.94
+ms. Skip this extra key loop. A compact layout could eventually certify repeated
+positions without a comparison on every row.
+
+Identical-code controls exposed an approximately 10–17% arm bias when two copies
+of the engine were loaded in one process. Treat the earlier Aggregate deltas as
+provisional. Separate processes using the ordinary module paths measured S96's
+control twice at 165.53 and 171.10 ms. Incremental sums took 164.27 ms and the
+adjacent-key cache 168.32 ms. Neither gave a repeatable improvement worth the
+additional state and dispatch.
+
+#### Direct primary runs
+
+For an ordinary array or typed column, Cross now checks each selected primary
+cell once and fills the corresponding consecutive output positions. Sparse cells
+stay absent. Structured columns still use the existing gather with a shared
+index vector allocated only when needed. The composed test covers a structured
+column, selection order, a missing key, explicit undefined, and null.
+
+Two fresh processes per arm used the ordinary module paths. Each measured 11
+calls after five warmups with the same output audits.
+
+| Sample | Phase              | Foreign fills only (ms) | Primary runs and foreign fills (ms) |
+| ------ | ------------------ | ----------------------: | ----------------------------------: |
+| S96    | Prepared execution |           167.45–169.63 |                       138.65–140.88 |
+| S96    | Gamma replay       |           163.70–180.96 |                       143.21–148.47 |
+| S100   | Prepared execution |           189.72–199.93 |                       154.20–161.38 |
+| S100   | Gamma replay       |           190.35–202.98 |                       170.02–175.39 |
+
+The selected-input workload also moved from 24.97 to 21.64 ms in a paired
+process. Both ASCAT fixtures show the improvement with separate processes.
