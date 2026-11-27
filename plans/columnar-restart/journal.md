@@ -1043,3 +1043,50 @@ reported `a`. Even the materialized chunk arm reported `b` because it bound the
 first chunk alone, and the scratch stream also changed the failure origin.
 Preserve the original validation boundaries when comparing failures.
 [Block streaming plan](block-streaming-plan.md)
+
+#### Bound Formula and Filter block loops
+
+Formula and Filter bind their existing required fields before allocating output.
+The binder borrows directly indexed columns and captures scoped values once per
+block. Core's expression compiler supplies both the existing scalar evaluator
+and a loop over the same generated expression. The generated loop writes an
+ordinary array for Formula or a position buffer for Filter. Scalar-only hosts,
+whole-record reads, and indirect columns use scalar evaluation. The graph uses
+the same table boundaries in each arm.
+
+Apple M5, Node 26.8.1. Each ASCAT control ran in a fresh process with five
+warmups and 11 measured calls. The row audit loaded the pinned Core revision
+from separate sources and matched the 9,696 ordered scores at every tested
+setting and after reset. The scalar control used the new binder with the
+generated-loop factory withheld. Table values are ranges of process medians.
+
+| Sample | Phase              | Previous scalar (ms) | New binder, scalar (ms) | Generated loops (ms) |
+| ------ | ------------------ | -------------------: | ----------------------: | -------------------: |
+| S96    | Prepared execution |        119.25–120.05 |           119.23–120.41 |        101.90–101.91 |
+| S96    | Gamma replay       |        126.60–128.46 |           124.30–126.29 |        111.22–112.39 |
+| S100   | Prepared execution |        132.25–134.32 |           130.15–133.21 |        107.53–110.67 |
+| S100   | Gamma replay       |        143.12–146.56 |           149.43–151.24 |        118.65–123.60 |
+
+Graph construction, including compilation, measured 0.49–0.55 ms in the previous
+scalar control and 0.57–0.62 ms with generated loops. A separate allele-only
+replay took 55.79 and 65.95 ms on the previous engine, 56.44 and 67.18 ms with
+the new scalar binding, and 51.27 and 61.16 ms with generated loops on S96 and
+S100 respectively. The S100 scalar-only replay was slightly slower in these
+gamma runs. The comparison isolates the benefit of the generated loops from the
+change in binder.
+
+The existing signals workload filters and scores 450,000 rows at scale 25 and
+uses grouped sums to check its ordinary output. Two 15-call runs per arm
+measured prepared execution at 19.85–21.33 ms with the scalar binder and
+16.07–17.17 ms with generated loops. Replay took 18.64–18.76 and 14.65–14.81 ms.
+Rows from the separate pinned checkout and both columnar arms matched after
+changing the cutoff and gain. Run the comparable scalar arm with
+`node packages/dataflow-bench/src/isolatedBenchmark.js --workload signals --scale 25 --arm column --repeats 15 --expressions scalar --row-worktree <pinned-checkout>`.
+The generated arm uses `--expressions generated`. The initial parallel imports
+from the separate checkout exposed a Core transform registration cycle. The
+benchmark loader preserves the original import order.
+
+The differential tests protect required-field order on replacement, present
+undefined, sparse selected writes, repeated selection positions, and scoped
+scale-helper replay through both evaluators. Numeric storage and block streaming
+remain separate milestones.

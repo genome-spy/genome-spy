@@ -10,11 +10,16 @@ test("filters a selection in logical order using GenomeSpy helpers", () => {
             [{ value: 0 }, { value: null }, { value: 2 }, { value: 5 }],
             "values"
         ),
-        selection: Uint32Array.of(3, 1, 0, 2),
+        selection: Uint32Array.of(3, 1, 0, 2, 3),
     };
     const filter = createFilter(
         { expr: "isValid(datum.value) && datum.value >= cutoff" },
-        compileExpression
+        (expr) => ({
+            ...compileExpression(expr),
+            createEvaluator() {
+                throw new Error("Expected the compiled block loop.");
+            },
+        })
     );
     const output = filter.run(
         [{ key: null, blocks: [block] }],
@@ -22,7 +27,7 @@ test("filters a selection in logical order using GenomeSpy helpers", () => {
         {}
     );
     expect(output[0].blocks[0]).toMatchObject({
-        selection: Uint32Array.of(3, 2),
+        selection: Uint32Array.of(3, 2, 3),
         file: "values",
     });
     expect(output[0].blocks[0].columns).toBe(block.columns);

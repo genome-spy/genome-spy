@@ -57,14 +57,16 @@ test("preserves holes outside the rows written by a selected Formula", () => {
     expect(() => read(1)).toThrow('Invalid field "copy"');
 });
 
-test.each([1, 2])("rejects missing replacement cell %s", (missing) => {
+test("binds replacement columns and reports missing fields in authored order", () => {
     const formula = createFormula(
-        { expr: "isDefined(datum.value)", as: "defined" },
+        { expr: "true ? datum.value + 1 : datum.required", as: "derived" },
         compileExpression
     );
     const graph = new Graph();
     const source = graph.source("input");
-    const output = graph.collect(graph.transform(source, formula), "output");
+    const transform = graph.transform(source, formula);
+    const output = graph.collect(transform, "output");
+
     /** @param {import("../block.js").Block} block */
     function replace(block) {
         graph.settle({
@@ -81,31 +83,42 @@ test.each([1, 2])("rejects missing replacement cell %s", (missing) => {
         return graph.read(output);
     }
 
-    const initial = replace(packRows([{ value: 3 }, { value: 4 }]));
-    if (initial.status !== "ready")
-        throw new Error("Expected the initial output.");
-    const sparse = packRows(
-        Array.from({ length: 3 }, (_, row) =>
-            row === missing ? {} : { value: undefined }
-        )
-    );
-    const selected = replace({ ...sparse, selection: Uint32Array.of(0) });
+    const initial = replace(packRows([{ value: 3, required: true }]));
+    if (initial.status !== "ready") throw new Error("Expected numeric output.");
+
+    const sparse = packRows([
+        { value: undefined, required: true },
+        { value: "x", required: true },
+        { value: 7 },
+        { required: true },
+    ]);
+    const selected = replace({ ...sparse, selection: Uint32Array.of(1, 0) });
     if (selected.status !== "ready")
-        throw new Error("Expected the selected output.");
-    expect(selected.snapshot.readRow(0)).toStrictEqual({
-        value: undefined,
-        defined: false,
+        throw new Error("Expected selected output.");
+    expect(selected.snapshot.readRow(0).derived).toBe("x1");
+    expect(selected.snapshot.readRow(1).derived).toBeNaN();
+
+    // The binder validates the complete first field before moving to the next.
+    expect(replace(sparse)).toMatchObject({
+        status: "failed",
+        origin: transform,
+        error: {
+            message:
+                'Invalid field "value". Available fields or properties: required',
+        },
     });
 
-    const failed = replace(sparse);
-    expect(failed).toMatchObject({
+    expect(replace(packRows([{ value: 9 }]))).toMatchObject({
         status: "failed",
+        origin: transform,
         error: {
-            message: expect.stringContaining('Invalid field "value"'),
+            message:
+                'Invalid field "required". Available fields or properties: value',
         },
     });
     expect(initial.snapshot.readRow(0)).toEqual({
         value: 3,
-        defined: true,
+        required: true,
+        derived: 4,
     });
 });

@@ -1,22 +1,57 @@
-import Collector from "../../core/src/data/collector.js";
-import { BEHAVIOR_MODIFIES } from "../../core/src/data/flowNode.js";
-import { optimizeFlowGraph } from "../../core/src/data/flowOptimizer.js";
-import Clone from "../../core/src/data/transforms/clone.js";
-import createTransform from "../../core/src/data/transforms/transformFactory.js";
-import ViewParamRuntime from "../../core/src/paramRuntime/viewParamRuntime.js";
-
 /** @typedef {import("../../core/src/spec/transform.js").TransformParams} Spec */
 /** @typedef {import("../../core/src/data/flowNode.js").Datum} Datum */
 /** @typedef {import("../../core/src/spec/channel.js").Scalar} Scalar */
 /** @typedef {{key: Scalar[] | null, files: readonly {file?: string, rows: readonly Datum[]}[]}} InputFacet */
 
 /**
- * Run the pinned Core row transforms through their ordinary buffered replay.
- * Adapted from the paused columnar PoC's dataflow-bench row harness.
- * @param {readonly Spec[]} specs
- * @param {Readonly<Record<string, unknown>>} [initial]
+ * @typedef {[
+ *   typeof import("../../core/src/data/collector.js"),
+ *   typeof import("../../core/src/data/flowNode.js"),
+ *   typeof import("../../core/src/data/flowOptimizer.js"),
+ *   typeof import("../../core/src/data/transforms/clone.js"),
+ *   typeof import("../../core/src/data/transforms/transformFactory.js"),
+ *   typeof import("../../core/src/paramRuntime/viewParamRuntime.js")
+ * ]} RowModules
  */
-export function rowReference(specs, initial = {}) {
+
+/** @param {URL} core */
+export async function loadRowReference(core) {
+    // Follow the static import order through Core's transform registration cycle.
+    const modules = /** @type {RowModules} */ ([
+        await import(new URL("data/collector.js", core).href),
+        await import(new URL("data/flowNode.js", core).href),
+        await import(new URL("data/flowOptimizer.js", core).href),
+        await import(new URL("data/transforms/clone.js", core).href),
+        await import(new URL("data/transforms/transformFactory.js", core).href),
+        await import(new URL("paramRuntime/viewParamRuntime.js", core).href),
+    ]);
+    /**
+     * Run Core's ordinary buffered replay with the chosen source checkout.
+     * @param {readonly Spec[]} specs
+     * @param {Readonly<Record<string, unknown>>} [initial]
+     */
+    return (specs, initial = {}) => createRowReference(modules, specs, initial);
+}
+
+export const rowReference = await loadRowReference(
+    new URL("../../core/src/", import.meta.url)
+);
+
+/**
+ * Adapted from the paused columnar PoC's dataflow-bench row harness.
+ * @param {RowModules} modules
+ * @param {readonly Spec[]} specs
+ * @param {Readonly<Record<string, unknown>>} initial
+ */
+function createRowReference(modules, specs, initial) {
+    const [
+        { default: Collector },
+        { BEHAVIOR_MODIFIES },
+        { optimizeFlowGraph },
+        { default: Clone },
+        { default: createTransform },
+        { default: ViewParamRuntime },
+    ] = modules;
     const paramRuntime = new ViewParamRuntime(undefined, undefined, undefined);
     const view = /** @type {import("../../core/src/view/view.js").default} */ (
         /** @type {unknown} */ ({ paramRuntime })

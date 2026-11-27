@@ -82,7 +82,7 @@ replacement that changes a column's type and check binding and output parity.
 Keep the row reference pinned in a separate checkout for runs that change the
 compiler utility.
 
-Tentative commit `perf(dataflow): compile Formula and Filter block loops`.
+[Implementation and benchmark results](journal.md#bound-formula-and-filter-block-loops)
 
 ## Milestone 2. Sum certified numeric ranges in Aggregate
 

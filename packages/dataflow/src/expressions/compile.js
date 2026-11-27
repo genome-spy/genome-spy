@@ -1,5 +1,5 @@
 import { codegenExpression, parseExpression } from "vega-expression";
-import { materializeRow } from "../block.js";
+import { materializeRow, rowCount } from "../block.js";
 import {
     bindField,
     findColumnPath,
@@ -13,7 +13,10 @@ import {
 /** @typedef {import("estree").MemberExpression} MemberExpression */
 /** @typedef {import("../block.js").Block} Block */
 /** @typedef {import("../graph.js").Values} Values */
-/** @typedef {(expr: string) => {globals: readonly string[], dependencies?: readonly string[], createEvaluator?: (globals: Values) => (datum: any) => unknown}} ExpressionCompiler */
+/** @typedef {"formula" | "filter"} BlockExpressionKind */
+/** @typedef {unknown[] | Uint32Array} ExpressionOutput */
+/** @typedef {(globals: Values, output: ExpressionOutput, count: number, selection: Uint32Array | undefined) => number} BlockEvaluator */
+/** @typedef {(expr: string) => {globals: readonly string[], dependencies?: readonly string[], createEvaluator?: (globals: Values) => (datum: any) => unknown, createBlockEvaluator?: (kind: BlockExpressionKind) => BlockEvaluator}} ExpressionCompiler */
 
 /** @param {string} name @returns {Identifier} */
 function identifier(name) {
@@ -49,8 +52,14 @@ function datumPath(node) {
  * @param {string} expr
  * @param {ExpressionCompiler} compile
  * @param {Readonly<Record<string, string>>} [facetBindings]
+ * @param {BlockExpressionKind} [kind]
  */
-export function compileColumnExpression(expr, compile, facetBindings = {}) {
+export function compileColumnExpression(
+    expr,
+    compile,
+    facetBindings = {},
+    kind
+) {
     /** @type {ReturnType<typeof parseExpression> & {visit: (fn: (node: Node) => void) => void}} */
     let tree;
     try {
@@ -153,55 +162,105 @@ export function compileColumnExpression(expr, compile, facetBindings = {}) {
         ])
     );
 
+    const required = new Set(columns.values().map(({ path }) => path[0]));
+    const evaluateBlock =
+        kind && !record ? evaluator.createBlockEvaluator?.(kind) : undefined;
+
+    /** @param {Block} block @param {Values} values @param {Values} facet */
+    function bindInputs(block, values, facet) {
+        const globals = { ...values };
+        for (const name of facetFields)
+            globals[name] = facet[facetBindings[name]];
+
+        /** @type {Map<string, import("../block.js").Column>} */
+        const roots = new Map(
+            required.keys().map((name) => [name, requireColumn(block, name)])
+        );
+        let directlyIndexed = !!evaluateBlock;
+        for (const { path, slot } of columns.values()) {
+            const direct =
+                path.length === 1
+                    ? roots.get(path[0])
+                    : findColumnPath(block, path);
+            const column = direct
+                ? indexedColumn(direct)
+                : indexedReader(block.length, bindField(block, path));
+            globals[slot] = column;
+            if (
+                directlyIndexed &&
+                !Array.isArray(column) &&
+                !ArrayBuffer.isView(column)
+            ) {
+                directlyIndexed = false;
+            }
+        }
+        return { globals, directlyIndexed };
+    }
+
+    /** @param {Error} cause */
+    function evaluationError(cause) {
+        return new Error(
+            `Error evaluating expression: ${expr}, ${cause.message}`,
+            { cause }
+        );
+    }
+
+    /** @param {Block} block @param {Values} globals */
+    function bindRow(block, globals) {
+        let row = -1;
+        /** @type {Record<string, unknown> | undefined} */
+        let datum;
+        if (record) {
+            Object.defineProperty(globals, record, {
+                get() {
+                    return (datum ??= materializeRow(block, row));
+                },
+            });
+        }
+        const evaluate = createEvaluator(globals);
+        /** @param {number} index */
+        return (index) => {
+            row = index;
+            datum = undefined;
+            try {
+                return evaluate(index);
+            } catch (cause) {
+                throw evaluationError(cause);
+            }
+        };
+    }
+
     return {
         parameters,
         /** @param {Block} block @param {Values} values @param {Values} [facet] */
         bind(block, values, facet = {}) {
-            const globals = { ...values };
-            for (const name of facetFields)
-                globals[name] = facet[facetBindings[name]];
-            const required = new Set(
-                columns.values().map(({ path }) => path[0])
+            return bindRow(block, bindInputs(block, values, facet).globals);
+        },
+        /** @param {Block} block @param {Values} values @param {Values} [facet] */
+        prepareBlock(block, values, facet = {}) {
+            const { globals, directlyIndexed } = bindInputs(
+                block,
+                values,
+                facet
             );
-            /** @type {Map<string, import("../block.js").Column>} */
-            const roots = new Map(
-                required
-                    .keys()
-                    .map((name) => [name, requireColumn(block, name)])
-            );
-            for (const { path, slot } of columns.values()) {
-                const direct =
-                    path.length === 1
-                        ? roots.get(path[0])
-                        : findColumnPath(block, path);
-                globals[slot] = direct
-                    ? indexedColumn(direct)
-                    : indexedReader(block.length, bindField(block, path));
-            }
-            let row = -1;
-            /** @type {Record<string, unknown> | undefined} */
-            let datum;
-            if (record) {
-                Object.defineProperty(globals, record, {
-                    get() {
-                        return (datum ??= materializeRow(block, row));
+            if (evaluateBlock && directlyIndexed) {
+                return {
+                    /** @param {ExpressionOutput} output */
+                    run(output) {
+                        try {
+                            return evaluateBlock(
+                                globals,
+                                output,
+                                rowCount(block),
+                                block.selection
+                            );
+                        } catch (cause) {
+                            throw evaluationError(cause);
+                        }
                     },
-                });
+                };
             }
-            const evaluate = createEvaluator(globals);
-            /** @param {number} index */
-            return (index) => {
-                row = index;
-                datum = undefined;
-                try {
-                    return evaluate(index);
-                } catch (cause) {
-                    throw new Error(
-                        `Error evaluating expression: ${expr}, ${cause.message}`,
-                        { cause }
-                    );
-                }
-            };
+            return { evaluate: bindRow(block, globals) };
         },
     };
 }

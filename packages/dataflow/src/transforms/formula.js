@@ -10,7 +10,12 @@ import { preserveOrdering } from "../ordering.js";
  * @returns {import("../graph.js").Operator}
  */
 export function createFormula({ expr, as }, compile, facetBindings) {
-    const expression = compileColumnExpression(expr, compile, facetBindings);
+    const expression = compileColumnExpression(
+        expr,
+        compile,
+        facetBindings,
+        "formula"
+    );
     const changes = { writtenFields: [as] };
     return {
         name: "formula",
@@ -18,13 +23,14 @@ export function createFormula({ expr, as }, compile, facetBindings) {
         run(input, values) {
             const output = mapBlocks(input, (block, facet) => {
                 const count = rowCount(block);
+                const prepared = count
+                    ? expression.prepareBlock(block, values, facet.metadata)
+                    : undefined;
                 const column = new Array(block.length);
-                if (count) {
-                    const evaluate = expression.bind(
-                        block,
-                        values,
-                        facet.metadata
-                    );
+                if (prepared?.run) {
+                    prepared.run(column);
+                } else if (prepared) {
+                    const { evaluate } = prepared;
                     const selection = block.selection;
                     if (selection) {
                         for (const row of selection)

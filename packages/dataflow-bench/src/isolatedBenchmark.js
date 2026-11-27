@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { arch, cpus, platform } from "node:os";
+import { resolve, sep } from "node:path";
 import process from "node:process";
+import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import {
     createAggregate,
@@ -13,10 +15,13 @@ import {
     createProject,
     createStack,
 } from "@genome-spy/dataflow";
-import { compileExpression } from "../../core/src/paramRuntime/expressionCompiler.js";
+import { compileExpression as compileHostExpression } from "../../core/src/paramRuntime/expressionCompiler.js";
 import kWayMerge from "../../core/src/utils/kWayMerge.js";
 import { columnPipeline, prepareColumns } from "./columnPipeline.js";
-import { rowReference } from "./rowReference.js";
+import {
+    loadRowReference,
+    rowReference as localRowReference,
+} from "./rowReference.js";
 
 /** @typedef {import("./rowReference.js").InputFacet} InputFacet */
 /** @typedef {import("./rowReference.js").Spec} Spec */
@@ -33,6 +38,8 @@ const { values: options } = parseArgs({
         input: { type: "string", default: "rows" },
         arm: { type: "string", default: "paired" },
         repeats: { type: "string", default: "11" },
+        expressions: { type: "string", default: "generated" },
+        "row-worktree": { type: "string" },
     },
 });
 const warmup = 3;
@@ -54,6 +61,19 @@ assert(
     ["paired", "row", "column"].includes(options.arm),
     "arm must be paired, row, or column"
 );
+
+assert(
+    ["generated", "scalar"].includes(options.expressions),
+    "expressions must be generated or scalar"
+);
+/** @type {import("../../dataflow/src/expressions/compile.js").ExpressionCompiler} */
+const compileExpression =
+    options.expressions === "generated"
+        ? compileHostExpression
+        : (expr) => ({
+              ...compileHostExpression(expr),
+              createBlockEvaluator: undefined,
+          });
 
 /** @param {InputFacet[]} input */
 function prepareInput(input) {
@@ -378,23 +398,24 @@ function groupingFixture() {
     }
 }
 
-const git = (/** @type {string[]} */ args) =>
-    execFileSync("git", args, {
-        encoding: "utf8",
-        cwd: new URL("../../../", import.meta.url),
-    }).trim();
+const candidateRoot = new URL("../../../", import.meta.url);
+const rowRoot = options["row-worktree"]
+    ? pathToFileURL(resolve(options["row-worktree"]) + sep)
+    : candidateRoot;
+/** @param {string[]} args @param {URL} [cwd] */
+const git = (args, cwd = candidateRoot) =>
+    execFileSync("git", args, { encoding: "utf8", cwd }).trim();
 assert.equal(
-    git([
-        "diff",
-        "--name-only",
-        rowBase,
-        "--",
-        "packages/core",
-        "packages/app",
-    ]),
+    git(
+        ["diff", "--name-only", rowBase, "--", "packages/core", "packages/app"],
+        rowRoot
+    ),
     "",
-    "The row reference checkout must match the pinned sources."
+    "Use --row-worktree with a checkout that matches the pinned Core and App sources."
 );
+const rowReference = options["row-worktree"]
+    ? await loadRowReference(new URL("packages/core/src/", rowRoot))
+    : localRowReference;
 const workloads = {
     signals: signalFixture,
     groupedCoverage: groupingFixture,
@@ -430,6 +451,7 @@ console.log(
             scale,
             input: options.input,
             arm: options.arm,
+            expressions: options.expressions,
             ...results,
         },
         null,

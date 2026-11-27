@@ -211,11 +211,15 @@ function createExpressionCodegen(scaleCall) {
 }
 
 /**
+ * @typedef {"formula" | "filter"} BlockExpressionKind
+ * @typedef {(globals: Record<string, unknown>, output: unknown[] | Uint32Array, count: number, selection: Uint32Array | undefined) => number} BlockExpressionEvaluator
+ *
  * @typedef { object } ExpressionProps
  * @prop { string[] } fields
  * @prop { string[] } globals
  * @prop { string } code
  * @prop {(globalObject: Record<string, any>) => (datum?: import("../data/flowNode.js").Datum) => any} [createEvaluator] Creates an evaluator over the already compiled expression using an alternate globals object.
+ * @prop {(kind: BlockExpressionKind) => BlockExpressionEvaluator} [createBlockEvaluator] Compiles a loop for an expression whose datum is a physical row index. The caller binds and validates columns before running it.
  * @prop { import("../paramRuntime/types.js").ParamRef<any>[] } [scaleDependencies]
  * @prop {Map<ScaleHelperKind, Set<import("../scales/scaleResolution.js").default>>} scaleBindings
  *
@@ -494,14 +498,15 @@ export default function createFunction(expr, globalObject = {}, context = {}) {
             }
         });
         const generatedCode = generate(parsed);
+        const errorPrefix = JSON.stringify(
+            `Error evaluating expression: ${expr}, `
+        );
 
         const createEvaluator = compileDatumAccessor(
             `try {
                 return (${generatedCode.code});
             } catch (e) {
-                throw new Error("Error evaluating expression: " + ${JSON.stringify(
-                    expr
-                )} + ", " + e.message, e);
+                throw new Error(${errorPrefix} + e.message, e);
             }`,
             datumFields,
             context.specLocation,
@@ -514,6 +519,32 @@ export default function createFunction(expr, globalObject = {}, context = {}) {
         // Reuse the compiled function so consumers can supply optimized global
         // storage without paying another parse/code-generation cost.
         exprFunction.createEvaluator = createEvaluator;
+        if (datumFields.size === 0) {
+            exprFunction.createBlockEvaluator = (kind) => {
+                const formula = kind === "formula";
+                const step = formula
+                    ? `output[datum] = (${generatedCode.code});`
+                    : `if ((${generatedCode.code})) output[size++] = datum;`;
+                return Function(
+                    "globalObject",
+                    "output",
+                    "count",
+                    "selection",
+                    `"use strict";
+                    ${formula ? "" : "let size = 0;"}
+                    try {
+                        if (selection) {
+                            for (const datum of selection) { ${step} }
+                        } else {
+                            for (let datum = 0; datum < count; datum++) { ${step} }
+                        }
+                    } catch (cause) {
+                        throw new Error(${errorPrefix} + cause.message, { cause });
+                    }
+                    return ${formula ? "count" : "size"};`
+                ).bind(functionContext);
+            };
+        }
         exprFunction.fields = generatedCode.fields;
         exprFunction.globals = generatedCode.globals;
         exprFunction.code = generatedCode.code;

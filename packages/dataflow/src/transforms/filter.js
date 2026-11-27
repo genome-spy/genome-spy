@@ -9,7 +9,12 @@ import { preserveOrdering } from "../ordering.js";
  * @returns {import("../graph.js").Operator}
  */
 export function createFilter({ expr }, compile, facetBindings) {
-    const expression = compileColumnExpression(expr, compile, facetBindings);
+    const expression = compileColumnExpression(
+        expr,
+        compile,
+        facetBindings,
+        "filter"
+    );
     return {
         name: "filter",
         parameters: expression.parameters,
@@ -17,12 +22,20 @@ export function createFilter({ expr }, compile, facetBindings) {
             const output = mapBlocks(input, (block, facet) => {
                 const count = rowCount(block);
                 if (!count) return block;
-                const test = expression.bind(block, values, facet.metadata);
+                const prepared = expression.prepareBlock(
+                    block,
+                    values,
+                    facet.metadata
+                );
                 const selection = new Uint32Array(count);
                 let size = 0;
-                for (let i = 0; i < count; i++) {
-                    const row = physicalIndex(block, i);
-                    if (test(row)) selection[size++] = row;
+                if (prepared.run) {
+                    size = prepared.run(selection);
+                } else {
+                    for (let i = 0; i < count; i++) {
+                        const row = physicalIndex(block, i);
+                        if (prepared.evaluate(row)) selection[size++] = row;
+                    }
                 }
                 return size === count
                     ? block

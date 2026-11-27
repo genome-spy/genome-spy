@@ -113,44 +113,71 @@ test("selection expressions retain field mapping and empty-selection policy", ()
     expect(pipeline.read()).toEqual([]);
 });
 
-test("a scale helper replays on a scoped mapping revision with the same domain", () => {
-    let pixels = 10;
-    const pipeline = columnPipeline(
-        [
-            createFormula(
-                { expr: 'scale("x", datum.value)', as: "projected" },
-                (text) => {
-                    const helpers = {};
-                    const resolution = {
-                        getScale: () => (/** @type {number} */ value) =>
-                            value * pixels,
-                        getMappingRef: () => ({}),
-                    };
-                    const expression = compileExpression(text, helpers, {
-                        resolveScaleResolution: () => resolution,
-                    });
-                    return {
-                        globals: expression.globals,
-                        dependencies: ["mapping"],
-                        createEvaluator: (values) =>
-                            expression.createEvaluator(
-                                Object.create(
-                                    helpers,
-                                    Object.getOwnPropertyDescriptors(values)
-                                )
-                            ),
-                    };
-                }
-            ),
-        ],
-        { mapping: 0 }
-    );
-    pipeline.submit([{ key: null, blocks: [packRows([{ value: 2 }])] }]);
-    expect(pipeline.read()[0].projected).toBe(20);
-    pixels = 30;
-    pipeline.replay({ mapping: 1 });
-    expect(pipeline.read()[0].projected).toBe(60);
-});
+test.each(["scalar", "generated"])(
+    "a scale helper replays on a scoped mapping revision in the %s evaluator",
+    (mode) => {
+        let pixels = 10;
+        const pipeline = columnPipeline(
+            [
+                createFormula(
+                    { expr: 'scale("x", datum.value)', as: "projected" },
+                    (text) => {
+                        const helpers = {};
+                        const resolution = {
+                            getScale: () => (/** @type {number} */ value) =>
+                                value * pixels,
+                            getMappingRef: () => ({}),
+                        };
+                        const expression = compileExpression(text, helpers, {
+                            resolveScaleResolution: () => resolution,
+                        });
+                        /** @param {import("../../dataflow/src/graph.js").Values} values */
+                        function bindHelpers(values) {
+                            return Object.create(
+                                helpers,
+                                Object.getOwnPropertyDescriptors(values)
+                            );
+                        }
+                        return {
+                            globals: expression.globals,
+                            dependencies: ["mapping"],
+                            createEvaluator(values) {
+                                if (mode === "generated") {
+                                    throw new Error(
+                                        "Expected the compiled block loop."
+                                    );
+                                }
+                                return expression.createEvaluator(
+                                    bindHelpers(values)
+                                );
+                            },
+                            createBlockEvaluator:
+                                mode === "generated"
+                                    ? (kind) => {
+                                          const evaluate =
+                                              expression.createBlockEvaluator(
+                                                  kind
+                                              );
+                                          return (values, ...args) =>
+                                              evaluate(
+                                                  bindHelpers(values),
+                                                  ...args
+                                              );
+                                      }
+                                    : undefined,
+                        };
+                    }
+                ),
+            ],
+            { mapping: 0 }
+        );
+        pipeline.submit([{ key: null, blocks: [packRows([{ value: 2 }])] }]);
+        expect(pipeline.read()[0].projected).toBe(20);
+        pixels = 30;
+        pipeline.replay({ mapping: 1 });
+        expect(pipeline.read()[0].projected).toBe(60);
+    }
+);
 
 test("sample has distinct rows and identifier handles repeated physical positions", () => {
     const block = {
