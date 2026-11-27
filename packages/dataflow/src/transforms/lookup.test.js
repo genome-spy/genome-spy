@@ -26,3 +26,65 @@ test("scopes self lookup by file and supports forward references", () => {
         )
     ).toEqual([3, null, 7, null]);
 });
+
+test("reads single-key matches across side blocks in selected order", () => {
+    const lookup = createLookup({
+        key: "id",
+        values: ["length"],
+        default: -1,
+    });
+    const input = {
+        ...packRows([{ id: "a" }, { id: "b" }, { id: "missing" }]),
+        selection: Uint32Array.of(1, 0, 2, 1),
+    };
+    const table = [{ key: null, blocks: [input] }];
+    /** @param {number} length */
+    function run(length) {
+        const side = [
+            {
+                key: null,
+                blocks: [
+                    packRows([{ id: "a", length: 3 }]),
+                    packRows([{ id: "b", length }, { id: "unmatched" }]),
+                ],
+            },
+        ];
+        return snapshot(lookup.run(table, {}, { lookup: side }), 1);
+    }
+    const old = run(7);
+    const next = run(9);
+    expect(
+        Array.from({ length: next.rowCount }, (_, i) => next.readRow(i).length)
+    ).toEqual([9, 3, -1, 9]);
+    expect(old.readRow(0).length).toBe(7);
+
+    const duplicate = packRows([{ id: "b" }, { id: "b" }]);
+    expect(() =>
+        lookup.run(table, {}, { lookup: [{ key: null, blocks: [duplicate] }] })
+    ).toThrow('Duplicate lookup key ["b"].');
+});
+
+test("distinguishes tuple keys with a shared first component", () => {
+    const lookup = createLookup({ key: ["chrom", "pos"], values: ["score"] });
+    const primary = packRows([
+        { chrom: "chr1", pos: 2 },
+        { chrom: "chr1", pos: 1 },
+    ]);
+    const foreign = packRows([
+        { chrom: "chr1", pos: 1, score: 10 },
+        { chrom: "chr1", pos: 2, score: 20 },
+    ]);
+    const output = snapshot(
+        lookup.run(
+            [{ key: null, blocks: [primary] }],
+            {},
+            {
+                lookup: [{ key: null, blocks: [foreign] }],
+            }
+        ),
+        1
+    );
+    expect([output.readRow(0).score, output.readRow(1).score]).toEqual([
+        20, 10,
+    ]);
+});

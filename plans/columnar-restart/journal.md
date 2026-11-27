@@ -1307,3 +1307,28 @@ measured calls per window after eight warmups. The packed GFF3 arm spent 11.44
 ms in the second exon Flatten against 3.11 ms for ordinary cells in a separate
 stage trace. Six-frame translation spent 8.79 ms in Window and 12.79 ms in its
 three Lookup stages.
+
+#### Lookup indices and readers
+
+CPU and allocation sampling covered 50 prepared six-frame updates. Lookup's hot
+path included tuple-key construction, trie traversal, and projected field reads.
+The sampler attributed about 1,629 MB of cumulative allocations to Lookup's
+block extension across those calls. Window row references and selection
+uniqueness checks also appeared in the profile.
+
+Lookup uses a flat Map for a single key and keeps its trie for composite keys.
+Each primary block reuses readers while its matches come from the same foreign
+block. Values are still read only when they match, and both index forms reject
+duplicates. All translation cases matched the pinned row executor.
+
+Two fresh-process medians for the 65,536-base wide window were 35.95–36.76 ms at
+baseline and 34.11–36.22 ms with the flat index alone. A second comparison
+measured 36.23–37.03 ms at baseline, 33.75–35.33 ms with reader reuse alone, and
+31.21–31.97 ms with both changes. The combined replacement timings were
+31.44–31.76 ms against 36.04–36.84 ms. A separate trace put the three retained
+Lookup stages at 9.05 ms combined.
+
+V8 optimized the original trie probe and both block writers. The flat-index
+trial still recorded wrong-map bailouts in the writer and triggered more OSR
+exits in unnamed loops. The stage trace showed a Lookup improvement even when
+whole-graph timings overlapped.

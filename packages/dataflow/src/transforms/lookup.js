@@ -1,6 +1,10 @@
 import { hasCell } from "../nestedColumns.js";
 import { mapBlocks, physicalIndex, rowCount } from "../block.js";
-import { bindBlockRowField, blockRows } from "../blockRows.js";
+import {
+    bindBlockRowField,
+    bindSharedFields,
+    blockRows,
+} from "../blockRows.js";
 import { bindField, fieldPath, getColumn } from "../fields.js";
 
 /** @typedef {import("../block.js").Block} Block */
@@ -52,6 +56,7 @@ export function createLookup(
     }
     const readKeys = keys.map((name) => bindBlockRowField(fieldPath(name)));
     const primaryPaths = primaryFields.map(fieldPath);
+    const singleKey = keys.length === 1;
     const defaultValue = fallback ?? null;
     const copyDefault =
         defaultValue && typeof defaultValue === "object"
@@ -60,17 +65,29 @@ export function createLookup(
 
     /** @param {readonly Block[]} blocks */
     function prepare(blocks) {
-        /** @type {KeyNode} */
-        const index = { children: new Map() };
+        /** @type {Map<unknown, BlockRow> | undefined} */
+        const singleIndex = singleKey ? new Map() : undefined;
+        /** @type {KeyNode | undefined} */
+        const tupleIndex = singleKey ? undefined : { children: new Map() };
         /** @type {BlockRow | undefined} */
         let first;
         for (const row of blockRows(blocks)) {
             first ??= row;
-            findKey(
-                index,
-                readKeys.map((read) => read(row)),
-                row
-            );
+            if (singleIndex) {
+                const key = readKeys[0](row);
+                if (singleIndex.has(key)) {
+                    throw new Error(
+                        `Duplicate lookup key ${JSON.stringify([key])}.`
+                    );
+                }
+                singleIndex.set(key, row);
+            } else {
+                findKey(
+                    tupleIndex,
+                    readKeys.map((read) => read(row)),
+                    row
+                );
+            }
         }
         let projected = values;
         if (!projected && first) {
@@ -85,16 +102,19 @@ export function createLookup(
             projected = fields.filter((name) => !keys.includes(name));
         }
         return {
-            index,
+            singleIndex,
+            tupleIndex,
             names: as ?? projected ?? [],
-            reads: (projected ?? []).map((name) =>
-                bindBlockRowField(values ? fieldPath(name) : [name])
+            bindValues: bindSharedFields(
+                (projected ?? []).map((name) =>
+                    values ? fieldPath(name) : [name]
+                )
             ),
         };
     }
 
     /** @param {Block} block @param {ReturnType<typeof prepare>} lookup */
-    function extend(block, { index, names, reads }) {
+    function extend(block, { singleIndex, tupleIndex, names, bindValues }) {
         const count = rowCount(block);
         if (!count || !names.length) return block;
 
@@ -111,15 +131,30 @@ export function createLookup(
             }
         }
         const keys = primaryPaths.map((path) => bindField(block, path));
+        /** @type {(row: number) => BlockRow | undefined} */
+        const matchRow = singleIndex
+            ? (row) => singleIndex.get(keys[0](row))
+            : (row) =>
+                  findKey(
+                      tupleIndex,
+                      keys.map((read) => read(row))
+                  );
         const columns = names.map(() => new Array(block.length));
+        /** @type {Block | undefined} */
+        let foreignBlock;
+        /** @type {((row: number) => unknown)[]} */
+        let readValues;
         for (let i = 0; i < count; i++) {
             const row = physicalIndex(block, i);
-            const match = findKey(
-                index,
-                keys.map((read) => read(row))
-            );
+            const match = matchRow(row);
+            if (match && foreignBlock !== match.block) {
+                foreignBlock = match.block;
+                readValues = bindValues(foreignBlock);
+            }
             for (let j = 0; j < columns.length; j++) {
-                columns[j][row] = match ? reads[j](match) : copyDefault();
+                columns[j][row] = match
+                    ? readValues[j](match.index)
+                    : copyDefault();
             }
         }
         return {
