@@ -4,6 +4,7 @@ import { createFormula } from "./formula.js";
 import { packRows } from "../fromRows.js";
 import { snapshot } from "../collector.js";
 import { Graph } from "../graph.js";
+import { bindField } from "../fields.js";
 
 test("replaces one column without changing the input and preserves numeric precision", () => {
     const block = packRows([{ value: 16777217, untouched: true }]);
@@ -39,6 +40,21 @@ test("lets expressions observe the whole record and a computed field", () => {
     );
     expect(output.readRow(0).observed).toEqual([true, false, undefined]);
     expect(output.readRow(1).observed).toEqual([true, true, 5]);
+});
+
+test("preserves holes outside the rows written by a selected Formula", () => {
+    const block = {
+        ...packRows([{ value: undefined }, { value: 1 }]),
+        selection: Uint32Array.of(0),
+    };
+    const formula = createFormula(
+        { expr: "datum.value", as: "copy" },
+        compileExpression
+    );
+    const [facet] = formula.run([{ key: null, blocks: [block] }], {}, {});
+    const read = bindField(facet.blocks[0], ["copy"]);
+    expect(read(0)).toBeUndefined();
+    expect(() => read(1)).toThrow('Invalid field "copy"');
 });
 
 test.each([1, 2])("rejects missing replacement cell %s", (missing) => {

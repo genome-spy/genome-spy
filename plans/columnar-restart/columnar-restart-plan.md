@@ -120,6 +120,15 @@ dictionary layout changes, compiled loop variants, transform fusion, and
 workload-specific admission until there is evidence from the standard path.
 [Ordering contract](engine-design.md#ordering-guarantees)
 
+Extend the presence and ordering contracts where the Stack profiles showed a
+composed benefit. Let producers that fill an entire column certify presence on
+the column itself. Let a facet certify exact logical group ends when its
+producer already emits those groups. Measure the two changes independently.
+Check group traversal through Stack and the shared Window and JoinAggregate
+operator, including a graph that changes row positions. Keep only changes that
+improve measured workloads and use the existing publication boundaries.
+[Stack profiles](journal.md#stack-cpu-and-allocation-breakdown)
+
 Extend the paired correctness suite around the contracts being tuned. Measure
 changes against both the current columnar baseline and the pinned row engine.
 Record improvements, unsuccessful experiments, and remaining costs in the

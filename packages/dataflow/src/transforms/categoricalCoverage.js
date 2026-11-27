@@ -1,7 +1,7 @@
 import FlatQueue from "flatqueue";
 import { physicalIndex, rowCount } from "../block.js";
 import { bindSharedFields } from "../blockRows.js";
-import { fieldPath } from "../fields.js";
+import { fieldPath, markDenseColumn } from "../fields.js";
 import { UNIQUE_ID_KEY } from "../kernels/identifierAllocator.js";
 import { withOrdering } from "../ordering.js";
 
@@ -152,6 +152,7 @@ export function createCategoricalCoverage({
                     }
                 }
                 advance(Infinity);
+                for (const column of columns) markDenseColumn(column);
                 return withOrdering(
                     {
                         ...facet,

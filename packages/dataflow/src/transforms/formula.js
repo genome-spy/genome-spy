@@ -1,5 +1,6 @@
 import { mapBlocks, physicalIndex, rowCount } from "../block.js";
 import { compileColumnExpression } from "../expressions/compile.js";
+import { markDenseColumn } from "../fields.js";
 import { preserveOrdering } from "../ordering.js";
 
 /**
@@ -28,6 +29,7 @@ export function createFormula({ expr, as }, compile, facetBindings) {
                         column[row] = evaluate(row);
                     }
                 }
+                if (!block.selection) markDenseColumn(column);
                 return {
                     ...block,
                     columns: { ...block.columns, [as]: column },

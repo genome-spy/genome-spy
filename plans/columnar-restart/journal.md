@@ -619,3 +619,30 @@ helped independently and reuses an existing storage contract. Holding on to the
 group array reduced allocation without a corresponding latency win. Profiling
 fragmented facets and selections from Core remains separate from these
 single-block-per-facet tests.
+
+### Retained producer guarantees
+
+The independent review favored dense output certification and producer-supplied
+group ends. It deferred selection uniqueness until it has a representative
+composed workload. Reusing group arrays reduced allocations without improving
+the measured latency.
+
+#### Dense output columns
+
+CategoricalCoverage now certifies its complete output arrays. Formula certifies
+the array when it fills the entire physical block. Columns written through a
+selection can retain holes. All readers can use the existing presence
+certificate by column identity, including after an order-preserving selection,
+projection, or fan-out.
+
+A paired graph control toggled certification with all other code held constant.
+On Apple M5 and Node `v26.8.1`, each arm submitted prepared inputs and replayed
+regrouping 37 times per process after ten warmups. Both matched the pinned row
+output. The table reports ranges of medians from two processes per fixture.
+
+| Workload       | Phase              | Existing presence handling (ms) | Producer certification (ms) |
+| -------------- | ------------------ | ------------------------------: | --------------------------: |
+| Wide synthetic | Prepared execution |                     39.49–41.09 |                 34.99–36.51 |
+| Wide synthetic | Regroup            |                     35.93–39.03 |                 33.70–34.17 |
+| ChromHMM       | Prepared execution |                     61.47–62.37 |                 58.09–59.15 |
+| ChromHMM       | Regroup            |                     64.93–65.92 |                 61.34–62.69 |
