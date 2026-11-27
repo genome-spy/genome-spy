@@ -46,9 +46,10 @@ a kernel. Bind on the same blocks in the same order as today. Preparation and
 execution share the chosen readers and scoped values for that block. The first
 milestone uses the current graph and operator entry points.
 
-Follow the binder's required-root checks in their existing order, including a
-static read in an expression branch that later short-circuits. Keep computed,
-nested, and inherited field resolution with the existing readers.
+Check required roots before selecting a generated kernel. When presence is
+incomplete, use the authored expression over logical rows. The host checks
+static reads in authored order within each row, including reads in branches that
+short-circuit. Preserve computed, nested, and inherited field resolution.
 
 Use the current input's guarantees at their actual scope. A declared field can
 be absent on some rows. A dense column can contain more than one value type.
@@ -197,10 +198,10 @@ empty Filter result. Publish the requiring operator's actual bind failure
 through ordinary evaluation or diagnostic replay. The binder determines which
 row and field to report.
 
-Chunking changes validation order even when it materializes every stage. In the
-scratch audit an early missing `b` masked a later missing `a` within one
-Formula. The current engine binds `a` across the original block first. Streaming
-can also evaluate a downstream chunk before an upstream failure.
+The earlier binder could report a missing `a` on a later row before a missing
+`b` on the first row. Presence checks now select the kernel and the authored
+evaluator reports the first failure in logical row order. Streaming can still
+evaluate a downstream chunk before an upstream failure.
 
 Allow streaming only when the kernels can be safely repeated over captured
 inputs. For ASCAT, establish facts on the small, immutable Cross operands.

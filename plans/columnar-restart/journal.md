@@ -1251,3 +1251,29 @@ Exact ordered parity held against the pinned row engine, including the tissue
 and developmental-stage regroupings and both directions of window replacement.
 Regression cases cover category order at tied endpoints, span coalescing across
 blocks, primitive label identity, and chromosome resets.
+
+### Expression error order and repeated selections
+
+Formula separates repeated selections before writing their output column. Each
+logical occurrence retains its own result, including calls to observable helpers
+such as `random()`. Filter and Formula use presence checks to choose their
+kernel. When a required root is missing, the host evaluates the authored
+expression in logical row order. This preserves the first missing field or
+runtime error without retrying the expression.
+
+Directly indexed inputs still use the generated block loops. For present static
+paths that need indirection, the host reads lazily from a reusable record and
+keeps each packed value's identity within the current row. Computed and
+whole-record reads still get the full logical row. The indexed Proxy is gone.
+
+Two fresh processes per arm compared against `0451dffe6` with ordinary GC.
+ChromHMM prepared medians were 41.48–42.44 ms before and 42.47–43.19 ms after.
+ASCAT gamma replay medians were 15.68–19.08 and 15.56–16.01 ms on S96, and
+17.22–18.03 and 16.07–16.33 ms on S100. Both drivers audited ordered output
+against the pinned row reference.
+
+A 120,000-row Filter and Formula control exercised indirect nested reads. Two
+processes per arm measured 25 calls after ten warmups. Prepared medians fell
+from 12.71–12.74 to 6.61–6.69 ms with ordinary object cells and from 48.37–49.38
+to 26.04–26.54 ms with nullable packed structs. The output count and first and
+last scores matched the control in both layouts.

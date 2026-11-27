@@ -3,9 +3,8 @@ import { materializeRow } from "../block.js";
 import {
     bindField,
     findColumnPath,
-    indexedColumn,
-    indexedReader,
-    requireColumn,
+    firstMissingCell,
+    getColumn,
 } from "../fields.js";
 
 /** @typedef {import("estree").Node} Node */
@@ -44,10 +43,43 @@ function datumPath(node) {
 }
 
 /**
+ * Present static fields can be read lazily through one reusable record.
+ * Cache each value within the evaluation so a packed object keeps its identity.
+ * @param {Block} block
+ * @param {Iterable<string>} fields
+ */
+function bindStaticDatum(block, fields) {
+    const datum = {};
+    let row = -1;
+    let revision = 0;
+    for (const field of fields) {
+        const read = bindField(block, [field]);
+        let lastRevision = -1;
+        /** @type {unknown} */
+        let value;
+        Object.defineProperty(datum, field, {
+            enumerable: true,
+            get() {
+                if (lastRevision !== revision) {
+                    value = read(row);
+                    lastRevision = revision;
+                }
+                return value;
+            },
+        });
+    }
+    return (/** @type {number} */ index) => {
+        row = index;
+        revision++;
+        return datum;
+    };
+}
+
+/**
  * Lower direct datum reads to indexed columns, based on the paused GenomeSpy
  * PoC binder (82a287a81). Let the host's existing expression compiler own helper
- * semantics and global discovery. Bare and computed datum reads use one lazy
- * record for that evaluation, so expressions observing a record still work.
+ * semantics and global discovery. Expressions observing a record use the
+ * authored expression and see that row's actual fields.
  * @param {string} expr
  * @param {ExpressionCompiler} compile
  * @param {Readonly<Record<string, string>>} [facetBindings]
@@ -111,44 +143,45 @@ export function compileColumnExpression(
         return slot;
     }
 
+    const observesRecord = datumIdentifiers.some((node) => !syntax.has(node));
     /** @type {Map<string, {path: readonly string[], slot: string}>} */
     const columns = new Map();
     for (const [node, path] of fieldReads) {
-        if (nestedReads.has(node)) continue;
+        if (observesRecord || nestedReads.has(node)) continue;
         const key = JSON.stringify(path);
         if (!columns.has(key)) columns.set(key, { path, slot: allocateSlot() });
         node.object = identifier(columns.get(key).slot);
         node.property = identifier("datum");
         node.computed = true;
     }
-    /** @type {string | undefined} */
-    let record;
-    for (const node of datumIdentifiers) {
-        if (!syntax.has(node)) node.name = record ??= allocateSlot();
-    }
-
     const serialize = codegenExpression({
         constants: {},
         globalvar: (name) => name,
         functions: () =>
             Object.fromEntries(Array.from(calls, (name) => [name, name])),
     });
-    let evaluator;
-    try {
-        evaluator = compile(serialize(tree).code);
-    } catch (cause) {
-        throw new Error(`Invalid expression: ${expr}, ${cause.message}`, {
-            cause,
-        });
+    /** @param {string} source */
+    function compileEvaluator(source) {
+        let evaluator;
+        try {
+            evaluator = compile(source);
+        } catch (cause) {
+            throw new Error(`Invalid expression: ${expr}, ${cause.message}`, {
+                cause,
+            });
+        }
+        if (!evaluator.createEvaluator)
+            throw new Error(
+                "The expression compiler must supply an evaluator factory."
+            );
+        return evaluator;
     }
-    const { createEvaluator } = evaluator;
-    if (!createEvaluator)
-        throw new Error(
-            "The expression compiler must supply an evaluator factory."
-        );
 
+    const evaluator = compileEvaluator(
+        observesRecord ? expr : serialize(tree).code
+    );
+    let authoredEvaluator = observesRecord ? evaluator : undefined;
     const internal = new Set(columns.values().map(({ slot }) => slot));
-    internal.add(record);
     const globalsUsed = evaluator.globals.filter((name) => !internal.has(name));
     const facetFields = globalsUsed.filter((name) =>
         Object.hasOwn(facetBindings, name)
@@ -164,38 +197,9 @@ export function compileColumnExpression(
 
     const required = new Set(columns.values().map(({ path }) => path[0]));
     const evaluateBlock =
-        kind && !record ? evaluator.createBlockEvaluator?.(kind) : undefined;
-
-    /** @param {Block} block @param {Values} values @param {Values} facet */
-    function bindInputs(block, values, facet) {
-        const globals = { ...values };
-        for (const name of facetFields)
-            globals[name] = facet[facetBindings[name]];
-
-        /** @type {Map<string, import("../block.js").Column>} */
-        const roots = new Map(
-            required.keys().map((name) => [name, requireColumn(block, name)])
-        );
-        let directlyIndexed = !!evaluateBlock;
-        for (const { path, slot } of columns.values()) {
-            const direct =
-                path.length === 1
-                    ? roots.get(path[0])
-                    : findColumnPath(block, path);
-            const column = direct
-                ? indexedColumn(direct)
-                : indexedReader(block.length, bindField(block, path));
-            globals[slot] = column;
-            if (
-                directlyIndexed &&
-                !Array.isArray(column) &&
-                !ArrayBuffer.isView(column)
-            ) {
-                directlyIndexed = false;
-            }
-        }
-        return { globals, directlyIndexed };
-    }
+        kind && !observesRecord
+            ? evaluator.createBlockEvaluator?.(kind)
+            : undefined;
 
     /** @param {Error} cause */
     function evaluationError(cause) {
@@ -205,45 +209,34 @@ export function compileColumnExpression(
         );
     }
 
-    /** @param {Block} block @param {Values} globals */
-    function bindRow(block, globals) {
-        let row = -1;
-        /** @type {Record<string, unknown> | undefined} */
-        let datum;
-        if (record) {
-            Object.defineProperty(globals, record, {
-                get() {
-                    return (datum ??= materializeRow(block, row));
-                },
-            });
-        }
-        const evaluate = createEvaluator(globals);
-        /** @param {number} index */
-        return (index) => {
-            row = index;
-            datum = undefined;
-            try {
-                return evaluate(index);
-            } catch (cause) {
-                throw evaluationError(cause);
-            }
-        };
-    }
+    /**
+     * @param {Block} block
+     * @param {Values} values
+     * @param {Values} facet
+     * @param {boolean} useBlockLoop
+     */
+    function prepare(block, values, facet, useBlockLoop) {
+        const globals = { ...values };
+        for (const name of facetFields)
+            globals[name] = facet[facetBindings[name]];
 
-    return {
-        parameters,
-        /** @param {Block} block @param {Values} values @param {Values} [facet] */
-        bind(block, values, facet = {}) {
-            return bindRow(block, bindInputs(block, values, facet).globals);
-        },
-        /** @param {Block} block @param {Values} values @param {Values} [facet] */
-        prepareBlock(block, values, facet = {}) {
-            const { globals, directlyIndexed } = bindInputs(
-                block,
-                values,
-                facet
-            );
-            if (evaluateBlock && directlyIndexed) {
+        const complete =
+            !observesRecord &&
+            required.values().every((name) => {
+                const column = getColumn(block, name);
+                return column && firstMissingCell(block, column) === undefined;
+            });
+        const indexed =
+            complete &&
+            columns.values().every(({ path, slot }) => {
+                const column = findColumnPath(block, path);
+                if (!Array.isArray(column) && !ArrayBuffer.isView(column))
+                    return false;
+                globals[slot] = column;
+                return true;
+            });
+        if (indexed) {
+            if (useBlockLoop && evaluateBlock) {
                 return {
                     run() {
                         try {
@@ -258,7 +251,39 @@ export function compileColumnExpression(
                     },
                 };
             }
-            return { evaluate: bindRow(block, globals) };
+            const evaluate = evaluator.createEvaluator(globals);
+            return {
+                evaluate(/** @type {number} */ row) {
+                    try {
+                        return evaluate(row);
+                    } catch (cause) {
+                        throw evaluationError(cause);
+                    }
+                },
+            };
+        }
+
+        // Presence checks only select the kernel. The host evaluator reports
+        // errors at the original evaluation point, in logical row order.
+        authoredEvaluator ??= compileEvaluator(expr);
+        const evaluate = authoredEvaluator.createEvaluator(globals);
+        const readDatum = complete
+            ? bindStaticDatum(block, required)
+            : (/** @type {number} */ row) => materializeRow(block, row);
+        return {
+            evaluate: (/** @type {number} */ row) => evaluate(readDatum(row)),
+        };
+    }
+
+    return {
+        parameters,
+        /** @param {Block} block @param {Values} values @param {Values} [facet] */
+        bind(block, values, facet = {}) {
+            return prepare(block, values, facet, false).evaluate;
+        },
+        /** @param {Block} block @param {Values} values @param {Values} [facet] */
+        prepareBlock(block, values, facet = {}) {
+            return prepare(block, values, facet, true);
         },
     };
 }

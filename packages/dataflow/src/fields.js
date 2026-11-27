@@ -158,23 +158,3 @@ export function findColumnPath(block, path) {
     }
     return column;
 }
-
-/** @param {number} length @param {(row: number) => unknown} read */
-export function indexedReader(length, read) {
-    return new Proxy(
-        { length },
-        {
-            get(target, name) {
-                if (name === "length") return target.length;
-                if (typeof name === "string") return read(Number(name));
-            },
-        }
-    );
-}
-
-/** @param {import("./block.js").Column} column */
-export function indexedColumn(column) {
-    return isStruct(column) || isList(column)
-        ? indexedReader(column.length, (row) => readCell(column, row))
-        : column;
-}

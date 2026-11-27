@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { compileExpression } from "../../../core/src/paramRuntime/expressionCompiler.js";
 import { createFormula } from "./formula.js";
 import { packRows } from "../fromRows.js";
@@ -80,7 +80,41 @@ test("preserves holes outside the rows written by a selected Formula", () => {
     expect(() => read(1)).toThrow('Invalid field "copy"');
 });
 
-test("binds replacement columns and reports missing fields in authored order", () => {
+test.each(["generated", "scalar"])(
+    "writes each repeated logical row independently with the %s evaluator",
+    (mode) => {
+        const block = {
+            ...packRows([{ value: "shared" }], "source"),
+            selection: Uint32Array.of(0, 0),
+        };
+        const formula = createFormula(
+            { expr: "random()", as: "draw" },
+            (expr) =>
+                mode === "generated"
+                    ? compileExpression(expr)
+                    : {
+                          ...compileExpression(expr),
+                          createBlockEvaluator: undefined,
+                      }
+        );
+        const random = vi
+            .spyOn(Math, "random")
+            .mockReturnValueOnce(0.1)
+            .mockReturnValueOnce(0.2);
+        try {
+            const table = formula.run([{ key: null, blocks: [block] }], {}, {});
+            const output = snapshot(table, 1);
+            expect(output.readRow(0)).toEqual({ value: "shared", draw: 0.1 });
+            expect(output.readRow(1)).toEqual({ value: "shared", draw: 0.2 });
+            expect(table[0].blocks[0].file).toBe("source");
+            expect(random).toHaveBeenCalledTimes(2);
+        } finally {
+            random.mockRestore();
+        }
+    }
+);
+
+test("binds replacement columns and reports missing fields in logical row order", () => {
     const formula = createFormula(
         { expr: "true ? datum.value + 1 : datum.required", as: "derived" },
         compileExpression
@@ -121,8 +155,17 @@ test("binds replacement columns and reports missing fields in authored order", (
     expect(selected.snapshot.readRow(0).derived).toBe("x1");
     expect(selected.snapshot.readRow(1).derived).toBeNaN();
 
-    // The binder validates the complete first field before moving to the next.
     expect(replace(sparse)).toMatchObject({
+        status: "failed",
+        origin: transform,
+        error: {
+            message:
+                'Invalid field "required". Available fields or properties: value',
+        },
+    });
+    expect(
+        replace({ ...sparse, selection: Uint32Array.of(3, 2) })
+    ).toMatchObject({
         status: "failed",
         origin: transform,
         error: {
