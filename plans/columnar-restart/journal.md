@@ -1605,3 +1605,48 @@ columnar engine on all three fixtures. The typed harness prepares numeric
 columns before submission. The measured scope is the standalone engine and its
 collectors. Core callers, renderer preparation, and presentation still need
 their own measurements at cutover.
+
+### Test-scoped Core probe
+
+The probe runs two real headless unit views that share a CSV source. Its lookup
+reads a relation derived from a parent-owned named dataset. The ordinary Core
+row engine runs the same authored fixture for comparison.
+
+- The real URL and named sources feed a single batch adapter. The adapter reads
+  source success after Core finishes its completion fan-out, and packs each
+  physical file separately. A stable Core streaming job settles the graph,
+  installs all changed endpoints, then notifies consumers. Named data requests a
+  synchronous flush at the enclosing transaction boundary.
+- The existing expression compiler supplies helper functions and mapping refs.
+  Both generated and scalar evaluators receive the captured helpers. The binding
+  subscribes to real scoped refs and submits their values within the same
+  settlement as ingress updates. A width-dependent range reruns the scale
+  expression while the size scale domain stays fixed.
+- The real scale reads field values through the test collector in logical column
+  order. The public bounded read copies only one result and reads one additional
+  row to detect truncation. The picking controller consumes controlled
+  framebuffer IDs. Replacement invalidates an in-flight pick before observation,
+  and reusing the same pick ID resolves the new snapshot.
+- Removing one view disposes its graph handles, including its subscription to a
+  parameter owned by the surviving parent. Updating that parent ref after
+  removal and updating the sibling's scope both succeed. The sibling continues
+  to consume the shared source.
+
+The two engines matched initial rows, the width-driven mapping update, and the
+final results of a batched named-data and scoped-parameter change. The probe
+published both changed branches together. The row control may reload CSV for
+parameter replay, so the comparison waits for source readiness as well as the
+reactive propagation barrier. The columnar probe separately checks child
+failure, successful empty side input, and a ready empty collector.
+
+In 15 diagnostic repetitions of each test on Node 26.8.1, median CPU-side
+elapsed times were about 2 µs per packed fixture block, 21 µs per graph
+settlement, 2 µs per column domain scan, and 13 µs for a public read limited to
+one row. These timings describe the three-row fixture. They serve to separate
+adapter costs from graph work. The picking check covers the Core controller and
+snapshot handoff with a simulated framebuffer result.
+
+The test used the existing graph API. The probe owns the fixture topology, the
+batch adapter, and the collector adapter in one test file. A later Core
+implementation still needs to elaborate general view graphs and connect snapshot
+revisions and column readers to actual renderer resources.

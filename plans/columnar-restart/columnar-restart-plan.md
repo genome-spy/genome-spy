@@ -225,17 +225,41 @@ the current engine. [Storage ownership](engine-design.md#blocks-and-publication)
 
 ### 3. Prove the Core boundary after isolated acceptance
 
-Use a test-scoped Core entry point to run the first graph with CSV and
-`datasets.set()` through the same ingress adapter. Connect existing view
-construction, scoped parameters, and output consumers within the probe. Verify
-real replacement, domain invalidation, picking across two marks, and failure
-isolated to a child. Use a small composed case with a derived side input to
-verify revision and readiness. Resolve the assumptions recorded in the isolated
-interface review. Refactor Core's adapters and affected call sites, including
-supported extension boundaries, before binding the remaining Core and App
-consumers. [Core verification](verification.md#core-cutover)
+The headless probe passes on the restart branch. Review the adapter findings
+before applying the binding to production Core callers.
+[Probe results](journal.md#test-scoped-core-probe)
 
-Tentative commit `refactor(core): bind the isolated graph to Core`.
+Use the headless Core view hierarchy for a probe with two unit views sharing one
+CSV input. The parent builds a derived lookup table from a named dataset. Use
+the same authored fixture on the ordinary row path as a control. The test-owned
+columnar wiring binds the fixture's operators explicitly and keeps the existing
+Core flow builder and public entry points on their ordinary path.
+
+- Use the real CSV and named-source loaders. A shared batch adapter preserves
+  physical file metadata and packs successful inputs. Schedule a stable
+  settlement job in Core's existing reactive runtime. Install every changed
+  collector state before notifying its consumers.
+- Bind expression globals from each view's scope. Preserve helper functions
+  captured by Core's compiler and submit the mapping refs as graph dependencies.
+  Resize a view whose size scale has a fixed domain and a width-dependent range.
+  Replace the named data and change a scoped parameter within the same Core
+  transaction. Check successful empty output and child failure.
+- Expose snapshots through a test-owned collector adapter. Use the real scale
+  domain consumer, a bounded embedding read, and Core's explicit picking API
+  with a controlled picking buffer. Invalidate an outstanding read on snapshot
+  replacement. Verify that removal releases the child handles and subscriptions
+  while the sibling continues to update.
+- Record packing, settlement, and consumer work separately on the fixture. Keep
+  one columnar engine entry point for this test and the standalone suites.
+  Removing the probe should remove its adapter and fixture with no changes to
+  the production flow builder, renderer, or public API.
+
+Resolve the assumptions recorded in the isolated interface review before
+extending the binding to other Core and App consumers.
+[Core verification](verification.md#core-cutover)
+
+Tentative commit
+`test(core): exercise columnar settlement through Core adapters`.
 
 ### 4. Verify and switch Core
 
