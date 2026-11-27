@@ -377,3 +377,39 @@ merge gathers multiple buffers. Interval order and start-before-end need
 separate guarantees. Unschematized records and expressions with mixed outputs
 still need a place in the model. The value of typing the boundary extends beyond
 eliding these particular guards.
+
+### Dictionary codes and categorical grouping
+
+Traced `addCount` on Node `v26.8.1` with V8 `14.6.202.34-node.28`. TurboFan
+inlined the helper and specialized the addition to a checked integer operation.
+Both string and integer Map keys still used `FindOrderedHashMapEntry` and the
+Map mutation builtins. An untimed instrumented ChromHMM sweep counted 653,988
+lookups, 583,786 sets, and 70,202 deletions across the active counts and pending
+changes.
+
+Paired scratch controls used the same already merged inputs and the same
+endpoint queue. The dense counters use integer codes as slots and retain
+insertion, deletion, and reinsertion order for both active and pending
+categories. Every arm matched the ordinary sweep after resolving labels. Each
+arm ran 37 measured repetitions after nine warmups in rotating order. The table
+shows medians across three process medians on Apple M5.
+
+| Sweep output and counting representation  | ChromHMM, 192,818 intervals, 15 categories | Synthetic, 103,680 intervals, 3 categories |
+| ----------------------------------------- | -----------------------------------------: | -----------------------------------------: |
+| String keys in Map, string output         |                                   25.97 ms |                                    6.59 ms |
+| Pre-encoded keys in Map, coded output     |                                   23.84 ms |                                    6.65 ms |
+| Pre-encoded keys and dense counts, codes  |                                   15.97 ms |                                    3.71 ms |
+| Pre-encoded keys and dense counts, labels |                                   17.59 ms |                                    4.49 ms |
+| Fresh encoding and dense counts, labels   |                                   20.37 ms |                                    5.65 ms |
+
+A separate encoding-only run took 2.35 ms on ChromHMM. In 25 isolated ChromHMM
+sweeps with label output, cumulative sampled JavaScript allocation fell from
+2,441 MB for string keys in Maps to 1,005 MB for dense counts. These controls
+time the sweep, with encoding included in the last arm. Merge, later operators,
+and rendering are outside the timer.
+
+The larger gain comes from direct indexing and ordered traversal without Map
+entries. Codes supplied by a producer can also remove the encoding pass. The
+experiment uses small dictionaries. Independently encoded blocks need compatible
+vocabularies or a remap before grouping across them, and larger vocabularies
+need a measurement that accounts for count storage.
