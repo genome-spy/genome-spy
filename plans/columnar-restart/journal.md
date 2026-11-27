@@ -800,3 +800,22 @@ The selected-input workload took 31.15 → 25.67 ms on side replacement with 19
 measured pairs. In separate ASCAT stage timing, the scoring Cross medians were
 23.50 ms on S96 and 32.73 ms on S100, compared with 79.02 and 95.95 ms in the
 baseline profile. Aggregate still took 63.59 and 64.40 ms.
+
+#### Incremental sums trial
+
+A sum-only lane accumulated numbers in group visit order. At the first
+non-number it kept the remaining values for the usual emission pass, preserving
+coercion order across groups and Infinity cancellation. A field shared with
+another reducer stayed buffered. The trial matched the pinned row outputs and
+passed a focused coercion-order check.
+
+| Sample | Existing gamma replay (ms) | Incremental numeric prefix (ms) |
+| ------ | -------------------------: | ------------------------------: |
+| S96    |              153.64–165.72 |                   162.04–178.94 |
+| S100   |              181.50–184.96 |                   193.77–205.95 |
+
+The comparison used two processes with 11 measured pairs after four warmups and
+the same ASCAT fixture. The mixed-reducer side replacement was 24.56 → 24.17 ms.
+Avoiding the sum buffers did not provide a repeatable composed speedup. The
+candidate added per-value dispatch and a deferred lane, so the ordinary
+reduction remains in production.
