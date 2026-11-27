@@ -94,3 +94,43 @@ test("root and named flatten preserve shared GFF3-like child occurrences", () =>
         { gene: "G2", child: "shared", tag: ["basic"] },
     ]);
 });
+
+test("projects nested children in selected order and keeps absent leaf values", () => {
+    const flatten = createFlatten({ fields: "items", as: "item" });
+    const project = createProject({
+        fields: ["item.attributes.label"],
+        as: ["label"],
+    });
+    const input = [
+        {
+            key: null,
+            blocks: [
+                packRows([
+                    {
+                        items: [
+                            { attributes: { label: "A" } },
+                            { attributes: null },
+                            { attributes: {} },
+                            { attributes: { label: null } },
+                        ],
+                    },
+                ]),
+            ],
+        },
+    ];
+    const [facet] = flatten.run(input, {}, {});
+    const [block] = facet.blocks;
+    const selected = [
+        {
+            ...facet,
+            blocks: [{ ...block, selection: Uint32Array.of(3, 2, 0) }],
+        },
+    ];
+
+    expect(rows(project.run(selected, {}, {}))).toStrictEqual([
+        { label: null },
+        { label: undefined },
+        { label: "A" },
+    ]);
+    expect(() => project.run([facet], {}, {})).toThrow(TypeError);
+});

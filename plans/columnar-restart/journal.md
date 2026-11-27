@@ -1486,3 +1486,41 @@ for Lookup. Both FASTA strands and all six GFF3 outputs matched the pinned row
 executor. The Lookup controls also matched the prior columnar implementation for
 selections, defaults, duplicate keys, side replacement, composite keys,
 self-lookup, and error and getter order.
+
+### GFF3 nested projection
+
+The ordinary nested-object path spent most of the loaded 2 Mb window in the
+final exon Flatten and Project. The profile put ordinary gather and nested field
+reads among the hottest functions. Named Flatten now certifies the columns it
+fills with ordinary child values, including explicit padding. The shared field
+binder can then read a nested path directly from its dense parent column. It
+still evaluates the property path in order. A selected-child test preserves null
+and absent leaf values and checks the error from a selected null parent.
+
+In two stage traces the final exon Project fell from 4.62–4.84 to 2.66–2.89 ms
+on the loaded window and from 2.83–2.97 to 1.77–2.03 ms on the neighbor. Three
+fresh processes per arm used 17 warmups and 29 measured calls per window on
+Apple M5 with Node 26.8.1. The pooled prepared-execution results were:
+
+| GFF3 window | Pinned row median / p95 (ms) | Columnar before (ms) | Columnar after (ms) |
+| ----------- | ---------------------------: | -------------------: | ------------------: |
+| Loaded      |                 9.99 / 12.17 |         9.21 / 11.50 |         8.16 / 9.46 |
+| Neighbor    |                  5.71 / 8.44 |          6.09 / 7.40 |         5.48 / 6.37 |
+
+The first production FASTA comparison moved in opposite directions across the
+two windows. In a separate recheck with two fresh processes per arm and 39
+measured updates per window after 20 warmups, wide medians were 21.19 and 21.23
+ms. Replacement medians were 21.30 and 19.79 ms. V8 traces showed similar
+deoptimization counts and varying GC pauses. All six GFF3 outputs and both FASTA
+strands matched the pinned row engine on opening, wide, and replacement fixtures
+where applicable.
+
+The fully packed GFF3 input took 15.66–15.70 ms on the loaded window before
+packing costs. Packed gathering allocated most of the sampled 27.7 MB per
+update, versus 7.7 MB for ordinary nested inputs. A scratch list gather computed
+offsets first and wrote indices directly to a sized typed buffer. It reduced
+packed execution to 12.59–12.77 ms, still above the ordinary path. A separate
+trial skipped inherited columns overwritten by named Flatten. It saved about 0.5
+ms on packed input and ordinary-input timings overlapped. Both trials matched
+the row engine. Sharing inherited list selections is a larger opportunity than
+further tuning how those copied indices are written.

@@ -1,5 +1,10 @@
 import { mapBlocks, physicalIndex, rowCount } from "../block.js";
-import { bindField, fieldPath, findColumnPath } from "../fields.js";
+import {
+    bindField,
+    fieldPath,
+    findColumnPath,
+    markDenseColumn,
+} from "../fields.js";
 import {
     gatherColumn,
     gatherFields,
@@ -124,6 +129,7 @@ export function createFlatten({ fields, as = fields, index }) {
                 const additions = Object.fromEntries(
                     names.map((name, i) => {
                         const { column } = inputs[i];
+                        if (!column) markDenseColumn(childValues[i]);
                         return [
                             name,
                             column

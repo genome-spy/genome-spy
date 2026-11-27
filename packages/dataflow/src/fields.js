@@ -70,9 +70,11 @@ export function bindField(block, path) {
     const direct = nested.length ? findColumnPath(block, path) : undefined;
     if (direct) return (row) => readCell(direct, row);
 
-    if (column && !nested.length && !isList(column) && !isStruct(column)) {
-        if (denseColumns.has(column) && block.length === column.length)
-            return (row) => column[row];
+    const ordinary = column && !isList(column) && !isStruct(column);
+    const dense =
+        ordinary && denseColumns.has(column) && block.length === column.length;
+    if (ordinary && !nested.length) {
+        if (dense) return (row) => column[row];
         return (row) => {
             if (Object.hasOwn(column, row)) return column[row];
             if (name in ordinaryRecord)
@@ -83,7 +85,9 @@ export function bindField(block, path) {
 
     return (row) => {
         let value;
-        if (column && hasCell(column, row)) {
+        if (dense) {
+            value = column[row];
+        } else if (column && hasCell(column, row)) {
             value = readCell(column, row);
         } else if (name in ordinaryRecord) {
             value = Reflect.get(ordinaryRecord, name);
