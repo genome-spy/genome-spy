@@ -263,6 +263,8 @@ Tentative commit
 
 ### 4. Verify and switch Core
 
+[Proposed Core–dataflow boundary and cutover sequence](core-dataflow-boundary.md)
+
 On the restart branch, connect the remaining sources, render consumers, and App
 provenance to the columnar graph. Validate the candidate with columnar execution
 as its sole ordinary route and run the row reference from a separate pinned
@@ -293,6 +295,7 @@ this extension.
 
 - [Engine design and first synthetic slice](engine-design.md)
 - [Compatibility, synthetic benchmarks, and cutover checks](verification.md)
+- [Production Core–dataflow boundary](core-dataflow-boundary.md)
 - [Pinned PoC evidence and candidate code](poc-reference.md)
 - [Current Core graph and lifecycle](../../packages/core/docs/architecture/views-and-dataflow.md#dataflow-graph)
 - [Current Core reactivity](../../packages/core/docs/architecture/reactivity.md#coherent-synchronous-updates)
