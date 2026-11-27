@@ -768,3 +768,35 @@ Cross sends each produced record directly through the formula chain. The
 standalone columnar graph expands columns for all 775,680 products, then writes
 one full result column per Formula. That makes this use case sensitive to the
 representation of the product and the work of consuming it.
+
+### Shared ASCAT optimizations
+
+Each control uses the same graph and the checked-in ASCAT score expressions. The
+scratch comparator loads the previous committed standalone engine as a control
+and checks both arms against the pinned row outputs at the two gamma settings.
+The second workload filters two operands, crosses them, evaluates a different
+Formula, and groups duplicate keys with a sum and a mean. Its side alternates
+between two nonempty inputs, with an empty replacement in the correctness check.
+Timings exclude readback, input packing, and GC forced before each arm.
+
+#### Direct Cross writes
+
+Copy the foreign values into ordinary arrays in product order, using indexed
+writes and certifying each fully written column. The existing gather still
+handles the primary columns. The composed check exercises repeated selected
+positions, a foreign replacement, and a retained older snapshot.
+
+Apple M5 and Node `v26.8.1`, 11 alternating measured pairs after four warmups in
+each of two processes. Table values are ranges across the process medians.
+
+| Sample | Phase              | Existing writer (ms) | Direct fills (ms) |
+| ------ | ------------------ | -------------------: | ----------------: |
+| S96    | Prepared execution |        212.33–215.62 |     168.21–172.06 |
+| S96    | Gamma replay       |        213.05–220.33 |     174.40–180.39 |
+| S100   | Prepared execution |        251.66–252.85 |     192.15–198.80 |
+| S100   | Gamma replay       |        256.87–268.81 |     205.18–211.47 |
+
+The selected-input workload took 31.15 → 25.67 ms on side replacement with 19
+measured pairs. In separate ASCAT stage timing, the scoring Cross medians were
+23.50 ms on S96 and 32.73 ms on S100, compared with 79.02 and 95.95 ms in the
+baseline profile. Aggregate still took 63.59 and 64.40 ms.

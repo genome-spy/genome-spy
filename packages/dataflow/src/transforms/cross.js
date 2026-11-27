@@ -1,5 +1,6 @@
 import { mapBlocks, physicalIndex, rowCount } from "../block.js";
 import { blockRows } from "../blockRows.js";
+import { markDenseColumn } from "../fields.js";
 import { gatherFields, hasCell, readCell } from "../nestedColumns.js";
 
 /** @typedef {import("../block.js").Table} Table */
@@ -76,11 +77,15 @@ export function createCross(side = "cross") {
                         (i + 1) * inner.size
                     );
                 const columns = { ...gatherFields(block.columns, parents) };
-                for (const [name, values] of Object.entries(inner.fields))
-                    columns[name] = Array.from(
-                        { length },
-                        (_, i) => values[i % inner.size]
-                    );
+                for (const [name, values] of Object.entries(inner.fields)) {
+                    const column = new Array(length);
+                    for (let start = 0; start < length; start += inner.size) {
+                        for (let i = 0; i < inner.size; i++)
+                            column[start + i] = values[i];
+                    }
+                    markDenseColumn(column);
+                    columns[name] = column;
+                }
                 return { length, columns, file: block.file };
             });
         },

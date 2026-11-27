@@ -1,5 +1,6 @@
 import { expect, test, vi } from "vitest";
 import {
+    createAggregate,
     createCoordinateLookup,
     createCross,
     createLinearizeGenomicCoordinate,
@@ -188,6 +189,84 @@ test("cross uses primary-major order and accepts an empty side revision", () => 
     ]);
     graph.settle({ sources: new Map([[secondary, rowsInput([])]]) });
     expect(ready(graph.read(result)).rowCount).toBe(0);
+});
+
+test("cross scores selected rows with repeated keys across side replacements", () => {
+    const graph = new Graph();
+    const primary = graph.source("selected rows");
+    const secondary = graph.source("weights");
+    const product = graph.transform(primary, createCross(), {
+        sides: { cross: secondary },
+    });
+    const scored = graph.transform(
+        product,
+        createFormula(
+            { expr: "datum.value * datum.weight", as: "score" },
+            compileExpression
+        )
+    );
+    const grouped = graph.transform(
+        scored,
+        createAggregate({
+            groupby: ["group"],
+            fields: ["score"],
+            ops: ["sum"],
+            as: ["total"],
+        })
+    );
+    const productOutput = graph.collect(product, "product");
+    const totals = graph.collect(grouped, "totals");
+    const source = packRows(
+        [
+            { group: "A", value: 1 },
+            { group: "B", value: 9 },
+            { group: "A", value: 2 },
+        ],
+        "first"
+    );
+    graph.settle({
+        sources: new Map([
+            [
+                primary,
+                {
+                    status: "ready",
+                    table: [
+                        {
+                            key: null,
+                            blocks: [
+                                {
+                                    ...source,
+                                    selection: Uint32Array.of(2, 0, 0),
+                                },
+                            ],
+                        },
+                    ],
+                },
+            ],
+            [secondary, rowsInput([{ weight: 4 }, { weight: 5 }])],
+        ]),
+    });
+    const firstProduct = ready(graph.read(productOutput));
+    expect(firstProduct.facets[0].blocks[0].file).toBe("first");
+    expect(firstProduct.readRow(1)).toEqual({
+        group: "A",
+        value: 2,
+        weight: 5,
+    });
+    expect(ready(graph.read(totals)).readRow(0)).toEqual({
+        group: "A",
+        total: 36,
+    });
+
+    graph.settle({
+        sources: new Map([[secondary, rowsInput([{ weight: 7 }])]]),
+    });
+    expect(ready(graph.read(totals)).readRow(0)).toEqual({
+        group: "A",
+        total: 28,
+    });
+    expect(ready(graph.read(productOutput)).rowCount).toBe(3);
+    expect(firstProduct.readRow(1).weight).toBe(5);
 });
 
 test("assembly configuration is a scoped input to coordinate linearization", () => {
