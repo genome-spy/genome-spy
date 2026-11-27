@@ -208,7 +208,12 @@ reductions over the same input field and coercion and cancellation in the
 original visit order. For compact views, check the ordinary field, projection,
 gather, and snapshot paths and include a composition where a consumer performs
 another write. Check a neighboring non-Cross workload for reader regressions.
-Record rejected controls separately in the journal.
+
+For close timings, first compare two identical arms. Use fresh processes and the
+ordinary module paths when loading two engine copies biases the result. Time
+phase measurements separately from instrumented V8 profiles. At the end of an
+odd-length replay loop, compare outputs at the last gamma used. Record rejected
+controls separately in the journal.
 
 ## Core cutover
 

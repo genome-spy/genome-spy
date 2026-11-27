@@ -868,3 +868,45 @@ Fresh-process replay medians were 141.30–142.91 → 126.44–135.15 ms on S96 
 took 20.51–20.95 ms at baseline and 17.11 ms with the new loop. Its
 interquartile ranges overlapped. The ASCAT replays showed gains in both runs,
 with each candidate compared against eager Cross with both direct fills.
+
+#### Compact products and reader trials
+
+An operand-backed column described which input cells to repeat. In the scratch
+graph it supported ordinary reads, selected gathers, projection, and snapshot
+readback. The ASCAT audit and the selected-input graph checked values and order
+through side replacement.
+
+- The indexed Proxy let the existing expression compiler read the compact
+  columns. Replay rose from about 156 and 181 ms to 906 and 1,025 ms in the
+  first paired S96 and S100 run. A scalar getter brought it down to 356 and 408
+  ms. The same getter on plain arrays took 266 and 311 ms in a separate paired
+  run. The indirection itself accounted for a substantial penalty.
+- Expanding the repeated values on the first indexed read returned Formula to
+  ordinary arrays. A fresh S96 process took 180.17 ms at that point, compared
+  with 165.53–171.10 ms for the eager writer with direct foreign fills.
+  Expansion delayed some allocation and still paid for the hot columns.
+- Using the compact columns' primitive repeat lengths in Aggregate amortized
+  group lookups as well. Against the eager writer with both direct fills, fresh
+  replay on S96 took 126.97–131.60 ms, compared with 141.30–142.91 ms. S100 took
+  149.47–158.62 ms, compared with 155.26–160.84 ms. The selected replacement
+  case took 18.12 ms in one process, against 20.51–20.95 ms in two control
+  processes. These gains were too small and variable for an additional column
+  layout, materialization cache, and expanded reader contracts. The run-length
+  guarantee is separately testable with eager storage.
+
+Splitting the eager product into blocks of up to 4,096 rows at primary-row
+boundaries gave 133.18–139.56 ms on S96 and 152.56–164.12 ms on S100. The 16,384
+target gave 138.47 and 161.19 ms in one run. The selected replacement graph gave
+19.36 ms at 4,096 rows. Changing block size gave inconsistent effects across the
+two ASCAT inputs and adds more arrays, block objects, and expression bindings.
+Leave block sizing for workloads with evidence about the tradeoff.
+
+A separate expression-binding trial skipped resetting lazy whole-record state
+for expressions that only access columns. It measured 143.42 and 147.16 ms
+against the 141.30–142.91 and 155.26–160.84 ms controls. With a mixed result and
+an additional callback path for record-aware expressions, the trial was dropped.
+
+An odd-length replay run first failed its final comparison because it compared
+the columnar output at gamma 0.65 with the pinned row output at gamma 0.55.
+Replaying the row reference to the final gamma fixed the audit. That run was
+discarded and repeated.
