@@ -1121,3 +1121,16 @@ start-to-return deltas, which include any collection during the run. The
 regression test visits typed, coercible, and typed blocks in one facet and
 checks repeated positions, cancellation, duplicate authored sums, and a later
 missing field that must take precedence over coercion.
+
+#### Typed foreign columns in Cross
+
+Cross now recognizes numeric lanes after gathering the selected foreign rows. It
+repeats each dense Float64 lane with typed-array copies. Mixed lanes retain
+ordinary values, including numeric strings. The test changes the type at side
+replacement and reads the old publication again.
+
+In two fresh processes per arm, ASCAT gamma replay moved from 105.31–109.79 to
+83.45–96.07 ms on S96 and from 115.31–129.57 to 98.11–99.44 ms on S100. Each
+process measured 11 calls after five warmups and audited the ordered output
+against the pinned row engine. Formula still wrote ordinary arrays during these
+runs, so the all-sum reducer was not yet taking typed ranges on ASCAT.

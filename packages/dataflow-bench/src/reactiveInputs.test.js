@@ -252,6 +252,10 @@ test("cross scores selected rows with repeated keys across side replacements", (
         ],
         "first"
     );
+    const weights = {
+        ...packRows([{ weight: 4 }, { weight: "excluded" }, { weight: 5 }]),
+        selection: Uint32Array.of(0, 2),
+    };
     graph.settle({
         sources: new Map([
             [
@@ -271,11 +275,20 @@ test("cross scores selected rows with repeated keys across side replacements", (
                     ],
                 },
             ],
-            [secondary, rowsInput([{ weight: 4 }, { weight: 5 }])],
+            [
+                secondary,
+                {
+                    status: "ready",
+                    table: [{ key: null, blocks: [weights] }],
+                },
+            ],
         ]),
     });
     const firstProduct = ready(graph.read(productOutput));
     expect(firstProduct.facets[0].blocks[0].file).toBe("first");
+    expect(firstProduct.facets[0].blocks[0].columns.weight).toBeInstanceOf(
+        Float64Array
+    );
     expect(firstProduct.readRow(1)).toEqual({
         group: "A",
         value: 2,
@@ -287,13 +300,15 @@ test("cross scores selected rows with repeated keys across side replacements", (
     });
 
     graph.settle({
-        sources: new Map([[secondary, rowsInput([{ weight: 7 }])]]),
+        sources: new Map([[secondary, rowsInput([{ weight: "7" }])]]),
     });
     expect(ready(graph.read(totals)).readRow(0)).toEqual({
         group: "A",
         total: 28,
     });
-    expect(ready(graph.read(productOutput)).rowCount).toBe(3);
+    const replacement = ready(graph.read(productOutput));
+    expect(replacement.rowCount).toBe(3);
+    expect(replacement.readRow(0).weight).toBe("7");
     expect(firstProduct.readRow(1).weight).toBe(5);
 });
 

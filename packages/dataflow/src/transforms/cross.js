@@ -4,10 +4,11 @@ import { markDenseColumn, markPrimitiveRuns } from "../fields.js";
 import { gatherColumn, hasCell, readCell } from "../nestedColumns.js";
 
 /** @typedef {import("../block.js").Table} Table */
+/** @typedef {unknown[] | Float64Array} ForeignColumn */
 
 /** @param {string} [side] @returns {import("../graph.js").Operator} */
 export function createCross(side = "cross") {
-    /** @type {WeakMap<Table, {size: number, fields: Record<string, unknown[]>}>} */
+    /** @type {WeakMap<Table, {size: number, fields: Record<string, ForeignColumn>}>} */
     const cache = new WeakMap();
     /** @param {Table} table */
     function prepare(table) {
@@ -37,7 +38,15 @@ export function createCross(side = "cross") {
             for (const name of names)
                 fields[name][i] = readCell(block.columns[name], index);
         }
-        return { size: rows.length, fields };
+        const prepared = Object.fromEntries(
+            Object.entries(fields).map(([name, values]) => [
+                name,
+                values.every((value) => typeof value === "number")
+                    ? Float64Array.from(values)
+                    : values,
+            ])
+        );
+        return { size: rows.length, fields: prepared };
     }
     return {
         name: "cross",
@@ -71,11 +80,7 @@ export function createCross(side = "cross") {
                 }
                 const columns = repeatPrimaryColumns(block, count, inner.size);
                 for (const [name, values] of Object.entries(inner.fields)) {
-                    const column = new Array(length);
-                    for (let start = 0; start < length; start += inner.size) {
-                        for (let i = 0; i < inner.size; i++)
-                            column[start + i] = values[i];
-                    }
+                    const column = repeatForeignColumn(values, length);
                     markDenseColumn(column);
                     columns[name] = column;
                 }
@@ -83,6 +88,23 @@ export function createCross(side = "cross") {
             });
         },
     };
+}
+
+/** @param {ForeignColumn} values @param {number} length */
+function repeatForeignColumn(values, length) {
+    if (values instanceof Float64Array) {
+        const column = new Float64Array(length);
+        for (let start = 0; start < length; start += values.length) {
+            column.set(values, start);
+        }
+        return column;
+    }
+
+    const column = new Array(length);
+    for (let start = 0; start < length; start += values.length) {
+        for (let i = 0; i < values.length; i++) column[start + i] = values[i];
+    }
+    return column;
 }
 
 /**
