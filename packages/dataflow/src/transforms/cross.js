@@ -1,6 +1,6 @@
 import { mapBlocks, physicalIndex, rowCount } from "../block.js";
 import { blockRows } from "../blockRows.js";
-import { markDenseColumn } from "../fields.js";
+import { markDenseColumn, markPrimitiveRuns } from "../fields.js";
 import { gatherColumn, hasCell, readCell } from "../nestedColumns.js";
 
 /** @typedef {import("../block.js").Table} Table */
@@ -110,15 +110,26 @@ function repeatPrimaryColumns(block, count, copies) {
             }
             const column = new Array(length);
             let dense = true;
+            let primitive = true;
             for (let i = 0; i < count; i++) {
                 const row = physicalIndex(block, i);
                 if (Object.hasOwn(source, row)) {
-                    column.fill(source[row], i * copies, (i + 1) * copies);
+                    const value = source[row];
+                    if (
+                        value !== null &&
+                        (typeof value === "object" ||
+                            typeof value === "function")
+                    )
+                        primitive = false;
+                    column.fill(value, i * copies, (i + 1) * copies);
                 } else {
                     dense = false;
                 }
             }
-            if (dense) markDenseColumn(column);
+            if (dense) {
+                markDenseColumn(column);
+                if (primitive && copies > 1) markPrimitiveRuns(column, copies);
+            }
             return [name, column];
         })
     );

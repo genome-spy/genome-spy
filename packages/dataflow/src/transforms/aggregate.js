@@ -10,7 +10,7 @@ import {
     variance,
 } from "d3-array";
 import { physicalIndex, rowCount } from "../block.js";
-import { bindField, fieldPath } from "../fields.js";
+import { bindField, commonPrimitiveRunWidth, fieldPath } from "../fields.js";
 
 // Match Core's aggregateOps.js, including D3's missing-value and coercion rules.
 /** @type {Record<"valid" | "sum" | "min" | "max" | "mean" | "q1" | "median" | "q3" | "variance", (values: any[]) => unknown>} */
@@ -81,7 +81,12 @@ export function createAggregate({ groupby = [], fields, ops, as }) {
                     const valueReaders = paths.map((path) =>
                         bindField(block, path)
                     );
-                    for (let i = 0, count = rowCount(block); i < count; i++) {
+                    const width = commonPrimitiveRunWidth(block, keys);
+                    for (
+                        let i = 0, count = rowCount(block);
+                        i < count;
+                        i += width
+                    ) {
                         const row = physicalIndex(block, i);
                         let group = root;
                         for (const read of groupReaders) {
@@ -98,9 +103,12 @@ export function createAggregate({ groupby = [], fields, ops, as }) {
                                 group.children.set(value, (child = newGroup()));
                             group = child;
                         }
-                        group.count++;
-                        for (let j = 0; j < valueReaders.length; j++) {
-                            group.values[j].push(valueReaders[j](row));
+                        group.count += width;
+                        const end = row + width;
+                        for (let r = row; r < end; r++) {
+                            for (let j = 0; j < valueReaders.length; j++) {
+                                group.values[j].push(valueReaders[j](r));
+                            }
                         }
                     }
                 }

@@ -10,9 +10,37 @@ const ordinaryRecord = Object.freeze({});
 /** @type {WeakSet<import("./block.js").Column>} */
 const denseColumns = new WeakSet();
 
+// Each run of the given width holds one primitive value in physical row order.
+/** @type {WeakMap<import("./block.js").Column, number>} */
+const primitiveRuns = new WeakMap();
+
 /** @param {import("./block.js").Column} column An immutable column with every cell present. */
 export function markDenseColumn(column) {
     denseColumns.add(column);
+}
+
+/**
+ * @param {import("./block.js").Column} column An immutable, fully written column.
+ * @param {number} width A run width that evenly divides the column length.
+ */
+export function markPrimitiveRuns(column, width) {
+    primitiveRuns.set(column, width);
+}
+
+/** @param {Block} block @param {readonly (readonly string[])[]} paths */
+export function commonPrimitiveRunWidth(block, paths) {
+    if (block.selection) return 1;
+    let width;
+    for (const path of paths) {
+        if (path.length !== 1) return 1;
+        const column = getColumn(block, path[0]);
+        if (!column || column.length !== block.length) return 1;
+        const current = primitiveRuns.get(column);
+        if (current === undefined || (width !== undefined && current !== width))
+            return 1;
+        width = current;
+    }
+    return width ?? 1;
 }
 
 /** @param {string} field */

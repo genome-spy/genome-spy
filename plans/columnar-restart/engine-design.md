@@ -135,6 +135,12 @@ their writes leave the keys intact. A Filter that removes rows keeps the weaker
 contiguity guarantee. These decisions use the current facet's published facts
 and each operator's local effects.
 
+An immutable column can also certify fixed-width physical runs of one primitive
+value. A consumer can reuse a group lookup within each run when the block has no
+selection and every direct grouping column certifies the same width. The same
+tuple can occur in separate runs. Aggregate keeps the usual group identity and
+first-seen output order across runs and blocks.
+
 Order constraints attached to data are sufficient for these runtime decisions.
 Removing an operator from the graph would require a guarantee across future
 publications and a check of its other observable effects. Defer graph rewrites

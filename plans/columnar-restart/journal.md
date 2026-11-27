@@ -910,3 +910,28 @@ An odd-length replay run first failed its final comparison because it compared
 the columnar output at gamma 0.65 with the pinned row output at gamma 0.55.
 Replaying the row reference to the final gamma fixed the audit. That run was
 discarded and repeated.
+
+#### Repeated primitive keys in eager products
+
+Cross certifies the physical run width on a fully written primitive primary
+column, using the column's immutable identity. Aggregate performs one group
+lookup per run when all grouping columns have the same certified width and the
+block has no selection. A key can recur in nonadjacent runs. Each value still
+visits its existing reducer buffer in order. The regression test covers a
+repeated key and a later selection that reorders and duplicates positions.
+
+The ordinary-layout implementation took 121.71–127.49 ms on S96 and
+131.90–136.96 ms on S100 in two fresh processes, compared with the matching
+controls at 136.68–143.49 and 145.34–152.66 ms. Each matched the pinned row
+results at both gamma settings.
+
+The selected replacement control falls back to per-row lookup because one key
+comes from the foreign operand. Pooled medians moved in both directions in short
+runs. Measuring each replacement direction over 48 calls exposed two bands near
+15–16 and 21–22 ms, with the assignment of bands to directions reversing in
+identical control processes. Candidate quartiles covered the same bands. A
+separate V8 deoptimization trace showed similar shape mismatches and tier
+transitions in both engines. It did not isolate a persistent fallback
+regression. A row loop that cached the next run boundary and a split-loop
+variant with a shared group lookup also passed parity. They offered little extra
+benefit across the two cases.
