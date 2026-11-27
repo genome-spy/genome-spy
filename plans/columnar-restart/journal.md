@@ -935,3 +935,60 @@ transitions in both engines. It did not isolate a persistent fallback
 regression. A row loop that cached the next run boundary and a split-loop
 variant with a shared group lookup also passed parity. They offered little extra
 benefit across the two cases.
+
+#### Generated expression blocks
+
+The PoC's compiled Formula and Filter loops bound columns and parameters once
+per block. DynSeq window projection matched the specialized column code at
+roughly 0.036 ms. The generic Epilogos scorer retained a 7.3× paired speedup
+over Core objects on 264 profiles despite packing expanded span values. The
+PoC's standalone ASCAT harness combined generated loops with typed numeric
+buffers, bounded blocks, and a numeric reducer that assumed each run had a
+unique key. Its flat replays were 14.94 and 19.06 ms. Compact operands brought
+those to 12.22 and 16.21 ms. This comparison isolated about 3 ms for operand
+representation within that harness. The specialized reduction and executor also
+differ from the ordinary restart graph.
+
+A scratch host compiler wrapped the same generated expression and helper context
+in contiguous and selected block loops. Formula wrote its ordinary array and
+Filter wrote the usual index selection. Static reads over ordinary indexed
+columns used the generated body. Whole-record and indirect reads retained the
+scalar fallback. This prototype exercised ASCAT plus the selected replacement
+graph without adding an indirect reader to the product.
+
+Standalone ASCAT replay went from 121.71–127.49 to 107.88–111.03 ms on S96 and
+from 131.90–136.96 to 111.45–115.06 ms on S100. All 9,696 ordered results
+matched in both directions. The neighboring graph returned identical rows
+through the nonempty and empty side replacements. Its pooled median of 15.85 ms
+was within the control variation. The prototype is evidence for a host-owned
+block evaluator contract. It used a scratch host compiler overlay. Production
+still uses the existing host interface and scalar evaluator, with traversal
+chosen once per block. Keep helper context, diagnostics, and scope in the
+compiler when that contract is added.
+
+Historical sources are `plans/columnar-dataflow-poc/expressions-plan.md` and
+`plans/columnar-dataflow-poc/ascat-plan.md` at `e79ea68e3`.
+[PoC evidence and code pointers](poc-reference.md)
+
+#### Final standalone comparison
+
+At `359244e52`, two fresh Node processes ran 13 alternating measured pairs after
+four warmups, using the same pinned row engine and audit as the original
+standalone comparison. The table reports the two process medians per arm as
+ranges. Ordered scores matched exactly at both gamma values and after reset.
+
+| Sample | Phase              | Pinned rows (ms) | Standalone columns (ms) |
+| ------ | ------------------ | ---------------: | ----------------------: |
+| S96    | Prepared execution |    165.21–169.55 |           115.36–121.94 |
+| S96    | Gamma replay       |    163.13–171.84 |           119.74–126.62 |
+| S100   | Prepared execution |    193.00–199.65 |           130.97–134.78 |
+| S100   | Gamma replay       |    194.33–198.65 |           139.22–148.62 |
+
+The production replay now takes 25–28% less time than the row engine on these
+samples. In a separate stage run, the scoring Cross took 7.20 and 8.31 ms. The
+five product-sized Formula medians sum to 45.78 and 49.04 ms. Aggregate took
+42.92 and 45.33 ms. On S96, a separate CPU profile put about 36% of sampled time
+in garbage collection, 33% in Formula, 22% in Aggregate, and 7% in Cross after
+excluding a profiler startup sample. Cross construction is now a smaller cost
+than evaluating and allocating intermediate columns, and grouping and reducing
+them.

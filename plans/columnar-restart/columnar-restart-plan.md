@@ -182,6 +182,15 @@ publication through fan-out and replay.
 [DuckDB vector layouts](https://duckdb.org/docs/current/internals/vector)
 [ASCAT verification](verification.md#ascat-gamma-adjustment)
 
+The PoC compiled contiguous and selected Formula and Filter loops using the host
+expression compiler. Test generated block loops over ordinary arrays first, with
+the same helpers, scoped parameters, row order, and field validation as the
+scalar evaluator. Use the measured loop benefit to decide whether adding a host
+compiler interface is worthwhile. Measure numeric output storage and indirect
+column reads independently. Keep this within the ordinary operators so every
+graph uses the same execution and publication path.
+[Compiled loop evidence](poc-reference.md#shared-columnar-performance)
+
 #### Dictionary columns and expression binding
 
 Design an explicit dictionary layout alongside the existing list and struct
