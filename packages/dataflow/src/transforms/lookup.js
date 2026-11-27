@@ -5,7 +5,7 @@ import {
     bindSharedFields,
     blockRows,
 } from "../blockRows.js";
-import { bindField, fieldPath, getColumn } from "../fields.js";
+import { bindField, fieldPath, getColumn, markDenseColumn } from "../fields.js";
 
 /** @typedef {import("../block.js").Block} Block */
 /** @typedef {import("../block.js").Table} Table */
@@ -156,6 +156,9 @@ export function createLookup(
                     ? readValues[j](match.index)
                     : copyDefault();
             }
+        }
+        if (!block.selection) {
+            for (const column of columns) markDenseColumn(column);
         }
         return {
             ...block,

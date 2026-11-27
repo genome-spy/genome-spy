@@ -1,7 +1,7 @@
 import { compare } from "vega-util";
 import { separateRepeatedRows } from "../block.js";
 import { blockRows, bindBlockRowField } from "../blockRows.js";
-import { fieldPath } from "../fields.js";
+import { fieldPath, markDenseColumn } from "../fields.js";
 import partitionRows, { contiguousGroups } from "../kernels/partitionRows.js";
 import { prepareWindow, evaluateWindow } from "../kernels/windowPartition.js";
 import { getContiguousGroups, preserveOrdering } from "../ordering.js";
@@ -81,10 +81,12 @@ export function createWindow(spec) {
                         columns: {
                             ...block.columns,
                             ...Object.fromEntries(
-                                plan.outputFields.map((name, i) => [
-                                    name,
-                                    outputs.get(block)[i],
-                                ])
+                                plan.outputFields.map((name, i) => {
+                                    const column = outputs.get(block)[i];
+                                    if (!block.selection)
+                                        markDenseColumn(column);
+                                    return [name, column];
+                                })
                             ),
                         },
                     })),

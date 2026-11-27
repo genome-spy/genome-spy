@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { snapshot } from "../collector.js";
+import { bindField } from "../fields.js";
 import { packRows } from "../fromRows.js";
 import { createLookup } from "./lookup.js";
 
@@ -34,7 +35,12 @@ test("reads single-key matches across side blocks in selected order", () => {
         default: -1,
     });
     const input = {
-        ...packRows([{ id: "a" }, { id: "b" }, { id: "missing" }]),
+        ...packRows([
+            { id: "a" },
+            { id: "b" },
+            { id: "missing" },
+            { id: "unused" },
+        ]),
         selection: Uint32Array.of(1, 0, 2, 1),
     };
     const table = [{ key: null, blocks: [input] }];
@@ -57,6 +63,9 @@ test("reads single-key matches across side blocks in selected order", () => {
         Array.from({ length: next.rowCount }, (_, i) => next.readRow(i).length)
     ).toEqual([9, 3, -1, 9]);
     expect(old.readRow(0).length).toBe(7);
+    expect(() => bindField(next.facets[0].blocks[0], ["length"])(3)).toThrow(
+        'Invalid field "length"'
+    );
 
     const duplicate = packRows([{ id: "b" }, { id: "b" }]);
     expect(() =>

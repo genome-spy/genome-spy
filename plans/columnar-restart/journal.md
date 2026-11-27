@@ -1347,3 +1347,32 @@ stage trace put Window at 6.80 ms against 9.53 ms for the wide case. A direct
 numeric-order scan saved Window time in a scratch arm but produced overlapping
 whole-graph medians and needed additional order checks. The direct writer had
 the clearer composed result.
+
+#### Dense Lookup and Window output
+
+Both operators certify output columns they fill at every physical row. Selected
+outputs keep their holes, as checked by direct field reads. This lets downstream
+expression preparation reuse the existing presence evidence. In isolated trials,
+Lookup and Window certification each saved time in the wide fixture. Together
+with direct Window output, the wide pipeline measured 25.76–26.71 ms against
+31.27–31.90 ms after the Lookup index and reader changes.
+
+A trial that certified Filter selection uniqueness sometimes helped the stage
+trace but had two slow whole-graph processes. The V8 trace did not reproduce the
+largest slowdown, so its cause remains unresolved. Replacing selected expression
+loops with indexed loops also produced overlapping composed timings. Neither
+trial was retained.
+
+Final checks audited all six GFF3 outputs and both FASTA strands against the
+pinned row executor. In two fresh processes per arm after 13 warmups and with 23
+measured calls per window, medians were:
+
+| Six-frame operation | Pinned row (ms) | Before this pass (ms) | Current columnar (ms) |
+| ------------------- | --------------: | --------------------: | --------------------: |
+| 65,536-base wide    |     43.65–47.26 |           37.03–41.06 |           28.22–28.32 |
+| Window replacement  |     45.08–47.55 |           37.06–38.68 |           27.99–28.90 |
+
+The separate wide-stage trace measured 5.46 ms for Window and 8.98 ms for the
+three Lookup calls. Across 50 updates per arm, separately sampled cumulative
+JavaScript allocation fell from about 4,077 MB to 2,008 MB. These are allocation
+estimates rather than retained or peak memory measurements.

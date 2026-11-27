@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { snapshot } from "../collector.js";
+import { bindField } from "../fields.js";
 import { packRows } from "../fromRows.js";
 import { createWindow } from "./window.js";
 
@@ -38,3 +39,20 @@ test.each([
         expect(table[0].blocks[0].file).toBe("positions");
     }
 );
+
+test("keeps holes in columns written over a selection", () => {
+    const window = createWindow({
+        type: "window",
+        ops: ["lead"],
+        fields: ["pos"],
+        as: ["next"],
+    });
+    const input = {
+        ...packRows([{ pos: 1 }, { pos: 2 }, { pos: 3 }]),
+        selection: Uint32Array.of(0, 2),
+    };
+    const [facet] = window.run([{ key: null, blocks: [input] }], {}, {});
+    const read = bindField(facet.blocks[0], ["next"]);
+    expect([read(0), read(2)]).toEqual([3, null]);
+    expect(() => read(1)).toThrow('Invalid field "next"');
+});
