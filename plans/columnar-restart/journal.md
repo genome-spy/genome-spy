@@ -1391,3 +1391,39 @@ went from 25.51–26.56 to 24.54–24.62 ms and replacement from 25.45–26.87 t
 Separate sampling across 50 updates put estimated cumulative JavaScript
 allocation at 2,008 MB before and 1,758 MB after, about 5 MB less per update.
 The six-frame and GFF3 outputs matched the pinned row executor.
+
+#### Window and Lookup position trials
+
+Scratch variants ran against `86a7cd935`. Both six-frame strands matched the
+pinned row executor. Separate compatibility controls exercised Window peers,
+frames, grouped sorts, contiguous groups across blocks, shared JoinAggregate
+results, repeated selections, and sparse field errors. Lookup controls covered
+duplicate and SameValueZero keys, composite keys, side replacement, file-scoped
+self-lookup, and the read order for sparse and accessor-backed side columns.
+
+The Window trial used logical row ordinals with block and physical-position
+arrays. It kept the current partition evaluators and sort semantics. On the
+65,536-base fixture the Window stage took 3.29 ms against 5.45 ms, and sampled
+allocation per full update fell from 35.16 to 28.25 MB. A grouped, sorted
+multi-block Window with selected rows took 16.28–17.21 ms against 22.74–23.07
+ms. On 7,000 bases the composed median was 2.06–2.11 ms against 2.22–2.31 ms.
+The shortcut for one block gave mixed results. In a separate V8 check, sorting
+65,536 already ordered positions called the comparator 65,535 times for an Array
+and 524,288 times for a Uint32Array. Keep the sortable ordinals in ordinary
+arrays if this prototype becomes production code.
+
+The two-pass Lookup trial resolved positions and gathered one projected column
+at a time. With a stable 16,384-row side it took 1.89–1.93 ms against 2.19–2.22
+ms. Replacing the side took 6.88–6.99 ms against 3.24–3.26 ms. The CPU profile
+showed time in descriptor checks that prove reordered reads are safe, and in
+index preparation. A fused trial indexed positions directly for a single foreign
+block, used bound readers, and wrote results in primary row order. It took
+1.80–1.82 ms against 2.25–2.29 ms with a stable side and 2.36–2.48 ms against
+3.23–3.27 ms on replacement. This avoids a second index and descriptor scan
+while keeping the match-order diagnostics.
+
+The combined scratch arm used generic Window ordinals and the fused Lookup. Two
+processes per arm measured 23 updates per wide window after 13 warmups. Full
+six-frame medians were 19.91–22.37 ms against 24.33–24.66 ms. Replacement
+medians were 18.71–20.75 ms against 24.06–24.48 ms. The comparison is for
+prepared standalone execution.
