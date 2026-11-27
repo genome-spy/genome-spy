@@ -717,3 +717,54 @@ single-consumer graph measures the first-check cost, with a median paired change
 below 0.5 ms for each fixture and phase. The test checks reuse across a column
 rewrite and independent treatment of a repeated selection over the same source
 columns.
+
+### ASCAT gamma adjustment on the standalone engine
+
+The 9,696-candidate sunrise grid from the checked-in ASCAT example ran on the
+standalone graph at `f21cb0804` and the pinned Core row executor at `d9c18e8fa`.
+The two arms loaded the same local simulated S96 and S100 `fit-segments.tsv.gz`
+files. They used the specification's Cross, segment preparation, formulas,
+grouped sums, and output bounds. Both computed the LogR ratio once per segment
+before the score Cross.
+
+The timed replay changed only gamma, between 0.55 and 0.65. Both arms reused the
+settled candidate grid and cached segment input. The row arm used Core's
+parameter runtime and Cross side-input replay. The columnar arm submitted a
+parameter update to Graph. Before timing, ordered rows matched exactly at both
+settings and after switching back. The first minimizing pair `(purity, ploidy)`
+moved from (0.55, 2.75) to (0.54, 2.80) on S96, and from (0.65, 3.40) to (0.62,
+3.70) on S100.
+
+Apple M5, Node `v26.8.1`, two processes with 13 measured alternating pairs after
+four warmups. Each prepared-execution call submits inputs to a new prebuilt
+graph. Replay uses an already settled graph. GC before each arm, decoding, input
+packing, and readback were outside the timers. The table reports the two process
+medians per arm as ranges.
+
+| Sample | Product rows | Phase              | Pinned rows (ms) | Standalone columns (ms) |
+| ------ | -----------: | ------------------ | ---------------: | ----------------------: |
+| S96    |      775,680 | Prepared execution |    165.54–169.01 |           209.22–217.70 |
+| S96    |      775,680 | Gamma replay       |    165.24–166.57 |           216.70–218.77 |
+| S100   |      882,336 | Prepared execution |    193.42–195.92 |           259.85–266.08 |
+| S100   |      882,336 | Gamma replay       |    192.64–201.79 |           249.11–260.60 |
+
+Decoding the local files took 0.33–2.36 ms. Input packing took about 0.04 ms.
+The chromosome filter kept 80 of 84 segments on S96 and 91 of 93 on S100.
+Columnar gamma replay took 29–32% longer than the row reference.
+
+Separate stage timing over 11 replays placed the score Cross at 79 ms for S96
+and 96 ms for S100. Grouped Aggregate took 63 and 71 ms. The five pre-aggregate
+Formula passes totaled about 70 and 79 ms when summing their medians. The
+segment ratio formula took about 0.01 ms. Replay reused the grid Cross but
+materialized the full scoring product each time. Aggregate then read and grouped
+every product row. These measurements locate the major costs in Cartesian
+product construction and reduction. The PoC's historical product views were a
+different physical execution path from this standalone benchmark.
+
+A separate S96 CPU profile of 16 gamma replays attributed about 31% of columnar
+sample time to Cross, 22% to formulas, 19% to Aggregate, and 19% to GC. In the
+row arm, Cross accounted for about 7% under the same attribution rule. The row
+Cross sends each produced record directly through the formula chain. The
+standalone columnar graph expands columns for all 775,680 products, then writes
+one full result column per Formula. That makes this use case sensitive to the
+representation of the product and the work of consuming it.

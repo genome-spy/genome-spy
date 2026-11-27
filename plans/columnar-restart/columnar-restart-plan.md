@@ -115,9 +115,9 @@ individual specs. [Paired results](journal.md#isolated-performance-pass)
 The ordering prototype uses the guarantees of the categorical coverage sweep
 through Formula and Filter. Collect still performs regrouping when requested.
 Stack still applies the same within-group sort and offset calculation. Include
-unordered and replacement inputs in verification. Defer graph rewrites,
-dictionary layout changes, compiled loop variants, transform fusion, and
-workload-specific admission until there is evidence from the standard path.
+unordered and replacement inputs in verification. Defer graph rewrites, compiled
+loop variants, transform fusion, and workload-specific admission until there is
+evidence from the standard path.
 [Ordering contract](engine-design.md#ordering-guarantees)
 
 Extend the presence and ordering contracts where the Stack profiles showed a
@@ -129,6 +129,13 @@ operator, including a graph that changes row positions. Keep only changes that
 improve measured workloads and use the existing publication boundaries.
 [Stack profiles](journal.md#stack-cpu-and-allocation-breakdown)
 
+Measure the ordinary standalone ASCAT sunrise score grid against the pinned row
+engine. Use the checked-in specification and its per-segment LogR ratio before
+the segment Cross. Compare prepared execution and gamma-only replay with the
+segment input already available. This measures a different path from ChromHMM,
+with a Cartesian product, a Formula chain, and grouped aggregation.
+[ASCAT verification](verification.md#ascat-gamma-adjustment)
+
 Extend the paired correctness suite around the contracts being tuned. Measure
 changes against both the current columnar baseline and the pinned row engine.
 Record improvements, unsuccessful experiments, and remaining costs in the
@@ -137,6 +144,34 @@ probe.
 [Pre-Core performance verification](verification.md#pre-core-performance-verification)
 
 Tentative commit `perf(dataflow): reduce shared columnar execution costs`.
+
+#### Dictionary columns and expression binding
+
+Design an explicit dictionary layout alongside the existing list and struct
+layouts before adding dense categorical counters. Start with immutable string
+levels, integer codes at physical row positions, and the existing presence
+semantics for absent cells, explicit undefined, and null. Ordinary field and
+snapshot reads return logical values one cell at a time. Filter and Project
+share the column. Gathering can move codes while sharing the vocabulary. Compare
+codes directly only under a compatible vocabulary and equality contract. A merge
+of independent vocabularies requires translation or logical reads.
+
+Keep the host expression language and its ordinary evaluator. Test decoded cell
+reads through Filter and Formula first. For strict equality against a literal or
+parameter, a binder can resolve the right-hand value once per vocabulary and
+compare codes in the row loop. Rebind on parameter changes. Measure that
+comparison separately from introducing the storage layout. Consider memoizing
+deterministic, row-independent formulas over one encoded field, with bound
+parameters. Evaluate used levels in logical first-use order when that matters
+for exceptions. A result that combines levels needs a new vocabulary and code
+mapping. Preserve required-field validation and expression evaluation order.
+
+Column codes belong to their vocabulary. In the eventual renderer adapter,
+translate each used level to the stable ID owned by the scale, keeping first-use
+domain order where the scale depends on it. Treat automatic encoding, dense
+coverage counters, and renderer reuse as separate experiments against the same
+storage contract. Keep this design as follow-up work while measuring ASCAT on
+the current engine. [Storage ownership](engine-design.md#blocks-and-publication)
 
 ### 3. Prove the Core boundary after isolated acceptance
 

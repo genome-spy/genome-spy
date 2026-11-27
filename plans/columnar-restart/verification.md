@@ -184,6 +184,22 @@ Finish the pass when the following evidence is available for review.
   row engine, and costs that require real Core callers to measure. The Core
   review can then focus on those boundaries.
 
+### ASCAT gamma adjustment
+
+Use S96 and S100 from the simulated ASCAT recipe to exercise the checked-in
+sunrise score grid. Build its two Cross operations and segment-side Filter,
+Formula, and Project through the existing operators, together with the candidate
+formulas and grouped Aggregate. Compare every candidate and its published score
+and bounds with the pinned row executor at both gamma values. Record the first
+minimizing candidate in grid order.
+
+Time prepared execution from decoded inputs and then toggle only gamma on an
+already settled graph. Retain the candidate grid and raw segment input on
+replay. Record decode and column packing separately. The current row and
+columnar arms both compute the ratio once per segment before Cross. Keep timed
+dataflow settlement separate from output readback, browser debounce, and
+renderer work.
+
 ## Core cutover
 
 Begin once isolated acceptance, the pre-Core performance review, and the
