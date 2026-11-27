@@ -3,7 +3,8 @@ import { compare } from "vega-util";
 import { separateRepeatedRows } from "../block.js";
 import { blockRows, bindBlockRowField, selectBlockRuns } from "../blockRows.js";
 import { fieldPath } from "../fields.js";
-import partitionRows from "../kernels/partitionRows.js";
+import partitionRows, { contiguousGroups } from "../kernels/partitionRows.js";
+import { hasContiguousGroups } from "../ordering.js";
 
 /** @typedef {import("../blockRows.js").BlockRow} BlockRow */
 /** @param {import("../../../core/src/spec/transform.js").StackParams} spec @returns {import("../graph.js").Operator} */
@@ -16,9 +17,8 @@ export function createStack({
     cardinality = 4,
     as = ["y0", "y1"],
 }) {
-    const keyReaders = groupby.map((name) =>
-        bindBlockRowField(fieldPath(name))
-    );
+    const groupPaths = groupby.map(fieldPath);
+    const keyReaders = groupPaths.map(bindBlockRowField);
     const readValue = field ? bindBlockRowField(fieldPath(field)) : () => 1;
     const readBase = baseField
         ? bindBlockRowField(fieldPath(baseField))
@@ -37,16 +37,19 @@ export function createStack({
             return table.map((facet) => {
                 const source = facet.blocks.map(separateRepeatedRows);
                 const dates = new Map();
-                const groups = partitionRows(
-                    Array.from(blockRows(source)),
-                    keyReaders.map((read) => (row) => {
+                const accessors = keyReaders.map(
+                    (read) => (/** @type {BlockRow} */ row) => {
                         const key = read(row);
                         if (!(key instanceof Date)) return key;
                         const time = +key;
                         if (!dates.has(time)) dates.set(time, key);
                         return dates.get(time);
-                    })
+                    }
                 );
+                const rows = blockRows(source);
+                const groups = hasContiguousGroups(facet, groupPaths)
+                    ? contiguousGroups(rows, accessors)
+                    : partitionRows(Array.from(rows), accessors);
                 const blocks = new Map(
                     source.map((block) => [
                         block,

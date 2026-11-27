@@ -1,5 +1,6 @@
 import { mapBlocks, physicalIndex, rowCount } from "../block.js";
 import { compileColumnExpression } from "../expressions/compile.js";
+import { preserveOrdering } from "../ordering.js";
 
 /**
  * @param {{expr: string, as: string}} spec
@@ -13,7 +14,7 @@ export function createFormula({ expr, as }, compile, facetBindings) {
         name: "formula",
         parameters: expression.parameters,
         run(input, values) {
-            return mapBlocks(input, (block, facet) => {
+            const output = mapBlocks(input, (block, facet) => {
                 const count = rowCount(block);
                 const column = new Array(block.length);
                 if (count) {
@@ -32,6 +33,7 @@ export function createFormula({ expr, as }, compile, facetBindings) {
                     columns: { ...block.columns, [as]: column },
                 };
             });
+            return preserveOrdering(input, output, as);
         },
     };
 }

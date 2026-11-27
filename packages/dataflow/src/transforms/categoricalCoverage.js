@@ -3,6 +3,7 @@ import { physicalIndex, rowCount } from "../block.js";
 import { bindSharedFields } from "../blockRows.js";
 import { fieldPath } from "../fields.js";
 import { UNIQUE_ID_KEY } from "../kernels/identifierAllocator.js";
+import { withOrdering } from "../ordering.js";
 
 /** @typedef {string | boolean | number} Category */
 
@@ -45,6 +46,16 @@ export function createCategoricalCoverage({
         fieldPath(category),
         chrom ? fieldPath(chrom) : undefined,
     ]);
+    /** @type {import("../ordering.js").Ordering} */
+    const ordering = {
+        numericOrder: chrom
+            ? undefined
+            : { path: [asStart], descending: false },
+        contiguousBy:
+            chrom && !asChrom
+                ? undefined
+                : [...(chrom ? [[asChrom]] : []), [asStart], [asEnd]],
+    };
     return {
         name: "categoricalCoverage",
         run(table) {
@@ -141,17 +152,20 @@ export function createCategoricalCoverage({
                     }
                 }
                 advance(Infinity);
-                return {
-                    ...facet,
-                    blocks: [
-                        {
-                            length: columns[0].length,
-                            columns: Object.fromEntries(
-                                names.map((name, i) => [name, columns[i]])
-                            ),
-                        },
-                    ],
-                };
+                return withOrdering(
+                    {
+                        ...facet,
+                        blocks: [
+                            {
+                                length: columns[0].length,
+                                columns: Object.fromEntries(
+                                    names.map((name, i) => [name, columns[i]])
+                                ),
+                            },
+                        ],
+                    },
+                    ordering
+                );
             });
         },
     };

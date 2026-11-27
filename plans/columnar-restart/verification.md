@@ -154,6 +154,20 @@ selection handling, cover sparse fields, present `undefined`, logical row order,
 and provenance as applicable. Test reuse across replacement while holding an
 older snapshot when storage or revision ownership changes.
 
+Measure Collect sort elision and Stack contiguous grouping separately on the
+same prepared facet data. Compare ordered output and file provenance before
+timing. Include key and direction mismatches, Collect regrouping, groups across
+blocks, and ordering invalidated by a key write or replacement. Exercise the
+ordinary graph with the producer's guarantees and check the paired row output.
+Measure allocations as well as time when the change removes temporary rows or
+grouping state.
+
+When paired timing and CPU or allocation profiles leave the cause unclear,
+inspect the relevant V8 optimization and deoptimization traces. Inspect
+optimized IR only when it can answer a specific question, such as whether a type
+check survives. Run traces separately from timings and record the Node and V8
+versions, function, and observed behavior in the journal.
+
 Finish the pass when the following evidence is available for review.
 
 - Focused and composed correctness checks pass through the ordinary graph.

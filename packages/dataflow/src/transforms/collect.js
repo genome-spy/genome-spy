@@ -2,6 +2,7 @@ import { accessor, compare } from "vega-util";
 import { blockRows, bindBlockRowField, selectBlockRuns } from "../blockRows.js";
 import { fieldPath } from "../fields.js";
 import partitionRows from "../kernels/partitionRows.js";
+import { hasNumericOrder } from "../ordering.js";
 
 /** @typedef {import("../blockRows.js").BlockRow} BlockRow */
 /** @typedef {"ascending" | "descending"} Order */
@@ -12,7 +13,7 @@ import partitionRows from "../kernels/partitionRows.js";
  * uses its numeric subtraction rule, including comparisons that produce NaN.
  * @param {Sort} sort
  */
-export function collectComparator(sort) {
+function compileSort(sort) {
     const fields = Array.isArray(sort.field) ? sort.field : [sort.field];
     const paths = fields.map(fieldPath);
     const reads = paths.map(bindBlockRowField);
@@ -25,14 +26,22 @@ export function collectComparator(sort) {
         const firstOrder = Array.isArray(sort.order)
             ? sort.order[0]
             : sort.order;
-        const sign = firstOrder === "descending" ? -1 : 1;
-        return (/** @type {BlockRow} */ a, /** @type {BlockRow} */ b) =>
-            sign * (read(a) - read(b));
+        const descending = firstOrder === "descending";
+        const sign = descending ? -1 : 1;
+        return {
+            numericOrder: { path: paths[0], descending },
+            compareRows: (
+                /** @type {BlockRow} */ a,
+                /** @type {BlockRow} */ b
+            ) => sign * (read(a) - read(b)),
+        };
     }
-    return compare(
-        reads.map((read) => accessor(read, [])),
-        sort.order
-    );
+    return {
+        compareRows: compare(
+            reads.map((read) => accessor(read, [])),
+            sort.order
+        ),
+    };
 }
 
 /**
@@ -40,7 +49,7 @@ export function collectComparator(sort) {
  * @returns {import("../graph.js").Operator}
  */
 export function createCollect({ groupby = [], sort } = {}) {
-    const compareRows = sort && collectComparator(sort);
+    const { compareRows, numericOrder } = sort ? compileSort(sort) : {};
     const groupKeys = groupby.map((name) => bindBlockRowField(fieldPath(name)));
 
     return {
@@ -70,6 +79,8 @@ export function createCollect({ groupby = [], sort } = {}) {
             }
             if (!compareRows) return table;
             return table.map((facet) => {
+                if (numericOrder && hasNumericOrder(facet, numericOrder))
+                    return facet;
                 const rows = Array.from(blockRows(facet.blocks));
                 return rows.length < 2
                     ? facet

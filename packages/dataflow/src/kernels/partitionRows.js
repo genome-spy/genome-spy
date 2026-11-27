@@ -67,3 +67,35 @@ export default function partitionRows(rows, accessors) {
 
     return groups;
 }
+
+/**
+ * Yield complete groups in logical order when equal tuples are contiguous.
+ * @template Row
+ * @param {Iterable<Row>} rows
+ * @param {((datum: Row) => unknown)[]} accessors
+ */
+export function* contiguousGroups(rows, accessors) {
+    const keys = new Array(accessors.length);
+    /** @type {Row[]} */
+    let group = [];
+    for (const row of rows) {
+        let split = false;
+        for (let i = 0; i < accessors.length; i++) {
+            const key = accessors[i](row);
+            const previous = keys[i];
+            if (
+                key !== previous &&
+                !(Number.isNaN(key) && Number.isNaN(previous))
+            ) {
+                keys[i] = key;
+                split = true;
+            }
+        }
+        if (split && group.length) {
+            yield group;
+            group = [];
+        }
+        group.push(row);
+    }
+    if (group.length) yield group;
+}

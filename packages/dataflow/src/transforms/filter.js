@@ -1,5 +1,6 @@
 import { mapBlocks, physicalIndex, rowCount } from "../block.js";
 import { compileColumnExpression } from "../expressions/compile.js";
+import { preserveOrdering } from "../ordering.js";
 
 /**
  * @param {{expr: string}} spec
@@ -13,7 +14,7 @@ export function createFilter({ expr }, compile, facetBindings) {
         name: "filter",
         parameters: expression.parameters,
         run(input, values) {
-            return mapBlocks(input, (block, facet) => {
+            const output = mapBlocks(input, (block, facet) => {
                 const count = rowCount(block);
                 if (!count) return block;
                 const test = expression.bind(block, values, facet.metadata);
@@ -27,6 +28,7 @@ export function createFilter({ expr }, compile, facetBindings) {
                     ? block
                     : { ...block, selection: selection.subarray(0, size) };
             });
+            return preserveOrdering(input, output);
         },
     };
 }

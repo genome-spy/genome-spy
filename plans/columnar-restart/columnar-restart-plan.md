@@ -91,6 +91,12 @@ source and pipeline admission rules made graph behavior depend on the shape of
 individual specs. [Paired results](journal.md#isolated-performance-pass)
 [PoC evidence](poc-reference.md#shared-columnar-performance)
 
+- **Ordering metadata.** Make producer guarantees about logical facet order the
+  next shared optimization. Prototype skipping an already satisfied Collect sort
+  and grouping contiguous Stack rows. Measure the two consumers independently
+  with identical input and with and without the guarantee, then check the
+  ordinary composed graph. Prefer evidence from these uses before introducing
+  general-purpose dictionary encoding for grouped operators.
 - **Block reads and writes.** Profile row iteration, field binding, and output
   allocation. Bind readers, validate reusable column properties, and resolve
   scoped values at the block or revision boundary that owns them. Use indexed
@@ -106,10 +112,13 @@ individual specs. [Paired results](journal.md#isolated-performance-pass)
   revision rules. Preserve settlement order, successful empty results, failure
   boundaries, and the lifetime of published snapshots.
 
-Leave ordered Stack paths, producer-specific category codes, compiled loop
-variants, transform fusion, and workload-specific admission to follow-up work
-after the standard Core path has been measured. The PoC's specialized ChromHMM
-speedup is historical context for the measurements.
+The ordering prototype uses the guarantees of the categorical coverage sweep
+through Formula and Filter. Collect still performs regrouping when requested.
+Stack still applies the same within-group sort and offset calculation. Include
+unordered and replacement inputs in verification. Defer graph rewrites,
+dictionary layout changes, compiled loop variants, transform fusion, and
+workload-specific admission until there is evidence from the standard path.
+[Ordering contract](engine-design.md#ordering-guarantees)
 
 Extend the paired correctness suite around the contracts being tuned. Measure
 changes against both the current columnar baseline and the pinned row engine.

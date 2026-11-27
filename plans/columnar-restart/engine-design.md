@@ -106,6 +106,34 @@ revision must not look like an accepted publication. Exercise independent branch
 completion and recovery in focused graph tests. Use the host transaction
 boundary for coherent parameter and source updates when Core integration starts.
 
+## Ordering guarantees
+
+An operator can certify a property of the logical rows in a published facet,
+across block and file boundaries. The facet identity scopes the guarantee to
+that immutable publication. An operator creating a new facet explicitly
+preserves the facts its output still satisfies. A subsequence preserves both
+order and contiguity. Writing a key drops the affected fact. Each consumer
+checks its current input, including after replacement and replay. An eventual
+asynchronous boundary can transfer or re-establish the same guarantee on the
+receiving publication.
+
+The prototype distinguishes finite numeric order on a field from contiguity of a
+complete grouping tuple. Contiguity means every equal tuple occupies one logical
+run, using Stack's key equality, including grouping Dates by timestamp. It gives
+no order between runs. Collect can reuse a facet when its numeric sort matches a
+guarantee and no regrouping is requested. Stack can form runs for an exact group
+key match and use the usual Stack calculation on each run. Uncertified facets
+use the ordinary sort or partition. The categorical coverage sweep can certify
+ascending linear starts and contiguous span tuples. When coordinates can restart
+at chromosome boundaries, the contiguous tuple must also identify the
+chromosome.
+
+Order constraints attached to data are sufficient for these runtime decisions.
+Removing an operator from the graph would require a guarantee across future
+publications and a check of its other observable effects. Defer graph rewrites
+and relationships between different key tuples until a measured use needs them.
+[DataFusion ordering analysis](https://datafusion.apache.org/blog/2025/03/11/ordering-analysis/)
+
 ## Nested data
 
 Milestone 1 stores ordinary nested objects, arrays, and dates as values in

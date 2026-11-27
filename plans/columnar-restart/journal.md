@@ -413,3 +413,92 @@ entries. Codes supplied by a producer can also remove the encoding pass. The
 experiment uses small dictionaries. Independently encoded blocks need compatible
 vocabularies or a remap before grouping across them, and larger vocabularies
 need a measurement that accounts for count storage.
+
+### Ordering guarantees before Core
+
+The coverage sweep certifies ascending numeric starts in linear coordinates and
+contiguity of complete span keys. Filter preserves facts for a subsequence and
+Formula drops facts about keys it writes. Each guarantee belongs to the
+immutable facet and each consumer checks the publication it receives.
+
+The stage controls captured the facets after Formula in the grouped coverage
+fixture. Both arms read the same blocks and columns. For the control, shallow
+copies of the facets omit the guarantees. Collect sorted ascending by `start`.
+Stack grouped by `["start", "end"]` and used the existing score. Results matched
+in logical row order and per-row file provenance before timing. Stack output
+also matched the pinned row reference.
+
+Each of two processes ran 37 measured calls per arm after nine warmups,
+alternating order, on Apple M5 with Node `v26.8.1` and V8 `14.6.202.34-node.28`.
+The synthetic fixture uses seed `20261126`, `--scale 32`, and starts at
+`150 * i + floor(random() * 132)` for 103,680 intervals. The ChromHMM `66x16`
+fixture uses 192,818 intervals. The timings are ranges of process medians.
+Allocation sampling ran separately on 15 warm calls per arm, including objects
+collected during sampling. The reported sampled bytes are averaged per call.
+
+#### Collect sort elision
+
+| Fixture and prepared row count | Uncertified (ms) | Certified (ms) | Sampled JS allocation per run (MB) |
+| ------------------------------ | ---------------: | -------------: | ---------------------------------: |
+| Synthetic wide, 197,706        |      7.546–7.760 |          0.001 |                 23.72 → no samples |
+| ChromHMM, 274,365              |    11.295–11.424 |    0.002–0.003 |                 32.54 → no samples |
+
+The certified arm reused the existing facets and avoided constructing row
+references and a selection. Tests cover descending order, regrouping, chromosome
+resets, filtering, key rewrites, and an uncertified replacement.
+
+A separate graph ended with Collect after Formula. With 21 repetitions per
+revision, prepared execution moved from 32.45 to 24.01 ms on wide synthetic and
+from 50.19 to 40.32 ms on ChromHMM. Both graphs matched ordered output from the
+pinned row coverage and Formula stages. The parent columnar revision was
+`7a625356f`.
+
+#### Stack contiguous groups
+
+| Fixture and prepared row count | Uncertified (ms) | Certified (ms) | Sampled JS allocation per run (MB) |
+| ------------------------------ | ---------------: | -------------: | ---------------------------------: |
+| Synthetic wide, 197,706        |    15.456–17.165 |  14.335–15.104 |                      50.05 → 43.72 |
+| ChromHMM, 274,365              |    23.305–23.763 |  21.139–21.545 |                      77.88 → 69.67 |
+
+The contiguous path skips hash partitioning and the initial array of all row
+references. It still allocates the row references and an array per group.
+Sampled allocation fell by 11–13%. The offset and within-group sort use the same
+code for both inputs. Tests cover a group crossing files, repeated selected
+rows, sorted members, and regrouping after a key write.
+
+The default synthetic spacing at `--scale 32` produces 16,286 rows. One process
+measured 0.639 ms for the redundant Collect sort and less than 0.001 ms with the
+guarantee. Stack moved from 1.208 to 1.137 ms on that input.
+
+The ordinary merged coverage, Formula, and Stack graph passed ordered
+comparisons on initial execution, regrouping, and source replacement. The table
+uses the median of three process medians per revision, 21 repetitions per
+process, alternating revision order. The columnar parent was `7a625356f` and the
+paired row engine used Core at `d9c18e8fa`.
+
+| Fixture        | Phase              | Previous columnar (ms) | Prototype (ms) | Paired row (ms) |
+| -------------- | ------------------ | ---------------------: | -------------: | --------------: |
+| Synthetic wide | Prepared execution |                  41.01 |          42.17 |           52.08 |
+| Synthetic wide | Regroup replay     |                  39.30 |          39.94 |           47.51 |
+| Synthetic wide | Window replacement |                  38.66 |          38.26 |           40.43 |
+| ChromHMM       | Prepared execution |                  64.46 |          62.63 |           92.80 |
+| ChromHMM       | Regroup replay     |                  70.68 |          66.38 |           93.13 |
+| ChromHMM       | Window replacement |                   7.84 |           6.33 |            5.09 |
+
+The Stack gain carried through to ChromHMM. Prepared execution in the wide
+synthetic graph took about 3% longer, with faster Stack timings in isolation.
+Window replacement still favors the row engine on ChromHMM. A neighboring
+`--scale 8 --input typed` pass with 21 repetitions showed similar prepared times
+for grouped coverage (6.06 → 6.05 ms) and nested expansion (1.61 → 1.63 ms).
+Signals moved from 7.95 to 7.11 ms in prepared execution and 6.88 to 7.02 ms in
+replay.
+
+#### V8 investigation
+
+Separate wide-synthetic runs used `--trace-opt --trace-deopt --trace-file-names`
+and timed each operator inside the graph. In those runs, Stack's prepared median
+moved from 16.72 to 15.32 ms. `contiguousGroups` reached TurboFan. V8 logged two
+wrong-map exits at generator resume and reoptimized after each.
+`--print-bytecode-filter=contiguousGroups` mapped both exit offsets to
+`_GeneratorGetResumeMode`. The trace confirms optimized execution of the group
+loop and leaves the uninstrumented synthetic regression unexplained.
