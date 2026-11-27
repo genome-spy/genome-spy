@@ -18,11 +18,34 @@ test("replaces one column without changing the input and preserves numeric preci
         {}
     );
     expect(output[0].blocks[0].columns.untouched).toBe(block.columns.untouched);
+    expect(output[0].blocks[0].columns.value).toBeInstanceOf(Float64Array);
     expect(snapshot(output, 1).readRow(0)).toEqual({
         value: 16777217.25,
         untouched: true,
     });
     expect(block.columns.value[0]).toBe(16777217);
+});
+
+test("copies a numeric prefix without evaluating rows again when the output turns mixed", () => {
+    const input = [-0, 16777217, "category", NaN, undefined];
+    const read = [];
+    const column = input.slice();
+    for (let row = 0; row < input.length; row++) {
+        Object.defineProperty(column, row, {
+            get() {
+                read.push(row);
+                return input[row];
+            },
+        });
+    }
+    const block = { length: column.length, columns: { value: column } };
+    const formula = createFormula(
+        { expr: "datum.value", as: "copy" },
+        compileExpression
+    );
+    const [facet] = formula.run([{ key: null, blocks: [block] }], {}, {});
+    expect(facet.blocks[0].columns.copy).toStrictEqual(input);
+    expect(read).toEqual([0, 1, 2, 3, 4]);
 });
 
 test("lets expressions observe the whole record and a computed field", () => {

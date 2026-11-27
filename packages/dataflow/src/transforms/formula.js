@@ -26,18 +26,21 @@ export function createFormula({ expr, as }, compile, facetBindings) {
                 const prepared = count
                     ? expression.prepareBlock(block, values, facet.metadata)
                     : undefined;
-                const column = new Array(block.length);
+                let column;
                 if (prepared?.run) {
-                    prepared.run(column);
-                } else if (prepared) {
-                    const { evaluate } = prepared;
-                    const selection = block.selection;
-                    if (selection) {
-                        for (const row of selection)
-                            column[row] = evaluate(row);
-                    } else {
-                        for (let row = 0; row < count; row++)
-                            column[row] = evaluate(row);
+                    column = prepared.run();
+                } else {
+                    column = new Array(block.length);
+                    if (prepared) {
+                        const { evaluate } = prepared;
+                        const selection = block.selection;
+                        if (selection) {
+                            for (const row of selection)
+                                column[row] = evaluate(row);
+                        } else {
+                            for (let row = 0; row < count; row++)
+                                column[row] = evaluate(row);
+                        }
                     }
                 }
                 if (!block.selection) markDenseColumn(column);

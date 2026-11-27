@@ -1134,3 +1134,78 @@ In two fresh processes per arm, ASCAT gamma replay moved from 105.31–109.79 to
 process measured 11 calls after five warmups and audited the ordered output
 against the pinned row engine. Formula still wrote ordinary arrays during these
 runs, so the all-sum reducer was not yet taking typed ranges on ASCAT.
+
+#### Typed dense Formula results
+
+A generated Formula writes a dense numeric result directly to Float64. If it
+encounters another type, it copies the numeric prefix once into an ordinary
+array and continues from the value it already evaluated. Selected blocks keep
+ordinary arrays, preserving holes outside the selection. The compiled host loops
+return their output buffers after binding. Scalar expression evaluation and its
+diagnostics stay on the existing path.
+
+ASCAT prepared and replayed through the ordinary materialized graph. The control
+kept the typed Cross writer and ordinary Formula output. A second control kept
+both typed writers and disabled direct sums in scratch. All variants matched the
+pinned row scores. Fresh-process replay used 11 measured calls after five
+warmups.
+
+| Materialized execution            | S96 gamma replay (ms) | S100 gamma replay (ms) |
+| --------------------------------- | --------------------: | ---------------------: |
+| Typed Cross, ordinary Formula     |           78.08–90.75 |           98.36–104.64 |
+| Both typed writers, buffered sums |                 39.33 |                  50.51 |
+| Both typed writers, direct sums   |           20.21–21.32 |            19.33–21.38 |
+
+The final prepared executions took 27.05–29.07 and 31.35–31.91 ms, compared with
+85.12–87.30 and 99.92–103.45 ms from the typed Cross control. Its allele-only
+replays took 48.90 and 61.42 ms. The final engine took 19.07 and 18.91 ms.
+
+A 300,000-row identity Formula isolated the writer. Dense numeric replay went
+from 0.45–0.56 to 0.27–0.29 ms and all-string replay from 0.74–0.80 to 0.51–0.53
+ms. With a string only in the last row, replay rose from about 0.83 to 2.82–2.92
+ms. The mixed path pays for a numeric prefix and a full ordinary result. The
+test checks both exact values and one evaluation per input position.
+
+#### Streaming control with the typed kernels
+
+Repeat the block scheduling comparison with both typed writers and the direct
+reducer. The two bounded scratch arms used the same approximately 4,096-row
+chunks and differed in when the next operator received each chunk. All three
+arms matched every ordered ASCAT score. Two fresh processes per arm measured 13
+replays after seven warmups.
+
+| Execution                    | S96 gamma replay (ms) | S100 gamma replay (ms) |
+| ---------------------------- | --------------------: | ---------------------: |
+| Ordinary materialized graph  |           17.60–20.09 |            18.96–21.42 |
+| Bounded, materialized stages |           21.96–22.14 |            21.05–22.66 |
+| Bounded, streamed blocks     |           22.11–23.45 |            23.63–23.72 |
+
+Streaming the same typed kernels did not recover additional replay time on these
+samples. The earlier large streaming gain was measured with ordinary arrays and
+buffered reduction.
+
+After eight gamma updates and four forced collections separated by event-loop
+turns, the materialized graph retained approximately 65 MiB on S96 and 75 MiB on
+S100 above the pre-settlement baseline. The scratch stream's net increase was
+below 1.5 MiB on both. These are retained heap and ArrayBuffer deltas. Peak
+memory during execution remains unmeasured. The remaining justification for
+streaming on this graph is memory lifetime.
+
+Alternating the row and column engines in one process produced much wider column
+timing distributions, with third quartiles at 87.50 and 100.22 ms in one run.
+Use independent processes for the comparison of the two executors.
+
+The independent executor comparison put the pinned row reference at
+148.10–150.29 ms on S96 and 186.76–194.82 ms on S100. In these extra columnar
+runs the medians were 26.31–29.61 and 16.01–21.34 ms. The S96 third quartile
+reached 91.08 ms in one process. In a separate stage and V8 trace of S96, slow
+replays around 90 ms spent approximately 33–39 ms each in the first two scoring
+Formulas. The same stages each took under 1 ms in a fast replay. The slow calls
+showed on-stack replacement and deoptimizations. Reported GC pauses during those
+calls summed to about 1–1.5 ms, so those pauses alone do not explain the spread.
+
+In a follow-up trace, the row audit graph was disposed before timing. With
+ordinary GC, S96 replay had a 14.62 ms median and a 20.09 ms maximum over 15
+calls. Forcing a collection before each call raised the median to 17.52 ms and
+the maximum to 121.7 ms in its matched run. Include an ordinary-GC arm in future
+tail-latency comparisons.

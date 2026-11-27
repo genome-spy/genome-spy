@@ -211,15 +211,21 @@ function createExpressionCodegen(scaleCall) {
 }
 
 /**
- * @typedef {"formula" | "filter"} BlockExpressionKind
- * @typedef {(globals: Record<string, unknown>, output: unknown[] | Uint32Array, count: number, selection: Uint32Array | undefined) => number} BlockExpressionEvaluator
- *
+ * @typedef {{formula: unknown[] | Float64Array, filter: Uint32Array}} BlockExpressionOutput
+ */
+
+/**
+ * @template {keyof BlockExpressionOutput} K
+ * @typedef {(globals: Record<string, unknown>, length: number, selection: Uint32Array | undefined) => BlockExpressionOutput[K]} BlockExpressionEvaluator
+ */
+
+/**
  * @typedef { object } ExpressionProps
  * @prop { string[] } fields
  * @prop { string[] } globals
  * @prop { string } code
  * @prop {(globalObject: Record<string, any>) => (datum?: import("../data/flowNode.js").Datum) => any} [createEvaluator] Creates an evaluator over the already compiled expression using an alternate globals object.
- * @prop {(kind: BlockExpressionKind) => BlockExpressionEvaluator} [createBlockEvaluator] Compiles a loop for an expression whose datum is a physical row index. The caller binds and validates columns before running it.
+ * @prop {<K extends keyof BlockExpressionOutput>(kind: K) => BlockExpressionEvaluator<K>} [createBlockEvaluator] Compiles a loop that returns a Formula column or a Filter selection. The caller binds and validates columns before running it.
  * @prop { import("../paramRuntime/types.js").ParamRef<any>[] } [scaleDependencies]
  * @prop {Map<ScaleHelperKind, Set<import("../scales/scaleResolution.js").default>>} scaleBindings
  *
@@ -434,6 +440,78 @@ function createScaleDependency(kind, resolution) {
 }
 
 /**
+ * Compile the expression with its original helper context. A dense Formula
+ * can store its numeric prefix directly and reuse it if a mixed value appears.
+ * @template {keyof BlockExpressionOutput} K
+ * @param {string} code
+ * @param {string} errorPrefix Quoted JavaScript source.
+ * @param {K} kind
+ * @returns {BlockExpressionEvaluator<K>}
+ */
+function compileBlockLoop(code, errorPrefix, kind) {
+    if (kind !== "formula" && kind !== "filter") {
+        throw new Error("Unknown block expression kind: " + kind);
+    }
+    const body =
+        kind === "formula"
+            ? `
+            if (selection || !length) {
+                const output = new Array(length);
+                if (selection) {
+                    for (const datum of selection) output[datum] = (${code});
+                }
+                return output;
+            }
+            let datum = 0;
+            let value = (${code});
+            const numbers = typeof value === "number"
+                ? new Float64Array(length)
+                : undefined;
+            if (numbers) {
+                numbers[0] = value;
+                for (datum = 1; datum < length; datum++) {
+                    value = (${code});
+                    if (typeof value !== "number") break;
+                    numbers[datum] = value;
+                }
+                if (datum === length) return numbers;
+            }
+            const output = new Array(length);
+            if (numbers) {
+                for (let i = 0; i < datum; i++) output[i] = numbers[i];
+            }
+            output[datum++] = value;
+            for (; datum < length; datum++) output[datum] = (${code});
+            return output;
+        `
+            : `
+            const output = new Uint32Array(selection?.length ?? length);
+            let size = 0;
+            if (selection) {
+                for (const datum of selection) {
+                    if ((${code})) output[size++] = datum;
+                }
+            } else {
+                for (let datum = 0; datum < length; datum++) {
+                    if ((${code})) output[size++] = datum;
+                }
+            }
+            return size === output.length ? output : output.subarray(0, size);
+        `;
+    return Function(
+        "globalObject",
+        "length",
+        "selection",
+        `"use strict";
+        try {
+            ${body}
+        } catch (cause) {
+            throw new Error(${errorPrefix} + cause.message, { cause });
+        }`
+    ).bind(functionContext);
+}
+
+/**
  * @param {string} expr
  * @param {Record<string, any>} globalObject
  * @param {ExpressionCompileContext} context
@@ -520,30 +598,8 @@ export default function createFunction(expr, globalObject = {}, context = {}) {
         // storage without paying another parse/code-generation cost.
         exprFunction.createEvaluator = createEvaluator;
         if (datumFields.size === 0) {
-            exprFunction.createBlockEvaluator = (kind) => {
-                const formula = kind === "formula";
-                const step = formula
-                    ? `output[datum] = (${generatedCode.code});`
-                    : `if ((${generatedCode.code})) output[size++] = datum;`;
-                return Function(
-                    "globalObject",
-                    "output",
-                    "count",
-                    "selection",
-                    `"use strict";
-                    ${formula ? "" : "let size = 0;"}
-                    try {
-                        if (selection) {
-                            for (const datum of selection) { ${step} }
-                        } else {
-                            for (let datum = 0; datum < count; datum++) { ${step} }
-                        }
-                    } catch (cause) {
-                        throw new Error(${errorPrefix} + cause.message, { cause });
-                    }
-                    return ${formula ? "count" : "size"};`
-                ).bind(functionContext);
-            };
+            exprFunction.createBlockEvaluator = (kind) =>
+                compileBlockLoop(generatedCode.code, errorPrefix, kind);
         }
         exprFunction.fields = generatedCode.fields;
         exprFunction.globals = generatedCode.globals;

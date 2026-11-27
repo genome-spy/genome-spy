@@ -27,19 +27,24 @@ export function createFilter({ expr }, compile, facetBindings) {
                     values,
                     facet.metadata
                 );
-                const selection = new Uint32Array(count);
-                let size = 0;
+                let selection;
                 if (prepared.run) {
-                    size = prepared.run(selection);
+                    selection = prepared.run();
                 } else {
+                    const positions = new Uint32Array(count);
+                    let size = 0;
                     for (let i = 0; i < count; i++) {
                         const row = physicalIndex(block, i);
-                        if (prepared.evaluate(row)) selection[size++] = row;
+                        if (prepared.evaluate(row)) positions[size++] = row;
                     }
+                    selection =
+                        size === count
+                            ? positions
+                            : positions.subarray(0, size);
                 }
-                return size === count
+                return selection.length === count
                     ? block
-                    : { ...block, selection: selection.subarray(0, size) };
+                    : { ...block, selection };
             });
             return preserveOrdering(input, output, { filtered: true });
         },

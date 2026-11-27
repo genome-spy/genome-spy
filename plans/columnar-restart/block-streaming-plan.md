@@ -111,10 +111,15 @@ a mixed result must preserve every already evaluated value and continue once per
 row. Keep presence and unrestricted JavaScript Number precision. Avoid typing
 every measure through a new per-row dispatch in Aggregate.
 
-Tentative commits `perf(dataflow): accumulate sums over dense numeric ranges`
-and `perf(dataflow): preserve numeric buffers in Cross and Formula`.
+[Direct-sum and typed writer results](journal.md#direct-sums-over-dense-numeric-columns)
 
 ## Milestone 3. Stream a private, repeatable chain
+
+The typed materialized graph is the control for this milestone. In the first
+matched ASCAT runs, streaming saved retained storage and had no replay-time
+advantage. Measure peak memory and use a workload that needs the reduction
+before adding private streaming to the graph.
+[Typed streaming control](journal.md#streaming-control-with-the-typed-kernels)
 
 Start from the blocks of a materialized input or an operator that can emit
 bounded blocks. Cross emits complete primary runs with its existing writer. If a

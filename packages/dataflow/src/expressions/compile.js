@@ -1,5 +1,5 @@
 import { codegenExpression, parseExpression } from "vega-expression";
-import { materializeRow, rowCount } from "../block.js";
+import { materializeRow } from "../block.js";
 import {
     bindField,
     findColumnPath,
@@ -13,10 +13,9 @@ import {
 /** @typedef {import("estree").MemberExpression} MemberExpression */
 /** @typedef {import("../block.js").Block} Block */
 /** @typedef {import("../graph.js").Values} Values */
-/** @typedef {"formula" | "filter"} BlockExpressionKind */
-/** @typedef {unknown[] | Uint32Array} ExpressionOutput */
-/** @typedef {(globals: Values, output: ExpressionOutput, count: number, selection: Uint32Array | undefined) => number} BlockEvaluator */
-/** @typedef {(expr: string) => {globals: readonly string[], dependencies?: readonly string[], createEvaluator?: (globals: Values) => (datum: any) => unknown, createBlockEvaluator?: (kind: BlockExpressionKind) => BlockEvaluator}} ExpressionCompiler */
+/** @typedef {{formula: unknown[] | Float64Array, filter: Uint32Array}} BlockOutput */
+/** @typedef {<K extends keyof BlockOutput>(kind: K) => (globals: Values, length: number, selection: Uint32Array | undefined) => BlockOutput[K]} BlockEvaluatorFactory */
+/** @typedef {(expr: string) => {globals: readonly string[], dependencies?: readonly string[], createEvaluator?: (globals: Values) => (datum: any) => unknown, createBlockEvaluator?: BlockEvaluatorFactory}} ExpressionCompiler */
 
 /** @param {string} name @returns {Identifier} */
 function identifier(name) {
@@ -52,7 +51,8 @@ function datumPath(node) {
  * @param {string} expr
  * @param {ExpressionCompiler} compile
  * @param {Readonly<Record<string, string>>} [facetBindings]
- * @param {BlockExpressionKind} [kind]
+ * @template {keyof BlockOutput} K
+ * @param {K} [kind]
  */
 export function compileColumnExpression(
     expr,
@@ -245,13 +245,11 @@ export function compileColumnExpression(
             );
             if (evaluateBlock && directlyIndexed) {
                 return {
-                    /** @param {ExpressionOutput} output */
-                    run(output) {
+                    run() {
                         try {
                             return evaluateBlock(
                                 globals,
-                                output,
-                                rowCount(block),
+                                block.length,
                                 block.selection
                             );
                         } catch (cause) {
