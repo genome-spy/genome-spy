@@ -1277,3 +1277,33 @@ processes per arm measured 25 calls after ten warmups. Prepared medians fell
 from 12.71–12.74 to 6.61–6.69 ms with ordinary object cells and from 48.37–49.38
 to 26.04–26.54 ms with nullable packed structs. The output count and first and
 last scores matched the control in both layouts.
+
+### GFF3 and six-frame translation baselines
+
+The standalone graph at `8e9886b91` ran the authored GFF3 and indexed FASTA
+six-frame translation transforms against the pinned row executor at `d9c18e8fa`.
+The comparison included every ordered output row, including window replacement.
+GFF3 used the GENCODE v43 chr5 opening interval and two adjacent 2 Mb windows
+starting at 176,339,935. Both ordinary nested values and a scratch packed layout
+matched the six row outputs. In the loaded window the outputs included 549
+transcripts, 4,139 exons, and 28,712 coding rows.
+
+Six-frame translation used the authored 47-base hg38 chr7 opening interval and
+two 65,536-base windows starting at 20,380,000 and 20,412,768. Both strands
+emitted 65,534 codons per wide window and matched the reference in codon, amino
+acid, position, and lane. A lowercase and ambiguous-base control checked the
+unknown translation and the two positions omitted at the window end.
+
+| Prepared workload | Row (ms) | Columnar (ms) | Packed GFF3 (ms) |
+| ----------------- | -------: | ------------: | ---------------: |
+| GFF3 loaded       |     9.08 |          9.74 |            16.99 |
+| GFF3 neighbor     |     5.75 |          6.46 |             9.92 |
+| Six-frame wide    |    42.61 |         36.96 |                  |
+| Six-frame replace |    43.57 |         36.47 |                  |
+
+Timings cover submission of prepared inputs through settled publications. Each
+arm ran in two separate processes on Apple M5 and Node `v26.8.1`, with 17
+measured calls per window after eight warmups. The packed GFF3 arm spent 11.44
+ms in the second exon Flatten against 3.11 ms for ordinary cells in a separate
+stage trace. Six-frame translation spent 8.79 ms in Window and 12.79 ms in its
+three Lookup stages.
