@@ -855,3 +855,16 @@ calls after five warmups with the same output audits.
 
 The selected-input workload also moved from 24.97 to 21.64 ms in a paired
 process. Both ASCAT fixtures show the improvement with separate processes.
+
+#### Formula traversal
+
+Formula now chooses the row traversal once per block. An ordinary block uses
+consecutive positions. A selected block visits its selection in order and keeps
+the holes in unwritten positions. The existing tests exercise both paths, as
+well as missing input fields and expressions that observe the whole record.
+
+Fresh-process replay medians were 141.30–142.91 → 126.44–135.15 ms on S96 and
+155.26–160.84 → 144.14–146.66 ms on S100. The independent selected-input graph
+took 20.51–20.95 ms at baseline and 17.11 ms with the new loop. Its
+interquartile ranges overlapped. The ASCAT replays showed gains in both runs,
+with each candidate compared against eager Cross with both direct fills.

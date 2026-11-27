@@ -1,4 +1,4 @@
-import { mapBlocks, physicalIndex, rowCount } from "../block.js";
+import { mapBlocks, rowCount } from "../block.js";
 import { compileColumnExpression } from "../expressions/compile.js";
 import { markDenseColumn } from "../fields.js";
 import { preserveOrdering } from "../ordering.js";
@@ -25,9 +25,13 @@ export function createFormula({ expr, as }, compile, facetBindings) {
                         values,
                         facet.metadata
                     );
-                    for (let i = 0; i < count; i++) {
-                        const row = physicalIndex(block, i);
-                        column[row] = evaluate(row);
+                    const selection = block.selection;
+                    if (selection) {
+                        for (const row of selection)
+                            column[row] = evaluate(row);
+                    } else {
+                        for (let row = 0; row < count; row++)
+                            column[row] = evaluate(row);
                     }
                 }
                 if (!block.selection) markDenseColumn(column);
