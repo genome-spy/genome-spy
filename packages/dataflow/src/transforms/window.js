@@ -47,7 +47,23 @@ export function createWindow(spec) {
                 for (const group of groups) {
                     if (!group.length) continue;
                     if (compareRows) group.sort(compareRows);
-                    const result = evaluateWindow(group, plan, compareRows);
+                    const first = group[0].block;
+                    // The evaluator can write directly when partition and block positions agree.
+                    const direct =
+                        !plan.sharedFrame &&
+                        !first.selection &&
+                        group.length === first.length &&
+                        group.every(
+                            ({ block, index }, i) =>
+                                block === first && index === i
+                        );
+                    const result = evaluateWindow(
+                        group,
+                        plan,
+                        compareRows,
+                        direct ? outputs.get(first) : undefined
+                    );
+                    if (direct) continue;
                     for (const [
                         index,
                         { block, index: row },

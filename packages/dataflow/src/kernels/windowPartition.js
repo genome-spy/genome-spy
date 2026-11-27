@@ -324,15 +324,16 @@ function clamp(value, minimum, maximum) {
  * @param {ArrayLike<Row> & Iterable<Row>} rows
  * @param {ReturnType<typeof prepareWindow<Row>>} plan
  * @param {((a: Row, b: Row) => number) | undefined} comparator
+ * @param {unknown[][]} [destination]
  */
-export function evaluateWindow(rows, plan, comparator) {
+export function evaluateWindow(rows, plan, comparator, destination) {
     const { outputFields, partitionEvaluators, sharedFrame } = plan;
     const bounds = sharedFrame
         ? { starts: [0], stops: [rows.length], peerStarts: [], peerStops: [] }
         : createPartitionBounds(rows, comparator, plan);
-    const results = outputFields.map(
-        () => new Array(sharedFrame ? 1 : rows.length)
-    );
+    const results =
+        destination ??
+        outputFields.map(() => new Array(sharedFrame ? 1 : rows.length));
     for (const evaluate of partitionEvaluators) evaluate(rows, bounds, results);
     return results;
 }

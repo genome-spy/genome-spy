@@ -1332,3 +1332,18 @@ V8 optimized the original trie probe and both block writers. The flat-index
 trial still recorded wrong-map bailouts in the writer and triggered more OSR
 exits in unnamed loops. The stage trace showed a Lookup improvement even when
 whole-graph timings overlapped.
+
+#### Direct Window output
+
+Window can pass its final columns to the partition evaluator when the sorted
+partition covers one dense block in physical row order. Reordered partitions
+still scatter results back to their original rows. The test writes over a field
+that the other window operation reads and checks both layouts.
+
+An early run after Lookup had broad process variation. With 13 warmups and 23
+measured calls per window, the wide pipeline fell from 31.27–31.90 ms to
+29.64–29.88 ms and replacement from 31.05–31.63 to 29.75–29.86 ms. A separate
+stage trace put Window at 6.80 ms against 9.53 ms for the wide case. A direct
+numeric-order scan saved Window time in a scratch arm but produced overlapping
+whole-graph medians and needed additional order checks. The direct writer had
+the clearer composed result.
