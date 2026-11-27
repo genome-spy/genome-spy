@@ -992,3 +992,54 @@ in garbage collection, 33% in Formula, 22% in Aggregate, and 7% in Cross after
 excluding a profiler startup sample. Cross construction is now a smaller cost
 than evaluating and allocating intermediate columns, and grouping and reducing
 them.
+
+### Streaming and direct reduction feasibility
+
+A scratch module overlay kept the ordinary standalone graph and ASCAT spec.
+Cross emitted the same approximately 4,096-row blocks in both arms of the first
+comparison. The eager arm built every stage's block array. The stream arm passed
+each block through the existing mappers into Aggregate before asking for the
+next one. The generated-loop and numeric-reduction controls used the same
+topology. All modes matched the pinned row outputs at both gamma settings and
+after reset. Fresh Node processes measured 11 replays after five warmups.
+
+| Variant                                        | S96 replay (ms) | S100 replay (ms) |
+| ---------------------------------------------- | --------------: | ---------------: |
+| Current graph                                  |          124.35 |           131.34 |
+| Bounded, materialized stages                   |   112.74–113.50 |    131.90–132.42 |
+| Bounded, streamed blocks                       |     64.95–65.23 |      74.02–75.41 |
+| Stream with generated Formula and Filter loops |     39.55–40.03 |      46.07–47.66 |
+| Also use typed numeric buffers                 |     40.58–40.85 |      47.32–47.79 |
+| Also sum typed measures directly               |     25.97–28.60 |      27.95–28.18 |
+
+The sum kernel retained ordinary grouping and input order. The second graph with
+selected operands, duplicate groups, and side replacement matched on mixed
+reducers, on two sums, and after an empty side update. In the two-sum graph
+median side replacement moved from 16.73 to 9.57 ms in one process per arm. The
+typed buffers paid off when the reducer could avoid buffering their values.
+
+A separate parameter test toggled only `fitBothAlleles`, which first affects a
+late scoring Formula. The materialized graph reused its earlier Formula results.
+Replay took 53.58–55.20 ms on S96 and 62.33–63.51 ms on S100. The streamed
+numeric prototype rebuilt the private prefix and still took 24.00–26.58 and
+26.34–27.52 ms, with exact output parity. This supports testing the simple
+streamed policy before adding intermediate cache heuristics. An expensive
+upstream computation with an independent downstream update still needs its own
+control.
+
+After eight gamma replays, the current graph added about 129 and 146 MiB of
+retained V8 heap plus ArrayBuffer bytes above its pre-settlement baseline. The
+scratch stream added under 1 MiB on both samples, with the graph and terminal
+snapshot still live. One forced GC gave unstable ArrayBuffer counts. Allowing
+the event loop to run between four forced collections produced stable counts in
+two processes per arm. These are retained-memory deltas after collection. Peak
+memory during settlement still needs measurement.
+
+Two negative controls expose why the iterable overlay is insufficient for
+production. A missing Formula field in an early chunk hid a later Cross
+collision and the failure was attributed to Aggregate. A separate test used one
+input block with an early missing `b` and a late missing `a`. Current Formula
+reported `a`. Even the materialized chunk arm reported `b` because it bound the
+first chunk alone, and the scratch stream also changed the failure origin.
+Preserve the original validation boundaries when comparing failures.
+[Block streaming plan](block-streaming-plan.md)

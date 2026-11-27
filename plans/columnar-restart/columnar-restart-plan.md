@@ -191,6 +191,10 @@ column reads independently. Keep this within the ordinary operators so every
 graph uses the same execution and publication path.
 [Compiled loop evidence](poc-reference.md#shared-columnar-performance)
 
+The follow-up plan adds operator preflight to the shared expression binder and
+specifies generated loops, numeric reduction, and private block streaming before
+Core migration. [Block streaming plan](block-streaming-plan.md)
+
 #### Dictionary columns and expression binding
 
 Design an explicit dictionary layout alongside the existing list and struct
