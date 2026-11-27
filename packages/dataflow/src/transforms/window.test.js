@@ -56,3 +56,22 @@ test("keeps holes in columns written over a selection", () => {
     expect([read(0), read(2)]).toEqual([3, null]);
     expect(() => read(1)).toThrow('Invalid field "next"');
 });
+
+test("writes distinct results for repeated occurrences of a block", () => {
+    const window = createWindow({
+        type: "window",
+        ops: ["row_number"],
+        as: ["row"],
+    });
+    const block = packRows([{ pos: 7 }, { pos: 8 }], "source");
+    const table = window.run([{ key: null, blocks: [block, block] }], {}, {});
+    const result = snapshot(table, 1);
+
+    expect(
+        Array.from({ length: result.rowCount }, (_, i) => result.readRow(i).row)
+    ).toEqual([1, 2, 3, 4]);
+    expect(table[0].blocks.map(({ file }) => file)).toEqual([
+        "source",
+        "source",
+    ]);
+});

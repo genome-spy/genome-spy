@@ -1427,3 +1427,21 @@ processes per arm measured 23 updates per wide window after 13 warmups. Full
 six-frame medians were 19.91–22.37 ms against 24.33–24.66 ms. Replacement
 medians were 18.71–20.75 ms against 24.06–24.48 ms. The comparison is for
 prepared standalone execution.
+
+#### Window ordinals in the ordinary operator
+
+Window and JoinAggregate use logical integer positions and two arrays that
+resolve each position to its block and physical row. Spec validation and field
+path preparation run at construction. Each facet binds the existing partition
+evaluators to its column readers. The sort and direct-output checks use the same
+logical positions. Repeated occurrences of one block have separate destinations,
+as verified with `row_number`.
+
+In two fresh processes per arm on the 65,536-base fixture, the wide six-frame
+medians fell from 24.98–25.21 to 20.43–21.59 ms and replacement from 24.88–25.42
+to 21.03–22.87 ms. The 7,000-base wide control took 2.04–2.08 ms against
+2.26–2.45 ms. The grouped, selected multi-block control took 15.70–16.79 ms
+against 22.71–23.33 ms. The wide Window stage fell from 5.67 to 3.20 ms in a
+separate trace. Sampled allocation per update fell from 34.74 to 28.26 MB across
+50 updates per arm. The six-frame and GFF3 audits and the Window compatibility
+controls all passed.

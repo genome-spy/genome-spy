@@ -10,6 +10,8 @@ import {
 
 /** @typedef {import("../../../core/src/spec/transform.js").WindowParams | import("../../../core/src/spec/transform.js").JoinAggregateParams} Params */
 
+/** @template Row @typedef {{frame: [number | null, number | null], sharedFrame: boolean, ignorePeers: boolean, needsFrame: boolean, needsPeerBounds: boolean, outputFields: string[], partitionEvaluators: PartitionEvaluator<Row>[]}} BoundWindow */
+
 /**
  * @template Row
  * @typedef {(rows: ArrayLike<Row> & Iterable<Row>, bounds: PartitionBounds, results: any[][]) => void} PartitionEvaluator
@@ -24,19 +26,24 @@ import {
  */
 
 /**
- * @template Row
+ * @template Field
  * @typedef {object} AggregateGroup
- * @prop {(row: Row) => any} accessor
+ * @prop {Field} field
  * @prop {import("./windowAggregateOps.js").AggregateResult[]} results
  */
 
 /**
- * Bind and validate operations for the input representation.
- * @template Row
- * @param {Params} params
- * @param {(index: number) => (row: Row) => unknown} bindField
+ * @template Field
+ * @typedef {<Row>(bindField: (field: Field) => (row: Row) => unknown) => PartitionEvaluator<Row>} PartitionBinder
  */
-export function prepareWindow(params, bindField) {
+
+/**
+ * Validate the spec once and prepare operations for facet-local field readers.
+ * @template Field
+ * @param {Params} params
+ * @param {(field: string) => Field} prepareField
+ */
+export function prepareWindow(params, prepareField) {
     if (!Array.isArray(params.ops) || params.ops.length == 0) {
         throw new Error(
             'The "ops" property must contain at least one operation.'
@@ -66,9 +73,9 @@ export function prepareWindow(params, bindField) {
         }
     }
 
-    /** @type {PartitionEvaluator<Row>[]} */
-    const partitionEvaluators = [];
-    /** @type {Map<string, AggregateGroup<Row>>} */
+    /** @type {PartitionBinder<Field>[]} */
+    const binders = [];
+    /** @type {Map<string, AggregateGroup<Field>>} */
     const aggregateGroups = new Map();
     /** @type {number[]} */
     const countResultIndices = [];
@@ -91,22 +98,24 @@ export function prepareWindow(params, bindField) {
         if (kind == "window") {
             const fieldless = FIELDLESS_WINDOW_OPS.has(op);
             needsPeerBounds ||= fieldless && op !== "row_number";
-            const evaluate = createWindowOperation(
-                /** @type {import("../../../core/src/spec/transform.js").WindowOnlyOp} */ (
-                    op
-                ),
-                fieldless ? undefined : bindField(resultIndex),
-                parameter
-            );
-            partitionEvaluators.push((rows, bounds, results) =>
-                evaluate(rows, bounds, results[resultIndex])
-            );
+            const input = fieldless ? undefined : prepareField(field);
+            binders.push((bindField) => {
+                const evaluate = createWindowOperation(
+                    /** @type {import("../../../core/src/spec/transform.js").WindowOnlyOp} */ (
+                        op
+                    ),
+                    fieldless ? undefined : bindField(input),
+                    parameter
+                );
+                return (rows, bounds, results) =>
+                    evaluate(rows, bounds, results[resultIndex]);
+            });
         } else if (op == "count") {
             countResultIndices.push(resultIndex);
         } else {
             let group = aggregateGroups.get(field);
             if (!group) {
-                group = { accessor: bindField(resultIndex), results: [] };
+                group = { field: prepareField(field), results: [] };
                 aggregateGroups.set(field, group);
             }
             group.results.push({
@@ -119,24 +128,36 @@ export function prepareWindow(params, bindField) {
     }
 
     const sharedFrame =
-        frame[0] == null && frame[1] == null && partitionEvaluators.length == 0;
+        frame[0] == null && frame[1] == null && binders.length == 0;
     if (countResultIndices.length) {
-        partitionEvaluators.push(createCountEvaluator(countResultIndices));
+        const evaluateCount = createCountEvaluator(countResultIndices);
+        binders.push(() => evaluateCount);
     }
-    for (const { accessor, results } of aggregateGroups.values()) {
-        partitionEvaluators.push(
-            createAggregatePartitionEvaluator(accessor, results)
+    for (const { field, results } of aggregateGroups.values()) {
+        binders.push((bindField) =>
+            createAggregatePartitionEvaluator(bindField(field), results)
         );
     }
 
-    return {
+    const plan = {
         frame,
         sharedFrame,
         ignorePeers: windowParams?.ignorePeers ?? false,
         needsFrame,
         needsPeerBounds,
-        partitionEvaluators,
         outputFields,
+    };
+    return {
+        outputFields,
+        /**
+         * @template Row
+         * @param {(field: Field) => (row: Row) => unknown} bindField
+         * @returns {BoundWindow<Row>}
+         */
+        bind(bindField) {
+            const partitionEvaluators = binders.map((bind) => bind(bindField));
+            return { ...plan, partitionEvaluators };
+        },
     };
 }
 
@@ -243,7 +264,7 @@ export function windowOutputField(params, index) {
  * @template Row
  * @param {ArrayLike<Row>} rows
  * @param {((a: Row, b: Row) => number) | undefined} comparator
- * @param {ReturnType<typeof prepareWindow<Row>>} plan
+ * @param {BoundWindow<Row>} plan
  * @returns {PartitionBounds}
  */
 function createPartitionBounds(rows, comparator, plan) {
@@ -322,7 +343,7 @@ function clamp(value, minimum, maximum) {
  * frame and one result per operation.
  * @template Row
  * @param {ArrayLike<Row> & Iterable<Row>} rows
- * @param {ReturnType<typeof prepareWindow<Row>>} plan
+ * @param {BoundWindow<Row>} plan
  * @param {((a: Row, b: Row) => number) | undefined} comparator
  * @param {unknown[][]} [destination]
  */
