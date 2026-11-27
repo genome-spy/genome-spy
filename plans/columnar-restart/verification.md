@@ -200,6 +200,16 @@ columnar arms both compute the ratio once per segment before Cross. Keep timed
 dataflow settlement separate from output readback, browser debounce, and
 renderer work.
 
+Compare each candidate against the current ordinary graph before changing the
+next operator. Check a second graph with selected rows, duplicate aggregate
+keys, a changed foreign revision, and an empty side. Retain the order of
+physical file runs and candidate rows. For incremental reducers, exercise mixed
+reductions over the same input field and coercion and cancellation in the
+original visit order. For compact views, check the ordinary field, projection,
+gather, and snapshot paths and include a composition where a consumer performs
+another write. Check a neighboring non-Cross workload for reader regressions.
+Record rejected controls separately in the journal.
+
 ## Core cutover
 
 Begin once isolated acceptance, the pre-Core performance review, and the

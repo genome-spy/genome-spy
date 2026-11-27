@@ -145,6 +145,43 @@ probe.
 
 Tentative commit `perf(dataflow): reduce shared columnar execution costs`.
 
+#### Reduce Cartesian product and reduction overhead
+
+Use ASCAT gamma replay to measure large Cartesian products on the ordinary
+graph. The standalone profile puts materializing the product, grouping and
+reducing it, and writing intermediate Formula columns ahead of the gamma
+calculation. The PoC measured both typed flat products and views over the
+operands. Use those measurements as design evidence with their historical
+benchmark boundaries.
+[Standalone baseline](journal.md#ascat-gamma-adjustment-on-the-standalone-engine)
+
+1. Improve the ordinary Cross writer. Copy repeated values directly into
+   complete output columns and reuse the existing presence guarantee where the
+   writer proves it. Keep ordering, selections, and the sparse and structured
+   field rules. Tentative commit `perf(dataflow): fill Cross columns directly`.
+2. Measure incremental grouped sums in Aggregate. Keep row order and the
+   reducer's coercion and missing-value semantics. Reuse buffered inputs when
+   another requested reduction needs their values. Tentative commit
+   `perf(dataflow): accumulate sums during grouping`.
+3. Compare a compact product layout with the improved eager writer. A layout can
+   reuse immutable operands and supply ordinary field reads through the storage
+   layer. Its readers must work across operators, selections, fan-out, and
+   replacement. Consider a shared expression-binding improvement if indirect
+   reads are too expensive. Give a layout a production owner only if the
+   constructor, readers, and materialization rules fit the existing block
+   contract and the full graph benefits. Tentative commit
+   `perf(dataflow): share repeated product columns`.
+
+Measure each change on its own. Use ASCAT and a second Cross graph with
+different expressions, duplicate keys, selected rows, and side replacement. The
+restart keeps one graph for execution, sequencing, and publication. Local
+storage and reducer guarantees can determine a kernel inside a transform.
+Measure Formula costs again after Cross and Aggregate. Any proposal to stream
+multiple operators needs separate evidence about intermediate lifetimes and
+publication through fan-out and replay.
+[DuckDB vector layouts](https://duckdb.org/docs/current/internals/vector)
+[ASCAT verification](verification.md#ascat-gamma-adjustment)
+
 #### Dictionary columns and expression binding
 
 Design an explicit dictionary layout alongside the existing list and struct
