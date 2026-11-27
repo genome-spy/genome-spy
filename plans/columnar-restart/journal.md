@@ -502,3 +502,120 @@ wrong-map exits at generator resume and reoptimized after each.
 `--print-bytecode-filter=contiguousGroups` mapped both exit offsets to
 `_GeneratorGetResumeMode`. The trace confirms optimized execution of the group
 loop and leaves the uninstrumented synthetic regression unexplained.
+
+### Stack CPU and allocation breakdown
+
+The follow-up profiles isolate Stack on the same facets after Formula. The wide
+synthetic input contains 197,706 rows in 67,375 groups, with three rows in 95%
+of groups. ChromHMM contains 274,365 rows in 115,254 groups, with at most three
+rows in 91% of groups. Each of the 3 synthetic and 12 ChromHMM facets starts
+with one block and no selection. The comparison uses `3dd46aa20` on Apple M5
+with Node `v26.8.1` and V8 `14.6.202.34-node.28`.
+
+The unmodified operator was CPU-sampled at 250 µs over 90 warm runs per arm.
+Allocation sampling ran separately for 30 calls with an 8 KiB interval and
+included collected objects. The table combines samples under the group
+partitioner, contiguous iterator, or block row iterator, including their key
+readers. Allocation estimates count sampled JavaScript allocations over a call.
+Typed-array backing storage is outside that accounting.
+
+| Default Stack, without an internal sort                  |   Wide synthetic |         ChromHMM |
+| -------------------------------------------------------- | ---------------: | ---------------: |
+| CPU sample time in grouping and row iteration, certified |              53% |              48% |
+| CPU sample time in output selection, certified           |               2% |               5% |
+| Sampled allocation per call, hash grouping → contiguous  | 49.01 → 42.98 MB | 77.94 → 69.03 MB |
+| Sampled allocation under the contiguous group iterator   |         21.26 MB |         34.52 MB |
+| Sampled allocation under the block row iterator          |         15.85 MB |         21.99 MB |
+
+The two iterators account for 82–86% of sampled allocation in the certified arm.
+That is about 300 bytes per emitted group and 80 bytes per logical row,
+including iterator results and backing arrays in the attribution. About 12–13%
+of CPU sample time fell in the field readers that check cell presence. The
+per-column-set reader cache lookup accounted for another 10–12%, across grouping
+and offset calculation.
+
+As a separate timing check, materializing the groups up front lets the profiler
+time whole facets with no per-row timer. On ChromHMM the certified arm spent
+15.20 ms assembling groups, 5.89 ms computing and writing offsets, and 0.85 ms
+constructing the output selection. Corresponding synthetic times were 11.13,
+3.83, and 0.71 ms. This probe changes group lifetimes and its phase medians
+describe approximate cost, separately from ordinary Stack timing.
+
+#### Passing span boundaries through the graph
+
+A scratch control wrote the exclusive logical end of each emitted span group
+while categorical coverage was already emitting its rows. Formula forwarded the
+resulting Uint32 offsets. Stack still built each small row group and used the
+existing offset calculation. It could locate group ends without reading,
+normalizing, and comparing every key tuple. The index uses about 0.27 MB on wide
+synthetic and 0.46 MB on ChromHMM. A different tuple, key write, or change in
+logical row positions would require dropping or updating those offsets.
+
+A separate arm marked columns dense where the producer knew all cells were
+present. CategoricalCoverage did this for its output arrays and Formula did it
+for a fully written unselected block. Stack kept discovering group boundaries.
+This uses the existing immutable-column presence guarantee.
+
+The arms ran in rotating order in one process per fixture, with 47 measured
+calls after 12 warmups per arm and phase. The normal graph boundary includes
+merge, coverage, creation and propagation of any metadata, Formula, Stack, and
+the settled collector. All arms matched the pinned row outputs on the initial
+submission and regroup. The two controls used the existing contiguous path as
+their baseline.
+
+| Fixture        | Phase              | Current contiguity (ms) | Producer emits boundaries (ms) | Producers mark columns dense (ms) |
+| -------------- | ------------------ | ----------------------: | -----------------------------: | --------------------------------: |
+| Synthetic wide | Prepared execution |                   40.54 |                          33.33 |                             35.96 |
+| Synthetic wide | Regroup            |                   39.56 |                          33.38 |                             35.47 |
+| ChromHMM       | Prepared execution |                   64.07 |                          53.81 |                             59.96 |
+| ChromHMM       | Regroup            |                   67.64 |                          57.11 |                             63.61 |
+
+The two-arm timing that toggled the current guarantee alone matched the prepared
+synthetic graph at 40.26 and 40.21 ms across hash grouping and contiguity. The
+ChromHMM graph went from 62.29 to 58.96 ms. The wide synthetic regression in the
+earlier cross-revision comparison did not reproduce when toggling the Stack
+decision in the same process. That control keeps the current metadata producer
+in both arms.
+
+The graph controls still showed substantial variation in time spent in GC. In
+the three-arm runs, the faster boundary arm had more recorded GC duration than
+the ordinary contiguous arm in both fixtures. The same process allocates for all
+arms, so collections can reclaim objects from several arms. The paired wall
+times quantify the end-to-end gain with boundary construction included.
+
+#### Small groups, selections, and within-group sorts
+
+Additional isolated trials used 31 measured calls per arm after ten warmups. All
+arms matched the ordinary columnar result in logical order, values, and file
+provenance. The default Stack also matched the pinned row reference.
+
+- **Group arrays.** Tracking the active length separately and overwriting a
+  single group array cut sampled allocation from 42.98 to 24.28 MB on wide
+  synthetic and from 69.03 to 39.13 MB on ChromHMM. Median latency went from
+  16.80 to 17.05 ms and from 24.00 to 25.51 ms respectively. The simpler
+  `array.length = 0` variant was slower on both fixtures. V8 `%DebugPrint`
+  showed why clearing length fails to preserve capacity. The array's elements
+  changed to an empty `FixedArray` and the next push allocated a new backing
+  array. The remaining allocation under the capacity-reuse group iterator was
+  2.65 and 4.56 MB per call respectively.
+- **Repeated-position check.** An identity selection over the same rows
+  increased default contiguous Stack from 16.16 to 22.94 ms on wide synthetic
+  and from 22.05 to 29.88 ms on ChromHMM. The control that trusted the test's
+  unique selections ran in 16.21 and 22.07 ms. The cost was almost entirely
+  building the Set to detect repeated positions. Contiguity alone permits
+  repeated positions, so dropping the check would require separate evidence.
+- **Within-group sort.** Sorting by category raised the timed offset and write
+  phase from about 3.83 to 12.36 ms on wide synthetic and from 5.89 to 18.33 ms
+  on ChromHMM. The two-arm sorted Stack medians were 23.96 ms for hash and 24.50
+  ms for contiguous on wide synthetic, and 36.20 against 35.19 ms on ChromHMM.
+  Separate V8 runs reached TurboFan in both fixtures. Wide synthetic logged no
+  bailout in the group generator. ChromHMM logged three wrong-map bailouts and
+  V8 reoptimized the loop. Persistent deoptimization does not account for the
+  sorting cost.
+
+The controls remained in scratch modules. The largest latency reduction came
+from carrying the group ends out of the producer. Dense-column certification
+helped independently and reuses an existing storage contract. Holding on to the
+group array reduced allocation without a corresponding latency win. Profiling
+fragmented facets and selections from Core remains separate from these
+single-block-per-facet tests.
