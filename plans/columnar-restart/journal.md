@@ -1209,3 +1209,45 @@ ordinary GC, S96 replay had a 14.62 ms median and a 20.09 ms maximum over 15
 calls. Forcing a collection before each call raised the median to 17.52 ms and
 the maximum to 121.7 ms in its matched run. Include an ordinary-GC arm in future
 tail-latency comparisons.
+
+### Reusing category counts across interval endpoints
+
+CategoricalCoverage now stores one count record per active or pending label. The
+endpoint queue holds references to those records. Closing an interval updates
+its record directly, and a reusable pending array commits all the net changes at
+a coordinate. The sweep keeps its existing label values, ordering guarantees,
+interval validation, and output columns. Categories enter the map in start
+order, become visible after commit, and leave when their count reaches zero.
+
+In the prototype, the isolated 66-profile ChromHMM sweep took 20.87 ms against
+27.13 ms for the existing implementation. In separate V8 heap sampling runs,
+estimated cumulative JavaScript allocation per sweep fell from 101 to 51 MB. The
+two arms ran 20 sweeps each over the same merged blocks. A synthetic case with
+103,680 distinct labels took 50.14 ms against 61.47 ms, which checks the cost of
+allocating a record for each label activation.
+
+Binding output columns to local variables took 25.06 ms on the same ChromHMM
+input and changed the smaller numeric fixture from 2.13 to 2.12 ms. Deferring
+the search for a nonzero delta until commit helped the larger numeric fixture
+but gave up most of the gain on distinct labels. The implemented variant keeps
+the nonzero-delta count and the existing output writer.
+
+The implemented sweep repeated the gain on Apple M5 and Node `v26.8.1`. The
+isolated comparison used 23 measured calls per arm in each of three processes on
+the same merged blocks. The full pipeline used 13 measured calls per operation
+in each of two processes per arm. Medians across processes are shown below.
+Input preparation and output materialization are outside the timed phases.
+
+| ChromHMM operation             | Previous sweep (ms) | Current sweep (ms) |
+| ------------------------------ | ------------------: | -----------------: |
+| CategoricalCoverage only       |               29.65 |              22.84 |
+| Full prepared pipeline         |               51.77 |              40.71 |
+| Regroup by tissue              |               48.74 |              41.75 |
+| Regroup by developmental stage |               51.16 |              44.50 |
+| Replace with the narrow window |                1.67 |               1.49 |
+| Restore the full window        |               47.93 |              41.11 |
+
+Exact ordered parity held against the pinned row engine, including the tissue
+and developmental-stage regroupings and both directions of window replacement.
+Regression cases cover category order at tied endpoints, span coalescing across
+blocks, primitive label identity, and chromosome resets.

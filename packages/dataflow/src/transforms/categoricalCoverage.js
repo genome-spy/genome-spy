@@ -6,13 +6,7 @@ import { UNIQUE_ID_KEY } from "../kernels/identifierAllocator.js";
 import { withOrdering } from "../ordering.js";
 
 /** @typedef {string | boolean | number} Category */
-
-/** @param {Map<Category, number>} counts @param {Category} key @param {number} change */
-function addCount(counts, key, change) {
-    const count = (counts.get(key) ?? 0) + change;
-    if (count) counts.set(key, count);
-    else counts.delete(key);
-}
+/** @typedef {{category: Category, count: number, delta: number, pending: boolean}} CategoryState */
 
 /**
  * Sweep sorted half-open intervals, committing starts and ends at a coordinate
@@ -61,11 +55,13 @@ export function createCategoricalCoverage({
                 const columns = names.map(() => /** @type {unknown[]} */ ([]));
                 /** @type {number[] | undefined} */
                 const groupEnds = contiguousKeys ? [] : undefined;
-                /** @type {Map<Category, number>} */
-                const counts = new Map();
-                /** @type {Map<Category, number>} */
-                const changes = new Map();
-                /** @type {FlatQueue<Category>} */
+                /** @type {Map<Category, CategoryState>} */
+                const states = new Map();
+                /** @type {(CategoryState | undefined)[]} */
+                const pending = [];
+                let pendingCount = 0;
+                let changedCount = 0;
+                /** @type {FlatQueue<CategoryState>} */
                 const ends = new FlatQueue();
                 const seen = new Set();
                 let position = -Infinity;
@@ -74,11 +70,25 @@ export function createCategoricalCoverage({
                 /** @type {unknown} */
                 let chromosome;
 
+                /** @param {CategoryState} state @param {number} delta */
+                function addChange(state, delta) {
+                    // Keep one pending entry even if its delta cancels and changes again.
+                    if (!state.pending) {
+                        state.pending = true;
+                        pending[pendingCount++] = state;
+                    }
+                    if (!state.delta) changedCount++;
+                    state.delta += delta;
+                    if (!state.delta) changedCount--;
+                }
+
                 /** @param {number} target */
                 function advance(target) {
                     while (position < target) {
-                        if (changes.size) {
-                            for (const [category, count] of counts) {
+                        if (changedCount) {
+                            const firstRow = columns[0].length;
+                            for (const { category, count } of states.values()) {
+                                if (!count) continue;
                                 columns[0].push(spanStart);
                                 columns[1].push(position);
                                 columns[2].push(category);
@@ -86,21 +96,29 @@ export function createCategoricalCoverage({
                                 columns[4].push(total);
                                 if (asChrom) columns[5].push(chromosome);
                             }
-                            if (groupEnds && counts.size)
+                            if (groupEnds && columns[0].length !== firstRow)
                                 groupEnds.push(columns[0].length);
-                            for (const [category, delta] of changes) {
-                                addCount(counts, category, delta);
-                                total += delta;
-                            }
-                            changes.clear();
                             spanStart = position;
                         }
+
+                        for (let i = 0; i < pendingCount; i++) {
+                            const state = pending[i];
+                            state.count += state.delta;
+                            total += state.delta;
+                            state.delta = 0;
+                            state.pending = false;
+                            pending[i] = undefined;
+                            if (!state.count) states.delete(state.category);
+                        }
+                        pendingCount = 0;
+                        changedCount = 0;
+
                         position = Math.min(
                             target,
                             ends.peekValue() ?? Infinity
                         );
                         while (ends.peekValue() === position)
-                            addCount(changes, ends.pop(), -1);
+                            addChange(ends.pop(), -1);
                     }
                 }
 
@@ -148,8 +166,20 @@ export function createCategoricalCoverage({
                                 "categoricalCoverage requires start-sorted intervals."
                             );
                         advance(from);
-                        addCount(changes, category, 1);
-                        ends.push(category, to);
+                        // A new category enters in start order and stays invisible until commit.
+                        let state = states.get(category);
+                        if (!state) {
+                            // Map canonicalizes negative zero when iterating keys.
+                            state = {
+                                category: category === 0 ? 0 : category,
+                                count: 0,
+                                delta: 0,
+                                pending: false,
+                            };
+                            states.set(category, state);
+                        }
+                        addChange(state, 1);
+                        ends.push(state, to);
                     }
                 }
                 advance(Infinity);
