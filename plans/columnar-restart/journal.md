@@ -1090,3 +1090,34 @@ The differential tests protect required-field order on replacement, present
 undefined, sparse selected writes, repeated selection positions, and scoped
 scale-helper replay through both evaluators. Numeric storage and block streaming
 remain separate milestones.
+
+#### Direct sums over dense numeric columns
+
+An all-sum Aggregate can consume dense Float64 measure ranges directly. It keeps
+one total per group and distinct input field. Group lookup, first-seen emission
+order, and selected row order stay the same. A block with ordinary values starts
+a buffered suffix for the affected group. Each authored sum coerces that suffix
+in its original order, continuing from the numeric prefix. Mixed reducers use
+the existing reducer functions.
+
+A scratch graph generated 240,000 rows in 193 groups and published the same two
+measure columns as Float64 or ordinary arrays. A selection variant visited
+180,000 positions in a different order. The mixed-reducer control requested a
+sum and a mean. Two independent Node 26.8.1 processes per arm measured 22
+replays after eight warmups with GC before each call. Every ordered output
+matched the previous engine.
+
+| Workload                   | Previous replay (ms) | Direct-sum replay (ms) |
+| -------------------------- | -------------------: | ---------------------: |
+| Dense Float64, two sums    |          12.64–13.03 |              6.11–6.94 |
+| Selected Float64, two sums |          13.67–13.73 |              9.23–9.38 |
+| Ordinary arrays, two sums  |          11.56–12.08 |              8.46–8.67 |
+| Float64, sum and mean      |          14.60–14.83 |            12.27–12.48 |
+
+Collected groups allocate measure buffers only when they need them. The dense
+typed case increased the sampled V8 heap by 1.86–2.88 MiB during a replay,
+compared with 14.38–14.50 MiB for the buffered control. The heap samples are
+start-to-return deltas, which include any collection during the run. The
+regression test visits typed, coercible, and typed blocks in one facet and
+checks repeated positions, cancellation, duplicate authored sums, and a later
+missing field that must take precedence over coercion.

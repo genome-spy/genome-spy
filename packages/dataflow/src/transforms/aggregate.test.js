@@ -116,3 +116,57 @@ test("groups repeated Cross keys across runs and respects a later selection", ()
     expect(selected.readRow(0)).toEqual({ group: "A", total: 24, count: 3 });
     expect(selected.readRow(1)).toEqual({ group: "B", total: 1, count: 1 });
 });
+
+test("continues typed sums in visit order through a coercible suffix", () => {
+    const first = {
+        length: 5,
+        columns: {
+            group: ["A", "B", "B", "C", "C"],
+            amount: Float64Array.of(1e16, Infinity, -Infinity, -0, NaN),
+        },
+        file: "numeric prefix",
+    };
+    const coercions = [];
+    const mixed = packRows(
+        [
+            { group: "B", value: 3 },
+            { group: "A", value: -1e16 },
+        ].map(({ group, value }) => ({
+            group,
+            amount: {
+                valueOf() {
+                    coercions.push(group);
+                    return value;
+                },
+            },
+        }))
+    );
+    const last = {
+        length: 2,
+        columns: { group: ["A", "B"], amount: Float64Array.of(1, 5) },
+        selection: Uint32Array.of(0, 1, 0),
+    };
+    const aggregate = createAggregate({
+        groupby: ["group"],
+        fields: ["amount", "amount"],
+        ops: ["sum", "sum"],
+        as: ["first", "second"],
+    });
+
+    const blocks = [first, mixed, last];
+    const output = snapshot(aggregate.run([{ key: null, blocks }], {}, {}), 1);
+    expect(output.readRow(0)).toEqual({ group: "A", first: 2, second: 2 });
+    expect(output.readRow(1)).toEqual({ group: "B", first: NaN, second: NaN });
+    expect(output.readRow(2)).toEqual({ group: "C", first: 0, second: 0 });
+    expect(coercions).toEqual(["A", "A", "B", "B"]);
+
+    coercions.length = 0;
+    expect(() =>
+        aggregate.run(
+            [{ key: null, blocks: [...blocks, packRows([{ group: "B" }])] }],
+            {},
+            {}
+        )
+    ).toThrow('Invalid field "amount". Available fields or properties: group');
+    expect(coercions).toEqual([]);
+});
