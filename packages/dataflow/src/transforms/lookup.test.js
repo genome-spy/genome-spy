@@ -97,3 +97,41 @@ test("distinguishes tuple keys with a shared first component", () => {
         20, 10,
     ]);
 });
+
+test("indexes physical positions in a selected foreign block", () => {
+    const lookup = createLookup({
+        key: "id",
+        values: ["score"],
+        default: 99,
+    });
+    const primary = packRows([
+        { id: "first" },
+        { id: "last" },
+        { id: "omitted" },
+    ]);
+    const foreign = {
+        ...packRows([
+            { id: "first", score: 10 },
+            { id: "omitted" },
+            { id: "last", score: 30 },
+        ]),
+        selection: Uint32Array.of(2, 0),
+    };
+    const output = snapshot(
+        lookup.run(
+            [{ key: null, blocks: [primary] }],
+            {},
+            {
+                lookup: [{ key: null, blocks: [foreign] }],
+            }
+        ),
+        1
+    );
+
+    expect(
+        Array.from(
+            { length: output.rowCount },
+            (_, i) => output.readRow(i).score
+        )
+    ).toEqual([10, 30, 99]);
+});

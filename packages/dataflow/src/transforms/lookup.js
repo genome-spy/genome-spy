@@ -65,7 +65,10 @@ export function createLookup(
 
     /** @param {readonly Block[]} blocks */
     function prepare(blocks) {
-        /** @type {Map<unknown, BlockRow> | undefined} */
+        // Each single-key index stores one kind of match for its lifetime.
+        const positionalBlock =
+            singleKey && blocks.length === 1 ? blocks[0] : undefined;
+        /** @type {Map<unknown, BlockRow | number> | undefined} */
         const singleIndex = singleKey ? new Map() : undefined;
         /** @type {KeyNode | undefined} */
         const tupleIndex = singleKey ? undefined : { children: new Map() };
@@ -80,7 +83,7 @@ export function createLookup(
                         `Duplicate lookup key ${JSON.stringify([key])}.`
                     );
                 }
-                singleIndex.set(key, row);
+                singleIndex.set(key, positionalBlock ? row.index : row);
             } else {
                 findKey(
                     tupleIndex,
@@ -104,6 +107,7 @@ export function createLookup(
         return {
             singleIndex,
             tupleIndex,
+            positionalBlock,
             names: as ?? projected ?? [],
             bindValues: bindSharedFields(
                 (projected ?? []).map((name) =>
@@ -114,7 +118,10 @@ export function createLookup(
     }
 
     /** @param {Block} block @param {ReturnType<typeof prepare>} lookup */
-    function extend(block, { singleIndex, tupleIndex, names, bindValues }) {
+    function extend(
+        block,
+        { singleIndex, tupleIndex, positionalBlock, names, bindValues }
+    ) {
         const count = rowCount(block);
         if (!count || !names.length) return block;
 
@@ -130,31 +137,54 @@ export function createLookup(
                 }
             }
         }
-        const keys = primaryPaths.map((path) => bindField(block, path));
-        /** @type {(row: number) => BlockRow | undefined} */
-        const matchRow = singleIndex
-            ? (row) => singleIndex.get(keys[0](row))
-            : (row) =>
-                  findKey(
-                      tupleIndex,
-                      keys.map((read) => read(row))
-                  );
         const columns = names.map(() => new Array(block.length));
-        /** @type {Block | undefined} */
-        let foreignBlock;
-        /** @type {((row: number) => unknown)[]} */
-        let readValues;
-        for (let i = 0; i < count; i++) {
-            const row = physicalIndex(block, i);
-            const match = matchRow(row);
-            if (match && foreignBlock !== match.block) {
-                foreignBlock = match.block;
-                readValues = bindValues(foreignBlock);
+        if (positionalBlock) {
+            const readKey = bindField(block, primaryPaths[0]);
+            /** @type {ReturnType<typeof bindValues>} */
+            let readValues;
+            for (let i = 0; i < count; i++) {
+                const row = physicalIndex(block, i);
+                const from = /** @type {number | undefined} */ (
+                    singleIndex.get(readKey(row))
+                );
+                if (from !== undefined)
+                    readValues ??= bindValues(positionalBlock);
+                for (let j = 0; j < columns.length; j++) {
+                    columns[j][row] =
+                        from === undefined
+                            ? copyDefault()
+                            : readValues[j](from);
+                }
             }
-            for (let j = 0; j < columns.length; j++) {
-                columns[j][row] = match
-                    ? readValues[j](match.index)
-                    : copyDefault();
+        } else {
+            const keys = primaryPaths.map((path) => bindField(block, path));
+            /** @type {(row: number) => BlockRow | undefined} */
+            const matchRow = singleIndex
+                ? (row) =>
+                      /** @type {BlockRow | undefined} */ (
+                          singleIndex.get(keys[0](row))
+                      )
+                : (row) =>
+                      findKey(
+                          tupleIndex,
+                          keys.map((read) => read(row))
+                      );
+            /** @type {Block | undefined} */
+            let foreignBlock;
+            /** @type {((row: number) => unknown)[]} */
+            let readValues;
+            for (let i = 0; i < count; i++) {
+                const row = physicalIndex(block, i);
+                const match = matchRow(row);
+                if (match && foreignBlock !== match.block) {
+                    foreignBlock = match.block;
+                    readValues = bindValues(foreignBlock);
+                }
+                for (let j = 0; j < columns.length; j++) {
+                    columns[j][row] = match
+                        ? readValues[j](match.index)
+                        : copyDefault();
+                }
             }
         }
         if (!block.selection) {

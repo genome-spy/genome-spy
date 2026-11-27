@@ -1445,3 +1445,44 @@ against 22.71–23.33 ms. The wide Window stage fell from 5.67 to 3.20 ms in a
 separate trace. Sampled allocation per update fell from 34.74 to 28.26 MB across
 50 updates per arm. The six-frame and GFF3 audits and the Window compatibility
 controls all passed.
+
+#### Positional Lookup for one foreign block
+
+With Window ordinals as the baseline, Lookup now stores physical positions when
+the key has one field and all foreign rows come from one block. Both writers
+share index preparation, duplicate checks, default handling, and output
+publication. The positional writer binds projected readers on the first match
+and reads values in primary row order. The existing row-reference and tuple
+indexes still handle multi-block and composite-key lookups.
+
+A shared write loop that resolved both positions and row references improved the
+single-block replacement control from 3.19–3.40 to 2.69–2.72 ms. Full wide
+six-frame medians rose from 20.08–22.07 to 22.65–23.04 ms, so that loop was
+discarded. Binding foreign key readers ahead of index construction also failed
+to improve the composed Lookup stages. Multi-block replacement p95 rose from
+3.85–3.92 to 7.40–8.99 ms in that trial. Separate V8 traces showed similar
+wrong-map deoptimizations and on-stack replacement counts in the writer, so they
+did not explain the difference.
+
+The retained writer was checked in three fresh processes per arm with 17 warmups
+and 29 timed calls per 65,536-base window. Controls used two processes per arm.
+Ranges are per-process medians in milliseconds.
+
+| Measurement                      | Window baseline | Positional Lookup |
+| -------------------------------- | --------------: | ----------------: |
+| Six-frame wide                   |     20.15–23.07 |       19.13–22.50 |
+| Six-frame replacement            |     19.83–23.35 |       19.00–22.36 |
+| Wide Lookup stage medians summed |       8.61–9.13 |         7.93–7.97 |
+| Single block, reuse side         |       2.28–2.29 |         1.77–1.86 |
+| Single block, replace side       |       3.22–3.25 |         2.70–2.75 |
+| Multiple blocks, reuse side      |       2.23–2.24 |         2.25–2.31 |
+| Multiple blocks, replace side    |       3.26–3.26 |         3.23–3.31 |
+
+The stage and single-block controls reproduce the gain. Full-window timings
+overlap, and a noisy confirmation run reached 82 ms before the final interleaved
+measurements. Sampled JavaScript allocation across 50 updates per arm was 27.98
+and 28.19 MB per update. The measurements did not show an allocation reduction
+for Lookup. Both FASTA strands and all six GFF3 outputs matched the pinned row
+executor. The Lookup controls also matched the prior columnar implementation for
+selections, defaults, duplicate keys, side replacement, composite keys,
+self-lookup, and error and getter order.
