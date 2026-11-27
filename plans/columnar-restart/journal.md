@@ -1524,3 +1524,84 @@ trial skipped inherited columns overwritten by named Flatten. It saved about 0.5
 ms on packed input and ordinary-input timings overlapped. Both trials matched
 the row engine. Sharing inherited list selections is a larger opportunity than
 further tuning how those copied indices are written.
+
+### Sharing packed list selections
+
+A scratch variant of the shared list gather kept the source offsets, child
+indices, and values. Each gathered list owned one selection from its output rows
+to the stored list rows. Repeated gathers resolved their selections against the
+same stored rows. The public constructor and its validation stayed the same. The
+list storage helpers owned the extra indirection, so Flatten, Project, and
+snapshot reads used their ordinary entry points.
+
+The two 2 Mb GFF3 windows and the opening fixture matched all six ordered
+outputs from `d9c18e8fa`. A composed gather also matched the copied layout for
+repeated children, reordered rows, empty lists, absent rows, explicit undefined,
+and null padding. The original publication remained readable after a later
+gather. The six-frame parity audit passed with the overlay loaded.
+
+Three fresh processes per arm ran 29 updates after 17 warmups on Apple M5 and
+Node 26.8.1. Prepared publication reused the inputs. In a separate run, each
+update packed the parsed input, published it, and read every row from all six
+collectors. Values are pooled median milliseconds.
+
+| Window and boundary                | Pinned row | Ordinary columnar | Copied packed | Shared packed |
+| ---------------------------------- | ---------: | ----------------: | ------------: | ------------: |
+| Loaded, prepared publication       |       8.68 |              7.84 |         15.94 |         11.18 |
+| Neighbor, prepared publication     |       5.35 |              5.27 |          9.31 |          6.85 |
+| Loaded, packing                    |       0.00 |              0.01 |          6.28 |          6.29 |
+| Neighbor, packing                  |       0.00 |              0.01 |          4.48 |          4.36 |
+| Loaded, full readback              |       0.02 |             22.45 |        335.02 |        368.97 |
+| Neighbor, full readback            |       0.02 |             13.19 |        203.42 |        223.75 |
+| Loaded, parsed input to readback   |       9.81 |             31.28 |        357.03 |        386.69 |
+| Neighbor, parsed input to readback |       5.80 |             19.00 |        217.33 |        235.58 |
+
+On the loaded window the prepared p95 was 9.13 ms for ordinary input, 24.66 ms
+for copied packed lists, and 12.58 ms for shared lists. In a separate stage
+trace the final packed exon Flatten fell from 11.37 to 7.77 ms. Sampled
+JavaScript allocation per prepared update across both windows was 7.70 MB for
+ordinary input, 27.66 MB for copying, and 12.05 MB for sharing. The six loaded
+publications referenced 555,884 bytes of distinct ArrayBuffer backing with
+copying and 526,120 bytes with sharing.
+
+Readback profiles put most of the packed cost in recursive record
+materialization. Each of the three transcript collectors includes the nested
+child lists. Reading each of those collectors took about 105 ms with copying and
+117 ms with sharing in the profile. Ordinary columns retain the parsed nested
+values, and the row executor has already built its output records. Full readback
+forces every published field. Data consumers that read selected columns will
+have a different cost.
+
+Keep ordinary GFF3 inputs. Sharing removed much of the copying and allocation
+from packed publication, but packed execution and packing still cost more. The
+extra list read indirection also increased the full-readback cost. The variant
+stayed in the scratch overlay.
+
+### Standalone pre-Core recheck
+
+On `51e0dcac7`, 108 tests across the dataflow, benchmark, and shared-expression
+suites passed. TypeScript checks passed for all three affected workspaces. The
+paired synthetic fixtures matched the pinned row engine across default ordinary,
+wide ordinary, and wide typed inputs, including replay and coverage window
+replacement. The historical comparison loaded the columnar engine and host
+compiler from `fc8e73d31` through the same harness.
+
+The wide ordinary workloads had 144,000 signal rows, 144 coverage samples with
+180 segments each, and 11,200 nested parent rows. Each configuration ran in two
+processes per revision with three warmups and 21 measured updates. Values are
+the midpoints of process medians in milliseconds.
+
+| Wide ordinary operation       | Pinned row | Columnar baseline | Current columnar |
+| ----------------------------- | ---------: | ----------------: | ---------------: |
+| Signals, prepared             |       9.10 |              7.74 |             6.14 |
+| Signals, parameter replay     |       6.75 |              6.63 |             4.78 |
+| Grouped coverage, prepared    |       7.81 |              8.02 |             4.79 |
+| Grouped coverage, regroup     |       6.72 |              7.26 |             3.93 |
+| Grouped coverage, replacement |       5.78 |              6.48 |             3.27 |
+| Nested expansion, prepared    |       1.62 |              1.80 |             1.16 |
+
+Default ordinary execution and wide typed execution also favored the current
+columnar engine on all three fixtures. The typed harness prepares numeric
+columns before submission. The measured scope is the standalone engine and its
+collectors. Core callers, renderer preparation, and presentation still need
+their own measurements at cutover.
