@@ -79,14 +79,16 @@ metadata. Several files may contribute to one facet. A file boundary supplies
 input shape information. A facet boundary controls which logical rows a grouped
 operator sees together. Batch segmentation may vary within either boundary.
 
-Published buffers are immutable by convention. Reuse column buffers for
-projection and other operators that leave those values intact. A selection
-describes logical row order when that avoids copying. Start with ordinary column
-arrays and the typed layouts required by the fixtures. Adopt more encodings when
-they have a caller and measured value. A validated required coordinate can use
-Uint32 when its range fits. Keep Float64 precision for general numeric
-expression results and preserve missing-value distinctions where the contract
-requires them.
+Published buffers are immutable by convention. Cache successful presence and
+uniqueness checks by the identity of the column or selection they validate. The
+same selection can serve several consumers even when columns change. Reuse
+column buffers for projection and other operators that leave those values
+intact. A selection describes logical row order when that avoids copying. Start
+with ordinary column arrays and the typed layouts required by the fixtures.
+Adopt more encodings when they have a caller and measured value. A validated
+required coordinate can use Uint32 when its range fits. Keep Float64 precision
+for general numeric expression results and preserve missing-value distinctions
+where the contract requires them.
 
 The ingress adapter accepts plain JavaScript records with own enumerable data
 fields. It copies field values into engine-owned columns. Nested cell values

@@ -690,3 +690,30 @@ prepared execution at 62.33 → 56.52 ms and regroup at 67.05 → 56.42 ms with 
 changes. The neighboring typed `--scale 8` suite kept prepared signals and
 grouped coverage within 0.05 ms of the base and nested expansion within 0.14 ms.
 These were single-process comparisons with 21 repetitions.
+
+#### Reusing selection uniqueness checks
+
+The filtered coverage → Window → Stack graph gave the selection idea a composed
+use. Filter publishes a selection, Window carries it through its column writes,
+and Stack uses the same selection buffer. Cache only successful
+duplicate-position checks by immutable selection identity. The same helper is
+shared by Identifier, Pileup, Stack, and Window. Repeated rows still get
+separate slots.
+
+The verification run toggled the cache in the current code, with 36 measured
+calls per arm after ten warmups. Both arms matched the pinned row engine. The
+paired medians compare the two arms within each round. Replay comparisons also
+balance and summarize the two group configurations independently.
+
+| Workload                                | Prepared execution without → with cache (ms) | Median paired execution change (ms) | Median paired regroup change (ms) |
+| --------------------------------------- | -------------------------------------------: | ----------------------------------: | --------------------------------: |
+| Filter → Window → Stack, wide synthetic |                                56.10 → 50.77 |                               -5.21 |                             -5.78 |
+| Filter → Window → Stack, ChromHMM       |                                75.44 → 70.35 |                               -4.94 |                             -5.61 |
+| Filter → Stack, wide synthetic          |                                40.87 → 41.39 |                               +0.49 |                             +0.21 |
+| Filter → Stack, ChromHMM                |                                58.83 → 58.61 |                               -0.01 |                             -0.46 |
+
+In the two-consumer graph, both group configurations improved under replay. The
+single-consumer graph measures the first-check cost, with a median paired change
+below 0.5 ms for each fixture and phase. The test checks reuse across a column
+rewrite and independent treatment of a repeated selection over the same source
+columns.

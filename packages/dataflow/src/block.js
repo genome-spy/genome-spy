@@ -6,6 +6,10 @@ import { gatherFields, readFields } from "./nestedColumns.js";
 /** @typedef {Readonly<{key: readonly unknown[] | null, blocks: readonly Block[], metadata?: Readonly<Record<string, unknown>>}>} Facet */
 /** @typedef {readonly Facet[]} Table */
 
+// Selection buffers are immutable after publication and can be shared by blocks.
+/** @type {WeakSet<Uint32Array>} */
+const uniqueSelections = new WeakSet();
+
 /** @param {Block} block */
 export function rowCount(block) {
     return block.selection?.length ?? block.length;
@@ -34,8 +38,11 @@ export function mapBlocks(table, run) {
 /** @param {Block} block @returns {Block} */
 export function separateRepeatedRows(block) {
     const selection = block.selection;
-    if (!selection || new Set(selection).size === selection.length)
+    if (!selection || uniqueSelections.has(selection)) return block;
+    if (new Set(selection).size === selection.length) {
+        uniqueSelections.add(selection);
         return block;
+    }
     return {
         ...block,
         length: selection.length,
