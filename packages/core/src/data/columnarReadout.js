@@ -1,5 +1,6 @@
 import { InternMap } from "internmap";
 import createDomain from "../utils/domainArray.js";
+import { annotateSpecError } from "../utils/specError.js";
 import { isFieldDef } from "../encoder/encoder.js";
 import { bindColumnarAccessor, bindRecord } from "./columnar/accessors.js";
 import { materializeRow, physicalIndex, rowCount } from "./columnar/block.js";
@@ -184,17 +185,24 @@ export default class ColumnarReadout {
                     !channel || !("type" in channel)
                         ? type === "quantitative"
                         : channel.type === "quantitative";
-                for (const { blocks } of this.snapshot.facets) {
-                    for (const block of blocks) {
-                        const length = rowCount(block);
-                        if (!length) continue;
-                        const read = bindField(block, path);
-                        for (let i = 0; i < length; i++) {
-                            const value = read(physicalIndex(block, i));
-                            if (!quantitative || Number.isFinite(value))
-                                domain.extend(value);
+                try {
+                    for (const { blocks } of this.snapshot.facets) {
+                        for (const block of blocks) {
+                            const length = rowCount(block);
+                            if (!length) continue;
+                            const read = bindField(block, path);
+                            for (let i = 0; i < length; i++) {
+                                const value = read(physicalIndex(block, i));
+                                if (!quantitative || Number.isFinite(value))
+                                    domain.extend(value);
+                            }
                         }
                     }
+                } catch (error) {
+                    throw annotateSpecError(
+                        error,
+                        accessor.fieldBinding?.location
+                    );
                 }
             } else {
                 for (const row of this.getData()) domain.extend(accessor(row));

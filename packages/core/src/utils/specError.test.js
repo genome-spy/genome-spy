@@ -181,7 +181,10 @@ test.each(["point", "rect", "rule", "text"])(
             layer: [{ mark: /** @type {"point"} */ (mark) }],
         };
         await expect(
-            createHeadlessEngine(spec, { context: locatedContext(declaration) })
+            createHeadlessEngine(spec, {
+                columnar: true,
+                context: locatedContext(declaration),
+            })
         ).rejects.toSatisfy((error) => {
             expect(error.message).toContain(
                 'Invalid field "Beak foobar Length (mm)". Available fields or properties: present'
@@ -414,6 +417,7 @@ test.each(
     }
     await expect(
         createHeadlessEngine(spec, {
+            columnar: kind === "formula" || kind === "filter",
             context: locatedContext(declaration, kind.includes("axis ticks")),
         }).then(({ view }) => {
             // Cursor/title expressions bind when the UI requests their values.

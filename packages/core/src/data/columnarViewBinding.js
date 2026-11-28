@@ -554,7 +554,10 @@ export default class ColumnarViewBinding {
     #bindTransforms(relation, transforms, owner, inheritedFacet = false) {
         const view = owner.view;
         for (const spec of transforms) {
-            const location = view.paramRuntime.getSpecLocation(spec, []);
+            const location = view.paramRuntime.getSpecLocation(
+                spec,
+                "expr" in spec ? ["expr"] : []
+            );
             try {
                 if (!relation)
                     throw new Error(
@@ -628,13 +631,7 @@ export default class ColumnarViewBinding {
                         deferReplay: debounce !== undefined,
                     })
                 );
-                this.#transformOrigins.set(relation, {
-                    location:
-                        "expr" in spec
-                            ? view.paramRuntime.getSpecLocation(spec, ["expr"])
-                            : location,
-                    spec,
-                });
+                this.#transformOrigins.set(relation, { location, spec });
                 if (spec.type === "identifier")
                     this.#authoredIdentifiers.add(relation);
                 if (
