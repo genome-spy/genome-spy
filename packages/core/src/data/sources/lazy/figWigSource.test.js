@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import Collector from "../../collector.js";
+import { materializeRow } from "../../columnar/block.js";
 import ViewParamRuntime from "../../../paramRuntime/viewParamRuntime.js";
 import FigWigSource from "./figWigSource.js";
 
@@ -150,12 +150,24 @@ function createFixture() {
             { type: "figwig", url: "signals.fw", debounce: 0, ...params },
             /** @type {any} */ (view)
         );
-        const collector = new Collector();
-        source.addChild(collector);
+        const publish = vi.fn(
+            (
+                /** @type {import("../../../types/flowBatch.js").FileBatch} */ _file,
+                /** @type {import("../../columnar/block.js").Block} */ _block
+            ) => {}
+        );
+        source.acceptColumnBlock = publish;
         return {
             source,
-            collector,
-            rows: () => Array.from(collector.getData()),
+            publish,
+            rows: () => {
+                const block = publish.mock.lastCall?.[1];
+                return block
+                    ? Array.from({ length: block.length }, (_, i) =>
+                          materializeRow(block, i)
+                      )
+                    : [];
+            },
         };
     }
     return {
@@ -226,6 +238,28 @@ describe("FigWigSource", () => {
         expect(readers[0].close).toHaveBeenCalledOnce();
     });
 
+    it("attaches URL descriptor fields to the published block", async () => {
+        const { create } = createFixture();
+        const { source, rows, publish } = create({
+            url: {
+                template: "{condition}.fw",
+                field: "condition",
+                values: ["control"],
+            },
+        });
+        await source.requestInterval([0, 100]);
+
+        expect(publish).toHaveBeenCalledOnce();
+        expect(rows()[0]).toMatchObject({
+            sampleId: "A",
+            condition: "control",
+        });
+        expect(rows().every((datum) => datum.condition === "control")).toBe(
+            true
+        );
+        source.disposeSubtree();
+    });
+
     it("clips chromosome ends, omits unavailable chromosomes, and batches the remaining regions", async () => {
         const { create } = createFixture();
         const { source, rows } = create({ pixelsPerBin: 1 });
@@ -241,7 +275,11 @@ describe("FigWigSource", () => {
             new Set(["chr1", "chr2"])
         );
         expect(
-            rows().every((d) => d.end <= (d.chrom === "chr1" ? 1500 : 1000))
+            rows().every(
+                (d) =>
+                    typeof d.end === "number" &&
+                    d.end <= (d.chrom === "chr1" ? 1500 : 1000)
+            )
         ).toBe(true);
         source.disposeSubtree();
     });
@@ -367,7 +405,7 @@ describe("FigWigSource", () => {
             return result;
         };
         const { create, statuses } = createFixture();
-        const { source, collector } = create();
+        const { source, publish } = create();
         const request = source.requestInterval([0, 100]);
         await vi.waitFor(() => expect(queries).toHaveLength(1));
 
@@ -378,7 +416,7 @@ describe("FigWigSource", () => {
 
         gate.resolve(undefined);
         await request;
-        expect(collector.completed).toBe(false);
+        expect(publish).not.toHaveBeenCalled();
         expect(statuses).toEqual([{ status: "loading", detail: undefined }]);
     });
 

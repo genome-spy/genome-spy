@@ -1,5 +1,5 @@
 import { withoutExprRef } from "../../../paramRuntime/paramUtils.js";
-import { createDescriptorFieldAttacher } from "../urlDescriptor.js";
+import { markDenseColumn } from "../../columnar/fields.js";
 import IntervalUrlSource from "./intervalUrlSource.js";
 import { registerBuiltInLazyDataSource } from "./lazyDataSourceRegistry.js";
 
@@ -8,10 +8,13 @@ import { registerBuiltInLazyDataSource } from "./lazyDataSourceRegistry.js";
  * @prop {import("@genome-spy/figwig").FigWig} reader
  * @prop {Map<string, number>} chromosomeLengths
  * @prop {number} tileSize
- * @prop {(datum: Record<string, any>) => Record<string, any>} attachFields
+ * @prop {import("../urlDescriptor.js").UrlDescriptor["fields"]} fields
  */
 
-/** @extends {IntervalUrlSource<FigWigHandle, import("../../flowNode.js").Datum[][]>} */
+/** @typedef {import("../../columnar/block.js").Block} Block */
+/** @typedef {import("./singleAxisLazySource.js").WindowData} WindowData */
+
+/** @extends {IntervalUrlSource<FigWigHandle, WindowData>} */
 export default class FigWigSource extends IntervalUrlSource {
     #requestedBinSize = 0;
 
@@ -57,9 +60,7 @@ export default class FigWigSource extends IntervalUrlSource {
                         chromosomeLengths: new Map(
                             header.chromosomes.map((c) => [c.name, c.length])
                         ),
-                        attachFields: createDescriptorFieldAttacher(
-                            descriptor.fields
-                        ),
+                        fields: descriptor.fields,
                     };
                 } catch (error) {
                     await reader.close();
@@ -139,43 +140,24 @@ export default class FigWigSource extends IntervalUrlSource {
         );
         if (!interval) return;
 
-        return {
-            interval,
-            windowSize,
-            data:
-                tracks?.length === 0
-                    ? []
-                    : await this.discretizeAndLoad(
-                          interval,
-                          {
-                              load: async (d, signal) =>
-                                  (
-                                      await this.#loadBins(
-                                          [d],
-                                          handle,
-                                          tracks,
-                                          binSize,
-                                          useSummaries,
-                                          signal
-                                      )
-                                  )[0],
-                              loadBatch: (ds, signal) =>
-                                  this.#loadBins(
-                                      ds,
-                                      handle,
-                                      tracks,
-                                      binSize,
-                                      useSummaries,
-                                      signal
-                                  ),
-                          },
-                          signal
-                      ),
-        };
+        const intervals =
+            this.genome.continuousToDiscreteChromosomeIntervals(interval);
+        const data =
+            tracks?.length === 0
+                ? { length: 0, columns: {} }
+                : await this.#loadBlock(
+                      intervals,
+                      handle,
+                      tracks,
+                      binSize,
+                      useSummaries,
+                      signal
+                  );
+        return { interval, windowSize, data };
     }
 
     /**
-     * @param {import("../../flowNode.js").Datum[][]} data
+     * @param {WindowData} data
      * @param {number[]} interval
      * @param {FigWigHandle[]} handles
      */
@@ -194,8 +176,9 @@ export default class FigWigSource extends IntervalUrlSource {
      * @param {number} binSize
      * @param {boolean} useSummaries
      * @param {AbortSignal} signal
+     * @returns {Promise<Block>}
      */
-    async #loadBins(intervals, handle, tracks, binSize, useSummaries, signal) {
+    async #loadBlock(intervals, handle, tracks, binSize, useSummaries, signal) {
         const { reader, chromosomeLengths } = handle;
         const regions = intervals.map((d) => {
             const length = chromosomeLengths.get(d.chrom) ?? 0;
@@ -223,39 +206,70 @@ export default class FigWigSource extends IntervalUrlSource {
             signal,
         });
 
-        let batchIndex = 0;
-        return regions.map((region, intervalIndex) => {
-            /** @type {import("../../flowNode.js").Datum[]} */
-            const data = [];
-            if (region.end <= region.start) return data;
+        signal.throwIfAborted();
 
+        let length = 0;
+        for (const { tracks } of batches) {
+            for (const { values } of tracks) {
+                for (let i = 0; i < values.length; i++) {
+                    if (Number.isFinite(values[i])) length++;
+                }
+            }
+        }
+        if (!length) return { length, columns: {} };
+
+        const chrom = new Array(length);
+        const start = new Array(length);
+        const end = new Array(length);
+        const score = new Array(length);
+        const sampleId = new Array(length);
+
+        let batchIndex = 0;
+        let offset = 0;
+        for (const [intervalIndex, region] of regions.entries()) {
+            if (region.end <= region.start) continue;
+
+            const interval = intervals[intervalIndex];
             const batch = batches[batchIndex++];
             for (const { track, values } of batch.tracks) {
                 for (let i = 0; i < values.length; i++) {
-                    const score = values[i];
-                    if (Number.isFinite(score)) {
-                        data.push(
-                            handle.attachFields({
-                                chrom: region.chromosome,
-                                // Fast means describe aligned summary bins; keep
-                                // their approximations inside requested bounds.
-                                start: Math.max(
-                                    batch.starts[i],
-                                    intervals[intervalIndex].startPos
-                                ),
-                                end: Math.min(
-                                    batch.ends[i],
-                                    intervals[intervalIndex].endPos
-                                ),
-                                score,
-                                sampleId: track.name,
-                            })
-                        );
-                    }
+                    const value = values[i];
+                    if (!Number.isFinite(value)) continue;
+
+                    chrom[offset] = region.chromosome;
+                    // Aligned summary bins can extend beyond the loaded window.
+                    start[offset] = Math.max(
+                        batch.starts[i],
+                        interval.startPos
+                    );
+                    end[offset] = Math.min(batch.ends[i], interval.endPos);
+                    score[offset] = value;
+                    sampleId[offset] = track.name;
+                    offset++;
                 }
             }
-            return data;
-        });
+        }
+
+        /** @type {Record<string, import("../../../spec/channel.js").Scalar[]>} */
+        const columns = { chrom, start, end, score, sampleId };
+        for (const [key, value] of Object.entries(handle.fields ?? {})) {
+            if (key in columns) {
+                if (
+                    !Object.hasOwn(columns, key) ||
+                    columns[key].some((cell) => cell !== value)
+                ) {
+                    throw new Error(
+                        'Descriptor field "' +
+                            key +
+                            '" conflicts with loaded datum.'
+                    );
+                }
+            } else {
+                columns[key] = new Array(length).fill(value);
+            }
+        }
+        for (const column of Object.values(columns)) markDenseColumn(column);
+        return { length, columns };
     }
 }
 

@@ -20,7 +20,8 @@ decoders and renderers consume columns.
 [Settlement contract](../../packages/core/src/data/columnar/graph.js)
 
 The source boundary accepts record batches and owned column blocks. Eligible
-eager Parquet and Arrow sources and lazy BigBed sources publish blocks. Other
+eager Parquet and Arrow sources and lazy BigBed and FigWig sources publish
+blocks. Other
 loaders can emit record callbacks into `SourceBatches`, which fills row arrays
 and packs column blocks at settlement. `DataFlow` tracks sources for named
 datasets, loading status, and disposal. The public `ViewHandle.data.transform()`
@@ -210,6 +211,12 @@ graph and 315 ms reading and parsing BigBed. The path into settlement took a
 further 68 ms after the read. Reprofile after the Collect and rectangle
 changes before prioritizing Stack, field reads, or native indexed input.
 [Indexed window profile](journal.md#indexed-chromhmm-window-profile)
+
+FigWig now publishes dense blocks through the existing window boundary. The
+256-track ENCODE recipe verified ordered values across summary and raw window
+replacements. Use measured loader and packing costs to prioritize the remaining
+lazy sources.
+[FigWig ingress measurements](journal.md#native-figwig-window-publication)
 
 The five-track BigWig trial removed about 1.3 ms of row mapping and packing in
 base-resolution windows. With the default debounce, the median paired gain

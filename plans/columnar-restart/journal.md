@@ -3258,3 +3258,22 @@ This is deferred pending a second independent workload with the same
 opportunity. The eligibility rule should follow field use and expression
 semantics. ASCAT serves as one benchmark for that rule. Worktree-local
 diagnostics are in `tmp/webgpu-column-pilot/ascat-formulas/`.
+
+### Native FigWig window publication
+
+The local ENCODE mouse fetal chromatin recipe exercised its full 256-track
+Prrx1 overview and its eight-track detail bookmark. Chromium read fixture byte
+ranges from the local recipe output. Cached overview pans published 163,840
+ordered bins. In two alternating pairs of browser sessions, each with four
+cached overview pans per path, the median conversion from decoded bins to graph
+input fell from 27.4 to 3.2 ms. The median through completed draw fell from 277.7
+to 256.3 ms with the authored debounce. The eight-track raw view published 7,936
+bins and spent about 2 ms less on conversion.
+
+The committed writer took a median 4.3 ms to build the overview block over four
+cached replacements in a separate audit. All twelve checked publications
+matched the original record counts, viewport domains, and ordered signal values.
+The source counts finite bins before allocating dense columns. It forwards the
+block through the existing viewport publication, preserving bin order, clipping,
+precision, and descriptor conflicts. The existing abort check also protects the
+column allocation when an obsolete query finishes.
