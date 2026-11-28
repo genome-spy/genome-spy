@@ -3108,3 +3108,70 @@ and release tooling, including a missing worktree-local Vite executable. A
 separate eager WebGL browser test still inspects the retired
 `dataFlow.collectors` property. These checks are outside the WebGPU adapter
 changes above.
+
+### ASCAT and six-frame WebGPU after the adapter conversion
+
+Compared the final adapter at `6a1752feb` with the adapter at `925313d46`.
+Both used the same current columnar dataflow and WebGPU renderer package.
+The Vite overlay pinned Core's WebGPU packing, translation, and draw plan as
+a unit. Chromium 156.0.8078.4 ran with Metal. Five alternating pairs used
+fresh pages after priming both servers. Startup measures from embedding to
+queue completion. The warm runs toggled the ASCAT gamma parameter between
+0.55 and 0.65 after six warmups, and alternated 12 kb pans in either direction
+after two warmups on six-frame. The timed runs used 16 gamma updates or eight
+pans per page. GPU completion used the queue fence. The timed runs kept the
+profiling hooks off.
+
+ASCAT used the recorded S96 and S100 TSV fixtures with verified hashes.
+Gamma updates made no additional data requests. The six-frame example used
+the cached chr7 FASTA range and index. The arms matched request sequences,
+ordered audited records, and visible frames across both gamma values and
+both FASTA windows. Both translation strands published 6,998 records.
+
+| Workload | Startup pinned → current (ms) | Warm pinned → current (ms) |
+| --- | ---: | ---: |
+| ASCAT S96 | 294.1 → 281.1 | 15.70 → 14.55 |
+| ASCAT S100 | 303.0 → 293.1 | 16.70 → 15.40 |
+| Six-frame, authored debounce | 383.1 → 352.4 | 276.85 → 240.65 |
+| Six-frame, debounce disabled in benchmark | 202.6 → 149.5 | 48.40 → 15.55 |
+
+The warm median improved in all five pairs of each workload. The
+debounce-disabled control removes the FASTA source's 200 ms scheduling delay
+from the measured interaction. The first run of this control produced an
+opening-frame mismatch with identical translation records. Both the immediate
+and settled comparison matched on the subsequent short and five-pair runs.
+The control table uses the five-pair rerun. The example keeps its authored
+configuration.
+
+Separate instrumentation on ASCAT attributed 15,928 S96 and 15,959 S100
+startup allocations to Point packing in the pinned adapter. Both fell to
+zero. The median Point packing time went from 11.2 to 0.55 ms on S96 and
+12.35 to 0.55 ms on S100. Gamma replay reused all Point series. Each update
+prepared 13 marks, comprising four rectangles, eight rules, and one text
+mark. S96 packing fell from 0.70 to 0.15 ms. Graph settlement remained at
+about 11–12 ms. In the current S96 CPU profile, Formula and Aggregate
+accounted for about 5.9 and 3.6 ms per update. The separate allocation sampler
+estimated 2.61 → 0.86 MiB per update in adapter stacks. CPU samples attributed
+about 1.8 → 1.4 ms per update to GC.
+
+Six-frame replacement dropped packing from 45.3 to 2.5 ms in the diagnostic
+runs and eliminated 35,010 packed records per pan. Both Arrow and Text
+contributed to the savings. Estimated sampled allocations in the adapter
+fell from 54.8 to 3.2 MiB per pan, and sampled GC fell from 2.1 to 1.2 ms.
+The current graph took about 12 ms and combined mark-config preparation
+about 6 ms. Text layout took about 6 ms and still accounted for about 6.2 MiB
+per pan in allocation samples. A separate count found 21 distinct strings
+among 6,998 labels on each strand and eight among 7,000 reference labels.
+
+ASCAT warm updates submitted approximately 0.21 MB to storage buffers and
+six-frame pans approximately 1.14 MB. Storage-write submission took less
+than 0.6 ms per update in both workloads, and the end-of-phase queue wait was
+about 2.5–3 ms. These results favor measuring reusable layout for repeated
+strings before changing the renderer's series interface. A trial can reuse
+string layout within one font and layout configuration while retaining
+per-instance placement and picking. For ASCAT, the measured CPU targets
+remain Formula and Aggregate.
+
+The worktree-local harness is
+`tmp/webgpu-column-pilot/genomespy-webgpu-ascat-six-frame.mjs`. Raw timing,
+stage, CPU, and heap samples are in `tmp/webgpu-column-pilot/ascat-six-frame/`.
