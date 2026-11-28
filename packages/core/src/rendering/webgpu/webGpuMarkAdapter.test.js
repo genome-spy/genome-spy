@@ -2201,7 +2201,7 @@ describe("WebGPU mark adapter", () => {
                     scale: { domain: [0, 10], range: [0, 20] },
                 },
                 size: {
-                    expr: "(datum.enabled ? datum.score : 0) + scale('x', datum.pos) + offset",
+                    expr: "(datum.enabled ? indexof(datum.score, 0) : 0) + scale('x', datum.pos) + offset",
                     type: "quantitative",
                     scale: null,
                 },
@@ -2233,18 +2233,31 @@ describe("WebGPU mark adapter", () => {
         );
         expect(materialize).not.toHaveBeenCalled();
 
+        /** @param {import("../../data/dataReadout.js").Datum} next */
+        const replace = (next) =>
+            columnar.install({
+                status: "ready",
+                snapshot: snapshot(
+                    [{ key: null, blocks: [packRows([datum, next])] }],
+                    columnar.dataRevision + 1
+                ),
+            });
         const missingScore = { ...datum };
         delete missingScore.score;
-        columnar.install({
-            status: "ready",
-            snapshot: snapshot(
-                [{ key: null, blocks: [packRows([datum, missingScore])] }],
-                columnar.dataRevision + 1
-            ),
-        });
+        replace(missingScore);
         expect(translate).toThrow(
             'Invalid field "score". Available fields or properties: pos, enabled, __uniqueId'
         );
+        const invalidScore = { ...datum, enabled: true };
+        replace(invalidScore);
+        let authoredError;
+        try {
+            unit.mark.encoders.size(invalidScore);
+        } catch (error) {
+            authoredError = error;
+        }
+        expect(authoredError).toBeInstanceOf(Error);
+        expect(translate).toThrow(authoredError);
         expect(materialize).not.toHaveBeenCalled();
     });
 

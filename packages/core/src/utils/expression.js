@@ -234,6 +234,7 @@ function createExpressionCodegen(scaleCall) {
  * @typedef {object} ExpressionCompileContext
  * @prop {(channel: string) => import("../scales/scaleResolution.js").default | undefined} [resolveScaleResolution]
  * @prop {import("../types/embedApi.js").SpecLocation} [specLocation]
+ * @prop {string} [diagnosticSource] Authored source when compiling a lowered expression.
  *
  * @typedef {"scale" | "invert" | "domain" | "range" | "bandwidth" | "bandstep" | "linearize" | "zoomLevel"} ScaleHelperKind
  */
@@ -519,6 +520,7 @@ function compileBlockLoop(code, errorPrefix, kind) {
  * @returns {ExpressionFunction}
  */
 export default function createFunction(expr, globalObject = {}, context = {}) {
+    const source = context.diagnosticSource ?? expr;
     try {
         /** @type {Map<string, string>} */
         const scaleCallees = new Map();
@@ -577,7 +579,7 @@ export default function createFunction(expr, globalObject = {}, context = {}) {
         });
         const generatedCode = generate(parsed);
         const errorPrefix = JSON.stringify(
-            `Error evaluating expression: ${expr}, `
+            `Error evaluating expression: ${source}, `
         );
 
         const createEvaluator = compileDatumAccessor(
@@ -612,7 +614,7 @@ export default function createFunction(expr, globalObject = {}, context = {}) {
 
         return exprFunction;
     } catch (e) {
-        throw invalidExpression(expr, e, context.specLocation);
+        throw invalidExpression(source, e, context.specLocation);
     }
 }
 

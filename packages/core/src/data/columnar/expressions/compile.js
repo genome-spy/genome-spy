@@ -216,10 +216,10 @@ export function compileColumnExpression(
 
     /** @param {Error} cause */
     function evaluationError(cause) {
-        return new Error(
-            `Error evaluating expression: ${expr}, ${cause.message}`,
-            { cause }
-        );
+        const prefix = `Error evaluating expression: ${expr}, `;
+        return cause.message.startsWith(prefix)
+            ? cause
+            : new Error(prefix + cause.message, { cause });
     }
 
     /**

@@ -212,5 +212,13 @@ export function findColumnPath(block, path) {
             return;
         column = column.fields[path[i]];
     }
+    // A missing nested property can inherit from Object.prototype.
+    if (
+        path.length > 1 &&
+        path.at(-1) in ordinaryRecord &&
+        firstMissingCell(block, column) !== undefined
+    ) {
+        return;
+    }
     return column;
 }

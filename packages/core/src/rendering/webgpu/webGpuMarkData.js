@@ -47,6 +47,7 @@ function bindEncodingExpression(view, source) {
                 /** @type {import("../../spec/channel.js").ChannelWithScale} */ channel
             ) => view.getScaleResolution(channel),
             specLocation: location,
+            diagnosticSource: source.expr,
         });
         return {
             globals: compiled.globals,

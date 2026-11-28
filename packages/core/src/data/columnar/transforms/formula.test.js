@@ -5,6 +5,7 @@ import { packRows } from "../fromRows.js";
 import { snapshot } from "../collector.js";
 import { Graph } from "../graph.js";
 import { bindField } from "../fields.js";
+import { structColumn } from "../nestedColumns.js";
 
 test("replaces one column without changing the input and preserves numeric precision", () => {
     const block = packRows([{ value: 16777217, untouched: true }]);
@@ -64,6 +65,25 @@ test("lets expressions observe the whole record and a computed field", () => {
     );
     expect(output.readRow(0).observed).toEqual([true, false, undefined]);
     expect(output.readRow(1).observed).toEqual([true, true, 5]);
+});
+
+test("preserves inherited properties in sparse nested records", () => {
+    const ownProperties = new Array(2);
+    ownProperties[1] = null;
+    const block = {
+        length: 2,
+        columns: {
+            payload: structColumn(2, {
+                toString: ownProperties,
+            }),
+        },
+    };
+    const formula = createFormula(
+        { expr: "datum.payload.toString != null", as: "hasToString" },
+        compileExpression
+    );
+    const [facet] = formula.run([{ key: null, blocks: [block] }], {}, {});
+    expect(facet.blocks[0].columns.hasToString).toEqual([true, false]);
 });
 
 test("preserves holes outside the rows written by a selected Formula", () => {
