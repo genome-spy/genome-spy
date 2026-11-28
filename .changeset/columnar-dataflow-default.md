@@ -9,5 +9,5 @@ Run Core and App visualizations on the columnar dataflow engine. Inline and
 named datasets still accept rows, and existing file format and renderer
 registrations continue to work.
 
-Embedded Parquet visualizations can load directly into columns, reducing the
-time to the first draw for large inputs.
+Embedded Arrow IPC and Parquet visualizations can load directly into columns,
+reducing the time to the first draw for large inputs.

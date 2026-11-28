@@ -1,4 +1,6 @@
+import { tableFromArrays, tableToIPC } from "@uwdata/flechette";
 import { expect, onTestFinished, test, vi } from "vitest";
+import arrow from "./formats/arrow.js";
 import parquet from "./formats/parquet.js";
 import { parquetFixture } from "./formats/parquet.test.fixture.js";
 import ColumnarReadout from "./columnarReadout.js";
@@ -98,55 +100,79 @@ test("replays a columnar interval filter when its brush changes", async () => {
     expect([...readout.getData()].map((row) => row.pos)).toEqual([4]);
 });
 
-test("publishes Parquet files in declaration order through a lookup", async () => {
-    const urls = ["first.parquet", "second.parquet"];
-    const readColumns = vi.spyOn(parquet, "readColumns");
-    vi.stubGlobal("fetch", async () => new Response(parquetFixture));
-    onTestFinished(() => {
-        vi.unstubAllGlobals();
-        readColumns.mockRestore();
-    });
-
-    const { view: root } = await createHeadlessEngine({
-        name: "parquet",
-        data: { url: urls },
-        transform: [
+test.each([
+    {
+        type: "parquet",
+        format: parquet,
+        bytes: parquetFixture,
+        values: [10, 20],
+    },
+    {
+        type: "arrow",
+        format: arrow,
+        bytes: tableToIPC(
+            tableFromArrays({ sample: ["S1", "S2"], value: [10, null] }),
             {
-                type: "lookup",
-                key: "id",
-                fields: "sample",
-                values: ["label"],
-                from: { values: [{ id: "S2", label: "second" }] },
-                default: "unmatched",
-            },
-        ],
-        mark: "point",
-    });
-    onTestFinished(() => root.disposeSubtree());
-    const readout = unit(root, "parquet").getDataReadout();
-    if (!(readout instanceof ColumnarReadout)) {
-        throw new Error("Expected a columnar readout.");
-    }
+                format: "stream",
+            }
+        ),
+        values: [10, null],
+    },
+])(
+    "publishes $type files in declaration order through a lookup",
+    async ({ type, format, bytes, values }) => {
+        const urls = ["first." + type, "second." + type];
+        const readColumns = vi.spyOn(format, "readColumns");
+        vi.stubGlobal(
+            "fetch",
+            async () => new Response(Uint8Array.from(bytes))
+        );
+        onTestFinished(() => {
+            vi.unstubAllGlobals();
+            readColumns.mockRestore();
+        });
 
-    expect(readColumns).toHaveBeenCalledTimes(2);
-    expect(
-        readout.snapshot.facets[0].blocks.map(
-            ({ file }) => /** @type {FileBatch} */ (file).url
-        )
-    ).toEqual(urls);
-    expect(
-        [...readout.getData()].map(({ sample, value, label }) => [
-            sample,
-            value,
-            label,
-        ])
-    ).toEqual([
-        ["S1", 10, "unmatched"],
-        ["S2", 20, "second"],
-        ["S1", 10, "unmatched"],
-        ["S2", 20, "second"],
-    ]);
-});
+        const { view: root } = await createHeadlessEngine({
+            name: "binary",
+            data: { url: urls },
+            transform: [
+                {
+                    type: "lookup",
+                    key: "id",
+                    fields: "sample",
+                    values: ["label"],
+                    from: { values: [{ id: "S2", label: "second" }] },
+                    default: "unmatched",
+                },
+            ],
+            mark: "point",
+        });
+        onTestFinished(() => root.disposeSubtree());
+        const readout = unit(root, "binary").getDataReadout();
+        if (!(readout instanceof ColumnarReadout)) {
+            throw new Error("Expected a columnar readout.");
+        }
+
+        expect(readColumns).toHaveBeenCalledTimes(2);
+        expect(
+            readout.snapshot.facets[0].blocks.map(
+                ({ file }) => /** @type {FileBatch} */ (file).url
+            )
+        ).toEqual(urls);
+        expect(
+            [...readout.getData()].map(({ sample, value, label }) => [
+                sample,
+                value,
+                label,
+            ])
+        ).toEqual([
+            ["S1", values[0], "unmatched"],
+            ["S2", values[1], "second"],
+            ["S1", values[0], "unmatched"],
+            ["S2", values[1], "second"],
+        ]);
+    }
+);
 
 test("settles real Core sources, scoped params and scale mapping through the columnar graph", async () => {
     stubCsv();

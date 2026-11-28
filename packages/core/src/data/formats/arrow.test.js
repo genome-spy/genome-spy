@@ -1,6 +1,12 @@
-import { tableFromArrays, tableToIPC } from "@uwdata/flechette";
+import {
+    Column,
+    tableFromArrays,
+    tableFromColumns,
+    tableToIPC,
+} from "@uwdata/flechette";
 import { expect, test } from "vitest";
 import arrow from "./arrow.js";
+import { materializeRow } from "../columnar/block.js";
 
 const columns = {
     sample: ["S1", "S2", "S3"],
@@ -20,6 +26,35 @@ test.each(/** @type {("file" | "stream")[]} */ (["file", "stream"]))(
         ]);
     }
 );
+
+test("publishes Arrow batches as typed columns with row-equivalent nested values", async () => {
+    const first = tableFromArrays({
+        position: Int32Array.of(4, 7),
+        bands: [[1, 3], null],
+    });
+    const second = tableFromArrays({
+        position: Int32Array.of(10),
+        bands: [[5]],
+    });
+    const ipc = tableToIPC(
+        tableFromColumns(
+            first.names.map((name, index) => [
+                name,
+                new Column([
+                    ...first.getChildAt(index).data,
+                    ...second.getChildAt(index).data,
+                ]),
+            ])
+        ),
+        { format: "file" }
+    );
+    const block = await arrow.readColumns(Uint8Array.from(ipc).buffer);
+
+    expect(block.columns.position).toEqual(Int32Array.of(4, 7, 10));
+    expect(
+        Array.from({ length: block.length }, (_, i) => materializeRow(block, i))
+    ).toEqual(await arrow(ipc));
+});
 
 test("materializes mutable, enumerable row objects", async () => {
     const ipc = tableToIPC(tableFromArrays(columns), { format: "file" });
