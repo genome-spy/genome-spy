@@ -16,101 +16,16 @@ import {
 } from "../view/viewMutationAcidTestUtils.js";
 import { createViewMutationApi } from "../view/viewMutationApi.js";
 import UnitView from "../view/unitView.js";
+import { csv, data, eagerFixture } from "../../tests/columnarEagerFixture.js";
 
 /** @typedef {import("../types/flowBatch.js").FileBatch} FileBatch */
 /** @typedef {import("../view/view.js").default} View */
 
-const data = {
-    url: ["https://probe.test/first.csv", "https://probe.test/second.csv"],
-    format: /** @type {const} */ ({ type: "csv" }),
-};
-const summarize = { expr: "datum.weight * 2", as: "bonus" };
-const publish = { dataset: "summary" };
-const lookup = { key: "key", values: ["bonus"], default: 0 };
-const filter = { expr: "datum.pos >= cutoff" };
-const leftFormula = {
-    expr: 'scale("size", datum.pos) + datum.bonus + shift',
-    as: "score",
-};
-const rightFormula = { expr: "datum.pos + cutoff", as: "score" };
-
-/** @returns {import("../spec/root.js").RootSpec} */
-function fixture() {
-    return {
-        name: "probe",
-        params: [{ name: "shift", value: 0 }],
-        data: { name: "weights" },
-        datasets: {
-            weights: [
-                { key: "b", weight: 1 },
-                { key: "c", weight: 2 },
-            ],
-        },
-        transform: [
-            { type: "formula", ...summarize },
-            { type: "publish", ...publish },
-        ],
-        resolve: { scale: { y: "independent" } },
-        vconcat: [
-            {
-                name: "scaled",
-                data,
-                params: [{ name: "cutoff", value: 3 }],
-                transform: [
-                    { type: "lookup", from: { name: "summary" }, ...lookup },
-                    { type: "filter", ...filter },
-                    { type: "formula", ...leftFormula },
-                ],
-                mark: "point",
-                encoding: {
-                    y: {
-                        field: "score",
-                        type: "quantitative",
-                        axis: null,
-                        scale: { zero: false, nice: false },
-                    },
-                    size: {
-                        field: "pos",
-                        type: "quantitative",
-                        scale: {
-                            domain: [0, 10],
-                            range: [0, { expr: "width" }],
-                        },
-                        legend: null,
-                    },
-                },
-            },
-            {
-                name: "unscaled",
-                data,
-                params: [{ name: "cutoff", value: 0 }],
-                transform: [
-                    { type: "filter", ...filter },
-                    { type: "formula", ...rightFormula },
-                ],
-                mark: "point",
-                encoding: {
-                    y: {
-                        field: "score",
-                        type: "quantitative",
-                        axis: null,
-                        scale: { zero: false, nice: false },
-                    },
-                },
-            },
-        ],
-    };
-}
-
 function stubCsv() {
-    const first = "key,pos\na,2\n";
-    const second = "key,pos\nb,4\nc,6\n";
     vi.stubGlobal(
         "fetch",
         vi.fn((url) =>
-            Promise.resolve(
-                new Response(String(url) === data.url[0] ? first : second)
-            )
+            Promise.resolve(new Response(csv[data.url.indexOf(String(url))]))
         )
     );
     onTestFinished(() => {
@@ -135,7 +50,7 @@ function arrange(root, width) {
 
 /** @param {() => void} [invalidatePicks] */
 async function openProbe(invalidatePicks) {
-    const { view: root } = await createHeadlessEngine(fixture(), {
+    const { view: root } = await createHeadlessEngine(eagerFixture(), {
         columnar: true,
     });
     onTestFinished(() => root.disposeSubtree());
@@ -162,7 +77,7 @@ const all = /** @type {const} */ ({ scope: "all", limit: 10 });
 test("settles real Core sources, scoped params and scale mapping through the columnar graph", async () => {
     stubCsv();
     const probe = await openProbe();
-    const row = await createTestEmbed(fixture());
+    const row = await createTestEmbed(eagerFixture());
     await arrange(row.root, 100);
     const scaled = probe.views.get({ scope: [], view: "scaled" });
     const unscaled = probe.views.get({ scope: [], view: "unscaled" });

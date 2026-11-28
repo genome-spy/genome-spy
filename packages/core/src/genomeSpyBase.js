@@ -414,13 +414,24 @@ export default class GenomeSpy {
         await this.#initializeGenomeStore();
         const context = this.#createViewContext();
         await this.#initializeViewHierarchy(context);
-        await initializeViewData(
-            this.viewRoot,
-            context.dataFlow,
-            context.textMetrics,
-            (flow) => this.broadcast("dataFlowBuilt", flow)
+        await this.initializeData(this.viewRoot, (flow) =>
+            this.broadcast("dataFlowBuilt", flow)
         );
         this.#finalizeViewInitialization(context);
+    }
+
+    /**
+     * @protected
+     * @param {View} root
+     * @param {(flow: DataFlow) => void} onDataFlowBuilt
+     */
+    async initializeData(root, onDataFlowBuilt) {
+        await initializeViewData(
+            root,
+            root.context.dataFlow,
+            root.context.textMetrics,
+            onDataFlowBuilt
+        );
     }
 
     async #initializeGenomeStore() {

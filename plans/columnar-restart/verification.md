@@ -247,6 +247,23 @@ accepted value and leaves the timer unchanged. Include disposal while a replay
 is pending.
 [Row replay tests](../../packages/core/src/data/reactiveReplay.test.js)
 
+### Eager browser proof
+
+Use the existing eager Core binding in a test subclass at the browser's data
+initialization step. The ordinary embed lifecycle owns the view hierarchy,
+layout, WebGL uploads, interaction, and teardown. Keep the initialization method
+internal so the proof can select the entire columnar graph without introducing
+an embed option. Remove the test-only override when Core adopts the columnar
+route.
+
+Render the authored eager CSV and named-data fixture in Chromium. Check that the
+rendered view uses a columnar readout and that the row flow has no collectors.
+Compare visible mark pixels and a WebGL pick before and after a parameter replay
+with the pinned row worktree. Then extend the proof to GFF3's lazy window
+publications and locus encodings.
+
+### Final cutover
+
 Before landing the cutover, verify the restart worktree with columnar execution
 as its sole ordinary route and use a separate pinned worktree for the row
 control. Check that:

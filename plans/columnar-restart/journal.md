@@ -1819,3 +1819,30 @@ browser upload and picking checks, WebGPU and immediate rendering, and App
 consumers remain part of the cutover. The Core and benchmark suites passed 4,537
 tests. Core type checking, changed-file lint, and release policy checks passed.
 [WebGL builders](../../packages/core/src/rendering/webgl/gl/dataToVertices.js)
+
+### Eager browser proof
+
+A test subclass selects the eager columnar graph at the data initialization
+step. The ordinary embed performs imports, view preparation, layout, WebGL
+uploads, drawing, GPU picking, and disposal. The browser and headless tests
+share the authored CSV and named-data fixture. The browser gives the marks fixed
+dimensions and domains so it can sample known pixels in the live canvas.
+
+Chromium with SwiftShader rendered the same red points and returned the same
+records from the WebGL picking buffer on the columnar candidate and the pinned
+row checkout at `79098b094`. Increasing the scoped filter cutoff removed the
+first point and its pick while the second stayed visible and pickable. The
+columnar run used a `ColumnarReadout` and had zero row collectors. The public
+embed still starts the row graph by default.
+
+Run the paired test with the restart Playwright suite and set
+`GENOMESPY_PINNED_ROW_URL` to the pinned checkout's Core dev server. The eager
+proof leaves the existing row-to-block ingress for CSV decoding in place. The
+next browser check needs lazy coverage and locus binding for GFF3.
+[Chromium test](../../packages/core/tests/columnarEager.playwright.js)
+
+All 27 browser tests passed. The first full run had four WebGPU font-load
+failures because the linked renderer's font was outside the worktree Vite
+server's file allowlist. The rerun used a local server that allowed that
+specific font file. The Core and benchmark suites passed 4,537 tests, and Core
+type checking, changed-file lint, and release policy checks passed.

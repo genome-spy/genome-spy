@@ -24,7 +24,7 @@ import {
 } from "./viewHierarchyConfig.js";
 import { initializeViewGuides } from "../view/gridView/guideViewSync.js";
 import { initializeViewData } from "./viewDataInit.js";
-import ColumnarViewBinding from "../data/columnarViewBinding.js";
+import { initializeColumnarViewData } from "../data/columnarViewBinding.js";
 
 /**
  * @returns {GenomeStore}
@@ -218,15 +218,7 @@ export async function createHeadlessEngine(spec, options = {}) {
     prepareViewHierarchy(view);
 
     if (options.columnar) {
-        const binding = new ColumnarViewBinding(view);
-        context.columnarBinding = binding;
-        try {
-            await binding.initialize(options.onDataFlowBuilt);
-        } catch (error) {
-            view.disposeSubtree({ checkDependencies: false });
-            context.columnarBinding = undefined;
-            throw error;
-        }
+        await initializeColumnarViewData(view, options.onDataFlowBuilt);
     } else {
         await initializeViewData(
             view,

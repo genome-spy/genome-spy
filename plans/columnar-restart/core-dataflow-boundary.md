@@ -311,9 +311,11 @@ read. [GFF3 measurements](journal.md#sharing-packed-list-selections)
    package layout and engine's deferred replay are in place. Tentative commit
    `refactor(core): bind a complete columnar graph`. The eager headless route
    now binds the authored fixture, accepts Core loader publications, and runs
-   Core-owned timers. The browser renderer, lazy sources, App bindings, and live
-   branch insertion still need integration.
-   [Headless binding results](journal.md#authored-eager-core-binding)
+   Core-owned timers. A Chromium test exercises the eager binding through the
+   normal browser lifecycle, including WebGL drawing and picking after replay.
+   Lazy sources, App bindings, and live branch insertion still need integration.
+   [Headless binding results](journal.md#authored-eager-core-binding) ·
+   [Eager browser proof](journal.md#eager-browser-proof)
 3. **Verify and remove the row executor.** Compare the ordinary columnar route
    on the restart branch against the pinned row worktree. Verify renderer and
    API parity through the existing

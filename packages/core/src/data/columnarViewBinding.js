@@ -94,6 +94,23 @@ class SourceBatches extends FlowNode {
     }
 }
 
+/**
+ * Attach the columnar graph before initializing its Core consumers.
+ * @param {View} root
+ * @param {(dataFlow: import("./dataFlow.js").default) => void} [onDataFlowBuilt]
+ */
+export async function initializeColumnarViewData(root, onDataFlowBuilt) {
+    const binding = new ColumnarViewBinding(root);
+    root.context.columnarBinding = binding;
+    try {
+        await binding.initialize(onDataFlowBuilt);
+    } catch (error) {
+        root.disposeSubtree({ checkDependencies: false });
+        root.context.columnarBinding = undefined;
+        throw error;
+    }
+}
+
 /** Binds authored Core views to one columnar graph and owns its scheduled work. */
 export default class ColumnarViewBinding {
     #graph = new Graph();
