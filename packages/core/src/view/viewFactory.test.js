@@ -212,7 +212,10 @@ test("inserted import resolves visibility in its own scope on a live shared scal
     expect(detail.isConfiguredVisible()).toBe(false);
     await insertDetail("wide");
     expect(
-        root.getDescendants().find((view) => view.name === "wide").flowHandle
+        root
+            .getDescendants()
+            .find((view) => view.name === "wide")
+            .getDataReadout()
     ).toBeUndefined();
 });
 

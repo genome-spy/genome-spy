@@ -333,11 +333,7 @@ describe("derived named datasets", () => {
         ]);
         expect(lanes.getDataInitializationState()).toBe("none");
         context.isViewConfiguredVisible = () => true;
-        await initializeVisibleViewData(
-            view,
-            context.dataFlow,
-            context.textMetrics
-        );
+        await initializeVisibleViewData(view);
         expect(widths()).toEqual([
             [0, 4],
             [1, 7],
@@ -385,7 +381,7 @@ describe("derived named datasets", () => {
 
         view.disposeSubtree();
         expect(context.dataFlow.dataSources).toHaveLength(0);
-        expect(context.dataFlow.collectors).toHaveLength(0);
+        expect(Array.from(context.columnarBinding.debugNodes())).toEqual([]);
     });
 
     test("publishes at its position and resolves derived names in descendants", async () => {

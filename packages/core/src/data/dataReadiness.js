@@ -27,11 +27,8 @@ export function* iterateDataDependencies(output) {
 
 /** @param {import("../view/view.js").default} view */
 export function* iterateViewDataDependencies(view) {
-    if (view.context.columnarBinding) {
+    if (view.context.columnarBinding)
         yield* view.context.columnarBinding.sourceDependencies(view);
-    } else if (view.flowHandle?.collector) {
-        yield* iterateDataDependencies(view.flowHandle.collector);
-    }
 }
 
 /**

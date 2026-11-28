@@ -206,13 +206,19 @@ describe("LayerView dynamic children", () => {
         const first = await parent.addChildSpec(makeUnitSpec());
         await parent.addChildSpec(makeUnitSpec());
 
-        expect(context.dataFlow.collectors.length).toBeGreaterThan(0);
+        expect(
+            parent.getDescendants().filter((view) => view.getDataReadout())
+                .length
+        ).toBeGreaterThan(0);
 
         await parent.removeChildAt(0);
 
-        expect(first.flowHandle).toBeUndefined();
+        expect(first.getDataReadout()).toBeUndefined();
         expect(parent.spec.layer).toHaveLength(1);
-        expect(context.dataFlow.collectors.length).toBe(1);
+        expect(
+            parent.getDescendants().filter((view) => view.getDataReadout())
+                .length
+        ).toBe(1);
         expect(context.requestLayoutReflow).toHaveBeenCalled();
     });
 

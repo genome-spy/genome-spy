@@ -360,11 +360,7 @@ export class MetadataView extends ConcatView {
                 this.#buildMetadataTable(sampleMetadata, sampleIdField)
             );
             this.#sampleView.onMetadataViewsChanged?.(this);
-            await initializeVisibleViewData(
-                this,
-                this.context.dataFlow,
-                this.context.textMetrics
-            );
+            await initializeVisibleViewData(this);
             await this.paramRuntime.whenPropagated();
             if (this.#isMetadataStale(metadataGeneration)) {
                 return;

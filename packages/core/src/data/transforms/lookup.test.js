@@ -645,7 +645,7 @@ test("loads an inline lookup table without a separate view", async () => {
 
     view.disposeSubtree();
     expect(context.dataFlow.dataSources).toHaveLength(0);
-    expect(context.dataFlow.collectors).toHaveLength(0);
+    expect(Array.from(context.columnarBinding.debugNodes())).toEqual([]);
 });
 
 test("loads a CSV lookup table through the regular data source", async () => {

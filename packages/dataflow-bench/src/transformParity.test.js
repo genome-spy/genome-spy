@@ -21,27 +21,16 @@ import {
 } from "@genome-spy/dataflow";
 import { compileExpression } from "../../core/src/paramRuntime/expressionCompiler.js";
 import { columnPipeline, prepareColumns } from "./columnPipeline.js";
-import { loadRowReference } from "./rowReference.js";
-
-const rowReference = await loadRowReference(
-    new URL("../../core/src/", import.meta.url)
-);
 
 /**
- * @param {import("./rowReference.js").Spec[]} specs
  * @param {import("../../core/src/data/columnar/graph.js").Operator[]} operators
  * @param {import("./rowReference.js").InputFacet[]} input
  */
-function compare(specs, operators, input) {
-    const row = rowReference(specs);
-    try {
-        const column = columnPipeline(operators);
-        row.submit(input);
-        column.submit(prepareColumns(input));
-        expect(column.read()).toStrictEqual(row.read());
-    } finally {
-        row.dispose();
-    }
+function expectPublishedRows(operators, input) {
+    // These snapshots record the pinned row engine at d9c18e8fa.
+    const column = columnPipeline(operators);
+    column.submit(prepareColumns(input));
+    expect(column.read()).toMatchSnapshot();
 }
 
 /** @param {import("./rowReference.js").Datum[]} rows */
@@ -75,8 +64,7 @@ test("collect, window and joinaggregate preserve window order and multi-file fac
         { group: "a", rank: 2, value: 1 },
         { group: "b", rank: 0, value: 6 },
     ];
-    compare(
-        specs,
+    expectPublishedRows(
         [
             createCollect({ sort: { field: "rank" } }),
             createWindow(
@@ -117,8 +105,7 @@ test.each([false, true])(
             frame: [0, 0],
             ignorePeers,
         };
-        compare(
-            [spec],
+        expectPublishedRows(
             [createWindow(spec)],
             ungrouped([{ value: 1 }, { value: 1 }, { value: 2 }])
         );
@@ -134,8 +121,7 @@ test("weights coverage in selected order across files within a facet", () => {
         chrom: "chrom",
     });
     const sort = { field: "start" };
-    compare(
-        [{ type: "collect", sort }, spec],
+    expectPublishedRows(
         [createCollect({ sort }), createCoverage(spec)],
         [
             {
@@ -166,8 +152,7 @@ test("categorical coverage combines files and resets at chromosome and facet bou
         end: "end",
         category: "state",
     });
-    compare(
-        [spec],
+    expectPublishedRows(
         [createCategoricalCoverage(spec)],
         [
             {
@@ -237,8 +222,7 @@ test("categorical coverage and stack preserve half-open category counts and dive
         field: "count",
         offset: "diverging",
     };
-    compare(
-        [coverage, stack],
+    expectPublishedRows(
         [createCategoricalCoverage(coverage), createStack(stack)],
         ungrouped([
             { start: 0, end: 3, state: "A" },
@@ -279,8 +263,7 @@ test.each(["filter", "write"])(
             type: "filter",
             expr: "datum.category !== 'B'",
         });
-        compare(
-            [coverage, window, ...(change === "filter" ? [filter] : []), stack],
+        expectPublishedRows(
             [
                 createCategoricalCoverage(coverage),
                 createWindow(window),
@@ -300,11 +283,7 @@ test.each(["filter", "write"])(
 );
 
 test("nested Flatten and Project preserve logical rows and padding", () => {
-    compare(
-        [
-            { type: "flatten", fields: ["values", "tags"], index: "i" },
-            { type: "project", fields: ["values.name", "tags", "i"] },
-        ],
+    expectPublishedRows(
         [
             createFlatten({ fields: ["values", "tags"], index: "i" }),
             createProject({ fields: ["values.name", "tags", "i"] }),
@@ -328,8 +307,7 @@ test("CIGAR expansion and pileup agree with Core on split alignment coordinates"
         end: "cigarEnd",
         spacing: 0,
     });
-    compare(
-        [cigar, pileup],
+    expectPublishedRows(
         [createFlattenCigar(cigar), createPileup(pileup)],
         ungrouped([
             { id: "a", start: 100, cigar: "2S4M1I3M2D" },
@@ -339,9 +317,7 @@ test("CIGAR expansion and pileup agree with Core on split alignment coordinates"
 });
 
 test("mismatch expansion preserves optional quality and read offsets", () => {
-    const spec = /** @type {const} */ ({ type: "alignmentMismatches" });
-    compare(
-        [spec],
+    expectPublishedRows(
         [createAlignmentMismatches()],
         ungrouped([
             {
@@ -365,12 +341,7 @@ test("fold, extract and delimited expansion preserve the first-seen output order
     };
     const extract = { field: "sample", regex: "^(.+)-\\d+$", as: "prefix" };
     const split = { field: "score", separator: ",", as: "entry" };
-    compare(
-        [
-            { type: "regexFold", ...fold },
-            { type: "regexExtract", ...extract },
-            { type: "flattenDelimited", ...split },
-        ],
+    expectPublishedRows(
         [
             createRegexFold(fold),
             createRegexExtract(extract),
@@ -384,13 +355,11 @@ test("fold, extract and delimited expansion preserve the first-seen output order
 });
 
 test("sequence and exon expansion emit UTF-16 positions and half-open exons", () => {
-    compare(
-        [{ type: "flattenSequence" }],
+    expectPublishedRows(
         [createFlattenSequence()],
         ungrouped([{ sequence: "ACG" }])
     );
-    compare(
-        [{ type: "flattenCompressedExons" }],
+    expectPublishedRows(
         [createFlattenCompressedExons()],
         ungrouped([{ start: 60, exons: "2,3,4,2" }])
     );
@@ -402,8 +371,7 @@ test("set intersections keep profile and set order", () => {
         element: "id",
         set: "group",
     });
-    compare(
-        [spec],
+    expectPublishedRows(
         [createSetIntersection(spec)],
         ungrouped([
             { id: "a", group: "x" },

@@ -217,43 +217,6 @@ export default class FlowNode {
     }
 
     /**
-     * @param {FlowNode} node
-     */
-    adopt(node) {
-        if (node.parent) {
-            node.parent.removeChild(node);
-        }
-
-        this.addChild(node);
-    }
-
-    /**
-     * @param {FlowNode} otherParent
-     */
-    adoptChildrenOf(otherParent) {
-        // Adoption removes each child from the source, so iterate a snapshot.
-        for (const child of otherParent.children.slice()) {
-            this.adopt(child);
-        }
-    }
-
-    /**
-     * @param {FlowNode} newParent
-     */
-    insertAsParent(newParent) {
-        if (this.isRoot()) {
-            // Root should always be a data source
-            throw new Error("Cannot insert a new parent for a root node!");
-        }
-
-        newParent.parent = this.parent;
-        this.parent.children[this.parent.children.indexOf(this)] = newParent;
-        this.parent.#updatePropagator();
-        this.parent = undefined;
-        newParent.addChild(this);
-    }
-
-    /**
      *
      * @param {FlowNode} child
      */
@@ -266,40 +229,6 @@ export default class FlowNode {
         } else {
             throw new Error("Trying to remove an unknown child node!");
         }
-    }
-
-    /**
-     * Removes this node and ligates (connects) the preceding and succeeding nodes.
-     */
-    excise() {
-        if (this.isRoot()) {
-            // TODO: Implement
-            throw new Error("Cannot excise root node!");
-        } else if (this.isTerminal()) {
-            this.parent.removeChild(this);
-        } else if (this.children.length == 1) {
-            const child = this.children[0];
-            child.setParent(this.parent);
-            this.parent.children[this.parent.children.indexOf(this)] = child;
-            this.parent.#updatePropagator();
-            this.setParent(undefined);
-            this.children.length = 0;
-        } else {
-            // TODO: Implement
-            throw new Error("Cannot excise a node that has multiple children!");
-        }
-    }
-
-    isRoot() {
-        return !this.parent;
-    }
-
-    isBranching() {
-        return this.children.length > 1;
-    }
-
-    isTerminal() {
-        return this.children.length == 0;
     }
 
     /**
@@ -512,29 +441,6 @@ export default class FlowNode {
     _propagate(datum) {
         // Implementation is set dynamically in add/removeChild
     }
-}
-
-/**
- * Walks upstream from a flow node and collects scale channels whose current
- * domain affects the produced data. Downstream encodings on these channels
- * must not re-register as domain contributors or they will invalidate the
- * domain that they themselves depend on.
- *
- * @param {FlowNode | undefined} node
- * @returns {Set<import("../spec/channel.js").ChannelWithScale>}
- */
-export function collectDomainSensitiveScaleChannels(node) {
-    /** @type {Set<import("../spec/channel.js").ChannelWithScale>} */
-    const channels = new Set();
-
-    while (node) {
-        for (const channel of node.domainSensitiveScaleChannels) {
-            channels.add(channel);
-        }
-        node = node.parent;
-    }
-
-    return channels;
 }
 
 /**

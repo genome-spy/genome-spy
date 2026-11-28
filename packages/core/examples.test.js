@@ -141,7 +141,6 @@ async function initializeExample(examplePath) {
     await ensureAssembliesForSpec(spec, genomeStore);
 
     const engine = await createHeadlessEngine(spec, {
-        columnar: true,
         contextOptions: {
             genomeStore,
             viewFactoryOptions: {

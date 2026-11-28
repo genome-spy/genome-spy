@@ -186,7 +186,6 @@ test.each(["point", "rect", "rule", "text"])(
         };
         await expect(
             createHeadlessEngine(spec, {
-                columnar: true,
                 context: locatedContext(declaration),
             })
         ).rejects.toSatisfy((error) => {
@@ -421,7 +420,6 @@ test.each(
     }
     await expect(
         createHeadlessEngine(spec, {
-            columnar: kind === "formula" || kind === "filter",
             context: locatedContext(declaration, kind.includes("axis ticks")),
         }).then(({ view }) => {
             // Cursor/title expressions bind when the UI requests their values.

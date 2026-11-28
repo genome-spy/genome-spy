@@ -32,8 +32,6 @@ import { getPostScaleParams } from "./postScaleParams.js";
 import { analyzeExpression } from "../utils/expression.js";
 import { getOutputDeclarations } from "./transformOutputDeclarations.js";
 import { NamedDataScope } from "../data/namedDataScope.js";
-import DataSource from "../data/sources/dataSource.js";
-import { collectDomainSensitiveScaleChannels } from "../data/flowNode.js";
 import { annotateSpecError } from "../utils/specError.js";
 import { warnOnce } from "../utils/warning.js";
 
@@ -253,11 +251,6 @@ export default class View {
             layoutSizeParams: "own",
             ...options,
         };
-
-        /**
-         * @type {import("../data/flowHandle.js").FlowHandle | undefined}
-         */
-        this.flowHandle = undefined;
 
         /**
          * Whether GridView or equivalent should draw axis and grid lines for this view.
@@ -1293,23 +1286,21 @@ export default class View {
 
     /** @returns {import("../data/dataReadout.js").DataReadout | undefined} */
     getDataReadout() {
-        return this.context.columnarBinding
-            ? this.context.columnarBinding.readout(this)
-            : this.flowHandle?.collector;
+        return this.context.columnarBinding?.readout(this);
     }
 
     /** The loader declared by this view. */
     getDataSource() {
-        return this.context.columnarBinding
-            ? this.context.columnarBinding.dataSource(this)
-            : this.flowHandle?.dataSource;
+        return this.context.columnarBinding?.dataSource(this);
     }
 
     /** Scale domains that affect data produced for this view. */
     getDomainSensitiveScaleChannels() {
-        return this.context.columnarBinding
-            ? this.context.columnarBinding.getDomainSensitiveScaleChannels(this)
-            : collectDomainSensitiveScaleChannels(this.flowHandle?.collector);
+        return (
+            this.context.columnarBinding?.getDomainSensitiveScaleChannels(
+                this
+            ) ?? new Set()
+        );
     }
 
     /**
@@ -1322,36 +1313,6 @@ export default class View {
         }
         this.#disposers.length = 0;
 
-        const handle = this.flowHandle;
-        const { dataFlow } = this.context;
-
-        const dataAncestors = this.dataParent?.getDataAncestors();
-        // Deferred children still need authored inputs. A merged source may also
-        // be an input owned by another branch.
-        /** @param {import("../data/flowNode.js").default} node */
-        const retained = (node) => {
-            /** @param {View} view */
-            const ownsTerminal = (view) =>
-                view !== this && view.flowHandle?.terminals?.has(node);
-            if (dataAncestors?.some(ownsTerminal)) return true;
-            if (!(node instanceof DataSource) || !node.shareKey) return false;
-            const root = this.getLayoutAncestors().at(-1);
-            return root.getDescendants().some(ownsTerminal);
-        };
-        for (const terminal of handle?.terminals ?? []) {
-            // Descendants may still use this endpoint, including merged sources.
-            if (!terminal.children.length)
-                dataFlow.pruneBranch(terminal, retained);
-        }
-
-        if (handle?.collector) {
-            dataFlow.pruneBranch(handle.collector, retained);
-        }
-
-        if (handle?.dataSource?.view === this && !handle.dataSource.shareKey) {
-            dataFlow.removeDataSource(handle.dataSource);
-        }
-
         this.paramRuntime.dispose();
         this.namedDataScope.dispose();
 
@@ -1360,8 +1321,7 @@ export default class View {
         }
         this.flowOutputs.clear();
 
-        this.flowHandle = undefined;
-        dataFlow.loadingStatusRegistry.delete(this);
+        this.context.dataFlow.loadingStatusRegistry.delete(this);
     }
 
     /**

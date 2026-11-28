@@ -21,11 +21,6 @@ import { compileExpression } from "../../core/src/paramRuntime/expressionCompile
 import { columnPipeline } from "./columnPipeline.js";
 import { ready } from "./firstSlice.js";
 import { rowsInput } from "./graphOutputs.js";
-import { loadRowReference } from "./rowReference.js";
-
-const rowReference = await loadRowReference(
-    new URL("../../core/src/", import.meta.url)
-);
 
 test("regrouped coverage uses facet membership, including members without rows", () => {
     const pipeline = columnPipeline(
@@ -446,9 +441,6 @@ test("assembly configuration is a scoped input to coordinate linearization", () 
 test("replacement data satisfies a queued debounce using the current parameter", () => {
     vi.useFakeTimers();
     const expr = "datum.value >= cutoff";
-    const row = rowReference([{ type: "filter", expr, debounce: 25 }], {
-        cutoff: 1,
-    });
     const graph = new Graph();
     const source = graph.source("named rows");
     const cutoff = graph.parameter("cutoff", 1);
@@ -460,10 +452,7 @@ test("replacement data satisfies a queued debounce using the current parameter",
     const output = graph.collect(filtered, "output");
     try {
         const rows = [{ value: 1 }, { value: 3 }];
-        row.submit([{ key: null, files: [{ rows }] }]);
         graph.settle({ sources: new Map([[source, rowsInput(rows)]]) });
-        row.replay({ cutoff: 2 });
-        expect(row.read()).toEqual(rows);
         const initial = graph.read(output);
         const replay = graph
             .settle({ parameters: new Map([[cutoff, 2]]) })
@@ -472,19 +461,18 @@ test("replacement data satisfies a queued debounce using the current parameter",
         expect(graph.read(output)).toBe(initial);
         vi.advanceTimersByTime(10);
         const replacement = [{ value: 1 }, { value: 4 }];
-        row.submit([{ key: null, files: [{ rows: replacement }] }]);
         const update = graph.settle({
             sources: new Map([[source, rowsInput(replacement)]]),
         });
         expect(update.replays.get(filtered)).toBeNull();
-        expect(ready(graph.read(output)).readRow(0)).toEqual(row.read()[0]);
+        const snapshot = ready(graph.read(output));
+        expect(snapshot.rowCount).toBe(1);
+        expect(snapshot.readRow(0)).toEqual({ value: 4 });
         const accepted = graph.read(output);
         vi.advanceTimersByTime(25);
         graph.settle({ replayRequests: new Map([[filtered, replay]]) });
         expect(graph.read(output)).toBe(accepted);
-        expect(row.read()).toEqual([{ value: 4 }]);
     } finally {
-        row.dispose();
         vi.useRealTimers();
     }
 });

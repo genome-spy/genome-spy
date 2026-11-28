@@ -4,17 +4,14 @@ import { createDataflowDebugSnapshot } from "./dataflowDebugSnapshot.js";
 
 describe("createDataflowDebugSnapshot", () => {
     test("summarizes columnar dataflow nodes and publications", async () => {
-        const { root: view } = await createTestEmbed(
-            {
-                data: { values: [{ x: 1 }, { x: 2 }] },
-                transform: [{ type: "filter", expr: "datum.x > 1" }],
-                mark: "point",
-                encoding: {
-                    x: { field: "x", type: "quantitative" },
-                },
+        const { root: view } = await createTestEmbed({
+            data: { values: [{ x: 1 }, { x: 2 }] },
+            transform: [{ type: "filter", expr: "datum.x > 1" }],
+            mark: "point",
+            encoding: {
+                x: { field: "x", type: "quantitative" },
             },
-            { columnar: true }
-        );
+        });
 
         const ids = new WeakMap();
         let nextId = 0;

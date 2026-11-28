@@ -179,7 +179,7 @@ describe("Displace2DTransform", () => {
                         },
                     },
                 },
-                { context, columnar: true }
+                { context }
             );
 
             try {

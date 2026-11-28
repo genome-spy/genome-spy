@@ -1,3 +1,4 @@
+import { initializeColumnarViewData } from "../data/columnarViewBinding.js";
 import { describe, expect, onTestFinished, test, vi } from "vitest";
 
 import UnitView from "../view/unitView.js";
@@ -11,12 +12,7 @@ import {
     createTestViewContext,
     renderToLayout,
 } from "../view/testUtils.js";
-import {
-    initializeViewData,
-    initializeVisibleViewData,
-} from "./viewDataInit.js";
-import { transforms } from "../data/transforms/transformFactory.js";
-import Transform from "../data/transforms/transform.js";
+import { initializeVisibleViewData } from "./viewDataInit.js";
 import { loadDataSourceOnce } from "../data/flowInit.js";
 
 describe("viewDataInit", () => {
@@ -157,7 +153,7 @@ describe("viewDataInit", () => {
         });
         onTestFinished(() => view.disposeSubtree());
         expect(view.isConfiguredVisible()).toBe(false);
-        expect(view.flowHandle).toBeUndefined();
+        expect(view.getDataReadout()).toBeUndefined();
 
         await view.getScaleResolution("x").zoomTo([0, 4], 0);
         await view.paramRuntime.whenPropagated();
@@ -191,7 +187,7 @@ describe("viewDataInit", () => {
         );
         onTestFinished(() => root.disposeSubtree());
         const peer = root.getDescendants().find((view) => view.name === "peer");
-        expect(peer.flowHandle).toBeUndefined();
+        expect(peer.getDataReadout()).toBeUndefined();
 
         root.paramRuntime.setValue("showPeer", true);
         await vi.waitFor(() =>
@@ -249,13 +245,8 @@ describe("viewDataInit", () => {
         vi.spyOn(context.textMetrics, "waitUntilReady").mockReturnValueOnce(
             fonts.promise
         );
-        const launch = initializeViewData(
-            root,
-            context.dataFlow,
-            context.textMetrics,
-            () => {}
-        );
-        expect(root.flowHandle).toBeUndefined();
+        const launch = initializeColumnarViewData(root);
+        expect(root.getDataReadout()).toBeUndefined();
         root.paramRuntime.setValue("showDetail", true);
         await root.paramRuntime.whenPropagated();
         fonts.resolve();
@@ -291,12 +282,7 @@ describe("viewDataInit", () => {
 
         const root = await context.createOrImportView(spec, null, null, "root");
 
-        await initializeViewData(
-            root,
-            context.dataFlow,
-            context.textMetrics,
-            () => undefined
-        );
+        await initializeColumnarViewData(root);
 
         const visibleView = root
             .getDescendants()
@@ -309,7 +295,7 @@ describe("viewDataInit", () => {
         expect(visibleView?.getDataInitializationState()).toBe("ready");
 
         // Hidden views should not allocate collectors or mark initialization.
-        expect(hiddenView?.flowHandle).toBeUndefined();
+        expect(hiddenView?.getDataReadout()).toBeUndefined();
         expect(hiddenView?.getDataInitializationState()).toBe("none");
     });
 
@@ -346,12 +332,7 @@ describe("viewDataInit", () => {
         /** @type {ConcatView} */
         const rootView = root;
 
-        await initializeViewData(
-            rootView,
-            context.dataFlow,
-            context.textMetrics,
-            () => undefined
-        );
+        await initializeColumnarViewData(rootView);
 
         const visibleView = root
             .getDescendants()
@@ -364,11 +345,7 @@ describe("viewDataInit", () => {
         // Toggle visibility predicate to include the previously hidden view.
         context.isViewConfiguredVisible = () => true;
 
-        await initializeVisibleViewData(
-            root,
-            context.dataFlow,
-            context.textMetrics
-        );
+        await initializeVisibleViewData(root);
 
         expect(hiddenView?.getDataReadout()).toBeDefined();
         expect(hiddenView?.getDataInitializationState()).toBe("ready");
@@ -445,19 +422,10 @@ describe("viewDataInit", () => {
                 null,
                 "root"
             );
-            await initializeViewData(
-                root,
-                context.dataFlow,
-                context.textMetrics,
-                () => undefined
-            );
+            await initializeColumnarViewData(root);
 
             context.isViewConfiguredVisible = () => true;
-            await initializeVisibleViewData(
-                root,
-                context.dataFlow,
-                context.textMetrics
-            );
+            await initializeVisibleViewData(root);
 
             // The side branch has a formula between its source and collector.
             expect(loadSpy).toHaveBeenCalledTimes(1);
@@ -495,12 +463,7 @@ describe("viewDataInit", () => {
         };
 
         const root = await context.createOrImportView(spec, null, null, "root");
-        await initializeViewData(
-            root,
-            context.dataFlow,
-            context.textMetrics,
-            () => undefined
-        );
+        await initializeColumnarViewData(root);
 
         const visibleView = root
             .getDescendants()
@@ -514,13 +477,9 @@ describe("viewDataInit", () => {
         const initializeSpy = vi.spyOn(mark, "initializeData");
 
         context.isViewConfiguredVisible = () => true;
-        await initializeVisibleViewData(
-            root,
-            context.dataFlow,
-            context.textMetrics
-        );
+        await initializeVisibleViewData(root);
 
-        expect(initializeSpy).toHaveBeenCalledTimes(1);
+        expect(initializeSpy).not.toHaveBeenCalled();
         initializeSpy.mockRestore();
     });
 
@@ -574,12 +533,7 @@ describe("viewDataInit", () => {
         };
 
         const root = await context.createOrImportView(spec, null, null, "root");
-        const initPromise = initializeViewData(
-            root,
-            context.dataFlow,
-            context.textMetrics,
-            () => undefined
-        );
+        const initPromise = initializeColumnarViewData(root);
 
         expect(fontRequest).toEqual({
             type: "measureText",
@@ -641,12 +595,7 @@ describe("viewDataInit", () => {
         root.getSize();
         const invalidateSizeCache = vi.spyOn(root, "invalidateSizeCache");
 
-        await initializeViewData(
-            root,
-            context.dataFlow,
-            context.textMetrics,
-            () => undefined
-        );
+        await initializeColumnarViewData(root);
 
         expect(textMetrics.waitUntilReady).toHaveBeenCalled();
         expect(invalidateSizeCache).toHaveBeenCalled();
@@ -671,12 +620,7 @@ describe("viewDataInit", () => {
 
         const initializeData = vi.spyOn(root.mark, "initializeData");
 
-        await initializeViewData(
-            root,
-            context.dataFlow,
-            context.textMetrics,
-            () => undefined
-        );
+        await initializeColumnarViewData(root);
 
         expect(initializeData).toHaveBeenCalledOnce();
     });
@@ -706,12 +650,7 @@ describe("viewDataInit", () => {
         /** @type {ConcatView} */
         const rootView = root;
 
-        await initializeViewData(
-            rootView,
-            context.dataFlow,
-            context.textMetrics,
-            () => undefined
-        );
+        await initializeColumnarViewData(rootView);
 
         // Base view owns the data source + collector; it is already complete.
         const baseView = rootView
@@ -768,11 +707,7 @@ describe("viewDataInit", () => {
 
         rootView.appendChildView(summaryView);
 
-        await initializeVisibleViewData(
-            rootView,
-            context.dataFlow,
-            context.textMetrics
-        );
+        await initializeVisibleViewData(rootView);
 
         // The new collector should have data even though the data source
         // was not reloaded.
@@ -824,20 +759,11 @@ describe("viewDataInit", () => {
             )
         );
         onTestFinished(() => root.disposeSubtree());
-        await initializeViewData(
-            root,
-            context.dataFlow,
-            context.textMetrics,
-            () => undefined
-        );
+        await initializeColumnarViewData(root);
 
         // The source loaded while its only consumer was hidden, so no cache exists.
         root.children[0].spec.visible = true;
-        await initializeVisibleViewData(
-            root,
-            context.dataFlow,
-            context.textMetrics
-        );
+        await initializeVisibleViewData(root);
 
         expect(
             Array.from(root.children[0].getDataReadout().getData())
@@ -861,12 +787,7 @@ describe("viewDataInit", () => {
             )
         );
         onTestFinished(() => root.disposeSubtree());
-        await initializeViewData(
-            root,
-            context.dataFlow,
-            context.textMetrics,
-            () => undefined
-        );
+        await initializeColumnarViewData(root);
 
         // The inserted collector sees only the tail of this interrupted stream.
         const started = Promise.withResolvers();
@@ -892,109 +813,12 @@ describe("viewDataInit", () => {
             }
         );
         root.children[1].spec.visible = true;
-        await initializeVisibleViewData(
-            root,
-            context.dataFlow,
-            context.textMetrics
-        );
+        await initializeVisibleViewData(root);
 
         expect(
             Array.from(root.children[1].getDataReadout().getData())
         ).toMatchObject([{ x: 1 }, { x: 2 }]);
-        expect(load).toHaveBeenCalledTimes(2);
-    });
-
-    test("lazy init does not reinitialize existing flow nodes", async () => {
-        const context = createTestViewContext();
-        context.getNamedDataFromProvider = () => [{ x: 1 }, { x: 2 }];
-
-        let initCalls = 0;
-
-        class InitOnceTransform extends Transform {
-            initialize() {
-                initCalls += 1;
-                this.paramRuntimeProvider.paramRuntime.allocateSetter(
-                    "initOnceParam",
-                    0,
-                    true
-                );
-            }
-
-            /**
-             * @param {import("../data/flowNode.js").Datum} datum
-             */
-            handle(datum) {
-                this._propagate(datum);
-            }
-        }
-
-        const previousTransform = transforms.initOnceTest;
-        transforms.initOnceTest = InitOnceTransform;
-
-        try {
-            /** @type {import("../spec/view.js").HConcatSpec} */
-            const spec = {
-                hconcat: [
-                    {
-                        name: "visible",
-                        data: { name: "shared" },
-                        mark: "point",
-                        transform: /** @type {any} */ ([
-                            { type: "initOnceTest" },
-                        ]),
-                        encoding: {
-                            x: { field: "x", type: "quantitative" },
-                        },
-                    },
-                    {
-                        name: "hidden",
-                        visible: false,
-                        data: { name: "shared" },
-                        mark: "point",
-                        transform: /** @type {any} */ ([
-                            { type: "initOnceTest" },
-                        ]),
-                        encoding: {
-                            x: { field: "x", type: "quantitative" },
-                        },
-                    },
-                ],
-            };
-
-            const root = await context.createOrImportView(
-                spec,
-                null,
-                null,
-                "root"
-            );
-
-            await initializeViewData(
-                root,
-                context.dataFlow,
-                context.textMetrics,
-                () => undefined
-            );
-
-            // Only the visible branch should initialize at first.
-            expect(initCalls).toBe(1);
-
-            context.isViewConfiguredVisible = () => true;
-
-            await initializeVisibleViewData(
-                root,
-                context.dataFlow,
-                context.textMetrics
-            );
-
-            // Hidden branch initializes once; visible branch is not reinitialized.
-            expect(initCalls).toBe(2);
-        } finally {
-            if (previousTransform) {
-                transforms.initOnceTest = previousTransform;
-            } else {
-                delete transforms.initOnceTest;
-            }
-        }
+        expect(load).toHaveBeenCalledOnce();
     });
 
     test("stacked data updates named domains after dynamic data injection", async () => {
@@ -1027,12 +851,7 @@ describe("viewDataInit", () => {
             throw new Error("Expected a unit view for stacked test.");
         }
 
-        await initializeViewData(
-            root,
-            context.dataFlow,
-            context.textMetrics,
-            () => undefined
-        );
+        await initializeColumnarViewData(root);
 
         const dataSource = root.getDataSource();
         if (!(dataSource instanceof NamedSource)) {

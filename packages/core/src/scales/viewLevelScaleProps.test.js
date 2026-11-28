@@ -1,5 +1,6 @@
 // @ts-nocheck
 
+import { initializeColumnarViewData } from "../data/columnarViewBinding.js";
 import { describe, expect, test } from "vitest";
 
 import {
@@ -7,7 +8,6 @@ import {
     createHeadlessViewHierarchy,
     prepareViewHierarchy,
 } from "../genomeSpy/headlessBootstrap.js";
-import { initializeViewData } from "../genomeSpy/viewDataInit.js";
 import ConcatView from "../view/concatView.js";
 import LayerView from "../view/layerView.js";
 import { initializeViewGuides } from "../view/gridView/guideViewSync.js";
@@ -20,7 +20,7 @@ import {
 
 describe("view-level scale property mapping", () => {
     test("chrome owns its declared scale across empty and populated states without contributing guides", async () => {
-        const { view, context } = await createHeadlessViewHierarchy({
+        const { view } = await createHeadlessViewHierarchy({
             resolve: { scale: { y: "shared" } },
             scales: { y: { type: "band", domain: ["A", "B"] } },
             layer: [],
@@ -29,12 +29,7 @@ describe("view-level scale property mapping", () => {
         markViewAsChrome(view, { skipSubtree: true });
         await initializeViewGuides(view);
         prepareViewHierarchy(view);
-        await initializeViewData(
-            view,
-            context.dataFlow,
-            context.textMetrics,
-            () => undefined
-        );
+        await initializeColumnarViewData(view);
 
         try {
             const resolution = view.getScaleResolution("y");

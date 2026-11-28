@@ -288,7 +288,6 @@ export default class ColumnarViewBinding {
         this.runtime.flushNow();
         await this.runtime.whenPropagated();
         broadcastSubtreeDataReady(root);
-        return dataFlow;
     }
 
     /** @param {Iterable<View>} views */
@@ -336,6 +335,16 @@ export default class ColumnarViewBinding {
     /** @param {View} view */
     *sourceDependencies(view) {
         for (const { source } of this.#sourceBindings(view)) yield source;
+    }
+
+    /** @param {View} view */
+    *linearizedCoordinates(view) {
+        const relation = this.#views.get(view)?.relation;
+        if (relation === undefined) return;
+        for (const handle of this.#graph.primaryPath(relation)) {
+            const spec = this.#transformOrigins.get(handle)?.spec;
+            if (spec?.type === "linearizeGenomicCoordinate") yield spec;
+        }
     }
 
     /** @param {View} view */
@@ -418,6 +427,10 @@ export default class ColumnarViewBinding {
                             { parameters: { chromosomeOffsets: offsets } }
                         )
                     );
+                    this.#transformOrigins.set(relation, {
+                        location: undefined,
+                        spec,
+                    });
                 }
             }
             if (view.mark.requiresRecordIdentity()) {

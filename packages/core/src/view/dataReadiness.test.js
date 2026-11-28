@@ -13,10 +13,6 @@ import {
 } from "./dataReadiness.js";
 import UnitView from "./unitView.js";
 import { createBroadcastingTestViewContext } from "./testUtils.js";
-import {
-    initializeViewSubtree,
-    loadViewSubtreeData,
-} from "../data/flowInit.js";
 import { registerLazyDataSource } from "../data/sources/lazy/lazyDataSourceRegistry.js";
 
 /**
@@ -43,7 +39,10 @@ function createReadySubtree(options = {}) {
         dataSource.complete();
     }
 
-    unitView.flowHandle = { collector };
+    unitView.getDataReadout = () => collector;
+    unitView.context.columnarBinding = {
+        sourceDependencies: () => [dataSource],
+    };
 
     return {
         subtreeRoot: /** @type {import("./view.js").default} */ (
@@ -92,7 +91,10 @@ function createLazySubtree(options = {}) {
     dataSource.addChild(collector);
     dataSource.complete();
 
-    unitView.flowHandle = { collector, dataSource };
+    unitView.getDataReadout = () => collector;
+    unitView.context.columnarBinding = {
+        sourceDependencies: () => [dataSource],
+    };
 
     return {
         subtreeRoot: /** @type {import("./view.js").default} */ (
@@ -338,9 +340,8 @@ afterEach(() => {
 
 /**
  * @param {import("../spec/root.js").RootSpec} spec
- * @param {boolean} [columnar]
  */
-async function createLoadingGraph(spec, columnar = false) {
+async function createLoadingGraph(spec) {
     disposers.push(
         registerLazyDataSource(
             /** @type {(params: import("../spec/data.js").LazyDataParams) => params is any} */
@@ -351,12 +352,7 @@ async function createLoadingGraph(spec, columnar = false) {
     const context = createBroadcastingTestViewContext();
     const root = await context.createOrImportView(spec, null, null, "root");
     disposers.push(() => root.disposeSubtree());
-    if (columnar) {
-        await initializeColumnarViewData(root);
-    } else {
-        const { dataSources } = initializeViewSubtree(root, context.dataFlow);
-        await loadViewSubtreeData(root, dataSources);
-    }
+    await initializeColumnarViewData(root);
     const lazy = context.dataFlow.dataSources.filter(
         (source) => source instanceof ControlledSource
     );
@@ -379,35 +375,32 @@ it("waits for a lazy endpoint that shares input with a failed eager endpoint", a
         context,
         root,
         lazy: [source],
-    } = await createLoadingGraph(
-        {
-            data: shared,
-            vconcat: [
-                {
-                    transform: [
-                        { type: "formula", expr: "datum.missing", as: "bad" },
-                    ],
-                    mark: "point",
-                },
-                {
-                    name: "lazy",
-                    data: controlledData,
-                    transform: [
-                        {
-                            type: "lookup",
-                            from: shared,
-                            key: "key",
-                            fields: ["key"],
-                            values: ["category"],
-                        },
-                    ],
-                    mark: "point",
-                    encoding: xEncoding,
-                },
-            ],
-        },
-        true
-    );
+    } = await createLoadingGraph({
+        data: shared,
+        vconcat: [
+            {
+                transform: [
+                    { type: "formula", expr: "datum.missing", as: "bad" },
+                ],
+                mark: "point",
+            },
+            {
+                name: "lazy",
+                data: controlledData,
+                transform: [
+                    {
+                        type: "lookup",
+                        from: shared,
+                        key: "key",
+                        fields: ["key"],
+                        values: ["category"],
+                    },
+                ],
+                mark: "point",
+                encoding: xEncoding,
+            },
+        ],
+    });
     const track = root.getDescendants().find((view) => view.name === "lazy");
     expect(fetchData).toHaveBeenCalledOnce();
     expect(context.dataFlow.loadingStatusRegistry.getSnapshot()).toContainEqual(

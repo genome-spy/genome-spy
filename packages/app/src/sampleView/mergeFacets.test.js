@@ -39,11 +39,7 @@ describe("sample facet summaries", () => {
             showSummary: async () => {
                 summaryVisible = true;
 
-                await initializeVisibleViewData(
-                    view,
-                    context.dataFlow,
-                    context.textMetrics
-                );
+                await initializeVisibleViewData(view);
             },
         };
     }

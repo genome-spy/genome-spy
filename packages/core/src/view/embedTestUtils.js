@@ -8,10 +8,7 @@ import { createViewMutationApi } from "./viewMutationApi.js";
  * @param {Parameters<typeof createHeadlessEngine>[1]} [options]
  */
 export async function createTestEmbed(spec, options) {
-    const { view: root, context } = await createHeadlessEngine(spec, {
-        columnar: true,
-        ...options,
-    });
+    const { view: root, context } = await createHeadlessEngine(spec, options);
     let active = true;
     const views = createViewMutationApi({ viewRoot: root }, () => active);
     const finalize = () => {

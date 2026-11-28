@@ -1,64 +1,10 @@
-import {
-    broadcastSubtreeDataReady,
-    findAncestorDataSource,
-    initializeViewSubtree,
-    loadViewSubtreeData,
-} from "../data/flowInit.js";
-import Collector from "../data/collector.js";
-import DataSource from "../data/sources/dataSource.js";
+import { initializeColumnarViewData } from "../data/columnarViewBinding.js";
 import { collectSubtreeViews } from "../view/flowBuilder.js";
 
 /** @typedef {import("../view/view.js").default} View */
-/** @typedef {import("../data/dataFlow.js").default} DataFlow */
 
-/** @type {WeakMap<View, Promise<DataFlow>>} */
+/** @type {WeakMap<View, Promise<void>>} */
 const pendingInitializations = new WeakMap();
-
-/**
- * Initializes the view data pipeline: builds the flow graph, awaits fonts,
- * and loads sources.
- *
- * @param {import("../view/view.js").default} viewRoot
- * @param {import("../data/dataFlow.js").default} dataFlow
- * @param {import("../fonts/textMetrics.js").TextMetricsProvider} textMetrics
- * @param {(dataFlow: import("../data/dataFlow.js").default) => void} onDataFlowBuilt
- * @returns {Promise<import("../data/dataFlow.js").default>}
- */
-export async function initializeViewData(
-    viewRoot,
-    dataFlow,
-    textMetrics,
-    onDataFlowBuilt
-) {
-    return initializeWithVisibility(viewRoot, async () => {
-        const { required } = getInitializationDependencies(viewRoot);
-        const visibilityPredicate = (/** @type {View} */ view) =>
-            required.has(view);
-        const { dataFlow: builtDataFlow } = initializeViewSubtree(
-            viewRoot,
-            dataFlow,
-            visibilityPredicate
-        );
-        onDataFlowBuilt(builtDataFlow);
-
-        // Have to wait until asynchronous font loading is complete.
-        // Text mark's geometry builder and measureText transforms need font metrics
-        // before data can be converted into geometries or derived widths.
-        // TODO: Replace this subtree-wide wait with consumer-specific waits:
-        // await fonts inside text mark graphics updates and before loading data for
-        // subtrees that contain measureText transforms.
-        await textMetrics.waitUntilReady();
-        viewRoot.invalidateSizeCache();
-
-        // Find all data sources and initiate loading.
-        await loadViewSubtreeData(
-            viewRoot,
-            new Set(builtDataFlow.dataSources),
-            visibilityPredicate
-        );
-        return builtDataFlow;
-    });
-}
 
 /** @param {Iterable<View>} views */
 function prepareViewData(views) {
@@ -72,7 +18,7 @@ function prepareViewData(views) {
  * Track visibility changes during loading and activate newly required views
  * through the same initializer used by live mutations.
  * @param {View} viewRoot
- * @param {() => Promise<DataFlow>} initialize
+ * @param {() => Promise<void>} initialize
  */
 export async function initializeWithVisibility(viewRoot, initialize) {
     // During initial loading a parameter can change after we selected the sources.
@@ -89,7 +35,7 @@ export async function initializeWithVisibility(viewRoot, initialize) {
         getInitializationDependencies(viewRoot).required
     );
     if (preparation) await preparation;
-    const dataFlow = await initialize();
+    await initialize();
     while (changed && context.requestVisibilityRefresh) {
         changed = false;
         await refreshVisibility(viewRoot);
@@ -111,7 +57,6 @@ export async function initializeWithVisibility(viewRoot, initialize) {
             });
         };
     }
-    return dataFlow;
 }
 
 /**
@@ -184,46 +129,32 @@ export async function refreshVisibility(root, affected) {
  * Initializes previously skipped visible views. Mutations can restrict
  * initialization to candidate views and required producers.
  *
- * If a selected view attaches downstream of an already completed collector,
- * the collector is repropagated instead of reloading the source.
- *
  * @param {import("../view/view.js").default} viewRoot
- * @param {import("../data/dataFlow.js").default} dataFlow
- * @param {import("../fonts/textMetrics.js").TextMetricsProvider} textMetrics
  * @param {Iterable<import("../view/view.js").default>} [candidateViews]
- * @returns {Promise<import("../data/dataFlow.js").default>}
  */
-export async function initializeVisibleViewData(
-    viewRoot,
-    dataFlow,
-    textMetrics,
-    candidateViews
-) {
+export async function initializeVisibleViewData(viewRoot, candidateViews) {
+    if (!viewRoot.context.columnarBinding) {
+        await initializeColumnarViewData(viewRoot.getLayoutAncestors().at(-1));
+        return;
+    }
     const { required, producerPaths } = getInitializationDependencies(viewRoot);
     const visible = (/** @type {View} */ view) => required.has(view);
     const candidates =
         candidateViews && new Set([...candidateViews, ...producerPaths]);
-    initializeBatch(viewRoot, visible, candidates, { dataFlow, textMetrics });
+    initializeBatch(viewRoot, visible, candidates);
     const pending = required
         .values()
         .filter((view) => !candidates || candidates.has(view))
         .map((view) => pendingInitializations.get(view));
     await Promise.all(new Set(pending));
-    return dataFlow;
 }
 
 /**
  * @param {View} viewRoot
  * @param {(view: View) => boolean} visibilityPredicate
  * @param {ReadonlySet<View>} [candidates]
- * @param {Pick<import("../types/viewContext.js").default, "dataFlow" | "textMetrics">} [context]
  */
-function initializeBatch(
-    viewRoot,
-    visibilityPredicate,
-    candidates,
-    { dataFlow, textMetrics } = viewRoot.context
-) {
+function initializeBatch(viewRoot, visibilityPredicate, candidates) {
     const views = collectSubtreeViews(viewRoot, visibilityPredicate);
     const viewsToInitialize = new Set(
         views
@@ -249,83 +180,12 @@ function initializeBatch(
     async function load() {
         const preparation = prepareViewData(viewsToInitialize);
         if (preparation) await preparation;
-        if (viewRoot.context.columnarBinding) {
-            return viewRoot.context.columnarBinding.initializeViews(
-                viewRoot,
-                viewsToInitialize
-            );
-        }
-
-        // Only pre-existing materializations can provide a complete cache. A new
-        // collector may receive just the tail of an in-flight load while fonts wait.
-        const existingCollectors = new Set(dataFlow.collectors);
-
-        const { dataFlow: builtDataFlow } = initializeViewSubtree(
+        return viewRoot.context.columnarBinding.initializeViews(
             viewRoot,
-            dataFlow,
-            visibilityPredicate,
-            (view) => viewsToInitialize.has(view)
+            viewsToInitialize
         );
-
-        // Newly visible subtrees may introduce text marks or measureText transforms
-        // that request fonts during initializeViewSubtree.
-        await textMetrics.waitUntilReady();
-        viewRoot.invalidateSizeCache();
-
-        /** @type {Set<Collector>} */
-        const replayRoots = new Set();
-        /** @type {Set<DataSource>} */
-        const sourcesToLoad = new Set();
-        for (const view of viewsToInitialize) {
-            for (const endpoint of [
-                view.flowHandle?.node,
-                ...(view.flowHandle?.terminals ?? []),
-                ...(view.flowHandle?.auxiliaryCollectors ?? []),
-            ]) {
-                let ancestor = endpoint;
-                while (ancestor && !(ancestor instanceof DataSource)) {
-                    if (
-                        ancestor instanceof Collector &&
-                        existingCollectors.has(ancestor)
-                    )
-                        break;
-                    ancestor = ancestor.parent;
-                }
-
-                if (ancestor instanceof Collector && ancestor.completed) {
-                    replayRoots.add(ancestor);
-                } else {
-                    const source = findAncestorDataSource(ancestor);
-                    if (source) sourcesToLoad.add(source);
-                }
-            }
-        }
-
-        await loadViewSubtreeData(
-            viewRoot,
-            sourcesToLoad,
-            visibilityPredicate,
-            {
-                // Newly attached paths need a complete publication, including
-                // when an equivalent source is already loading.
-                queueReload: true,
-            }
-        );
-
-        // Load side inputs before replaying a cached primary. A source load already
-        // covers every replay root downstream of that source.
-        for (const collector of replayRoots) {
-            if (!sourcesToLoad.has(findAncestorDataSource(collector))) {
-                collector.repropagate();
-            }
-        }
-        broadcastSubtreeDataReady(viewRoot);
-
-        return builtDataFlow;
     }
 }
-
-export { initializeVisibleViewData as initializeViewDataForViews };
 
 /**
  * Visible consumers keep their output producers active, including hidden trees.

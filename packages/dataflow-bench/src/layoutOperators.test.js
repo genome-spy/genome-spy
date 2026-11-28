@@ -174,8 +174,7 @@ test("categorical dendrogram publishes the leaf domain alongside edge rows", () 
     });
     expect(result.values.get(tree).publication.value).toEqual(["B", "A"]);
     expect(ready(result.collectors.get(edges)).rowCount).toBe(2);
-    const accepted = graph.readValue(tree).publication;
     const empty = graph.settle({ sources: new Map([[source, rowsInput([])]]) });
     expect(ready(empty.collectors.get(edges)).rowCount).toBe(0);
-    expect(graph.readValue(tree).publication).toBe(accepted);
+    expect(graph.readValue(tree).publication.value).toEqual([]);
 });

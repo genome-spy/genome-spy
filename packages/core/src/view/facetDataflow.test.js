@@ -174,11 +174,8 @@ test("replay retains empty cells, unique identifiers and a static graph; disposa
         new Set(Array.from(result.getData(), (d) => d[UNIQUE_ID_KEY])).size
     ).toBe(2);
     const flow = view.context.dataFlow;
-    const nodeCount = () => {
-        const nodes = new Set();
-        flow.dataSources.forEach((s) => s.visit((n) => nodes.add(n)));
-        return nodes.size;
-    };
+    const nodeCount = () =>
+        Array.from(view.context.columnarBinding.debugNodes()).length;
     const initial = nodeCount();
     const source =
         /** @type {import("../data/sources/inlineSource.js").default} */ (
@@ -193,7 +190,7 @@ test("replay retains empty cells, unique identifiers and a static graph; disposa
     source.updateDynamicData([{ g: "C", v: 6 }]);
     expect(Array.from(result.getFacetIds()).filter(Boolean)).toEqual([["C"]]);
     view.disposeSubtree();
-    expect(flow.collectors).toEqual([]);
+    expect(nodeCount()).toBe(0);
     expect(flow.dataSources).toEqual([]);
 });
 
@@ -279,35 +276,27 @@ test("multi-file lookup retains forward references and physical row shapes throu
     expect(fetch).toHaveBeenCalledTimes(2);
 });
 
-test.each([false, true])(
-    "rejects unsupported transforms on inherited facet data (columnar: %s)",
-    async (columnar) => {
-        for (const type of [
-            "displace1d",
-            "filterScoredLabels",
-            "packLegendLabels",
-            "axisLabelLayout",
-            "collect",
-        ]) {
-            await expect(
-                createHeadlessEngine(
-                    {
-                        data: { values: data },
-                        facet: { field: "g" },
-                        spec: {
-                            mark: "point",
-                            transform: [
-                                /** @type {any} */ ({ type, groupby: ["v"] }),
-                            ],
-                        },
-                    },
-                    { columnar }
-                )
-            ).rejects.toThrow(
-                type === "collect"
-                    ? /cannot repartition/
-                    : /does not support inherited facet/
-            );
-        }
+test("rejects unsupported transforms on inherited facet data", async () => {
+    for (const type of [
+        "displace1d",
+        "filterScoredLabels",
+        "packLegendLabels",
+        "axisLabelLayout",
+        "collect",
+    ]) {
+        await expect(
+            createHeadlessEngine({
+                data: { values: data },
+                facet: { field: "g" },
+                spec: {
+                    mark: "point",
+                    transform: [/** @type {any} */ ({ type, groupby: ["v"] })],
+                },
+            })
+        ).rejects.toThrow(
+            type === "collect"
+                ? /cannot repartition/
+                : /does not support inherited facet/
+        );
     }
-);
+});

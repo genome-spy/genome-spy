@@ -63,7 +63,7 @@ describe("Displace1DTransform", () => {
                         transform: [declaration],
                         mark: "point",
                     },
-                    { context, columnar: true }
+                    { context }
                 )
             ).rejects.toSatisfy((error) => {
                 expect(error.message).toContain('Invalid field "missing"');

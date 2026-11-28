@@ -23,7 +23,6 @@ import {
     finalizeViewConfiguration,
 } from "./viewHierarchyConfig.js";
 import { initializeViewGuides } from "../view/gridView/guideViewSync.js";
-import { initializeViewData } from "./viewDataInit.js";
 import { initializeColumnarViewData } from "../data/columnarViewBinding.js";
 
 /**
@@ -182,7 +181,6 @@ export function prepareViewHierarchy(viewRoot) {
 /**
  * Creates a real view hierarchy and initializes its dataflow without touching
  * browser-only subsystems such as WebGL or DOM event wiring.
- * Legacy comparison fixtures can select the row engine explicitly.
  *
  * @param {RootSpec} spec
  * @param {{
@@ -190,20 +188,13 @@ export function prepareViewHierarchy(viewRoot) {
  *   contextOptions?: Parameters<typeof createHeadlessViewContext>[0],
  *   onViewHierarchyCreated?: (view: import("../view/view.js").default) => void,
  *   onDataFlowBuilt?: (dataFlow: DataFlow) => void,
- *   columnar?: boolean,
  * }} [options]
  * @returns {Promise<{ view: import("../view/view.js").default, context: ViewContext }>}
  */
 export async function createHeadlessEngine(spec, options = {}) {
-    const columnar = options.columnar ?? true;
     const context =
         options.context ?? createHeadlessViewContext(options.contextOptions);
-    if (
-        context.columnarBinding ||
-        (columnar &&
-            (context.dataFlow.dataSources.length ||
-                context.dataFlow.collectors.length))
-    ) {
+    if (context.columnarBinding || context.dataFlow.dataSources.length) {
         throw new Error("The headless context already owns a dataflow.");
     }
 
@@ -218,16 +209,7 @@ export async function createHeadlessEngine(spec, options = {}) {
     await initializeViewGuides(view);
     prepareViewHierarchy(view);
 
-    if (columnar) {
-        await initializeColumnarViewData(view, options.onDataFlowBuilt);
-    } else {
-        await initializeViewData(
-            view,
-            context.dataFlow,
-            context.textMetrics,
-            options.onDataFlowBuilt ?? (() => undefined)
-        );
-    }
+    await initializeColumnarViewData(view, options.onDataFlowBuilt);
 
     return { view, context };
 }

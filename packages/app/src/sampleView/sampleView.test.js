@@ -1010,11 +1010,7 @@ describe("sample label column", () => {
         expect(view.sampleLabelView.getDataReadout()).toBeUndefined();
 
         view.sampleLabelView.visibilityOverride = true;
-        await initializeVisibleViewData(
-            coreView,
-            context.dataFlow,
-            context.textMetrics
-        );
+        await initializeVisibleViewData(coreView);
 
         expect(view.sampleLabelView.getDataReadout().getItemCount()).toBe(1);
     });
@@ -2913,9 +2909,7 @@ describe("axis layout and visibility", () => {
         await initializeVisibleViewData(
             /** @type {import("@genome-spy/core/view/view.js").default} */ (
                 /** @type {unknown} */ (view)
-            ),
-            context.dataFlow,
-            context.textMetrics
+            )
         );
 
         const renderBSpy = vi.spyOn(axisB, "arrange");

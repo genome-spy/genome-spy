@@ -2,7 +2,6 @@ import { describe, expect, test, vi } from "vitest";
 
 import ConcatView from "./concatView.js";
 import ColumnarReadout from "../data/columnarReadout.js";
-import DataSource from "../data/sources/dataSource.js";
 import UnitView from "./unitView.js";
 import View from "./view.js";
 import {
@@ -134,26 +133,17 @@ describe("View disposal", () => {
         expect(childD.disposed).toBe(false);
     });
 
-    test("removes dataflow hosts on dispose", () => {
-        const context = createTestViewContext();
-        const parent = new ConcatView(
-            { hconcat: [] },
-            context,
-            null,
-            null,
-            "c"
+    test("removes owned sources on subtree disposal", async () => {
+        const view = await createAndInitialize(
+            { data: { values: [{ x: 1 }] }, mark: "point" },
+            UnitView
         );
-        const child = new DisposableView("a", context, parent, parent);
-
-        const dataSource = new DataSource(child);
-        context.dataFlow.addDataSource(dataSource);
-        child.flowHandle = { dataSource };
-
-        expect(child.getDataSource()).toBe(dataSource);
-
-        child.disposeSubtree();
-
-        expect(child.flowHandle).toBeUndefined();
+        const source = view.getDataSource();
+        expect(view.context.dataFlow.dataSources).toContain(source);
+        view.disposeSubtree();
+        expect(view.getDataSource()).toBeUndefined();
+        expect(source.disposed).toBe(true);
+        expect(view.context.dataFlow.dataSources).toEqual([]);
     });
 
     test("disposes parameter runtime scope with view", () => {

@@ -210,7 +210,7 @@ test("loads and preprocesses a generated foreign relation", async () => {
 
     view.disposeSubtree();
     expect(context.dataFlow.dataSources).toHaveLength(0);
-    expect(context.dataFlow.collectors).toHaveLength(0);
+    expect(Array.from(context.columnarBinding.debugNodes())).toEqual([]);
 });
 
 test("rejects lazy foreign data and nested side-input transforms", async () => {

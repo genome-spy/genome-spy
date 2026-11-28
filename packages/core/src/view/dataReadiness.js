@@ -1,19 +1,17 @@
-import Collector from "../data/collector.js";
 import ColumnarReadout from "../data/columnarReadout.js";
 import {
     areDataDependenciesReady,
     iterateViewDataDependencies,
 } from "../data/dataReadiness.js";
-import DataSource from "../data/sources/dataSource.js";
 import UrlSource from "../data/sources/urlSource.js";
 import SingleAxisLazySource from "../data/sources/lazy/singleAxisLazySource.js";
 import UnitView from "./unitView.js";
 
 /**
  * @typedef {import("../view/view.js").default} View
- * @typedef {import("../data/flowNode.js").default} FlowNode
+ * @typedef {import("../data/sources/dataSource.js").default} DataSource
  * @typedef {import("../data/dataReadout.js").DataReadout} DataReadout
- * @typedef {{readout: DataReadout, nodes: FlowNode[]}} LazyBranch
+ * @typedef {{readout: DataReadout, nodes: DataSource[]}} LazyBranch
  * @typedef {import("../data/sources/lazy/singleAxisLazySource.js").DataReadinessRequest} DataReadinessRequest
  */
 
@@ -214,14 +212,11 @@ export function awaitSubtreeLazyReady(
                         : readout.observe(checkReady)
                 );
             };
-            for (const { readout, nodes } of iterateLazyBranches(
+            for (const { readout } of iterateLazyBranches(
                 subtreeRoot,
                 shouldConsiderView
             )) {
                 observe(readout);
-                for (const node of nodes) {
-                    if (node instanceof Collector) observe(node);
-                }
             }
         };
 
@@ -272,8 +267,6 @@ export function awaitSubtreeLazyReady(
 function areSubtreeSourcesSettled(context, branches) {
     let loading = false;
     for (const source of branches.values().flatMap(({ nodes }) => nodes)) {
-        if (!(source instanceof DataSource)) continue;
-
         const entry = context.dataFlow.loadingStatusRegistry.getSource(source);
         // A diagnostic attributed to a URL can describe just one of its
         // downstream endpoints. Inspect each observed publication separately.

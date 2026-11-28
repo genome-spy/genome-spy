@@ -231,7 +231,7 @@ describe("flat surround", () => {
 
     test("hidden neighbors restore outside reservation and can be shown again", async () => {
         const hidden = new Set();
-        const { view, context } = await init(
+        const { view } = await init(
             /** @type {import("../spec/root.js").RootSpec} */ (annotatedMatrix),
             {
                 contextOptions: {
@@ -247,11 +247,7 @@ describe("flat surround", () => {
         expect(plot(view, "matrix").coords.x).toBeGreaterThan(0);
         hidden.clear();
         view.invalidateSizeCache();
-        await initializeVisibleViewData(
-            view,
-            context.dataFlow,
-            context.textMetrics
-        );
+        await initializeVisibleViewData(view);
         arrange(view);
         expect(
             plot(view, "matrix").coords.x - plot(view, "rowMeans").coords.x2
@@ -554,7 +550,7 @@ describe("flat surround", () => {
         const hidden = new Set(["left", "right", "rightLabels"]);
         const spec = fixture();
         spec.surround.bottom = [];
-        const { view, context } = await init(spec, {
+        const { view } = await init(spec, {
             contextOptions: {
                 isViewConfiguredVisible: (view) =>
                     !hidden.has(view.explicitName),
@@ -568,11 +564,7 @@ describe("flat surround", () => {
 
         hidden.clear();
         view.invalidateSizeCache();
-        await initializeVisibleViewData(
-            view,
-            context.dataFlow,
-            context.textMetrics
-        );
+        await initializeVisibleViewData(view);
         arrange(view);
         expect(plot(view, "left").coords.x2).toBeLessThan(cells.coords.x);
         expect(plot(view, "right").coords.x).toBeGreaterThan(cells.coords.x2);
@@ -582,7 +574,7 @@ describe("flat surround", () => {
 
     test("a hidden center skips side data initialization and can be restored", async () => {
         let visible = false;
-        const { view, context } = await init(fixture(), {
+        const { view } = await init(fixture(), {
             contextOptions: {
                 isViewConfiguredVisible: (view) =>
                     view.explicitName !== "matrix" || visible,
@@ -592,11 +584,7 @@ describe("flat surround", () => {
         expect(plot(view, "right").getDataReadout()).toBeUndefined();
         visible = true;
         view.invalidateSizeCache();
-        await initializeVisibleViewData(
-            view,
-            context.dataFlow,
-            context.textMetrics
-        );
+        await initializeVisibleViewData(view);
         arrange(view);
         expect(plot(view, "right").getDataReadout().getItemCount()).toBe(2);
     });

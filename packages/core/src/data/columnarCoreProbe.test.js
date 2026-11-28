@@ -1,6 +1,5 @@
 import { expect, onTestFinished, test, vi } from "vitest";
 import ColumnarReadout from "./columnarReadout.js";
-import { isDataReady } from "./dataReadiness.js";
 import { UNIQUE_ID_KEY } from "./transforms/identifier.js";
 import {
     createHeadlessEngine,
@@ -8,7 +7,6 @@ import {
 } from "../genomeSpy/headlessBootstrap.js";
 import InteractionController from "../genomeSpy/interactionController.js";
 import { intervalSelection } from "../selection/index.js";
-import { createTestEmbed } from "../view/embedTestUtils.js";
 import Rectangle from "../view/layout/rectangle.js";
 import ViewRenderingContext from "../view/renderingContext/viewRenderingContext.js";
 import {
@@ -50,9 +48,7 @@ function arrange(root, width) {
 
 /** @param {() => void} [invalidatePicks] */
 async function openProbe(invalidatePicks) {
-    const { view: root } = await createHeadlessEngine(eagerFixture(), {
-        columnar: true,
-    });
+    const { view: root } = await createHeadlessEngine(eagerFixture());
     onTestFinished(() => root.disposeSubtree());
     const scaled = unit(root, "scaled").getDataReadout();
     const unscaled = unit(root, "unscaled").getDataReadout();
@@ -75,26 +71,21 @@ async function openProbe(invalidatePicks) {
 const all = /** @type {const} */ ({ scope: "all", limit: 10 });
 
 test("replays a columnar interval filter when its brush changes", async () => {
-    const { view } = await createHeadlessEngine(
-        {
-            name: "filtered",
-            params: [
-                {
-                    name: "brush",
-                    select: { type: "interval", encodings: ["x"] },
-                },
-            ],
-            data: { values: [{ pos: 1 }, { pos: 4 }, { pos: 8 }] },
-            transform: [
-                { type: "filter", param: "brush", fields: { x: "pos" } },
-            ],
-            mark: "point",
-            encoding: {
-                x: { field: "pos", type: "quantitative", axis: null },
+    const { view } = await createHeadlessEngine({
+        name: "filtered",
+        params: [
+            {
+                name: "brush",
+                select: { type: "interval", encodings: ["x"] },
             },
+        ],
+        data: { values: [{ pos: 1 }, { pos: 4 }, { pos: 8 }] },
+        transform: [{ type: "filter", param: "brush", fields: { x: "pos" } }],
+        mark: "point",
+        encoding: {
+            x: { field: "pos", type: "quantitative", axis: null },
         },
-        { columnar: true }
-    );
+    });
     onTestFinished(() => view.disposeSubtree());
     const filtered = unit(view, "filtered");
     const readout = filtered.getDataReadout();
@@ -108,12 +99,8 @@ test("replays a columnar interval filter when its brush changes", async () => {
 test("settles real Core sources, scoped params and scale mapping through the columnar graph", async () => {
     stubCsv();
     const probe = await openProbe();
-    const row = await createTestEmbed(eagerFixture(), { columnar: false });
-    await arrange(row.root, 100);
     const scaled = probe.views.get({ scope: [], view: "scaled" });
     const unscaled = probe.views.get({ scope: [], view: "unscaled" });
-    const rowScaled = row.views.get({ scope: [], view: "scaled" });
-    const rowUnscaled = row.views.get({ scope: [], view: "unscaled" });
     const scaledView = unit(probe.root, "scaled");
     const y = scaledView.getScaleResolution("y");
     const size = scaledView.getScaleResolution("size");
@@ -128,15 +115,24 @@ test("settles real Core sources, scoped params and scale mapping through the col
         rows: [{ key: "b", pos: 4, bonus: 2, score: 42 }],
         truncated: true,
     });
-    expect(scaled.data.read(all)).toEqual(rowScaled.data.read(all));
-    expect(unscaled.data.read(all)).toEqual(rowUnscaled.data.read(all));
+    expect(scaled.data.read(all).rows).toEqual([
+        { key: "b", pos: 4, bonus: 2, score: 42 },
+        { key: "c", pos: 6, bonus: 4, score: 64 },
+    ]);
+    expect(unscaled.data.read(all).rows).toEqual([
+        { key: "a", pos: 2, score: 2 },
+        { key: "b", pos: 4, score: 4 },
+        { key: "c", pos: 6, score: 6 },
+    ]);
 
     const domain = size.getDomain();
     await arrange(probe.root, 200);
-    await arrange(row.root, 200);
     expect(size.getDomain()).toEqual(domain);
     expect(y.getDomain()).toEqual([82, 124]);
-    expect(scaled.data.read(all)).toEqual(rowScaled.data.read(all));
+    expect(scaled.data.read(all).rows).toEqual([
+        { key: "b", pos: 4, bonus: 2, score: 82 },
+        { key: "c", pos: 6, bonus: 4, score: 124 },
+    ]);
 
     const notified = vi.fn(() => [
         scaled.data.read(all),
@@ -152,26 +148,24 @@ test("settles real Core sources, scoped params and scale mapping through the col
         scaledView.paramRuntime.setValue("cutoff", 2);
         unit(probe.root, "unscaled").paramRuntime.setValue("cutoff", 4);
     });
-    row.root.paramRuntime.runInTransaction(() => {
-        row.views.root().datasets.set("weights", replacement);
-        unit(row.root, "scaled").paramRuntime.setValue("cutoff", 2);
-        unit(row.root, "unscaled").paramRuntime.setValue("cutoff", 4);
-    });
-    await Promise.all([
-        probe.root.paramRuntime.whenPropagated(),
-        row.root.paramRuntime.whenPropagated(),
-    ]);
-    // Row replay can reload the CSV. That asynchronous load is outside the
-    // reactive propagation barrier.
-    await waitUntil(() =>
-        [unit(row.root, "scaled"), unit(row.root, "unscaled")].every((view) =>
-            isDataReady(view.getCollector())
-        )
-    );
+    await probe.root.paramRuntime.whenPropagated();
     expect(notified).toHaveBeenCalledOnce();
     expect(notified.mock.results[0].value).toEqual([
-        rowScaled.data.read(all),
-        rowUnscaled.data.read(all),
+        {
+            rows: [
+                { key: "a", pos: 2, bonus: 0, score: 40 },
+                { key: "b", pos: 4, bonus: 6, score: 86 },
+                { key: "c", pos: 6, bonus: 8, score: 128 },
+            ],
+            truncated: false,
+        },
+        {
+            rows: [
+                { key: "b", pos: 4, score: 8 },
+                { key: "c", pos: 6, score: 10 },
+            ],
+            truncated: false,
+        },
     ]);
     stop();
 
@@ -281,7 +275,7 @@ test.each(["shared", "independent"])(
                     }),
                 ],
             },
-            { context, columnar: true }
+            { context }
         );
         onTestFinished(() => root.disposeSubtree());
         const views = createViewMutationApi({ viewRoot: root });
@@ -380,7 +374,6 @@ test("picks the current snapshot and removes only the disposed view's branch", a
     probe.scaled.observe(removed);
     const siblingRevision = probe.unscaled.snapshot.revision;
     await probe.views.remove(scaled);
-    expect(probe.root.context.dataFlow.collectors).toEqual([]);
     expect(
         probe.root.context.dataFlow.dataSources.filter(
             (source) => source.label === "urlSource"
@@ -404,25 +397,22 @@ test.each([true, false])(
     "reuses inherited columnar data when an inserted track starts visible=%s",
     async (visible) => {
         const fetchCsv = stubCsv();
-        const { view: root, context } = await createHeadlessEngine(
-            {
-                name: "tracks",
-                data,
-                params: [
-                    { name: "factor", value: 2 },
-                    { name: "showInserted", value: visible },
-                ],
-                transform: [
-                    {
-                        type: "formula",
-                        as: "scaled",
-                        expr: "datum.pos * factor",
-                    },
-                ],
-                vconcat: [{ name: "original", mark: "point" }],
-            },
-            { columnar: true }
-        );
+        const { view: root, context } = await createHeadlessEngine({
+            name: "tracks",
+            data,
+            params: [
+                { name: "factor", value: 2 },
+                { name: "showInserted", value: visible },
+            ],
+            transform: [
+                {
+                    type: "formula",
+                    as: "scaled",
+                    expr: "datum.pos * factor",
+                },
+            ],
+            vconcat: [{ name: "original", mark: "point" }],
+        });
         onTestFinished(() => root.disposeSubtree());
 
         const views = createViewMutationApi({ viewRoot: root });
@@ -453,7 +443,6 @@ test.each([true, false])(
         expect(inserted.data.read(all).rows.map((row) => row.adjusted)).toEqual(
             [8, 12, 16]
         );
-        expect(context.dataFlow.collectors).toEqual([]);
 
         root.paramRuntime.setValue("factor", 3);
         await root.paramRuntime.whenPropagated();
@@ -499,7 +488,6 @@ test("an inserted view waits for fonts while the existing graph replays", async 
             ],
         },
         {
-            columnar: true,
             contextOptions: {
                 textMetrics: {
                     requestFont({ font }) {
@@ -559,23 +547,18 @@ test("rolls back a failed columnar insertion while existing views keep updating"
         vi.unstubAllGlobals();
     });
 
-    const { view: root, context } = await createHeadlessEngine(
-        {
-            name: "tracks",
-            params: [{ name: "count", value: 1 }],
-            vconcat: [
-                {
-                    name: "original",
-                    data: { values: [{}] },
-                    transform: [
-                        { type: "formula", expr: "count", as: "result" },
-                    ],
-                    mark: "point",
-                },
-            ],
-        },
-        { columnar: true }
-    );
+    const { view: root, context } = await createHeadlessEngine({
+        name: "tracks",
+        params: [{ name: "count", value: 1 }],
+        vconcat: [
+            {
+                name: "original",
+                data: { values: [{}] },
+                transform: [{ type: "formula", expr: "count", as: "result" }],
+                mark: "point",
+            },
+        ],
+    });
     onTestFinished(() => root.disposeSubtree());
     const sources = context.dataFlow.dataSources;
     const views = createViewMutationApi({ viewRoot: root });
@@ -618,34 +601,31 @@ test("binds a hidden outer value producer and owns independent replay timers", a
         ],
         mark: "point",
     });
-    const { view: root } = await createHeadlessEngine(
-        {
-            params: [{ name: "cutoff" }],
-            datasets: {
-                points: [{ value: 1 }, { value: 3 }, { value: 5 }],
-                limits: [{ value: 1 }],
-            },
-            vconcat: [
-                consumer("immediate"),
-                consumer("fast", 10),
-                consumer("slow", 40),
-                {
-                    name: "producer",
-                    visible: false,
-                    data: { name: "limits" },
-                    transform: [
-                        {
-                            type: "values",
-                            field: "value",
-                            param: { name: "cutoff", push: "outer" },
-                        },
-                    ],
-                    mark: "point",
-                },
-            ],
+    const { view: root } = await createHeadlessEngine({
+        params: [{ name: "cutoff" }],
+        datasets: {
+            points: [{ value: 1 }, { value: 3 }, { value: 5 }],
+            limits: [{ value: 1 }],
         },
-        { columnar: true }
-    );
+        vconcat: [
+            consumer("immediate"),
+            consumer("fast", 10),
+            consumer("slow", 40),
+            {
+                name: "producer",
+                visible: false,
+                data: { name: "limits" },
+                transform: [
+                    {
+                        type: "values",
+                        field: "value",
+                        param: { name: "cutoff", push: "outer" },
+                    },
+                ],
+                mark: "point",
+            },
+        ],
+    });
     onTestFinished(() => root.disposeSubtree());
     const views = createViewMutationApi({ viewRoot: root });
     const immediate = views.get({ scope: [], view: "immediate" });

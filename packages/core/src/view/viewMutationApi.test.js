@@ -833,22 +833,19 @@ describe("ViewMutationApi", () => {
     });
 
     test("initializes chrome views for dynamically inserted concat children", async () => {
-        const { view } = await createHeadlessEngine(
-            {
-                vconcat: [
-                    {
-                        name: "tracks",
-                        vconcat: [],
-                    },
-                ],
-                config: {
-                    view: {
-                        stroke: "lightgray",
-                    },
+        const { view } = await createHeadlessEngine({
+            vconcat: [
+                {
+                    name: "tracks",
+                    vconcat: [],
+                },
+            ],
+            config: {
+                view: {
+                    stroke: "lightgray",
                 },
             },
-            { columnar: true }
-        );
+        });
 
         const api = createViewMutationApi({ viewRoot: view });
         await api.insert(

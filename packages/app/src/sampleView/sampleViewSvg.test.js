@@ -252,11 +252,7 @@ describe("SampleView SVG export", () => {
         await Promise.resolve();
 
         // Grouping makes the initially hidden group-marker subtree visible.
-        await initializeVisibleViewData(
-            view,
-            context.dataFlow,
-            context.textMetrics
-        );
+        await initializeVisibleViewData(view);
 
         const width = 500;
         const height = 240;

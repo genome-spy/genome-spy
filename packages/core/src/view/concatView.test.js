@@ -94,7 +94,7 @@ describe("ConcatView dynamic children", () => {
         await parent.removeChildAt(0);
 
         // Removing a child should dispose its flow handle to avoid leaks.
-        expect(first.flowHandle).toBeUndefined();
+        expect(first.getDataReadout()).toBeUndefined();
         expect(
             /** @type {import("../spec/view.js").VConcatSpec} */ (parent.spec)
                 .vconcat

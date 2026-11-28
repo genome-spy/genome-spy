@@ -44,14 +44,9 @@ test.each([false, true])(
     }
 );
 
-test.each([
-    { sourceFirst: false, columnar: false },
-    { sourceFirst: true, columnar: false },
-    { sourceFirst: false, columnar: true },
-    { sourceFirst: true, columnar: true },
-])(
-    "shared identifiers reach non-picking consumers (source first: $sourceFirst, columnar: $columnar)",
-    async ({ sourceFirst, columnar }) => {
+test.each([false, true])(
+    "shared identifiers reach non-picking consumers (source first: %s)",
+    async (sourceFirst) => {
         /** @type {import("../spec/view.js").UnitSpec} */
         const source = {
             name: "source",
@@ -111,27 +106,24 @@ test.each([
                 },
             },
         ];
-        const { root, views } = await createTestEmbed(
-            {
-                params: [{ name: "selected", value: null }],
-                data: {
-                    values: [
-                        { id: "A", chrom: "chr1", x: 1 },
-                        { id: "B", chrom: "chr1", x: 2 },
-                    ],
-                },
-                // Match IDs across branches while leaving channel inference to Core.
-                transform: [{ type: "identifier" }],
-                encoding: {
-                    key: { field: "id" },
-                    x: { chrom: "chrom", pos: "x", type: "locus", axis: null },
-                },
-                vconcat: sourceFirst
-                    ? [source, ...consumers]
-                    : [...consumers, source],
+        const { root, views } = await createTestEmbed({
+            params: [{ name: "selected", value: null }],
+            data: {
+                values: [
+                    { id: "A", chrom: "chr1", x: 1 },
+                    { id: "B", chrom: "chr1", x: 2 },
+                ],
             },
-            { columnar }
-        );
+            // Match IDs across branches while leaving channel inference to Core.
+            transform: [{ type: "identifier" }],
+            encoding: {
+                key: { field: "id" },
+                x: { chrom: "chrom", pos: "x", type: "locus", axis: null },
+            },
+            vconcat: sourceFirst
+                ? [source, ...consumers]
+                : [...consumers, source],
+        });
         const [colored, ordered, filtered, inertOrder] = Array.from(
             units(root)
         ).filter((v) => v.name !== "source");
@@ -157,7 +149,7 @@ test.each([
 );
 
 test("inserted and newly visible consumers infer IDs while preserving explicit ID channels", async () => {
-    const { root, views, context } = await createTestEmbed({
+    const { root, views } = await createTestEmbed({
         params: [{ name: "selected", value: null }],
         layer: [
             {
@@ -189,11 +181,7 @@ test("inserted and newly visible consumers infer IDs while preserving explicit I
     const consumer = units(root).find((v) => v.name === "consumer");
     expect(consumer.getDataReadout()).toBeUndefined();
     consumer.spec.visible = true;
-    await initializeVisibleViewData(
-        root,
-        context.dataFlow,
-        context.textMetrics
-    );
+    await initializeVisibleViewData(root);
     const [row] = consumer.getDataReadout().getData();
     expect(Number.isSafeInteger(row[UNIQUE_ID_KEY])).toBe(true);
     expect(consumer.mark.encoders.uniqueId(row)).toBe(row[UNIQUE_ID_KEY]);
@@ -474,15 +462,21 @@ test("removing and reinserting a selection source leaves no stale identity branc
     const previous = getPointSelection(old);
     previous.setValue([["A"]]);
     previous.clear();
-    const count = context.dataFlow.collectors.length;
+    const readoutCount = () =>
+        Array.from(
+            context.columnarBinding
+                .debugNodes()
+                .filter((node) => node.kind === "collector")
+        ).length;
+    const count = readoutCount();
     await api.remove(old);
     const replacement = await api.insert(api.root(), spec);
     const selected = getPointSelection(replacement);
     selected.setValue([["A"]]);
     expect(selected.getValue().data.map((row) => row.id)).toEqual(["A"]);
     expect(() => previous.setValue([["A"]])).toThrow();
-    expect(context.dataFlow.collectors).toHaveLength(count);
+    expect(readoutCount()).toBe(count);
     finalize();
-    expect(context.dataFlow.collectors).toEqual([]);
+    expect(readoutCount()).toBe(0);
     expect(context.dataFlow.dataSources).toEqual([]);
 });

@@ -336,12 +336,18 @@ describe("GridView incremental child management", () => {
         await parent.addChildSpec(makeUnitSpec());
 
         // Ensure subtree init created collectors for the child.
-        expect(context.dataFlow.collectors.length).toBeGreaterThan(0);
+        expect(
+            parent.getDescendants().filter((view) => view.getDataReadout())
+                .length
+        ).toBeGreaterThan(0);
 
         await parent.removeChildAt(0);
 
         // Removing the child should dispose the collector subtree.
-        expect(context.dataFlow.collectors.length).toBe(0);
+        expect(
+            parent.getDescendants().filter((view) => view.getDataReadout())
+                .length
+        ).toBe(0);
     });
 });
 

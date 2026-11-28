@@ -400,38 +400,36 @@ function collectLinearizationMappings(mark) {
     const mappingByField = new Map();
 
     let group = 0;
-    const collector = mark.unitView?.getCollector?.();
-    let current = collector?.parent;
-    while (current) {
-        const params = /** @type {any} */ (current).params;
-        if (params?.type === "linearizeGenomicCoordinate") {
-            const as = asArray(params.as);
-            const pos = asArray(params.pos);
-            const offsets = normalizeOffsets(params.offset, pos.length);
-            const groupId = "g" + group++;
-            const channel = params.channel === "y" ? "y" : "x";
+    const view = mark.unitView;
+    /** @type {Iterable<import("../spec/transform.js").LinearizeGenomicCoordinateParams>} */
+    const linearized =
+        view?.context?.columnarBinding?.linearizedCoordinates(view) ?? [];
+    for (const params of linearized) {
+        const as = asArray(params.as);
+        const pos = asArray(params.pos);
+        const offsets = normalizeOffsets(params.offset, pos.length);
+        const groupId = "g" + group++;
+        const channel = params.channel === "y" ? "y" : "x";
 
-            for (let i = 0; i < as.length; i++) {
-                if (i >= pos.length) {
-                    continue;
-                }
+        for (let i = 0; i < as.length; i++) {
+            if (i >= pos.length) {
+                continue;
+            }
 
-                const existing = mappingByField.get(as[i]);
-                if (existing) {
-                    existing.ambiguous = true;
-                } else {
-                    mappingByField.set(as[i], {
-                        groupId,
-                        chrom: params.chrom,
-                        pos: pos[i],
-                        offset: offsets[i],
-                        channel,
-                        ambiguous: false,
-                    });
-                }
+            const existing = mappingByField.get(as[i]);
+            if (existing) {
+                existing.ambiguous = true;
+            } else {
+                mappingByField.set(as[i], {
+                    groupId,
+                    chrom: params.chrom,
+                    pos: pos[i],
+                    offset: offsets[i],
+                    channel,
+                    ambiguous: false,
+                });
             }
         }
-        current = current.parent;
     }
 
     return mappingByField;

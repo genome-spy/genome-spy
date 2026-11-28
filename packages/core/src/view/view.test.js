@@ -15,14 +15,6 @@ import LayerView from "./layerView.js";
 import Point from "./layout/point.js";
 import Interaction from "../utils/interaction.js";
 import Collector from "../data/collector.js";
-import FlowNode from "../data/flowNode.js";
-
-class DomainSensitiveNode extends FlowNode {
-    /** @returns {import("../spec/channel.js").ChannelWithScale[]} */
-    get domainSensitiveScaleChannels() {
-        return ["x"];
-    }
-}
 
 /**
  * @param {...string} lanes
@@ -1021,11 +1013,10 @@ describe("Test domain handling", () => {
         view.mark.initializeEncoders();
 
         const collector = new Collector();
-        new DomainSensitiveNode().addChild(collector);
-        view.flowHandle = {
-            ...view.flowHandle,
-            collector,
-        };
+        vi.spyOn(view, "getDataReadout").mockReturnValue(collector);
+        vi.spyOn(view, "getDomainSensitiveScaleChannels").mockReturnValue(
+            new Set(["x"])
+        );
 
         const resolution = view.getScaleResolution("x");
         resolution.bindDomainInputs();
@@ -1057,11 +1048,10 @@ describe("Test domain handling", () => {
         view.mark.initializeEncoders();
 
         const collector = new Collector();
-        new DomainSensitiveNode().addChild(collector);
-        view.flowHandle = {
-            ...view.flowHandle,
-            collector,
-        };
+        vi.spyOn(view, "getDataReadout").mockReturnValue(collector);
+        vi.spyOn(view, "getDomainSensitiveScaleChannels").mockReturnValue(
+            new Set(["x"])
+        );
 
         const resolution = view.getScaleResolution("x");
         resolution.bindDomainInputs();

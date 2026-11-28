@@ -7,7 +7,7 @@
  * @typedef {[
  *   typeof import("../../core/src/data/collector.js"),
  *   typeof import("../../core/src/data/flowNode.js"),
- *   typeof import("../../core/src/data/flowOptimizer.js"),
+ *   { optimizeFlowGraph(root: import("../../core/src/data/flowNode.js").default): void },
  *   typeof import("../../core/src/data/transforms/clone.js"),
  *   typeof import("../../core/src/data/transforms/transformFactory.js"),
  *   typeof import("../../core/src/paramRuntime/viewParamRuntime.js")

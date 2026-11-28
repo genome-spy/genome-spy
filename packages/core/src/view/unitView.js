@@ -428,13 +428,6 @@ export default class UnitView extends View {
         return super.getFacetAccessor(this);
     }
 
-    /**
-     * Returns a collector that is associated with this view.
-     */
-    getCollector() {
-        return this.flowHandle?.collector;
-    }
-
     getZoomLevel() {
         /** @param {import("../spec/channel.js").ChannelWithScale} channel */
         const getZoomLevel = (channel) =>

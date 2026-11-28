@@ -247,7 +247,7 @@ test.each(cases)(
                     transform: [transform],
                     mark: "point",
                 },
-                { context, columnar: true }
+                { context }
             )
         ).rejects.toSatisfy((error) => {
             expect(error.message).toContain("Invalid field");
@@ -285,7 +285,7 @@ test.each(["collect", "stack", "window"])(
                     ],
                     mark: "point",
                 },
-                { context, columnar: true }
+                { context }
             )
         ).rejects.toSatisfy((error) => {
             expect(error.message).toContain('Invalid field "missing"');
@@ -311,7 +311,7 @@ test("locates collect's single-field numeric sort", async () => {
                 transform: [{ type: "collect", sort }],
                 mark: "point",
             },
-            { context, columnar: true }
+            { context }
         )
     ).rejects.toSatisfy((error) => {
         expect(error.message).toContain('Invalid field "missing"');
@@ -349,7 +349,7 @@ test("locates linearized coordinate array entries with the default channel", asy
                     },
                 },
             },
-            { context, columnar: true }
+            { context }
         )
     ).rejects.toSatisfy((error) => {
         expect(error.message).toContain('Invalid field "missing"');
@@ -385,7 +385,7 @@ test("locates scored-label fields when layout makes the labels visible", async (
                 },
             },
         },
-        { context, columnar: true }
+        { context }
     );
 
     try {
@@ -427,7 +427,7 @@ test("reports transform field locations through source loading status", async ()
     try {
         const { view } = await createHeadlessEngine(
             { data, transform: [transform], mark: "point" },
-            { context, columnar: true }
+            { context }
         );
         expect(context.dataFlow.loadingStatusRegistry.getSnapshot()).toEqual([
             expect.objectContaining({

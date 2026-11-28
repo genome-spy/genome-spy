@@ -514,7 +514,7 @@ describe("View mutation acid scenarios", () => {
             const baselineIdentity = captureMutationAcidIdentities(view);
             const baselineSnapshot = createMutationAcidSnapshot(view);
             const baselineDataSourceCount = context.dataFlow.dataSources.length;
-            const baselineCollectorCount = context.dataFlow.collectors.length;
+            const baselineCollectorCount = countReadouts(context);
 
             await api.transaction(async (views) => {
                 const trackA = views.get({ scope: [], view: "trackA" });
@@ -537,9 +537,7 @@ describe("View mutation acid scenarios", () => {
             expect(context.dataFlow.dataSources).toHaveLength(
                 baselineDataSourceCount
             );
-            expect(context.dataFlow.collectors).toHaveLength(
-                baselineCollectorCount
-            );
+            expect(countReadouts(context)).toBe(baselineCollectorCount);
 
             const restoredIdentity = captureMutationAcidIdentities(view);
             expect(restoredIdentity.views).toHaveLength(
@@ -631,7 +629,7 @@ describe("View mutation acid scenarios", () => {
         const baselineSnapshot = createMutationAcidSnapshot(view);
         const baselineIdentity = captureMutationAcidIdentities(view);
         const baselineDataSourceCount = context.dataFlow.dataSources.length;
-        const baselineCollectorCount = context.dataFlow.collectors.length;
+        const baselineCollectorCount = countReadouts(context);
         const tracksView = getRequiredView(view, "tracks");
 
         // The inserted child has no local data declaration. It must inherit the
@@ -658,9 +656,7 @@ describe("View mutation acid scenarios", () => {
         expect(context.dataFlow.dataSources).toHaveLength(
             baselineDataSourceCount
         );
-        expect(context.dataFlow.collectors).toHaveLength(
-            baselineCollectorCount
-        );
+        expect(countReadouts(context)).toBe(baselineCollectorCount);
 
         const restoredIdentity = captureMutationAcidIdentities(view);
         expect(restoredIdentity.views).toHaveLength(
@@ -767,7 +763,7 @@ describe("View mutation acid scenarios", () => {
         );
         const baselineSnapshot = createMutationAcidSnapshot(view);
         const baselineDataSourceCount = context.dataFlow.dataSources.length;
-        const baselineCollectorCount = context.dataFlow.collectors.length;
+        const baselineCollectorCount = countReadouts(context);
         const reusableSpec = makeTrackSpec("reusedTrack", "Reusable");
         const originalReusableSpec = structuredClone(reusableSpec);
 
@@ -814,9 +810,7 @@ describe("View mutation acid scenarios", () => {
         expect(context.dataFlow.dataSources).toHaveLength(
             baselineDataSourceCount
         );
-        expect(context.dataFlow.collectors).toHaveLength(
-            baselineCollectorCount
-        );
+        expect(countReadouts(context)).toBe(baselineCollectorCount);
     });
 
     test("restores nested container mutations without disturbing sibling branches", async () => {
@@ -891,7 +885,9 @@ describe("View mutation acid scenarios", () => {
         expect(requestLayoutReflow).toHaveBeenCalledTimes(1);
         expect(removedHandle?.isAlive()).toBe(false);
         expect(context.dataFlow.dataSources).not.toContain(removedDataSource);
-        expect(context.dataFlow.collectors).not.toContain(removedCollector);
+        expect(
+            view.getDescendants().map((child) => child.getDataReadout())
+        ).not.toContain(removedCollector);
         expect(
             api
                 .root()
@@ -910,7 +906,7 @@ describe("View mutation acid scenarios", () => {
         );
         const baselineSnapshot = createMutationAcidSnapshot(view);
         const baselineDataSourceCount = context.dataFlow.dataSources.length;
-        const baselineCollectorCount = context.dataFlow.collectors.length;
+        const baselineCollectorCount = countReadouts(context);
 
         requestLayoutReflow.mockClear();
 
@@ -933,9 +929,7 @@ describe("View mutation acid scenarios", () => {
         expect(context.dataFlow.dataSources).toHaveLength(
             baselineDataSourceCount
         );
-        expect(context.dataFlow.collectors).toHaveLength(
-            baselineCollectorCount
-        );
+        expect(countReadouts(context)).toBe(baselineCollectorCount);
         expect(createMutationAcidSnapshot(view)).toEqual(baselineSnapshot);
     });
 
@@ -1007,7 +1001,7 @@ describe("View mutation acid scenarios", () => {
             { contextOptions: { viewFactoryOptions: { wrapRoot: true } } }
         );
         const baselineDataSourceCount = context.dataFlow.dataSources.length;
-        const baselineCollectorCount = context.dataFlow.collectors.length;
+        const baselineCollectorCount = countReadouts(context);
         const root = api.root();
         const authored = api.get({ scope: [], view: "authoredTrack" });
 
@@ -1035,9 +1029,7 @@ describe("View mutation acid scenarios", () => {
         expect(context.dataFlow.dataSources).toHaveLength(
             baselineDataSourceCount
         );
-        expect(context.dataFlow.collectors).toHaveLength(
-            baselineCollectorCount
-        );
+        expect(countReadouts(context)).toBe(baselineCollectorCount);
     });
 
     test("fails fast for duplicate names outside explicit scopes", async () => {
@@ -1117,7 +1109,9 @@ describe("View mutation acid scenarios", () => {
         ]);
 
         expect(countCollectorRows(trackAView)).toBe(1);
-        expect(context.dataFlow.collectors).not.toContain(trackBCollector);
+        expect(
+            view.getDescendants().map((child) => child.getDataReadout())
+        ).not.toContain(trackBCollector);
         expect(
             api.resolve({ scope: ["trackB"], view: "trackB" })
         ).toBeUndefined();
@@ -1274,4 +1268,13 @@ function getCollectorData(view) {
     }
 
     return Array.from(collector.getData());
+}
+
+/** @param {import("../types/viewContext.js").default} context */
+function countReadouts(context) {
+    return Array.from(
+        context.columnarBinding
+            .debugNodes()
+            .filter((node) => node.kind === "collector")
+    ).length;
 }
