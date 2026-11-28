@@ -2319,6 +2319,11 @@ eligible, with regressions for a failing Formula and Aggregate after Lookup. The
 follow-up plan covers how to retain branch-local failures when consumers share
 one successfully decoded source.
 
+A final ChromHMM pair used ordinary App startup in both worktrees. All five
+WebGL captures and record counts matched again, including regrouping and undo.
+The columnar run took 2.29 s on startup and 2.08 s on replacement. Earlier
+alternating trials provide the timing distributions.
+
 ### Source lines at the default switch
 
 The comparison uses local `master` at `ade9bb42c` and the switch commit

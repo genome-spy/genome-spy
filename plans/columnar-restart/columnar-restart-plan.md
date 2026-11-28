@@ -298,6 +298,9 @@ example verification before release.
 
 ## Follow-up work
 
+The [post-cutover plan](post-cutover-plan.md) orders readiness hardening, row
+executor retirement, native source ingestion, and benchmark verification.
+
 Add optimizer rules after the standard graph is working and measured. Use
 operator and edge semantics for rewrites. A rule must preserve order,
 dependencies, observable outputs, and replay on other graphs with the same
