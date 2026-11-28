@@ -1,14 +1,12 @@
 import { getEncodingKeyFields } from "@genome-spy/core/encoder/metadataChannels.js";
 
 /**
- * @typedef {import("@genome-spy/core/spec/channel.js").Scalar} Scalar
- * @typedef {import("@genome-spy/core/data/flowNode.js").Datum} Datum
+ * @typedef {import("@genome-spy/core/data/dataReadout.js").Datum} Datum
+ * @typedef {import("@genome-spy/core/data/dataReadout.js").DataReadout} DataReadout
  * @typedef {import("@genome-spy/core/view/view.js").default} View
  * @typedef {import("./paramProvenanceTypes.d.ts").PointExpandOrigin} PointExpandOrigin
- * @typedef {{ completed: boolean, findDatumByKey: (keyFields: string[], keyTuple: Scalar[]) => Datum | undefined }} PointExpandOriginCollector
- * @typedef {{ getCollector?: () => PointExpandOriginCollector | undefined }} PointExpandOriginCollectorProvider
  *
- * @typedef {{ reason: "ok", keyFields: string[], datum: Datum | undefined } | { reason: "missingCollector" } | { reason: "collectorNotCompleted", collector: PointExpandOriginCollector } | { reason: "invalidOriginKeyTuple" | "missingEncodingKey" | "incompatibleOriginKeyTuple" } | { reason: "legacyKeyFieldsMismatch", keyFields: string[], legacyKeyFields: string[] } | { reason: "lookupError", error: unknown }} PointExpandOriginResolution
+ * @typedef {{ reason: "ok", keyFields: string[], datum: Datum | undefined } | { reason: "missingReadout" } | { reason: "readoutNotCompleted", readout: DataReadout } | { reason: "invalidOriginKeyTuple" | "missingEncodingKey" | "incompatibleOriginKeyTuple" } | { reason: "legacyKeyFieldsMismatch", keyFields: string[], legacyKeyFields: string[] } | { reason: "lookupError", error: unknown }} PointExpandOriginResolution
  */
 
 /**
@@ -19,15 +17,13 @@ import { getEncodingKeyFields } from "@genome-spy/core/encoder/metadataChannels.
  * @returns {PointExpandOriginResolution}
  */
 export function tryResolvePointExpandOriginDatum(originView, origin) {
-    const collectorProvider =
-        /** @type {PointExpandOriginCollectorProvider} */ (originView);
-    const collector = collectorProvider.getCollector?.();
-    if (!collector) {
-        return { reason: "missingCollector" };
+    const readout = originView.getDataReadout();
+    if (!readout) {
+        return { reason: "missingReadout" };
     }
 
-    if (!collector.completed) {
-        return { reason: "collectorNotCompleted", collector };
+    if (!readout.completed) {
+        return { reason: "readoutNotCompleted", readout };
     }
 
     if (!Array.isArray(origin.keyTuple) || origin.keyTuple.length === 0) {
@@ -61,7 +57,7 @@ export function tryResolvePointExpandOriginDatum(originView, origin) {
         return {
             reason: "ok",
             keyFields,
-            datum: collector.findDatumByKey(keyFields, origin.keyTuple),
+            datum: readout.findDatumByKey(keyFields, origin.keyTuple),
         };
     } catch (error) {
         return { reason: "lookupError", error };

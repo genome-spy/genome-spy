@@ -1,175 +1,94 @@
-import { field } from "../utils/field.js";
-
 const MULTI_KEY_SEPARATOR = "|";
 const MULTI_KEY_ESCAPE = "\\";
 
+/** @typedef {import("../spec/channel.js").Scalar} Scalar */
+/** @typedef {(row: number, field: number) => unknown} KeyPartReader */
 /**
- * Lazily builds and caches lookup indexes for `encoding.key` fields so that
- * bookmarked point selections can be resolved back to datums efficiently.
- *
- * TODO: Use requestIdleCallback to warm up the index to prevent jank on first access.
+ * @template Value
+ * @typedef {{length: number, readPart: KeyPartReader, readValue: (row: number) => Value}} KeyBatch
+ */
+
+/**
+ * Lazily indexes the authored key of each row in a publication. Callers can
+ * store records or row positions and bind key readers once per batch.
+ * @template Value
  */
 export default class KeyIndex {
-    /**
-     * @typedef {import("./flowNode.js").Datum} Datum
-     * @typedef {import("./flowNode.js").Data} Data
-     */
+    /** @type {Map<Scalar, Value> | undefined} */
+    #index;
 
-    /** @type {Map<import("../spec/channel.js").Scalar | string, Datum> | null} */
-    #index = null;
-
-    /** @type {string[] | null} */
-    #keyFields = null;
-
-    /** @type {boolean} */
-    #usesCompositeKey = false;
+    /** @type {string[]} */
+    #keyFields = [];
 
     invalidate() {
-        this.#index = null;
-        this.#keyFields = null;
-        this.#usesCompositeKey = false;
+        this.#index = undefined;
     }
 
     /**
      * @param {string[]} keyFields
-     * @param {readonly import("../spec/channel.js").Scalar[]} keyTuple
-     * @param {Iterable<Data>} facetBatches
-     * @returns {Datum | undefined}
+     * @param {readonly Scalar[]} keyTuple
+     * @param {Iterable<KeyBatch<Value>>} batches
+     * @returns {Value | undefined}
      */
-    findDatum(keyFields, keyTuple, facetBatches) {
-        if (!keyFields || keyFields.length === 0) {
-            return;
-        }
+    find(keyFields, keyTuple, batches) {
+        if (!keyFields || !keyFields.length) return;
 
-        const fieldList = keyFields.join(", ");
         if (keyFields.length !== keyTuple.length) {
             throw new Error(
-                `Key tuple length ${keyTuple.length} does not match fields [${fieldList}]`
+                `Key tuple length ${keyTuple.length} does not match fields [${keyFields.join(", ")}]`
             );
         }
 
-        if (!this.#index || !this.#matchesKeyFields(keyFields)) {
-            this.#buildIndex(keyFields, facetBatches);
+        if (
+            !this.#index ||
+            this.#keyFields.length !== keyFields.length ||
+            this.#keyFields.some((field, index) => field !== keyFields[index])
+        ) {
+            this.#index = this.#buildIndex(keyFields, batches);
+            this.#keyFields = keyFields.slice();
         }
 
-        const canonicalFields = /** @type {string[]} */ (this.#keyFields);
-        /** @type {import("../spec/channel.js").Scalar | string} */
-        let key;
-        if (!this.#usesCompositeKey) {
-            const fieldName = canonicalFields[0];
-            key = validateKeyComponent(keyTuple[0], fieldName);
-        } else {
-            let compositeKey = "";
-            for (let i = 0; i < keyTuple.length; i++) {
-                if (i > 0) {
-                    compositeKey += MULTI_KEY_SEPARATOR;
-                }
-
-                const fieldName = canonicalFields[i];
-                const value = validateKeyComponent(keyTuple[i], fieldName);
-
-                compositeKey += encodeKeyPart(value);
-            }
-            key = compositeKey;
-        }
-
-        return this.#index.get(key);
+        return this.#index.get(
+            readKey(keyFields, (_row, field) => keyTuple[field], 0)
+        );
     }
 
-    /**
-     * @param {string[]} keyFields
-     * @param {Iterable<Data>} facetBatches
-     */
-    #buildIndex(keyFields, facetBatches) {
-        /** @type {Array<(datum: Datum) => import("../spec/channel.js").Scalar>} */
-        const accessors = keyFields.map((fieldName) => field(fieldName));
-        /** @type {Map<import("../spec/channel.js").Scalar | string, Datum>} */
+    /** @param {string[]} keyFields @param {Iterable<KeyBatch<Value>>} batches */
+    #buildIndex(keyFields, batches) {
+        /** @type {Map<Scalar, Value>} */
         const index = new Map();
-        const fieldList = keyFields.join(", ");
-
-        const usesCompositeKey = keyFields.length !== 1;
-
-        if (!usesCompositeKey) {
-            const accessor = accessors[0];
-            const fieldName = keyFields[0];
-            for (const data of facetBatches) {
-                for (let i = 0, n = data.length; i < n; i++) {
-                    const datum = data[i];
-                    const key = validateKeyComponent(
-                        accessor(datum),
-                        fieldName
+        for (const { length, readPart, readValue } of batches) {
+            for (let row = 0; row < length; row++) {
+                const key = readKey(keyFields, readPart, row);
+                if (index.has(key)) {
+                    const duplicate =
+                        keyFields.length === 1
+                            ? key
+                            : keyFields.map((_, field) => readPart(row, field));
+                    throw new Error(
+                        `Duplicate key detected for fields [${keyFields.join(", ")}]: ${JSON.stringify(duplicate)}`
                     );
-
-                    const previous = index.get(key);
-                    if (previous !== undefined) {
-                        throw new Error(
-                            `Duplicate key detected for fields [${fieldList}]: ${JSON.stringify(key)}`
-                        );
-                    }
-
-                    index.set(key, datum);
                 }
-            }
-        } else {
-            for (const data of facetBatches) {
-                for (let i = 0, n = data.length; i < n; i++) {
-                    const datum = data[i];
-                    let compositeKey = "";
-                    for (let j = 0; j < accessors.length; j++) {
-                        if (j > 0) {
-                            compositeKey += MULTI_KEY_SEPARATOR;
-                        }
-
-                        const fieldName = keyFields[j];
-                        const value = validateKeyComponent(
-                            accessors[j](datum),
-                            fieldName
-                        );
-
-                        compositeKey += encodeKeyPart(value);
-                    }
-
-                    const previous = index.get(compositeKey);
-                    if (previous !== undefined) {
-                        const duplicateTuple = accessors.map((accessor) =>
-                            accessor(datum)
-                        );
-                        throw new Error(
-                            `Duplicate key detected for fields [${fieldList}]: ${JSON.stringify(duplicateTuple)}`
-                        );
-                    }
-
-                    index.set(compositeKey, datum);
-                }
+                index.set(key, readValue(row));
             }
         }
-
-        this.#index = index;
-        this.#keyFields = [...keyFields];
-        this.#usesCompositeKey = usesCompositeKey;
+        return index;
     }
+}
 
-    /**
-     * @param {string[]} keyFields
-     * @returns {boolean}
-     */
-    #matchesKeyFields(keyFields) {
-        if (!this.#keyFields) {
-            return false;
-        }
-
-        if (this.#keyFields.length !== keyFields.length) {
-            return false;
-        }
-
-        for (let i = 0; i < keyFields.length; i++) {
-            if (this.#keyFields[i] !== keyFields[i]) {
-                return false;
-            }
-        }
-
-        return true;
+/** @param {string[]} fields @param {KeyPartReader} readPart @param {number} row */
+function readKey(fields, readPart, row) {
+    if (fields.length === 1) {
+        return validateKeyComponent(readPart(row, 0), fields[0]);
     }
+    let key = "";
+    for (let field = 0; field < fields.length; field++) {
+        if (field > 0) key += MULTI_KEY_SEPARATOR;
+        key += encodeKeyPart(
+            validateKeyComponent(readPart(row, field), fields[field])
+        );
+    }
+    return key;
 }
 
 /**

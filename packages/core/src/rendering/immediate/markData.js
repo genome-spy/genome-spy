@@ -1,4 +1,5 @@
 import Rectangle from "../../view/layout/rectangle.js";
+import { getFacetRowArray } from "../facetRows.js";
 
 /** @type {object[]} */
 const EMPTY_DATA = [];
@@ -90,9 +91,8 @@ export class SampleFacetCoordsResolver {
  *
  * @param {import("../../marks/mark.js").default} mark
  * @param {import("../../types/rendering.js").RenderingOptions} options
- * @returns {object[]}
  */
-export function getMarkData(mark, options) {
+export function getMarkFacet(mark, options) {
     const readout = mark.unitView.getDataReadout();
     if (!readout) {
         throw new Error(
@@ -105,7 +105,17 @@ export function getMarkData(mark, options) {
         return unFacetedData;
     }
 
-    return readout.getFacetRows(options.facetId) ?? EMPTY_DATA;
+    return readout.getFacetRows(options.facetId);
+}
+
+/**
+ * @param {import("../../marks/mark.js").default} mark
+ * @param {import("../../types/rendering.js").RenderingOptions} options
+ * @returns {object[]}
+ */
+export function getMarkData(mark, options) {
+    const facet = getMarkFacet(mark, options);
+    return facet ? getFacetRowArray(facet) : EMPTY_DATA;
 }
 
 /**

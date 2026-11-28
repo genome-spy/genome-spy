@@ -9,7 +9,7 @@ describe("selectionExpansionOrigin", () => {
             getEncoding: () => ({
                 key: [{ field: "sample" }, { field: "id" }],
             }),
-            getCollector: () => ({
+            getDataReadout: () => ({
                 completed: true,
                 findDatumByKey: (fields, tuple) => ({
                     sample: tuple[0],
@@ -41,7 +41,7 @@ describe("selectionExpansionOrigin", () => {
             getEncoding: () => ({
                 key: [{ field: "sample" }, { field: "id" }],
             }),
-            getCollector: () => ({
+            getDataReadout: () => ({
                 completed: true,
                 findDatumByKey: () => undefined,
             }),
@@ -64,7 +64,7 @@ describe("selectionExpansionOrigin", () => {
         const result = tryResolvePointExpandOriginDatum(
             /** @type {any} */ ({
                 getEncoding: () => ({ key: [{ field: "id" }] }),
-                getCollector: () => ({
+                getDataReadout: () => ({
                     completed: true,
                     findDatumByKey: () => {
                         throw new Error("boom");
@@ -83,9 +83,10 @@ describe("selectionExpansionOrigin", () => {
         }
     });
 
-    it("returns missingCollector when origin view has no collector", () => {
+    it("returns missingReadout when origin view has no readout", () => {
         const result = tryResolvePointExpandOriginDatum(
             /** @type {any} */ ({
+                getDataReadout: () => undefined,
                 getEncoding: () => ({ key: [{ field: "id" }] }),
             }),
             {
@@ -94,6 +95,6 @@ describe("selectionExpansionOrigin", () => {
             }
         );
 
-        expect(result).toEqual({ reason: "missingCollector" });
+        expect(result).toEqual({ reason: "missingReadout" });
     });
 });

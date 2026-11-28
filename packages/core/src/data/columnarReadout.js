@@ -1,13 +1,26 @@
+import { InternMap } from "internmap";
 import createDomain from "../utils/domainArray.js";
 import { isFieldDef } from "../encoder/encoder.js";
 import { materializeRow, physicalIndex, rowCount } from "./columnar/block.js";
 import { bindField, fieldPath } from "./columnar/fields.js";
 import { UNIQUE_ID_KEY } from "./columnar/kernels/identifierAllocator.js";
+import KeyIndex from "./keyIndex.js";
 import { matchesViewport } from "./viewportDomain.js";
 
 /** @typedef {import("./dataReadout.js").DataReadout} DataReadout */
 /** @typedef {import("./columnar/graph.js").CollectorState} CollectorState */
 /** @typedef {import("./dataReadout.js").Datum} Datum */
+/** @typedef {import("./dataReadout.js").FacetId} FacetId */
+/** @typedef {import("./dataReadout.js").FacetRows} FacetRows */
+
+/** @param {readonly import("./columnar/block.js").Block[]} blocks */
+function* readRows(blocks) {
+    for (const block of blocks) {
+        for (let i = 0, length = rowCount(block); i < length; i++) {
+            yield materializeRow(block, physicalIndex(block, i));
+        }
+    }
+}
 
 /** @implements {DataReadout} */
 export default class ColumnarReadout {
@@ -22,6 +35,12 @@ export default class ColumnarReadout {
 
     /** @type {{id: number, row: Datum} | undefined} */
     #lastPick;
+
+    /** @type {InternMap<FacetId, FacetRows> | undefined} */
+    #facetBatches;
+
+    /** @type {KeyIndex<number>} */
+    #keyIndex = new KeyIndex();
 
     get completed() {
         return this.#state.status === "ready";
@@ -44,6 +63,8 @@ export default class ColumnarReadout {
     install(state) {
         this.#state = state;
         this.#lastPick = undefined;
+        this.#facetBatches = undefined;
+        this.#keyIndex.invalidate();
     }
 
     notify() {
@@ -91,28 +112,38 @@ export default class ColumnarReadout {
         }
     }
 
-    /** @returns {never} */
-    getFacetRows() {
-        throw new Error(
-            "This renderer requires native columnar read preparation."
-        );
+    /** @type {DataReadout["getFacetRows"]} */
+    getFacetRows(facetId) {
+        return this.#getFacetBatches().get(/** @type {FacetId} */ (facetId));
     }
 
-    /** @returns {never} */
     getFacetBatches() {
-        throw new Error(
-            "This renderer requires native columnar read preparation."
-        );
+        return this.#getFacetBatches().entries();
+    }
+
+    #getFacetBatches() {
+        if (!this.#facetBatches) {
+            /** @type {InternMap<FacetId, FacetRows>} */
+            const facets = new InternMap([], JSON.stringify);
+            if (this.completed) {
+                for (const { key, blocks } of this.snapshot.facets) {
+                    facets.set(/** @type {FacetId} */ (key?.slice()), {
+                        length: blocks.reduce(
+                            (total, block) => total + rowCount(block),
+                            0
+                        ),
+                        [Symbol.iterator]: () => readRows(blocks),
+                    });
+                }
+            }
+            this.#facetBatches = facets;
+        }
+        return this.#facetBatches;
     }
 
     *getData() {
-        const snapshot = this.snapshot;
-        for (const { blocks } of snapshot.facets) {
-            for (const block of blocks) {
-                for (let i = 0, length = rowCount(block); i < length; i++) {
-                    yield materializeRow(block, physicalIndex(block, i));
-                }
-            }
+        for (const { blocks } of this.snapshot.facets) {
+            yield* readRows(blocks);
         }
     }
 
@@ -192,8 +223,40 @@ export default class ColumnarReadout {
         }
     }
 
-    /** @returns {never} */
-    findDatumByKey() {
-        throw new Error("Columnar authored-key lookup is not bound yet.");
+    /** @type {DataReadout["findDatumByKey"]} */
+    findDatumByKey(keyFields, keyTuple) {
+        const snapshot = this.snapshot;
+        const position = this.#keyIndex.find(
+            keyFields,
+            keyTuple,
+            this.#keyBatches(snapshot, keyFields)
+        );
+        if (position !== undefined) return snapshot.readRow(position);
+    }
+
+    /**
+     * @param {import("./columnar/collector.js").Snapshot} snapshot
+     * @param {string[]} keyFields
+     * @returns {Iterable<import("./keyIndex.js").KeyBatch<number>>}
+     */
+    *#keyBatches(snapshot, keyFields) {
+        const paths = keyFields.map(fieldPath);
+        let offset = 0;
+        for (const { blocks } of snapshot.facets) {
+            for (const block of blocks) {
+                const length = rowCount(block);
+                if (!length) continue;
+
+                const start = offset;
+                const readers = paths.map((path) => bindField(block, path));
+                yield {
+                    length,
+                    readPart: (row, key) =>
+                        readers[key](physicalIndex(block, row)),
+                    readValue: (row) => start + row,
+                };
+                offset += length;
+            }
+        }
     }
 }

@@ -17,6 +17,7 @@ import {
 import { isContinuous } from "vega-scale";
 import { createVertexRangeIndexer } from "./vertexRangeIndex.js";
 import { packCssColor } from "../../color.js";
+import { getFacetRowArray } from "../../facetRows.js";
 import { rowCount } from "../../../data/columnar/block.js";
 import {
     bindGeometryAccessor,
@@ -203,11 +204,11 @@ export class GeometryBuilder {
     }
 
     /**
-     * @param {Iterable<[any, object[]]>} batches
+     * @param {Iterable<[any, import("../../../data/dataReadout.js").FacetRows]>} batches
      */
     addBatches(batches) {
         for (const [key, data] of batches) {
-            this.addBatch(key, data);
+            this.addBatch(key, getFacetRowArray(data));
         }
     }
 

@@ -52,7 +52,7 @@ export default class Collector extends FlowNode {
      */
     #uniqueIdIndex = new Uint32Array(0);
 
-    /** @type {KeyIndex} */
+    /** @type {KeyIndex<Datum>} */
     #keyIndex = new KeyIndex();
 
     /**
@@ -515,11 +515,26 @@ export default class Collector extends FlowNode {
      */
     findDatumByKey(keyFields, keyTuple) {
         this.#checkStatus();
-        return this.#keyIndex.findDatum(
+        return this.#keyIndex.find(
             keyFields,
             keyTuple,
-            this.facetBatches.values()
+            this.#keyBatches(keyFields)
         );
+    }
+
+    /**
+     * @param {string[]} keyFields
+     * @returns {Iterable<import("./keyIndex.js").KeyBatch<Datum>>}
+     */
+    *#keyBatches(keyFields) {
+        const accessors = keyFields.map((name) => field(name));
+        for (const data of this.facetBatches.values()) {
+            yield {
+                length: data.length,
+                readPart: (row, key) => accessors[key](data[row]),
+                readValue: (row) => data[row],
+            };
+        }
     }
 }
 

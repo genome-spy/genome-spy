@@ -1,4 +1,11 @@
-export async function launchBrowserFixture({ spec, columnar = true }) {
+export async function launchBrowserFixture({
+    spec,
+    columnar = true,
+    renderer = "webgl",
+}) {
+    if (renderer === "webgpu") {
+        await import("/rendering/webgpu/register.js");
+    }
     const { GenomeSpy, embed } = await import("/index.js");
     let launch = embed;
     if (columnar) {
@@ -14,6 +21,6 @@ export async function launchBrowserFixture({ spec, columnar = true }) {
         );
     }
     globalThis.browserFixture = await launch("#host", spec, {
-        renderer: "webgl",
+        renderer,
     });
 }

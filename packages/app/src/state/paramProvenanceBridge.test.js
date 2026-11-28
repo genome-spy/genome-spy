@@ -27,7 +27,7 @@ vi.mock("../components/generic/messageDialog.js", () => ({
     showMessageDialog: vi.fn(),
 }));
 
-class FakeCollector {
+class FakeReadout {
     /** @type {boolean} */
     completed = true;
 
@@ -84,7 +84,7 @@ class FakeView {
         this.spec = {};
         this.encoding = {};
         this.scaleResolution = null;
-        this.getCollector = () => undefined;
+        this.getDataReadout = () => undefined;
     }
 
     visit(visitor) {
@@ -489,15 +489,15 @@ describe("ParamProvenanceBridge", () => {
             .find((view) => view instanceof UnitView && view.name === "source");
         if (!(source instanceof UnitView))
             throw new Error("Expected source unit");
-        // Category persistence must work even when no source collector is ready.
+        // Category persistence must work even when no source readout is ready.
         expect(
             getBookmarkableParams(root).map((entry) => entry.param.name)
         ).toEqual(["focus"]);
         expect(validateSelectorConstraints(root)).toEqual([]);
         const lookup = vi
-            .spyOn(source, "getCollector")
+            .spyOn(source, "getDataReadout")
             .mockImplementation(() => {
-                throw new Error("Unexpected row lookup");
+                throw new Error("Unexpected data lookup");
             });
         const store = createStore();
         const bridge = new ParamProvenanceBridge({
@@ -566,16 +566,16 @@ describe("ParamProvenanceBridge", () => {
         }
     });
 
-    it("rejects incompatible category restores atomically and does not wait for a collector", async () => {
+    it("rejects incompatible category restores atomically and does not wait for a readout", async () => {
         const view = new FakeView();
         view.paramRuntime.registerParam({
             name: "focus",
             select: { type: "point", encodings: ["shape"], toggle: false },
             value: [{ shape: "default" }],
         });
-        const collector = new FakeCollector(vi.fn());
-        collector.completed = false;
-        view.getCollector = vi.fn(() => collector);
+        const readout = new FakeReadout(vi.fn());
+        readout.completed = false;
+        view.getDataReadout = vi.fn(() => readout);
         const store = createStore();
         const bridge = createBridge(view, store, new IntentExecutor(store));
         try {
@@ -626,7 +626,7 @@ describe("ParamProvenanceBridge", () => {
             expect(view.paramRuntime.getValue("focus")).toEqual(
                 createCategorySelection("shape", ["later"])
             );
-            expect(view.getCollector).not.toHaveBeenCalled();
+            expect(view.getDataReadout).not.toHaveBeenCalled();
         } finally {
             bridge.dispose();
         }
@@ -911,8 +911,8 @@ describe("ParamProvenanceBridge", () => {
 
         const view = new FakeView();
         view.encoding = { key: { field: "name" } };
-        view.getCollector = () =>
-            new FakeCollector(() => {
+        view.getDataReadout = () =>
+            new FakeReadout(() => {
                 throw new Error(
                     'Duplicate key detected for fields [name]: "duplicate-id"'
                 );
@@ -952,13 +952,13 @@ describe("ParamProvenanceBridge", () => {
             select: { type: "point", toggle: true },
         });
 
-        const collector = new FakeCollector((fields, tuple) => {
+        const readout = new FakeReadout((fields, tuple) => {
             if (tuple[0] === "A") {
                 return { id: "A", __uniqueId: 1 };
             }
             return undefined;
         });
-        view.getCollector = () => collector;
+        view.getDataReadout = () => readout;
 
         const store = createStore();
         const intentExecutor = new IntentExecutor(store);
@@ -982,6 +982,123 @@ describe("ParamProvenanceBridge", () => {
         expect(showMessageDialog).toHaveBeenCalled();
     });
 
+    it.each(["row", "columnar"])(
+        "restores saved composite keys against a replacement %s publication",
+        async (engine) => {
+            const selected = {
+                facet: "b",
+                sample: { id: "S|B" },
+                position: 7,
+                label: "before",
+                visible: true,
+            };
+            const other = {
+                facet: "a",
+                sample: { id: "S2" },
+                position: 11,
+                label: "other",
+                visible: true,
+            };
+            const { root, views } = await createTestEmbed(
+                {
+                    data: { name: "variants" },
+                    datasets: {
+                        variants: [
+                            { ...selected, visible: false },
+                            other,
+                            selected,
+                        ],
+                    },
+                    facet: { column: { field: "facet", header: null } },
+                    spec: {
+                        name: "variants",
+                        mark: "point",
+                        params: [
+                            {
+                                name: "selected",
+                                select: { type: "point", toggle: false },
+                            },
+                        ],
+                        transform: [{ type: "filter", expr: "datum.visible" }],
+                        encoding: {
+                            key: [
+                                { field: "sample.id" },
+                                { field: "position" },
+                            ],
+                        },
+                    },
+                },
+                { columnar: engine === "columnar" }
+            );
+            const store = createStore();
+            const bridge = new ParamProvenanceBridge({
+                root,
+                store,
+                intentExecutor: new IntentExecutor(store),
+            });
+            try {
+                const selector = { scope: [], param: "selected" };
+                const handle = views.get({ scope: [], view: "variants" });
+                const selection = handle.params.getSelection("selected");
+                if (
+                    selection.type !== "point" ||
+                    selection.membership !== "records"
+                )
+                    throw new Error("Expected a record selection.");
+
+                selection.setValue([["S|B", 7]]);
+                bridge.flushPendingChanges();
+                await bridge.whenApplied();
+                const saved =
+                    store.getState().provenance.present.paramProvenance.entries[
+                        makeParamSelectorKey(selector)
+                    ];
+                expect(saved).toEqual({
+                    selector,
+                    value: {
+                        type: "point",
+                        keyFields: ["sample.id", "position"],
+                        keys: [["S|B", 7]],
+                    },
+                });
+
+                selection.clear();
+                bridge.flushPendingChanges();
+                await bridge.whenApplied();
+                const replacement = { ...selected, facet: "a", label: "after" };
+                views
+                    .root()
+                    .datasets.set("variants", [
+                        replacement,
+                        { ...other, facet: "b" },
+                    ]);
+                await root.paramRuntime.whenPropagated();
+
+                store.dispatch(paramProvenanceSlice.actions.paramChange(saved));
+                await bridge.whenApplied();
+                const view = root
+                    .getDescendants()
+                    .find((view) => view.name === "variants");
+                expect(
+                    view.paramRuntime.getValue("selected").datum
+                ).toMatchObject(replacement);
+
+                views
+                    .root()
+                    .datasets.set("variants", [
+                        replacement,
+                        { ...replacement, facet: "b" },
+                    ]);
+                await root.paramRuntime.whenPropagated();
+                expect(() => selection.setValue([["S|B", 7]])).toThrow(
+                    /Duplicate key detected for fields \[sample.id, position\]/
+                );
+            } finally {
+                bridge.dispose();
+            }
+        }
+    );
+
     it("applies point expansion using predicate and partition fields", async () => {
         const view = new FakeView();
         view.encoding = { key: { field: "id" } };
@@ -997,8 +1114,8 @@ describe("ParamProvenanceBridge", () => {
             { id: "C", clusterId: "C2", patientId: "P1", __uniqueId: 4 },
         ];
         const byId = new Map(datums.map((datum) => [datum.id, datum]));
-        view.getCollector = () =>
-            new FakeCollector((fields, tuple) => byId.get(tuple[0]), datums);
+        view.getDataReadout = () =>
+            new FakeReadout((fields, tuple) => byId.get(tuple[0]), datums);
 
         const store = createStore();
         const intentExecutor = new IntentExecutor(store);
@@ -1069,8 +1186,8 @@ describe("ParamProvenanceBridge", () => {
                 datum,
             ])
         );
-        view.getCollector = () =>
-            new FakeCollector(
+        view.getDataReadout = () =>
+            new FakeReadout(
                 (fields, tuple) => byKey.get(tuple.join("|")),
                 datums
             );
@@ -1118,8 +1235,8 @@ describe("ParamProvenanceBridge", () => {
             { id: "B", "Gene.refGene": "TP53", __uniqueId: 3 },
         ];
         const byId = new Map(datums.map((datum) => [datum.id, datum]));
-        view.getCollector = () =>
-            new FakeCollector((fields, tuple) => byId.get(tuple[0]), datums);
+        view.getDataReadout = () =>
+            new FakeReadout((fields, tuple) => byId.get(tuple[0]), datums);
 
         const store = createStore();
         const intentExecutor = new IntentExecutor(store);
@@ -1164,8 +1281,8 @@ describe("ParamProvenanceBridge", () => {
             { id: "seed", clusterId: "C1", patientId: "P1", __uniqueId: 1 },
         ];
         const byId = new Map(datums.map((datum) => [datum.id, datum]));
-        view.getCollector = () =>
-            new FakeCollector((fields, tuple) => byId.get(tuple[0]), datums);
+        view.getDataReadout = () =>
+            new FakeReadout((fields, tuple) => byId.get(tuple[0]), datums);
 
         const store = createStore();
         const intentExecutor = new IntentExecutor(store);
@@ -1208,8 +1325,8 @@ describe("ParamProvenanceBridge", () => {
             name: "selection",
             select: { type: "point", toggle: true },
         });
-        view.getCollector = () =>
-            new FakeCollector(() => {
+        view.getDataReadout = () =>
+            new FakeReadout(() => {
                 throw new Error(
                     'Duplicate key detected for fields [name]: "duplicate-id"'
                 );
@@ -1251,7 +1368,7 @@ describe("ParamProvenanceBridge", () => {
             name: "selection",
             select: { type: "point", toggle: true },
         });
-        view.getCollector = () => new FakeCollector(() => undefined);
+        view.getDataReadout = () => new FakeReadout(() => undefined);
 
         const store = createStore();
         const intentExecutor = new IntentExecutor(store);
@@ -1421,11 +1538,11 @@ describe("ParamProvenanceBridge", () => {
         });
 
         const datum = { id: "A", __uniqueId: 1 };
-        const collector = new FakeCollector((fields, tuple) =>
+        const readout = new FakeReadout((fields, tuple) =>
             tuple[0] === "A" ? datum : undefined
         );
-        collector.completed = false;
-        view.getCollector = () => collector;
+        readout.completed = false;
+        view.getDataReadout = () => readout;
 
         const store = createStore();
         const intentExecutor = new IntentExecutor(store);
@@ -1441,8 +1558,8 @@ describe("ParamProvenanceBridge", () => {
         await flushMicrotasks();
         expect(view.paramRuntime.getValue("selection").data.size).toBe(0);
 
-        collector.completed = true;
-        collector.notify();
+        readout.completed = true;
+        readout.notify();
         await flushMicrotasks();
 
         expect(view.paramRuntime.getValue("selection").data.has(1)).toBe(true);

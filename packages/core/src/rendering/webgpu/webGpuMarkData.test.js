@@ -1,6 +1,9 @@
 import { describe, expect, test, vi } from "vitest";
 import { InternMap } from "internmap";
 
+import { packRows } from "../../data/columnar/fromRows.js";
+import { snapshot } from "../../data/columnar/collector.js";
+import ColumnarReadout from "../../data/columnarReadout.js";
 import PlacementSource from "../../view/layout/placementSource.js";
 import { getPackedMarkData, getPackedMarkRange } from "./webGpuMarkData.js";
 
@@ -177,56 +180,72 @@ describe("WebGPU mark data", () => {
         ).toBeDefined();
     });
 
-    test("packs complete topology independently of active occurrences", () => {
-        const firstFacet = ["first"];
-        const hiddenFacet = ["hidden"];
-        const lastFacet = ["last"];
-        const firstData = [{ x: 1 }];
-        const lastData = [{ x: 2 }, { x: 3 }];
-        const collector = createReadout(
-            new InternMap(
+    test.each(["row", "columnar"])(
+        "packs complete %s topology independently of active occurrences",
+        (engine) => {
+            const firstFacet = ["first"];
+            const hiddenFacet = ["hidden"];
+            const lastFacet = ["last"];
+            const firstData = [{ x: 1 }];
+            const lastData = [{ x: 2 }, { x: 3 }];
+            const batches = new InternMap(
                 [
                     [undefined, []],
                     [firstFacet, firstData],
                     [lastFacet, lastData],
                 ],
                 JSON.stringify
-            ),
-            4
-        );
-        const mark = /** @type {any} */ ({
-            unitView: {
-                getDataReadout: () => collector,
-                getPathString: () => "test",
-            },
-        });
-        const source = new PlacementSource();
-        source.replaceTopology(
-            [firstFacet, hiddenFacet, lastFacet],
-            new Float32Array(12)
-        );
+            );
+            let readout;
+            if (engine === "columnar") {
+                readout = new ColumnarReadout();
+                readout.install({
+                    status: "ready",
+                    snapshot: snapshot(
+                        Array.from(batches, ([key, rows]) => ({
+                            key: key ?? null,
+                            blocks: [packRows(rows)],
+                        })),
+                        4
+                    ),
+                });
+            } else {
+                readout = createReadout(batches, 4);
+            }
+            const mark = /** @type {any} */ ({
+                unitView: {
+                    getDataReadout: () => readout,
+                    getPathString: () => "test",
+                },
+            });
+            const source = new PlacementSource();
+            source.replaceTopology(
+                [firstFacet, hiddenFacet, lastFacet],
+                new Float32Array(12)
+            );
 
-        const packed = getPackedMarkData(mark, source);
-        expect(packed.data).toEqual([...firstData, ...lastData]);
-        const facetLookup = vi.spyOn(collector, "getFacetRows");
-        facetLookup.mockClear();
-        expect(
-            getPackedMarkRange(
-                mark,
-                { placement: { source, index: 1 } },
-                packed
-            )
-        ).toEqual({ firstInstance: 1, instanceCount: 0 });
-        expect(
-            getPackedMarkRange(
-                mark,
-                { placement: { source, index: 2 } },
-                packed
-            )
-        ).toEqual({ firstInstance: 1, instanceCount: 2 });
-        expect(getPackedMarkData(mark, source)).toBe(packed);
-        expect(facetLookup).not.toHaveBeenCalled();
-    });
+            const packed = getPackedMarkData(mark, source);
+            expect(packed.data).toEqual([...firstData, ...lastData]);
+            const facetLookup = vi.spyOn(readout, "getFacetRows");
+            facetLookup.mockClear();
+            expect(
+                getPackedMarkRange(
+                    mark,
+                    { placement: { source, index: 1 } },
+                    packed
+                )
+            ).toEqual({ firstInstance: 1, instanceCount: 0 });
+            expect(
+                getPackedMarkRange(
+                    mark,
+                    { placement: { source, index: 2 } },
+                    packed
+                )
+            ).toEqual({ firstInstance: 1, instanceCount: 2 });
+            expect(getPackedMarkData(mark, source)).toBe(packed);
+            expect(facetLookup).not.toHaveBeenCalled();
+        }
+    );
 
     test("packs facet batches larger than the function argument limit", () => {
         const facetId = ["large"];

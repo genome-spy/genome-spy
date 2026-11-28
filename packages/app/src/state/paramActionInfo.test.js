@@ -57,6 +57,10 @@ class FakeView {
         this.encoding = {};
     }
 
+    getDataReadout() {
+        return undefined;
+    }
+
     /**
      * @returns {string | undefined}
      */
@@ -205,7 +209,7 @@ describe("getParamActionInfo", () => {
             name: "selected",
             select: { type: "point", toggle: true },
         });
-        /** @type {any} */ (view).getCollector = () => ({
+        /** @type {any} */ (view).getDataReadout = () => ({
             completed: true,
             findDatumByKey: (keyFields, keyTuple) => {
                 if (
@@ -287,7 +291,7 @@ describe("getParamActionInfo", () => {
             name: "selected",
             select: { type: "point", toggle: true },
         });
-        /** @type {any} */ (view).getCollector = () => ({
+        /** @type {any} */ (view).getDataReadout = () => ({
             completed: true,
             findDatumByKey: (_keyFields, keyTuple) => {
                 if (keyTuple.length === 1 && keyTuple[0] === "seed") {

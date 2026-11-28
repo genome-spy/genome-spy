@@ -79,8 +79,19 @@ describe("buildMarkXIndex", () => {
                 x: (i / count) * 100,
                 x2: (i / count) * 100 + 2,
             }));
+            // Rows outside the packed facet interval must not enter its index.
+            const packed = [
+                ...Array.from({ length: offset }, () => ({ x: NaN, x2: NaN })),
+                ...data,
+                { x: NaN, x2: NaN },
+            ];
             const spec = createMarkXIndexSpec(mark);
-            const lookup = buildMarkXIndex(spec, data, offset);
+            const lookup = buildMarkXIndex(
+                spec,
+                packed,
+                offset,
+                offset + count
+            );
             const [start, end] = lookup(40, 50);
             // A range lookup may include neighboring bins, but must include every hit.
             const firstHit = data.findIndex(
@@ -93,7 +104,9 @@ describe("buildMarkXIndex", () => {
             expect(end).toBeLessThanOrEqual(offset + count);
 
             data.at(-1).x = -1;
-            expect(buildMarkXIndex(spec, data, offset)).toBeUndefined();
+            expect(
+                buildMarkXIndex(spec, packed, offset, offset + count)
+            ).toBeUndefined();
         }
     );
 });

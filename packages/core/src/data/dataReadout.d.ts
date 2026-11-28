@@ -7,6 +7,9 @@ export type Datum = Record<string, any>;
 
 export type FacetId = Scalar[] | undefined;
 
+/** A facet's logical rows. Identity is stable within one publication. */
+export type FacetRows = Iterable<Datum> & { readonly length: number };
+
 /** Reads a view's published data without access to execution nodes. @internal */
 export interface DataReadout {
     /** Whether this endpoint has completed its current publication. */
@@ -36,7 +39,8 @@ export interface DataReadout {
     ): DomainArray;
     subscribeDomainChanges(key: string, listener: () => void): () => void;
 
-    // Native row preparation. Borrow arrays from the current publication.
-    getFacetRows(facetId: FacetId): Datum[] | undefined;
-    getFacetBatches(): Iterable<[FacetId, Datum[]]>;
+    getFacetRows(
+        facetId: readonly unknown[] | undefined
+    ): FacetRows | undefined;
+    getFacetBatches(): Iterable<[FacetId, FacetRows]>;
 }

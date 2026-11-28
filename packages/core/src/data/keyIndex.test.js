@@ -1,47 +1,32 @@
 import { describe, expect, test } from "vitest";
 import KeyIndex from "./keyIndex.js";
 
+/** @param {string[][]} parts @returns {import("./keyIndex.js").KeyBatch<number>} */
+function keyBatch(parts) {
+    return {
+        length: parts.length,
+        readPart: (row, field) => parts[row][field],
+        readValue: (row) => row,
+    };
+}
+
 describe("KeyIndex", () => {
-    test("finds data by single-field keys", () => {
-        const keyIndex = new KeyIndex();
-        const data = [{ id: "a" }, { id: "b" }];
+    test("distinguishes escaped parts from composite key separators", () => {
+        const index = new KeyIndex();
+        const fields = ["a", "b"];
+        const data = keyBatch([
+            ["x|y", "z\\"],
+            ["x", "y|z\\"],
+        ]);
 
-        expect(keyIndex.findDatum(["id"], ["a"], [data])).toEqual(data[0]);
-        expect(keyIndex.findDatum(["id"], ["missing"], [data])).toBeUndefined();
+        expect(index.find(fields, ["x|y", "z\\"], [data])).toBe(0);
+        expect(index.find(fields, ["x", "y|z\\"], [data])).toBe(1);
     });
 
-    test("finds data by composite keys", () => {
-        const keyIndex = new KeyIndex();
-        const data = [
-            { sampleId: "S1", chrom: "chr1", pos: 10 },
-            { sampleId: "S2", chrom: "chr2", pos: 20 },
-        ];
-
-        expect(
-            keyIndex.findDatum(
-                ["sampleId", "chrom", "pos"],
-                ["S1", "chr1", 10],
-                [data]
-            )
-        ).toEqual(data[0]);
-    });
-
-    test("throws on duplicate keys", () => {
-        const keyIndex = new KeyIndex();
-        const data = [{ id: "a" }, { id: "a" }];
-
-        expect(() => keyIndex.findDatum(["id"], ["a"], [data])).toThrow(
-            /Duplicate key/
-        );
-    });
-
-    test("throws on nullish key fields", () => {
-        const keyIndex = new KeyIndex();
-        const data = [{ id: /** @type {string | undefined} */ (undefined) }];
-
-        // Non-obvious: index construction validates key field values eagerly.
-        expect(() => keyIndex.findDatum(["id"], ["x"], [data])).toThrow(
-            /undefined/
+    test("reports a key tuple with the wrong length", () => {
+        const index = new KeyIndex();
+        expect(() => index.find(["a", "b"], ["x"], [])).toThrow(
+            "Key tuple length 1 does not match fields [a, b]"
         );
     });
 });

@@ -1,4 +1,5 @@
-import { getMarkData } from "../immediate/markData.js";
+import { getMarkFacet } from "../immediate/markData.js";
+import { getFacetRowArray } from "../facetRows.js";
 import { countPerformance } from "../../debug/performanceProfiler.js";
 import {
     buildMarkXIndex,
@@ -46,7 +47,7 @@ export function getPackedMarkData(mark, placementSource) {
 
     const unFaceted = readout.getFacetRows(undefined);
     const xIndexSpec = createMarkXIndexSpec(mark);
-    /** @type {Map<object[], PackedMarkRange>} */
+    /** @type {Map<import("../../data/dataReadout.js").FacetRows, PackedMarkRange>} */
     const ranges = new Map();
     /** @type {PackedMarkRange[] | undefined} */
     let placementRanges;
@@ -54,19 +55,19 @@ export function getPackedMarkData(mark, placementSource) {
     let data;
 
     if (unFaceted?.length) {
-        data = unFaceted;
-        ranges.set(unFaceted, createPackedRange(xIndexSpec, data, 0));
+        data = getFacetRowArray(unFaceted);
+        ranges.set(
+            unFaceted,
+            createPackedRange(xIndexSpec, data, 0, data.length)
+        );
     } else {
         const batches = topology
             ? topology.facetIds.map((facetId) =>
-                  facetId
-                      ? (readout.getFacetRows(/** @type {any} */ (facetId)) ??
-                        [])
-                      : []
+                  facetId ? readout.getFacetRows(facetId) : undefined
               )
             : Array.from(readout.getFacetBatches(), ([, rows]) => rows);
         data = new Array(
-            batches.reduce((total, batch) => total + batch.length, 0)
+            batches.reduce((total, batch) => total + (batch?.length ?? 0), 0)
         );
         if (topology) {
             placementRanges = [];
@@ -78,12 +79,20 @@ export function getPackedMarkData(mark, placementSource) {
             placementIndex++
         ) {
             const batch = batches[placementIndex];
-            const range = createPackedRange(xIndexSpec, batch, dataIndex);
-            placementRanges?.push(range);
-            ranges.set(batch, range);
-            for (const datum of batch) {
-                data[dataIndex++] = datum;
+            const firstInstance = dataIndex;
+            if (batch) {
+                for (const datum of batch) {
+                    data[dataIndex++] = datum;
+                }
             }
+            const range = createPackedRange(
+                xIndexSpec,
+                data,
+                firstInstance,
+                dataIndex
+            );
+            if (batch) ranges.set(batch, range);
+            placementRanges?.push(range);
         }
     }
 
@@ -109,20 +118,21 @@ export function getPackedMarkData(mark, placementSource) {
  * @param {import("../xIndex/markXIndex.js").MarkXIndexSpec | undefined} spec
  * @param {object[]} data
  * @param {number} firstInstance
+ * @param {number} endInstance
  * @returns {PackedMarkRange}
  */
-function createPackedRange(spec, data, firstInstance) {
+function createPackedRange(spec, data, firstInstance, endInstance) {
     /** @type {PackedMarkRange} */
     const range = {
         firstInstance,
-        instanceCount: data.length,
+        instanceCount: endInstance - firstInstance,
     };
-    if (!spec || !data.length) {
+    if (!spec || !range.instanceCount) {
         return range;
     }
 
     countPerformance("webgpuXIndexBuilds");
-    const xIndex = buildMarkXIndex(spec, data, firstInstance);
+    const xIndex = buildMarkXIndex(spec, data, firstInstance, endInstance);
     if (!xIndex) {
         countPerformance("webgpuXIndexRejectedBuilds");
         return range;
@@ -140,11 +150,15 @@ function createPackedRange(spec, data, firstInstance) {
  */
 export function getPackedMarkRange(mark, options, packed) {
     const placementIndex = options.placement?.index;
-    return (
-        (placementIndex === undefined
+    const placementRange =
+        placementIndex === undefined
             ? undefined
-            : packed.placementRanges?.[placementIndex]) ??
-        packed.ranges.get(getMarkData(mark, options)) ?? {
+            : packed.placementRanges?.[placementIndex];
+    if (placementRange) return placementRange;
+
+    const facet = getMarkFacet(mark, options);
+    return (
+        (facet && packed.ranges.get(facet)) ?? {
             firstInstance: 0,
             instanceCount: 0,
         }
@@ -163,7 +177,7 @@ export function getPackedMarkRange(mark, options, packed) {
  * @property {number | undefined} xIndexDomainEnd
  * @property {import("../xIndex/markXIndex.js").MarkXIndexSpec | undefined} xIndexSpec
  * @property {object[]} data
- * @property {Map<object[], PackedMarkRange>} ranges
+ * @property {Map<import("../../data/dataReadout.js").FacetRows, PackedMarkRange>} ranges
  * @property {PackedMarkRange[] | undefined} placementRanges
  */
 

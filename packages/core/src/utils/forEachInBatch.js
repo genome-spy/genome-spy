@@ -9,21 +9,30 @@ let nextLoopId = 0;
  * @template T
  * @param {T[]} data
  * @param {(datum: T, index: number) => void} visit
+ * @param {number} [start]
+ * @param {number} [end]
  */
-export default function forEachInBatch(data, visit) {
-    if (data.length > 10000) {
+export default function forEachInBatch(
+    data,
+    visit,
+    start = 0,
+    end = data.length
+) {
+    if (end - start > 10000) {
         Function(
             "data",
             "visit",
+            "start",
+            "end",
             `
             // batch loop ${nextLoopId++}
-            for (let i = 0; i < data.length; i++) {
+            for (let i = start; i < end; i++) {
                 visit(data[i], i);
             }
         `
-        )(data, visit);
+        )(data, visit, start, end);
     } else {
-        for (let i = 0; i < data.length; i++) {
+        for (let i = start; i < end; i++) {
             visit(data[i], i);
         }
     }
