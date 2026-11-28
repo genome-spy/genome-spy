@@ -50,6 +50,11 @@ export default class ColumnarReadout {
     /** @type {KeyIndex<number>} */
     #keyIndex = new KeyIndex();
 
+    /** @param {(error: unknown) => boolean} [reportProcessingError] */
+    constructor(reportProcessingError) {
+        this.reportProcessingError = reportProcessingError;
+    }
+
     get completed() {
         return this.#state.status === "ready";
     }
@@ -199,10 +204,13 @@ export default class ColumnarReadout {
                         }
                     }
                 } catch (error) {
-                    throw annotateSpecError(
+                    const failure = annotateSpecError(
                         error,
                         accessor.fieldBinding?.location
                     );
+                    if (this.reportProcessingError?.(failure))
+                        return createDomain(type);
+                    throw failure;
                 }
             } else {
                 for (const row of this.getData()) domain.extend(accessor(row));

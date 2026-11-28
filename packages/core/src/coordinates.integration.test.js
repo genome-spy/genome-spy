@@ -56,7 +56,7 @@ test("active assemblies, canonical encoding, navigation, and inclusive viewport 
     ]) {
         const unit = /** @type {import("./view/unitView.js").default} */ (view);
         const accessor = unit.getDataAccessor("x").asNumberAccessor();
-        const datum = Array.from(unit.getCollector().getData()).find(
+        const datum = Array.from(unit.getDataReadout().getData()).find(
             (row) => row.chrom === chrom
         );
         expect(accessor(datum)).toBe(offset);

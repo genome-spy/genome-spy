@@ -346,7 +346,7 @@ test("outer facet anchors newly loaded cells and keeps axes attached", async () 
     expect(cell.facetCoords.get(["A"])).toMatchObject({ y: 20, height: 30 });
 
     /** @type {import("../../data/sources/inlineSource.js").default} */ (
-        view.flowHandle.dataSource
+        view.getDataSource()
     ).updateDynamicData(["A", "B", "C"].map((group) => ({ group, value: 0 })));
     render();
     const lastCell = cell.facetCoords.get(["C"]);

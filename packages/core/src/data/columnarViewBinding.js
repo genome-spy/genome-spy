@@ -173,6 +173,8 @@ export default class ColumnarViewBinding {
     #outputs = new Map();
     /** @type {Map<Handle, ColumnarReadout>} */
     #readouts = new Map();
+    /** @type {WeakMap<import("./columnar/collector.js").Snapshot, ReadonlySet<Handle>>} */
+    #publicationLoads = new WeakMap();
     /** @type {Map<Handle, {location: import("../types/embedApi.js").SpecLocation, spec?: Transform}>} */
     #transformOrigins = new Map();
     /** @type {Set<Handle>} */
@@ -460,7 +462,9 @@ export default class ColumnarViewBinding {
             owner,
             this.#graph.collect(relation, owner.view.name)
         );
-        owner.readout = new ColumnarReadout();
+        owner.readout = new ColumnarReadout((error) =>
+            this.#reportReadoutError(handle, error)
+        );
         this.#readouts.set(handle, owner.readout);
         this.#initializingEndpoints.add(handle);
     }
@@ -502,16 +506,17 @@ export default class ColumnarViewBinding {
                       named
                   )
                 : createDataSource(data, view);
-        // Share named sources by declaration and literal URLs by the loader's
-        // resolved identity. URL expressions can capture different view scopes.
-        const key =
-            named ??
-            ("url" in data &&
-            (typeof data.url === "string" ||
-                (Array.isArray(data.url) &&
-                    data.url.every((url) => typeof url === "string")))
-                ? source.shareKey
-                : source);
+        // Named sources share a declaration. Other sources can declare an
+        // identity, except for URLs that can capture a view's parameter scope.
+        const scopedUrl =
+            source instanceof UrlSource &&
+            !(
+                "url" in data &&
+                (typeof data.url === "string" ||
+                    (Array.isArray(data.url) &&
+                        data.url.every((url) => typeof url === "string")))
+            );
+        const key = named ?? (scopedUrl ? source : (source.shareKey ?? source));
         let connection = this.#sources.get(key);
         if (!connection) {
             const handle = this.#graph.source(source.label);
@@ -795,8 +800,19 @@ export default class ColumnarViewBinding {
                 ? this.#initializingEndpoints
                 : undefined,
         });
+        /** @type {Set<Handle> | undefined} */
+        let loads;
+        for (const [handle, update] of sources) {
+            if (
+                update.status === "ready" &&
+                this.#sourceForHandle(handle) instanceof UrlSource
+            )
+                (loads ??= new Set()).add(handle);
+        }
         for (const [handle, state] of result.collectors) {
             const readout = this.#readouts.get(handle);
+            if (loads && state.status === "ready")
+                this.#publicationLoads.set(state.snapshot, loads);
             if (readout.completed && state.status !== "ready") {
                 this.root.context.animator.requestRender();
             }
@@ -824,10 +840,16 @@ export default class ColumnarViewBinding {
                           this.runtime.flushNow();
                       }, timer.delay);
         }
-        for (const handle of result.collectors.keys())
-            this.#readouts.get(handle).notify();
         /** @type {Error | undefined} */
         let unhandled;
+        for (const handle of result.collectors.keys()) {
+            try {
+                this.#readouts.get(handle).notify();
+            } catch (error) {
+                if (!this.#reportReadoutError(handle, error))
+                    unhandled ??= error;
+            }
+        }
         for (const outcomes of [result.collectors, result.values]) {
             for (const state of outcomes.values()) {
                 if (state.status !== "failed") continue;
@@ -837,11 +859,8 @@ export default class ColumnarViewBinding {
                     state.error,
                     this.#transformOrigins.get(state.origin)?.location
                 );
-                const load = this.#graph
-                    .sourceDependencies(state.origin)
-                    .filter((handle) => sources.get(handle)?.status === "ready")
-                    .map((handle) => this.#sourceForHandle(handle))
-                    .find((source) => source instanceof UrlSource);
+                const load =
+                    loads && this.#processingSource(state.origin, loads);
                 if (load)
                     load.reportProcessingError(error, { downstream: true });
                 else unhandled ??= /** @type {Error} */ (error);
@@ -849,6 +868,39 @@ export default class ColumnarViewBinding {
         }
         if (unhandled) throw unhandled;
     };
+
+    /**
+     * Domain contributions are evaluated by later scheduler jobs. Attribute
+     * their errors to the inputs that produced the readout's accepted revision.
+     * @param {Handle} handle
+     * @param {unknown} error
+     */
+    #reportReadoutError(handle, error) {
+        const readout = this.#readouts.get(handle);
+        if (!readout.completed) return false;
+        const { snapshot } = readout;
+        const loads = this.#publicationLoads.get(snapshot);
+        const load = loads && this.#processingSource(handle, loads);
+        if (!load) return false;
+        readout.install({
+            status: "failed",
+            origin: handle,
+            error,
+            revision: snapshot.revision,
+        });
+        load.reportProcessingError(error, { downstream: true });
+        readout.notify();
+        return true;
+    }
+
+    /** @param {Handle} endpoint @param {ReadonlySet<Handle>} loads */
+    #processingSource(endpoint, loads) {
+        return this.#graph
+            .sourceDependencies(endpoint)
+            .filter((handle) => loads.has(handle))
+            .map((handle) => this.#sourceForHandle(handle))
+            .find((source) => source instanceof UrlSource);
+    }
 
     /** @param {Handle} handle */
     #sourceForHandle(handle) {

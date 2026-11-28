@@ -30,7 +30,7 @@ async function initialize(overrides) {
 function output(view, name = "points") {
     return /** @type {import("./unitView.js").default} */ (
         view.getDescendants().find((v) => v.name === name)
-    ).getCollector();
+    ).getDataReadout();
 }
 
 /** @param {object[][]} files */
@@ -98,12 +98,12 @@ test("tuple facets isolate layered transforms and leave child-owned data ungroup
             ],
         },
     });
-    expect(output(view, "means").facetBatches.get(["R", "A"])).toMatchObject([
-        { mean: 2, y0: 0, y1: 2 },
-    ]);
-    expect(output(view, "means").facetBatches.get(["R", "B"])).toMatchObject([
-        { mean: 15, y0: 0, y1: 15 },
-    ]);
+    expect(
+        Array.from(output(view, "means").getFacetRows(["R", "A"]))
+    ).toMatchObject([{ mean: 2, y0: 0, y1: 2 }]);
+    expect(
+        Array.from(output(view, "means").getFacetRows(["R", "B"]))
+    ).toMatchObject([{ mean: 15, y0: 0, y1: 15 }]);
     const ranks = /** @type {import("./unitView.js").default} */ (
         view.getDescendants().find((child) => child.name === "ranks")
     );
@@ -113,7 +113,7 @@ test("tuple facets isolate layered transforms and leave child-owned data ungroup
         { v: 10, rank: 2 },
     ]);
     expect(ranks.getScaleResolution("y").getDomain()).toEqual([20, 40]);
-    expect(Array.from(output(view, "constant").facetBatches.keys())).toEqual([
+    expect(Array.from(output(view, "constant").getFacetIds())).toEqual([
         undefined,
     ]);
     expect(Array.from(output(view, "constant").getData())).toMatchObject([
@@ -136,9 +136,13 @@ test("outer transforms determine membership before child field edits", async () 
             ],
         },
     });
-    expect(output(view).facetBatches.get(["A"])).toMatchObject([{ v: 2 }]);
-    expect(output(view).facetBatches.get(["B"])).toMatchObject([{ v: 15 }]);
-    expect(Array.from(view.flowHandle.collector.getData())).toEqual([
+    expect(Array.from(output(view).getFacetRows(["A"]))).toMatchObject([
+        { v: 2 },
+    ]);
+    expect(Array.from(output(view).getFacetRows(["B"]))).toMatchObject([
+        { v: 15 },
+    ]);
+    expect(Array.from(view.getDataReadout().getData())).toEqual([
         { g: "A", v: 2 },
         { g: "B", v: 15 },
     ]);
@@ -163,8 +167,8 @@ test("replay retains empty cells, unique identifiers and a static graph; disposa
     const result = output(view);
     view.paramRuntime.setValue("lower", 5);
     view.paramRuntime.flushNow();
-    expect(result.facetBatches.get(["A"])[0].count).toBe(0);
-    expect(result.facetBatches.get(["B"])[0].count).toBe(2);
+    expect(Array.from(result.getFacetRows(["A"]))[0].count).toBe(0);
+    expect(Array.from(result.getFacetRows(["B"]))[0].count).toBe(2);
     expect(view.getSize()).toEqual(size);
     expect(
         new Set(Array.from(result.getData(), (d) => d[UNIQUE_ID_KEY])).size
@@ -178,20 +182,16 @@ test("replay retains empty cells, unique identifiers and a static graph; disposa
     const initial = nodeCount();
     const source =
         /** @type {import("../data/sources/inlineSource.js").default} */ (
-            view.flowHandle.dataSource
+            view.getDataSource()
         );
     source.updateDynamicData(
         Array.from({ length: 50 }, (_, g) => ({ g, v: 10 }))
     );
-    expect(Array.from(result.facetBatches.keys()).filter(Boolean)).toHaveLength(
-        50
-    );
+    expect(Array.from(result.getFacetIds()).filter(Boolean)).toHaveLength(50);
     expect(view.getSize().width.px).toBeGreaterThan(size.width.px);
     expect(nodeCount()).toBe(initial);
     source.updateDynamicData([{ g: "C", v: 6 }]);
-    expect(Array.from(result.facetBatches.keys()).filter(Boolean)).toEqual([
-        ["C"],
-    ]);
+    expect(Array.from(result.getFacetIds()).filter(Boolean)).toEqual([["C"]]);
     view.disposeSubtree();
     expect(flow.collectors).toEqual([]);
     expect(flow.dataSources).toEqual([]);
@@ -230,8 +230,8 @@ test("shared foreign relation updates replay every facet", async () => {
     await vi.waitFor(() =>
         expect(Array.from(result.getData(), (d) => d.value)).toEqual([9, 9])
     );
-    expect(result.facetBatches.get(["A"])[0].value).toBe(9);
-    expect(result.facetBatches.get(["B"])[0].value).toBe(9);
+    expect(Array.from(result.getFacetRows(["A"]))[0].value).toBe(9);
+    expect(Array.from(result.getFacetRows(["B"]))[0].value).toBe(9);
 });
 
 test("multi-file lookup retains forward references and physical row shapes through replay", async () => {
@@ -266,13 +266,13 @@ test("multi-file lookup retains forward references and physical row shapes throu
             ],
         },
     });
-    expect(output(view).facetBatches.get(["A"])).toMatchObject([
+    expect(Array.from(output(view).getFacetRows(["A"]))).toMatchObject([
         { other: 3, scaled: 3, rank: 1 },
         { other: 1, scaled: 1, rank: 2, extra: 9 },
     ]);
     view.paramRuntime.setValue("factor", 2);
     view.paramRuntime.flushNow();
-    expect(output(view).facetBatches.get(["B"])).toMatchObject([
+    expect(Array.from(output(view).getFacetRows(["B"]))).toMatchObject([
         { other: 20, scaled: 40, rank: 1 },
         { other: 10, scaled: 20, rank: 2, extra: 8 },
     ]);

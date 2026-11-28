@@ -193,18 +193,17 @@ test("joins flattened lazy sequence with a lazy coordinate side input", async ()
     });
 
     const dataSources = context.dataFlow.dataSources;
-    const sequenceSource = /** @type {MockLazySource} */ (
-        view.flowHandle.dataSource
-    );
+    const sequenceSource = /** @type {MockLazySource} */ (view.getDataSource());
     const signalSource = /** @type {MockLazySource} */ (
         dataSources.find((source) => source !== sequenceSource)
     );
     const domain = view.getScaleResolution("x").getDomain();
 
     sequenceSource.requestDataForDomain(domain);
+    signalSource.requestDataForDomain(domain);
 
     await vi.waitFor(() => {
-        expect([...view.flowHandle.collector.getData()]).toMatchObject([
+        expect([...view.getDataReadout().getData()]).toMatchObject([
             { pos: 100, base: "A", score: 0.2 },
             { pos: 101, base: "C", score: 0.8 },
             { pos: 102, base: "G", score: null },
@@ -218,7 +217,7 @@ test("joins flattened lazy sequence with a lazy coordinate side input", async ()
     signalSource.requestDataForDomain(domain);
 
     await vi.waitFor(() => {
-        expect([...view.flowHandle.collector.getData()]).toMatchObject([
+        expect([...view.getDataReadout().getData()]).toMatchObject([
             { pos: 100, base: "A", score: 0.4 },
             { pos: 101, base: "C", score: 0.6 },
             { pos: 102, base: "G", score: null },
@@ -272,8 +271,13 @@ test("uses fields for primary coordinates and replays eager data", async () => {
         },
     });
 
+    const signalSource = view.context.dataFlow.dataSources.find(
+        (source) => source instanceof MockLazySource
+    );
+    signalSource.requestDataForDomain(view.getScaleResolution("x").getDomain());
+
     await vi.waitFor(() => {
-        expect([...view.flowHandle.collector.getData()]).toMatchObject([
+        expect([...view.getDataReadout().getData()]).toMatchObject([
             {
                 chromosome: "chr1",
                 position: 100,

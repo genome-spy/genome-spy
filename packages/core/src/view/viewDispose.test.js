@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 
 import ConcatView from "./concatView.js";
-import Collector from "../data/collector.js";
+import ColumnarReadout from "../data/columnarReadout.js";
 import DataSource from "../data/sources/dataSource.js";
 import UnitView from "./unitView.js";
 import View from "./view.js";
@@ -65,9 +65,10 @@ describe("View disposal", () => {
 
     test("disposes domain subscriptions when unit views are removed", async () => {
         const activeListeners = new Set();
-        const originalSubscribe = Collector.prototype.subscribeDomainChanges;
+        const originalSubscribe =
+            ColumnarReadout.prototype.subscribeDomainChanges;
         const subscribeSpy = vi
-            .spyOn(Collector.prototype, "subscribeDomainChanges")
+            .spyOn(ColumnarReadout.prototype, "subscribeDomainChanges")
             .mockImplementation(function (domainKey, listener) {
                 // Non-obvious: track active listeners through disposer callbacks.
                 activeListeners.add(listener);
@@ -148,7 +149,7 @@ describe("View disposal", () => {
         context.dataFlow.addDataSource(dataSource);
         child.flowHandle = { dataSource };
 
-        expect(child.flowHandle.dataSource).toBe(dataSource);
+        expect(child.getDataSource()).toBe(dataSource);
 
         child.disposeSubtree();
 

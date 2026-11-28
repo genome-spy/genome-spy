@@ -76,7 +76,7 @@ test.each(/** @type {const} */ (["x", "y"]))(
                         child.name === "labels_main"
                 )
         );
-        const collector = labels.getCollector();
+        const collector = labels.getDataReadout();
         const revision = collector.dataRevision;
         const svg = render(view);
         const text = Array.from(

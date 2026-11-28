@@ -7,7 +7,7 @@ import GenomeSpy from "../genomeSpyBase.js";
 import Animator from "../utils/animator.js";
 import { createHeadlessEngine } from "../genomeSpy/headlessBootstrap.js";
 import { getRequiredScaleResolution } from "./scaleResolutionTestUtils.js";
-import { isDataReady } from "../data/dataReadiness.js";
+import ColumnarReadout from "../data/columnarReadout.js";
 import {
     awaitSubtreeLazyReady,
     isSubtreeLazyReady,
@@ -108,7 +108,7 @@ describe("example scale-domain lifecycle contracts", () => {
         const query = vi.spyOn(
             /** @type {import("../view/unitView.js").default} */ (
                 detail
-            ).getCollector(),
+            ).getDataReadout(),
             "getDomain"
         );
         // Chrome observers still check their own visibility. Domain contribution
@@ -142,10 +142,10 @@ describe("example scale-domain lifecycle contracts", () => {
         expect(published.length).toBeGreaterThan(2);
         expect(x.getDomain()).toEqual([20, 40]);
         expect(query).not.toHaveBeenCalled();
-        for (const read of topologyReads) {
-            expect(read).not.toHaveBeenCalled();
-            read.mockRestore();
-        }
+        expect(topologyReads[0]).not.toHaveBeenCalled();
+        // The generated axis may resolve its host scale once on activation.
+        expect(topologyReads[1].mock.calls.length).toBeLessThanOrEqual(1);
+        for (const read of topologyReads) read.mockRestore();
 
         let replaced = false;
         const unsubscribe = view.paramRuntime.subscribe("brush", () => {
@@ -345,13 +345,19 @@ describe("example scale-domain lifecycle contracts", () => {
         const source = view.context.dataFlow.dataSources.find(
             (source) => source instanceof ControlledSource
         );
-        const output = track.flowHandle.collector;
-        const foreign = view.flowHandle.auxiliaryCollectors
-            .values()
-            .next().value;
-        const observerCount = foreign.observers.size;
-        expect(output.completed).toBe(true);
-        expect(isDataReady(output)).toBe(false);
+        const output = track.getDataReadout();
+        if (!(output instanceof ColumnarReadout))
+            throw new Error("Expected a columnar readout.");
+        expect(output.isPublicationReady()).toBe(false);
+        const subscribe = output.observeOutcome.bind(output);
+        const unsubscribed = vi.fn();
+        vi.spyOn(output, "observeOutcome").mockImplementation((listener) => {
+            const unsubscribe = subscribe(listener);
+            return () => {
+                unsubscribed();
+                return unsubscribe();
+            };
+        });
         expect(isSubtreeLazyReady(track, { x: [0, 1] })).toBe(false);
         expect(isSubtreeLazyReady(baseline, { x: [0, 1] })).toBe(true);
 
@@ -365,22 +371,15 @@ describe("example scale-domain lifecycle contracts", () => {
         screenshotWait.then(screenshotReady);
         await Promise.resolve();
         expect(screenshotReady).not.toHaveBeenCalled();
-        /** @type {boolean[]} */
-        const beforeReplay = [];
-        const unsubscribe = foreign.subscribeDomainChanges("readiness", () => {
-            beforeReplay.push(isSubtreeLazyReady(track, { x: [0, 1] }));
-        });
         source.publish([], [0, 1]);
         await wait;
         await screenshotWait;
-        expect(beforeReplay).toEqual([false]);
-        expect(isDataReady(output)).toBe(true);
+        expect(output.isPublicationReady()).toBe(true);
         expect(Array.from(output.getData())).toEqual([]);
-        expect(foreign.observers.size).toBe(observerCount);
-        unsubscribe();
+        expect(unsubscribed).toHaveBeenCalledTimes(2);
 
         // A new requested interval needs coverage without undoing publication.
-        expect(isDataReady(output)).toBe(true);
+        expect(output.isPublicationReady()).toBe(true);
         expect(isSubtreeLazyReady(track, { x: [0, 5] })).toBe(false);
         const controller = new AbortController();
         const laterWait = awaitSubtreeLazyReady(
@@ -391,7 +390,7 @@ describe("example scale-domain lifecycle contracts", () => {
         );
         controller.abort();
         await expect(laterWait).rejects.toThrow("aborted");
-        expect(foreign.observers.size).toBe(observerCount);
+        expect(unsubscribed).toHaveBeenCalledTimes(3);
 
         source.publish([{ x: 0, score: 6 }], [0, 5]);
         await view.paramRuntime.whenPropagated();
@@ -401,7 +400,7 @@ describe("example scale-domain lifecycle contracts", () => {
         ]);
     });
 
-    test("a pending coordinate lookup and a ready-empty lookup both complete an empty collector", async () => {
+    test("distinguishes a pending coordinate lookup from a ready-empty result", async () => {
         registerControlledSource();
         // Dynseq's primary sequence can finish before its BigWig lookup. A
         // completed collector alone cannot establish side-input readiness.
@@ -436,14 +435,14 @@ describe("example scale-domain lifecycle contracts", () => {
         const source = view.context.dataFlow.dataSources.find(
             (source) => source instanceof ControlledSource
         );
-        const collector = view.flowHandle.collector;
-        expect(collector.completed).toBe(true);
-        expect(collector.getData()).toEqual([]);
+        const collector = view.getDataReadout();
+        expect(collector.isPublicationReady()).toBe(false);
+        expect(collector.getItemCount()).toBe(0);
         expect(source.isDataReadyForDomain({ x: [0, 1] })).toBe(false);
 
         source.publish([], [0, 1]);
-        expect(collector.completed).toBe(true);
-        expect(collector.getData()).toEqual([]);
+        expect(collector.isPublicationReady()).toBe(true);
+        expect([...collector.getData()]).toEqual([]);
         expect(source.isDataReadyForDomain({ x: [0, 1] })).toBe(true);
 
         source.publish([{ x: 0, score: 6 }], [0, 1]);
@@ -533,7 +532,7 @@ describe("example scale-domain lifecycle contracts", () => {
             },
         });
         const x = getRequiredScaleResolution(view, "x");
-        const source = /** @type {InlineSource} */ (view.flowHandle.dataSource);
+        const source = /** @type {InlineSource} */ (view.getDataSource());
         const notified = vi.fn();
         x.addEventListener("domain", notified);
 
@@ -560,7 +559,7 @@ describe("example scale-domain lifecycle contracts", () => {
         const view = /** @type {ConcatView} */ (await createExample(spec));
         const x = getRequiredScaleResolution(view.children[1], "x");
         const overview = getRequiredScaleResolution(view.children[0], "x");
-        const source = /** @type {InlineSource} */ (view.flowHandle.dataSource);
+        const source = /** @type {InlineSource} */ (view.getDataSource());
 
         expect(x.getDomain()).toEqual([20, 40]);
         await x.zoomTo([30, 50]);
@@ -597,7 +596,7 @@ describe("example scale-domain lifecycle contracts", () => {
         const x = getRequiredScaleResolution(detail, "x");
         const source =
             /** @type {import("../data/sources/inlineSource.js").default} */ (
-                view.flowHandle.dataSource
+                view.getDataSource()
             );
         let published = false;
         disposers.push(

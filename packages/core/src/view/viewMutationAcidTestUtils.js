@@ -48,7 +48,7 @@ export function captureMutationAcidIdentities(viewRoot) {
 
     return {
         views,
-        collectors: views.map((view) => view.flowHandle?.collector),
+        collectors: views.map((view) => view.getDataReadout()),
     };
 }
 
@@ -106,7 +106,7 @@ export function getRequiredView(viewRoot, name) {
  * @param {import("./view.js").default} view
  */
 export function countCollectorRows(view) {
-    const collector = view.flowHandle?.collector;
+    const collector = view.getDataReadout();
     if (!collector) {
         throw new Error("Expected view to have a collector.");
     }
@@ -141,8 +141,8 @@ function createHierarchySnapshot(viewRoot) {
             getRequiredViewIndex(viewIndexes, child)
         ),
         flowHandle: {
-            dataSource: Boolean(view.flowHandle?.dataSource),
-            collector: Boolean(view.flowHandle?.collector),
+            dataSource: Boolean(view.getDataSource()),
+            collector: Boolean(view.getDataReadout()),
         },
         resolutions: createResolutionSnapshot(view, viewIndexes),
     }));

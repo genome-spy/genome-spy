@@ -376,15 +376,18 @@ describe("nested surround", () => {
             expect(category.coords.height).toBe(matrix.coords.height);
             expect(distribution.coords.width).toBe(category.coords.width);
             expect(
-                Array.from(columns.getCollector().getData(), (row) => row.mean)
+                Array.from(
+                    columns.getDataReadout().getData(),
+                    (row) => row.mean
+                )
             ).toEqual([13 / 3, 16 / 3, 5]);
             expect(
                 Array.from(
-                    plot(view, "rowMeans").getCollector().getData(),
+                    plot(view, "rowMeans").getDataReadout().getData(),
                     (row) => row.mean
                 )
             ).toEqual([5, 11 / 3, 6]);
-            const values = Array.from(distribution.getCollector().getData());
+            const values = Array.from(distribution.getDataReadout().getData());
             expect(
                 values.map((row) => [
                     row.gene,
@@ -399,7 +402,7 @@ describe("nested surround", () => {
                 ["PIK3CA", "WT", 1, 0, 1 / 3],
                 ["PIK3CA", "Mutated", 2, 1 / 3, 1],
             ]);
-            expect(category.getCollector().getItemCount()).toBe(6);
+            expect(category.getDataReadout().getItemCount()).toBe(6);
             expect(
                 context.dataFlow.dataSources.filter(
                     (source) => !isInChromeSubtree(source.view)

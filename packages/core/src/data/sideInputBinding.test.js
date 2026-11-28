@@ -289,7 +289,7 @@ describe("declared side publications", () => {
                     size: { field: "f", type: "quantitative", legend: null },
                 },
             });
-            const output = view.flowHandle.collector;
+            const output = view.getDataReadout();
             const rows = vi.fn(() =>
                 Array.from(output.getData(), (d) => [d.p, d.f])
             );
@@ -303,7 +303,7 @@ describe("declared side publications", () => {
             });
             await view.paramRuntime.whenPropagated();
             expect(rows.mock.results.map((r) => r.value)).toEqual([[[10, 20]]]);
-            expect(isDataReady(output)).toBe(true);
+            expect(output.isPublicationReady()).toBe(true);
             expect(view.getScaleResolution("size").getDomain()).toEqual([
                 0, 20,
             ]);

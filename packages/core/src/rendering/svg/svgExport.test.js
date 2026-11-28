@@ -483,7 +483,7 @@ describe("SVG export", () => {
         expect(fills).toEqual(["#4c78a8", "#f58518"]);
 
         const data = Array.from(
-            /** @type {any} */ (view).getCollector().getData()
+            /** @type {any} */ (view).getDataReadout().getData()
         );
         view.paramRuntime.setValue(
             "picked",

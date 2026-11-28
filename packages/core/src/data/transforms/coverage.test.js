@@ -319,12 +319,12 @@ test("generated coverage spans have independent picking identities", async () =>
     const [reads, depth] = view
         .getDescendants()
         .filter((child) => child instanceof UnitView)
-        .map((child) => child.getCollector());
+        .map((child) => child.getDataReadout());
     expect(depth.getItemCount()).toBe(3);
     for (const span of depth.getData()) {
         const id = span[UNIQUE_ID_KEY];
         expect(id).toBeGreaterThan(0);
-        expect(depth.findDatumByUniqueId(id)).toBe(span);
+        expect(depth.findDatumByUniqueId(id)).toEqual(span);
         expect(reads.findDatumByUniqueId(id)).toBeUndefined();
     }
 });

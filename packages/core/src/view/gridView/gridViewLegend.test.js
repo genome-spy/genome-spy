@@ -16,10 +16,7 @@ import {
 import { translateLegendCoords } from "./legendLayout.js";
 import { initializeViewGuides } from "./guideViewSync.js";
 import createScale from "../../scale/scale.js";
-import {
-    initializeViewSubtree,
-    loadViewSubtreeData,
-} from "../../data/flowInit.js";
+import { initializeColumnarViewData } from "../../data/columnarViewBinding.js";
 
 // Minimal context for layout-driven render calls without WebGL.
 class NoOpRenderingContext extends ViewRenderingContext {
@@ -247,8 +244,7 @@ describe("GridView legends", () => {
             }
         });
 
-        const { dataSources } = initializeViewSubtree(view, context.dataFlow);
-        await loadViewSubtreeData(view, dataSources);
+        await initializeColumnarViewData(view);
 
         return view;
     };
@@ -299,8 +295,7 @@ describe("GridView legends", () => {
     /**
      * @param {UnitView} view
      */
-    const getUnitData = (view) =>
-        Array.from(view.flowHandle.collector.getData());
+    const getUnitData = (view) => Array.from(view.getDataReadout().getData());
 
     /**
      * @param {LegendView} legend
@@ -1861,11 +1856,7 @@ describe("GridView legends", () => {
                         descendant.mark.initializeEncoders();
                     }
                 });
-                const { dataSources } = initializeViewSubtree(
-                    view,
-                    view.context.dataFlow
-                );
-                await loadViewSubtreeData(view, dataSources);
+                await initializeColumnarViewData(view);
                 await Promise.resolve();
                 const measured = legend.getSize();
                 expect([measured.width.px, measured.height.px]).toEqual([
@@ -3413,7 +3404,9 @@ describe("GridView legends", () => {
 
             const large = readMaxSymbolSize();
             expect(large).toBeGreaterThan(small);
-            expect(requestLayoutReflow).toHaveBeenCalledTimes(1);
+            await vi.waitFor(() =>
+                expect(requestLayoutReflow).toHaveBeenCalledTimes(1)
+            );
         });
 
         test("updates quantitative symbol legends when the source domain changes", async () => {

@@ -53,7 +53,7 @@ test("an aggregate branch publishes zero and replays its summary without removin
     const runtime = view.paramRuntime;
     const mark = /** @type {import("../view/unitView.js").default} */ (view)
         .mark;
-    const load = vi.spyOn(view.flowHandle.dataSource, "load");
+    const load = vi.spyOn(view.getDataSource(), "load");
     const notify = vi.fn();
     onTestFinished(
         resolveScopedEmbedParam(view, "recordCounts").subscribe(notify)
@@ -74,7 +74,7 @@ test("an aggregate branch publishes zero and replays its summary without removin
     expect(notify).toHaveBeenCalledOnce();
     expect(load).not.toHaveBeenCalled();
     expect(
-        Array.from(view.flowHandle.collector.getData(), (row) => row.data)
+        Array.from(view.getDataReadout().getData(), (row) => row.data)
     ).toEqual([0, 1, 2, 3]);
 });
 
@@ -87,7 +87,7 @@ test("summary replay changes gaps while preserving main rows and equal output id
     const api = resolveScopedEmbedParam(view, "cuts");
     const notify = vi.fn();
     onTestFinished(api.subscribe(notify));
-    const load = vi.spyOn(view.flowHandle.dataSource, "load");
+    const load = vi.spyOn(view.getDataSource(), "load");
     const scale = /** @type {import("../genome/scaleIndex.js").ScaleIndex} */ (
         view.getScaleResolution("x").getScale()
     );
@@ -106,7 +106,7 @@ test("summary replay changes gaps while preserving main rows and equal output id
     expect(runtime.getValue("cutCount")).toBe(1);
     expect(notify).toHaveBeenCalledOnce();
     expect(load).not.toHaveBeenCalled();
-    const rows = Array.from(view.flowHandle.collector.getData());
+    const rows = Array.from(view.getDataReadout().getData());
     expect(rows).toHaveLength(18);
     expect(rows.every((row) => !("previousCluster" in row))).toBe(true);
 
@@ -178,15 +178,15 @@ test("disposing a composition endpoint preserves sibling consumers of a merged s
     });
     const [left, right] =
         /** @type {import("../view/concatView.js").default} */ (view).children;
-    const source = right.flowHandle.dataSource;
+    const source = right.getDataSource();
     left.disposeSubtree();
     expect(source.disposed).toBe(false);
     createTopLevelDatasetApi({ viewRoot: view }).set("shared", [{ x: 2 }]);
     const unit = /** @type {import("../view/layerView.js").default} */ (right)
         .children[0];
-    expect(
-        Array.from(unit.flowHandle.collector.getData(), (row) => row.x)
-    ).toEqual([2]);
+    expect(Array.from(unit.getDataReadout().getData(), (row) => row.x)).toEqual(
+        [2]
+    );
 });
 
 test("duplicate output declarations are rejected", async () => {
@@ -226,7 +226,7 @@ test("custom sources publish successful completion without feature-specific conf
         transform: [{ type: "values", field: "x", param: "positions" }],
         mark: "point",
     });
-    const source = view.flowHandle.dataSource;
+    const source = view.getDataSource();
     const initial = view.paramRuntime.getValue("positions");
     expect(initial).toEqual([2]);
 
@@ -258,7 +258,7 @@ test("a named-data output updates a separate pipeline's filter", async () => {
         .children[0];
     const runtime = view.paramRuntime;
     const rows = () =>
-        Array.from(child.flowHandle.collector.getData(), (row) => row.x);
+        Array.from(child.getDataReadout().getData(), (row) => row.x);
 
     await runtime.whenPropagated();
     expect(rows()).toEqual([3]);
@@ -295,7 +295,7 @@ test("failed URL revisions retain the previous output and disposed loads cannot 
         ],
         mark: "point",
     });
-    const source = view.flowHandle.dataSource;
+    const source = view.getDataSource();
     const output = view.paramRuntime.getOutput("cuts");
     const initial = view.paramRuntime.getValue("cuts");
     const notify = vi.fn();

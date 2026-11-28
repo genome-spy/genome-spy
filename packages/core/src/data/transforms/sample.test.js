@@ -1,7 +1,6 @@
 import { expect, onTestFinished, test, vi } from "vitest";
 import SampleTransform from "./sample.js";
 import { extent } from "d3-array";
-import { createChain } from "../../view/flowBuilder.js";
 import Collector from "../collector.js";
 import CloneTransform from "./clone.js";
 
@@ -49,9 +48,9 @@ test("SampleTransform produces roughly uniform distributions", () => {
         freqs[i] = 0;
     }
 
-    const { dataSource, collector } = createChain(
-        new SampleTransform({ type: "sample", size })
-    );
+    const dataSource = new SampleTransform({ type: "sample", size });
+    const collector = new Collector();
+    dataSource.addChild(collector);
 
     for (let r = 0; r < rounds; r++) {
         for (let i = 0; i < n; i++) {

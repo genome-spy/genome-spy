@@ -71,7 +71,7 @@ describe("unit view predicates", () => {
         );
         view.mark.initializeEncoders();
 
-        const [picked, other] = Array.from(view.getCollector().getData());
+        const [picked, other] = Array.from(view.getDataReadout().getData());
         const opacityPredicate =
             view.mark.encoders.fillOpacity.branches[0].predicate;
         const orderPredicate = view.mark.getOrder().predicate;

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 import { createHeadlessEngine } from "../genomeSpy/headlessBootstrap.js";
 import { createEmbedParamNamespace } from "../paramRuntime/embedParamApi.js";
 import { createSvg } from "../rendering/svg/index.js";
@@ -265,10 +265,10 @@ test("one palette update recolors generated guides and neutral marks while prese
         const scale = rules.getScaleResolution("x");
         await scale.zoomTo([0, 5]);
         const initial = await render();
-        const initialData = Array.from(rules.getCollector().getData());
+        const initialData = Array.from(rules.getDataReadout().getData());
         const selectionState = selection.getValue();
         const domain = scale.getDomain();
-        const complete = vi.spyOn(rules.getCollector(), "complete");
+        const revision = rules.getDataReadout().dataRevision;
         const dataColors = (/** @type {SVGSVGElement} */ svg) =>
             Array.from(
                 svg.querySelectorAll(
@@ -353,13 +353,10 @@ test("one palette update recolors generated guides and neutral marks while prese
             "red"
         );
         expect(dataColors(changed)).toEqual(originalColors);
-        expect(Array.from(rules.getCollector().getData())).toEqual(initialData);
-        expect(
-            Array.from(rules.getCollector().getData()).every(
-                (datum, index) => datum === initialData[index]
-            )
-        ).toBe(true);
-        expect(complete).not.toHaveBeenCalled();
+        expect(Array.from(rules.getDataReadout().getData())).toEqual(
+            initialData
+        );
+        expect(rules.getDataReadout().dataRevision).toBe(revision);
         expect(scale.getDomain()).toEqual(domain);
         expect(selection.getValue()).toEqual(selectionState);
     } finally {

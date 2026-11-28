@@ -587,7 +587,7 @@ test("reloads primary data after a lookup URL parameter changes", async () => {
     view.paramRuntime.setValue("tableUrl", "second.csv");
 
     await vi.waitFor(() => {
-        expect([...view.flowHandle.collector.getData()]).toMatchObject([
+        expect([...view.getDataReadout().getData()]).toMatchObject([
             { codon: "ATG", aminoAcid: "Start" },
         ]);
     });
@@ -637,7 +637,7 @@ test("loads an inline lookup table without a separate view", async () => {
         },
     });
 
-    expect([...view.flowHandle.collector.getData()]).toMatchObject([
+    expect([...view.getDataReadout().getData()]).toMatchObject([
         { codon: "ATG", aminoAcid: "M" },
         { codon: "TGG", aminoAcid: "W" },
     ]);
@@ -677,7 +677,7 @@ test("loads a CSV lookup table through the regular data source", async () => {
         },
     });
 
-    expect([...view.flowHandle.collector.getData()]).toMatchObject([
+    expect([...view.getDataReadout().getData()]).toMatchObject([
         { codon: "ATG", aminoAcid: "M" },
         { codon: "TGG", aminoAcid: "W" },
     ]);
@@ -728,7 +728,7 @@ test("loads and parses each VCF once while matching within file batches", async 
         },
     });
 
-    expect([...view.flowHandle.collector.getData()]).toMatchObject([
+    expect([...view.getDataReadout().getData()]).toMatchObject([
         { CHROM: "chr1", mateChrom: "chr2", matePos: 202 },
         { CHROM: "chr2", mateChrom: "chr1", matePos: 101 },
         { CHROM: "chr3", mateChrom: "chr4", matePos: 404 },
@@ -739,9 +739,6 @@ test("loads and parses each VCF once while matching within file batches", async 
 });
 
 test("rejects lazy lookup tables", async () => {
-    // The invalid auxiliary source is intentional; assert its diagnostic without printing it.
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-
     await expect(
         createHeadlessEngine({
             data: { values: [{ codon: "ATG" }] },
@@ -761,10 +758,4 @@ test("rejects lazy lookup tables", async () => {
             },
         })
     ).rejects.toThrow(/Lookup tables cannot use lazy data sources/);
-    expect(warn).toHaveBeenCalledWith(
-        expect.objectContaining({
-            message: "Lookup tables cannot use lazy data sources.",
-        })
-    );
-    warn.mockRestore();
 });

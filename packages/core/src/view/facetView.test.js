@@ -12,10 +12,7 @@ import ConcatView from "./concatView.js";
 import UnitView from "./unitView.js";
 import { isChromeView, visitAddressableViews } from "./viewSelectors.js";
 import { calculateCanvasSize } from "./viewUtils.js";
-import {
-    initializeViewSubtree,
-    loadViewSubtreeData,
-} from "../data/flowInit.js";
+import { initializeColumnarViewData } from "../data/columnarViewBinding.js";
 import {
     createFacetGrid,
     getFacetCellLayouts,
@@ -48,7 +45,7 @@ async function initialize(overrides = {}) {
 /** @param {FacetView} view */
 function source(view) {
     return /** @type {import("../data/sources/inlineSource.js").default} */ (
-        view.flowHandle.dataSource
+        view.getDataSource()
     );
 }
 
@@ -223,7 +220,7 @@ test.each(
         view.child.getDescendants().find((v) => v instanceof UnitView)
     );
     expect(
-        Array.from(points.getCollector().facetBatches.keys()).filter(Boolean)
+        Array.from(points.getDataReadout().getFacetIds()).filter(Boolean)
     ).toEqual([["C"], ["B"], ["A"]]);
 });
 
@@ -253,7 +250,10 @@ test.each(
             expected.map((g) => [g])
         );
         expect(
-            Array.from(headers(view)[0].getCollector().getData(), (d) => d.text)
+            Array.from(
+                headers(view)[0].getDataReadout().getData(),
+                (d) => d.text
+            )
         ).toEqual(expected);
     }
 );
@@ -287,7 +287,7 @@ test("expression domains update matrix membership independently of data", async 
         ["C", 1],
     ]);
     expect(
-        Array.from(headers(view)[1].getCollector().getData(), (d) => d.text)
+        Array.from(headers(view)[1].getDataReadout().getData(), (d) => d.text)
     ).toEqual(["A", "C"]);
     reflow.mockClear();
     view.paramRuntime.setValue("rows", ["A", "C"]);
@@ -361,9 +361,9 @@ test("headers are chrome and horizontal label reservations follow replacement da
     expect(view.getSize().width.px).toBeGreaterThan(width);
     renderToLayout(view);
     expect(view.child.coords.width).toBe(100);
-    expect(Array.from(header.getCollector().getData(), (d) => d.text)).toEqual([
-        "A substantially longer category label",
-    ]);
+    expect(
+        Array.from(header.getDataReadout().getData(), (d) => d.text)
+    ).toEqual(["A substantially longer category label"]);
 });
 
 test("layer color scales stay independent while their facet cells share them", async () => {
@@ -418,11 +418,7 @@ test.each([false, true])(
                 height: undefined,
             });
         else expect(root.getSize().height.px).toBe(22);
-        const { dataSources } = initializeViewSubtree(
-            root,
-            root.context.dataFlow
-        );
-        await loadViewSubtreeData(root, dataSources);
+        await initializeColumnarViewData(root);
         expect(root.children[0].getSize().isGrowing()).toBe(flexible);
         if (flexible)
             expect(calculateCanvasSize(root)).toEqual({
@@ -486,7 +482,7 @@ test("scrolling partly clipped cells keeps axis lengths and tick labels stable",
         scrollbar.setViewportOffset(offset);
         expect(facet.child.getScaleResolution("y").getAxisLength()).toBe(30);
         expect(
-            Array.from(labels.getCollector().getData(), (d) => d.label)
+            Array.from(labels.getDataReadout().getData(), (d) => d.label)
         ).toEqual(["−1", "1"]);
     }
     expect(reflow).not.toHaveBeenCalled();

@@ -788,7 +788,7 @@ describe("Displace2DTransform", () => {
         expect(initialDomain[0]).toBeLessThanOrEqual(10);
         expect(initialDomain[1]).toBeGreaterThanOrEqual(100);
 
-        const initialPlacement = [...view.flowHandle.collector.getData()];
+        const initialPlacement = [...view.getDataReadout().getData()];
         expect(initialPlacement.map((datum) => datum.x)).toEqual([10, 11, 100]);
         expect(
             initialPlacement.some((datum) => datum.dx != 0 || datum.dy != 0)
@@ -797,7 +797,7 @@ describe("Displace2DTransform", () => {
         const zoomPromise = resolution.zoomTo([9.5, 11.5], false);
         await view.paramRuntime.whenPropagated();
         await Promise.resolve();
-        const zoomedPlacement = [...view.flowHandle.collector.getData()];
+        const zoomedPlacement = [...view.getDataReadout().getData()];
         expect(
             zoomedPlacement.slice(0, 2).map(({ dx, dy }) => [dx, dy])
         ).toEqual([
@@ -852,7 +852,7 @@ describe("Displace2DTransform", () => {
         await Promise.resolve();
 
         expect(
-            [...view.flowHandle.collector.getData()].some(
+            [...view.getDataReadout().getData()].some(
                 ({ dx, dy }) => dx != 0 || dy != 0
             )
         ).toBe(true);
@@ -861,10 +861,7 @@ describe("Displace2DTransform", () => {
         const zoomPromise = resolution.zoomTo([4, 6], false);
         await view.paramRuntime.whenPropagated();
         expect(
-            [...view.flowHandle.collector.getData()].map(({ dx, dy }) => [
-                dx,
-                dy,
-            ])
+            [...view.getDataReadout().getData()].map(({ dx, dy }) => [dx, dy])
         ).toEqual([
             [0, 0],
             [0, 0],
@@ -875,7 +872,7 @@ describe("Displace2DTransform", () => {
         view.handleBroadcast({ type: "layoutComputed" });
         await Promise.resolve();
         expect(
-            [...view.flowHandle.collector.getData()].some(
+            [...view.getDataReadout().getData()].some(
                 ({ dx, dy }) => dx != 0 || dy != 0
             )
         ).toBe(true);
@@ -917,7 +914,7 @@ describe("Displace2DTransform", () => {
         view.handleBroadcast({ type: "layoutComputed" });
         await view.paramRuntime.whenPropagated();
 
-        expect([...view.flowHandle.collector.getData()][0]).toMatchObject({
+        expect([...view.getDataReadout().getData()][0]).toMatchObject({
             dx: 0,
             dy: 0,
         });
@@ -960,7 +957,7 @@ describe("Displace2DTransform", () => {
         view.handleBroadcast({ type: "layoutComputed" });
         await Promise.resolve();
 
-        const datum = [...view.flowHandle.collector.getData()][0];
+        const datum = [...view.getDataReadout().getData()][0];
         expect(datum.dx).toBe(0);
         expect(datum.dy).toBe(0);
     });
@@ -1012,7 +1009,7 @@ describe("Displace2DTransform", () => {
             view.handleBroadcast({ type: "layoutComputed" });
             await Promise.resolve();
 
-            const datum = [...view.flowHandle.collector.getData()][0];
+            const datum = [...view.getDataReadout().getData()][0];
             expect(datum.dx).toBe(0);
             expect(datum.dy).toBe(0);
         }

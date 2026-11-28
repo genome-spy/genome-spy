@@ -60,13 +60,13 @@ async function createGroups(overrides = {}, channels = ["x"]) {
         view.getDescendants().find((v) => v.name === "groups")
     );
     const rows = () =>
-        Array.from(groups.getCollector().getData(), (row) =>
+        Array.from(groups.getDataReadout().getData(), (row) =>
             channels.flatMap((channel) => [
                 row[channel + "Start"],
                 row[channel + "End"],
             ])
         );
-    return { view, source: groups.flowHandle.dataSource, rows };
+    return { view, source: groups.getDataSource(), rows };
 }
 
 test("groups follow effective cuts and retain full bounds while zooming", async () => {

@@ -192,10 +192,7 @@ function getLegends(view) {
  * @param {import("./view.js").default} view
  */
 function getCollectorValues(view) {
-    return Array.from(
-        view.flowHandle.collector.getData(),
-        (datum) => datum.value
-    );
+    return Array.from(view.getDataReadout().getData(), (datum) => datum.value);
 }
 
 /**
@@ -381,7 +378,7 @@ describe("ViewMutationApi", () => {
             );
 
             expect(
-                Array.from(view.flowHandle.collector.getData(), (datum) => ({
+                Array.from(view.getDataReadout().getData(), (datum) => ({
                     sample: datum.sample,
                     value: datum.value,
                 }))
@@ -962,8 +959,8 @@ describe("ViewMutationApi", () => {
         const summary = view
             .getDescendants()
             .find((descendant) => descendant.name === "summary");
-        const datum = summary?.flowHandle?.collector
-            ? Array.from(summary.flowHandle.collector.getData())[0]
+        const datum = summary?.getDataReadout()
+            ? Array.from(summary.getDataReadout().getData())[0]
             : undefined;
         expect(textMetrics.waitUntilReady).toHaveBeenCalled();
         expect(datum?.width).toBe(24);

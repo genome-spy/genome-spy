@@ -267,15 +267,15 @@ test("the public dataflow assigns edge identities after upstream node IDs and re
     const [nodeView, edgeView] = Array.from(view.getDescendants()).filter(
         (child) => child instanceof UnitView
     );
-    const nodes = nodeView.getCollector();
-    const edges = edgeView.getCollector();
+    const nodes = nodeView.getDataReadout();
+    const edges = edgeView.getDataReadout();
     const nodeIds = new Set(
         Array.from(nodes.getData(), (node) => node[UNIQUE_ID_KEY])
     );
     expect(edges.getItemCount()).toBe(6);
     for (const edge of edges.getData()) {
         expect(nodeIds.has(edge[UNIQUE_ID_KEY])).toBe(false);
-        expect(edges.findDatumByUniqueId(edge[UNIQUE_ID_KEY])).toBe(edge);
+        expect(edges.findDatumByUniqueId(edge[UNIQUE_ID_KEY])).toEqual(edge);
     }
     const source = context.dataFlow.findNamedDataSource("tree").dataSource;
     source.updateDynamicData([]);

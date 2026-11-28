@@ -189,7 +189,7 @@ export class Graph {
      * @param {Handle} relation
      */
     *sourceDependencies(relation) {
-        const pending = [relation];
+        const pending = [this.#collectors.get(relation)?.input ?? relation];
         const seen = new Set();
         while (pending.length) {
             const handle = pending.pop();

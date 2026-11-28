@@ -1,5 +1,6 @@
 import { expect, onTestFinished, test, vi } from "vitest";
 import DendrogramTransform from "./dendrogram.js";
+import { createDendrogram, packRows } from "../columnar/index.js";
 import { processData } from "../flowTestUtils.js";
 import { createHeadlessEngine } from "../../genomeSpy/headlessBootstrap.js";
 import { createTopLevelDatasetApi } from "../../view/viewMutationApi.js";
@@ -181,7 +182,7 @@ test("publication, cached replay, failures, and zero-edge trees follow the real 
     expect(runtime.getValue("order")).toBe(lastGood);
     update([{ id: "only", parent: null, height: 0, label: true }]);
     expect(runtime.getValue("order")).toEqual([true]);
-    expect(view.flowHandle.collector.getItemCount()).toBe(0);
+    expect(view.getDataReadout().getItemCount()).toBe(0);
     update([]);
     expect(runtime.getValue("order")).toEqual([]);
 });
@@ -206,21 +207,14 @@ test("reactive leaf orders replay the tree and publish the new domain", async ()
     expect(view.paramRuntime.getValue("order")).toEqual(["B", "A", "C", "D"]);
 });
 
-test("publishing rejects multiple file trees and facets instead of publishing a partition", async () => {
-    const { view } = await createHeadlessEngine({
-        data: { values: tree() },
-        transform: [{ ...params, domainParam: "order" }],
-        mark: "point",
-    });
-    onTestFinished(() => view.disposeSubtree());
-    const transform = view.paramRuntime.getOutput("order").producer;
-    transform.reset();
-    expect(() => transform.beginBatch({ type: "facet", facetId: [1] })).toThrow(
+test("publishing rejects multiple file trees and facets", () => {
+    const operator = createDendrogram({ ...params, domainParam: "order" });
+    const first = packRows(tree(), { type: "file", url: "first" });
+    const second = packRows(tree(), { type: "file", url: "second" });
+    expect(() => operator.run([{ key: [1], blocks: [first] }], {}, {})).toThrow(
         /facets/
     );
-    transform.beginBatch({ type: "file", url: "first" });
-    for (const row of tree()) transform.handle(row);
-    transform.beginBatch({ type: "file", url: "second" });
-    for (const row of tree()) transform.handle(row);
-    expect(() => transform.complete()).toThrow(/one tree/);
+    expect(() =>
+        operator.run([{ key: null, blocks: [first, second] }], {}, {})
+    ).toThrow(/one tree/);
 });

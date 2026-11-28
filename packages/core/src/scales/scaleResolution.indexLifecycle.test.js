@@ -19,7 +19,7 @@ test("empty index data keeps finite domains and later publishes a half-open load
         const x = getRequiredScaleResolution(view, "x");
         const source =
             /** @type {import("../data/sources/inlineSource.js").default} */ (
-                view.flowHandle.dataSource
+                view.getDataSource()
             );
         expect(Array.from(x.getDataDomain())).toEqual([]);
         expect(x.getDomain()).toHaveLength(2);
@@ -55,10 +55,10 @@ test("an authored index domain does not extract an unused data extent", async ()
         const unit = /** @type {import("../view/unitView.js").default} */ (
             view
         );
-        const query = vi.spyOn(unit.getCollector(), "getDomain");
+        const query = vi.spyOn(unit.getDataReadout(), "getDomain");
         const source =
             /** @type {import("../data/sources/inlineSource.js").default} */ (
-                view.flowHandle.dataSource
+                view.getDataSource()
             );
         source.updateDynamicData([{ position: 4 }, { position: 6 }]);
         expect(getRequiredScaleResolution(view, "x").getDomain()).toEqual([

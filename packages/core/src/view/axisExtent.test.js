@@ -11,7 +11,6 @@ import {
 } from "./testUtils.js";
 import { registerLazyDataSource } from "../data/sources/dataSourceFactory.js";
 import SingleAxisLazySource from "../data/sources/lazy/singleAxisLazySource.js";
-import { isDataReady } from "../data/dataReadiness.js";
 
 /**
  * @typedef {import("./testUtils.js").BroadcastingViewContext} BroadcastingViewContext
@@ -160,7 +159,7 @@ async function getSettledAxisSnapshot(spec, orient) {
     const labelsView = findLabelsView(axis);
     /** @type {{ value: any, label: any, width: any }[]} */
     const rows = [];
-    labelsView.getCollector().visitData((datum) => {
+    labelsView.getDataReadout().visitData((datum) => {
         rows.push({
             value: datum.value,
             label: datum.label,
@@ -228,7 +227,7 @@ describe("Axis extent measurement", () => {
         await settleLayout(root, context);
         const axis = findAxisView(root, "left");
         const labels = Array.from(
-            findLabelsView(axis).getCollector().getData()
+            findLabelsView(axis).getDataReadout().getData()
         );
         const [lower, upper] = before.domain;
         expect(labels.map((row) => row.value)).toEqual([lower, upper]);
@@ -483,10 +482,10 @@ describe("Axis extent measurement", () => {
             throw new Error("Axis ticks view not found!");
         }
 
-        const labelValues = Array.from(labelsView.getCollector().getData()).map(
-            (datum) => datum.value
-        );
-        const tickValues = Array.from(ticksView.getCollector().getData()).map(
+        const labelValues = Array.from(
+            labelsView.getDataReadout().getData()
+        ).map((datum) => datum.value);
+        const tickValues = Array.from(ticksView.getDataReadout().getData()).map(
             (datum) => datum.value
         );
         expect(tickValues).toEqual(labelValues);
@@ -578,12 +577,12 @@ describe("Axis extent measurement", () => {
             throw new Error("Axis ticks view not found!");
         }
 
-        const tickValues = Array.from(ticksView.getCollector().getData()).map(
+        const tickValues = Array.from(ticksView.getDataReadout().getData()).map(
             (datum) => datum.value
         );
-        const labelValues = Array.from(labelsView.getCollector().getData()).map(
-            (datum) => datum.value
-        );
+        const labelValues = Array.from(
+            labelsView.getDataReadout().getData()
+        ).map((datum) => datum.value);
 
         expect(tickValues).toEqual(values);
         expect(labelValues.length).toBeLessThan(tickValues.length);
@@ -795,7 +794,7 @@ describe("Axis extent measurement", () => {
                     .find((view) => view.name === "empty-series");
                 const source =
                     /** @type {import("../data/sources/inlineSource.js").default} */ (
-                        series.flowHandle.dataSource
+                        series.getDataSource()
                     );
                 source.updateDynamicData(
                     type === "quantitative"
@@ -881,12 +880,12 @@ describe("Axis extent measurement", () => {
                     .find((view) => view.name === "pending-series")
             );
             const axis = findAxisView(root, "left");
-            expect(isDataReady(pending.getCollector())).toBe(false);
+            expect(pending.getDataReadout().isPublicationReady()).toBe(false);
             expect(pending.getScaleResolution("y").getDomain()).toEqual([0, 1]);
             const initialExtent = axis.getPerpendicularSize();
             await settleLayout(root, context);
             expect(axis.getPerpendicularSize()).toBeGreaterThan(initialExtent);
-            expect(isDataReady(pending.getCollector())).toBe(false);
+            expect(pending.getDataReadout().isPublicationReady()).toBe(false);
         } finally {
             root?.disposeSubtree();
             unregister();

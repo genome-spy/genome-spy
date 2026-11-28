@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 
 import DataSource from "../data/sources/dataSource.js";
-import { loadViewSubtreeData } from "../data/flowInit.js";
+import { loadDataSourceOnce } from "../data/flowInit.js";
 import { registerLazyDataSource } from "../data/sources/lazy/lazyDataSourceRegistry.js";
 import {
     captureMutationAcidIdentities,
@@ -458,7 +458,6 @@ describe("View mutation acid scenarios", () => {
         const loadPlans = [
             Promise.resolve([{ pos: 1, value: 2, group: "a" }]),
             secondLoad.promise,
-            Promise.resolve([{ pos: 3, value: 4, group: "b" }]),
         ];
         /** @type {DataSource[]} */
         const loadCalls = [];
@@ -468,13 +467,12 @@ describe("View mutation acid scenarios", () => {
         try {
             const { view, api } =
                 await createViewMutationAcidHarness(makeAsyncAcidSpec());
-            const source = getRequiredView(view, "trackA").flowHandle
-                ?.dataSource;
+            const source = getRequiredView(view, "trackA").getDataSource();
             if (!source) {
                 throw new Error("Expected trackA to have a data source.");
             }
 
-            const inFlightLoad = loadViewSubtreeData(view, new Set([source]));
+            const inFlightLoad = loadDataSourceOnce(source);
             const insertPromise = api.insert(
                 "root",
                 makeAsyncTrackSpec("trackB", "Track B", "shared"),
@@ -490,8 +488,8 @@ describe("View mutation acid scenarios", () => {
             await inFlightLoad;
 
             const insertedView = getRequiredView(view, "trackB");
-            expect(loadCalls).toHaveLength(3);
-            expect(insertedView.flowHandle?.dataSource).toBe(source);
+            expect(loadCalls).toHaveLength(2);
+            expect(insertedView.getDataSource()).toBe(source);
             expect(countCollectorRows(insertedView)).toBeGreaterThan(0);
         } finally {
             unregister();
@@ -648,7 +646,7 @@ describe("View mutation acid scenarios", () => {
             const insertedView = getRequiredView(view, "summary");
 
             expect(insertedView.dataParent).toBe(tracksView);
-            expect(insertedView.flowHandle?.dataSource).toBeUndefined();
+            expect(insertedView.getDataSource()).toBeUndefined();
             expect(
                 getCollectorData(insertedView).map((datum) => datum.scaledValue)
             ).toEqual([4, 8]);
@@ -828,7 +826,7 @@ describe("View mutation acid scenarios", () => {
         const baselineSnapshot = createMutationAcidSnapshot(view);
         const overviewView = getRequiredView(view, "overview");
         const overviewTrackView = getRequiredView(view, "overviewTrack");
-        const overviewTrackCollector = overviewTrackView.flowHandle?.collector;
+        const overviewTrackCollector = overviewTrackView.getDataReadout();
 
         // Mutating an inner concat should use that concat's child list and
         // guide/data lifecycle without touching sibling branches.
@@ -847,9 +845,7 @@ describe("View mutation acid scenarios", () => {
 
         expect(getRequiredView(view, "overview")).toBe(overviewView);
         expect(getRequiredView(view, "overviewTrack")).toBe(overviewTrackView);
-        expect(overviewTrackView.flowHandle?.collector).toBe(
-            overviewTrackCollector
-        );
+        expect(overviewTrackView.getDataReadout()).toBe(overviewTrackCollector);
         expect(createMutationAcidSnapshot(view)).toEqual(baselineSnapshot);
     });
 
@@ -864,7 +860,7 @@ describe("View mutation acid scenarios", () => {
 
         /** @type {import("../data/sources/dataSource.js").default | undefined} */
         let removedDataSource;
-        /** @type {import("../data/collector.js").default | undefined} */
+        /** @type {import("../data/dataReadout.js").DataReadout | undefined} */
         let removedCollector;
         /** @type {import("../types/embedApi.js").ViewHandle | undefined} */
         let removedHandle;
@@ -883,8 +879,8 @@ describe("View mutation acid scenarios", () => {
                 makeTrackSpec("trackC", "Track C")
             );
             const removedView = getRequiredView(view, "trackB");
-            removedDataSource = removedView.flowHandle?.dataSource;
-            removedCollector = removedView.flowHandle?.collector;
+            removedDataSource = removedView.getDataSource();
+            removedCollector = removedView.getDataReadout();
 
             await views.move(trackC, { index: 0 });
             await views.remove(removedHandle);
@@ -1101,7 +1097,7 @@ describe("View mutation acid scenarios", () => {
             { scope: "trackB" }
         );
         const trackBView = getRequiredView(view, "trackB");
-        const trackBCollector = trackBView.flowHandle?.collector;
+        const trackBCollector = trackBView.getDataReadout();
 
         // Both tracks share one named data source. Removing the inserted track
         // must dispose only its collector branch, leaving later named-data
@@ -1272,7 +1268,7 @@ function getAxisDataStates(viewRoot, orient) {
  * @returns {import("../data/flowNode.js").Datum[]}
  */
 function getCollectorData(view) {
-    const collector = view.flowHandle?.collector;
+    const collector = view.getDataReadout();
     if (!collector) {
         throw new Error("Expected view to have a collector.");
     }

@@ -40,7 +40,7 @@ test("validates fields after upstream transforms produce them", async () => {
         ],
         mark: "point",
     });
-    expect(Array.from(view.flowHandle.collector.getData())).toMatchObject([
+    expect(Array.from(view.getDataReadout().getData())).toMatchObject([
         { labelWidth: 3, collisionWidth: 13 },
     ]);
     view.disposeSubtree();

@@ -85,9 +85,7 @@ test.each([
         const mark =
             /** @type {import("../../../view/unitView.js").default} */ (view)
                 .mark;
-        const datum = mark.unitView
-            .getCollector()
-            .facetBatches.get(undefined)[0];
+        const [datum] = mark.unitView.getDataReadout().getData();
         const draw = () => renderLinkOutputs(view);
         const faded = draw();
         expect(
@@ -252,9 +250,7 @@ test.each([0, 1, null])(
         const mark =
             /** @type {import("../../../view/unitView.js").default} */ (view)
                 .mark;
-        const datum = mark.unitView
-            .getCollector()
-            .facetBatches.get(undefined)[0];
+        const [datum] = mark.unitView.getDataReadout().getData();
         /** @param {boolean} unfaded */
         const check = (unfaded) => {
             const result = renderLinkOutputs(view);

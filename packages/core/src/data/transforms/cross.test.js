@@ -193,7 +193,7 @@ test("loads and preprocesses a generated foreign relation", async () => {
     });
 
     expect(
-        [...view.flowHandle.collector.getData()].map(({ x, y, doubled }) => ({
+        [...view.getDataReadout().getData()].map(({ x, y, doubled }) => ({
             x,
             y,
             doubled,

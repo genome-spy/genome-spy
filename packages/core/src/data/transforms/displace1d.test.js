@@ -116,7 +116,7 @@ describe("Displace1DTransform", () => {
         );
         try {
             renderToLayout(view, Rectangle.create(0, 0, 120, 40));
-            const offsets = [...view.flowHandle.collector.getData()].map(
+            const offsets = [...view.getDataReadout().getData()].map(
                 (datum) => datum.offset
             );
 
@@ -185,14 +185,14 @@ describe("Displace1DTransform", () => {
         const initialDomain = resolution.getScale().domain();
         expect(initialDomain[0]).toBeLessThanOrEqual(10);
         expect(initialDomain[1]).toBeGreaterThanOrEqual(100);
-        const initialPlacement = [...view.flowHandle.collector.getData()];
+        const initialPlacement = [...view.getDataReadout().getData()];
         expect(initialPlacement.map((datum) => datum.pos)).toEqual([
             10, 11, 100,
         ]);
         expect(initialPlacement.some((datum) => datum.offset != 0)).toBe(true);
 
         const zoomPromise = resolution.zoomTo([0, 10], false);
-        const zoomedPlacement = [...view.flowHandle.collector.getData()];
+        const zoomedPlacement = [...view.getDataReadout().getData()];
         expect(zoomedPlacement.map((datum) => datum.offset)).toEqual([0, 0, 0]);
         expect(zoomedPlacement[0]).not.toBe(initialPlacement[0]);
         await zoomPromise;

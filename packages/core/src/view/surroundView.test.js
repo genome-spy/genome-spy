@@ -361,14 +361,14 @@ describe("flat surround", () => {
             view.findDescendantByName("matrix").getSize().height.px
         );
         expect(
-            Array.from(plot(view, "right").getCollector().getData()).map(
+            Array.from(plot(view, "right").getDataReadout().getData()).map(
                 (datum) => datum.shifted
             )
         ).toEqual([13, 23]);
         expect(
-            Array.from(plot(view, "rightLabels").getCollector().getData()).map(
-                (datum) => datum.shifted
-            )
+            Array.from(
+                plot(view, "rightLabels").getDataReadout().getData()
+            ).map((datum) => datum.shifted)
         ).toEqual([13, 23]);
         expect(context.dataFlow.dataSources).toHaveLength(2);
         expect(
@@ -564,7 +564,7 @@ describe("flat surround", () => {
         const cells = plot(view, "cells");
         const initial = cells.coords;
         expect(cells.coords.x).toBe(0);
-        expect(plot(view, "right").getCollector()).toBeUndefined();
+        expect(plot(view, "right").getDataReadout()).toBeUndefined();
 
         hidden.clear();
         view.invalidateSizeCache();
@@ -577,7 +577,7 @@ describe("flat surround", () => {
         expect(plot(view, "left").coords.x2).toBeLessThan(cells.coords.x);
         expect(plot(view, "right").coords.x).toBeGreaterThan(cells.coords.x2);
         expect(cells.coords.y).toBe(initial.y);
-        expect(plot(view, "right").getCollector().getItemCount()).toBe(2);
+        expect(plot(view, "right").getDataReadout().getItemCount()).toBe(2);
     });
 
     test("a hidden center skips side data initialization and can be restored", async () => {
@@ -589,7 +589,7 @@ describe("flat surround", () => {
             },
         });
         expect(view.isConfiguredVisible()).toBe(false);
-        expect(plot(view, "right").getCollector()).toBeUndefined();
+        expect(plot(view, "right").getDataReadout()).toBeUndefined();
         visible = true;
         view.invalidateSizeCache();
         await initializeVisibleViewData(
@@ -598,7 +598,7 @@ describe("flat surround", () => {
             context.textMetrics
         );
         arrange(view);
-        expect(plot(view, "right").getCollector().getItemCount()).toBe(2);
+        expect(plot(view, "right").getDataReadout().getItemCount()).toBe(2);
     });
 
     test.each([

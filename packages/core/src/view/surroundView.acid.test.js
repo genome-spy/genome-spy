@@ -210,7 +210,7 @@ test("acid test links matrix navigation while keeping nested measurements local"
         // Imported templates retain their panel's lexical phase parameter.
         const firstSignals = cells.map((cell) => {
             const data = /** @type {import("./unitView.js").default} */ (cell)
-                .getCollector()
+                .getDataReadout()
                 .getData();
             return Array.from(data)[0].signal;
         });

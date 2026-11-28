@@ -89,7 +89,7 @@ describe("logical selection predicates", () => {
             type: "interval",
             components: [{ component: "x", type: "index" }],
         });
-        const rows = links.getCollector().facetBatches.get(undefined);
+        const rows = Array.from(links.getDataReadout().getFacetRows(undefined));
         const color = links.mark.encoders.color.branches[0].predicate;
         const translated = createWebGpuMarkConfig(
             links.mark,
@@ -166,7 +166,7 @@ describe("logical selection predicates", () => {
             UnitView
         );
         const predicate = view.mark.encoders.fill.branches[0].predicate;
-        const rows = view.getCollector().facetBatches.get(undefined);
+        const rows = Array.from(view.getDataReadout().getFacetRows(undefined));
 
         view.paramRuntime.setValue("brush", {
             type: "interval",

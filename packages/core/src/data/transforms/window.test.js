@@ -1,8 +1,7 @@
 import { describe, expect, test } from "vitest";
 import Collector from "../collector.js";
 import { processData } from "../flowTestUtils.js";
-import { optimizeDataFlow } from "../flowOptimizer.js";
-import { buildDataFlow } from "../../view/flowBuilder.js";
+import { initializeColumnarViewData } from "../columnarViewBinding.js";
 import { createTestViewContext } from "../../view/testUtils.js";
 import createTransform from "./transformFactory.js";
 import WindowTransform from "./window.js";
@@ -515,14 +514,11 @@ describe("Window transform", () => {
             ],
         };
         const root = await context.createOrImportView(spec, null, null, "root");
-        const flow = buildDataFlow(root, context.dataFlow);
-        optimizeDataFlow(flow);
-
-        await flow.dataSources[0].load();
+        await initializeColumnarViewData(root);
 
         const [windowView, siblingView] = /** @type {any} */ (root).children;
         expect(
-            [...windowView.flowHandle.collector.getData()].map(
+            [...windowView.getDataReadout().getData()].map(
                 ({ value, next }) => ({ value, next })
             )
         ).toEqual([
@@ -530,11 +526,9 @@ describe("Window transform", () => {
             { value: 2, next: null },
         ]);
         expect(
-            [...siblingView.flowHandle.collector.getData()].map(
-                ({ value }) => ({
-                    value,
-                })
-            )
+            [...siblingView.getDataReadout().getData()].map(({ value }) => ({
+                value,
+            }))
         ).toEqual([{ value: 1 }, { value: 2 }]);
     });
 });

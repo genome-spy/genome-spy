@@ -180,7 +180,7 @@ test("lazy aggregation distinguishes initial unknown from first empty success an
     const signal = view
         .getDescendants()
         .find((child) => child.name === "signal");
-    expect(Array.from(signal.flowHandle.collector.getData())).toMatchObject([
+    expect(Array.from(signal.getDataReadout().getData())).toMatchObject([
         { x: 1, score: 0 },
         { x: 2, score: 2 },
     ]);
@@ -309,7 +309,7 @@ test("a lazy side-input revision publishes only after the primary rows consume i
     const signal = view
         .getDescendants()
         .find((child) => child.name === "signal");
-    expect(Array.from(signal.flowHandle.collector.getData())).toMatchObject([
+    expect(Array.from(signal.getDataReadout().getData())).toMatchObject([
         { x: 1, score: 3 },
         { x: 2, score: 4 },
     ]);

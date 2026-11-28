@@ -401,9 +401,9 @@ describe("GridView separators", () => {
         renderForLayout(view);
 
         const { horizontal, vertical } = getSeparatorViews(view);
-        const horizontalCount = horizontal.flowHandle.collector.getItemCount();
+        const horizontalCount = horizontal.getDataReadout().getItemCount();
         const verticalCount = vertical
-            ? vertical.flowHandle.collector.getItemCount()
+            ? vertical.getDataReadout().getItemCount()
             : 0;
 
         expect(horizontalCount).toBe(1);
@@ -867,8 +867,10 @@ describe("GridView separators", () => {
         const [firstChild, secondChild] = /** @type {UnitView[]} */ (
             view.children
         );
-        const firstDatum = Array.from(firstChild.getCollector().getData())[0];
-        const secondDatum = Array.from(secondChild.getCollector().getData())[0];
+        const firstDatum = Array.from(firstChild.getDataReadout().getData())[0];
+        const secondDatum = Array.from(
+            secondChild.getDataReadout().getData()
+        )[0];
 
         view.paramRuntime.setValue("width", 999);
         view.paramRuntime.setValue("height", 888);
@@ -951,9 +953,9 @@ describe("GridView separators", () => {
         renderForLayout(view);
 
         const { horizontal, vertical } = getSeparatorViews(view);
-        const horizontalCount = horizontal.flowHandle.collector.getItemCount();
+        const horizontalCount = horizontal.getDataReadout().getItemCount();
         const verticalCount = vertical
-            ? vertical.flowHandle.collector.getItemCount()
+            ? vertical.getDataReadout().getItemCount()
             : 0;
 
         expect(horizontalCount).toBe(1);
@@ -983,9 +985,9 @@ describe("GridView separators", () => {
         renderForLayout(view);
 
         const { horizontal, vertical } = getSeparatorViews(view);
-        const horizontalCount = horizontal.flowHandle.collector.getItemCount();
+        const horizontalCount = horizontal.getDataReadout().getItemCount();
         const verticalCount = vertical
-            ? vertical.flowHandle.collector.getItemCount()
+            ? vertical.getDataReadout().getItemCount()
             : 0;
 
         expect(horizontalCount).toBe(1);

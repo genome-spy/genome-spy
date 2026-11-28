@@ -2,8 +2,7 @@ import fs from "node:fs";
 
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-import Collector from "../data/collector.js";
-import CrossTransform from "../data/transforms/cross.js";
+import ColumnarReadout from "../data/columnarReadout.js";
 import { createHeadlessEngine } from "../genomeSpy/headlessBootstrap.js";
 import View from "../view/view.js";
 import * as resolutionMemberOrder from "./resolutionMemberOrder.js";
@@ -38,7 +37,7 @@ describe("Interactive updates keep scale-resolution work bounded", () => {
             "orderResolutionMembers"
         );
         const propsSpy = vi.spyOn(scalePropsResolver, "resolveScalePropsBase");
-        const getDomainSpy = vi.spyOn(Collector.prototype, "getDomain");
+        const getDomainSpy = vi.spyOn(ColumnarReadout.prototype, "getDomain");
 
         try {
             await createEngine(spec);
@@ -63,7 +62,6 @@ describe("Interactive updates keep scale-resolution work bounded", () => {
             resolutionMemberOrder,
             "orderResolutionMembers"
         );
-        const crossSpy = vi.spyOn(CrossTransform.prototype, "handle");
 
         try {
             const { view } = await createEngine(spec);
@@ -79,22 +77,26 @@ describe("Interactive updates keep scale-resolution work bounded", () => {
                 );
             const goodnessOfFit = goodnessOfFitContainer
                 ?.getDescendants()
-                .find((descendant) => descendant.flowHandle?.collector);
+                .find((descendant) => descendant.getDataReadout());
 
-            if (!target || !goodnessOfFit?.flowHandle?.collector) {
+            if (!target || !goodnessOfFit?.getDataReadout()) {
                 throw new Error(
                     "Expected the ASCAT ruler parameter and selected score view."
                 );
             }
 
             const initialScore = Array.from(
-                goodnessOfFit.flowHandle.collector.getData()
+                goodnessOfFit.getDataReadout().getData()
             )[0].goodnessOfFit;
+            const sunrise = view
+                .getDescendants()
+                .find((child) => child.name === "sunrise-rects")
+                .getDataReadout();
+            const sunriseRevision = sunrise.dataRevision;
 
             // Ignore the setup cost. This regression is about interactive updates.
             pathSpy.mockClear();
             orderSpy.mockClear();
-            crossSpy.mockClear();
 
             target.paramRuntime.setValue("selectedFit", {
                 type: "ruler",
@@ -103,17 +105,16 @@ describe("Interactive updates keep scale-resolution work bounded", () => {
 
             await Promise.resolve();
 
-            expect(crossSpy).not.toHaveBeenCalled();
+            expect(sunrise.dataRevision).toBe(sunriseRevision);
             expect(orderSpy).not.toHaveBeenCalled();
             expect(pathSpy).not.toHaveBeenCalled();
             expect(
-                Array.from(goodnessOfFit.flowHandle.collector.getData())[0]
+                Array.from(goodnessOfFit.getDataReadout().getData())[0]
                     .goodnessOfFit
             ).not.toBe(initialScore);
         } finally {
             pathSpy.mockRestore();
             orderSpy.mockRestore();
-            crossSpy.mockRestore();
         }
     });
 
@@ -128,7 +129,7 @@ describe("Interactive updates keep scale-resolution work bounded", () => {
         const sunrise = view
             .getDescendants()
             .find((descendant) => descendant.name === "sunrise-rects")
-            ?.flowHandle?.collector;
+            ?.getDataReadout();
 
         if (!target || !sunrise) {
             throw new Error(
@@ -155,54 +156,48 @@ describe("Interactive updates keep scale-resolution work bounded", () => {
 
     test("balanced-segment weighting recomputes the ASCAT sunrise grid", async () => {
         const spec = createTrimmedAscatSpec();
-        const crossSpy = vi.spyOn(CrossTransform.prototype, "handle");
 
-        try {
-            const { view } = await createEngine(spec);
-            const target = view
-                .getDescendants()
-                .find((descendant) =>
-                    descendant.paramRuntime.hasLocalParam("downweightBalanced")
-                );
-            const sunrise = view
-                .getDescendants()
-                .find((descendant) => descendant.name === "sunrise-rects");
+        const { view } = await createEngine(spec);
+        const target = view
+            .getDescendants()
+            .find((descendant) =>
+                descendant.paramRuntime.hasLocalParam("downweightBalanced")
+            );
+        const sunrise = view
+            .getDescendants()
+            .find((descendant) => descendant.name === "sunrise-rects");
 
-            if (!target || !sunrise?.flowHandle?.collector) {
-                throw new Error(
-                    "Expected the ASCAT weighting parameter and sunrise view."
-                );
+        if (!target || !sunrise?.getDataReadout()) {
+            throw new Error(
+                "Expected the ASCAT weighting parameter and sunrise view."
+            );
+        }
+
+        const initialDistance = Array.from(
+            sunrise.getDataReadout().getData()
+        )[0].meanRoundingError;
+
+        const score = view
+            .getDescendants()
+            .find((v) => v.name === "bar")
+            .getDataReadout();
+        const initialScore = Array.from(score.getData())[0].goodnessOfFit;
+        for (const enabled of [false, true, false, true]) {
+            target.paramRuntime.setValue("downweightBalanced", enabled);
+            await target.paramRuntime.whenPropagated();
+
+            expect(sunrise.getDataReadout().getItemCount()).toBe(9);
+            expect(score.getItemCount()).toBe(1);
+            const distance = Array.from(sunrise.getDataReadout().getData())[0]
+                .meanRoundingError;
+            const goodness = Array.from(score.getData())[0].goodnessOfFit;
+            if (enabled) {
+                expect(distance).toBeCloseTo(initialDistance);
+                expect(goodness).toBeCloseTo(initialScore);
+            } else {
+                expect(distance).not.toBe(initialDistance);
+                expect(goodness).not.toBe(initialScore);
             }
-
-            const initialDistance = Array.from(
-                sunrise.flowHandle.collector.getData()
-            )[0].meanRoundingError;
-            crossSpy.mockClear();
-
-            const score = view.getDescendants().find((v) => v.name === "bar")
-                .flowHandle.collector;
-            const initialScore = Array.from(score.getData())[0].goodnessOfFit;
-            for (const enabled of [false, true, false, true]) {
-                target.paramRuntime.setValue("downweightBalanced", enabled);
-                await target.paramRuntime.whenPropagated();
-
-                expect(crossSpy).toHaveBeenCalled();
-                expect(sunrise.flowHandle.collector.getItemCount()).toBe(9);
-                expect(score.getItemCount()).toBe(1);
-                const distance = Array.from(
-                    sunrise.flowHandle.collector.getData()
-                )[0].meanRoundingError;
-                const goodness = Array.from(score.getData())[0].goodnessOfFit;
-                if (enabled) {
-                    expect(distance).toBeCloseTo(initialDistance);
-                    expect(goodness).toBeCloseTo(initialScore);
-                } else {
-                    expect(distance).not.toBe(initialDistance);
-                    expect(goodness).not.toBe(initialScore);
-                }
-            }
-        } finally {
-            crossSpy.mockRestore();
         }
     });
 
@@ -215,7 +210,7 @@ describe("Interactive updates keep scale-resolution work bounded", () => {
             "orderResolutionMembers"
         );
         const propsSpy = vi.spyOn(scalePropsResolver, "resolveScalePropsBase");
-        const getDomainSpy = vi.spyOn(Collector.prototype, "getDomain");
+        const getDomainSpy = vi.spyOn(ColumnarReadout.prototype, "getDomain");
 
         try {
             const { view, context } = await createEngine(spec);
@@ -225,7 +220,7 @@ describe("Interactive updates keep scale-resolution work bounded", () => {
                 .getDescendants()
                 .find((descendant) => descendant.name === "sunrise-rects");
 
-            if (!dataSource || !sunrise?.flowHandle?.collector) {
+            if (!dataSource || !sunrise?.getDataReadout()) {
                 throw new Error(
                     "Expected the named ASCAT dataset and sunrise grid."
                 );
@@ -242,7 +237,7 @@ describe("Interactive updates keep scale-resolution work bounded", () => {
             dataSource.dataSource.updateDynamicData(SEGMENTS_S96.slice(0, 5));
 
             const scores = Array.from(
-                sunrise.flowHandle.collector.getData(),
+                sunrise.getDataReadout().getData(),
                 (datum) => datum.meanRoundingError
             );
             expect(color.getDomain()).toEqual([

@@ -535,7 +535,7 @@ describe("embed param API", () => {
         );
     });
 
-    test("exposes row-backed point selection snapshots", async () => {
+    test("exposes point selection record snapshots", async () => {
         const { view: root } = await createHeadlessEngine(
             makeUnit("root", [{ name: "selected", select: "point" }])
         );
@@ -548,7 +548,7 @@ describe("embed param API", () => {
             data: [],
         });
 
-        const datum = /** @type {any} */ (root).getCollector().getData()[0];
+        const [datum] = root.getDataReadout().getData();
         root.paramRuntime.setValue("selected", {
             type: "single",
             datum,

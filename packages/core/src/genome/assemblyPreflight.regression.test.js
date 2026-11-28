@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { initializeViewSubtree } from "../data/flowInit.js";
+import { initializeColumnarViewData } from "../data/columnarViewBinding.js";
 import { createHeadlessViewHierarchy } from "../genomeSpy/headlessBootstrap.js";
 import { ensureAssembliesForView } from "./assemblyPreflight.js";
 
@@ -97,9 +97,7 @@ describe("assembly preflight import regression", () => {
 
         await ensureAssembliesForView(view, context.genomeStore);
 
-        expect(() =>
-            initializeViewSubtree(view, context.dataFlow)
-        ).not.toThrow();
+        await initializeColumnarViewData(view);
         expect(fetchSpy).toHaveBeenCalledTimes(2);
     });
 
@@ -163,9 +161,7 @@ describe("assembly preflight import regression", () => {
 
         await ensureAssembliesForView(view, context.genomeStore);
 
-        expect(() =>
-            initializeViewSubtree(view, context.dataFlow)
-        ).not.toThrow();
+        await initializeColumnarViewData(view);
         expect(fetchSpy).toHaveBeenCalledTimes(1);
     });
 });

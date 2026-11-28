@@ -6,7 +6,7 @@ import {
 } from "../kernels/dendrogramLayout.js";
 import { hasCell, readCell } from "../nestedColumns.js";
 import { bindScalar } from "../expressions/scalar.js";
-import { retainValue } from "../graph.js";
+import { rowCount } from "../block.js";
 import { UNIQUE_ID_KEY } from "../kernels/identifierAllocator.js";
 
 /** @param {import("../../../spec/transform.js").DendrogramParams} spec @param {import("../expressions/scalar.js").ExpressionCompiler} [compile] @returns {import("../graph.js").Operator} */
@@ -32,7 +32,7 @@ export function createDendrogram(spec, compile) {
                 ? undefined
                 : {
                       initial: Object.freeze([]),
-                      read: (table) => domains.get(table) ?? retainValue,
+                      read: (table) => domains.get(table),
                       equals: (old, next) =>
                           old.length === next.length &&
                           old.every(
@@ -44,9 +44,23 @@ export function createDendrogram(spec, compile) {
                   },
         run(table, parameters) {
             const order = leafOrder.read(parameters);
-            /** @type {unknown[] | undefined} */
-            let domain;
+            const publishing = spec.domainParam !== undefined;
+            /** @type {unknown[]} */
+            let domain = [];
             const output = table.map((facet) => {
+                if (publishing) {
+                    if (facet.key !== null)
+                        throw new Error(
+                            "Publishing dendrograms do not support facets."
+                        );
+                    const files = new Set(
+                        facet.blocks.filter(rowCount).map((block) => block.file)
+                    );
+                    if (files.size > 1)
+                        throw new Error(
+                            "Publishing dendrograms require one tree per completed flow."
+                        );
+                }
                 const rows = Array.from(blockRows(facet.blocks));
                 const { nodes, categories } = layoutDendrogram(
                     rows,
@@ -98,8 +112,7 @@ export function createDendrogram(spec, compile) {
                     blocks: [{ length: edges.length, columns }],
                 };
             });
-            if (spec.domainParam !== undefined && domain)
-                domains.set(output, Object.freeze(domain));
+            if (publishing) domains.set(output, Object.freeze(domain));
             return output;
         },
     };

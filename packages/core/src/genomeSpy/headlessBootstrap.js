@@ -182,7 +182,7 @@ export function prepareViewHierarchy(viewRoot) {
 /**
  * Creates a real view hierarchy and initializes its dataflow without touching
  * browser-only subsystems such as WebGL or DOM event wiring.
- * The columnar option selects the internal eager integration path.
+ * Legacy comparison fixtures can select the row engine explicitly.
  *
  * @param {RootSpec} spec
  * @param {{
@@ -195,11 +195,12 @@ export function prepareViewHierarchy(viewRoot) {
  * @returns {Promise<{ view: import("../view/view.js").default, context: ViewContext }>}
  */
 export async function createHeadlessEngine(spec, options = {}) {
+    const columnar = options.columnar ?? true;
     const context =
         options.context ?? createHeadlessViewContext(options.contextOptions);
     if (
         context.columnarBinding ||
-        (options.columnar &&
+        (columnar &&
             (context.dataFlow.dataSources.length ||
                 context.dataFlow.collectors.length))
     ) {
@@ -217,7 +218,7 @@ export async function createHeadlessEngine(spec, options = {}) {
     await initializeViewGuides(view);
     prepareViewHierarchy(view);
 
-    if (options.columnar) {
+    if (columnar) {
         await initializeColumnarViewData(view, options.onDataFlowBuilt);
     } else {
         await initializeViewData(

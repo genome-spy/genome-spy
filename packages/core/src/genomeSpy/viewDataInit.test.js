@@ -17,7 +17,7 @@ import {
 } from "./viewDataInit.js";
 import { transforms } from "../data/transforms/transformFactory.js";
 import Transform from "../data/transforms/transform.js";
-import { loadViewSubtreeData } from "../data/flowInit.js";
+import { loadDataSourceOnce } from "../data/flowInit.js";
 
 describe("viewDataInit", () => {
     test.each([
@@ -127,15 +127,15 @@ describe("viewDataInit", () => {
                 .getDescendants()
                 .find((view) => view.name === "sequence");
             expect(detail.isConfiguredVisible()).toBe(initiallyVisible);
-            expect(!!detail.flowHandle).toBe(initiallyVisible);
+            expect(!!detail.getDataReadout()).toBe(initiallyVisible);
             const scale = root.getScaleResolution("x");
             await scale.zoomTo([0, 5000], 0);
             await root.paramRuntime.whenPropagated();
             expect(detail.isConfiguredVisible()).toBe(true);
             await vi.waitFor(() =>
-                expect(detail.flowHandle?.collector.getItemCount()).toBe(1)
+                expect(detail.getDataReadout().getItemCount()).toBe(1)
             );
-            const handle = detail.flowHandle;
+            const readout = detail.getDataReadout();
             await scale.zoomTo([0, 9999], 0);
             expect(scale.getDomain()).toEqual([0, 10000]);
             await root.paramRuntime.whenPropagated();
@@ -143,7 +143,7 @@ describe("viewDataInit", () => {
             await scale.zoomTo([0, 7000], 0);
             await root.paramRuntime.whenPropagated();
             expect(detail.isConfiguredVisible()).toBe(true);
-            expect(detail.flowHandle).toBe(handle);
+            expect(detail.getDataReadout()).toBe(readout);
         }
     );
 
@@ -163,7 +163,7 @@ describe("viewDataInit", () => {
         await view.paramRuntime.whenPropagated();
         expect(view.isConfiguredVisible()).toBe(true);
         await vi.waitFor(() =>
-            expect(view.flowHandle?.collector.getItemCount()).toBe(1)
+            expect(view.getDataReadout().getItemCount()).toBe(1)
         );
     });
 
@@ -195,7 +195,7 @@ describe("viewDataInit", () => {
 
         root.paramRuntime.setValue("showPeer", true);
         await vi.waitFor(() =>
-            expect(peer.flowHandle?.collector.getItemCount()).toBe(1)
+            expect(peer.getDataReadout().getItemCount()).toBe(1)
         );
         expect(reportError).not.toHaveBeenCalled();
     });
@@ -260,7 +260,7 @@ describe("viewDataInit", () => {
         await root.paramRuntime.whenPropagated();
         fonts.resolve();
         await launch;
-        expect(root.flowHandle.collector.getItemCount()).toBe(1);
+        expect(root.getDataReadout().getItemCount()).toBe(1);
     });
 
     test("skips hidden subtrees during initial data initialization", async () => {
@@ -305,7 +305,7 @@ describe("viewDataInit", () => {
             .getDescendants()
             .find((view) => view.name === "hidden");
 
-        expect(visibleView?.flowHandle?.collector).toBeDefined();
+        expect(visibleView?.getDataReadout()).toBeDefined();
         expect(visibleView?.getDataInitializationState()).toBe("ready");
 
         // Hidden views should not allocate collectors or mark initialization.
@@ -359,7 +359,7 @@ describe("viewDataInit", () => {
         const hiddenView = root
             .getDescendants()
             .find((view) => view.name === "hidden");
-        const visibleCollector = visibleView?.flowHandle?.collector;
+        const visibleCollector = visibleView?.getDataReadout();
 
         // Toggle visibility predicate to include the previously hidden view.
         context.isViewConfiguredVisible = () => true;
@@ -370,9 +370,9 @@ describe("viewDataInit", () => {
             context.textMetrics
         );
 
-        expect(hiddenView?.flowHandle?.collector).toBeDefined();
+        expect(hiddenView?.getDataReadout()).toBeDefined();
         expect(hiddenView?.getDataInitializationState()).toBe("ready");
-        expect(visibleView?.flowHandle?.collector).toBe(visibleCollector);
+        expect(visibleView?.getDataReadout()).toBe(visibleCollector);
     });
 
     test("loads transformed coordinate lookup data for newly visible views", async () => {
@@ -606,7 +606,7 @@ describe("viewDataInit", () => {
         resolvePendingFont();
         await initPromise;
 
-        const collector = root.flowHandle?.collector;
+        const collector = root.getDataReadout();
         const datum = collector ? [...collector.getData()][0] : undefined;
         expect(datum?.width).toBe(24);
     });
@@ -724,7 +724,7 @@ describe("viewDataInit", () => {
             throw new Error("Expected a unit view for base branch.");
         }
 
-        const dataSource = baseView.flowHandle?.dataSource;
+        const dataSource = baseView.getDataSource();
         if (!dataSource) {
             throw new Error("Expected base view to have a data source.");
         }
@@ -776,7 +776,7 @@ describe("viewDataInit", () => {
 
         // The new collector should have data even though the data source
         // was not reloaded.
-        const summaryCollector = summaryView.flowHandle?.collector;
+        const summaryCollector = summaryView.getDataReadout();
         expect(summaryCollector).toBeDefined();
         expect(summaryCollector?.completed).toBe(true);
         expect(Array.from(summaryCollector.getData())).toMatchObject([
@@ -840,7 +840,7 @@ describe("viewDataInit", () => {
         );
 
         expect(
-            Array.from(root.children[0].flowHandle.collector.getData())
+            Array.from(root.children[0].getDataReadout().getData())
         ).toMatchObject([{ x: 1, label: "A" }]);
     });
 
@@ -871,7 +871,7 @@ describe("viewDataInit", () => {
         // The inserted collector sees only the tail of this interrupted stream.
         const started = Promise.withResolvers();
         const finish = Promise.withResolvers();
-        const source = root.flowHandle.dataSource;
+        const source = root.getDataSource();
         const load = vi
             .spyOn(source, "load")
             .mockImplementationOnce(async () => {
@@ -883,7 +883,7 @@ describe("viewDataInit", () => {
                 for (const child of source.children) child.handle({ x: 2 });
                 source.complete();
             });
-        const loading = loadViewSubtreeData(root, new Set([source]));
+        const loading = loadDataSourceOnce(source);
         await started.promise;
         vi.spyOn(context.textMetrics, "waitUntilReady").mockImplementationOnce(
             async () => {
@@ -899,7 +899,7 @@ describe("viewDataInit", () => {
         );
 
         expect(
-            Array.from(root.children[1].flowHandle.collector.getData())
+            Array.from(root.children[1].getDataReadout().getData())
         ).toMatchObject([{ x: 1 }, { x: 2 }]);
         expect(load).toHaveBeenCalledTimes(2);
     });
@@ -1034,7 +1034,7 @@ describe("viewDataInit", () => {
             () => undefined
         );
 
-        const dataSource = root.flowHandle?.dataSource;
+        const dataSource = root.getDataSource();
         if (!(dataSource instanceof NamedSource)) {
             throw new Error(
                 "Expected a named data source with updateDynamicData"
@@ -1053,7 +1053,7 @@ describe("viewDataInit", () => {
 
         dataSource.updateDynamicData(data);
 
-        const collector = root.flowHandle?.collector;
+        const collector = root.getDataReadout();
         if (!collector) {
             throw new Error("Expected a collector after initialization.");
         }

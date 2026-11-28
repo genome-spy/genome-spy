@@ -52,7 +52,6 @@ test.each(
 )(
     "locates $declaration.type construction errors with sideInput=$sideInput",
     async ({ declaration, sideInput }) => {
-        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
         const spec = /** @type {import("../spec/root.js").RootSpec} */ ({
             data: { values: [{ present: 1 }] },
             // A nested failure must identify its own declaration, not the outer join.
@@ -72,14 +71,19 @@ test.each(
         await expect(
             createHeadlessEngine(spec, { context: locatedContext(declaration) })
         ).rejects.toSatisfy((error) => {
-            expect(error.message).toContain("Cannot initialize");
+            expect(error.message).toMatch(
+                declaration.type === "regexExtract"
+                    ? /regular expression/
+                    : declaration.type === "project"
+                      ? /unequal lengths/
+                      : /same length/
+            );
             expect(getSpecErrorLocation(error)).toEqual({
                 origin: "declaration",
                 path: [],
             });
             if (declaration.type === "regexExtract")
-                expect(error.cause).toBeInstanceOf(SyntaxError);
-            expect(warn).toHaveBeenCalledExactlyOnceWith(error.cause);
+                expect(error).toBeInstanceOf(SyntaxError);
             return true;
         });
     }
@@ -515,7 +519,8 @@ test.each([false, true])(
         );
         const source = view
             .getDescendants()
-            .find((v) => v.flowHandle?.dataSource).flowHandle.dataSource;
+            .map((child) => child.getDataSource())
+            .find(Boolean);
         const registry = context.dataFlow.loadingStatusRegistry;
         const entry = registry
             .getSnapshot()
