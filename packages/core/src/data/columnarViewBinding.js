@@ -365,9 +365,10 @@ export default class ColumnarViewBinding {
             binding: true,
         };
         this.#views.set(view, owner);
-        let relation = view.spec.data
-            ? this.#input(view.spec.data, owner)
-            : view.dataParent && this.#bind(view.dataParent);
+        /** @type {Handle | undefined} */
+        let relation;
+        if (view.spec.data) relation = this.#input(view.spec.data, owner);
+        else if (view.dataParent) relation = this.#bind(view.dataParent);
         owner.dataSource = owner.sources
             .values()
             .find((source) => source.handle === relation)?.source;

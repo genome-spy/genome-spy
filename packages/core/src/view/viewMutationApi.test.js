@@ -836,32 +836,40 @@ describe("ViewMutationApi", () => {
     });
 
     test("initializes chrome views for dynamically inserted concat children", async () => {
-        const { view } = await createHeadlessEngine({
-            vconcat: [
-                {
-                    name: "tracks",
-                    vconcat: [],
-                },
-            ],
-            config: {
-                view: {
-                    stroke: "lightgray",
+        const { view } = await createHeadlessEngine(
+            {
+                vconcat: [
+                    {
+                        name: "tracks",
+                        vconcat: [],
+                    },
+                ],
+                config: {
+                    view: {
+                        stroke: "lightgray",
+                    },
                 },
             },
-        });
+            { columnar: true }
+        );
 
         const api = createViewMutationApi({ viewRoot: view });
         await api.insert(
             { scope: [], view: "tracks" },
             {
-                ...makeUnitSpec("summary"),
-                title: "Summary track",
+                vconcat: [
+                    {
+                        ...makeUnitSpec("summary"),
+                        title: "Summary track",
+                    },
+                ],
             }
         );
 
         const summary = view
             .getDescendants()
             .find((descendant) => descendant.name === "summary");
+        expect(summary.getDataReadout().getItemCount()).toBeGreaterThan(0);
         const chrome = view
             .getDescendants()
             .filter(
