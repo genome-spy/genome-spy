@@ -2433,3 +2433,39 @@ replay through all four entry points. The initial packaged run failed because
 the smoke script still read the deleted collector registry. After updating the
 script to check the live binding and published rows, every entry passed. The
 paired synthetic benchmark checked equal outputs for all three workloads.
+
+### Native Parquet ingress on PISA
+
+The embedded eager URL source can publish a block from its registered Parquet
+reader. Standalone row readers and authored parse or descriptor fields use the
+ordinary record path. All native files in a load decode before the source
+publishes them in descriptor order. Both transports enter the same graph
+settlement. The composed lookup test checks file provenance and published rows.
+
+On hyparquet 1.31.2, Node 26.8.1, and the cached PISA matrix (541,501 rows,
+2,673,598 bytes, SHA-256
+`bca657e584cbc8a8aecbcd0961c73dbe89910fd3341c77258b5f72d2116f9497`),
+12 alternating warm samples took 80.18 ms median for row decode plus packing
+(range 76.93–83.27) and 13.44 ms for public chunk decode plus stitching
+(12.57–14.65). The separate row-decode and packing medians were 28.19 ms and
+51.37 ms. Every record matched, including both smaller PISA fixtures. GC ran
+before each timed Node sample.
+
+Seven paired Chromium/WebGL first draws with the same PISA responses and two
+warmup pairs took 249.4 ms versus 185.5 ms through `gl.finish()`. The middle
+halves were 248.5–250.9 ms and 184.2–190.0 ms. From matrix response to completed
+draw, the medians were 132.7 and 65.1 ms. The published 541,501 cells, 1,350 zoom
+labels and cropped matrix pixel hash matched. The matrix was fetched once and
+the rect publication revision survived zoom and reset. The first browser harness
+used a bare Vite server, which served GLSL as JavaScript. Core's Vite
+configuration fixed the harness.
+
+A separate dependency trial found no PISA gain from upgrading hyparquet.
+Across 12 paired samples, public chunk decode medians were 11.54, 11.51, 11.82,
+and 11.66 ms for 1.31.2, 1.31.5, 1.32.0, and 1.33.2. A synthetic Parquet file with
+128 rows and 1,024 nested leaf fields took 113.37 ms on 1.31.2 and 19.80 ms on
+1.31.5, in line with the upstream schema-tree fix. Version 1.33.2 also changes
+absent optional struct, list, and map values from undefined to null. A later
+dependency change can target the wide-schema gain and verify nullable
+composites against the existing contract.
+[Upstream changelog](https://github.com/hyparam/hyparquet/blob/master/CHANGELOG.md#changelog)

@@ -47,4 +47,10 @@ function getExactBuffer(data) {
 
 parquet.responseType = "arrayBuffer";
 
+/** @param {ArrayBuffer} buffer */
+parquet.readColumns = async (buffer) => {
+    const { readParquetColumns } = await import("./parquetColumns.js");
+    return readParquetColumns(buffer);
+};
+
 vegaFormats("parquet", parquet);

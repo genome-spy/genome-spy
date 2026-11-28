@@ -1,6 +1,6 @@
 import { getSpecErrorLocation } from "../../utils/specError.js";
 import { logError } from "../../utils/errorPresentation.js";
-import { read } from "vega-loader";
+import { formats, read } from "vega-loader";
 import {
     getFormat,
     hasGzipExtension,
@@ -21,6 +21,10 @@ import {
     UrlLimitExceededError,
 } from "./urlDescriptor.js";
 
+/** @typedef {import("../columnar/block.js").Block} Block */
+/** @typedef {import("../../types/flowBatch.js").FileBatch} FileBatch */
+/** @typedef {{readColumns?: (content: ArrayBuffer) => Promise<Block>}} ColumnarFormat */
+
 const gzipMimeTypes = new Set(["application/gzip", "application/x-gzip"]);
 const textDecoder = new TextDecoder();
 
@@ -31,6 +35,9 @@ const textDecoder = new TextDecoder();
 export default class UrlSource extends DataSource {
     #abortController = new AbortController();
     #downstreamProcessingError = false;
+
+    /** @type {((file: FileBatch, block: Block) => void) | undefined} */
+    acceptColumnBlock;
 
     /**
      * @param {import("../../spec/data.js").UrlData} params
@@ -120,12 +127,27 @@ export default class UrlSource extends DataSource {
                 const format = getFormat(this.params, firstUrl);
                 const type = responseType(format.type);
 
+                const reader = /** @type {ColumnarFormat | undefined} */ (
+                    formats(format.type)
+                );
+                // The ordinary reader still applies authored parse options and
+                // descriptor fields, including the descriptor conflict check.
+                const readColumns =
+                    this.acceptColumnBlock &&
+                    type === "arrayBuffer" &&
+                    !format.parse &&
+                    descriptors.every((entry) => !entry.fields)
+                        ? reader?.readColumns
+                        : undefined;
+
                 /**
                  * @param {any} content
                  * @param {import("./urlDescriptor.js").UrlDescriptor} descriptor
                  */
                 const readAndParse = async (content, descriptor) => {
                     try {
+                        if (readColumns) return await readColumns(content);
+
                         /** @type {any[] | Promise<any[]>} */
                         const dataOrPromise = read(
                             content,
@@ -174,13 +196,26 @@ export default class UrlSource extends DataSource {
 
                 if (!isCurrent()) return;
 
-                await Promise.all(
+                const blocks = await Promise.all(
                     loaded.map((entry) =>
                         entry
                             ? readAndParse(entry.content, entry.descriptor)
                             : undefined
                     )
                 );
+                if (readColumns && isCurrent()) {
+                    for (const [index, block] of blocks.entries()) {
+                        if (block) {
+                            this.acceptColumnBlock(
+                                {
+                                    type: "file",
+                                    url: loaded[index].descriptor.url,
+                                },
+                                block
+                            );
+                        }
+                    }
+                }
             }
         } catch (cause) {
             if (!(cause instanceof UrlLimitExceededError)) error = cause;

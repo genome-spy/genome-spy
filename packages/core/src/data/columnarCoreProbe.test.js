@@ -1,4 +1,6 @@
 import { expect, onTestFinished, test, vi } from "vitest";
+import parquet from "./formats/parquet.js";
+import { parquetFixture } from "./formats/parquet.test.fixture.js";
 import ColumnarReadout from "./columnarReadout.js";
 import { UNIQUE_ID_KEY } from "./transforms/identifier.js";
 import {
@@ -94,6 +96,56 @@ test("replays a columnar interval filter when its brush changes", async () => {
     filtered.paramRuntime.setValue("brush", intervalSelection({ x: [3, 6] }));
     await view.paramRuntime.whenPropagated();
     expect([...readout.getData()].map((row) => row.pos)).toEqual([4]);
+});
+
+test("publishes Parquet files in declaration order through a lookup", async () => {
+    const urls = ["first.parquet", "second.parquet"];
+    const readColumns = vi.spyOn(parquet, "readColumns");
+    vi.stubGlobal("fetch", async () => new Response(parquetFixture));
+    onTestFinished(() => {
+        vi.unstubAllGlobals();
+        readColumns.mockRestore();
+    });
+
+    const { view: root } = await createHeadlessEngine({
+        name: "parquet",
+        data: { url: urls },
+        transform: [
+            {
+                type: "lookup",
+                key: "id",
+                fields: "sample",
+                values: ["label"],
+                from: { values: [{ id: "S2", label: "second" }] },
+                default: "unmatched",
+            },
+        ],
+        mark: "point",
+    });
+    onTestFinished(() => root.disposeSubtree());
+    const readout = unit(root, "parquet").getDataReadout();
+    if (!(readout instanceof ColumnarReadout)) {
+        throw new Error("Expected a columnar readout.");
+    }
+
+    expect(readColumns).toHaveBeenCalledTimes(2);
+    expect(
+        readout.snapshot.facets[0].blocks.map(
+            ({ file }) => /** @type {FileBatch} */ (file).url
+        )
+    ).toEqual(urls);
+    expect(
+        [...readout.getData()].map(({ sample, value, label }) => [
+            sample,
+            value,
+            label,
+        ])
+    ).toEqual([
+        ["S1", 10, "unmatched"],
+        ["S2", 20, "second"],
+        ["S1", 10, "unmatched"],
+        ["S2", 20, "second"],
+    ]);
 });
 
 test("settles real Core sources, scoped params and scale mapping through the columnar graph", async () => {

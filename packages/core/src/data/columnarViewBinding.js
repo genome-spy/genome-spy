@@ -71,9 +71,11 @@ function packSourceRows(rows, file) {
     return rootListBlock(listColumn(offsets, values), file);
 }
 
+/** @typedef {{file: import("../types/flowBatch.js").FileBatch, rows: import("./dataReadout.js").Datum[]}} RowFile */
+
 /** Connects an existing loader to the graph's file-block boundary. */
 class SourceBatches extends FlowNode {
-    /** @type {{file: import("../types/flowBatch.js").FileBatch, rows: import("./dataReadout.js").Datum[]}[]} */
+    /** @type {(RowFile | import("./columnar/block.js").Block)[]} */
     #files = [];
 
     /** @param {DataSource} source @param {(read: () => SourceUpdate) => void} submit */
@@ -81,6 +83,11 @@ class SourceBatches extends FlowNode {
         super();
         this.source = source;
         this.submit = submit;
+        if (source instanceof UrlSource) {
+            source.acceptColumnBlock = (file, block) => {
+                this.#files.push({ ...block, file });
+            };
+        }
     }
 
     reset() {
@@ -97,7 +104,8 @@ class SourceBatches extends FlowNode {
 
     /** @param {import("./dataReadout.js").Datum} datum */
     handle(datum) {
-        this.#files.at(-1).rows.push(datum);
+        const file = /** @type {RowFile} */ (this.#files.at(-1));
+        file.rows.push(datum);
     }
 
     complete() {
@@ -121,8 +129,10 @@ class SourceBatches extends FlowNode {
                           {
                               key: null,
                               metadata: loadedDomain && { loadedDomain },
-                              blocks: files.map(({ file, rows }) =>
-                                  packSourceRows(rows, file)
+                              blocks: files.map((file) =>
+                                  "rows" in file
+                                      ? packSourceRows(file.rows, file.file)
+                                      : file
                               ),
                           },
                       ],
