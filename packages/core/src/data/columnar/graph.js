@@ -156,6 +156,33 @@ export class Graph {
         }
     }
 
+    /** Read the graph's primary edges and latest available tables for debugging. */
+    *debugNodes() {
+        for (const [handle, node] of this.#relations) {
+            const result =
+                node.kind === "source" ? node.result : node.cache?.result;
+            yield {
+                handle,
+                identity: node,
+                kind: node.kind,
+                parent: node.kind === "transform" ? node.primary : undefined,
+                table: result?.status === "ready" ? result.table : undefined,
+            };
+        }
+        for (const [handle, endpoint] of this.#collectors) {
+            yield {
+                handle,
+                identity: endpoint,
+                kind: /** @type {const} */ ("collector"),
+                parent: endpoint.input,
+                table:
+                    endpoint.state.status === "ready"
+                        ? endpoint.state.snapshot.facets
+                        : undefined,
+            };
+        }
+    }
+
     /**
      * Source dependencies of a relation, including side and value producers.
      * @param {Handle} relation

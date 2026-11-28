@@ -172,8 +172,8 @@ export default class ColumnarViewBinding {
     #outputs = new Map();
     /** @type {Map<Handle, ColumnarReadout>} */
     #readouts = new Map();
-    /** @type {Map<Handle, import("../types/embedApi.js").SpecLocation>} */
-    #locations = new Map();
+    /** @type {Map<Handle, {location: import("../types/embedApi.js").SpecLocation, spec?: Transform}>} */
+    #transformOrigins = new Map();
     /** @type {Set<Handle>} */
     #authoredIdentifiers = new Set();
     /** @type {Map<Handle, View>} */
@@ -200,6 +200,35 @@ export default class ColumnarViewBinding {
     constructor(root) {
         this.root = root;
         this.runtime = root.paramRuntime;
+    }
+
+    *debugNodes() {
+        /** @type {Map<Handle, View>} */
+        const owners = new Map();
+        /** @type {Map<Handle, DataSource>} */
+        const sources = new Map();
+        for (const { view, handles } of this.#views.values()) {
+            for (const handle of handles) owners.set(handle, view);
+        }
+        for (const {
+            handle,
+            source,
+            owners: views,
+        } of this.#sources.values()) {
+            owners.set(handle, views.values().next().value);
+            sources.set(handle, source);
+        }
+        for (const node of this.#graph.debugNodes()) {
+            yield {
+                ...node,
+                view: owners.get(node.handle),
+                params:
+                    this.#transformOrigins.get(node.handle)?.spec ??
+                    sources.get(node.handle)?.getDebugState().params,
+                domainSensitiveScaleChannels:
+                    this.#domainSensitiveChannels.get(node.handle) ?? [],
+            };
+        }
     }
 
     /** @param {(dataFlow: import("./dataFlow.js").default) => void} [onDataFlowBuilt] */
@@ -550,7 +579,7 @@ export default class ColumnarViewBinding {
                         owner,
                         this.#graph.transform(relation, createPublish(spec))
                     );
-                    this.#locations.set(published, location);
+                    this.#transformOrigins.set(published, { location, spec });
                     this.#tables.set(
                         view.namedDataScope.getDerivedCollector(spec.dataset),
                         published
@@ -596,7 +625,7 @@ export default class ColumnarViewBinding {
                         deferReplay: debounce !== undefined,
                     })
                 );
-                this.#locations.set(relation, location);
+                this.#transformOrigins.set(relation, { location, spec });
                 if (spec.type === "identifier")
                     this.#authoredIdentifiers.add(relation);
                 if (
@@ -671,8 +700,8 @@ export default class ColumnarViewBinding {
                 parameters: { groups: membership },
             })
         );
-        this.#locations.set(prepared, location);
-        this.#locations.set(merged, location);
+        this.#transformOrigins.set(prepared, { location });
+        this.#transformOrigins.set(merged, { location });
         this.#facetScopes.set(merged, view);
         return merged;
     }
@@ -789,7 +818,7 @@ export default class ColumnarViewBinding {
         if (failure)
             throw annotateSpecError(
                 failure.error,
-                this.#locations.get(failure.origin)
+                this.#transformOrigins.get(failure.origin)?.location
             );
     };
 
@@ -838,7 +867,7 @@ export default class ColumnarViewBinding {
             this.#pendingParameters.delete(handle);
             this.#readouts.get(handle)?.dispose();
             this.#readouts.delete(handle);
-            this.#locations.delete(handle);
+            this.#transformOrigins.delete(handle);
             this.#authoredIdentifiers.delete(handle);
             this.#facetScopes.delete(handle);
             this.#domainSensitiveChannels.delete(handle);
