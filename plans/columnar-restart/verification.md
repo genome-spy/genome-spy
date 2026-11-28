@@ -355,7 +355,8 @@ control. Check that:
   documented behavior.
 - Representative interactions work through the same graph. Cover ASCAT gamma
   replay, ChromHMM window replacement and regrouping with provenance restore,
-  DynSeq, HG002 picking, GFF3, DepMap, and PISA.
+  DynSeq, HG002 picking, GFF3, DepMap, PISA, HCC1954, and indexed ClinVar VCF.
+  [Ordinary browser results](journal.md#ordinary-browser-parity)
 - On WebGL and WebGPU, resolve repeated picks from one cached picking buffer.
   Interleave a collector publication with an outstanding read and with a new
   pick before the next frame. Verify that the read is invalidated when its frame

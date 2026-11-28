@@ -2274,3 +2274,26 @@ a hidden value producer with debounced consumers. Keeping the initial settlement
 batch preserved that behavior. Existing live embed tests cover a shared request,
 independent primary and side requests, retry, disposal, and processing errors in
 Formula and Aggregate.
+
+### Ordinary browser parity
+
+Both checkouts initialized the 238 offline examples. The 212 ready deterministic
+cases matched ordered records, facet keys, and scale domains, and 25 randomized
+specs initialized. The multi-URL BigWig example remained pending headlessly,
+with an extra empty default bucket in the row readout. The full external
+inventory and behavioral checks for randomized specs remain release acceptance
+work.
+
+In Chromium, the ordinary entries matched frames and track counts for HCC1954,
+ClinVar, DepMap, PISA, and HG002 using recorded inputs. HG002's repeated pick
+returned the same read in both builds. GFF3 matched records, frames, and picks
+on startup, covered zoom, and window replacement. Six-frame translation matched
+records and frames on startup and window replacement. DynSeq matched published
+records after covered zoom, allele replacement, and loading a new window. App
+startup and gamma replay matched the 9,696-cell scores for both ASCAT samples.
+The paired ChromHMM runs above cover regrouping and undo.
+
+The Core Chromium suite passed all 33 tests, including the paired WebGL, WebGPU,
+Canvas, and SVG cases. Four WebGPU text checks initially failed because Vite
+denied a font path outside the worktree. Linking each checkout's own renderer
+resolved those failures without source changes.
