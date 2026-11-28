@@ -22,6 +22,7 @@ import { packRows } from "../fromRows.js";
 /** @param {Block} block @param {string | undefined} index */
 function flattenRoot(block, index) {
     const { root } = block;
+    if (!root && !block.length) return block;
     if (!root) throw new Error("Root Flatten requires list rows.");
     const childRows = [];
     const childIndices = [];

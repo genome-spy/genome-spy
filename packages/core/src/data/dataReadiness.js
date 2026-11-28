@@ -25,6 +25,15 @@ export function* iterateDataDependencies(output) {
     }
 }
 
+/** @param {import("../view/view.js").default} view */
+export function* iterateViewDataDependencies(view) {
+    if (view.context.columnarBinding) {
+        yield* view.context.columnarBinding.sourceDependencies(view);
+    } else if (view.flowHandle?.collector) {
+        yield* iterateDataDependencies(view.flowHandle.collector);
+    }
+}
+
 /**
  * Initial publication and current viewport coverage are distinct: omitting a
  * request checks publication only. Lazy sources retain their coverage policy.
@@ -33,7 +42,15 @@ export function* iterateDataDependencies(output) {
  * @param {import("./sources/lazy/singleAxisLazySource.js").DataReadinessRequest} [request]
  */
 export function isDataReady(output, request) {
-    for (const node of iterateDataDependencies(output)) {
+    return areDataDependenciesReady(iterateDataDependencies(output), request);
+}
+
+/**
+ * @param {Iterable<FlowNode>} nodes
+ * @param {import("./sources/lazy/singleAxisLazySource.js").DataReadinessRequest} [request]
+ */
+export function areDataDependenciesReady(nodes, request) {
+    for (const node of nodes) {
         if (!node.isDataReady()) {
             return false;
         }

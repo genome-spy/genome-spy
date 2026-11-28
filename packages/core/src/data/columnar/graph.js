@@ -142,6 +142,29 @@ export class Graph {
     }
 
     /**
+     * Source dependencies of a relation, including side and value producers.
+     * @param {Handle} relation
+     */
+    *sourceDependencies(relation) {
+        const pending = [relation];
+        const seen = new Set();
+        while (pending.length) {
+            const handle = pending.pop();
+            if (seen.has(handle)) continue;
+            seen.add(handle);
+            if (this.#parameters.has(handle)) continue;
+            const node = this.#requireRelation(handle);
+            if (node.kind === "source") {
+                yield handle;
+            } else {
+                pending.push(node.primary);
+                for (const [, input] of node.sides) pending.push(input);
+                for (const [, input] of node.parameters) pending.push(input);
+            }
+        }
+    }
+
+    /**
      * Apply accepted source and parameter updates and settle every active
      * collector and value output. A replay request admits a particular pending
      * revision. The result reports new replay revisions and cancellations for

@@ -1,5 +1,8 @@
 import Collector from "../data/collector.js";
-import { isDataReady, iterateDataDependencies } from "../data/dataReadiness.js";
+import {
+    areDataDependenciesReady,
+    iterateViewDataDependencies,
+} from "../data/dataReadiness.js";
 import DataSource from "../data/sources/dataSource.js";
 import SingleAxisLazySource from "../data/sources/lazy/singleAxisLazySource.js";
 import UnitView from "./unitView.js";
@@ -7,6 +10,8 @@ import UnitView from "./unitView.js";
 /**
  * @typedef {import("../view/view.js").default} View
  * @typedef {import("../data/flowNode.js").default} FlowNode
+ * @typedef {import("../data/dataReadout.js").DataReadout} DataReadout
+ * @typedef {{readout: DataReadout, nodes: FlowNode[]}} LazyBranch
  * @typedef {import("../data/sources/lazy/singleAxisLazySource.js").DataReadinessRequest} DataReadinessRequest
  */
 
@@ -54,9 +59,13 @@ export function isSubtreeReady(subtreeRoot, readinessRequest, viewFilter) {
     }
 
     for (const view of unitViews) {
-        /** @type {import("../data/collector.js").default | undefined} */
-        const collector = view.flowHandle?.collector;
-        if (!collector || !isDataReady(collector, readinessRequest)) {
+        if (
+            !view.getDataReadout()?.completed ||
+            !areDataDependenciesReady(
+                iterateViewDataDependencies(view),
+                readinessRequest
+            )
+        ) {
             return false;
         }
     }
@@ -73,29 +82,41 @@ export function isSubtreeReady(subtreeRoot, readinessRequest, viewFilter) {
  * @returns {boolean}
  */
 export function isSubtreeLazyReady(subtreeRoot, readinessRequest, viewFilter) {
-    return iterateLazyBranches(subtreeRoot, viewFilter).every((nodes) =>
-        isLazyBranchReady(nodes, readinessRequest)
+    return iterateLazyBranches(subtreeRoot, viewFilter).every((branch) =>
+        isLazyBranchReady(branch, readinessRequest)
     );
 }
 
 /**
  * @param {View} subtreeRoot
  * @param {(view: View) => boolean} [viewFilter]
+ * @returns {Generator<LazyBranch>}
  */
 function* iterateLazyBranches(subtreeRoot, viewFilter) {
-    for (const collector of collectSubtreeCollectors(subtreeRoot, viewFilter)) {
-        const nodes = Array.from(iterateDataDependencies(collector));
-        if (nodes.some((node) => node instanceof SingleAxisLazySource))
-            yield nodes;
+    const shouldConsiderView = viewFilter ?? isEffectivelyVisible;
+    /** @type {View[]} */
+    const views = [];
+    subtreeRoot.visit((view) => {
+        if (view instanceof UnitView && shouldConsiderView(view))
+            views.push(view);
+    });
+    for (const view of views) {
+        const readout = view.getDataReadout();
+        if (!readout) continue;
+        const nodes = Array.from(iterateViewDataDependencies(view));
+        if (nodes.some((node) => node instanceof SingleAxisLazySource)) {
+            yield { readout, nodes };
+        }
     }
 }
 
 /**
- * @param {FlowNode[]} nodes
+ * @param {LazyBranch} branch
  * @param {DataReadinessRequest | undefined} readinessRequest
  */
-function isLazyBranchReady(nodes, readinessRequest) {
+function isLazyBranchReady({ readout, nodes }, readinessRequest) {
     return (
+        readout.completed &&
         nodes.every((node) => node.isDataReady()) &&
         nodes.every(
             (node) =>
@@ -128,12 +149,12 @@ export function awaitSubtreeLazyReady(
         let settled = false;
         /** @type {Set<() => void>} */
         const unregisters = new Set();
-        /** @type {Set<import("../data/collector.js").default>} */
-        const observedCollectors = new Set();
+        /** @type {Set<DataReadout>} */
+        const observedReadouts = new Set();
 
         /** @type {(message: import("./view.js").BroadcastMessage) => void} */
         const broadcastListener = () => {
-            attachCollectors();
+            attachReadouts();
             checkReady();
         };
 
@@ -159,8 +180,8 @@ export function awaitSubtreeLazyReady(
                 );
                 if (
                     !areSubtreeSourcesSettled(context, branches) ||
-                    !branches.every((nodes) =>
-                        isLazyBranchReady(nodes, readinessRequest)
+                    !branches.every((branch) =>
+                        isLazyBranchReady(branch, readinessRequest)
                     )
                 )
                     return false;
@@ -176,19 +197,20 @@ export function awaitSubtreeLazyReady(
             return true;
         };
 
-        const attachCollectors = () => {
-            for (const output of collectSubtreeCollectors(
+        const attachReadouts = () => {
+            /** @param {DataReadout} readout */
+            const observe = (readout) => {
+                if (observedReadouts.has(readout)) return;
+                observedReadouts.add(readout);
+                unregisters.add(readout.observe(checkReady));
+            };
+            for (const { readout, nodes } of iterateLazyBranches(
                 subtreeRoot,
                 shouldConsiderView
             )) {
-                for (const node of iterateDataDependencies(output)) {
-                    if (
-                        node instanceof Collector &&
-                        !observedCollectors.has(node)
-                    ) {
-                        observedCollectors.add(node);
-                        unregisters.add(node.observe(checkReady));
-                    }
+                observe(readout);
+                for (const node of nodes) {
+                    if (node instanceof Collector) observe(node);
                 }
             }
         };
@@ -210,7 +232,7 @@ export function awaitSubtreeLazyReady(
         }
 
         try {
-            attachCollectors();
+            attachReadouts();
             unregisters.add(
                 context.dataFlow.loadingStatusRegistry.subscribe(checkReady)
             );
@@ -235,11 +257,11 @@ export function awaitSubtreeLazyReady(
  * relevant source, including eager inputs, so loading cannot mask a failure.
  *
  * @param {import("../types/viewContext.js").default} context
- * @param {FlowNode[][]} branches
+ * @param {LazyBranch[]} branches
  */
 function areSubtreeSourcesSettled(context, branches) {
     let loading = false;
-    for (const source of branches.values().flatMap((nodes) => nodes)) {
+    for (const source of branches.values().flatMap(({ nodes }) => nodes)) {
         if (!(source instanceof DataSource)) continue;
 
         const entry = context.dataFlow.loadingStatusRegistry.getSource(source);
@@ -261,35 +283,14 @@ function areSubtreeSourcesSettled(context, branches) {
 function collectLazyDataSources(subtreeRoot, viewFilter) {
     /** @type {Set<SingleAxisLazySource>} */
     const dataSources = new Set();
-    for (const collector of collectSubtreeCollectors(subtreeRoot, viewFilter)) {
-        for (const node of iterateDataDependencies(collector)) {
+    for (const { nodes } of iterateLazyBranches(subtreeRoot, viewFilter)) {
+        for (const node of nodes) {
             if (node instanceof SingleAxisLazySource) {
                 dataSources.add(node);
             }
         }
     }
     return dataSources;
-}
-
-/**
- * @param {View} subtreeRoot
- * @param {(view: View) => boolean} [viewFilter]
- * @returns {Set<Collector>}
- */
-function collectSubtreeCollectors(subtreeRoot, viewFilter) {
-    const shouldConsiderView = viewFilter ?? isEffectivelyVisible;
-    /** @type {Set<Collector>} */
-    const collectors = new Set();
-    subtreeRoot.visit((view) => {
-        if (
-            view instanceof UnitView &&
-            shouldConsiderView(view) &&
-            view.flowHandle?.collector
-        ) {
-            collectors.add(view.flowHandle.collector);
-        }
-    });
-    return collectors;
 }
 
 /**

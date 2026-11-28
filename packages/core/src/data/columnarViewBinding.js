@@ -2,8 +2,11 @@ import {
     Graph,
     createCollect,
     createIdentifier,
+    createLinearizeGenomicCoordinate,
     createPublish,
+    listColumn,
     packRows,
+    rootListBlock,
 } from "./columnar/index.js";
 import ColumnarReadout from "./columnarReadout.js";
 import { bindColumnarOperator } from "./columnarOperators.js";
@@ -15,13 +18,17 @@ import {
 import FlowNode from "./flowNode.js";
 import { NamedDataBinding } from "./namedDataScope.js";
 import createDataSource from "./sources/dataSourceFactory.js";
+import SingleAxisLazySource from "./sources/lazy/singleAxisLazySource.js";
 import NamedSource, { isNamedData } from "./sources/namedSource.js";
 import { getAuxiliaryDataInput } from "./transforms/auxiliaryData.js";
+import { getLocusGenome } from "./transforms/linearizeGenomicCoordinate.js";
 import { annotateSpecError } from "../utils/specError.js";
 import UnitView from "../view/unitView.js";
-import { getCompareParamsForView } from "../view/flowBuilder.js";
+import {
+    getCompareParamsForView,
+    linearizeLocusAccess,
+} from "../view/flowBuilder.js";
 import { isFacetSpec } from "../view/viewSpecGuards.js";
-import { isChromPosDef } from "../encoder/encoder.js";
 import { getInitializationDependencies } from "../genomeSpy/viewDataInit.js";
 
 /** @typedef {symbol} Handle */
@@ -35,7 +42,26 @@ import { getInitializationDependencies } from "../genomeSpy/viewDataInit.js";
 /** @typedef {{view: View, handles: Set<Handle>, sources: Set<SourceBinding>, subscriptions: (() => void)[], relation?: Handle, readout?: ColumnarReadout, binding: boolean}} BoundView */
 /** @typedef {{delay: number, timer?: ReturnType<typeof setTimeout>}} ReplayTimer */
 
-/** Connects an existing eager loader to the graph's file-block boundary. */
+/**
+ * @param {import("./dataReadout.js").Datum[]} rows
+ * @param {import("../types/flowBatch.js").FileBatch} file
+ */
+function packSourceRows(rows, file) {
+    if (!Array.isArray(rows[0])) return packRows(rows, file);
+    const offsets = new Uint32Array(rows.length + 1);
+    const values = [];
+    for (let i = 0; i < rows.length; i++) {
+        const list = rows[i];
+        if (!Array.isArray(list)) {
+            throw new Error("Expected list rows throughout the file batch.");
+        }
+        for (const item of list) values.push(item);
+        offsets[i + 1] = values.length;
+    }
+    return rootListBlock(listColumn(offsets, values), file);
+}
+
+/** Connects an existing loader to the graph's file-block boundary. */
 class SourceBatches extends FlowNode {
     /** @type {{file: import("../types/flowBatch.js").FileBatch, rows: import("./dataReadout.js").Datum[]}[]} */
     #files = [];
@@ -67,6 +93,13 @@ class SourceBatches extends FlowNode {
     complete() {
         const files = this.#files;
         this.#files = [];
+        // A lazy startup or invalidation completes without a published window.
+        if (
+            this.source instanceof SingleAxisLazySource &&
+            !this.source.getLoadedDomain()
+        )
+            return;
+
         // The loader records success after its completion fan-out. Read that
         // result once Core's scheduler accepts the completed publication.
         this.submit(() =>
@@ -77,7 +110,7 @@ class SourceBatches extends FlowNode {
                           {
                               key: null,
                               blocks: files.map(({ file, rows }) =>
-                                  packRows(rows, file)
+                                  packSourceRows(rows, file)
                               ),
                           },
                       ],
@@ -134,6 +167,8 @@ export default class ColumnarViewBinding {
     #pendingSources = new Map();
     /** @type {Map<Handle, ParamRef>} */
     #pendingParameters = new Map();
+    /** @type {(() => void)[]} */
+    #encodingRewrites = [];
     /** @type {Map<Handle, number>} */
     #replayRequests = new Map();
     /** @type {Map<Handle, ReplayTimer>} */
@@ -155,6 +190,8 @@ export default class ColumnarViewBinding {
     async initialize(onDataFlowBuilt) {
         const { required } = getInitializationDependencies(this.root);
         for (const view of required) this.#bind(view);
+        for (const rewrite of this.#encodingRewrites) rewrite();
+        this.#encodingRewrites.length = 0;
         initializeBoundViews([...this.#views.keys()]);
         onDataFlowBuilt?.(this.root.context.dataFlow);
         await this.root.context.textMetrics.waitUntilReady();
@@ -176,6 +213,16 @@ export default class ColumnarViewBinding {
     /** @param {View} view */
     readout(view) {
         return this.#views.get(view)?.readout;
+    }
+
+    /** @param {View} view */
+    *sourceDependencies(view) {
+        const relation = this.#views.get(view)?.relation;
+        if (relation === undefined) return;
+        const handles = new Set(this.#graph.sourceDependencies(relation));
+        for (const { handle, source } of this.#sources.values()) {
+            if (handles.has(handle)) yield source;
+        }
     }
 
     /** @param {View} view @returns {Handle | undefined} */
@@ -221,12 +268,29 @@ export default class ColumnarViewBinding {
                 throw new Error(
                     `A unit view (${view.getPathString()}) has no data source.`
                 );
-            if (Object.values(view.mark.encoding).some(isChromPosDef)) {
-                throw new Error(
-                    "Columnar locus encoding rewrites are not bound yet."
-                );
-            }
             view.mark.initializeRecordIdentity();
+            const linearize = linearizeLocusAccess(view);
+            if (linearize) {
+                this.#encodingRewrites.push(linearize.rewrite);
+                for (const spec of linearize.transforms) {
+                    const genome = getLocusGenome(view, spec.channel);
+                    const offsets = this.#own(
+                        owner,
+                        this.#graph.parameter(
+                            "chromosomeOffsets",
+                            genome.cumulativeChromPositions
+                        )
+                    );
+                    relation = this.#own(
+                        owner,
+                        this.#graph.transform(
+                            relation,
+                            createLinearizeGenomicCoordinate(spec),
+                            { parameters: { chromosomeOffsets: offsets } }
+                        )
+                    );
+                }
+            }
             if (view.mark.requiresRecordIdentity())
                 relation = this.#own(
                     owner,
@@ -237,7 +301,10 @@ export default class ColumnarViewBinding {
                 .some((ancestor) => isFacetSpec(ancestor.spec))
                 ? undefined
                 : view.getFacetFields();
-            const sort = getCompareParamsForView(view);
+            const sort = getCompareParamsForView(
+                view,
+                linearize?.rewrittenEncoding
+            );
             if (groupby?.length || sort)
                 relation = this.#own(
                     owner,
@@ -272,8 +339,6 @@ export default class ColumnarViewBinding {
     /** @param {import("../spec/data.js").Data} data @param {BoundView} owner */
     #input(data, owner) {
         const view = owner.view;
-        if ("lazy" in data)
-            throw new Error("Columnar lazy coverage is not bound yet.");
         const named = isNamedData(data)
             ? view.namedDataScope.resolve(data.name)
             : undefined;
@@ -323,7 +388,8 @@ export default class ColumnarViewBinding {
                     this.#requestSettlement();
                     if (
                         !this.#initializing &&
-                        source.replaysSynchronously &&
+                        (source.replaysSynchronously ||
+                            source instanceof SingleAxisLazySource) &&
                         source.completed
                     )
                         this.runtime.flushNow({ afterTransaction: true });
@@ -467,8 +533,13 @@ export default class ColumnarViewBinding {
             parameters,
             replayRequests,
         });
-        for (const [handle, state] of result.collectors)
-            this.#readouts.get(handle).install(state);
+        for (const [handle, state] of result.collectors) {
+            const readout = this.#readouts.get(handle);
+            if (readout.completed && state.status !== "ready") {
+                this.root.context.animator.requestRender();
+            }
+            readout.install(state);
+        }
         for (const [handle, state] of result.values) {
             if (state.status === "ready") {
                 const output = this.#outputs.get(handle);

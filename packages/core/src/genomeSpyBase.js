@@ -1,4 +1,4 @@
-import { iterateDataDependencies } from "./data/dataReadiness.js";
+import { iterateViewDataDependencies } from "./data/dataReadiness.js";
 import {
     createContainerUi,
     createMessageBox,
@@ -1044,11 +1044,7 @@ async function loadSvgRenderer() {
  * @param {View} view
  */
 function hasIntervalLazyDataSource(view) {
-    const collector = view.flowHandle?.collector;
-    return (
-        !!collector &&
-        iterateDataDependencies(collector).some(
-            (node) => node instanceof IntervalUrlSource
-        )
+    return iterateViewDataDependencies(view).some(
+        (node) => node instanceof IntervalUrlSource
     );
 }

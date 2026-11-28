@@ -292,6 +292,39 @@ the first ready frame separately. Use the same two windows and a covered pan.
 Include one real transcript pick so the comparison covers an intentional row
 read. [GFF3 measurements](journal.md#sharing-packed-list-selections)
 
+### Lazy browser proof
+
+Reuse the existing lazy loaders, their accepted file batches, domain
+subscriptions, coverage checks, and cancellation. The columnar ingress should
+recognize startup and invalidation completions without coverage as pending.
+Successful windows enter the same block publication and settlement path as eager
+sources. Core retains ownership of coverage and loading errors. Pack list-shaped
+source records using the existing root-list representation. Bind the existing
+Flatten and Pileup kernels through the ordinary transform registry for the
+authored GFF3 pipeline. Bind the generated axis and legend operators through the
+same registry. Core supplies font measurements and the axis geometry from its
+resolved scale and layout parameters.
+
+Expose the source dependencies of a bound output by following the graph's
+existing primary, side, and produced-value edges. Use those source objects for
+the same viewport readiness and loading status checks used by the row route, and
+observe the output readout to wait for settlement. This gives shared inputs and
+side sources one authoritative dependency graph. Keep source adaptation and
+viewport policy outside the columnar engine.
+
+Share Core's `chrom`/`pos` encoding rewrite between the two binders. The row
+builder instantiates its existing transform and the columnar binder uses its
+linearization operator with offsets from the same resolved assembly. Apply the
+rewrites after binding the view graph so siblings still see the authored
+encoding during binding.
+
+Verify the authored GFF3 example in Chromium using identical cached file and
+index responses. Compare with the pinned row checkout on open, a covered pan,
+replacement, and a real transcript pick. Assert the lazy wait tracks a published
+columnar result, including an empty result, and rejects a relevant source
+failure. The proof keeps the lazy decoders' row emissions.
+[GFF3 browser results](journal.md#lazy-gff3-browser-proof)
+
 ## Cutover and comparison
 
 1. **Separate Core readout from row execution.** The existing collector serves
@@ -313,7 +346,9 @@ read. [GFF3 measurements](journal.md#sharing-packed-list-selections)
    now binds the authored fixture, accepts Core loader publications, and runs
    Core-owned timers. A Chromium test exercises the eager binding through the
    normal browser lifecycle, including WebGL drawing and picking after replay.
-   Lazy sources, App bindings, and live branch insertion still need integration.
+   The GFF3 browser proof exercises the loader, locus rewrites, axis, legend,
+   and mark rendering with columnar execution. App bindings, other authored lazy
+   workflows, and live branch insertion still need verification.
    [Headless binding results](journal.md#authored-eager-core-binding) ·
    [Eager browser proof](journal.md#eager-browser-proof)
 3. **Verify and remove the row executor.** Compare the ordinary columnar route

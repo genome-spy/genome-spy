@@ -1846,3 +1846,49 @@ failures because the linked renderer's font was outside the worktree Vite
 server's file allowlist. The rerun used a local server that allowed that
 specific font file. The Core and benchmark suites passed 4,537 tests, and Core
 type checking, changed-file lint, and release policy checks passed.
+
+### Lazy GFF3 browser proof
+
+The columnar binding now attaches existing lazy loaders through the same
+file-batch ingress as eager sources. Startup and invalidation leave the output
+pending until the loader publishes coverage. A successful publication settles in
+the loader's existing completion transaction, so a transform failure reaches
+Core's source status. Viewport waits and loading indicators use the graph's
+source dependencies, including side relations and produced values.
+
+The authored GFF3 spec required list-shaped source rows, Flatten, Pileup, and
+locus rewrites. The browser also required text measurement and label layout for
+the generated axis and legend. The binding supplies the existing kernels with
+Core fonts, layout, scale mapping, and chromosome offsets. Both binders use the
+same locus rewrite.
+
+In Chromium with SwiftShader, the authored GENCODE v43 chr5 example matched the
+pinned row checkout at `79098b094`. The source served the same cached BGZF/TBI
+byte ranges used for earlier GFF3 work. The columnar embed had no row
+collectors. Live canvas PNGs and logical transcript records matched in all three
+phases.
+
+| Phase         | Loaded window               | Transcript records | Window requests during phase |
+| ------------- | --------------------------- | -----------------: | ---------------------------: |
+| Open          | 1,056,000,000–1,058,000,000 |                549 |                            1 |
+| Covered pan   | 1,056,000,000–1,058,000,000 |                549 |                            0 |
+| Window change | 1,058,000,000–1,060,000,000 |                359 |                            1 |
+
+Both builds picked transcript `ENST00000355841.7` before and after the covered
+pan, and `ENST00000520758.1` in the replacement window. The small checked-in
+Tabix fixture exercises an empty replacement, explicit invalidation of a visible
+transcript, and a processing failure surfaced through the viewport readiness
+wait. The proof uses the test bootstrap. Public embed still selects row
+execution, and lazy decoders still emit rows that the ingress packs.
+[Chromium regression tests](../../packages/core/tests/columnarGff3.playwright.js)
+
+The first small-fixture pick landed on the exon drawn over the transcript in
+both engines. The regression now picks the transcript beyond the exon and checks
+that explicit invalidation clears that hit while the next window is pending.
+WebGL uses the readout revision to drop invalidated geometry while retaining the
+old row buffer during an in-flight eager reload.
+
+The Core and benchmark suites passed 4,538 tests, and the Chromium suite passed
+all 29 tests with the linked font available. Four focused browser tests passed
+again after the final invalidation guard change. Core type checking,
+changed-file lint, and release policy checks passed.

@@ -1,18 +1,25 @@
 import {
     createAggregate,
+    createAxisLabelLayout,
     createCollect,
     createCross,
     createFilter,
+    createFlatten,
     createFormula,
     createIdentifier,
     createJoinAggregate,
     createLookup,
+    createMeasureText,
+    createPackLegendLabels,
+    createPileup,
     createProject,
     createStack,
+    createTruncateText,
     createValues,
     createWindow,
 } from "./columnar/index.js";
 import { compileExpression } from "../paramRuntime/expressionCompiler.js";
+import { requestFont } from "../fonts/textMetrics.js";
 import { isSelfLookup } from "./transforms/lookup.js";
 
 /** @typedef {import("../paramRuntime/types.js").ParamRef<unknown>} ParamRef */
@@ -57,7 +64,7 @@ export function bindColumnarOperator(spec, view) {
         };
     };
 
-    const operator = createOperator(spec, compile);
+    const operator = createOperator(spec, compile, view, refs);
     for (const name of operator.parameters ?? []) {
         if (refs.has(name)) continue;
         const ref = view.paramRuntime.getParamRef(name);
@@ -79,8 +86,10 @@ export function bindColumnarOperator(spec, view) {
 /**
  * @param {import("../spec/transform.js").TransformParams} spec
  * @param {import("./columnar/expressions/compile.js").ExpressionCompiler} compile
+ * @param {import("../view/view.js").default} view
+ * @param {Map<string, ParamRef>} refs
  */
-function createOperator(spec, compile) {
+function createOperator(spec, compile, view, refs) {
     switch (spec.type) {
         case "filter":
             if ("expr" in spec) return createFilter(spec, compile);
@@ -101,6 +110,42 @@ function createOperator(spec, compile) {
             return createAggregate(spec);
         case "project":
             return createProject(spec);
+        case "flatten":
+            return createFlatten(spec);
+        case "pileup":
+            return createPileup(spec);
+        case "measureText":
+        case "truncateText": {
+            const font = requestFont(view.context.textMetrics, spec);
+            const measure = font.measureWidth.bind(font);
+            return spec.type === "measureText"
+                ? createMeasureText(spec, measure, compile)
+                : createTruncateText(spec, measure);
+        }
+        case "packLegendLabels":
+            return createPackLegendLabels(spec, compile);
+        case "axisLabelLayout": {
+            const input = "\0axisGeometry";
+            const resolution = view.getScaleResolution(spec.channel);
+            const dimension = spec.channel === "x" ? "width" : "height";
+            refs.set(
+                input,
+                view.paramRuntime.computed(
+                    "axis geometry",
+                    [
+                        resolution.getMappingRef(),
+                        view.paramRuntime.getParamRef(dimension),
+                    ],
+                    () => ({
+                        scale: resolution.getScale(),
+                        axisLength:
+                            view.layoutCoords?.[dimension] ??
+                            resolution.getAxisLength(),
+                    })
+                )
+            );
+            return createAxisLabelLayout(spec, input);
+        }
         case "stack":
             return createStack(spec);
         case "window":

@@ -2,6 +2,7 @@ import process from "node:process";
 import { URL } from "node:url";
 import { expect, test } from "playwright/test";
 import { csv, data, eagerFixture } from "./columnarEagerFixture.js";
+import { launchBrowserFixture } from "./columnarBrowserFixture.js";
 
 function browserSpec() {
     const spec = eagerFixture();
@@ -43,39 +44,20 @@ async function runScene(page, origin, columnar) {
     page.on("pageerror", (error) => errors.push(error.message));
     await page.goto(new URL("/columnar-eager.html", origin).href);
 
-    const flow = await page.evaluate(
-        async ({ spec, columnar }) => {
-            const { GenomeSpy, embed } = await import("/index.js");
-            let launch = embed;
-            if (columnar) {
-                const { initializeColumnarViewData } =
-                    await import("/data/columnarViewBinding.js");
-                const { createEmbed } = await import("/embedFactory.js");
-                launch = createEmbed(
-                    class extends GenomeSpy {
-                        async initializeData(root, onDataFlowBuilt) {
-                            await initializeColumnarViewData(
-                                root,
-                                onDataFlowBuilt
-                            );
-                        }
-                    }
-                );
-            }
-
-            const api = await launch("#host", spec, { renderer: "webgl" });
-            globalThis.eagerScene = api;
-            const root = api.debug.getViewRoot();
-            const view = [...root.getDescendants()].find(
-                (view) => view.name === "scaled"
-            );
-            return {
-                readout: view.getDataReadout().constructor.name,
-                rowCollectors: root.context.dataFlow.collectors.length,
-            };
-        },
-        { spec: browserSpec(), columnar }
-    );
+    await page.evaluate(launchBrowserFixture, {
+        spec: browserSpec(),
+        columnar,
+    });
+    const flow = await page.evaluate(() => {
+        const root = globalThis.browserFixture.debug.getViewRoot();
+        const view = [...root.getDescendants()].find(
+            (view) => view.name === "scaled"
+        );
+        return {
+            readout: view.getDataReadout().constructor.name,
+            rowCollectors: root.context.dataFlow.collectors.length,
+        };
+    });
     if (columnar) {
         expect(flow).toEqual({ readout: "ColumnarReadout", rowCollectors: 0 });
     } else {
@@ -93,7 +75,7 @@ async function runScene(page, origin, columnar) {
         const png = await canvas.screenshot();
         return page.evaluate(
             async ({ bytes, points }) => {
-                const scene = globalThis.eagerScene;
+                const scene = globalThis.browserFixture;
                 const bitmap = await globalThis.createImageBitmap(
                     new globalThis.Blob([new Uint8Array(bytes)], {
                         type: "image/png",
@@ -139,7 +121,7 @@ async function runScene(page, origin, columnar) {
                 kept,
             ]);
         await page.evaluate(() =>
-            globalThis.eagerScene.views
+            globalThis.browserFixture.views
                 .get({ scope: [], view: "scaled" })
                 .params.get("cutoff")
                 .setValue(5)
@@ -148,14 +130,14 @@ async function runScene(page, origin, columnar) {
             .poll(sample)
             .toEqual([{ rgba: [255, 255, 255, 255], pick: "empty" }, kept]);
         const failedSources = await page.evaluate(() =>
-            globalThis.eagerScene.dataLoading
+            globalThis.browserFixture.dataLoading
                 .getSnapshot()
                 .filter((entry) => entry.status === "error")
         );
         expect(failedSources).toEqual([]);
         expect(errors).toEqual([]);
     } finally {
-        await page.evaluate(() => globalThis.eagerScene.finalize());
+        await page.evaluate(() => globalThis.browserFixture.finalize());
     }
 }
 

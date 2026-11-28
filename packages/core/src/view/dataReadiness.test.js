@@ -27,6 +27,7 @@ function createReadySubtree(options = {}) {
 
     // Non-obvious: use UnitView's prototype so instanceof checks pass without full init.
     const unitView = Object.create(UnitView.prototype);
+    unitView.context = {};
     unitView.isConfiguredVisible = () => true;
 
     const dataSource = new (class extends DataSource {
@@ -65,6 +66,7 @@ function createLazySubtree(options = {}) {
 
     // Non-obvious: use UnitView's prototype so instanceof checks pass without full init.
     const unitView = Object.create(UnitView.prototype);
+    unitView.context = {};
     unitView.isVisible = () => visible;
     unitView.getEffectiveOpacity = () => opacity;
 

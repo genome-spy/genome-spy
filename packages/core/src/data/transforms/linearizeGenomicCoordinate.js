@@ -2,6 +2,24 @@ import { asArray } from "../../utils/arrayUtils.js";
 import { BEHAVIOR_MODIFIES } from "../flowNode.js";
 import Transform from "./transform.js";
 
+/**
+ * @param {import("../../view/view.js").default} view
+ * @param {"x" | "y"} channel
+ */
+export function getLocusGenome(view, channel = "x") {
+    if (channel !== "x" && channel !== "y") {
+        throw new Error("Invalid channel: " + channel);
+    }
+    const scale = view.getScaleResolution(channel).getScale();
+    const genome = "genome" in scale ? scale.genome() : undefined;
+    if (!genome) {
+        throw new Error(
+            "LinearizeGenomicCoordinate transform requires a locus scale!"
+        );
+    }
+    return genome;
+}
+
 export default class LinearizeGenomicCoordinate extends Transform {
     get behavior() {
         return BEHAVIOR_MODIFIES;
@@ -16,19 +34,7 @@ export default class LinearizeGenomicCoordinate extends Transform {
         super(params, view);
         this.params = params;
 
-        const channel = params.channel ?? "x";
-
-        if (!["x", "y"].includes(channel)) {
-            throw new Error("Invalid channel: " + channel);
-        }
-
-        const scale = view.getScaleResolution(channel).getScale();
-        const genome = "genome" in scale ? scale.genome() : undefined;
-        if (!genome) {
-            throw new Error(
-                "LinearizeGenomicCoordinate transform requires a locus scale!"
-            );
-        }
+        const genome = getLocusGenome(view, params.channel);
 
         const chromAccessor = this.createFieldAccessor(params, "chrom");
         const posAccessors = this.createFieldAccessors(params, "pos");

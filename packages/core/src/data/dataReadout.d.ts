@@ -11,7 +11,7 @@ export type FacetId = Scalar[] | undefined;
 export interface DataReadout {
     /** Whether this endpoint has completed its current publication. */
     readonly completed: boolean;
-    /** Identifies the current data within this endpoint. */
+    /** Identifies the published data. A revision of -1 invalidates the previous publication. */
     readonly dataRevision: number;
     /** Whether this publication and its required inputs are ready. */
     isPublicationReady(): boolean;

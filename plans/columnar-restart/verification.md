@@ -260,7 +260,10 @@ Render the authored eager CSV and named-data fixture in Chromium. Check that the
 rendered view uses a columnar readout and that the row flow has no collectors.
 Compare visible mark pixels and a WebGL pick before and after a parameter replay
 with the pinned row worktree. Then extend the proof to GFF3's lazy window
-publications and locus encodings.
+publications and locus encodings. Use the authored spec with cached GENCODE data
+for paired frame and picking parity. Use the small checked-in Tabix fixture for
+covered-window reuse, explicit invalidation, empty publication, and
+processing-error regression tests.
 
 ### Final cutover
 

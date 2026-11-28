@@ -406,10 +406,10 @@ export function buildDataFlow(
             if (linearize) {
                 postProcessOps.push(linearize.rewrite);
                 for (const transform of linearize.transforms) {
-                    // TODO: Transforms should not be added if they already exist in the flow.
-                    // Alternatively they should be optimized away.
-                    // TODO: Add CloneTransform
-                    appendTransform(transform);
+                    appendTransform(new CloneTransform());
+                    appendTransform(
+                        new LinearizeGenomicCoordinate(transform, view)
+                    );
                 }
             }
 
@@ -559,19 +559,18 @@ export function collectSubtreeViews(root, viewFilter) {
 
 /**
  * Changes the ChromPos channelDefs into FieldDefs and returns
- * LinearizeGenomicCoordinate transform(s) that should be inserted into
+ * the linearization transform parameters that should be inserted into
  * the data flow.
  *
  * @param {import("./unitView.js").default} view
  */
 export function linearizeLocusAccess(view) {
     /**
-     * @typedef {import("../data/flowNode.js").default} FlowNode
      * @typedef {import("../spec/channel.js").Channel} Channel
      * @typedef {import("../spec/channel.js").Encoding} Encoding
      */
 
-    /** @type {FlowNode[]} */
+    /** @type {import("../spec/transform.js").LinearizeGenomicCoordinateParams[]} */
     const transforms = [];
 
     /** @type {Record<string, any>} */
@@ -661,20 +660,14 @@ export function linearizeLocusAccess(view) {
                 as.push(linearizedField);
             }
 
-            transforms.push(new CloneTransform());
-            transforms.push(
-                new LinearizeGenomicCoordinate(
-                    {
-                        type: "linearizeGenomicCoordinate",
-                        channel: primaryChan,
-                        chrom: chrom,
-                        pos,
-                        offset,
-                        as,
-                    },
-                    view
-                )
-            );
+            transforms.push({
+                type: "linearizeGenomicCoordinate",
+                channel: primaryChan,
+                chrom,
+                pos,
+                offset,
+                as,
+            });
         }
     }
 

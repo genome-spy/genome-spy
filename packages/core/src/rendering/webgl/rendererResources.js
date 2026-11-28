@@ -440,7 +440,11 @@ export default class WebGLRendererResources {
 
     /** @param {WebGLMarkEntry} entry */
     isEntryDrawable(entry) {
-        return this.isEntryActive(entry) && entry.graphics.isReady();
+        return (
+            this.isEntryActive(entry) &&
+            entry.readout?.dataRevision !== -1 &&
+            entry.graphics.isReady()
+        );
     }
 
     /** @param {Iterable<WebGLMarkEntry>} entries */

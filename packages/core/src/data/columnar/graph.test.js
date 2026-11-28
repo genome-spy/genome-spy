@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { packRows } from "./fromRows.js";
 import { Graph } from "./graph.js";
+import { createValues } from "./transforms/values.js";
 
 /** @param {number} value @returns {import("./graph.js").SourceUpdate} */
 function input(value) {
@@ -9,6 +10,30 @@ function input(value) {
         table: [{ key: null, blocks: [packRows([{ value }])] }],
     };
 }
+
+test("finds unique sources through side relations and produced values", () => {
+    const graph = new Graph();
+    const rows = graph.source("rows");
+    const lookup = graph.source("lookup");
+    const settings = graph.source("settings");
+    const host = graph.parameter("host", 0);
+    const value = graph.transform(settings, createValues({ field: "value" }));
+    const output = graph.transform(
+        rows,
+        {
+            name: "consumer",
+            parameters: ["value", "host"],
+            run: (table) => table,
+        },
+        {
+            sides: { lookup, shared: rows },
+            parameters: { value, host },
+        }
+    );
+    const sources = [...graph.sourceDependencies(output)];
+    expect(sources).toHaveLength(3);
+    expect(sources).toEqual(expect.arrayContaining([rows, lookup, settings]));
+});
 
 test("settles a successful sibling when a child fails, and invalidates both on shared failure", () => {
     const graph = new Graph();
