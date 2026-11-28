@@ -239,9 +239,19 @@ Filter carry the same ends. A Filter that removes rows preserves the
 contiguity guarantee and discards the original positions.
 
 Exact boundaries ran faster than contiguity alone or the original hash
-grouping. The next Stack profile should start inside the group loop and
-assess sorting, reads, and output writes separately.
-[ChromHMM rebaseline and Stack profile](journal.md#chromhmm-rebaseline-and-coverage-group-ends)
+grouping. A later profile isolated Stack's sort reads, value reads, and output
+writes. Stack now reuses the bound sort-field reader while comparisons traverse
+the same column set.
+[ChromHMM rebaseline and coverage boundaries](journal.md#chromhmm-rebaseline-and-coverage-group-ends)
+[Window stage and Stack comparator measurements](journal.md#chromhmm-window-stages-and-stack-sort-readers)
+
+Measure a native BigBed ingress pilot next. On the scaled ChromHMM replacement,
+the AutoSQL feature-to-record parser and generic packer together took about
+113 ms after the BBI query. Try writing supported scalar fields to owned columns
+at the parser boundary. Verify the existing file partition, descriptor fields,
+ordered records, empty publication, and superseded windows. Retain the existing
+parser for the remaining schemas and keep the change only if the completed draw
+improves on the real workload.
 
 Evaluate hyparquet's wide-schema improvement as a separate dependency
 change. Use the smaller 1.31.5 upgrade or test the latest release's nullable

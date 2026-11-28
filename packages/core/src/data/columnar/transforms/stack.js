@@ -1,7 +1,12 @@
 import { sum } from "d3-array";
 import { accessor, compare } from "vega-util";
 import { separateRepeatedRows } from "../block.js";
-import { blockRows, bindBlockRowField, selectBlockRuns } from "../blockRows.js";
+import {
+    blockRows,
+    bindBlockRowField,
+    bindSharedField,
+    selectBlockRuns,
+} from "../blockRows.js";
 import { fieldPath } from "../fields.js";
 import partitionRows, { contiguousGroups } from "../kernels/partitionRows.js";
 import { getContiguousGroups } from "../ordering.js";
@@ -28,21 +33,15 @@ export function createStack(
     const readBase = baseField
         ? bindBlockRowField(locate(baseField, "baseField"))
         : undefined;
-    const compareRows = sort
-        ? compare(
-              [sort.field]
-                  .flat()
-                  .map((name, i) =>
-                      accessor(
-                          bindBlockRowField(locate(name, "field", i, sort))
-                      )
-                  ),
-              sort.order
-          )
-        : undefined;
+    const sortPaths = sort
+        ? [sort.field].flat().map((name, i) => locate(name, "field", i, sort))
+        : [];
     return {
         name: "stack",
         run(table) {
+            const compareRows = sort
+                ? compare(sortPaths.map(bindSortField), sort.order)
+                : undefined;
             return table.map((facet) => {
                 const source = facet.blocks.map(separateRepeatedRows);
                 const contiguous = getContiguousGroups(facet, groupPaths);
@@ -136,6 +135,27 @@ export function createStack(
             });
         },
     };
+}
+
+/**
+ * Sort comparisons often read the same columns many times. The comparator's
+ * cache lives for one run so it releases its columns when the run finishes.
+ * @param {readonly string[]} path
+ */
+function bindSortField(path) {
+    const bind = bindSharedField(path);
+    /** @type {import("../block.js").Columns} */
+    let columns;
+    /** @type {ReturnType<typeof bind>} */
+    let read;
+
+    return accessor((/** @type {BlockRow} */ { block, index }) => {
+        if (block.columns !== columns) {
+            read = bind(block);
+            columns = block.columns;
+        }
+        return read(index);
+    });
 }
 
 /** @param {Iterable<BlockRow>} rows @param {((row: BlockRow) => any)[]} keyReaders */

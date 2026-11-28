@@ -2798,3 +2798,68 @@ their SHA-256 hashes are:
 - `f1aa09b26347f22a29cdf6cf56d34fa8904014da40f8e79fceb2dc9d2174b6f7`
 - `4b00caa2762b1162699004909becdb8037def88aa0b92103105a06451fc0aaad`
 - `f428166a8450c060f462594e0e01fd5d10fd66541ebbccf78ad72fac05be71bc`
+
+### ChromHMM window stages and Stack sort readers
+
+Reprofiled the same scaled App fixture on the columnar branch at `8ab9815f2`.
+Four Chromium/WebGL runs after warmup accepted 853,573 detail and 1,764,028
+summary records. The full replacement took a median 1,808 ms through WebGL
+completion, with a range of 1,806–1,844 ms.
+
+| Replacement stage                       | Median |
+| --------------------------------------- | -----: |
+| Zoom to start of the BigBed window read | 205 ms |
+| BigBed read and parse                   | 290 ms |
+| Source publication to graph start       |  71 ms |
+| Graph settlement                        | 776 ms |
+| Graph return to ready publication       | 101 ms |
+| Ready publication through WebGL draw    | 371 ms |
+
+Three separate runs split the read and draw. The BBI query, including local
+range I/O, took 235 ms. GenomeSpy's AutoSQL feature-to-record parser took 52 ms,
+and the generic packer took another 61 ms after the parser returned. The
+rectangle geometry and upload callbacks took 359 ms in total from data readiness
+to the completed draw. The CPU sample attributed 150 ms to BBI, including 102 ms
+in BigBed block parsing and its descendants. The largest sampled operators were
+Collect at 210 ms, Stack at 137 ms, and CategoricalCoverage at 132 ms. Sampled
+operator costs are inclusive.
+
+Stack processed 225,095 certified groups. Groups had a median of eight rows and
+at most 15. The profile showed 16 ms in the comparison callbacks and
+descendants. That count excludes native sort work charged to Stack's own frame.
+Per-row timings added substantial overhead, so the trial compared complete Stack
+executions with each candidate in isolation. The tests kept the same Vega
+comparator and the same ordered results.
+
+| Five rotating trials              | Stack median | Through-draw median |
+| --------------------------------- | -----------: | ------------------: |
+| Current                           |       145 ms |            1,822 ms |
+| Reuse the sort-field reader       |       114 ms |            1,767 ms |
+| Reuse the stack-value reader      |       146 ms |            1,808 ms |
+| Reuse the output buffers by block |       138 ms |            1,790 ms |
+
+The paired Stack gains from reusing the sort-field reader ranged from 27 to 32
+ms. The stack-value reader did not improve Stack. Caching the output buffers
+saved a median 7 ms in Stack and would add state to the write loop. Both
+controls were dropped. Frames, counts, and a pick in the summary agreed in all
+four arms.
+
+Each comparison used to look up its field reader through a WeakMap for both
+rows. The kept change remembers the last column set and its bound reader for
+each sort field during one Stack run. It preserves comparison semantics and
+group and output order. Keeping the comparator local to the run releases those
+column references after settlement.
+
+Six alternating pairs on the final run-scoped implementation reduced Stack from
+a median 145.0 to 121.7 ms. Stack improved in each pair by 20.0–32.8 ms. Ready
+publication medians were 1,452.5 and 1,430.6 ms. Through-draw medians were
+1,813.9 and 1,793.5 ms. Five pairs improved through the fence and one was 11 ms
+slower. The paired median draw gain was 11.5 ms. Record counts, settled frames,
+and the picked summary record matched. Existing Stack and Core probe tests
+passed, along with Core TypeScript, ESLint, and release checks. The columnar
+release note already covers faster faceted window updates.
+
+The BigBed feature parser and generic packer together take about 113 ms before
+the graph runs. A follow-up can test writing supported AutoSQL scalar fields
+directly into owned columns while retaining file and window semantics. The BBI
+query is a separate cost and needs separate measurements.
