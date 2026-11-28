@@ -268,7 +268,11 @@ test("cross scores selected rows with repeated keys across side replacements", (
         "first"
     );
     const weights = {
-        ...packRows([{ weight: 4 }, { weight: "excluded" }, { weight: 5 }]),
+        ...packRows([
+            { weight: 4, offset: NaN },
+            { weight: "excluded", offset: 1 },
+            { weight: 5, offset: 0 },
+        ]),
         selection: Uint32Array.of(0, 2),
     };
     graph.settle({
@@ -308,6 +312,7 @@ test("cross scores selected rows with repeated keys across side replacements", (
         group: "A",
         value: 2,
         weight: 5,
+        offset: 0,
     });
     expect(ready(graph.read(totals)).readRow(0)).toEqual({
         group: "A",
@@ -316,14 +321,41 @@ test("cross scores selected rows with repeated keys across side replacements", (
 
     graph.settle({
         sources: new Map([
-            [secondary, rowsInput([{ weight: 6 }, { weight: 7 }])],
+            [
+                secondary,
+                rowsInput([
+                    { weight: 6, offset: NaN },
+                    { weight: 7, offset: 0 },
+                ]),
+            ],
         ]),
     });
     const sameSize = ready(graph.read(productOutput)).facets[0].blocks[0];
     expect(sameSize.columns.value).toBe(
         firstProduct.facets[0].blocks[0].columns.value
     );
+    expect(sameSize.columns.offset).toBe(
+        firstProduct.facets[0].blocks[0].columns.offset
+    );
     expect(ready(graph.read(totals)).readRow(0).total).toBe(52);
+
+    graph.settle({
+        sources: new Map([
+            [
+                secondary,
+                rowsInput([
+                    { weight: 6, offset: NaN },
+                    { weight: 7, offset: -0 },
+                ]),
+            ],
+        ]),
+    });
+    const signedZero = ready(graph.read(productOutput));
+    expect(signedZero.readRow(1).offset).toBe(-0);
+    expect(signedZero.facets[0].blocks[0].columns.weight).toBe(
+        sameSize.columns.weight
+    );
+    expect(firstProduct.readRow(1).offset).toBe(0);
 
     graph.settle({
         sources: new Map([[secondary, rowsInput([{ weight: "7" }])]]),

@@ -2199,3 +2199,16 @@ browser runs of the unmodified binding measured approximately 30 and 30–32 ms.
 Both heads published the same 9,696 positions and scores at gamma 0.55 and 0.65
 using recorded inputs. The composed Cross regression verifies sharing through a
 same-cardinality replacement and correct values after the side size changes.
+
+The second change compares each compact side column with the previous one and
+reuses its expanded column when the ordered values match exactly. This saves the
+copies for allele fractions and weights in ASCAT. Comparisons retain the
+difference between signed zero values. The regression checks signed zero, NaN,
+column identity, and an earlier snapshot after replacement.
+
+With both changes, the browser medians were 12.2–13.7 ms on S96 and 15.7–16.0 ms
+on S100. In paired runs with foreign-column reuse disabled, the same build took
+14.1 and 18.1 ms respectively. The incremental timing gain is smaller than the
+primary cache's gain. Cell positions and scores agreed at both settings. The
+earlier scratch test that delayed allocating Aggregate child maps showed no
+consistent improvement, so Aggregate was left out of these changes.

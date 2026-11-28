@@ -7,12 +7,14 @@ import { gatherColumn, hasCell, readCell } from "../nestedColumns.js";
 /** @typedef {import("../block.js").Block} Block */
 /** @typedef {import("../block.js").Columns} Columns */
 /** @typedef {unknown[] | Float64Array} ForeignColumn */
+/** @typedef {Record<string, ForeignColumn>} ForeignColumns */
+/** @typedef {{copies: number, columns: Columns, foreign?: {input: ForeignColumns, output: Columns}}} Expansion */
 
 /** @param {string} [side] @returns {import("../graph.js").Operator} */
 export function createCross(side = "cross") {
-    /** @type {WeakMap<Table, {size: number, fields: Record<string, ForeignColumn>}>} */
+    /** @type {WeakMap<Table, {size: number, fields: ForeignColumns}>} */
     const cache = new WeakMap();
-    /** @type {WeakMap<Block, {copies: number, columns: Columns}>} */
+    /** @type {WeakMap<Block, Expansion>} */
     const primaryCache = new WeakMap();
     /** @param {Table} table */
     function prepare(table) {
@@ -92,13 +94,38 @@ export function createCross(side = "cross") {
                     };
                     primaryCache.set(block, primary);
                 }
-                const columns = { ...primary.columns };
-                for (const [name, values] of Object.entries(inner.fields)) {
-                    const column = repeatForeignColumn(values, length);
-                    markDenseColumn(column);
-                    columns[name] = column;
+                if (primary.foreign?.input !== inner.fields) {
+                    const previous = primary.foreign;
+                    const output = Object.fromEntries(
+                        Object.entries(inner.fields).map(([name, values]) => {
+                            // Compare the compact side rather than scanning the
+                            // expanded output. Exact equality preserves signed zero.
+                            if (
+                                previous &&
+                                Object.hasOwn(previous.input, name)
+                            ) {
+                                const prior = previous.input[name];
+                                if (
+                                    values === prior ||
+                                    values.every((value, i) =>
+                                        Object.is(value, prior[i])
+                                    )
+                                ) {
+                                    return [name, previous.output[name]];
+                                }
+                            }
+                            const column = repeatForeignColumn(values, length);
+                            markDenseColumn(column);
+                            return [name, column];
+                        })
+                    );
+                    primary.foreign = { input: inner.fields, output };
                 }
-                return { length, columns, file: block.file };
+                return {
+                    length,
+                    columns: { ...primary.columns, ...primary.foreign.output },
+                    file: block.file,
+                };
             });
         },
     };
