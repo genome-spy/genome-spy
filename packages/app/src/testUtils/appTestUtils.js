@@ -1,6 +1,6 @@
 import ConcatView from "@genome-spy/core/view/concatView.js";
 import { createTestViewContext } from "@genome-spy/core/view/testUtils.js";
-import { initializeViewSubtree } from "@genome-spy/core/data/flowInit.js";
+import { initializeColumnarViewData } from "@genome-spy/core/data/columnarViewBinding.js";
 import { initializeViewGuides } from "@genome-spy/core/view/gridView/guideViewSync.js";
 import { getDefaultThemeColorsParams } from "@genome-spy/core/config/defaultThemeColors.js";
 
@@ -158,6 +158,7 @@ export function createSampleViewStub(options) {
  *   context?: ViewContext,
  *   initializeFlow?: boolean,
  *   disableGroupUpdates?: boolean,
+ *   samples?: import("../sampleView/state/sampleState.js").Sample[],
  * }} options
  * @returns {Promise<{ view: SampleView, context: ViewContext, store: AppStore }>}
  */
@@ -167,6 +168,7 @@ export async function createSampleViewForTest(options) {
         context: suppliedContext,
         initializeFlow = true,
         disableGroupUpdates = true,
+        samples,
     } = options;
     const { context, store, provenance, intentExecutor } = createAppTestContext(
         {
@@ -188,12 +190,16 @@ export async function createSampleViewForTest(options) {
     await view.initializeChildren();
     await initializeViewGuides(view);
 
-    if (initializeFlow) {
-        initializeViewSubtree(view, context.dataFlow);
-    }
-
     if (disableGroupUpdates) {
         view.sampleGroupView.updateGroups = () => undefined;
+    }
+    if (samples) store.dispatch(view.actions.setSamples({ samples }));
+    if (initializeFlow) {
+        await initializeColumnarViewData(
+            /** @type {import("@genome-spy/core/view/view.js").default} */ (
+                /** @type {unknown} */ (view)
+            )
+        );
     }
 
     return { view, context, store };

@@ -1,12 +1,12 @@
+import { initializeColumnarViewData } from "@genome-spy/core/data/columnarViewBinding.js";
 // @ts-check
 import { describe, expect, it, onTestFinished, vi } from "vitest";
-import { initializeViewData } from "@genome-spy/core/genomeSpy/viewDataInit.js";
 import { finalizeViewConfiguration } from "@genome-spy/core/genomeSpy/viewHierarchyConfig.js";
 import { createSampleViewForTest } from "../testUtils/appTestUtils.js";
 
 describe("SampleView ensureViewAttributeAvailability", () => {
     it("evaluates track visibility at the action's target domain", async () => {
-        const { view, context } = await createSampleViewForTest({
+        const { view } = await createSampleViewForTest({
             spec: {
                 scales: { x: { type: "linear", domain: [0, 100], zoom: true } },
                 samples: {
@@ -31,12 +31,7 @@ describe("SampleView ensureViewAttributeAvailability", () => {
         onTestFinished(() => view.disposeSubtree());
         const root = view.getLayoutAncestors().at(-1);
         finalizeViewConfiguration(root);
-        await initializeViewData(
-            root,
-            context.dataFlow,
-            context.textMetrics,
-            () => undefined
-        );
+        await initializeColumnarViewData(root);
         const detail = view.findDescendantByName("detail");
         expect(detail.isVisible()).toBe(false);
 
@@ -51,7 +46,7 @@ describe("SampleView ensureViewAttributeAvailability", () => {
 
         expect(detail.getScaleResolution("x").getDomain()).toEqual([1, 4]);
         expect(detail.isVisible()).toBe(true);
-        expect(detail.flowHandle?.collector.getItemCount()).toBe(1);
+        expect(detail.getDataReadout().getItemCount()).toBe(1);
         await expect(
             view.ensureViewAttributeAvailability({
                 ...attribute,

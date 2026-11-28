@@ -1,20 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
-import {
-    initializeViewData,
-    initializeVisibleViewData,
-} from "@genome-spy/core/genomeSpy/viewDataInit.js";
+import { initializeVisibleViewData } from "@genome-spy/core/genomeSpy/viewDataInit.js";
 import { initializeColumnarViewData } from "@genome-spy/core/data/columnarViewBinding.js";
 import { updateViewDataset } from "@genome-spy/core/view/viewMutationApi.js";
-import { transforms } from "@genome-spy/core/data/transforms/transformFactory.js";
 import { UNIQUE_ID_KEY } from "@genome-spy/core/data/transforms/identifier.js";
-import MergeSampleFacets from "./mergeFacets.js";
 import { createSampleViewForTest } from "../testUtils/appTestUtils.js";
 import { sampleSlice } from "./state/sampleSlice.js";
 import { AUGMENTED_KEY } from "../state/provenanceReducerBuilder.js";
 
-transforms.mergeFacets = MergeSampleFacets;
-
-describe.each([false, true])("MergeSampleFacets (columnar: %s)", (columnar) => {
+describe("sample facet summaries", () => {
     /**
      * @param {import("@genome-spy/app/spec/sampleView.js").SampleSpec} spec
      * @param {boolean} [summaryVisible]
@@ -31,16 +24,7 @@ describe.each([false, true])("MergeSampleFacets (columnar: %s)", (columnar) => {
                 child.handleBroadcast({ type: "layoutComputed" })
             );
         };
-        if (columnar) {
-            await initializeColumnarViewData(view);
-        } else {
-            await initializeViewData(
-                view,
-                context.dataFlow,
-                context.textMetrics,
-                () => undefined
-            );
-        }
+        await initializeColumnarViewData(view);
 
         const summaryView = view.findDescendantByName("summary");
         if (!summaryVisible) {

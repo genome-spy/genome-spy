@@ -1,13 +1,10 @@
+import { initializeColumnarViewData } from "@genome-spy/core/data/columnarViewBinding.js";
 // @vitest-environment jsdom
 
 import { render } from "lit";
 import { describe, expect, test, vi } from "vitest";
-import { transforms } from "@genome-spy/core/data/transforms/transformFactory.js";
 import { prepareViewHierarchy } from "@genome-spy/core/genomeSpy/headlessBootstrap.js";
-import {
-    initializeViewData,
-    initializeVisibleViewData,
-} from "@genome-spy/core/genomeSpy/viewDataInit.js";
+import { initializeVisibleViewData } from "@genome-spy/core/genomeSpy/viewDataInit.js";
 import SoftwarePickingBuffer from "@genome-spy/core/rendering/canvas2d/picking/softwarePickingBuffer.js";
 import SoftwarePickingRasterizer from "@genome-spy/core/rendering/canvas2d/picking/softwarePickingRasterizer.js";
 import SoftwarePickingViewRenderingContext from "@genome-spy/core/rendering/canvas2d/picking/softwarePickingViewRenderingContext.js";
@@ -17,17 +14,14 @@ import { createLayoutResult } from "@genome-spy/core/view/layout/layoutResult.js
 import Rectangle from "@genome-spy/core/view/layout/rectangle.js";
 import UnitView from "@genome-spy/core/view/unitView.js";
 import { createSampleViewForTest } from "../testUtils/appTestUtils.js";
-import MergeSampleFacets from "./mergeFacets.js";
 import {
     createSampleLabelTooltipHandler,
     SAMPLE_LABEL_TOOLTIP_HANDLER,
 } from "./sampleLabelTooltip.js";
 
-transforms.mergeFacets = MergeSampleFacets;
-
 describe("SampleView SVG export", () => {
     test("exports repeated plots and band-positioned sample labels", async () => {
-        const { view, context } = await createSampleViewForTest({
+        const { view } = await createSampleViewForTest({
             initializeFlow: false,
             disableGroupUpdates: false,
             spec: {
@@ -55,12 +49,7 @@ describe("SampleView SVG export", () => {
             },
         });
         prepareViewHierarchy(view);
-        await initializeViewData(
-            view,
-            context.dataFlow,
-            context.textMetrics,
-            () => undefined
-        );
+        await initializeColumnarViewData(view);
 
         const { svg, warnings } = createSvg({
             viewRoot: view,
@@ -113,12 +102,7 @@ describe("SampleView SVG export", () => {
                 },
             });
             prepareViewHierarchy(view);
-            await initializeViewData(
-                view,
-                context.dataFlow,
-                context.textMetrics,
-                () => undefined
-            );
+            await initializeColumnarViewData(view);
 
             const { svg } = createSvg({
                 viewRoot: view,
@@ -169,7 +153,7 @@ describe("SampleView SVG export", () => {
             }
 
             const datum = Iterator.from(
-                view.sampleLabelView.getCollector().getData()
+                view.sampleLabelView.getDataReadout().getData()
             ).find((datum) => datum.id === longId);
             const tooltip = document.createElement("div");
             const mark = view.sampleLabelView.mark;
@@ -242,12 +226,7 @@ describe("SampleView SVG export", () => {
             },
         });
         prepareViewHierarchy(view);
-        await initializeViewData(
-            view,
-            context.dataFlow,
-            context.textMetrics,
-            () => undefined
-        );
+        await initializeColumnarViewData(view);
         view.provenance.store.dispatch(
             view.actions.addMetadata({
                 columnarMetadata: {
@@ -427,7 +406,7 @@ describe("SampleView SVG export", () => {
             Number(nextPlot.getAttribute("y")) +
                 Number(nextPlot.getAttribute("height")) / 2
         );
-        expect(plot.getCollector().findDatumByUniqueId(id)).toMatchObject({
+        expect(plot.getDataReadout().findDatumByUniqueId(id)).toMatchObject({
             sample: "C",
         });
         const nextBar = Array.from(

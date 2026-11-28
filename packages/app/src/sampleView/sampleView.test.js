@@ -12,17 +12,12 @@ import {
     getNonChromeViews,
     isChromeView,
 } from "@genome-spy/core/view/viewSelectors.js";
-import {
-    initializeViewData,
-    initializeVisibleViewData,
-} from "@genome-spy/core/genomeSpy/viewDataInit.js";
-import { initializeViewSubtree } from "@genome-spy/core/data/flowInit.js";
+import { initializeVisibleViewData } from "@genome-spy/core/genomeSpy/viewDataInit.js";
+import { initializeColumnarViewData } from "@genome-spy/core/data/columnarViewBinding.js";
 import { createTestViewContext } from "@genome-spy/core/view/testUtils.js";
 import Collector from "@genome-spy/core/data/collector.js";
 import UrlSource from "@genome-spy/core/data/sources/urlSource.js";
-import { transforms } from "@genome-spy/core/data/transforms/transformFactory.js";
 import { AUGMENTED_KEY } from "../state/provenanceReducerBuilder.js";
-import MergeSampleFacets from "./mergeFacets.js";
 import { createSampleViewForTest } from "../testUtils/appTestUtils.js";
 import Provenance from "../state/provenance.js";
 import { SAMPLE_SLICE_NAME } from "./state/sampleSlice.js";
@@ -31,8 +26,6 @@ import WebGpuViewRenderingContext from "@genome-spy/core/rendering/webgpu/webGpu
 import PlacementSource from "@genome-spy/core/view/layout/placementSource.js";
 import HeadlessTextMetricsProvider from "@genome-spy/core/fonts/headlessTextMetrics.js";
 import OutlineTextMetricsProvider from "@genome-spy/core/rendering/webgpu/outlineTextMetrics.js";
-
-transforms.mergeFacets = MergeSampleFacets;
 
 class NoOpRenderingContext extends ViewRenderingContext {
     /**
@@ -263,10 +256,8 @@ function getLeftAxisViews(view) {
 async function getSampleLabelWidth(spec, samples) {
     const { view } = await createSampleViewForTest({
         spec,
+        samples,
     });
-
-    // Drive the same store update path that the production sample loader uses.
-    view.provenance.store.dispatch(view.actions.setSamples({ samples }));
 
     return view.sampleLabelView.getSize().width.px;
 }
@@ -400,6 +391,7 @@ describe("sample data and metadata wiring", () => {
 
     test("publishes visibleSamples by membership in original sample order", async () => {
         const { view } = await createSampleViewForTest({
+            initializeFlow: false,
             spec: {
                 data: {
                     values: [{ sample: "A", x: 1 }],
@@ -471,6 +463,7 @@ describe("sample data and metadata wiring", () => {
 
     test("publishes visibleSampleMetadata with lazy hierarchical access", async () => {
         const { view } = await createSampleViewForTest({
+            initializeFlow: false,
             spec: {
                 data: {
                     values: [{ sample: "A", x: 1 }],
@@ -526,6 +519,10 @@ describe("sample data and metadata wiring", () => {
 
     test("evaluates visibleSampleMetadata in expressions", async () => {
         const { view } = await createSampleViewForTest({
+            samples: [
+                { id: "A", displayName: "A", indexNumber: 0 },
+                { id: "B", displayName: "B", indexNumber: 1 },
+            ],
             spec: {
                 data: {
                     values: [{ sample: "A", x: 1 }],
@@ -542,14 +539,6 @@ describe("sample data and metadata wiring", () => {
         });
         const facetsView = view.findDescendantByName("sample-facets");
 
-        view.provenance.store.dispatch(
-            view.actions.setSamples({
-                samples: [
-                    { id: "A", displayName: "A", indexNumber: 0 },
-                    { id: "B", displayName: "B", indexNumber: 1 },
-                ],
-            })
-        );
         view.provenance.store.dispatch(
             view.actions.addMetadata({
                 columnarMetadata: {
@@ -593,6 +582,12 @@ describe("sample data and metadata wiring", () => {
 
         try {
             const { view } = await createSampleViewForTest({
+                initializeFlow: false,
+                samples: [
+                    { id: "A", displayName: "A", indexNumber: 0 },
+                    { id: "B", displayName: "B", indexNumber: 1 },
+                    { id: "C", displayName: "C", indexNumber: 2 },
+                ],
                 spec: {
                     data: {
                         values: [{ sample: "A", x: 1 }],
@@ -609,15 +604,6 @@ describe("sample data and metadata wiring", () => {
                 },
             });
 
-            view.provenance.store.dispatch(
-                view.actions.setSamples({
-                    samples: [
-                        { id: "A", displayName: "A", indexNumber: 0 },
-                        { id: "B", displayName: "B", indexNumber: 1 },
-                        { id: "C", displayName: "C", indexNumber: 2 },
-                    ],
-                })
-            );
             view.provenance.store.dispatch(
                 view.actions.addMetadata({
                     columnarMetadata: {
@@ -982,24 +968,25 @@ describe("sample label column", () => {
             view.sampleGroupView.updateGroups();
             expect(view.sampleGroupView.isVisibleInSpec()).toBe(true);
             expect(view.sampleGroupView.isConfiguredVisible()).toBe(true);
-            expect(view.sampleGroupView.getSize().width.px).toBeGreaterThan(0);
+            await vi.waitFor(() =>
+                expect(view.sampleGroupView.getSize().width.px).toBeGreaterThan(
+                    0
+                )
+            );
         } finally {
             vi.unstubAllGlobals();
         }
     });
 
     test("loads when sample labels are initially hidden", async () => {
-        let labelsVisible = false;
         const context = createTestViewContext();
-        context.isViewConfiguredVisible = (candidate) =>
-            candidate.spec.name !== "sample-labels" || labelsVisible;
 
         const { view } = await createSampleViewForTest({
             spec: {
                 data: {
                     values: [{ sample: "A", x: 1 }],
                 },
-                samples: {},
+                samples: { labelTitle: null },
                 spec: {
                     mark: "point",
                     encoding: {
@@ -1015,29 +1002,21 @@ describe("sample label column", () => {
             /** @type {import("@genome-spy/core/view/view.js").default<any>} */ (
                 view
             );
-        initializeViewSubtree(coreView, context.dataFlow, (candidate) =>
-            candidate.isConfiguredVisible()
-        );
+        view.sampleLabelView.visibilityOverride = false;
+        await initializeColumnarViewData(coreView);
 
         // Mirrors loading a bookmark where the label view is hidden before the
         // first sample-state update arrives.
-        expect(view.sampleLabelView.flowHandle).toBeUndefined();
-        view.provenance.store.dispatch(
-            view.actions.setSamples({
-                samples: [{ id: "A", displayName: "A", indexNumber: 0 }],
-            })
-        );
+        expect(view.sampleLabelView.getDataReadout()).toBeUndefined();
 
-        labelsVisible = true;
+        view.sampleLabelView.visibilityOverride = true;
         await initializeVisibleViewData(
             coreView,
             context.dataFlow,
             context.textMetrics
         );
 
-        expect(view.sampleLabelView.flowHandle?.collector.getItemCount()).toBe(
-            1
-        );
+        expect(view.sampleLabelView.getDataReadout().getItemCount()).toBe(1);
     });
 });
 
@@ -1494,13 +1473,10 @@ describe("layout and group column", () => {
                 },
             },
         });
-        await initializeViewData(
+        await initializeColumnarViewData(
             /** @type {import("@genome-spy/core/view/view.js").default} */ (
                 /** @type {unknown} */ (view)
-            ),
-            context.dataFlow,
-            context.textMetrics,
-            () => undefined
+            )
         );
 
         const coords = Rectangle.create(0, 0, 300, 120);
@@ -2225,12 +2201,11 @@ describe("axis layout and visibility", () => {
             },
         };
 
-        const { view } = await createSampleViewForTest({ spec });
-        view.provenance.store.dispatch(
-            view.actions.setSamples({
-                samples: [{ id: "A", displayName: "A", indexNumber: 0 }],
-            })
-        );
+        const { view } = await createSampleViewForTest({
+            samples: [{ id: "A", displayName: "A", indexNumber: 0 }],
+            spec,
+        });
+
         await Promise.resolve();
         view.sampleGroupView.updateGroups();
 
@@ -2289,7 +2264,11 @@ describe("axis layout and visibility", () => {
                                 unitsPerEm: 1,
                                 capHeight: 1,
                                 descender: 0,
-                                getGlyph() {},
+                                getGlyph: () => ({ advanceWidth: 1 }),
+                                getPairAdjustment: () => ({
+                                    firstAdvance: 0,
+                                    secondAdvance: 0,
+                                }),
                             }),
                         new HeadlessTextMetricsProvider()
                     )
@@ -2316,13 +2295,10 @@ describe("axis layout and visibility", () => {
             context: testContext,
             initializeFlow: false,
         });
-        await initializeViewData(
+        await initializeColumnarViewData(
             /** @type {import("@genome-spy/core/view/view.js").default} */ (
                 /** @type {unknown} */ (view)
-            ),
-            context.dataFlow,
-            context.textMetrics,
-            () => undefined
+            )
         );
         view.sampleGroupView.updateGroups();
 
@@ -2489,6 +2465,8 @@ describe("axis layout and visibility", () => {
         };
 
         const { view } = await createSampleViewForTest({ spec });
+        /** @type {any} */ (view.locationManager).getLocations = () =>
+            undefined;
         const renderContext = new NoOpRenderingContext({
             picking: false,
         });
@@ -2533,12 +2511,11 @@ describe("axis layout and visibility", () => {
             },
         };
 
-        const { view } = await createSampleViewForTest({ spec });
-        view.provenance.store.dispatch(
-            view.actions.setSamples({
-                samples: [{ id: "A", displayName: "A", indexNumber: 0 }],
-            })
-        );
+        const { view } = await createSampleViewForTest({
+            samples: [{ id: "A", displayName: "A", indexNumber: 0 }],
+            spec,
+        });
+
         await Promise.resolve();
         view.sampleGroupView.updateGroups();
 
@@ -2591,12 +2568,11 @@ describe("axis layout and visibility", () => {
             },
         };
 
-        const { view } = await createSampleViewForTest({ spec });
-        view.provenance.store.dispatch(
-            view.actions.setSamples({
-                samples: [{ id: "A", displayName: "A", indexNumber: 0 }],
-            })
-        );
+        const { view } = await createSampleViewForTest({
+            samples: [{ id: "A", displayName: "A", indexNumber: 0 }],
+            spec,
+        });
+
         await Promise.resolve();
         view.sampleGroupView.updateGroups();
 
@@ -2643,16 +2619,15 @@ describe("axis layout and visibility", () => {
             },
         };
 
-        const { view } = await createSampleViewForTest({ spec });
-        view.provenance.store.dispatch(
-            view.actions.setSamples({
-                samples: [
-                    { id: "A", displayName: "A", indexNumber: 0 },
-                    { id: "B", displayName: "B", indexNumber: 1 },
-                    { id: "C", displayName: "C", indexNumber: 2 },
-                ],
-            })
-        );
+        const { view } = await createSampleViewForTest({
+            samples: [
+                { id: "A", displayName: "A", indexNumber: 0 },
+                { id: "B", displayName: "B", indexNumber: 1 },
+                { id: "C", displayName: "C", indexNumber: 2 },
+            ],
+            spec,
+        });
+
         await Promise.resolve();
         view.sampleGroupView.updateGroups();
 
@@ -2704,17 +2679,16 @@ describe("axis layout and visibility", () => {
             },
         };
 
-        const { view } = await createSampleViewForTest({ spec });
-        view.provenance.store.dispatch(
-            view.actions.setSamples({
-                samples: [
-                    { id: "A", displayName: "A", indexNumber: 0 },
-                    { id: "B", displayName: "B", indexNumber: 1 },
-                    { id: "C", displayName: "C", indexNumber: 2 },
-                    { id: "D", displayName: "D", indexNumber: 3 },
-                ],
-            })
-        );
+        const { view } = await createSampleViewForTest({
+            samples: [
+                { id: "A", displayName: "A", indexNumber: 0 },
+                { id: "B", displayName: "B", indexNumber: 1 },
+                { id: "C", displayName: "C", indexNumber: 2 },
+                { id: "D", displayName: "D", indexNumber: 3 },
+            ],
+            spec,
+        });
+
         await Promise.resolve();
         view.sampleGroupView.updateGroups();
 
@@ -2812,14 +2786,11 @@ describe("axis layout and visibility", () => {
         };
 
         const { view } = await createSampleViewForTest({
+            samples: [{ id: "A", displayName: "A", indexNumber: 0 }],
             spec,
             context,
         });
-        view.provenance.store.dispatch(
-            view.actions.setSamples({
-                samples: [{ id: "A", displayName: "A", indexNumber: 0 }],
-            })
-        );
+
         await Promise.resolve();
         view.sampleGroupView.updateGroups();
 
@@ -2913,14 +2884,11 @@ describe("axis layout and visibility", () => {
         };
 
         const { view } = await createSampleViewForTest({
+            samples: [{ id: "A", displayName: "A", indexNumber: 0 }],
             spec,
             context,
         });
-        view.provenance.store.dispatch(
-            view.actions.setSamples({
-                samples: [{ id: "A", displayName: "A", indexNumber: 0 }],
-            })
-        );
+
         await Promise.resolve();
         view.sampleGroupView.updateGroups();
 
@@ -3005,14 +2973,11 @@ describe("axis layout and visibility", () => {
         };
 
         const { view } = await createSampleViewForTest({
+            samples: [{ id: "A", displayName: "A", indexNumber: 0 }],
             spec,
             context,
         });
-        view.provenance.store.dispatch(
-            view.actions.setSamples({
-                samples: [{ id: "A", displayName: "A", indexNumber: 0 }],
-            })
-        );
+
         await Promise.resolve();
         view.sampleGroupView.updateGroups();
 

@@ -1,25 +1,19 @@
+import { initializeColumnarViewData } from "@genome-spy/core/data/columnarViewBinding.js";
 // @vitest-environment jsdom
 // @ts-check
 import { describe, expect, it } from "vitest";
-import { transforms } from "@genome-spy/core/data/transforms/transformFactory.js";
 import { prepareViewHierarchy } from "@genome-spy/core/genomeSpy/headlessBootstrap.js";
-import {
-    initializeViewData,
-    refreshVisibility,
-} from "@genome-spy/core/genomeSpy/viewDataInit.js";
+import { refreshVisibility } from "@genome-spy/core/genomeSpy/viewDataInit.js";
 import { createSvg } from "@genome-spy/core/svg/index.js";
 import UnitView from "@genome-spy/core/view/unitView.js";
 import { flushMicrotasks } from "../state/testUtils.js";
 import { createSampleViewForTest } from "../testUtils/appTestUtils.js";
-import MergeSampleFacets from "./mergeFacets.js";
 import {
     formatGroupLevelHeader,
     formatRemoveGroupLabel,
     formatUngroupLabel,
     getGroupLevelAtPosition,
 } from "./sampleGroupView.js";
-
-transforms.mergeFacets = MergeSampleFacets;
 
 it.each([300, 40])(
     "projects nested group intervals with summaries at height %s",
@@ -67,12 +61,7 @@ it.each([300, 40])(
                 /** @type {unknown} */ (view)
             );
         prepareViewHierarchy(coreView);
-        await initializeViewData(
-            coreView,
-            context.dataFlow,
-            context.textMetrics,
-            () => undefined
-        );
+        await initializeColumnarViewData(coreView);
         // The live app has an initial layout before a user groups samples.
         createSvg({
             viewRoot: coreView,

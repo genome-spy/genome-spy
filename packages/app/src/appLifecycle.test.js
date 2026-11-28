@@ -5,8 +5,6 @@ import InlineSource from "@genome-spy/core/data/sources/inlineSource.js";
 import GenomeStore from "@genome-spy/core/genome/genomeStore.js";
 import { createHeadlessEngine } from "@genome-spy/core/genomeSpy/headlessBootstrap.js";
 import { createTestViewContext } from "@genome-spy/core/view/testUtils.js";
-import { findAncestorDataSource } from "@genome-spy/core/data/flowInit.js";
-import { transforms } from "@genome-spy/core/data/transforms/transformFactory.js";
 import { intervalSelection } from "@genome-spy/core/selection/index.js";
 import { createSvg } from "@genome-spy/core/svg/index.js";
 import { INTERNAL_DEFAULT_CONFIG } from "@genome-spy/core/config/defaultConfig.js";
@@ -20,7 +18,6 @@ import {
     getViewSelector,
 } from "@genome-spy/core/view/viewSelectors.js";
 import App from "./app.js";
-import MergeSampleFacets from "./sampleView/mergeFacets.js";
 import { sampleSlice } from "./sampleView/state/sampleSlice.js";
 import { paramProvenanceSlice } from "./state/paramProvenanceSlice.js";
 import { createBookmarkWithCurrentState } from "./bookmark/bookmarkState.js";
@@ -57,11 +54,8 @@ vi.mock("vega-loader", async (importOriginal) => {
 
 /** @type {App[]} */
 const apps = [];
-let columnar = false;
-transforms.mergeFacets = MergeSampleFacets;
 
 beforeEach(() => {
-    columnar = false;
     window.history.replaceState(
         null,
         "",
@@ -152,7 +146,6 @@ async function createApp(params = [], options = {}, specOverrides = {}) {
         this.genomeStore = context.genomeStore;
         await createHeadlessEngine(this.spec, {
             context,
-            columnar,
             onViewHierarchyCreated: (view) => {
                 this.viewRoot = view;
                 this.initializeViewVisibility();
@@ -291,10 +284,10 @@ test("a URL bookmark defers Coverage and leaves Detail under parameter control",
             .svg;
     expect(svg().querySelector('[data-name="coverage"]')).toBeNull();
     expect(coverage.coords).toBeUndefined();
-    expect(coverage.flowHandle).toBeUndefined();
-    expect(detail.flowHandle).toBeUndefined();
+    expect(coverage.getDataReadout()).toBeUndefined();
+    expect(detail.getDataReadout()).toBeUndefined();
     expect(
-        root.findDescendantByName("hostOnly").flowHandle.collector.completed
+        root.findDescendantByName("hostOnly").getDataReadout().completed
     ).toBe(true);
     const api = createAgentApi(app);
     expect(() => api.setViewVisibility(detailSelector, true)).toThrow(
@@ -306,8 +299,10 @@ test("a URL bookmark defers Coverage and leaves Detail under parameter control",
     const handle = app.views.resolve(coverageSelector);
     expect(handle.visibility.override).toBe(false);
     await handle.visibility.setOverride(true);
-    expect(coverage.flowHandle.collector.completed).toBe(true);
-    const source = findAncestorDataSource(coverage.flowHandle.collector);
+    expect(coverage.getDataReadout().completed).toBe(true);
+    const source = coverage.context.columnarBinding
+        .sourceDependencies(coverage)
+        .next().value;
     const brush = intervalSelection({ x: [2, 5] });
     handle.params.get("brush").setValue(brush);
     await handle.visibility.setOverride(false);
@@ -326,7 +321,7 @@ test("a URL bookmark defers Coverage and leaves Detail under parameter control",
     expect(svg().querySelector('[data-name="detail"]')).toBeNull();
     finish.resolve();
     await vi.waitFor(() =>
-        expect(detail.flowHandle?.collector.completed).toBe(true)
+        expect(detail.getDataReadout().completed).toBe(true)
     );
     expect(detail.isVisible()).toBe(false);
     root.paramRuntime.setValue("mode", "detail");
@@ -369,7 +364,7 @@ test.each(["missing", "invalid", "valid"])(
         });
         const handle = app.views.get(track);
         const unit = app.genomeSpy.viewRoot.findDescendantByName(track.view);
-        expect(!!unit.flowHandle?.collector.completed).toBe(hasBookmark);
+        expect(!!unit.getDataReadout()?.completed).toBe(hasBookmark);
         expect(handle.visibility.locallyVisible).toBe(hasBookmark);
         expect(handle.visibility.override).toBe(
             hasBookmark ? undefined : false
@@ -439,41 +434,36 @@ test("a legacy choice is consumed by the first matching track", async () => {
     expect(replacement.visibility.locallyVisible).toBe(true);
 });
 
-test.each([false, true])(
-    "initializes explicit identity before dependent track data (columnar: %s)",
-    async (candidate) => {
-        columnar = candidate;
-        const spec = cohortSpec("A");
-        spec.samples.identity = {
-            data: { values: [{ sample: "s2" }, { sample: "s1" }] },
-        };
-        spec.data = {
-            url: {
-                expr: "'https://example.org/' + visibleSamples[0] + '.json'",
-            },
-        };
-        const fetch = vi.fn(async (url) => {
-            expect(String(url)).toBe("https://example.org/s2.json");
-            return new Response(
-                JSON.stringify([{ sample: "s2", chrom: "chrA", pos: 300 }])
-            );
-        });
-        vi.stubGlobal("fetch", fetch);
-        const app = await createApp([], {}, { vconcat: [spec] });
-        expect(fetch).toHaveBeenCalledOnce();
-        const sampleView = app.getSampleView();
-        expect(sampleView.sampleHierarchy.sampleData.ids).toEqual(["s2", "s1"]);
-        expect(
-            sampleView
-                .findDescendantByName("signal")
-                .getDataReadout()
-                .getItemCount()
-        ).toBe(1);
-    }
-);
+test("initializes explicit identity before dependent track data", async () => {
+    const spec = cohortSpec("A");
+    spec.samples.identity = {
+        data: { values: [{ sample: "s2" }, { sample: "s1" }] },
+    };
+    spec.data = {
+        url: {
+            expr: "'https://example.org/' + visibleSamples[0] + '.json'",
+        },
+    };
+    const fetch = vi.fn(async (url) => {
+        expect(String(url)).toBe("https://example.org/s2.json");
+        return new Response(
+            JSON.stringify([{ sample: "s2", chrom: "chrA", pos: 300 }])
+        );
+    });
+    vi.stubGlobal("fetch", fetch);
+    const app = await createApp([], {}, { vconcat: [spec] });
+    expect(fetch).toHaveBeenCalledOnce();
+    const sampleView = app.getSampleView();
+    expect(sampleView.sampleHierarchy.sampleData.ids).toEqual(["s2", "s1"]);
+    expect(
+        sampleView
+            .findDescendantByName("signal")
+            .getDataReadout()
+            .getItemCount()
+    ).toBe(1);
+});
 
 test("rolls back an inserted cohort when its explicit identity URL fails", async () => {
-    columnar = true;
     const app = await createApp();
     const spec = cohortSpec("A");
     spec.samples.identity = {
@@ -492,73 +482,64 @@ test("rolls back an inserted cohort when its explicit identity URL fails", async
     expect(app.getSampleView().getSamples()).toHaveLength(2);
 });
 
-test.each([false, true])(
-    "App publishes sidebar data and restores locus summaries after grouping (columnar: %s)",
-    async (candidate) => {
-        columnar = candidate;
-        const spec = cohortSpec("A");
-        if (!("mark" in spec.spec)) throw new Error("Expected a unit spec.");
-        spec.spec.encoding.size = { field: "pos", type: "quantitative" };
-        spec.spec.aggregateSamples = [{ name: "summary", mark: "point" }];
-        const app = await createApp([], {}, { vconcat: [spec] });
-        const sampleView = app.getSampleView();
-        const labels = sampleView.sampleLabelView.getDataReadout();
-        expect(Array.from(labels.getData(), ({ id }) => id)).toEqual([
-            "s1",
-            "s2",
-        ]);
-        const summary = sampleView
-            .findDescendantByName("summary")
-            .getDataReadout();
-        expect(Array.from(summary.getFacetRows([0]), ({ pos }) => pos)).toEqual(
-            [200, 300]
-        );
+test("App publishes sidebar data and restores locus summaries after grouping", async () => {
+    const spec = cohortSpec("A");
+    if (!("mark" in spec.spec)) throw new Error("Expected a unit spec.");
+    spec.spec.encoding.size = { field: "pos", type: "quantitative" };
+    spec.spec.aggregateSamples = [{ name: "summary", mark: "point" }];
+    const app = await createApp([], {}, { vconcat: [spec] });
+    const sampleView = app.getSampleView();
+    const labels = sampleView.sampleLabelView.getDataReadout();
+    expect(Array.from(labels.getData(), ({ id }) => id)).toEqual(["s1", "s2"]);
+    const summary = sampleView.findDescendantByName("summary").getDataReadout();
+    expect(Array.from(summary.getFacetRows([0]), ({ pos }) => pos)).toEqual([
+        200, 300,
+    ]);
 
-        await app.intentPipeline.submit(
-            sampleSlice.actions.addMetadata({
-                columnarMetadata: { sample: ["s1", "s2"], added: [1, 2] },
-            })
-        );
-        await sampleView.metadataView.awaitMetadataReady();
-        const added =
-            sampleView.metadataView.findDescendantByName("attribute-added");
-        const addedValues = [
-            ...new Set(
-                added
-                    .getDescendants()
-                    .flatMap((view) =>
-                        Array.from(view.getDataReadout()?.getData() ?? [])
-                    )
-                    .map((row) => row.added)
-                    .filter((value) => value !== undefined)
-            ),
-        ];
-        expect(addedValues.toSorted()).toEqual([1, 2]);
+    await app.intentPipeline.submit(
+        sampleSlice.actions.addMetadata({
+            columnarMetadata: { sample: ["s1", "s2"], added: [1, 2] },
+        })
+    );
+    await sampleView.metadataView.awaitMetadataReady();
+    const added =
+        sampleView.metadataView.findDescendantByName("attribute-added");
+    const addedValues = [
+        ...new Set(
+            added
+                .getDescendants()
+                .flatMap((view) =>
+                    Array.from(view.getDataReadout()?.getData() ?? [])
+                )
+                .map((row) => row.added)
+                .filter((value) => value !== undefined)
+        ),
+    ];
+    expect(addedValues.toSorted()).toEqual([1, 2]);
 
-        await app.intentPipeline.submit(
-            sampleSlice.actions.groupByThresholds({
-                thresholds: [{ operator: "lt", operand: 250 }],
-                attribute: {
-                    type: "VALUE_AT_LOCUS",
-                    specifier: {
-                        view: { scope: [], view: "signal" },
-                        field: "pos",
-                        interval: [190, 310],
-                        aggregation: { op: "max" },
-                    },
+    await app.intentPipeline.submit(
+        sampleSlice.actions.groupByThresholds({
+            thresholds: [{ operator: "lt", operand: 250 }],
+            attribute: {
+                type: "VALUE_AT_LOCUS",
+                specifier: {
+                    view: { scope: [], view: "signal" },
+                    field: "pos",
+                    interval: [190, 310],
+                    aggregation: { op: "max" },
                 },
-            })
-        );
-        const groupCounts = () =>
-            Array.from(summary.getFacetBatches())
-                .filter(([id]) => id !== undefined)
-                .map(([, rows]) => rows.length);
-        await vi.waitFor(() => expect(groupCounts()).toEqual([1, 1]));
+            },
+        })
+    );
+    const groupCounts = () =>
+        Array.from(summary.getFacetBatches())
+            .filter(([id]) => id !== undefined)
+            .map(([, rows]) => rows.length);
+    await vi.waitFor(() => expect(groupCounts()).toEqual([1, 1]));
 
-        app.provenance.undo();
-        await vi.waitFor(() => expect(groupCounts()).toEqual([2]));
-    }
-);
+    app.provenance.undo();
+    await vi.waitFor(() => expect(groupCounts()).toEqual([2]));
+});
 
 test("View settings toggles generated metadata columns and keeps choices across rebuilds", async () => {
     const app = await createApp([], {}, { vconcat: [cohortSpec("A")] });
@@ -813,9 +794,12 @@ test("replaces complete cohorts while retaining annotation data, locus and App s
     const toolbar = app.appContainer.querySelector("genome-spy-toolbar");
     const annotation =
         app.genomeSpy.viewRoot.findDescendantByName("annotation");
-    const collector = annotation.flowHandle.collector;
+    const collector = annotation.getDataReadout();
     const rows = Array.from(collector.getData());
-    const sourceLoad = vi.spyOn(findAncestorDataSource(collector), "load");
+    const source = annotation.context.columnarBinding
+        .sourceDependencies(annotation)
+        .next().value;
+    const sourceLoad = vi.spyOn(source, "load");
     const locus = annotation.getScaleResolution("x");
     await locus.zoomTo([200, 400]);
     const navigatedLocus = Array.from(locus.getDomain());
@@ -891,7 +875,7 @@ test("replaces complete cohorts while retaining annotation data, locus and App s
     expect(app.genomeSpy.viewRoot.findDescendantByName("annotation")).toBe(
         annotation
     );
-    expect(annotation.flowHandle.collector).toBe(collector);
+    expect(annotation.getDataReadout()).toBe(collector);
     expect(Array.from(collector.getData())).toEqual(rows);
     expect(annotation.getScaleResolution("x")).toBe(locus);
     expect(locus.getDomain()).toEqual(navigatedLocus);

@@ -982,122 +982,109 @@ describe("ParamProvenanceBridge", () => {
         expect(showMessageDialog).toHaveBeenCalled();
     });
 
-    it.each(["row", "columnar"])(
-        "restores saved composite keys against a replacement %s publication",
-        async (engine) => {
-            const selected = {
-                facet: "b",
-                sample: { id: "S|B" },
-                position: 7,
-                label: "before",
-                visible: true,
-            };
-            const other = {
-                facet: "a",
-                sample: { id: "S2" },
-                position: 11,
-                label: "other",
-                visible: true,
-            };
-            const { root, views } = await createTestEmbed(
-                {
-                    data: { name: "variants" },
-                    datasets: {
-                        variants: [
-                            { ...selected, visible: false },
-                            other,
-                            selected,
-                        ],
+    it("restores saved composite keys against a replacement publication", async () => {
+        const selected = {
+            facet: "b",
+            sample: { id: "S|B" },
+            position: 7,
+            label: "before",
+            visible: true,
+        };
+        const other = {
+            facet: "a",
+            sample: { id: "S2" },
+            position: 11,
+            label: "other",
+            visible: true,
+        };
+        const { root, views } = await createTestEmbed({
+            data: { name: "variants" },
+            datasets: {
+                variants: [{ ...selected, visible: false }, other, selected],
+            },
+            facet: { column: { field: "facet", header: null } },
+            spec: {
+                name: "variants",
+                mark: "point",
+                params: [
+                    {
+                        name: "selected",
+                        select: { type: "point", toggle: false },
                     },
-                    facet: { column: { field: "facet", header: null } },
-                    spec: {
-                        name: "variants",
-                        mark: "point",
-                        params: [
-                            {
-                                name: "selected",
-                                select: { type: "point", toggle: false },
-                            },
-                        ],
-                        transform: [{ type: "filter", expr: "datum.visible" }],
-                        encoding: {
-                            key: [
-                                { field: "sample.id" },
-                                { field: "position" },
-                            ],
-                        },
-                    },
+                ],
+                transform: [{ type: "filter", expr: "datum.visible" }],
+                encoding: {
+                    key: [{ field: "sample.id" }, { field: "position" }],
                 },
-                { columnar: engine === "columnar" }
-            );
-            const store = createStore();
-            const bridge = new ParamProvenanceBridge({
-                root,
-                store,
-                intentExecutor: new IntentExecutor(store),
+            },
+        });
+        const store = createStore();
+        const bridge = new ParamProvenanceBridge({
+            root,
+            store,
+            intentExecutor: new IntentExecutor(store),
+        });
+        try {
+            const selector = { scope: [], param: "selected" };
+            const handle = views.get({ scope: [], view: "variants" });
+            const selection = handle.params.getSelection("selected");
+            if (
+                selection.type !== "point" ||
+                selection.membership !== "records"
+            )
+                throw new Error("Expected a record selection.");
+
+            selection.setValue([["S|B", 7]]);
+            bridge.flushPendingChanges();
+            await bridge.whenApplied();
+            const saved =
+                store.getState().provenance.present.paramProvenance.entries[
+                    makeParamSelectorKey(selector)
+                ];
+            expect(saved).toEqual({
+                selector,
+                value: {
+                    type: "point",
+                    keyFields: ["sample.id", "position"],
+                    keys: [["S|B", 7]],
+                },
             });
-            try {
-                const selector = { scope: [], param: "selected" };
-                const handle = views.get({ scope: [], view: "variants" });
-                const selection = handle.params.getSelection("selected");
-                if (
-                    selection.type !== "point" ||
-                    selection.membership !== "records"
-                )
-                    throw new Error("Expected a record selection.");
 
-                selection.setValue([["S|B", 7]]);
-                bridge.flushPendingChanges();
-                await bridge.whenApplied();
-                const saved =
-                    store.getState().provenance.present.paramProvenance.entries[
-                        makeParamSelectorKey(selector)
-                    ];
-                expect(saved).toEqual({
-                    selector,
-                    value: {
-                        type: "point",
-                        keyFields: ["sample.id", "position"],
-                        keys: [["S|B", 7]],
-                    },
-                });
+            selection.clear();
+            bridge.flushPendingChanges();
+            await bridge.whenApplied();
+            const replacement = { ...selected, facet: "a", label: "after" };
+            views
+                .root()
+                .datasets.set("variants", [
+                    replacement,
+                    { ...other, facet: "b" },
+                ]);
+            await root.paramRuntime.whenPropagated();
 
-                selection.clear();
-                bridge.flushPendingChanges();
-                await bridge.whenApplied();
-                const replacement = { ...selected, facet: "a", label: "after" };
-                views
-                    .root()
-                    .datasets.set("variants", [
-                        replacement,
-                        { ...other, facet: "b" },
-                    ]);
-                await root.paramRuntime.whenPropagated();
+            store.dispatch(paramProvenanceSlice.actions.paramChange(saved));
+            await bridge.whenApplied();
+            const view = root
+                .getDescendants()
+                .find((view) => view.name === "variants");
+            expect(view.paramRuntime.getValue("selected").datum).toMatchObject(
+                replacement
+            );
 
-                store.dispatch(paramProvenanceSlice.actions.paramChange(saved));
-                await bridge.whenApplied();
-                const view = root
-                    .getDescendants()
-                    .find((view) => view.name === "variants");
-                expect(
-                    view.paramRuntime.getValue("selected").datum
-                ).toMatchObject(replacement);
-
-                views
-                    .root()
-                    .datasets.set("variants", [
-                        replacement,
-                        { ...replacement, facet: "b" },
-                    ]);
-                await root.paramRuntime.whenPropagated();
-                expect(() => selection.setValue([["S|B", 7]])).toThrow(
-                    /Duplicate key detected for fields \[sample.id, position\]/
-                );
-            } finally {
-                bridge.dispose();
-            }
+            views
+                .root()
+                .datasets.set("variants", [
+                    replacement,
+                    { ...replacement, facet: "b" },
+                ]);
+            await root.paramRuntime.whenPropagated();
+            expect(() => selection.setValue([["S|B", 7]])).toThrow(
+                /Duplicate key detected for fields \[sample.id, position\]/
+            );
+        } finally {
+            bridge.dispose();
         }
-    );
+    });
 
     it("applies point expansion using predicate and partition fields", async () => {
         const view = new FakeView();

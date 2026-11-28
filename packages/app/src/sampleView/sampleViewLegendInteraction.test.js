@@ -1,6 +1,6 @@
+import { initializeColumnarViewData } from "@genome-spy/core/data/columnarViewBinding.js";
 // @vitest-environment jsdom
 import { expect, test } from "vitest";
-import { initializeViewData } from "@genome-spy/core/genomeSpy/viewDataInit.js";
 import Interaction from "@genome-spy/core/utils/interaction.js";
 import UnitView from "@genome-spy/core/view/unitView.js";
 import Point from "@genome-spy/core/view/layout/point.js";
@@ -10,7 +10,7 @@ import PointerCanvas from "../../../core/testFixtures/pointerCanvas.js";
 import { createSampleViewForTest } from "../testUtils/appTestUtils.js";
 
 test("routes sample-pane legend brushing and clearing to segment opacity", async () => {
-    const { view, context } = await createSampleViewForTest({
+    const { view } = await createSampleViewForTest({
         initializeFlow: false,
         spec: {
             config: { legend: { disable: false } },
@@ -52,12 +52,7 @@ test("routes sample-pane legend brushing and clearing to segment opacity", async
     });
 
     try {
-        await initializeViewData(
-            view,
-            context.dataFlow,
-            context.textMetrics,
-            () => undefined
-        );
+        await initializeColumnarViewData(view);
         renderToLayout(view, Rectangle.create(0, 0, 500, 250));
 
         const units = view
@@ -69,7 +64,7 @@ test("routes sample-pane legend brushing and clearing to segment opacity", async
         const x = point.x + 6;
         const y = point.y + ramp.coords.height / 2;
         const opacity = () =>
-            Array.from(segments.getCollector().getData(), (datum) =>
+            Array.from(segments.getDataReadout().getData(), (datum) =>
                 segments.mark.encoders.fillOpacity(datum)
             );
 

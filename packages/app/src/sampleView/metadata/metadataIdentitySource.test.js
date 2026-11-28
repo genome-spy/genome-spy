@@ -1,13 +1,9 @@
+import { initializeColumnarViewData } from "@genome-spy/core/data/columnarViewBinding.js";
 // @ts-check
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { initializeViewData } from "@genome-spy/core/genomeSpy/viewDataInit.js";
-import { transforms } from "@genome-spy/core/data/transforms/transformFactory.js";
 import { createSampleViewForTest } from "../../testUtils/appTestUtils.js";
 import IntentPipeline from "../../state/intentPipeline.js";
-import MergeSampleFacets from "../mergeFacets.js";
 import { bootstrapInitialMetadataSources } from "./metadataSourceBootstrap.js";
-
-transforms.mergeFacets = MergeSampleFacets;
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -46,13 +42,10 @@ function spec(identity, rows) {
 
 /** @param {Awaited<ReturnType<typeof createSampleViewForTest>>} fixture */
 async function load(fixture) {
-    await initializeViewData(
+    await initializeColumnarViewData(
         /** @type {import("@genome-spy/core/view/view.js").default} */ (
             /** @type {unknown} */ (fixture.view)
-        ),
-        fixture.context.dataFlow,
-        fixture.context.textMetrics,
-        () => undefined
+        )
     );
 }
 
@@ -172,20 +165,25 @@ describe("metadata-backed sample identity", () => {
                 spec: spec("metadata", rows),
                 initializeFlow: false,
             });
+            const registry = fixture.context.dataFlow.loadingStatusRegistry;
+            const changes = vi.fn();
+            const unsubscribe = registry.subscribe(changes);
             await expect(load(fixture)).rejects.toThrow(
                 /empty sample id|duplicate sample ids/
             );
+            unsubscribe();
             expect(fixture.view.sampleHierarchy.sampleData).toBeUndefined();
-            expect(
-                fixture.context.dataFlow.loadingStatusRegistry.getSnapshot()
-            ).toEqual([
+            expect(changes).toHaveBeenCalledWith(
                 expect.objectContaining({
-                    status: "error",
-                    message: expect.stringMatching(
-                        /empty sample id|duplicate sample ids/
-                    ),
-                }),
-            ]);
+                    entry: expect.objectContaining({
+                        status: "error",
+                        message: expect.stringMatching(
+                            /empty sample id|duplicate sample ids/
+                        ),
+                    }),
+                })
+            );
+            expect(registry.getSnapshot()).toEqual([]);
             fixture.view.disposeSubtree();
         }
     );
@@ -236,7 +234,10 @@ describe("metadata-backed sample identity", () => {
                 },
             },
         ];
-        const fixture = await createSampleViewForTest({ spec: specification });
+        const fixture = await createSampleViewForTest({
+            spec: specification,
+            initializeFlow: false,
+        });
         const pending = fixture.view.ensureSampleIdentity();
         await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
         fixture.view.disposeSubtree();
