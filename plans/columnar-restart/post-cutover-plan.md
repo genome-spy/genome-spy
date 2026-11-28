@@ -2,9 +2,9 @@
 
 Core and App embeddings use the columnar graph as of `7e2ed235a`. Keep the
 ordinary embedding API, the loader registrations, and the same graph across
-startup, live mutations, and parameter replay. The next work should make the
-source boundary reliable, retire the row executor, and then measure where native
-source output saves work.
+startup, live mutations, and parameter replay. The embedded row executor has been retired. Delete confirmed unused code now,
+then measure one native format and one direct GPU upload path. Use their
+contracts to simplify the boundary before extending either path.
 
 ## Architecture review
 
@@ -22,8 +22,7 @@ decoders and renderers consume columns.
 The source boundary is still a row transport. Loaders emit per-record callbacks
 into `SourceBatches`, which fills row arrays and packs column blocks at
 settlement. `DataFlow` tracks sources for named datasets, loading status, and
-disposal, alongside the remaining row collectors. Those retained components have
-distinct callers. The public `ViewHandle.data.transform()` now uses a standalone
+disposal. The public `ViewHandle.data.transform()` now uses a standalone
 columnar graph. App still loads sample identity before its dependent views can
 bind to the visualization graph.
 [Loader-to-graph adapter](../../packages/core/src/data/columnarViewBinding.js#L79)
@@ -31,7 +30,7 @@ bind to the visualization graph.
 [One-shot executor](../../packages/core/src/data/runDataTransforms.js)
 [App sample identity](../../packages/app/src/sampleView/sampleView.js)
 
-Source outcomes and endpoint outcomes still need an explicit distinction. An
+Core reports source outcomes separately from endpoint outcomes. An
 authored two-CSV check found that a missing field in Formula after Lookup could
 mark the healthy side CSV as a processing failure during initial settlement. The
 side-only mark still published its row. Primary-lineage precedence addresses
@@ -46,9 +45,9 @@ value producers and their debounced consumers.
 [Readiness wait](../../packages/core/src/view/dataReadiness.js#L257)
 [Initialization experiment](journal.md#source-failures-at-the-cutover-boundary)
 
-The switched branch's Core data and view-binding scope contains 20,400
-production JavaScript lines, up from 13,591 on local `master` (`ade9bb42c`). The
-columnar engine and three binding files account for 8,484 lines. The retained
+The switched branch's Core data and view-binding scope contains 19,691
+production JavaScript lines after retirement, up from 13,591 on local `master`
+(`ade9bb42c`). Across Core and App the net difference is 3,588 lines. The retained
 row-path inventory includes genuine shared code, so use its file list to trace
 callers before counting possible deletions. Prefer removing complete execution
 paths over small reductions scattered across operators.
@@ -109,16 +108,22 @@ executor.
 [Documented optional imports](../../docs/api/embedding.md#minimal)
 [Retirement verification and line counts](journal.md#embedded-row-executor-retired)
 
-### 3. Pilot native input on one measured format
+### 3. Delete confirmed unused code
 
-Start by measuring Arrow IPC and Parquet transposition and packing on a small
-fixture and a realistic wide input. Arrow calls `tableFromIPC().toArray()`.
-Parquet already assembles decoded column chunks and then turns them into rows.
-PISA is a paired Parquet example, so favor that format if its end-to-end profile
-shows an appreciable ingress cost. Try the installed reader's top-level chunk
-API before extending the private transpose. Keep the existing row-returning
-reader semantics for callers such as binary named datasets while the embedded
-native path is verified.
+Trace production callers and supported exports. Remove unused execution
+branches and tests that cover retired wiring alone. Keep tests of supported
+behavior and shared loader lifecycle. Verify the affected subsystem and record
+the production line change before either pilot.
+
+### 4. Pilot native input on one measured format
+
+Measure Parquet first using the PISA fixture and a pinned columnar checkout.
+Its decoder assembles column chunks before transposing them to rows, and the
+embedded source then packs those rows. Try the installed reader's public chunk
+API and time decode through first publication. Preserve the registered format
+and row-returning contract for standalone callers and existing parse options.
+Arrow IPC still uses `tableFromIPC().toArray()` and is a candidate for later
+work if the publication contract proves useful.
 [Arrow reader](../../packages/core/src/data/formats/arrowRead.js)
 [Parquet reader](../../packages/core/src/data/formats/parquetRead.js)
 [PISA spec](../../examples/docs/examples/genomic-data/bpreveal-pisa-matrix.json)
@@ -142,8 +147,31 @@ file and viewport semantics. A trace dominated by graph or renderer work should
 move the next optimization to that stage.
 [ChromHMM profiles](journal.md#chromhmm-viewport-domains)
 
-Tentative commit
-`perf(core): publish native column blocks from the measured decoder`.
+### 5. Pilot direct WebGL upload for one mark
+
+Try Point with a single, unselected block. A field can supply a vertex attribute
+directly when its physical array type, layout, and values already satisfy the
+encoder and WebGL buffer contract. Preserve the existing writers for all other
+attributes, including scaled categories and split-precision coordinates. Keep
+range indexing, draw order, and picking on the existing code path. Keep WebGPU
+on its current adapter boundary.
+
+Compare byte-identical vertex attributes and a rendered frame and pick outside
+the timers. Measure attribute construction separately from upload and draw
+completion, with one large point input and a representative example. Record
+eligibility and impact when real data misses the fast path. Keep a production
+path only when the gain justifies its size and the input contract is simple.
+
+### 6. Simplify before expanding
+
+Recount production lines in Core, App, and the data and view integration scope.
+Use the pilot results to remove duplicate transposes, adapters, or renderer
+writers when their remaining callers can share one contract. Check which row
+transport and renderer inputs still serve supported callers before deleting
+them. Preserve source revisions, held snapshots, diagnostics, and pick results.
+Run the focused parity checks and the paired workloads again after simplification.
+Expand to further formats or marks after this pass. Record unsuccessful trials
+and keep their evidence in the journal.
 
 ## Benchmark and release checks
 

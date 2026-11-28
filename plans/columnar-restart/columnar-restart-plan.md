@@ -298,8 +298,9 @@ example verification before release.
 
 ## Follow-up work
 
-The [post-cutover plan](post-cutover-plan.md) orders readiness hardening, row
-executor retirement, native source ingestion, and benchmark verification.
+The [post-cutover plan](post-cutover-plan.md) records row executor retirement and
+orders focused deletion, native source and GPU upload pilots, and simplification
+before expanding either path.
 
 Add optimizer rules after the standard graph is working and measured. Use
 operator and edge semantics for rewrites. A rule must preserve order,
