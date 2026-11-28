@@ -6,12 +6,14 @@ import {
     firstMissingCell,
     getColumn,
 } from "../fields.js";
+import { hasCell } from "../nestedColumns.js";
 
 /** @typedef {import("estree").Node} Node */
 /** @typedef {import("estree").Identifier} Identifier */
 /** @typedef {import("estree").MemberExpression} MemberExpression */
 /** @typedef {import("../block.js").Block} Block */
 /** @typedef {import("../graph.js").Values} Values */
+/** @typedef {import("../../../types/embedApi.js").SpecLocation} SpecLocation */
 /** @typedef {{formula: unknown[] | Float64Array, filter: Uint32Array}} BlockOutput */
 /** @typedef {<K extends keyof BlockOutput>(kind: K) => (globals: Values, length: number, selection: Uint32Array | undefined) => BlockOutput[K]} BlockEvaluatorFactory */
 /** @typedef {(expr: string) => {globals: readonly string[], dependencies?: readonly string[], createEvaluator?: (globals: Values) => (datum: any) => unknown, createBlockEvaluator?: BlockEvaluatorFactory}} ExpressionCompiler */
@@ -43,17 +45,26 @@ function datumPath(node) {
 }
 
 /**
- * Present static fields can be read lazily through one reusable record.
+ * Static fields can be read lazily through one reusable record.
  * Cache each value within the evaluation so a packed object keeps its identity.
  * @param {Block} block
  * @param {Iterable<string>} fields
+ * @param {SpecLocation} [location]
  */
-function bindStaticDatum(block, fields) {
+function bindStaticDatum(block, fields, location) {
     const datum = {};
+    /** @type {((row: number) => void)[]} */
+    const checkPresence = [];
     let row = -1;
     let revision = 0;
     for (const field of fields) {
-        const read = bindField(block, [field]);
+        const read = bindField(block, [field], location);
+        const column = getColumn(block, field);
+        if (!column || firstMissingCell(block, column) !== undefined) {
+            checkPresence.push((index) => {
+                if (!column || !hasCell(column, index)) read(index);
+            });
+        }
         let lastRevision = -1;
         /** @type {unknown} */
         let value;
@@ -69,6 +80,8 @@ function bindStaticDatum(block, fields) {
         });
     }
     return (/** @type {number} */ index) => {
+        // The authored accessor checks static roots even in untaken branches.
+        for (const check of checkPresence) check(index);
         row = index;
         revision++;
         return datum;
@@ -214,8 +227,9 @@ export function compileColumnExpression(
      * @param {Values} values
      * @param {Values} facet
      * @param {boolean} useBlockLoop
+     * @param {SpecLocation} [location]
      */
-    function prepare(block, values, facet, useBlockLoop) {
+    function prepare(block, values, facet, useBlockLoop, location) {
         const globals = { ...values };
         for (const name of facetFields) {
             const field = facetBindings[name];
@@ -274,9 +288,9 @@ export function compileColumnExpression(
         // errors at the original evaluation point, in logical row order.
         authoredEvaluator ??= compileEvaluator(expr);
         const evaluate = authoredEvaluator.createEvaluator(globals);
-        const readDatum = complete
-            ? bindStaticDatum(block, required)
-            : (/** @type {number} */ row) => materializeRow(block, row);
+        const readDatum = observesRecord
+            ? (/** @type {number} */ row) => materializeRow(block, row)
+            : bindStaticDatum(block, required, location);
         return {
             evaluate: (/** @type {number} */ row) => evaluate(readDatum(row)),
         };
@@ -284,9 +298,10 @@ export function compileColumnExpression(
 
     return {
         parameters,
-        /** @param {Block} block @param {Values} values @param {Values} [facet] */
-        bind(block, values, facet = {}) {
-            return prepare(block, values, facet, false).evaluate;
+        readsDatum: observesRecord || required.size > 0,
+        /** @param {Block} block @param {Values} values @param {Values} [facet] @param {SpecLocation} [location] */
+        bind(block, values, facet = {}, location) {
+            return prepare(block, values, facet, false, location).evaluate;
         },
         /** @param {Block} block @param {Values} values @param {Values} [facet] */
         prepareBlock(block, values, facet = {}) {

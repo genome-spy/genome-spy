@@ -1,3 +1,5 @@
+import * as blocksApi from "../../data/columnar/block.js";
+import { packRows } from "../../data/columnar/fromRows.js";
 import ColumnarReadout from "../../data/columnarReadout.js";
 import { snapshot } from "../../data/columnar/collector.js";
 import { ColumnarMarkData, getPackedMarkData } from "./webGpuMarkData.js";
@@ -82,7 +84,14 @@ describe("WebGPU mark adapter", () => {
                         dx: 4,
                         dy: 5,
                     },
-                    encoding: { text: { value: "A" } },
+                    encoding: {
+                        text: { field: "offset", format: ".1f" },
+                        size: {
+                            field: "offset",
+                            type: "quantitative",
+                            scale: null,
+                        },
+                    },
                 },
                 {
                     mark: {
@@ -117,6 +126,8 @@ describe("WebGPU mark adapter", () => {
         const units = Array.from(
             view.getDescendants().filter((child) => child instanceof UnitView)
         );
+        const materialize = vi.spyOn(blocksApi, "materializeRow");
+        onTestFinished(() => materialize.mockRestore());
         const [rect, arrow, text, point, rule] = units.map(
             (unit) =>
                 /** @type {any} */ (
@@ -128,6 +139,9 @@ describe("WebGPU mark adapter", () => {
                     )
                 )
         );
+        expect(materialize).not.toHaveBeenCalled();
+        expect(text.config.channels.text.data).toEqual(["5.0"]);
+        expect(text.config.channels.size.data).toEqual(new Float32Array([5]));
         const compilers = units.map((unit) =>
             vi.spyOn(unit.paramRuntime, "createExpression")
         );
@@ -2135,7 +2149,10 @@ describe("WebGPU mark adapter", () => {
                     ).config
                 ).channels;
             const readFromRecords = channels(rows);
+            const materialize = vi.spyOn(blocksApi, "materializeRow");
+            onTestFinished(() => materialize.mockRestore());
             const readFromBlocks = channels(packed.data);
+            expect(materialize).not.toHaveBeenCalled();
             for (const channel of ["x", "x2", "y", "y2", "fill", "uniqueId"]) {
                 expect(readFromBlocks[channel].data).toEqual(
                     readFromRecords[channel].data
@@ -2157,7 +2174,9 @@ describe("WebGPU mark adapter", () => {
                 previousRevision
             );
             expect(getPackedMarkData(unit.mark)).toBe(packed);
+            materialize.mockClear();
             const updated = channels(packed.data);
+            expect(materialize).not.toHaveBeenCalled();
             expect(updated.y2.data).toEqual(new Float32Array(count).fill(4));
             if (position === "expression") {
                 expect(updated.x.data).not.toEqual(readFromBlocks.x.data);
@@ -2166,6 +2185,68 @@ describe("WebGPU mark adapter", () => {
             }
         }
     );
+
+    test("reads scoped scale expressions and reports missing static fields without records", async () => {
+        const { view } = await createHeadlessEngine({
+            name: "points",
+            mark: { type: "point", color: "black" },
+            params: [{ name: "offset", value: 3 }],
+            data: {
+                values: [{ pos: 2, enabled: false, score: 5 }],
+            },
+            encoding: {
+                x: {
+                    field: "pos",
+                    type: "quantitative",
+                    scale: { domain: [0, 10], range: [0, 20] },
+                },
+                size: {
+                    expr: "(datum.enabled ? datum.score : 0) + scale('x', datum.pos) + offset",
+                    type: "quantitative",
+                    scale: null,
+                },
+            },
+        });
+        onTestFinished(() => view.disposeSubtree());
+        const unit = /** @type {UnitView} */ (
+            view
+                .getDescendants()
+                .find((candidate) => candidate.name === "points")
+        );
+        const readout = unit.getDataReadout();
+        expect(readout).toBeInstanceOf(ColumnarReadout);
+        const columnar = /** @type {ColumnarReadout} */ (readout);
+        const [datum] = columnar.getData();
+        const materialize = vi.spyOn(blocksApi, "materializeRow");
+        onTestFinished(() => materialize.mockRestore());
+        const translate = () =>
+            /** @type {any} */ (
+                createWebGpuMarkConfig(
+                    unit.mark,
+                    {},
+                    Rectangle.create(0, 0, 100, 100),
+                    getPackedMarkData(unit.mark).data
+                ).config
+            );
+        expect(translate().channels.size.data).toEqual(
+            Float32Array.of(Number(unit.mark.encoders.size(datum)))
+        );
+        expect(materialize).not.toHaveBeenCalled();
+
+        const missingScore = { ...datum };
+        delete missingScore.score;
+        columnar.install({
+            status: "ready",
+            snapshot: snapshot(
+                [{ key: null, blocks: [packRows([datum, missingScore])] }],
+                columnar.dataRevision + 1
+            ),
+        });
+        expect(translate).toThrow(
+            'Invalid field "score". Available fields or properties: pos, enabled, __uniqueId'
+        );
+        expect(materialize).not.toHaveBeenCalled();
+    });
 
     test("keeps clamping local to the selected axes after resizing", () => {
         for (const clamp of [false, "x", "y", true]) {

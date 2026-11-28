@@ -1,14 +1,14 @@
 import ColumnarReadout from "../../data/columnarReadout.js";
+import { compileColumnExpression } from "../../data/columnar/expressions/compile.js";
+import { compileExpression } from "../../paramRuntime/expressionCompiler.js";
+import { isDatumDef, isExprDef, isValueDef } from "../../encoder/encoder.js";
+import { isExprRef } from "../../paramRuntime/paramUtils.js";
 import { fieldPath, getDenseFlatColumn } from "../../data/columnar/fields.js";
 import {
     bindColumnarAccessor,
     bindRecord,
 } from "../../data/columnar/accessors.js";
-import {
-    materializeRow,
-    physicalIndex,
-    rowCount,
-} from "../../data/columnar/block.js";
+import { physicalIndex, rowCount } from "../../data/columnar/block.js";
 import { getMarkFacet } from "../immediate/markData.js";
 import { getFacetRowArray } from "../facetRows.js";
 import { countPerformance } from "../../debug/performanceProfiler.js";
@@ -24,12 +24,59 @@ import {
 /** @typedef {import("../../data/dataReadout.js").FacetRows} FacetRows */
 /** @typedef {import("../../types/encoder.js").Accessor} Accessor */
 /** @typedef {import("../../spec/channel.js").Scalar} Scalar */
+/** @typedef {import("../../data/columnar/accessors.js").ReadValue} ReadValue */
 /** @typedef {Datum[] | ColumnarMarkData} MarkData */
 /** @typedef {Float32Array | Float64Array | Uint32Array} SeriesArray */
 /** @typedef {(value: Scalar) => number} SeriesConversion */
 /** @typedef {(column: import("../../data/columnar/block.js").Column, selection: Uint32Array | undefined, count: number, offset: number, target: SeriesArray, convert: SeriesConversion) => void} DenseSeriesWriter */
 
 let nextDenseWriterId = 0;
+
+const emptyDatum = Object.freeze({});
+
+/** @type {WeakMap<Accessor, ((block: Block) => ReadValue) | null>} */
+const columnExpressions = new WeakMap();
+
+/** @param {import("../../view/unitView.js").default} view @param {import("../../spec/parameter.js").ExprRef} source */
+function bindEncodingExpression(view, source) {
+    const location = view.paramRuntime.getSpecLocation(source, ["expr"]);
+    const expression = compileColumnExpression(source.expr, (text) => {
+        const helpers = {};
+        const compiled = compileExpression(text, helpers, {
+            resolveScaleResolution: (
+                /** @type {import("../../spec/channel.js").ChannelWithScale} */ channel
+            ) => view.getScaleResolution(channel),
+            specLocation: location,
+        });
+        return {
+            globals: compiled.globals,
+            createEvaluator: (values) =>
+                compiled.createEvaluator({ ...helpers, ...values }),
+        };
+    });
+    if (!expression.readsDatum) return null;
+
+    // The authored encoder already subscribes to these parameters and scales.
+    const refs = expression.parameters.map((name) => {
+        const ref = view.paramRuntime.getParamRef(name);
+        if (!ref)
+            throw new Error(
+                `Unknown variable "${name}" in expression: ${source.expr}`
+            );
+        return /** @type {const} */ ([name, ref]);
+    });
+    return (/** @type {Block} */ block) =>
+        /** @type {ReadValue} */ (
+            expression.bind(
+                block,
+                Object.fromEntries(
+                    refs.map(([name, ref]) => [name, ref.get()])
+                ),
+                undefined,
+                location
+            )
+        );
+}
 
 /** Give large series independent call sites for their field and conversion types. */
 function createDenseSeriesWriter() {
@@ -57,32 +104,46 @@ function createDenseSeriesWriter() {
 
 /** Published blocks in packed instance order, including each logical selection. */
 export class ColumnarMarkData {
-    /** @type {Datum | undefined} */
-    #first;
-
-    /** @param {readonly Block[]} blocks Nonempty blocks in draw order. @param {number} length */
-    constructor(blocks, length) {
+    /** @param {readonly Block[]} blocks Nonempty blocks in draw order. @param {number} length @param {import("../../view/unitView.js").default} view */
+    constructor(blocks, length, view) {
         this.blocks = blocks;
         this.length = length;
+        this.view = view;
     }
 
-    /** The config sometimes supplies a representative datum to a constant encoder. */
-    firstDatum() {
+    /** @param {Accessor} accessor */
+    readFirst(accessor) {
         const block = this.blocks[0];
-        if (block)
-            this.#first ??= materializeRow(block, physicalIndex(block, 0));
-        return this.#first;
+        return this.#bindAccessor(block, accessor)(physicalIndex(block, 0));
+    }
+
+    /** @param {Block} block @param {Accessor} accessor @returns {ReadValue} */
+    #bindAccessor(block, accessor) {
+        const def = accessor.channelDef;
+        const source = isExprDef(def)
+            ? def
+            : isValueDef(def)
+              ? def.value
+              : isDatumDef(def)
+                ? def.datum
+                : undefined;
+        if (isExprRef(source)) {
+            let bind = columnExpressions.get(accessor);
+            if (bind === undefined) {
+                bind = bindEncodingExpression(this.view, source);
+                columnExpressions.set(accessor, bind);
+            }
+            if (bind) return bind(block);
+        }
+        if (accessor.constant) return () => accessor(emptyDatum);
+        return bindColumnarAccessor(block, accessor, bindRecord(block));
     }
 
     /** @param {Accessor} accessor @param {(value: Scalar, index: number) => void} visit */
     visitValues(accessor, visit) {
         let offset = 0;
         for (const block of this.blocks) {
-            const read = bindColumnarAccessor(
-                block,
-                accessor,
-                bindRecord(block)
-            );
+            const read = this.#bindAccessor(block, accessor);
             for (let i = 0, count = rowCount(block); i < count; i++) {
                 visit(read(physicalIndex(block, i)), offset++);
             }
@@ -117,11 +178,7 @@ export class ColumnarMarkData {
                     convertDense
                 );
             } else {
-                const read = bindColumnarAccessor(
-                    block,
-                    accessor,
-                    bindRecord(block)
-                );
+                const read = this.#bindAccessor(block, accessor);
                 if (selection) {
                     for (let i = 0; i < count; i++)
                         target[offset + i] = convert(read(selection[i]));
@@ -240,7 +297,8 @@ export function getPackedMarkData(mark, placementSource) {
         placementRanges?.push(range);
         firstInstance += count;
     }
-    const data = rows ?? new ColumnarMarkData(orderedBlocks, length);
+    const data =
+        rows ?? new ColumnarMarkData(orderedBlocks, length, mark.unitView);
 
     const packed = {
         readout,

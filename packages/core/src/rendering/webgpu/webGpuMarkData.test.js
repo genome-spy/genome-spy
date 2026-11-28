@@ -265,8 +265,9 @@ describe("WebGPU mark data", () => {
             if (engine === "columnar") {
                 expect(packed.data).toBeInstanceOf(ColumnarMarkData);
                 expect(
-                    /** @type {ColumnarMarkData} */ (packed.data).firstDatum()
-                ).toEqual(firstData[0]);
+                    /** @type {ColumnarMarkData} */ (packed.data).blocks[0]
+                        .columns.x[0]
+                ).toBe(1);
             } else {
                 expect(packed.data).toEqual([...firstData, ...lastData]);
             }
