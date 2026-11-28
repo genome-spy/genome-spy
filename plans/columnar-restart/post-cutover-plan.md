@@ -20,9 +20,8 @@ decoders and renderers consume columns.
 [Settlement contract](../../packages/core/src/data/columnar/graph.js)
 
 The source boundary accepts record batches and owned column blocks. Eligible
-eager Parquet and Arrow sources and lazy BigBed and FigWig sources publish
-blocks. Other
-loaders can emit record callbacks into `SourceBatches`, which fills row arrays
+eager Parquet and Arrow sources and lazy BigBed, BigWig, and FigWig sources
+publish blocks. Other loaders can emit record callbacks into `SourceBatches`, which fills row arrays
 and packs column blocks at settlement. `DataFlow` tracks sources for named
 datasets, loading status, and disposal. The public `ViewHandle.data.transform()`
 uses a standalone columnar graph. App still loads sample identity before its
@@ -218,13 +217,11 @@ replacements. Use measured loader and packing costs to prioritize the remaining
 lazy sources.
 [FigWig ingress measurements](journal.md#native-figwig-window-publication)
 
-The five-track BigWig trial removed about 1.3 ms of row mapping and packing in
-base-resolution windows. With the default debounce, the median paired gain
-through WebGL completion was 0.1 ms. The decoder's typed summary scores rounded
-values, and a separate precision-preserving block trial also had small and
-variable gains. Keep the existing lazy transport for now. Revisit it on a
-workload with substantial measured decode or packing cost.
-[BigWig window measurements and parity](journal.md#native-bigwig-window-trial)
+BigWig now packs decoded features directly into columns. The earlier five-track
+trial found little end-to-end gain and a score precision issue in BBI's typed
+summary output. The 256-track ENCODE recipe justified direct packing of the
+ordinary decoded features, which retains score precision and descriptor order.
+[BigWig cohort measurements](journal.md#bigwig-cohort-window-publication)
 
 Collect now binds field readers per input block and partitions logical row
 indices. The scaled ChromHMM replacement confirmed faster grouped and

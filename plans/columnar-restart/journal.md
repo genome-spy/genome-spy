@@ -3277,3 +3277,21 @@ The source counts finite bins before allocating dense columns. It forwards the
 block through the existing viewport publication, preserving bin order, clipping,
 precision, and descriptor conflicts. The existing abort check also protects the
 column allocation when an obsolete query finishes.
+
+### BigWig cohort window publication
+
+The local BigWig counterpart of the ENCODE FigWig recipe opened the same 256
+tracks. The two 10 Mb replacement windows published 297,374 and 297,437
+features. Five local Chromium replacements per loader measured a median 26.6
+ms for record creation plus generic packing and 1.9 ms for the direct block
+writer. Completion through draw fell from 409.7 to 381.9 ms with the existing
+200 ms debounce and 256 range responses per replacement. In the eight-track
+raw view, conversion fell from 10.1 to 0.7 ms, with a 3.3 ms difference in the
+median through draw. The earlier five-track trial used substantially fewer
+rows and a typed BBI path that rounded summarized scores.
+
+The new writer takes the existing BBI features and keeps region, descriptor,
+and feature order within the same file batch. Descriptor fields are shared
+within each feature range and may be absent in other ranges. The twelve
+ordered publications matched the parent revision across opening, summary
+replacements, the detail bookmark, and raw replacements, including scores.

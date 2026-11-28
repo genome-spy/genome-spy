@@ -13,5 +13,5 @@ Embedded Arrow IPC and Parquet visualizations can load directly into columns,
 reducing the time to the first draw for large inputs.
 
 Large faceted genomic views update more quickly when a pan or zoom loads a new
-window. FigWig and eligible BigBed tracks load window data directly into
-columns.
+window. FigWig, BigWig, and eligible BigBed tracks load window data directly
+into columns.
