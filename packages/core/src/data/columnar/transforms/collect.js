@@ -1,12 +1,68 @@
 import { accessor, compare } from "vega-util";
-import { blockRows, bindBlockRowField, selectBlockRuns } from "../blockRows.js";
+import { physicalIndex, rowCount } from "../block.js";
+import { bindSharedField } from "../blockRows.js";
 import { fieldPath } from "../fields.js";
 import partitionRows from "../kernels/partitionRows.js";
 import { hasNumericOrder } from "../ordering.js";
 
-/** @typedef {import("../blockRows.js").BlockRow} BlockRow */
+/** @typedef {import("../block.js").Block} Block */
+/** @typedef {(row: number) => any} Read */
+/** @typedef {(reader: (block: Block) => Read) => Read} Bind */
 /** @typedef {"ascending" | "descending"} Order */
 /** @typedef {{field: string | string[], order?: Order | Order[], numeric?: boolean}} Sort */
+
+/**
+ * Give each logical occurrence an ordinal and keep its physical address in
+ * typed arrays. Repeated selections still have distinct ordinals.
+ * @param {readonly Block[]} blocks
+ */
+function indexRows(blocks) {
+    const length = blocks.reduce((sum, block) => sum + rowCount(block), 0);
+    /** @type {number[]} */
+    const rows = new Array(length);
+    const blockAt = new Uint32Array(length);
+    const indexAt = new Uint32Array(length);
+    let offset = 0;
+    for (let blockIndex = 0; blockIndex < blocks.length; blockIndex++) {
+        const block = blocks[blockIndex];
+        const count = rowCount(block);
+        blockAt.fill(blockIndex, offset, offset + count);
+        for (let index = 0; index < count; index++, offset++) {
+            rows[offset] = offset;
+            indexAt[offset] = physicalIndex(block, index);
+        }
+    }
+
+    return {
+        rows,
+        /** @type {Bind} */
+        bind(reader) {
+            const reads = blocks.map(reader);
+            return (row) => reads[blockAt[row]](indexAt[row]);
+        },
+        /** @param {number[]} ordered */
+        select(ordered) {
+            /** @type {Block[]} */
+            const output = [];
+            let start = 0;
+            while (start < ordered.length) {
+                const block = blocks[blockAt[ordered[start]]];
+                let end = start + 1;
+                while (
+                    end < ordered.length &&
+                    blocks[blockAt[ordered[end]]] === block
+                )
+                    end++;
+                const selection = new Uint32Array(end - start);
+                for (let i = start; i < end; i++)
+                    selection[i - start] = indexAt[ordered[i]];
+                output.push({ ...block, selection });
+                start = end;
+            }
+            return output;
+        },
+    };
+}
 
 /**
  * Compare the same keys as Core's Collector. The single top-level field path
@@ -17,32 +73,32 @@ import { hasNumericOrder } from "../ordering.js";
 function compileSort(sort, locate) {
     const fields = Array.isArray(sort.field) ? sort.field : [sort.field];
     const paths = fields.map((field, i) => locate(field, "field", i, sort));
-    const reads = paths.map(bindBlockRowField);
-    if (
+    const readers = paths.map(bindSharedField);
+    const firstOrder = Array.isArray(sort.order) ? sort.order[0] : sort.order;
+    const numericOrder =
         sort.numeric !== false &&
         paths.length === 1 &&
         paths[0].length === 1 &&
         !fields[0].includes(".")
-    ) {
-        const read = reads[0];
-        const firstOrder = Array.isArray(sort.order)
-            ? sort.order[0]
-            : sort.order;
-        const descending = firstOrder === "descending";
-        const sign = descending ? -1 : 1;
-        return {
-            numericOrder: { path: paths[0], descending },
-            compareRows: (
-                /** @type {BlockRow} */ a,
-                /** @type {BlockRow} */ b
-            ) => sign * (read(a) - read(b)),
-        };
-    }
+            ? { path: paths[0], descending: firstOrder === "descending" }
+            : undefined;
+
     return {
-        compareRows: compare(
-            reads.map((read) => accessor(read, [])),
-            sort.order
-        ),
+        numericOrder,
+        /** @param {Bind} bind */
+        compare(bind) {
+            const reads = readers.map(bind);
+            if (numericOrder) {
+                const read = reads[0];
+                const sign = numericOrder.descending ? -1 : 1;
+                return (/** @type {number} */ a, /** @type {number} */ b) =>
+                    sign * (read(a) - read(b));
+            }
+            return compare(
+                reads.map((read) => accessor(read, [])),
+                sort.order
+            );
+        },
     };
 }
 
@@ -52,21 +108,21 @@ function compileSort(sort, locate) {
  * @returns {import("../graph.js").Operator}
  */
 export function createCollect({ groupby = [], sort } = {}, locate = fieldPath) {
-    const { compareRows, numericOrder } = sort ? compileSort(sort, locate) : {};
-    const groupKeys = groupby.map((name, i) =>
-        bindBlockRowField(locate(name, "groupby", i))
+    const order = sort && compileSort(sort, locate);
+    const groupReaders = groupby.map((name, i) =>
+        bindSharedField(locate(name, "groupby", i))
     );
 
     return {
         name: "collect",
         run(table) {
-            if (groupKeys.length) {
-                const rows = table.flatMap(({ blocks }) =>
-                    Array.from(blockRows(blocks))
-                );
-                /** @type {Map<string, {key: unknown[], rows: BlockRow[]}>} */
+            if (groupReaders.length) {
+                const input = indexRows(table.flatMap(({ blocks }) => blocks));
+                const groupKeys = groupReaders.map(input.bind);
+                const compareRows = order?.compare(input.bind);
+                /** @type {Map<string, {key: unknown[], rows: number[]}>} */
                 const groups = new Map();
-                for (const group of partitionRows(rows, groupKeys)) {
+                for (const group of partitionRows(input.rows, groupKeys)) {
                     const key = groupKeys.map((read) => read(group[0]));
                     const identity = JSON.stringify(key);
                     const previous = groups.get(identity);
@@ -77,21 +133,26 @@ export function createCollect({ groupby = [], sort } = {}, locate = fieldPath) {
                 }
                 return Array.from(groups.values(), ({ key, rows }) => ({
                     key,
-                    blocks: selectBlockRuns(
+                    blocks: input.select(
                         compareRows ? rows.sort(compareRows) : rows
                     ),
                 }));
             }
-            if (!compareRows) return table;
+            if (!order) return table;
             return table.map((facet) => {
-                if (numericOrder && hasNumericOrder(facet, numericOrder))
+                if (
+                    order.numericOrder &&
+                    hasNumericOrder(facet, order.numericOrder)
+                )
                     return facet;
-                const rows = Array.from(blockRows(facet.blocks));
-                return rows.length < 2
+                const input = indexRows(facet.blocks);
+                return input.rows.length < 2
                     ? facet
                     : {
                           ...facet,
-                          blocks: selectBlockRuns(rows.sort(compareRows)),
+                          blocks: input.select(
+                              input.rows.sort(order.compare(input.bind))
+                          ),
                       };
             });
         },

@@ -2600,3 +2600,33 @@ Inclusive samples can overlap. The installed BBI library's public typed
 query is for BigWig and summary data. A native BigBed parser would target a
 smaller stage than the grouping and rendering work and needs additional
 format-specific code, so this trial kept the ordinary indexed source path.
+
+### Indexed row references in Collect
+
+Collect binds the existing field readers to the input blocks once per
+publication. It passes logical row ordinals to the tuple partitioner and sort,
+with typed arrays mapping each ordinal back to its block and physical index.
+The output keeps the original columns, file provenance, and selection
+semantics. A regression covers repeated selections and the same block
+appearing in more than one input facet. Authored sort and grouping diagnostics
+still use the existing field-location tests.
+
+Four paired Chromium trials after warmup compared the implementation with
+`e7280cf01`, using the same App, WebGL renderer, and local BigBed responses.
+The replacement published 853,573 detail rows and 1,764,028 summary rows in
+both arms. The audit matched record counts and frame hashes across all five
+phases.
+
+| ChromHMM replacement                    | Previous | Row indices |
+| --------------------------------------- | -------: | ----------: |
+| Two grouped Collect passes              | 234.7 ms |    168.6 ms |
+| Sort-only Collect                       |  65.1 ms |     37.0 ms |
+| Ready publication                       | 1,652 ms |    1,551 ms |
+| First completed draw                    | 2,051 ms |    1,947 ms |
+
+Through-fence ranges were 2,036–2,078 ms and 1,936–1,956 ms. The separate
+allocation pair sampled approximately 285 and 98 MiB of JavaScript allocation
+under Collect during replacement, with collected objects included. The
+sampler does not count typed-array backing storage. Each populated input
+ordinal adds two 32-bit entries in those buffers. The tuple partitioner is
+shared with Stack and Window. This pass changes only Collect's inputs to it.

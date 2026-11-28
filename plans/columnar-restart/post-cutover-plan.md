@@ -213,6 +213,14 @@ Measure it on a real replacement before changing the lazy publication
 contract.
 [Indexed window profile](journal.md#indexed-chromhmm-window-profile)
 
+For grouped Collect, first try logical row indices and bind key readers once
+per input block. Preserve the tuple partitioner's equality and encounter
+order, the serialized facet keys, and existing sort and diagnostic behavior.
+Publish selections over the original blocks. Compare time and allocation on
+the scaled ChromHMM replacement and check sort-only and multifile cases.
+Use the result to decide whether to carry the representation into Stack.
+Measure rectangle construction independently.
+
 Evaluate hyparquet's wide-schema improvement as a separate dependency change. Use the smaller
 1.31.5 upgrade or test the latest release's nullable composites and indexed
 range behavior against the current loader contract.
