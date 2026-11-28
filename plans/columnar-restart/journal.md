@@ -2863,3 +2863,53 @@ The BigBed feature parser and generic packer together take about 113 ms before
 the graph runs. A follow-up can test writing supported AutoSQL scalar fields
 directly into owned columns while retaining file and window semantics. The BBI
 query is a separate cost and needs separate measurements.
+
+### Native BigBed window publication
+
+The earlier PoC (`ec3604f51`) showed that BigBed could publish columns from the
+installed BBI reader's decoded features. The restart keeps its current AutoSQL
+field conversions and feeds the same graph for every view. The row and block
+writers share the field reads generated from the schema. The block writer stores
+coordinates and scalar numeric values in Float64 columns and fills the
+chromosome and descriptor columns once per run of constant values.
+
+One resolved descriptor with a supported scalar schema and distinct field names
+can publish a native block. Multiple descriptors, complex schemas, and
+descriptor collisions use the existing row path. The window loader publishes one
+file batch using the same callback used by Arrow and Parquet. Lazy coverage,
+cancellation, and completion still belong to the accepted interval request. The
+source creates its buffers before publication and never writes through a
+published block.
+
+The test compared columnar `5148c576e` using row ingestion with the same graph
+receiving native BigBed blocks. Six alternating Chrome pairs after an audit pair
+used the 1,056-profile fixture and local range responses, with the existing
+debounce and WebGL completion barrier. The accepted replacement contained
+853,573 detail records and 1,764,028 summary records.
+
+| Replacement phase, median ms  | Row ingestion | Native blocks |
+| ----------------------------- | ------------: | ------------: |
+| BBI query and AutoSQL parsing |         294.5 |         293.8 |
+| Parsed window to graph entry  |          71.6 |           0.0 |
+| Graph settlement              |         755.7 |         751.9 |
+| Ready publication             |       1,429.2 |       1,355.5 |
+| Completed WebGL draw          |       1,790.5 |       1,715.1 |
+
+All six replacements improved through WebGL completion. The median paired gain
+was 66.9 ms, with a range of 60.3–80.1 ms. The BBI query and parsing stage
+remained within timing variation. Avoiding row emission and the generic packer
+accounts for the gain.
+
+The audit compared ordered detail records and file metadata, record counts,
+settled frames, and a nonempty summary pick. The ordinary cCRE BigBed example
+also matched ordered records, domains, coverage, and settled frames at startup
+and replacement using identical captured byte ranges. An initial cCRE startup
+capture differed during settling even though the records matched. Repeated
+replays with settled capture matched in both arms. A headless regression covers
+ordered multi-chromosome records, descriptor fields, numeric precision, and a
+ready-empty replacement that supersedes a delayed request.
+
+The change adds a net 90 production JavaScript lines across the source parser
+and the shared source adapter. Core, App, Inspector, and the dataflow benchmark
+passed 5,241 tests. Core TypeScript, lint on changed JavaScript, and release
+checks passed.

@@ -83,11 +83,9 @@ class SourceBatches extends FlowNode {
         super();
         this.source = source;
         this.submit = submit;
-        if (source instanceof UrlSource) {
-            source.acceptColumnBlock = (file, block) => {
-                this.#files.push({ ...block, file });
-            };
-        }
+        source.acceptColumnBlock = (file, block) => {
+            this.#files.push({ ...block, file });
+        };
     }
 
     reset() {

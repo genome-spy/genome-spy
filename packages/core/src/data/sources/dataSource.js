@@ -2,6 +2,12 @@ import { runFlowPublication } from "../flowOutput.js";
 import FlowNode from "../flowNode.js";
 
 export default class DataSource extends FlowNode {
+    /**
+     * Installed by Core when the source can hand immutable blocks to the graph.
+     * @type {((file: import("../../types/flowBatch.js").FileBatch, block: import("../columnar/block.js").Block) => void) | undefined}
+     */
+    acceptColumnBlock;
+
     /** Whether the current rows came from a successful completion fan-out. */
     resultSuccessful = false;
 

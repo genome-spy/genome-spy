@@ -1,5 +1,14 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+    afterEach,
+    beforeEach,
+    describe,
+    expect,
+    it,
+    onTestFinished,
+    vi,
+} from "vitest";
 import Collector from "../../collector.js";
+import { createHeadlessEngine } from "../../../genomeSpy/headlessBootstrap.js";
 import ViewParamRuntime from "../../../paramRuntime/viewParamRuntime.js";
 import BigBedSource from "./bigBedSource.js";
 
@@ -11,6 +20,8 @@ const featuresByUrl = new Map();
 const requestedIntervals = [];
 /** @type {Set<string>} */
 const failingHeaderUrls = new Set();
+/** @type {Map<string, string>} */
+const autoSqlByUrl = new Map();
 /** @type {Map<number, Promise<{ start: number, end: number, rest: string }[]>>} */
 const pendingFeatures = new Map();
 
@@ -24,20 +35,40 @@ vi.mock("generic-filehandle2", () => ({
     },
 }));
 
-vi.mock("@gmod/bed", () => ({
-    default: class Bed {
-        /** @param {string} line */
-        parseLine(line) {
-            const [chrom, start, end, name] = line.split("\t");
-            return {
-                chrom,
-                chromStart: Number(start),
-                chromEnd: Number(end),
-                name,
-            };
-        }
-    },
-}));
+vi.mock("@gmod/bed", async (importOriginal) => {
+    const { default: ActualBed } = /** @type {typeof import("@gmod/bed")} */ (
+        await importOriginal()
+    );
+    return {
+        default: class Bed {
+            /** @type {import("@gmod/bed").default | undefined} */
+            #bed;
+
+            /** @param {{autoSql?: string}} options */
+            constructor(options) {
+                this.#bed = options.autoSql
+                    ? new ActualBed(options)
+                    : undefined;
+            }
+
+            get autoSql() {
+                return this.#bed?.autoSql;
+            }
+
+            /** @param {string} line */
+            parseLine(line) {
+                if (this.#bed) return this.#bed.parseLine(line);
+                const [chrom, start, end, name] = line.split("\t");
+                return {
+                    chrom,
+                    chromStart: Number(start),
+                    chromEnd: Number(end),
+                    name,
+                };
+            }
+        },
+    };
+});
 
 vi.mock("@gmod/bbi", () => ({
     BigBed: class BigBed {
@@ -50,7 +81,7 @@ vi.mock("@gmod/bbi", () => ({
             if (failingHeaderUrls.has(this.url)) {
                 throw new Error("Missing BigBed");
             }
-            return /** @type {{ autoSql: any }} */ ({ autoSql: undefined });
+            return { autoSql: autoSqlByUrl.get(this.url) };
         }
 
         /**
@@ -139,6 +170,7 @@ describe("BigBedSource", () => {
         openedUrls.length = 0;
         requestedIntervals.length = 0;
         failingHeaderUrls.clear();
+        autoSqlByUrl.clear();
         pendingFeatures.clear();
         featuresByUrl.clear();
         featuresByUrl.set("https://example.org/spec/features/A.bb", [
@@ -170,6 +202,128 @@ describe("BigBedSource", () => {
         await source.requestInterval([0, 100]);
 
         expect(openedUrls).toEqual(["https://example.org/spec/features.bb"]);
+    });
+
+    it("publishes native windows with the same records, descriptor, and coverage as the row path", async () => {
+        const url = "https://example.org/spec/features/A.bb";
+        autoSqlByUrl.set(
+            url,
+            `table example
+            "Source fields"
+            (
+                string chrom; "Chromosome"
+                uint chromStart; "Start"
+                uint chromEnd; "End"
+                string name; "Label"
+                int score; "Score"
+                float weight; "Weight"
+            )`
+        );
+        pendingFeatures.set(
+            90,
+            Promise.resolve([{ start: 91, end: 92, rest: "first\t-3\t0.125" }])
+        );
+        pendingFeatures.set(
+            0,
+            Promise.resolve([{ start: 3, end: 4, rest: "second\t-0\t2.5" }])
+        );
+        pendingFeatures.set(20, Promise.resolve([]));
+        const stale = Promise.withResolvers();
+        pendingFeatures.set(10, stale.promise);
+
+        const { context, view } = await createHeadlessEngine({
+            data: {
+                lazy: {
+                    type: "bigbed",
+                    url: {
+                        template:
+                            "https://example.org/spec/features/{sample}.bb",
+                        field: "sample",
+                        values: ["A"],
+                    },
+                },
+            },
+            mark: "rect",
+            encoding: {
+                x: {
+                    chrom: "chrom",
+                    pos: "chromStart",
+                    type: "locus",
+                    scale: {
+                        assembly: {
+                            contigs: [
+                                { name: "chr1", size: 100 },
+                                { name: "chr2", size: 100 },
+                            ],
+                        },
+                    },
+                },
+                x2: { chrom: "chrom", pos: "chromEnd" },
+            },
+        });
+        onTestFinished(() => view.disposeSubtree());
+        const source = /** @type {BigBedSource} */ (
+            context.dataFlow.dataSources.find(
+                (source) => source instanceof BigBedSource
+            )
+        );
+        const publish = vi.spyOn(source, "acceptColumnBlock");
+        const readout = view.getDataReadout();
+
+        await source.requestInterval([90, 110]);
+        const rows = Array.from(readout.getData());
+        expect(rows).toMatchObject([
+            {
+                chrom: "chr1",
+                chromStart: 91,
+                chromEnd: 92,
+                name: "first",
+                score: -3,
+                weight: 0.125,
+                sample: "A",
+            },
+            {
+                chrom: "chr2",
+                chromStart: 3,
+                chromEnd: 4,
+                name: "second",
+                score: -0,
+                weight: 2.5,
+                sample: "A",
+            },
+        ]);
+        expect(publish).toHaveBeenCalledExactlyOnceWith(
+            { type: "file" },
+            expect.objectContaining({ length: 2 })
+        );
+        expect(source.getLoadedDomain()).toEqual([90, 110]);
+
+        // Exercise the same handle through the existing adapter.
+        source.acceptColumnBlock = undefined;
+        await source.requestInterval([90, 110]);
+        expect(
+            Array.from(readout.getData(), ({ __uniqueId, ...row }) => row)
+        ).toStrictEqual(rows.map(({ __uniqueId, ...row }) => row));
+        source.acceptColumnBlock = publish;
+
+        const superseded = source.requestInterval([10, 20]);
+        await vi.waitFor(() =>
+            expect(requestedIntervals).toContainEqual({
+                chrom: "chr1",
+                start: 10,
+                end: 20,
+            })
+        );
+        await source.requestInterval([20, 30]);
+        const revision = readout.dataRevision;
+        stale.resolve([{ start: 11, end: 12, rest: "stale\t1\t1.0" }]);
+        await superseded;
+
+        expect(publish).toHaveBeenCalledTimes(2);
+        expect(readout.isPublicationReady()).toBe(true);
+        expect(readout.getItemCount()).toBe(0);
+        expect(readout.dataRevision).toBe(revision);
+        expect(source.getLoadedDomain()).toEqual([20, 30]);
     });
 
     it("loads multiple descriptors and tags parsed rows", async () => {

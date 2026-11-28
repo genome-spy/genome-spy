@@ -20,12 +20,12 @@ decoders and renderers consume columns.
 [Settlement contract](../../packages/core/src/data/columnar/graph.js)
 
 The source boundary accepts record batches and owned column blocks. Eligible
-eager Parquet and Arrow sources publish blocks. Lazy sources emit per-record
-callbacks into `SourceBatches`, which fills row arrays and packs column blocks
-at settlement. `DataFlow` tracks sources for named datasets, loading status,
-and disposal. The public `ViewHandle.data.transform()` now uses a standalone
-columnar graph. App still loads sample identity before its dependent views can
-bind to the visualization graph.
+eager Parquet and Arrow sources and lazy BigBed sources publish blocks. Other
+loaders can emit record callbacks into `SourceBatches`, which fills row arrays
+and packs column blocks at settlement. `DataFlow` tracks sources for named
+datasets, loading status, and disposal. The public `ViewHandle.data.transform()`
+uses a standalone columnar graph. App still loads sample identity before its
+dependent views can bind to the visualization graph.
 [Loader-to-graph adapter](../../packages/core/src/data/columnarViewBinding.js#L79)
 [DataFlow responsibilities](../../packages/core/src/data/dataFlow.js)
 [One-shot executor](../../packages/core/src/data/runDataTransforms.js)
@@ -245,13 +245,13 @@ the same column set.
 [ChromHMM rebaseline and coverage boundaries](journal.md#chromhmm-rebaseline-and-coverage-group-ends)
 [Window stage and Stack comparator measurements](journal.md#chromhmm-window-stages-and-stack-sort-readers)
 
-Measure a native BigBed ingress pilot next. On the scaled ChromHMM replacement,
-the AutoSQL feature-to-record parser and generic packer together took about
-113 ms after the BBI query. Try writing supported scalar fields to owned columns
-at the parser boundary. Verify the existing file partition, descriptor fields,
-ordered records, empty publication, and superseded windows. Retain the existing
-parser for the remaining schemas and keep the change only if the completed draw
-improves on the real workload.
+Eligible BigBed windows now write AutoSQL fields into owned columns at the
+source boundary. The source uses the existing BBI query and window publication
+lifecycle. A single resolved descriptor with distinct scalar fields can use the
+buffer path, and existing row handling covers other inputs. Future work on BBI
+decoding should measure feature allocation and text decoding independently of
+the GenomeSpy parser.
+[BigBed ingress measurements and parity](journal.md#native-bigbed-window-publication)
 
 Evaluate hyparquet's wide-schema improvement as a separate dependency
 change. Use the smaller 1.31.5 upgrade or test the latest release's nullable

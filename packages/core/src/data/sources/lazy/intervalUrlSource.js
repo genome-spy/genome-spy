@@ -354,7 +354,9 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
      */
     publishInterval(data, interval, handles) {
         this.publishData(
-            /** @type {import("../../flowNode.js").Datum[][]} */ (data),
+            /** @type {import("./singleAxisLazySource.js").WindowData} */ (
+                data
+            ),
             interval
         );
     }

@@ -22,7 +22,6 @@ import {
 } from "./urlDescriptor.js";
 
 /** @typedef {import("../columnar/block.js").Block} Block */
-/** @typedef {import("../../types/flowBatch.js").FileBatch} FileBatch */
 /** @typedef {{readColumns?: (content: ArrayBuffer) => Promise<Block>}} ColumnarFormat */
 
 const gzipMimeTypes = new Set(["application/gzip", "application/x-gzip"]);
@@ -35,9 +34,6 @@ const textDecoder = new TextDecoder();
 export default class UrlSource extends DataSource {
     #abortController = new AbortController();
     #downstreamProcessingError = false;
-
-    /** @type {((file: FileBatch, block: Block) => void) | undefined} */
-    acceptColumnBlock;
 
     /**
      * @param {import("../../spec/data.js").UrlData} params
