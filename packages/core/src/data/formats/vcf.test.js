@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { packRows } from "../columnar/fromRows.js";
 import vcf from "./vcf.js";
 
 const header = `##fileformat=VCFv4.3
@@ -36,6 +37,10 @@ test("parses VCF records and materializes samples", async () => {
             },
         },
     });
+
+    const { columns } = packRows(variants);
+    expect(columns.SAMPLES).toEqual([variants[0].SAMPLES]);
+    expect(columns).not.toHaveProperty("GENOTYPES");
 });
 
 test("accepts a header-only VCF", async () => {

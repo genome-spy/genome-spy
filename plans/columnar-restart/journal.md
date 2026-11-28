@@ -2212,3 +2212,18 @@ on S100. In paired runs with foreign-column reuse disabled, the same build took
 primary cache's gain. Cell positions and scores agreed at both settings. The
 earlier scratch test that delayed allocating Aggregate child maps showed no
 consistent improvement, so Aggregate was left out of these changes.
+
+### HCC1954 VCF records
+
+HCC1954 reproduced `Columnar input requires plain records` in Chromium with the
+authored spec and recorded VCF and copy-number responses. The shared VCF decoder
+materialized `SAMPLES` on the library's `Variant` instance and passed that
+instance to the dataflow. The decoder now uses the parser's serializable VCF
+fields and adds `SAMPLES` to the plain record. The columnar converter keeps its
+plain-record check. The decoder regression verifies that the parsed fields and
+samples can be packed into columns.
+
+The row and columnar App routes both loaded the two recorded sources and
+produced identical WebGL captures. Their two structural variant layers contained
+1,984 and 992 items, and the copy-number layer contained 1,189. Include this
+example in the cutover inventory as a browser check for eager compressed VCF.
