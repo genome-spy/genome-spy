@@ -45,9 +45,9 @@ value producers and their debounced consumers.
 [Readiness wait](../../packages/core/src/view/dataReadiness.js#L257)
 [Initialization experiment](journal.md#source-failures-at-the-cutover-boundary)
 
-The switched branch's Core data and view-binding scope contains 19,691
-production JavaScript lines after retirement, up from 13,591 on local `master`
-(`ade9bb42c`). Across Core and App the net difference is 3,588 lines. The retained
+The Core data and view integration scope contains 19,090 production JavaScript
+lines after the pilots and cleanup, up from 13,591 on local `master`
+(`ade9bb42c`). Across Core and App the net difference is 2,987 lines. The retained
 row-path inventory includes genuine shared code, so use its file list to trace
 callers before counting possible deletions. Prefer removing complete execution
 paths over small reductions scattered across operators.
@@ -110,12 +110,22 @@ executor.
 
 ### 3. Delete confirmed unused code
 
+Removed the unused graph value-retention sentinel in `8ffcad8e4`. Value
+producers now use the ordinary equality check for empty and nonempty results.
+
 Trace production callers and supported exports. Remove unused execution
 branches and tests that cover retired wiring alone. Keep tests of supported
 behavior and shared loader lifecycle. Verify the affected subsystem and record
 the production line change before either pilot.
 
 ### 4. Pilot native input on one measured format
+
+Shipped native Parquet input for eligible eager URL sources in `e0e9f789c`.
+PISA's median first completed WebGL draw fell from 249.4 to 185.5 ms. The
+installed decoder's public chunk API supplied the blocks. A dependency trial
+found a separate gain for wide nested schemas starting in hyparquet 1.31.5
+and no material gain for PISA.
+[Parquet measurements and parity](journal.md#native-parquet-ingress-on-pisa)
 
 Measure Parquet first using the PISA fixture and a pinned columnar checkout.
 Its decoder assembles column chunks before transposing them to rows, and the
@@ -149,6 +159,14 @@ move the next optimization to that stage.
 
 ### 5. Pilot direct WebGL upload for one mark
 
+The Point prototype halved vertex construction with matching typed buffers in
+one contiguous block. All live ASCAT Point publications carried selections,
+which put them outside the prototype's input contract. The prototype was
+removed. Revisit with a real workload whose
+output includes GPU-ready attributes and whose profile is dominated by vertex
+construction.
+[Point trial](journal.md#direct-webgl-point-attributes)
+
 Try Point with a single, unselected block. A field can supply a vertex attribute
 directly when its physical array type, layout, and values already satisfy the
 encoder and WebGL buffer contract. Preserve the existing writers for all other
@@ -164,6 +182,12 @@ path only when the gain justifies its size and the input contract is simple.
 
 ### 6. Simplify before expanding
 
+Narrowed the standalone Parquet decoder and deleted the obsolete row transform
+factory and four duplicate operators. The pass removed a net 601 production
+JavaScript lines, including the new native ingress path. Core build, tests,
+PISA output, and the paired synthetic workloads passed.
+[Cleanup verification and counts](journal.md#simplification-after-the-boundary-pilots)
+
 Recount production lines in Core, App, and the data and view integration scope.
 Use the pilot results to remove duplicate transposes, adapters, or renderer
 writers when their remaining callers can share one contract. Check which row
@@ -172,6 +196,21 @@ them. Preserve source revisions, held snapshots, diagnostics, and pick results.
 Run the focused parity checks and the paired workloads again after simplification.
 Expand to further formats or marks after this pass. Record unsuccessful trials
 and keep their evidence in the journal.
+
+## Next work
+
+Profile another native candidate through first publication, including Arrow
+IPC and a real indexed window request. Expand the source changes only where
+the resulting block is useful to the consumers. Evaluate hyparquet's
+wide-schema improvement as a separate dependency change. Use the smaller
+1.31.5 upgrade or test the latest release's nullable composites and indexed
+range behavior against the current loader contract.
+
+Before revisiting direct upload, measure the physical column types and
+selection patterns at the renderer on a workload with appreciable geometry
+cost. A usable storage contract should benefit several marks or graph shapes.
+Keep retiring row-only operators as their distinct tests move to the active
+columnar implementation.
 
 ## Benchmark and release checks
 

@@ -2481,7 +2481,7 @@ On 350,000 synthetic points placed in a contiguous block with two GPU-ready
 integer columns, nine alternating Chromium samples reduced median vertex
 construction from 13.4 ms to 6.8 ms with borrowing and 3.9 ms with the ID
 conversion. Through draw completion the medians were 13.9, 7.1, and 4.1 ms.
-Matching cropped frame pixels checked ordering and values. The synthetic
+Matching raster hashes checked the rendered output. The synthetic
 benchmark prepared matching typed buffers at the publication boundary. The
 ordinary input produced a selection, where all variants instead took about
 13.3 ms to build vertices. All live ASCAT S96 Point readouts carried selections
@@ -2501,3 +2501,37 @@ one full-file row call. Removed the unused chunk callback, range slicing
 options, and completion wrapper. After trimming, 12 paired samples took
 29.58 vs 29.98 ms with matching records across PISA and the optional struct,
 list, and map fixture. Both timings fell within the observed spread.
+
+### Simplification after the boundary pilots
+
+Removed the retired row transform factory and the duplicate Aggregate,
+CategoricalCoverage, Project, and Stack implementations. Kept the arithmetic,
+offset, grouping, and validation cases on the active operators. Source-level
+BigWig, FigWig, and Tabix tests check loader rows and publication, while the
+composed lazy flow tests check the distinct count and ready-empty behavior
+through the graph. The benchmark receives row classes from the pinned
+checkout and uses a structural type for its factory.
+
+| Production JavaScript scope    | Row master | Before pilots | After cleanup | Difference from row |
+| ------------------------------ | ---------: | ------------: | ------------: | ------------------: |
+| Core                           |     74,096 |        77,870 |        77,269 |              +3,173 |
+| App                            |     25,297 |        25,111 |        25,111 |                -186 |
+| Core data and view integration |     13,591 |        19,691 |        19,090 |              +5,499 |
+
+The table compares local row master `ade9bb42c`, the pre-pilot branch
+`3dad1b0eb`, and `79a3fd5e3`. Counts exclude comments, blank lines, tests, and
+declarations. The production-line diff for this pass counted 100 added and
+701 deleted Core lines. Core and App together now contain 2,987 more lines
+than the row master.
+
+Core, App, Inspector, and benchmark passed 5,248 tests. The first broad run
+found three test-only dependencies on the deleted row aggregate and timed out
+on the million-point torus example while the build ran. The source tests now
+verify the source boundary, and a fresh run with six workers passed the torus
+case at its ordinary timeout. Core, App, and benchmark TypeScript checks, the
+Core build, and lean bundle verification passed. The migrated validation cases exposed different wording in the legacy and
+current categorical diagnostics.
+They now assert the active diagnostics while preserving the invalid input
+checks. The three paired synthetic workloads matched the pinned row
+outputs, and the final PISA browser audit reproduced the same pixels and 1,350
+zoomed labels with both source transports.
