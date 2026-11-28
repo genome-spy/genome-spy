@@ -1286,8 +1286,8 @@ export default class LegendView extends ContainerView {
     /** @type {UnitView[]} */
     #labelViews = [];
 
-    /** @type {Set<import("../data/collector.js").default>} */
-    #observedCollectors = new Set();
+    /** @type {Set<import("../data/dataReadout.js").DataReadout>} */
+    #observedReadouts = new Set();
 
     #measurementScheduled = false;
 
@@ -1567,17 +1567,17 @@ export default class LegendView extends ContainerView {
 
     #ensureLabelObservers() {
         for (const labelsView of this.#labelViews) {
-            const collector = labelsView.getCollector();
-            if (!collector || this.#observedCollectors.has(collector)) {
+            const readout = labelsView.getDataReadout();
+            if (!readout || this.#observedReadouts.has(readout)) {
                 continue;
             }
 
-            this.#observedCollectors.add(collector);
+            this.#observedReadouts.add(readout);
             this.registerDisposer(
-                collector.observe(() => this.#scheduleAutoExtentMeasurement())
+                readout.observe(() => this.#scheduleAutoExtentMeasurement())
             );
 
-            if (collector.completed) {
+            if (readout.completed) {
                 this.#scheduleAutoExtentMeasurement();
             }
         }
@@ -1713,13 +1713,13 @@ function getMeasuredLabels(labelViews) {
     let completed = false;
 
     for (const labelsView of labelViews) {
-        const collector = labelsView.getCollector();
-        if (!collector?.completed) {
+        const readout = labelsView.getDataReadout();
+        if (!readout?.completed) {
             return undefined;
         }
 
         completed = true;
-        collector.visitData((datum) => {
+        readout.visitData((datum) => {
             maxWidth = Math.max(
                 maxWidth,
                 Number(datum[LABEL_WIDTH_FIELD]) || 0

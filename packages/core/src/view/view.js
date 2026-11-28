@@ -33,6 +33,7 @@ import { analyzeExpression } from "../utils/expression.js";
 import { getOutputDeclarations } from "./transformOutputDeclarations.js";
 import { NamedDataScope } from "../data/namedDataScope.js";
 import DataSource from "../data/sources/dataSource.js";
+import { collectDomainSensitiveScaleChannels } from "../data/flowNode.js";
 import { annotateSpecError } from "../utils/specError.js";
 import { warnOnce } from "../utils/warning.js";
 
@@ -1281,6 +1282,16 @@ export default class View {
             descendants.push(view);
         });
         return descendants;
+    }
+
+    /** @returns {import("../data/dataReadout.js").DataReadout | undefined} */
+    getDataReadout() {
+        return this.flowHandle?.collector;
+    }
+
+    /** Scale domains that affect data produced for this view. */
+    getDomainSensitiveScaleChannels() {
+        return collectDomainSensitiveScaleChannels(this.flowHandle?.collector);
     }
 
     /**

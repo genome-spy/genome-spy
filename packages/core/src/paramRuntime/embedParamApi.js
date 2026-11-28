@@ -1,6 +1,5 @@
 import UnitView from "../view/unitView.js";
 import { getEncodingKeyFields } from "../encoder/metadataChannels.js";
-import { isDataReady } from "../data/dataReadiness.js";
 import {
     asSelectionConfig,
     createMultiPointSelection,
@@ -246,15 +245,15 @@ function resolvePointSelectionKeys(view, select, keys) {
         }
     }
 
-    const collector = view.getCollector();
-    if (!collector || !isDataReady(collector))
+    const readout = view.getDataReadout();
+    if (!readout?.isPublicationReady())
         throw new Error("Selection source data is not ready.");
 
     const resolved = resolvePointSelectionFromKeyTuples(
         type,
         fields,
         keys,
-        (keyFields, tuple) => collector.findDatumByKey(keyFields, tuple)
+        (keyFields, tuple) => readout.findDatumByKey(keyFields, tuple)
     );
     if (resolved.unresolved.length)
         throw new Error("Selection keys were not found in loaded data.");

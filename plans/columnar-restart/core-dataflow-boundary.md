@@ -268,13 +268,13 @@ read. [GFF3 measurements](journal.md#sharing-packed-list-selections)
 
 ## Cutover and comparison
 
-1. **Separate Core readout from row execution.** Extract the read operations
-   through real scale, renderer, picking, and embedding callers. Serve them from
-   the existing collector and verify the ordinary row route on the headless
-   fixture and GFF3 draw preparation. Compare with Core before the refactor for
-   parity and read-preparation cost. Include an expression encoding and a facet
-   whose child rows filter to empty. Tentative commit
-   `refactor(core): separate collector reads from row execution`.
+1. **Separate Core readout from row execution.** The existing collector serves
+   `DataReadout` to scale, renderer, picking, and embedding callers. The
+   ordinary row route passed the headless checks, including an expression
+   encoding and an empty child facet. GFF3 matched the pre-refactor geometry and
+   showed comparable preparation costs. This revision is the pinned Core row
+   control. [Readout](../../packages/core/src/data/dataReadout.d.ts) ·
+   [Measurements](journal.md#row-only-readout)
 2. **Bind the complete columnar graph.** Use existing view elaboration and
    source lifetimes to construct one candidate graph. Exercise named side
    replacement, hidden value producers, scoped scale replay, debounce from host

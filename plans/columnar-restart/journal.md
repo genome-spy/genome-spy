@@ -1669,3 +1669,42 @@ The cutover checks now cover cached picks, hidden value producers, and package
 imports in a consumer outside the workspace.
 [Boundary design](core-dataflow-boundary.md) ·
 [Cutover checks](verification.md#core-cutover)
+
+### Row-only readout
+
+Core's view, scale, rendering, picking, and embedding reads now use
+`DataReadout`. The row collector implements it directly. Render preparation
+borrows existing facet arrays and keeps the current attribute and glyph writers.
+The view binding supplies domain-sensitive dependencies to Core's scale code.
+The implementation adds 62 net production source lines including the type
+declaration. App's row execution callers still have the collector entry point.
+
+The Core suite passed 4,458 tests with one skip and two todos. The composed
+facet case keeps an empty child range while the surviving facet's expression
+encoding contributes to the scale domain. The headless probe, selection restore,
+and renderer tests passed. Core type checking, changed-file lint, and release
+policy checks passed. The refactor has no changeset.
+
+The before/after GFF3 comparison used `a47f80737` and the row readout revision
+with the same cached GENCODE v43 chr5 BGZF/TBI data. The harness used the actual
+Core GFF3 source and the six WebGL mark delegates. It captured typed vertex data
+at the buffer upload boundary. Logical rows, record ID lookups, non-ID attribute
+hashes, and vertex counts matched for both windows. The measured region was CPU
+preparation, including glyph and vertex writing.
+
+| Window      |  Before median | Readout median |
+| ----------- | -------------: | -------------: |
+| Opening     | 10.82–10.84 ms | 10.83–10.86 ms |
+| Replacement |   5.80–5.83 ms |   5.81–5.91 ms |
+
+These are ranges of medians from two paired runs on Apple M5 with Node 26.8.1.
+Each run alternated arms for 25 measured iterations after eight warmups. The
+matching attributes occupied 8.69 MB for the opening window and 5.22 MB for its
+replacement. Separate V8 allocation samples attributed 0.72 and 1.17 MiB per
+window to preparation before the refactor and 0.82 and 0.88 MiB after it. The
+delta changed sign when the arm order was reversed. The samples could not
+resolve a change in JavaScript allocations. The timing and sampling excluded GPU
+upload and presentation.
+
+The detached `tmp/columnar-row-baseline` worktree pins the verified readout
+revision for the later Core cutover comparison.

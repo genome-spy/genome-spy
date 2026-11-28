@@ -10,7 +10,11 @@ function createMark(facetBatches) {
     return /** @type {import("../../marks/mark.js").default} */ (
         /** @type {unknown} */ ({
             unitView: {
-                getCollector: () => ({ facetBatches }),
+                getDataReadout: () => ({
+                    getFacetRows: (
+                        /** @type {import("../../data/dataReadout.js").FacetId} */ facetId
+                    ) => facetBatches.get(facetId),
+                }),
                 getPathString: () => "root/mark",
             },
         })

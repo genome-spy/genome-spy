@@ -20,8 +20,6 @@ import {
 } from "./selectionDomainUtils.js";
 import { getAccessorDomainKey } from "../encoder/accessor.js";
 import { getPrimaryChannel } from "../encoder/encoder.js";
-import { collectDomainSensitiveScaleChannels } from "../data/flowNode.js";
-import { isDataReady } from "../data/dataReadiness.js";
 import deepEqual from "../utils/deepEqual.js";
 import { DOMAIN_UPDATE_PRIORITY } from "./domainRuntime.js";
 
@@ -243,8 +241,9 @@ export default function createDomainInputs({
                 }
                 if (!member.view.mark.encoders?.[member.channel]) return false;
                 if (accessors.get(member).every((a) => a.constant)) return true;
-                const collector = member.view.getCollector();
-                return !!collector && isDataReady(collector);
+                return (
+                    member.view.getDataReadout()?.isPublicationReady() ?? false
+                );
             });
 
         /** @param {import("../utils/domainArray.js").DomainArray | undefined} data */
@@ -439,19 +438,19 @@ export default function createDomainInputs({
 
         // The same bound accessors drive domain extraction and invalidation.
         // A domain-sensitive flow must not invalidate its own inferred domain.
-        /** @type {Map<import("../data/collector.js").default, {keys: Set<string>, sensitive: Set<import("../spec/channel.js").ChannelWithScale>}>} */
+        /** @type {Map<import("../data/dataReadout.js").DataReadout, {keys: Set<string>, sensitive: Set<import("../spec/channel.js").ChannelWithScale>}>} */
         const subscriptions = new Map();
         for (const member of dataMembers) {
-            const collector = member.view.getCollector();
-            if (!collector) continue;
+            const readout = member.view.getDataReadout();
+            if (!readout) continue;
 
-            let subscription = subscriptions.get(collector);
+            let subscription = subscriptions.get(readout);
             if (!subscription) {
                 subscription = {
                     keys: new Set(),
-                    sensitive: collectDomainSensitiveScaleChannels(collector),
+                    sensitive: member.view.getDomainSensitiveScaleChannels(),
                 };
-                subscriptions.set(collector, subscription);
+                subscriptions.set(readout, subscription);
             }
 
             for (const accessor of accessors.get(member)) {
@@ -468,10 +467,10 @@ export default function createDomainInputs({
             }
         }
 
-        for (const [collector, { keys }] of subscriptions) {
+        for (const [readout, { keys }] of subscriptions) {
             for (const key of keys)
                 disposers.push(
-                    collector.subscribeDomainChanges(key, dataChanged)
+                    readout.subscribeDomainChanges(key, dataChanged)
                 );
         }
 

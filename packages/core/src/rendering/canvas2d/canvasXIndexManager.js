@@ -27,14 +27,14 @@ export default class CanvasXIndexManager {
      */
     prepare(mark) {
         this.#preparedEntry = undefined;
-        const collector = mark.unitView.getCollector();
+        const readout = mark.unitView.getDataReadout();
         const xScaleResolution = getMarkXIndexScaleResolution(mark);
         const xIndexDomain = xScaleResolution?.zoomExtent;
         let markEntry = this.#marks.get(mark);
         if (
             !markEntry ||
-            markEntry.collector !== collector ||
-            markEntry.dataRevision !== collector.dataRevision ||
+            markEntry.readout !== readout ||
+            markEntry.dataRevision !== readout.dataRevision ||
             markEntry.xEncoder !== mark.encoders.x ||
             markEntry.x2Encoder !== mark.encoders.x2 ||
             markEntry.xScaleResolution !== xScaleResolution ||
@@ -43,8 +43,8 @@ export default class CanvasXIndexManager {
         ) {
             const spec = createMarkXIndexSpec(mark);
             markEntry = {
-                collector,
-                dataRevision: collector.dataRevision,
+                readout,
+                dataRevision: readout.dataRevision,
                 xEncoder: mark.encoders.x,
                 x2Encoder: mark.encoders.x2,
                 xScaleResolution,
@@ -114,7 +114,7 @@ export default class CanvasXIndexManager {
 
 /**
  * @typedef {object} MarkCacheEntry
- * @property {import("../../data/collector.js").default} collector
+ * @property {import("../../data/dataReadout.js").DataReadout} readout
  * @property {number} dataRevision
  * @property {import("../../types/encoder.js").Encoder | undefined} xEncoder
  * @property {import("../../types/encoder.js").Encoder | undefined} x2Encoder

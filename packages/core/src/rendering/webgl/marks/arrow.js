@@ -91,9 +91,9 @@ export default class WebGLArrowMark extends WebGLMark {
         );
     }
 
-    /** @param {import("../../../data/collector.js").default} collector */
-    updateGraphicsData(collector) {
-        const numItems = collector.getItemCount();
+    /** @param {import("../../../data/dataReadout.js").DataReadout} readout */
+    updateGraphicsData(readout) {
+        const numItems = readout.getItemCount();
 
         const builder = new RuleVertexBuilder({
             encoders: this.encoders,
@@ -101,7 +101,7 @@ export default class WebGLArrowMark extends WebGLMark {
             numItems,
         });
 
-        builder.addBatches(collector.facetBatches);
+        builder.addBatches(readout.getFacetBatches());
 
         const vertexData = builder.toArrays();
         this.rangeMap.migrateEntries(vertexData.rangeMap);

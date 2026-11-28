@@ -1,7 +1,6 @@
 import { registerViewRuntime } from "./viewRuntime.js";
 import { copyDatum } from "../data/copyDatum.js";
 import runDataTransforms from "../data/runDataTransforms.js";
-import { isDataReady } from "../data/dataReadiness.js";
 import { matchesViewport } from "../data/viewportDomain.js";
 import { createSelectionPredicate } from "../encoder/encoder.js";
 import { isContinuous, isDiscrete } from "vega-scale";
@@ -378,8 +377,8 @@ export function createViewMutationApi(
                     if (!(view instanceof UnitView)) {
                         throw new Error("Data reads require a unit view.");
                     }
-                    const collector = view.getCollector();
-                    if (!collector || !isDataReady(collector)) {
+                    const readout = view.getDataReadout();
+                    if (!readout?.isPublicationReady()) {
                         throw new Error("View data is not ready.");
                     }
 
@@ -388,7 +387,7 @@ export function createViewMutationApi(
                         options.scope
                     );
                     const rows = [];
-                    for (const datum of collector.getData()) {
+                    for (const datum of readout.getData()) {
                         if (!matches(datum)) continue;
                         if (rows.length === options.limit)
                             return { rows, truncated: true };

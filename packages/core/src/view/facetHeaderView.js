@@ -224,9 +224,9 @@ export default class FacetHeaderView extends UnitView {
                 this.flowHandle?.dataSource
             );
         if (source) {
-            const collector = this.getCollector();
-            if (collector.completed) {
-                const previous = collector.getData()[Symbol.iterator]();
+            const readout = this.getDataReadout();
+            if (readout.completed) {
+                const previous = readout.getData()[Symbol.iterator]();
                 const unchanged = data.every(({ x, y, text }) => {
                     const old = previous.next().value;
                     return (

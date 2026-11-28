@@ -131,9 +131,9 @@ export default class WebGLRuleMark extends WebGLMark {
         this.markUniformsAltered = true;
     }
 
-    /** @param {import("../../../data/collector.js").default} collector */
-    updateGraphicsData(collector) {
-        const itemCount = collector.getItemCount();
+    /** @param {import("../../../data/dataReadout.js").DataReadout} readout */
+    updateGraphicsData(readout) {
+        const itemCount = readout.getItemCount();
 
         const builder = new RuleVertexBuilder({
             encoders: this.encoders,
@@ -141,7 +141,7 @@ export default class WebGLRuleMark extends WebGLMark {
             numItems: itemCount,
         });
 
-        builder.addBatches(collector.facetBatches);
+        builder.addBatches(readout.getFacetBatches());
 
         const vertexData = builder.toArrays();
         this.rangeMap.migrateEntries(vertexData.rangeMap);

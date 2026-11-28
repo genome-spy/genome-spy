@@ -77,8 +77,8 @@ export default class FacetView extends ContainerView {
 
     #zoomBounds = Rectangle.ZERO;
 
-    /** @type {import("../data/collector.js").default | undefined} */
-    #observedCollector;
+    /** @type {import("../data/dataReadout.js").DataReadout | undefined} */
+    #observedReadout;
 
     #onFacetFactorsChanged = () => {
         if (this.#updateFacetFactors()) {
@@ -240,9 +240,9 @@ export default class FacetView extends ContainerView {
             return ZERO_FLEXDIMENSIONS;
         }
 
-        this.#syncFacetCollector();
+        this.#syncFacetReadout();
 
-        if (!this.#observedCollector?.completed) {
+        if (!this.#observedReadout?.completed) {
             return this.#getFacetGridSize();
         }
 
@@ -357,7 +357,7 @@ export default class FacetView extends ContainerView {
             axis.visit((view) => view.facetCoords.clear());
         }
 
-        this.#syncFacetCollector();
+        this.#syncFacetReadout();
         context.pushView(this, coords);
 
         // Keep geometry local; live parent coordinates supply scrolling, as in concat.
@@ -516,24 +516,21 @@ export default class FacetView extends ContainerView {
         });
     }
 
-    #syncFacetCollector() {
-        const collector = this.flowHandle?.collector;
-        if (!collector || collector === this.#observedCollector) {
+    #syncFacetReadout() {
+        const readout = this.getDataReadout();
+        if (!readout || readout === this.#observedReadout) {
             return;
         }
 
-        this.#observedCollector = collector;
-        this.registerDisposer(collector.observe(this.#onFacetFactorsChanged));
+        this.#observedReadout = readout;
+        this.registerDisposer(readout.observe(this.#onFacetFactorsChanged));
         this.#updateFacetFactors();
         this.invalidateSizeCache();
     }
 
     /** @returns {boolean} Whether the row or column membership changed. */
     #updateFacetFactors() {
-        const factors = collectFacetFactors(
-            this.#facet,
-            this.#observedCollector
-        );
+        const factors = collectFacetFactors(this.#facet, this.#observedReadout);
         if (
             shallowArrayEquals(factors.row, this.#facetFactors.row) &&
             shallowArrayEquals(factors.column, this.#facetFactors.column)
@@ -601,18 +598,16 @@ class FacetGridChild extends GridChild {
 
 /**
  * @param {NormalizedFacet} facet
- * @param {import("../data/collector.js").default | undefined} collector
+ * @param {import("../data/dataReadout.js").DataReadout | undefined} readout
  * @returns {FacetFactors}
  */
-function collectFacetFactors(facet, collector) {
+function collectFacetFactors(facet, readout) {
     /** @type {Set<import("../spec/channel.js").Scalar>} */
     const row = new Set();
     /** @type {Set<import("../spec/channel.js").Scalar>} */
     const column = new Set();
 
-    for (const key of collector?.completed
-        ? collector.facetBatches.keys()
-        : []) {
+    for (const key of readout?.completed ? readout.getFacetIds() : []) {
         if (key === undefined) {
             continue;
         }

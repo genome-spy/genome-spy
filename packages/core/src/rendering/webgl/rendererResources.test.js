@@ -528,7 +528,7 @@ function createMark(name) {
             getRenderingRevision: () => fixture.configurationRevision,
             getEncodedDataRevision: () => fixture.encodedDataRevision,
             unitView: {
-                getCollector: () => collector,
+                getDataReadout: () => collector,
                 registerDisposer: (/** @type {() => void} */ disposer) =>
                     disposers.push(disposer),
                 context: {

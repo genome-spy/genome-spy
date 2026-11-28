@@ -504,8 +504,8 @@ export function isSelectionDomainRef(domain) {
 export function resolveDataDomain(members, getType, getAccessorsForMember) {
     const type = getType();
 
-    /** @type {Map<import("../data/collector.js").default | null, Map<string, DomainArray>>} */
-    const domainsByCollector = new Map();
+    /** @type {Map<import("../data/dataReadout.js").DataReadout | null, Map<string, DomainArray>>} */
+    const domainsByReadout = new Map();
 
     for (const member of members) {
         if (!member.contributesToDomain) {
@@ -517,25 +517,25 @@ export function resolveDataDomain(members, getType, getAccessorsForMember) {
             continue;
         }
 
-        const collector = member.view.getCollector();
+        const readout = member.view.getDataReadout();
 
         for (const accessor of accessors) {
             const domainKey = getAccessorDomainKey(accessor, type);
 
-            const collectorKey = collector ?? null;
-            let domainsForCollector = domainsByCollector.get(collectorKey);
-            if (!domainsForCollector) {
-                domainsForCollector = new Map();
-                domainsByCollector.set(collectorKey, domainsForCollector);
+            const readoutKey = readout ?? null;
+            let domainsForReadout = domainsByReadout.get(readoutKey);
+            if (!domainsForReadout) {
+                domainsForReadout = new Map();
+                domainsByReadout.set(readoutKey, domainsForReadout);
             }
 
-            if (domainsForCollector.has(domainKey)) {
+            if (domainsForReadout.has(domainKey)) {
                 continue;
             }
 
             let domain;
-            if (collector) {
-                domain = collector.getDomain(domainKey, type, accessor);
+            if (readout) {
+                domain = readout.getDomain(domainKey, type, accessor);
             } else if (accessor.constant) {
                 domain = createDomain(type);
                 domain.extend(accessor({}));
@@ -543,17 +543,17 @@ export function resolveDataDomain(members, getType, getAccessorsForMember) {
                 continue;
             }
 
-            domainsForCollector.set(domainKey, domain);
+            domainsForReadout.set(domainKey, domain);
         }
     }
 
-    if (domainsByCollector.size === 0) {
+    if (domainsByReadout.size === 0) {
         return undefined;
     }
 
     const domain = createDomain(type);
-    for (const domainsForCollector of domainsByCollector.values()) {
-        for (const memberDomain of domainsForCollector.values()) {
+    for (const domainsForReadout of domainsByReadout.values()) {
+        for (const memberDomain of domainsForReadout.values()) {
             domain.extendAll(memberDomain);
         }
     }

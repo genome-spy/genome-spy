@@ -246,8 +246,8 @@ export default class Mark {
             }
 
             this.unitView.paramRuntime.watchExpression(prop, () => {
-                const collector = this.unitView.getCollector();
-                if (!collector?.completed) {
+                const readout = this.unitView.getDataReadout();
+                if (!readout?.completed) {
                     return;
                 }
 

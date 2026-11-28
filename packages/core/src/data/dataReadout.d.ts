@@ -1,0 +1,42 @@
+import type { Scalar, Type } from "../spec/channel.js";
+import type { Accessor } from "../types/encoder.js";
+import type { DomainArray } from "../utils/domainArray.js";
+import type { ViewportConstraint } from "./viewportDomain.js";
+
+export type Datum = Record<string, any>;
+
+export type FacetId = Scalar[] | undefined;
+
+/** Reads a view's published data without access to execution nodes. @internal */
+export interface DataReadout {
+    /** Whether this endpoint has completed its current publication. */
+    readonly completed: boolean;
+    /** Identifies the current data within this endpoint. */
+    readonly dataRevision: number;
+    /** Whether this publication and its required inputs are ready. */
+    isPublicationReady(): boolean;
+    observe(listener: () => void): () => void;
+
+    getItemCount(): number;
+    getFacetIds(): Iterable<FacetId>;
+    getData(): Iterable<Datum>;
+    visitData(visitor: (datum: Datum) => void): void;
+    findDatumByUniqueId(uniqueId: number): Datum | undefined;
+    findDatumByKey(
+        keyFields: string[],
+        keyTuple: readonly Scalar[]
+    ): Datum | undefined;
+
+    getDomain(key: string, type: Type, accessor: Accessor): DomainArray;
+    getViewportDomain(
+        key: string,
+        type: Type,
+        accessor: Accessor,
+        constraints: ViewportConstraint[]
+    ): DomainArray;
+    subscribeDomainChanges(key: string, listener: () => void): () => void;
+
+    // Native row preparation. Borrow arrays from the current publication.
+    getFacetRows(facetId: FacetId): Datum[] | undefined;
+    getFacetBatches(): Iterable<[FacetId, Datum[]]>;
+}

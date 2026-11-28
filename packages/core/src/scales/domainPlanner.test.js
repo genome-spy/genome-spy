@@ -89,7 +89,7 @@ function dataMember(accessors, collector, contributesToDomain = true) {
                         },
                     },
                 },
-                getCollector: () => collector,
+                getDataReadout: () => collector,
             },
         })
     );

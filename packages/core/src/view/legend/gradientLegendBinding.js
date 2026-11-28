@@ -134,9 +134,9 @@ export function bindGradientLegend(legend, binding, units, format) {
         }
     );
     const coords = () => {
-        const collector = ramp.getCollector();
-        if (!collector?.completed || !ramp.coords) return undefined;
-        const rows = Array.from(collector.getData());
+        const readout = ramp.getDataReadout();
+        if (!readout?.completed || !ramp.coords) return undefined;
+        const rows = Array.from(readout.getData());
         if (!rows.length) return undefined;
         const enc = ramp.mark.encoders;
         const points = [rows[0], rows.at(-1)].flatMap((row) => [

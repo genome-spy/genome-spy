@@ -4,6 +4,7 @@ import { createHeadlessEngine } from "../genomeSpy/headlessBootstrap.js";
 import FacetView from "./facetView.js";
 import { UNIQUE_ID_KEY } from "../data/transforms/identifier.js";
 import { createTopLevelDatasetApi } from "./viewMutationApi.js";
+import { getMarkData } from "../rendering/immediate/markData.js";
 
 const data = [
     { g: "A", v: 1 },
@@ -73,13 +74,20 @@ test("tuple facets isolate layered transforms and leave child-owned data ungroup
                     name: "ranks",
                     mark: "point",
                     transform: [
-                        { type: "filter", expr: "datum.v > 1" },
+                        { type: "filter", expr: "datum.v > 5" },
                         {
                             type: "collect",
                             sort: { field: "v", order: "descending" },
                         },
                         { type: "window", ops: ["row_number"], as: ["rank"] },
                     ],
+                    encoding: {
+                        y: {
+                            expr: "datum.v * 2",
+                            type: "quantitative",
+                            scale: { nice: false, zero: false },
+                        },
+                    },
                 },
                 {
                     name: "constant",
@@ -96,14 +104,15 @@ test("tuple facets isolate layered transforms and leave child-owned data ungroup
     expect(output(view, "means").facetBatches.get(["R", "B"])).toMatchObject([
         { mean: 15, y0: 0, y1: 15 },
     ]);
-    expect(
-        output(view, "ranks")
-            .facetBatches.get(["R", "B"])
-            .map((d) => [d.v, d.rank])
-    ).toEqual([
-        [20, 1],
-        [10, 2],
+    const ranks = /** @type {import("./unitView.js").default} */ (
+        view.getDescendants().find((child) => child.name === "ranks")
+    );
+    expect(getMarkData(ranks.mark, { facetId: ["R", "A"] })).toEqual([]);
+    expect(getMarkData(ranks.mark, { facetId: ["R", "B"] })).toMatchObject([
+        { v: 20, rank: 1 },
+        { v: 10, rank: 2 },
     ]);
+    expect(ranks.getScaleResolution("y").getDomain()).toEqual([20, 40]);
     expect(Array.from(output(view, "constant").facetBatches.keys())).toEqual([
         undefined,
     ]);

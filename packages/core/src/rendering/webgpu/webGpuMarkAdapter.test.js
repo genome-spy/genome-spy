@@ -2747,8 +2747,10 @@ function createMark(type, data, encoders, properties = {}) {
             ) => revisions[kind]++,
             defaultHitTestMode: "intersects",
             unitView: {
-                getCollector: () => ({
-                    facetBatches: new Map([[undefined, data]]),
+                getDataReadout: () => ({
+                    getFacetRows: (
+                        /** @type {import("../../data/dataReadout.js").FacetId} */ facetId
+                    ) => (facetId === undefined ? data : undefined),
                 }),
                 getScaleResolution: (/** @type {string} */ channel) => {
                     const scale =

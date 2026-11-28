@@ -1175,7 +1175,7 @@ export default class InteractionController {
                         continue;
                     }
                     const datum = view
-                        .getCollector()
+                        .getDataReadout()
                         ?.findDatumByUniqueId(uniqueId);
                     if (datum) {
                         hit = {

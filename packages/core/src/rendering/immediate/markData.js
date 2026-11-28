@@ -93,19 +93,19 @@ export class SampleFacetCoordsResolver {
  * @returns {object[]}
  */
 export function getMarkData(mark, options) {
-    const collector = mark.unitView.getCollector();
-    if (!collector) {
+    const readout = mark.unitView.getDataReadout();
+    if (!readout) {
         throw new Error(
             `Cannot render an uninitialized mark. View: ${mark.unitView.getPathString()}`
         );
     }
 
-    const unFacetedData = collector.facetBatches.get(undefined);
+    const unFacetedData = readout.getFacetRows(undefined);
     if (unFacetedData?.length) {
         return unFacetedData;
     }
 
-    return collector.facetBatches.get(options.facetId) ?? EMPTY_DATA;
+    return readout.getFacetRows(options.facetId) ?? EMPTY_DATA;
 }
 
 /**

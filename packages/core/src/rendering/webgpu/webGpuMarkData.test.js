@@ -38,14 +38,25 @@ function createXEncoder(scale) {
     );
 }
 
-/** @param {Map<any, object[]> | InternMap<any, object[]>} facetBatches */
+/** @param {Map<any, object[]>} facetBatches */
+function createReadout(facetBatches, dataRevision = 0) {
+    return {
+        dataRevision,
+        getFacetRows: (
+            /** @type {import("../../data/dataReadout.js").FacetId} */ facetId
+        ) => facetBatches.get(facetId),
+        getFacetBatches: () => facetBatches.entries(),
+    };
+}
+
+/** @param {Map<any, object[]>} facetBatches */
 function createIndexedMark(facetBatches) {
     const scale = Object.assign((/** @type {number} */ value) => value, {
         type: "linear",
         domain: () => [0, 100],
         range: () => [0, 1],
     });
-    const collector = { dataRevision: 0, facetBatches };
+    const collector = createReadout(facetBatches);
     const scaleResolution = {
         getAxisLength: () => 100,
         getScale: () => scale,
@@ -60,7 +71,7 @@ function createIndexedMark(facetBatches) {
         getType: () => "point",
         properties: { minPickingSize: 0 },
         unitView: {
-            getCollector: () => collector,
+            getDataReadout: () => collector,
             getPathString: () => "test",
             getScaleResolution: () => scaleResolution,
             paramRuntime: { evaluateAndGet: vi.fn() },
@@ -172,9 +183,8 @@ describe("WebGPU mark data", () => {
         const lastFacet = ["last"];
         const firstData = [{ x: 1 }];
         const lastData = [{ x: 2 }, { x: 3 }];
-        const collector = {
-            dataRevision: 4,
-            facetBatches: new InternMap(
+        const collector = createReadout(
+            new InternMap(
                 [
                     [undefined, []],
                     [firstFacet, firstData],
@@ -182,10 +192,11 @@ describe("WebGPU mark data", () => {
                 ],
                 JSON.stringify
             ),
-        };
+            4
+        );
         const mark = /** @type {any} */ ({
             unitView: {
-                getCollector: () => collector,
+                getDataReadout: () => collector,
                 getPathString: () => "test",
             },
         });
@@ -197,7 +208,7 @@ describe("WebGPU mark data", () => {
 
         const packed = getPackedMarkData(mark, source);
         expect(packed.data).toEqual([...firstData, ...lastData]);
-        const facetLookup = vi.spyOn(collector.facetBatches, "get");
+        const facetLookup = vi.spyOn(collector, "getFacetRows");
         facetLookup.mockClear();
         expect(
             getPackedMarkRange(
@@ -222,12 +233,12 @@ describe("WebGPU mark data", () => {
         const batch = Array.from({ length: 200_000 }, (_, index) => ({
             index,
         }));
-        const collector = {
-            dataRevision: 1,
-            facetBatches: new InternMap([[facetId, batch]], JSON.stringify),
-        };
+        const collector = createReadout(
+            new InternMap([[facetId, batch]], JSON.stringify),
+            1
+        );
         const mark = /** @type {any} */ ({
-            unitView: { getCollector: () => collector },
+            unitView: { getDataReadout: () => collector },
         });
         const source = new PlacementSource();
         source.replaceTopology([facetId], new Float32Array(4));

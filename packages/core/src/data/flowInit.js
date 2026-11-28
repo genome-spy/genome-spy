@@ -208,13 +208,11 @@ export function initializeViewSubtree(
         mark.initializeEncoders();
 
         // Wire collector completion to semantic mark data updates.
-        const observer = (
-            /** @type {import("./collector.js").default} */ _collector
-        ) => {
+        const observer = () => {
             mark.initializeData(); // does faceting
             view.context.animator.requestRender();
         };
-        view.registerDisposer(view.flowHandle.collector.observe(observer));
+        view.registerDisposer(view.getDataReadout().observe(observer));
     }
 
     for (const view of viewsToInitialize) {

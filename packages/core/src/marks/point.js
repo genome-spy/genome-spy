@@ -146,7 +146,7 @@ export default class PointMark extends Mark {
             this.sampledSemanticScores = Float32Array.from(
                 sampleIterable(
                     10000,
-                    this.unitView.getCollector().getData(),
+                    this.unitView.getDataReadout().getData(),
                     semanticScoreAccessor
                 )
             );

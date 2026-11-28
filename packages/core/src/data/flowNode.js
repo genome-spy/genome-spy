@@ -42,7 +42,7 @@ export const BEHAVIOR_COLLECTS = 1 << 2;
 /**
  * This is heavily inspired by Vega's and Vega-Lite's data flow system.
  *
- * @typedef {Record<string, any>} Datum
+ * @typedef {import("./dataReadout.js").Datum} Datum
  * @typedef {Datum[]} Data
  */
 export default class FlowNode {

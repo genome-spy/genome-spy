@@ -389,17 +389,17 @@ export default class AxisView extends LayerView {
             return;
         }
 
-        const collector = this.#labelsView?.getCollector();
-        if (!collector) {
+        const readout = this.#labelsView?.getDataReadout();
+        if (!readout) {
             return;
         }
 
         this.#labelsObserverAttached = true;
         this.registerDisposer(
-            collector.observe(() => this.#scheduleAutoExtentMeasurement())
+            readout.observe(() => this.#scheduleAutoExtentMeasurement())
         );
 
-        if (collector.completed) {
+        if (readout.completed) {
             this.#scheduleAutoExtentMeasurement();
         }
     }
@@ -512,13 +512,13 @@ function clampAxisExtent(axisProps, extent) {
  * @param {UnitView | undefined} labelsView
  */
 function getMeasuredLabelExtent(axisProps, labelsView) {
-    const collector = labelsView?.getCollector();
-    if (!collector?.completed) {
+    const readout = labelsView?.getDataReadout();
+    if (!readout?.completed) {
         return undefined;
     }
 
     let maxWidth = 0;
-    collector.visitData((datum) => {
+    readout.visitData((datum) => {
         maxWidth = Math.max(maxWidth, Number(datum[LABEL_WIDTH_FIELD]) || 0);
     });
 

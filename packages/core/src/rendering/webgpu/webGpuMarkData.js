@@ -18,8 +18,8 @@ const PACKED_DATA_CACHE = new WeakMap();
  * @returns {PackedMarkData}
  */
 export function getPackedMarkData(mark, placementSource) {
-    const collector = mark.unitView.getCollector();
-    if (!collector) {
+    const readout = mark.unitView.getDataReadout();
+    if (!readout) {
         throw new Error(
             `Cannot render an uninitialized mark. View: ${mark.unitView.getPathString()}`
         );
@@ -32,8 +32,8 @@ export function getPackedMarkData(mark, placementSource) {
     const xIndexDomain = xScaleResolution?.zoomExtent;
     const cached = PACKED_DATA_CACHE.get(mark);
     if (
-        cached?.collector === collector &&
-        cached.revision === collector.dataRevision &&
+        cached?.readout === readout &&
+        cached.revision === readout.dataRevision &&
         cached.topology === topology &&
         cached.xEncoder === xEncoder &&
         cached.x2Encoder === x2Encoder &&
@@ -44,7 +44,7 @@ export function getPackedMarkData(mark, placementSource) {
         return cached;
     }
 
-    const unFaceted = collector.facetBatches.get(undefined);
+    const unFaceted = readout.getFacetRows(undefined);
     const xIndexSpec = createMarkXIndexSpec(mark);
     /** @type {Map<object[], PackedMarkRange>} */
     const ranges = new Map();
@@ -60,12 +60,11 @@ export function getPackedMarkData(mark, placementSource) {
         const batches = topology
             ? topology.facetIds.map((facetId) =>
                   facetId
-                      ? (collector.facetBatches.get(
-                            /** @type {any} */ (facetId)
-                        ) ?? [])
+                      ? (readout.getFacetRows(/** @type {any} */ (facetId)) ??
+                        [])
                       : []
               )
-            : Array.from(collector.facetBatches.values());
+            : Array.from(readout.getFacetBatches(), ([, rows]) => rows);
         data = new Array(
             batches.reduce((total, batch) => total + batch.length, 0)
         );
@@ -89,8 +88,8 @@ export function getPackedMarkData(mark, placementSource) {
     }
 
     const packed = {
-        collector,
-        revision: collector.dataRevision,
+        readout,
+        revision: readout.dataRevision,
         topology,
         xEncoder,
         x2Encoder,
@@ -154,7 +153,7 @@ export function getPackedMarkRange(mark, options, packed) {
 
 /**
  * @typedef {object} PackedMarkData
- * @property {import("../../data/collector.js").default} collector
+ * @property {import("../../data/dataReadout.js").DataReadout} readout
  * @property {number} revision
  * @property {object | undefined} topology
  * @property {import("../../types/encoder.js").Encoder | undefined} xEncoder

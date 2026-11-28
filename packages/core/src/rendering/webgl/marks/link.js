@@ -106,9 +106,9 @@ export default class WebGLLinkMark extends WebGLMark {
         );
     }
 
-    /** @param {import("../../../data/collector.js").default} collector */
-    updateGraphicsData(collector) {
-        const itemCount = collector.getItemCount();
+    /** @param {import("../../../data/dataReadout.js").DataReadout} readout */
+    updateGraphicsData(readout) {
+        const itemCount = readout.getItemCount();
 
         const builder = new LinkVertexBuilder({
             encoders: this.encoders,
@@ -116,7 +116,7 @@ export default class WebGLLinkMark extends WebGLMark {
             numItems: itemCount,
         });
 
-        builder.addBatches(collector.facetBatches);
+        builder.addBatches(readout.getFacetBatches());
 
         const vertexData = builder.toArrays();
 

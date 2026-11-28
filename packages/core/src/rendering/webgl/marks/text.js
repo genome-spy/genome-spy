@@ -143,9 +143,9 @@ export default class WebGLTextMark extends WebGLMark {
         update();
     }
 
-    /** @param {import("../../../data/collector.js").default} collector */
-    updateGraphicsData(collector) {
-        const data = collector.getData();
+    /** @param {import("../../../data/dataReadout.js").DataReadout} readout */
+    updateGraphicsData(readout) {
+        const data = readout.getData();
         const encoding = this.encoding;
         const props = /** @type {import("../../../spec/mark.js").TextProps} */ (
             this.properties
@@ -183,7 +183,7 @@ export default class WebGLTextMark extends WebGLMark {
             numCharacters: charCount,
         });
 
-        builder.addBatches(collector.facetBatches);
+        builder.addBatches(readout.getFacetBatches());
 
         const vertexData = builder.toArrays();
         this.rangeMap.migrateEntries(vertexData.rangeMap);

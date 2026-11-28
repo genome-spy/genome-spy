@@ -2,6 +2,7 @@ import { InternMap } from "internmap";
 import { bisector } from "d3-array";
 import { compare, splitAccessPath } from "vega-util";
 import { runFlowPublication } from "./flowOutput.js";
+import { isDataReady } from "./dataReadiness.js";
 import FlowNode, { BEHAVIOR_COLLECTS, isFacetBatch } from "./flowNode.js";
 import { field } from "../utils/field.js";
 import { asArray } from "../utils/arrayUtils.js";
@@ -15,11 +16,14 @@ import {
     createFileBatchPropagator,
 } from "./fileBatchUtils.js";
 
+/** @typedef {import("./dataReadout.js").DataReadout} DataReadout */
+
 /**
  * Collects (materializes) the data that flows through this node.
  * The collected data can be optionally grouped and sorted.
  *
  * Grouping is primarily intended for handling faceted data.
+ * @implements {DataReadout}
  */
 export default class Collector extends FlowNode {
     /**
@@ -400,6 +404,23 @@ export default class Collector extends FlowNode {
             count += data.length;
         }
         return count;
+    }
+
+    isPublicationReady() {
+        return isDataReady(this);
+    }
+
+    getFacetIds() {
+        return this.facetBatches.keys();
+    }
+
+    /** @param {import("./dataReadout.js").FacetId} facetId */
+    getFacetRows(facetId) {
+        return this.facetBatches.get(facetId);
+    }
+
+    getFacetBatches() {
+        return this.facetBatches.entries();
     }
 
     #checkStatus() {

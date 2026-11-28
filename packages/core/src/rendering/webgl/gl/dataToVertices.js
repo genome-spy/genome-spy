@@ -192,7 +192,7 @@ export class GeometryBuilder {
     }
 
     /**
-     * @param {Map<any, object[]>} batches
+     * @param {Iterable<[any, object[]]>} batches
      */
     addBatches(batches) {
         for (const [key, data] of batches) {
