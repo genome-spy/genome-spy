@@ -535,7 +535,13 @@ test("shared quantitative color/secondary-position fields retain missing values 
     ).toBe(true);
     const { createWebGpuMarkConfig } =
         await import("../rendering/webgpu/webGpuMarkAdapter.js");
-    const { config } = createWebGpuMarkConfig(unit.mark, {}, unit.coords);
+    const { getPackedMarkData } =
+        await import("../rendering/webgpu/webGpuMarkData.js");
+    const { config } = createWebGpuMarkConfig(
+        unit.mark,
+        unit.coords,
+        getPackedMarkData(unit.mark).data
+    );
     const channels = /** @type {any} */ (config).channels;
     expect(channels.fill.data).toEqual(channels.x2.data);
     expect(Array.from(channels.fill.data).slice(-3).every(Number.isNaN)).toBe(

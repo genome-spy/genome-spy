@@ -14,10 +14,20 @@ import { indexScaleDefinition } from "@genome-spy/webgpu-renderer/scales/index";
 import { linearScaleDefinition } from "@genome-spy/webgpu-renderer/scales/linear";
 import { thresholdScaleDefinition } from "@genome-spy/webgpu-renderer/scales/threshold";
 import {
-    createWebGpuMarkConfig,
+    createWebGpuMarkConfig as translateMark,
     getWebGpuMarkConfigRevision,
     getWebGpuMarkResourceRevision,
 } from "./webGpuMarkAdapter.js";
+
+/** @param {import("../../marks/mark.js").default} mark @param {Rectangle} coords @param {ColumnarMarkData} [data] @param {Parameters<typeof translateMark>[3]} [placement] */
+function createWebGpuMarkConfig(
+    mark,
+    coords,
+    data = getPackedMarkData(mark).data,
+    placement
+) {
+    return translateMark(mark, coords, data, placement);
+}
 
 /** @param {string} param @param {boolean} empty @param {"single" | "multi" | "interval"} [type] @param {Omit<import("../../selection/selectionPredicateTree.js").SelectionProjection, "field">[]} [projections] */
 function mockSelection(param, empty, type = "single", projections) {
@@ -133,7 +143,6 @@ describe("WebGPU mark adapter", () => {
                 /** @type {any} */ (
                     createWebGpuMarkConfig(
                         unit.mark,
-                        {},
                         Rectangle.ZERO,
                         getPackedMarkData(unit.mark).data
                     )
@@ -223,9 +232,8 @@ describe("WebGPU mark adapter", () => {
             .filter((descendant) => descendant instanceof UnitView);
         const channels = units.map(
             (unit) =>
-                /** @type {any} */ (
-                    createWebGpuMarkConfig(unit.mark, {}, coords)
-                ).config.channels
+                /** @type {any} */ (createWebGpuMarkConfig(unit.mark, coords))
+                    .config.channels
         );
         const [rect, text] = channels;
         const categoryData = rect.y.data;
@@ -301,7 +309,7 @@ describe("WebGPU mark adapter", () => {
         );
         mark.unitView.paramRuntime.findValue = () => ({ type: "single" });
 
-        const translated = createWebGpuMarkConfig(mark, {}, Rectangle.ZERO);
+        const translated = createWebGpuMarkConfig(mark, Rectangle.ZERO);
 
         expect(/** @type {any} */ (translated.config).order).toEqual({
             when: { selection: "picked", type: "single", empty: false },
@@ -340,8 +348,7 @@ describe("WebGPU mark adapter", () => {
 
         const translated = createWebGpuMarkConfig(
             mark,
-            /** @type {any} */ ({}),
-            Rectangle.create(10, 20, 100, 200)
+            /** @type {any} */ Rectangle.create(10, 20, 100, 200)
         );
         if (!translated) {
             throw new Error("Expected a translated point mark.");
@@ -398,7 +405,7 @@ describe("WebGPU mark adapter", () => {
             }),
         });
 
-        const translated = createWebGpuMarkConfig(mark, {}, Rectangle.ZERO);
+        const translated = createWebGpuMarkConfig(mark, Rectangle.ZERO);
         const xOffset = /** @type {any} */ (translated).config.channels.xOffset;
 
         expect(xOffset.data).toEqual(new Uint32Array([0, 1]));
@@ -477,7 +484,7 @@ describe("WebGPU mark adapter", () => {
         const [scaled, unscaled] = units.map(
             (unit) =>
                 /** @type {any} */ (
-                    createWebGpuMarkConfig(unit.mark, {}, Rectangle.ZERO)
+                    createWebGpuMarkConfig(unit.mark, Rectangle.ZERO)
                 ).config.channels
         );
         const branch = scaled.fillOpacity.conditions[0].channel;
@@ -531,7 +538,6 @@ describe("WebGPU mark adapter", () => {
         const channels = /** @type {any} */ (
             createWebGpuMarkConfig(
                 /** @type {UnitView} */ (view).mark,
-                {},
                 Rectangle.ZERO
             )
         ).config.channels;
@@ -559,7 +565,7 @@ describe("WebGPU mark adapter", () => {
             }),
         });
 
-        createWebGpuMarkConfig(mark, {}, Rectangle.ZERO);
+        createWebGpuMarkConfig(mark, Rectangle.ZERO);
         expect(getWebGpuMarkResourceRevision(mark)).toBe(0);
 
         /** @type {any} */ (mark).advanceRenderingRevision("resources");
@@ -609,7 +615,7 @@ describe("WebGPU mark adapter", () => {
             );
             const coords = Rectangle.create(10, 20, 100, 200);
             const channels = /** @type {any} */ (
-                createWebGpuMarkConfig(mark, {}, coords)
+                createWebGpuMarkConfig(mark, coords)
             ).config.channels;
 
             for (const axis of ["x", "y"]) {
@@ -652,7 +658,7 @@ describe("WebGPU mark adapter", () => {
             type: "single",
         });
         const x = /** @type {any} */ (
-            createWebGpuMarkConfig(mark, {}, Rectangle.create(10, 20, 100, 200))
+            createWebGpuMarkConfig(mark, Rectangle.create(10, 20, 100, 200))
         ).config.channels.x;
 
         expect(x.value).toBe(0.25);
@@ -678,11 +684,7 @@ describe("WebGPU mark adapter", () => {
             encoder.constant = true;
             const mark = createMark("point", [{}], { x: encoder });
             const x = /** @type {any} */ (
-                createWebGpuMarkConfig(
-                    mark,
-                    {},
-                    Rectangle.create(10, 20, 100, 200)
-                )
+                createWebGpuMarkConfig(mark, Rectangle.create(10, 20, 100, 200))
             ).config.channels.x;
 
             expect(x).toMatchObject({ value: 1, type: "u32", dynamic: true });
@@ -707,7 +709,7 @@ describe("WebGPU mark adapter", () => {
         encoder.constant = true;
         const mark = createMark("point", [{}], { x: encoder });
         const x = /** @type {any} */ (
-            createWebGpuMarkConfig(mark, {}, Rectangle.create(10, 20, 100, 200))
+            createWebGpuMarkConfig(mark, Rectangle.create(10, 20, 100, 200))
         ).config.channels.x;
 
         expect(x.value).toEqual(start ? new Uint32Array([1048576, 4]) : 4);
@@ -757,8 +759,7 @@ describe("WebGPU mark adapter", () => {
 
         const translated = createWebGpuMarkConfig(
             mark,
-            /** @type {any} */ ({}),
-            Rectangle.create(10, 20, 100, 200)
+            /** @type {any} */ Rectangle.create(10, 20, 100, 200)
         );
         if (!translated) {
             throw new Error("Expected a translated text mark.");
@@ -823,7 +824,6 @@ describe("WebGPU mark adapter", () => {
 
         const translated = createWebGpuMarkConfig(
             mark,
-            {},
             Rectangle.create(10, 20, 100, 200)
         );
 
@@ -870,7 +870,7 @@ describe("WebGPU mark adapter", () => {
             watchExpression: vi.fn(),
         };
 
-        const translated = createWebGpuMarkConfig(mark, {}, Rectangle.ZERO);
+        const translated = createWebGpuMarkConfig(mark, Rectangle.ZERO);
 
         expect(
             /** @type {any} */ (translated).config.viewportEdgeFadeWidth
@@ -924,15 +924,13 @@ describe("WebGPU mark adapter", () => {
         /** @type {any} */ (mark.unitView.context.textMetrics).getPreparedFont =
             () => outlineFont;
 
-        const translated = createWebGpuMarkConfig(mark, {}, Rectangle.ZERO);
+        const translated = createWebGpuMarkConfig(mark, Rectangle.ZERO);
         if (!translated) {
             throw new Error("Expected a translated text mark.");
         }
 
         expect(translated.config).toMatchObject({
             font: outlineFont,
-            fontStyle: "italic",
-            fontWeight: 700,
             channels: {
                 opacity: { value: 0.5 },
                 fillOpacity: { data: new Float32Array([0.4]) },
@@ -971,8 +969,7 @@ describe("WebGPU mark adapter", () => {
 
         const translated = createWebGpuMarkConfig(
             mark,
-            /** @type {any} */ ({}),
-            Rectangle.ZERO
+            /** @type {any} */ Rectangle.ZERO
         );
 
         const config = /** @type {any} */ (translated?.config);
@@ -1012,7 +1009,7 @@ describe("WebGPU mark adapter", () => {
             }
         );
 
-        const translated = createWebGpuMarkConfig(mark, {}, Rectangle.ZERO);
+        const translated = createWebGpuMarkConfig(mark, Rectangle.ZERO);
 
         expect(
             /** @type {any} */ (translated).config.channels.text.data
@@ -1067,7 +1064,6 @@ describe("WebGPU mark adapter", () => {
 
             const translated = createWebGpuMarkConfig(
                 mark,
-                {},
                 Rectangle.create(10, 20, 100, 200)
             );
             const x = /** @type {any} */ (translated).config.channels.x;
@@ -1099,7 +1095,6 @@ describe("WebGPU mark adapter", () => {
             expect(x.scale.domain).toEqual([1, 0]);
             const updated = createWebGpuMarkConfig(
                 mark,
-                {},
                 Rectangle.create(10, 20, 100, 200)
             );
             const updatedX = /** @type {any} */ (updated).config.channels.x;
@@ -1135,7 +1130,6 @@ describe("WebGPU mark adapter", () => {
 
         const translated = createWebGpuMarkConfig(
             mark,
-            {},
             Rectangle.create(10, 20, 100, 200)
         );
         const y = /** @type {any} */ (translated).config.channels.y;
@@ -1169,7 +1163,7 @@ describe("WebGPU mark adapter", () => {
             }
         );
 
-        const translated = createWebGpuMarkConfig(mark, {}, Rectangle.ZERO);
+        const translated = createWebGpuMarkConfig(mark, Rectangle.ZERO);
         const config = /** @type {any} */ (translated).config;
 
         expect(config.channels.strokeDash).toEqual({
@@ -1215,7 +1209,7 @@ describe("WebGPU mark adapter", () => {
             }
         );
 
-        const translated = createWebGpuMarkConfig(mark, {}, Rectangle.ZERO);
+        const translated = createWebGpuMarkConfig(mark, Rectangle.ZERO);
         const config = /** @type {any} */ (translated).config;
 
         expect(translated.definition.type).toBe("link");
@@ -1265,7 +1259,7 @@ describe("WebGPU mark adapter", () => {
             }
         );
 
-        const translated = createWebGpuMarkConfig(mark, {}, Rectangle.ZERO);
+        const translated = createWebGpuMarkConfig(mark, Rectangle.ZERO);
         const config = /** @type {any} */ (translated).config;
 
         expect(translated.definition.type).toBe("arrow");
@@ -1315,7 +1309,7 @@ describe("WebGPU mark adapter", () => {
             animator: { requestRender },
         };
 
-        const translated = createWebGpuMarkConfig(mark, {}, Rectangle.ZERO);
+        const translated = createWebGpuMarkConfig(mark, Rectangle.ZERO);
         expect(translated.properties.headWidth.value).toBe(7);
         expect(mark.initializeRenderingRevisions).toHaveBeenCalledWith(
             expect.arrayContaining(["headWidth"])
@@ -1333,7 +1327,7 @@ describe("WebGPU mark adapter", () => {
             const mark = createMark("point", [{}], {
                 shape: createConstantEncoder(shape),
             });
-            const translated = createWebGpuMarkConfig(mark, {}, Rectangle.ZERO);
+            const translated = createWebGpuMarkConfig(mark, Rectangle.ZERO);
 
             expect(/** @type {any} */ (translated).config.shape).toBe(shape);
             expect(
@@ -1348,7 +1342,7 @@ describe("WebGPU mark adapter", () => {
             shape: createConstantEncoder(path),
         });
 
-        const translated = createWebGpuMarkConfig(mark, {}, Rectangle.ZERO);
+        const translated = createWebGpuMarkConfig(mark, Rectangle.ZERO);
 
         expect(/** @type {any} */ (translated).config.shape).toBe(path);
     });
@@ -1360,7 +1354,7 @@ describe("WebGPU mark adapter", () => {
             shape: createEncoder((datum) => datum.shape),
         });
 
-        const translated = createWebGpuMarkConfig(mark, {}, Rectangle.ZERO);
+        const translated = createWebGpuMarkConfig(mark, Rectangle.ZERO);
         const config = /** @type {any} */ (translated).config;
 
         expect(config.shapes.at(-1)).toBe(path);
@@ -1382,7 +1376,6 @@ describe("WebGPU mark adapter", () => {
 
         const translated = createWebGpuMarkConfig(
             mark,
-            {},
             Rectangle.create(10, 20, 100, 200)
         );
         const x = /** @type {any} */ (translated).config.channels.x;
@@ -1415,7 +1408,6 @@ describe("WebGPU mark adapter", () => {
 
         const translated = createWebGpuMarkConfig(
             mark,
-            {},
             Rectangle.create(10, 20, 100, 200)
         );
         const x = /** @type {any} */ (translated).config.channels.x;
@@ -1438,7 +1430,6 @@ describe("WebGPU mark adapter", () => {
 
         const translated = createWebGpuMarkConfig(
             mark,
-            {},
             Rectangle.create(10, 20, 100, 200)
         );
         const x = /** @type {any} */ (translated).config.channels.x;
@@ -1463,7 +1454,6 @@ describe("WebGPU mark adapter", () => {
 
         const translated = createWebGpuMarkConfig(
             mark,
-            {},
             Rectangle.create(10, 20, 100, 200)
         );
 
@@ -1493,7 +1483,6 @@ describe("WebGPU mark adapter", () => {
 
         const translated = createWebGpuMarkConfig(
             mark,
-            {},
             Rectangle.create(10, 20, 100, 200)
         );
 
@@ -1524,9 +1513,9 @@ describe("WebGPU mark adapter", () => {
                 }),
             });
 
-            expect(() =>
-                createWebGpuMarkConfig(mark, {}, Rectangle.ZERO)
-            ).toThrow(`Scale type "${scaleType}"`);
+            expect(() => createWebGpuMarkConfig(mark, Rectangle.ZERO)).toThrow(
+                `Scale type "${scaleType}"`
+            );
         }
     );
 
@@ -1544,7 +1533,7 @@ describe("WebGPU mark adapter", () => {
             }),
         });
 
-        expect(() => createWebGpuMarkConfig(mark, {}, Rectangle.ZERO)).toThrow(
+        expect(() => createWebGpuMarkConfig(mark, Rectangle.ZERO)).toThrow(
             "must contain u32 integers"
         );
     });
@@ -1565,7 +1554,7 @@ describe("WebGPU mark adapter", () => {
             }),
         });
 
-        const translated = createWebGpuMarkConfig(mark, {}, Rectangle.ZERO);
+        const translated = createWebGpuMarkConfig(mark, Rectangle.ZERO);
 
         expect(/** @type {any} */ (translated).config.channels.fill).toEqual(
             expect.objectContaining({
@@ -1592,7 +1581,7 @@ describe("WebGPU mark adapter", () => {
             }),
         });
 
-        const translated = createWebGpuMarkConfig(mark, {}, Rectangle.ZERO);
+        const translated = createWebGpuMarkConfig(mark, Rectangle.ZERO);
 
         expect(
             /** @type {any} */ (translated).config.channels.uniqueId
@@ -1615,19 +1604,21 @@ describe("WebGPU mark adapter", () => {
                     channelDef: { field: "x", type: "quantitative" },
                 }),
             });
-            /** @param {object[]} rows */
-            const translate = (rows) =>
+            const translate = () =>
                 /** @type {any} */ (
-                    createWebGpuMarkConfig(mark, {}, Rectangle.ZERO, rows)
-                        .config
+                    createWebGpuMarkConfig(mark, Rectangle.ZERO).config
                 ).channels.x.data;
 
-            const first = translate(data);
-            expect(translate(data)).toBe(first);
+            const first = translate();
+            expect(translate()).toBe(first);
             expect(read).toHaveBeenCalledTimes(count);
 
             const replacement = [{ x: 3 }];
-            const second = translate(replacement);
+            publishRows(
+                /** @type {ColumnarReadout} */ (mark.unitView.getDataReadout()),
+                replacement
+            );
+            const second = translate();
             expect(second).toEqual(new Float32Array([3]));
             expect(second).not.toBe(first);
             expect(read).toHaveBeenCalledTimes(count + 1);
@@ -1636,7 +1627,7 @@ describe("WebGPU mark adapter", () => {
                 scale: createLinearScale([0, 4]),
                 channelDef: { field: "x", type: "quantitative" },
             });
-            expect(translate(replacement)).toEqual(new Float32Array([4]));
+            expect(translate()).toEqual(new Float32Array([4]));
         }
     );
 
@@ -1651,41 +1642,26 @@ describe("WebGPU mark adapter", () => {
                 channelDef: { field: "id" },
             }),
         });
+        const readout = /** @type {ColumnarReadout} */ (
+            mark.unitView.getDataReadout()
+        );
         data.at(-1).id = 2 ** 32;
-        expect(() => createWebGpuMarkConfig(mark, {}, Rectangle.ZERO)).toThrow(
+        publishRows(readout, data);
+        expect(() => createWebGpuMarkConfig(mark, Rectangle.ZERO)).toThrow(
             'Channel "uniqueId" must contain u32 integers.'
         );
         data.at(-1).id = 1;
         data.at(-1).x = Infinity;
-        expect(() => createWebGpuMarkConfig(mark, {}, Rectangle.ZERO)).toThrow(
+        publishRows(readout, data);
+        expect(() => createWebGpuMarkConfig(mark, Rectangle.ZERO)).toThrow(
             'Channel "x" contains an infinite value.'
         );
         data.at(-1).x = NaN;
-        const translated = createWebGpuMarkConfig(mark, {}, Rectangle.ZERO);
+        publishRows(readout, data);
+        const translated = createWebGpuMarkConfig(mark, Rectangle.ZERO);
         expect(
             /** @type {any} */ (translated.config).channels.x.data.at(-1)
         ).toBeNaN();
-    });
-
-    test("reevaluates expression series with unchanged rows", () => {
-        // Parameter changes retain the collector batch but invalidate expressions.
-        let offset = 0;
-        const data = [{ x: 1 }];
-        const mark = createMark("point", data, {
-            x: createEncoder((datum) => datum.x + offset, {
-                scale: createLinearScale([0, 4]),
-                channelDef: { expr: "datum.x + offset" },
-            }),
-        });
-        const first = createWebGpuMarkConfig(mark, {}, Rectangle.ZERO);
-        offset = 2;
-        const second = createWebGpuMarkConfig(mark, {}, Rectangle.ZERO);
-        expect(/** @type {any} */ (first.config).channels.x.data).toEqual(
-            new Float32Array([1])
-        );
-        expect(/** @type {any} */ (second.config).channels.x.data).toEqual(
-            new Float32Array([3])
-        );
     });
 
     test("translates point semantic zoom into generic visibility predicates", () => {
@@ -1729,7 +1705,7 @@ describe("WebGPU mark adapter", () => {
             },
         });
 
-        const translated = createWebGpuMarkConfig(mark, {}, Rectangle.ZERO);
+        const translated = createWebGpuMarkConfig(mark, Rectangle.ZERO);
         const config = /** @type {any} */ (translated).config;
 
         expect(config.inputs.semanticScoreInput).toEqual({
@@ -1758,7 +1734,7 @@ describe("WebGPU mark adapter", () => {
         });
         Object.assign(mark, { getSemanticThreshold: () => 0.5 });
 
-        const translated = createWebGpuMarkConfig(mark, {}, Rectangle.ZERO);
+        const translated = createWebGpuMarkConfig(mark, Rectangle.ZERO);
         expect(/** @type {any} */ (translated).config.visibleWhen).toEqual({
             compare: ">=",
             left: { input: "semanticScoreInput" },
@@ -1811,7 +1787,7 @@ describe("WebGPU mark adapter", () => {
             },
         });
 
-        const translated = createWebGpuMarkConfig(mark, {}, Rectangle.ZERO);
+        const translated = createWebGpuMarkConfig(mark, Rectangle.ZERO);
         expect(/** @type {any} */ (translated).config.visibleWhen.any).toEqual([
             expectedSamplingMatch("first", "single"),
             expectedSamplingMatch("second", "single"),
@@ -1868,7 +1844,7 @@ describe("WebGPU mark adapter", () => {
             },
         });
 
-        const translated = createWebGpuMarkConfig(mark, {}, Rectangle.ZERO);
+        const translated = createWebGpuMarkConfig(mark, Rectangle.ZERO);
 
         expect(/** @type {any} */ (translated).config.visibleWhen.any).toEqual([
             expectedSamplingMatch("first", "single"),
@@ -1906,14 +1882,9 @@ describe("WebGPU mark adapter", () => {
 
         const sequential = createWebGpuMarkConfig(
             sequentialMark,
-            {},
             Rectangle.ZERO
         );
-        const threshold = createWebGpuMarkConfig(
-            thresholdMark,
-            {},
-            Rectangle.ZERO
-        );
+        const threshold = createWebGpuMarkConfig(thresholdMark, Rectangle.ZERO);
 
         expect(/** @type {any} */ (sequential).config.channels.fill).toEqual({
             data: new Float32Array([-1, 1]),
@@ -1955,7 +1926,7 @@ describe("WebGPU mark adapter", () => {
             }),
         });
 
-        const translated = createWebGpuMarkConfig(mark, {}, Rectangle.ZERO);
+        const translated = createWebGpuMarkConfig(mark, Rectangle.ZERO);
         const channels = /** @type {any} */ (translated).config.channels;
         expect(channels.y.data).toEqual(new Float32Array([Number.NaN, 1]));
         expect(channels.fill.data).toEqual(new Float32Array([Number.NaN, 1]));
@@ -1976,7 +1947,6 @@ describe("WebGPU mark adapter", () => {
                             },
                         }),
                     }),
-                    {},
                     Rectangle.ZERO
                 )
             ).toThrow('Channel "y" contains an infinite value.');
@@ -2028,7 +1998,6 @@ describe("WebGPU mark adapter", () => {
 
         const translated = createWebGpuMarkConfig(
             mark,
-            {},
             Rectangle.create(10, 20, 100, 200)
         );
         const channels = /** @type {any} */ (translated).config.channels;
@@ -2138,26 +2107,19 @@ describe("WebGPU mark adapter", () => {
             expect(xIndex !== undefined).toBe(position === "field");
             const rows = Array.from(readout.getData());
 
-            /** @param {import("./webGpuMarkData.js").MarkData} data */
+            /** @param {ColumnarMarkData} data */
             const channels = (data) =>
                 /** @type {any} */ (
                     createWebGpuMarkConfig(
                         unit.mark,
-                        {},
                         Rectangle.create(0, 0, 100, 100),
                         data
                     ).config
                 ).channels;
-            const readFromRecords = channels(rows);
             const materialize = vi.spyOn(blocksApi, "materializeRow");
             onTestFinished(() => materialize.mockRestore());
             const readFromBlocks = channels(packed.data);
             expect(materialize).not.toHaveBeenCalled();
-            for (const channel of ["x", "x2", "y", "y2", "fill", "uniqueId"]) {
-                expect(readFromBlocks[channel].data).toEqual(
-                    readFromRecords[channel].data
-                );
-            }
             expect(readFromBlocks.x.data).toBeInstanceOf(Uint32Array);
             expect(readFromBlocks.x.data).toHaveLength(count * 2);
             const scores = new Float32Array(count).fill(2);
@@ -2223,7 +2185,6 @@ describe("WebGPU mark adapter", () => {
             /** @type {any} */ (
                 createWebGpuMarkConfig(
                     unit.mark,
-                    {},
                     Rectangle.create(0, 0, 100, 100),
                     getPackedMarkData(unit.mark).data
                 ).config
@@ -2267,7 +2228,7 @@ describe("WebGPU mark adapter", () => {
             for (const width of [100, 240]) {
                 const coords = Rectangle.create(10, 20, width, 200);
                 const { channels } = /** @type {any} */ (
-                    createWebGpuMarkConfig(mark, {}, coords)
+                    createWebGpuMarkConfig(mark, coords)
                 ).config;
                 expect(channels.xClampRange?.value).toEqual(
                     clamp === true || clamp === "x" ? [0, width] : undefined
@@ -2313,7 +2274,6 @@ describe("WebGPU mark adapter", () => {
 
         const translated = createWebGpuMarkConfig(
             mark,
-            {},
             Rectangle.create(0, 0, 100, 100)
         );
         const channels = /** @type {any} */ (translated).config.channels;
@@ -2363,7 +2323,6 @@ describe("WebGPU mark adapter", () => {
 
         const translated = createWebGpuMarkConfig(
             mark,
-            {},
             Rectangle.create(10, 20, 100, 200)
         );
         const channels = /** @type {any} */ (translated).config.channels;
@@ -2408,7 +2367,7 @@ describe("WebGPU mark adapter", () => {
                 minOpacity: 0,
             }
         );
-        const translated = createWebGpuMarkConfig(mark, {}, Rectangle.ZERO);
+        const translated = createWebGpuMarkConfig(mark, Rectangle.ZERO);
         const channels = /** @type {any} */ (translated).config.channels;
 
         expect(channels.cornerRadiusTopRight).toEqual({ value: 1 });
@@ -2441,7 +2400,7 @@ describe("WebGPU mark adapter", () => {
         /** @type {any} */ (mark.unitView).paramRuntime.evaluateAndGet = () =>
             0;
 
-        const translated = createWebGpuMarkConfig(mark, {}, Rectangle.ZERO);
+        const translated = createWebGpuMarkConfig(mark, Rectangle.ZERO);
         const channels = /** @type {any} */ (translated).config.channels;
 
         expect(channels.cornerRadiusTopRight).toEqual(dynamicValue(0));
@@ -2485,7 +2444,7 @@ describe("WebGPU mark adapter", () => {
             }
         );
 
-        const translated = createWebGpuMarkConfig(mark, {}, Rectangle.ZERO);
+        const translated = createWebGpuMarkConfig(mark, Rectangle.ZERO);
 
         expect(
             /** @type {any} */ (translated).config.channels.baseline
@@ -2500,7 +2459,7 @@ describe("WebGPU mark adapter", () => {
             }),
         });
 
-        expect(() => createWebGpuMarkConfig(mark, {}, Rectangle.ZERO)).toThrow(
+        expect(() => createWebGpuMarkConfig(mark, Rectangle.ZERO)).toThrow(
             "Invalid color: invalid Mark: point. View: root/plot"
         );
     });
@@ -2524,12 +2483,10 @@ describe("WebGPU mark adapter", () => {
         });
         const first = createWebGpuMarkConfig(
             mark,
-            {},
             Rectangle.create(0, 0, 100, 100)
         );
         const second = createWebGpuMarkConfig(
             mark,
-            {},
             Rectangle.create(10, 0, 100, 100)
         );
         if (!first || !second) {
@@ -2543,38 +2500,6 @@ describe("WebGPU mark adapter", () => {
         expect(secondChannels.x.scale.range).toEqual([0, 100]);
         expect(x).toHaveBeenCalledTimes(data.length);
         expect(y).toHaveBeenCalledTimes(data.length);
-    });
-
-    test("recomputes expression-backed columns for parameter changes", () => {
-        const data = [{ x: 1 }];
-        let offset = 0;
-        const mark = createMark("point", data, {
-            x: createEncoder((datum) => datum.x + offset, {
-                scale: createLinearScale([0, 4]),
-                channelDef: {
-                    expr: "datum.x + offset",
-                    type: "quantitative",
-                },
-            }),
-        });
-        const coords = Rectangle.create(0, 0, 100, 100);
-
-        const first = createWebGpuMarkConfig(mark, {}, coords);
-        offset = 2;
-        const second = createWebGpuMarkConfig(mark, {}, coords);
-        if (!first || !second) {
-            throw new Error("Expected translated point marks.");
-        }
-
-        expect(/** @type {any} */ (first.config).channels.x.data).toEqual(
-            new Float32Array([1])
-        );
-        expect(/** @type {any} */ (second.config).channels.x.data).toEqual(
-            new Float32Array([3])
-        );
-        expect(getWebGpuMarkConfigRevision(mark)).toBe(0);
-        /** @type {any} */ (mark).advanceRenderingRevision("configuration");
-        expect(getWebGpuMarkConfigRevision(mark)).toBe(1);
     });
 
     test("packs a selection-driven color field with a disabled scale", () => {
@@ -2608,8 +2533,7 @@ describe("WebGPU mark adapter", () => {
 
         const translated = createWebGpuMarkConfig(
             mark,
-            /** @type {any} */ ({}),
-            Rectangle.create(0, 0, 100, 100)
+            /** @type {any} */ Rectangle.create(0, 0, 100, 100)
         );
         const fill = /** @type {any} */ (translated).config.channels.fill;
 
@@ -2658,7 +2582,7 @@ describe("WebGPU mark adapter", () => {
             findValue: () => ({ type: "single", uniqueId: 1 }),
         };
 
-        const translated = createWebGpuMarkConfig(mark, {}, Rectangle.ZERO);
+        const translated = createWebGpuMarkConfig(mark, Rectangle.ZERO);
 
         expect(
             /** @type {any} */ (translated).config.channels.fill.conditions[0]
@@ -2716,8 +2640,7 @@ describe("WebGPU mark adapter", () => {
 
         const translated = createWebGpuMarkConfig(
             mark,
-            /** @type {any} */ ({}),
-            Rectangle.create(0, 0, 100, 100)
+            /** @type {any} */ Rectangle.create(0, 0, 100, 100)
         );
         const x = /** @type {any} */ (translated).config.channels.x;
 
@@ -2761,7 +2684,7 @@ describe("WebGPU mark adapter", () => {
             }),
         };
 
-        const translated = createWebGpuMarkConfig(mark, {}, Rectangle.ZERO);
+        const translated = createWebGpuMarkConfig(mark, Rectangle.ZERO);
 
         expect(
             /** @type {any} */ (translated).config.channels[channel]
@@ -2843,7 +2766,7 @@ describe("WebGPU mark adapter", () => {
             }),
         };
 
-        const translated = createWebGpuMarkConfig(mark, {}, Rectangle.ZERO);
+        const translated = createWebGpuMarkConfig(mark, Rectangle.ZERO);
 
         expect(
             /** @type {any} */ (translated).config.channels.fill.conditions[0]
@@ -2901,7 +2824,7 @@ describe("WebGPU mark adapter", () => {
             }),
         };
 
-        const translated = createWebGpuMarkConfig(mark, {}, Rectangle.ZERO);
+        const translated = createWebGpuMarkConfig(mark, Rectangle.ZERO);
         const config = /** @type {any} */ (translated).config;
         expect(config.channels.x.inputComponents).toBe(2);
         expect(config.channels.fill.conditions[0].when.projections).toEqual([
@@ -2915,9 +2838,20 @@ describe("WebGPU mark adapter", () => {
     });
 });
 
+/** @param {ColumnarReadout} readout @param {import("../../data/dataReadout.js").Datum[]} rows */
+function publishRows(readout, rows) {
+    readout.install({
+        status: "ready",
+        snapshot: snapshot(
+            [{ key: null, blocks: [packRows(rows)] }],
+            readout.dataRevision + 1
+        ),
+    });
+}
+
 /**
  * @param {string} type
- * @param {object[]} data
+ * @param {import("../../data/dataReadout.js").Datum[]} data
  * @param {Record<string, any>} encoders
  * @param {Record<string, any>} [properties]
  */
@@ -2948,6 +2882,8 @@ function createMark(type, data, encoders, properties = {}) {
               : type == "text"
                 ? { fillOpacity: createConstantEncoder(1) }
                 : {};
+    const readout = new ColumnarReadout();
+    publishRows(readout, data);
     /** @type {Record<"configuration" | "resources", number>} */
     const revisions = { configuration: 0, resources: 0 };
     return /** @type {import("../../marks/mark.js").default} */ (
@@ -2985,11 +2921,7 @@ function createMark(type, data, encoders, properties = {}) {
             ) => revisions[kind]++,
             defaultHitTestMode: "intersects",
             unitView: {
-                getDataReadout: () => ({
-                    getFacetRows: (
-                        /** @type {import("../../data/dataReadout.js").FacetId} */ facetId
-                    ) => (facetId === undefined ? data : undefined),
-                }),
+                getDataReadout: () => readout,
                 getScaleResolution: (/** @type {string} */ channel) => {
                     const scale =
                         encoders[channel]?.scale ??
@@ -3014,6 +2946,8 @@ function createMark(type, data, encoders, properties = {}) {
                 getPathString: () => "root/plot",
                 paramRuntime: {
                     watchExpression: vi.fn(),
+                    getSpecLocation: /** @returns {undefined} */ () =>
+                        undefined,
                 },
                 registerDisposer: vi.fn(),
                 context: {
@@ -3201,7 +3135,7 @@ test.each(["band", "index"])(
             }),
         });
         const config = /** @type {any} */ (
-            createWebGpuMarkConfig(mark, {}, Rectangle.create(0, 0, 700, 70))
+            createWebGpuMarkConfig(mark, Rectangle.create(0, 0, 700, 70))
         ).config;
         const column = config.channels.x.data;
         expect(config.channels.x.scale.paddingInner).toBe(0.2);

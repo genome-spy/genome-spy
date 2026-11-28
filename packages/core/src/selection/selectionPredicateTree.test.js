@@ -1,3 +1,4 @@
+import { getPackedMarkData } from "../rendering/webgpu/webGpuMarkData.js";
 import { describe, expect, test } from "vitest";
 import endpointBrushes from "../../../../examples/docs/grammar/conditional-encoding/endpoint-brushes.json" with { type: "json" };
 import { UNIQUE_ID_KEY } from "../data/transforms/identifier.js";
@@ -93,8 +94,8 @@ describe("logical selection predicates", () => {
         const color = links.mark.encoders.color.branches[0].predicate;
         const translated = createWebGpuMarkConfig(
             links.mark,
-            {},
-            Rectangle.create(0, 0, 400, 110)
+            Rectangle.create(0, 0, 400, 110),
+            getPackedMarkData(links.mark).data
         );
         if (!translated) {
             throw new Error("Expected the link mark to translate to WebGPU.");

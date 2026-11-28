@@ -445,7 +445,6 @@ export default class WebGpuViewRenderingContext extends ViewRenderingContext {
             state.translation = measurePerformance("markConfiguration", () =>
                 createWebGpuMarkConfig(
                     state.mark,
-                    state.occurrences[0].options,
                     state.ownerCoords,
                     packed.data,
                     createPlacementIndexConfig(state)
@@ -458,7 +457,6 @@ export default class WebGpuViewRenderingContext extends ViewRenderingContext {
         if (packedChanged) {
             for (const occurrence of state.occurrences) {
                 occurrence.range = getPackedMarkRange(
-                    state.mark,
                     occurrence.options,
                     packed
                 );
