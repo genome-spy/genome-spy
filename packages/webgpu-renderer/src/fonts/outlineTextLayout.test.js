@@ -47,4 +47,25 @@ describe("outline text layout", () => {
             (-font.descender * 20) / font.unitsPerEm
         );
     });
+
+    test("keeps separate logical labels when their glyph layout repeats", () => {
+        const font = createTrueTypeFont(readFileSync(DEFAULT_FONT));
+        const label = "AV\nA ";
+        const layout = buildOutlineTextLayout(
+            [label, "", "X", label, ""],
+            font,
+            { fontSize: 20, lineHeight: 1.5, letterSpacing: 1 }
+        );
+
+        expect(layout.stringIndex).toEqual(
+            new Uint32Array([0, 0, 0, 2, 3, 3, 3])
+        );
+        expect(layout.glyphIds.slice(4)).toEqual(layout.glyphIds.slice(0, 3));
+        expect(layout.xOffset.slice(4)).toEqual(layout.xOffset.slice(0, 3));
+        expect(layout.yOffset.slice(4)).toEqual(layout.yOffset.slice(0, 3));
+        expect(layout.textWidth[3]).toBe(layout.textWidth[0]);
+        expect(layout.textHeight[3]).toBe(layout.textHeight[0]);
+        expect(layout.textWidth[4]).toBe(0);
+        expect(layout.textHeight[4]).toBeCloseTo(layout.lineAdvance);
+    });
 });

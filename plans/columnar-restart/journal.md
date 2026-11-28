@@ -3175,3 +3175,46 @@ remain Formula and Aggregate.
 The worktree-local harness is
 `tmp/webgpu-column-pilot/genomespy-webgpu-ascat-six-frame.mjs`. Raw timing,
 stage, CPU, and heap samples are in `tmp/webgpu-column-pilot/ascat-six-frame/`.
+
+### Reuse repeated WebGPU text layout
+
+The renderer now reuses the emitted glyph span and metrics when a string
+appears again in the same layout build. Each occurrence still emits its own
+glyph instances and logical string indices. The cache holds up to 256
+strings and stops looking up labels if it fills without a hit. It expires
+with the build, whose font, spacing, and scale are fixed.
+
+An initial bounded variant kept looking up every distinct label after the
+cache filled. On 7,000 unique short labels in Node, that added about 0.13 ms
+to a 2.67 ms layout. Dropping the map when the initial cache has no hits
+reduced the difference to 0.02 ms. The retained variant was also checked in
+Chromium, using the same font for both arms and alternating calls. Layout
+for the repeated 6,998-label strand went from 0.85 to 0.10 ms. The mixed
+workload went from 8.33 to 8.04 ms, distinct long labels from 10.03 to 9.96
+ms, and distinct short labels from 2.28 to 2.26 ms.
+
+The six-frame browser comparison pinned only `outlineTextLayout.js` at
+`0b84f363e`. It used the same columnar graph and local FASTA fixtures as the
+previous trial. In five alternating pairs, the authored example's pan
+median through GPU completion was 240.2 → 235.9 ms. With the source debounce
+disabled for measurement, it was 15.7 → 12.8 ms. The median improved in
+all five pairs of both runs. In separate stage runs the glyph layout time
+per pan was 6.45 → 1.25 ms, with 23,759 glyphs in both arms. Heap
+sampling estimated 6.25 → 2.08 MiB allocated in glyph layout per pan.
+Graph settlement stayed at about 12.5 ms in the authored example.
+
+The authored opening and panned frames matched. A separate audit compared the
+complete layout output for the actual six-frame labels against the pinned
+algorithm and matched typed buffers byte for byte, plus all outline metadata.
+The first debounce-disabled pair differed by two pixels at startup and four
+on replacement, by one channel level at most. The same opening frame
+hashes also occurred when both pages used the pinned implementation.
+Ordered records and fetches matched.
+
+All 327 renderer unit tests and nine focused GPU tests passed, including
+repeated labels with independent picking IDs and replacement of 12,000
+labels. The first GPU test run needed worktree-local links to the existing
+D3 dependencies because its static server resolves them from the worktree.
+Renderer TypeScript and scoped lint passed. The renderer's series API and
+configuration contract are unchanged. The local timings and profiles are
+under `tmp/webgpu-column-pilot/text-layout/`.
