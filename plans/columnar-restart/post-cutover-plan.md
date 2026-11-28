@@ -132,8 +132,7 @@ Its decoder assembles column chunks before transposing them to rows, and the
 embedded source then packs those rows. Try the installed reader's public chunk
 API and time decode through first publication. Preserve the registered format
 and row-returning contract for standalone callers and existing parse options.
-Arrow IPC still uses `tableFromIPC().toArray()` and is a candidate for later
-work if the publication contract proves useful.
+Arrow IPC subsequently adopted the same source contract.
 [Arrow reader](../../packages/core/src/data/formats/arrowRead.js)
 [Parquet reader](../../packages/core/src/data/formats/parquetRead.js)
 [PISA spec](../../examples/docs/examples/genomic-data/bpreveal-pisa-matrix.json)
@@ -199,10 +198,22 @@ and keep their evidence in the journal.
 
 ## Next work
 
-Profile another native candidate through first publication, including Arrow
-IPC and a real indexed window request. Expand the source changes only where
-the resulting block is useful to the consumers. Evaluate hyparquet's
-wide-schema improvement as a separate dependency change. Use the smaller
+Arrow IPC now uses the same owned URL block contract as Parquet. The binary
+update API still uses the row reader because its caller can retain the input
+buffer. Multi-batch Arrow values and file provenance were verified through
+the regular reader and a Core lookup.
+[Arrow URL measurements](journal.md#native-arrow-ipc-through-publication)
+
+The scaled ChromHMM window trace spent about 1.0 s settling the graph and
+315 ms reading and parsing BigBed. The path into settlement took a further
+68 ms after the read. Focus investigation on grouped Collect, Stack, field
+binding, and the renderer before adding a BigBed-specific native transport.
+For an indexed source pilot, BigWig already has a public typed-array query.
+Measure it on a real replacement before changing the lazy publication
+contract.
+[Indexed window profile](journal.md#indexed-chromhmm-window-profile)
+
+Evaluate hyparquet's wide-schema improvement as a separate dependency change. Use the smaller
 1.31.5 upgrade or test the latest release's nullable composites and indexed
 range behavior against the current loader contract.
 

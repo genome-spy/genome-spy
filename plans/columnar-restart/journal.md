@@ -2535,3 +2535,68 @@ They now assert the active diagnostics while preserving the invalid input
 checks. The three paired synthetic workloads matched the pinned row
 outputs, and the final PISA browser audit reproduced the same pixels and 1,350
 zoomed labels with both source transports.
+
+### Native Arrow IPC through publication
+
+The existing registered eager URL reader can publish an Arrow IPC response as
+a block, through the same path as Parquet. Flechette borrows compatible numeric
+views from the source-owned response. Nullable and nested values come from its
+ordinary column extraction. Tested two record batches, file and stream format,
+a lookup with two declarations, and parity with standalone row decoding.
+
+Node 26.8.1 ran 12 alternating decode samples and ten publication samples
+after warmup. GC ran before each sample. The synthetic signal fixture has
+240,000 records. For input index `i`, the int32 position is `i * 4`, the
+float32 score is `(i * 17 % 1024) / 8`, and the sample cycles through S1–S4.
+The boolean is null every seventh row and true on other multiples of three. Its Arrow stream has 2,940,816 bytes and SHA-256
+`f0e64a24cb30f9f73772d83b0d3303db6190184fca32d17fb6f65f1618b9489b`.
+Every input record matched. The publication timings use the ordinary headless
+URL source, a Formula, inferred scale domains, and the accepted readout.
+
+| Arrow stream   | Rows to publication | Columns to publication |
+| -------------- | ------------------: | ---------------------: |
+| 40 mixed rows  |             0.24 ms |                0.21 ms |
+| 240,000 mixed  |            42.80 ms |                9.28 ms |
+| 240,000 numeric |           41.50 ms |                5.92 ms |
+
+The mixed fixture's native decode median was 4.37 ms. The numeric fixture
+borrowed four typed arrays and took 0.08 ms to decode. Seven paired Chromium
+WebGL runs on the mixed fixture took 84.5 ms through the first completed draw
+with row ingest (82.7–87.3 ms) and 56.6 ms with native ingest (54.9–61.8 ms).
+The rendered pixel hash, scale domain, record count, and sampled transformed
+values matched. Both arms used the same columnar engine, response bytes, and
+spec. The first headless harness used a composite-view lookup on its unit
+result and expected an un-niced scale domain. Using the actual unit and
+disabling nicening fixed the harness. Core passed 4,480 tests, TypeScript,
+lint on the changed JavaScript, and minimal-bundle verification.
+
+### Indexed ChromHMM window profile
+
+Ran the existing scaled App fixture on the current columnar branch and pinned
+row `79098b094`. The indexed BigBed has 2,333,152 records across 1,056 profiles
+and SHA-256
+`bfe557a8cc4001e9df107d6759207867c73cfcf6acd07f7264a19a9671876566`.
+Three measured browser pairs used recorded local range responses and the
+ordinary App entry point. The replacement published 853,573 detail rows and
+1,764,028 summary rows in both arms. Counts and first-pair frame hashes agreed
+at startup, covered zoom, replacement, regroup, and restore.
+
+| Window replacement   | Pinned row | Columnar |
+| -------------------- | ---------: | -------: |
+| Ready publication    |   1,433 ms | 1,711 ms |
+| First completed draw |   1,955 ms | 2,143 ms |
+
+Ranges through the fence were 1,926–1,965 ms for row and 2,022–2,160 ms for
+columnar. A separate Chromium stage trace showed about 204 ms before the
+debounced BigBed request, 315 ms for reading and parsing, 68 ms from source
+emission to graph entry, 995 ms of graph settlement, 98 ms for the remaining
+publication, and 472 ms for layout, geometry, submission, and the fence. The
+profiling arms ran separately from the uninstrumented pairs.
+
+Sampled inclusive times put grouped Collect at 273 ms, Stack at 195 ms, and
+WebGL geometry traversal at 353 ms. Samples attributed 53 ms of self time
+to row packing and 147 ms to GC across the full replacement and draw.
+Inclusive samples can overlap. The installed BBI library's public typed
+query is for BigWig and summary data. A native BigBed parser would target a
+smaller stage than the grouping and rendering work and needs additional
+format-specific code, so this trial kept the ordinary indexed source path.
