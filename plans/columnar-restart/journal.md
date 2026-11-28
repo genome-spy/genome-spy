@@ -3056,3 +3056,55 @@ startup and replacement. The rectangle series regression exercises repeated
 selections followed by an unselected span above the bulk threshold. The focused
 WebGPU and columnar suites passed 268 tests. Core TypeScript, lint, formatting,
 and release policy checks passed.
+
+### Columnar preparation for all WebGPU marks
+
+Rect, Point, Rule, Tick, Link, Arrow, and Text now use the same packed column
+input. Facet keys and placement topology preserve paint and picking order.
+Field readers and the shared Formula and Filter expression compiler feed the
+renderer series directly. Expression readers use the view's parameter and
+scale bindings and rebuild through the existing mark revisions. Constants
+need no representative record. Whole-datum expressions keep record semantics,
+and a pick can still resolve the record it hits.
+
+The implementation review reproduced two edge cases. Sparse nested properties
+with inherited names needed ordinary property lookup. Runtime failures in
+lowered expressions needed the authored source to avoid exposing generated
+column slots. Both cases have regression coverage. The subsequent cleanup
+removed row-array packing, immediate-mode translation, and duplicate channel
+setup. The two production modules went from 2,902 physical lines before
+cleanup to 2,810, down from 2,823 at `925313d46`.
+
+Allocation checks cover initial field and expression preparation, selected
+rectangle series above the bulk-write threshold, parameter replay, and error
+paths. A paired Chromium fixture of all seven marks produced byte-identical
+frames at startup and after a named-dataset replacement, including shaped
+points and text with per-label size. The faceted WebGPU browser
+test passed visible and picking checks across dataset replacement. BigBed
+cCRE matched frames, ordered records, and domains at startup and on a
+replacement window.
+
+Three paired Chromium/Metal runs compared the final adapter with
+`925313d46` on the scaled ChromHMM fixture. Frames, picking signatures, and
+typed series matched. Times are replacement medians in milliseconds.
+
+| Scope | Pinned | Final |
+| --- | ---: | ---: |
+| Packing and indexes | 71.6 | 70.0 |
+| Detail and summary series | 80.5 | 80.4 |
+| Through GPU completion | 1,897.3 | 1,893.5 |
+
+The paired completion differences changed sign. This fixture already used
+columnar rectangles at the baseline, so the result checks for a regression
+without measuring the allocation savings on newly converted marks. If
+profiles put selected-series copies back on the critical path, consider
+whether the renderer could accept typed chunks with explicit logical order.
+That would require measuring upload and draw costs together.
+
+Core passed 4,485 tests, TypeScript checks, and lint on the changed JavaScript
+files. Release policy validation passed and the experimental backend work
+requires no changeset. The broader monorepo run found failures in App Agent
+and release tooling, including a missing worktree-local Vite executable. A
+separate eager WebGL browser test still inspects the retired
+`dataFlow.collectors` property. These checks are outside the WebGPU adapter
+changes above.

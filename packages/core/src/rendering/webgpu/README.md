@@ -36,7 +36,9 @@ for the backend-neutral lifecycle and the
    configuration. The plan caches this shape until packed data or an
    expression-backed series changes; scale, semantic property, scalar,
    and selection leaves stay live. Unsupported behavior fails here with a
-   contextual error.
+   contextual error. Field encodings and directly readable expressions
+   produce series from published blocks. Expressions that inspect the entire
+   datum use the expression compiler's record reader.
 6. The frame plan owns one stable plain draw command per occurrence.
    Before submission, the adapter resolves the guarded live x domain and
    refreshes `firstInstance` and `instanceCount` in place. A frame-local builder

@@ -274,12 +274,9 @@ accessors bind to stable fields. Expression positions use the full instance
 range so changing a parameter cannot leave a stale culling index. The renderer
 receives typed series and instance ranges and owns GPU resources.
 
-Use the same series conversion and validation for row and column input.
-Ordinary fields bind per block through Core's field reader. An accessor that
-needs a record can materialize it at the point of use. Series cache identity
-continues to include the packed data and accessor. Expression-backed series
-respond to the existing mark configuration revision. Other marks continue to
-use row batches. Keep the WebGL rectangle renderer outside this milestone.
+Ordinary fields bind per block through Core's field reader. Series cache
+identity includes the packed data and accessor. This milestone established
+packing and series preparation on Rect. It left the WebGL renderer unchanged.
 
 The tests cover selected publications, empty facets, nonzero ranges,
 expression replay, typed series, and picking IDs. ChromHMM and cCRE matched
@@ -291,27 +288,20 @@ completion was 106 ms.
 
 ### Columnar preparation for all WebGPU marks
 
-The retained Core adapter should pack ready collector blocks for every mark.
-Reuse the rectangle path's selected instance order, facet ranges, and x-index
-rules. Convert Point's shape discovery and glyph offsets and Text's string
-extraction through the same block readers. Keep the renderer's existing series
-and resource contracts. Verify ordinary marks, selected and faceted marks, empty
-publications, appearance, and picking. Tentative commit
-`perf(core): prepare all WebGPU marks from columns`.
+The retained Core adapter packs ready collector blocks for every mark in
+selected instance order. Packed ranges follow facet keys and placement
+topology. Stable position fields can use a binned x index. Point shape
+discovery, glyph offsets, and Text strings use the same block input.
 
-Bind data-dependent encoding expressions using the Formula and Filter compiler's
-column lowering and the original expression scope. Keep existing mark revisions
-responsible for parameter and scale dependencies. Preserve diagnostics for
-missing fields and retain record semantics for expressions that observe the
-whole datum. Evaluate constants without a representative record. The acceptance
-test checks that field and directly readable expression encodings allocate no
-records during mark preparation, including after parameter changes. Tentative
-commit `perf(core): bind WebGPU encoding expressions to columns`.
+Encoding expressions share the Formula and Filter compiler's column lowering
+and bind in the original view scope. Mark revisions continue to track
+parameter and scale dependencies. Field encodings and directly readable
+expressions prepare series without materializing records. Expressions that
+observe the whole datum keep the authored evaluator. Picking resolves the
+specific hit through the collector readout.
 
-Review implementation and downstream rendering, then look for duplicate adapter
-paths that the common input makes deletable. Check rendered and picking output
-and compare preparation and completion timings on the existing browser fixtures.
-Track physical lines in the adapter and packing modules through the cleanup.
+The adapter has one packing path. The renderer retains its series and resource
+contracts. [Implementation and verification](journal.md#columnar-preparation-for-all-webgpu-marks)
 
 ## Benchmark and release checks
 
