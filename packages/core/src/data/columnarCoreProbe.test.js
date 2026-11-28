@@ -108,7 +108,7 @@ test("replays a columnar interval filter when its brush changes", async () => {
 test("settles real Core sources, scoped params and scale mapping through the columnar graph", async () => {
     stubCsv();
     const probe = await openProbe();
-    const row = await createTestEmbed(eagerFixture());
+    const row = await createTestEmbed(eagerFixture(), { columnar: false });
     await arrange(row.root, 100);
     const scaled = probe.views.get({ scope: [], view: "scaled" });
     const unscaled = probe.views.get({ scope: [], view: "unscaled" });

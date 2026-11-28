@@ -95,7 +95,7 @@ test("category predicates agree across appearance, order, formulas, and filters"
     for (const unit of units.filter((unit) =>
         ["source", "reader", "mapped"].includes(unit.name)
     )) {
-        const rows = Array.from(unit.getCollector().getData());
+        const rows = Array.from(unit.getDataReadout().getData());
         expect(rows.map((row) => unit.mark.encoders.fillOpacity(row))).toEqual([
             0.1, 1, 0.1, 0.1,
         ]);
@@ -124,12 +124,15 @@ test("category predicates agree across appearance, order, formulas, and filters"
             (_, i) => membership[i]
         );
         expect(
-            Array.from(formula.getCollector().getData(), (row) => row.selected)
+            Array.from(
+                formula.getDataReadout().getData(),
+                (row) => row.selected
+            )
         ).toEqual(membership);
         for (const unit of [result, expressionResult]) {
             expect(
                 Array.from(
-                    unit.getCollector().getData(),
+                    unit.getDataReadout().getData(),
                     (row) => row.activation
                 )
             ).toEqual(selected);
@@ -139,10 +142,10 @@ test("category predicates agree across appearance, order, formulas, and filters"
     api.clear();
     await root.paramRuntime.whenPropagated();
     expect(
-        Array.from(formula.getCollector().getData(), (row) => row.selected)
+        Array.from(formula.getDataReadout().getData(), (row) => row.selected)
     ).toEqual([false, false, false, false]);
     for (const unit of [result, expressionResult]) {
-        expect(Array.from(unit.getCollector().getData())).toHaveLength(4);
+        expect(Array.from(unit.getDataReadout().getData())).toHaveLength(4);
     }
 });
 
@@ -203,7 +206,7 @@ test("category predicates link band x to shape and point y across independent sc
     for (const unit of units.filter((view) =>
         ["source", "consumer"].includes(view.name)
     )) {
-        const rows = Array.from(unit.getCollector().getData());
+        const rows = Array.from(unit.getDataReadout().getData());
         expect(rows.map((row) => unit.mark.encoders.fillOpacity(row))).toEqual([
             0.1, 1, 1, 0.1,
         ]);
@@ -258,7 +261,7 @@ test("logical/named/union predicates and sampling keep their distinct contracts"
     if (picked.type !== "point" || picked.membership !== "records")
         throw new Error("Expected records.");
     picked.setValue([[2]]);
-    const rows = Array.from(unit.getCollector().getData());
+    const rows = Array.from(unit.getDataReadout().getData());
     expect(rows.map((row) => unit.mark.encoders.fillOpacity(row))).toEqual([
         0.1, 0.1, 0.1, 0.1,
     ]);
@@ -338,7 +341,7 @@ test.each(["nested.state", "literal\\.state"])(
             const unit = /** @type {UnitView} */ (root);
             const selected = () =>
                 Array.from(
-                    unit.getCollector().getData(),
+                    unit.getDataReadout().getData(),
                     (row) => row.nested.state
                 );
             expect(selected()).toEqual(["A"]);

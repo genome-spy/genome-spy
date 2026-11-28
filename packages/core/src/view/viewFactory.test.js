@@ -206,7 +206,7 @@ test("inserted import resolves visibility in its own scope on a live shared scal
     await insertDetail("detail");
     const detail = root.getDescendants().find((view) => view.name === "detail");
     expect(detail.isConfiguredVisible()).toBe(true);
-    expect(detail.flowHandle.collector.getItemCount()).toBe(1);
+    expect(detail.getDataReadout().getItemCount()).toBe(1);
     await root.getScaleResolution("x").zoomTo([0, 20000], 0);
     await detail.paramRuntime.whenPropagated();
     expect(detail.isConfiguredVisible()).toBe(false);

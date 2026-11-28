@@ -117,7 +117,7 @@ test.each([
     }
     const { root, context, views } = await createTestEmbed(input);
     const unit = /** @type {import("../view/unitView.js").default} */ (root);
-    const rows = Array.from(unit.getCollector().getData());
+    const rows = Array.from(unit.getDataReadout().getData());
     const api = categories(views.root());
     /** @param {number} index @param {boolean} [shiftKey] @param {string} [type] */
     const click = (index, shiftKey = false, type = "click") => {
