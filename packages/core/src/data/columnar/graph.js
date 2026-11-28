@@ -184,7 +184,8 @@ export class Graph {
     }
 
     /**
-     * Source dependencies of a relation, including side and value producers.
+     * Source dependencies of a relation. Visit primary inputs before side and
+     * value producers so callers can identify the primary source.
      * @param {Handle} relation
      */
     *sourceDependencies(relation) {
@@ -199,9 +200,9 @@ export class Graph {
             if (node.kind === "source") {
                 yield handle;
             } else {
-                pending.push(node.primary);
                 for (const [, input] of node.sides) pending.push(input);
                 for (const [, input] of node.parameters) pending.push(input);
+                pending.push(node.primary);
             }
         }
     }

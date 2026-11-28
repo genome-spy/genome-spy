@@ -445,9 +445,16 @@ test.each([
 ])(
     "reports $phase failures as processing errors",
     async ({ transform, path }) => {
+        const data = { url: "valid.csv" };
+        const side = { url: "side.csv" };
         vi.stubGlobal(
             "fetch",
-            vi.fn(async () => new Response("value\n1"))
+            vi.fn(
+                async (url) =>
+                    new Response(
+                        url === side.url ? "value,label\n1,A" : "value\n1"
+                    )
+            )
         );
         const consoleError = vi
             .spyOn(console, "error")
@@ -459,40 +466,62 @@ test.each([
             {
                 width: 200,
                 height: 100,
-                data: { url: "valid.csv" },
-                transform:
-                    /** @type {import("./spec/transform.js").TransformParams[]} */ (
+                data,
+                transform: [
+                    {
+                        type: "lookup",
+                        from: side,
+                        key: "value",
+                        fields: ["value"],
+                        values: ["label"],
+                    },
+                    .../** @type {import("./spec/transform.js").TransformParams[]} */ (
                         transform
                     ),
+                ],
                 mark: "point",
             },
             {
                 renderer: "canvas",
                 onError,
-                getSpecOrigin: (fragment) =>
-                    fragment === transform[0] ? "/transform/0" : undefined,
+                getSpecOrigin: (fragment) => {
+                    if (fragment === data) return "/data";
+                    if (fragment === side) return "/transform/0/from";
+                    if (fragment === transform[0]) return "/transform/1";
+                },
             }
         );
         try {
-            expect(api.dataLoading.getSnapshot()[0]).toMatchObject({
-                status: "error",
-                errorPhase: "processing",
-                errorLocation: { origin: "/transform/0", path },
-            });
+            expect(api.dataLoading.getSnapshot()).toEqual(
+                expect.arrayContaining([
+                    expect.objectContaining({
+                        origin: "/data",
+                        status: "error",
+                        errorPhase: "processing",
+                        errorLocation: { origin: "/transform/1", path },
+                    }),
+                    expect.objectContaining({
+                        origin: "/transform/0/from",
+                        status: "complete",
+                    }),
+                ])
+            );
             expect(onError).not.toHaveBeenCalled();
             expect(container.querySelector(".message-box")).toBeNull();
             expect(
                 container.querySelector(".loading-indicators .error")
                     .textContent
-            ).toContain('Specification: "/transform/0"');
+            ).toContain('Specification: "/transform/1"');
             expect(consoleError).toHaveBeenCalledExactlyOnceWith(
-                expect.stringContaining('Specification: "/transform/0"'),
+                expect.stringContaining('Specification: "/transform/1"'),
                 expect.any(Error)
             );
             const root = /** @type {import("./view/view.js").default} */ (
                 api.debug.getViewRoot()
             );
-            const [source] = root.context.dataFlow.dataSources;
+            const source = root.context.dataFlow.dataSources.find(
+                (source) => source.origin === "/data"
+            );
             const outcomes = vi.fn();
             api.dataLoading.subscribe(outcomes);
             await source.load();

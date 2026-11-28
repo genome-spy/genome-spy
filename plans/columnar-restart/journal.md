@@ -2311,3 +2311,10 @@ check passed. An isolated consumer installed the Core tarball and verified
 named-data replacement and parameter replay through the root, `minimal`, `full`,
 and prebuilt `browser` entries. TypeScript resolved the typed entries and the
 documented format, source, and renderer imports.
+
+The post-switch review caught a processing error assigned to a healthy lookup
+side source. Both sources had loaded successfully, and dependency traversal
+reached the side first. Primary lineage now takes precedence when both are
+eligible, with regressions for a failing Formula and Aggregate after Lookup. The
+follow-up plan covers how to retain branch-local failures when consumers share
+one successfully decoded source.
