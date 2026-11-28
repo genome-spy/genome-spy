@@ -26,9 +26,6 @@ import { snapshot } from "./collector.js";
 /** @typedef {{kind: "transform", primary: Handle, operator: Operator, parameters: [string, Handle][], sides: [string, Handle][], deferred?: {pending?: PendingReplay}, cache?: {dependencies: unknown[], result: Result}}} Transform */
 /** @typedef {{results: Map<Handle, Result>, revision: number, replayRequests?: ReadonlyMap<Handle, number>, suspendedEndpoints?: ReadonlySet<Handle>, replays: Map<Handle, number | null>}} Evaluation */
 
-// Some value producers only have an accepted candidate on nonempty input.
-export const retainValue = Symbol("retain produced value");
-
 const pending = Object.freeze(/** @type {const} */ ({ status: "pending" }));
 
 /** @param {Handle} origin @param {unknown} error @param {number} revision @returns {Failure} */
@@ -490,11 +487,9 @@ export class Graph {
                     const previous =
                         this.#outputs.get(handle).state.publication;
                     const value = output.read(table);
-                    result.value =
-                        value === retainValue ||
-                        output.equals(previous.value, value)
-                            ? previous
-                            : Object.freeze({ value, revision });
+                    result.value = output.equals(previous.value, value)
+                        ? previous
+                        : Object.freeze({ value, revision });
                 }
             }
         } catch (error) {
