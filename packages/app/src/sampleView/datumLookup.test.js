@@ -1,6 +1,5 @@
 // @ts-check
 import { describe, expect, it } from "vitest";
-import { InternMap } from "internmap";
 import { createDatumAtAccessor } from "./datumLookup.js";
 
 const createDatumAtAccessorAny = /** @type {any} */ (createDatumAtAccessor);
@@ -15,11 +14,12 @@ describe("createDatumAtAccessor", () => {
         getScaleResolution: () => ({
             getScale: () => ({ type: options.scaleType }),
         }),
-        getCollector: () => ({
-            facetBatches: new InternMap(
-                [[[options.sampleId], data]],
-                JSON.stringify
-            ),
+        getDataReadout: () => ({
+            getFacetRows: ([id]) =>
+                id === options.sampleId && {
+                    length: data.length,
+                    [Symbol.iterator]: () => data.values(),
+                },
         }),
     });
 

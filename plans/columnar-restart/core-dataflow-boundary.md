@@ -476,6 +476,29 @@ SampleView and its generated views.
    [Feature fields](../../packages/app/src/sampleView/selectionFeatureFieldValues.js),
    [Readiness](../../packages/app/src/sampleView/sampleView.js#L442)
 
+#### Implementation order
+
+- Use the ready publication for view-backed attributes. The existing facet
+  iterator covers interval hits and point lookup, including row order for
+  overlapping features.
+  `refactor(app): read sample attributes from published data`
+- Write generated sidebar rows to the dataset owner before activation. Use
+  Core's ordinary initialization for the rebuilt metadata views and guides.
+  Sample labels read their measured width from the accepted publication.
+  `refactor(app): publish generated tracks through named data`
+- Load explicit identity as one owner-local input through Core's source loading
+  contract. App sets the cohort after successful load and handles failure,
+  disposal, and bootstrap before metadata. Metadata-backed identity continues to
+  use its adapter. `refactor(app): load sample identity outside the view graph`
+- Bind generated aggregate tracks as ordinary graph relations. The App supplies
+  ordered leaf memberships, the sample field, and the positional field to the
+  generated view. Core binds a Collect and the existing MergeFacets relation.
+  Track the facet expression scope along the data path so a child with its own
+  source and a shadowing parameter use their ordinary scopes. Both engines use
+  the same order of nonempty cohort leaves for merge and layout. Samples that
+  have no input rows still count toward their leaf's size.
+  `refactor(app): bind sample summaries to the columnar graph`
+
 Use a private App fixture that selects the complete columnar graph at the
 existing Core initialization boundary. Verify real App startup, metadata
 changes, grouping, and undo or bookmark restore. Exercise the

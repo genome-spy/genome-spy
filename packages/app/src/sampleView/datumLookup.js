@@ -5,38 +5,27 @@ import { asArray } from "@genome-spy/core/utils/arrayUtils.js";
  * Creates a facet-aware datum lookup function for a UnitView.
  *
  * @param {import("@genome-spy/core/view/unitView.js").default} view
- * @param {import("@genome-spy/core/data/collector.js").default} [collector]
+ * @param {import("@genome-spy/core/data/dataReadout.js").DataReadout} [readout]
  * @returns {(sampleId: import("@genome-spy/core/spec/channel.js").Scalar, x: import("@genome-spy/core/spec/channel.js").Scalar) => import("@genome-spy/core/data/flowNode.js").Datum}
  */
-export function createDatumAtAccessor(view, collector = view.getCollector()) {
+export function createDatumAtAccessor(view, readout = view.getDataReadout()) {
     const xAccessor = view.getDataAccessor("x");
     const x2Accessor = view.getDataAccessor("x2");
     const scaleType = view.getScaleResolution("x")?.getScale()?.type;
     const isDiscreteScale = scaleType ? isDiscrete(scaleType) : false;
     const useRange = !isDiscreteScale && !!x2Accessor;
 
-    if (!collector || !xAccessor) {
+    if (!readout || !xAccessor) {
         return () => undefined;
     }
 
-    if (isDiscreteScale) {
-        return (sampleId, x) => {
-            const data = collector.facetBatches.get(asArray(sampleId));
-            return data?.find((datum) => x == xAccessor(datum));
-        };
-    }
-
-    if (useRange) {
-        return (sampleId, x) => {
-            const data = collector.facetBatches.get(asArray(sampleId));
-            return data?.find(
-                (datum) => x >= xAccessor(datum) && x < x2Accessor(datum)
-            );
-        };
-    }
-
     return (sampleId, x) => {
-        const data = collector.facetBatches.get(asArray(sampleId));
-        return data?.find((datum) => x == xAccessor(datum));
+        const rows = readout.getFacetRows(asArray(sampleId));
+        if (!rows) return;
+        return Iterator.from(rows).find(
+            useRange
+                ? (datum) => x >= xAccessor(datum) && x < x2Accessor(datum)
+                : (datum) => x == xAccessor(datum)
+        );
     };
 }

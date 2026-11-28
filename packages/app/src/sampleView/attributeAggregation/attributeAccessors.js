@@ -51,12 +51,12 @@ export function createViewAttributeAccessor(view, specifier) {
     }
     const scaleResolution = view.getScaleResolution("x");
     const root = view.getLayoutAncestors().at(-1);
-    const collector = view.getCollector();
+    const readout = view.getDataReadout();
     const xAccessor = view.getDataAccessor("x");
     const hitTestMode = view.mark?.defaultHitTestMode ?? "intersects";
     const x2Accessor = view.getDataAccessor("x2");
 
-    if (!collector || !xAccessor) {
+    if (!readout || !xAccessor) {
         return () => undefined;
     }
 
@@ -75,7 +75,7 @@ export function createViewAttributeAccessor(view, specifier) {
     };
 
     if (!("aggregation" in specifier)) {
-        const datumAt = createDatumAtAccessor(view, collector);
+        const datumAt = createDatumAtAccessor(view, readout);
         return (sampleId) => {
             const interval = getInterval();
             return datumAt(sampleId, interval[0])?.[specifier.field];
@@ -126,7 +126,7 @@ export function createViewAttributeAccessor(view, specifier) {
 
     return (sampleId) => {
         const [start, end] = getNumericBounds();
-        const data = collector.facetBatches.get(asArray(sampleId));
+        const data = readout.getFacetRows(asArray(sampleId));
         if (!data?.length) {
             return op === "count" || op === "itemCount" ? 0 : undefined;
         }

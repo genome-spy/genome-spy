@@ -44,7 +44,9 @@ describe("collectSelectionFeatureFieldValues", () => {
         const view =
             /** @type {import("@genome-spy/core/view/unitView.js").default} */ (
                 /** @type {any} */ ({
-                    getCollector: () => ({ facetBatches }),
+                    getDataReadout: () => ({
+                        getFacetBatches: () => facetBatches,
+                    }),
                     getDataAccessor: (channel) =>
                         channel === "x" ? xAccessor : undefined,
                     getLayoutAncestors: () => [root],
