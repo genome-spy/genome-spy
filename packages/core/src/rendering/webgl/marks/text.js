@@ -11,9 +11,9 @@ import FRAGMENT_SHADER from "./text.fragment.glsl";
 import COMMON_SHADER from "./text.common.glsl";
 import { TextVertexBuilder } from "../gl/dataToVertices.js";
 import { physicalIndex, rowCount } from "../../../data/columnar/block.js";
+import { bindRecord } from "../../../data/columnar/accessors.js";
 import {
     bindGeometryText,
-    bindRecord,
     getGeometrySnapshot,
 } from "../gl/columnarGeometryInput.js";
 

@@ -178,10 +178,10 @@ function buildBlockBatch(data, config) {
 
     for (let i = 0; i < data.length; i++) {
         const block = Math.floor(i / BLOCK_SIZE);
+        const value = config.accessor(data[i]);
         const interval = readInterval(
-            data[i],
-            config.accessor,
-            config.accessor2
+            value,
+            config.accessor2 ? config.accessor2(data[i]) : value
         );
 
         if (!interval) {
@@ -266,7 +266,7 @@ function queryIndex(index, domainKey, type, targetAccessor, constraints) {
         throw new Error("Viewport index has not been built.");
     }
 
-    const normalizedConstraints = constraints.map(normalizeConstraint);
+    const normalizedConstraints = constraints.map(normalizeViewportConstraint);
     const xConstraint = normalizedConstraints.find(
         (constraint) => constraint.channel === "x"
     );
@@ -332,7 +332,7 @@ function queryIndex(index, domainKey, type, targetAccessor, constraints) {
  */
 function scanDomain(batches, type, targetAccessor, constraints) {
     const domain = createDomain(type);
-    const normalizedConstraints = constraints.map(normalizeConstraint);
+    const normalizedConstraints = constraints.map(normalizeViewportConstraint);
     for (const data of batches) {
         scanRows(
             data,
@@ -371,7 +371,7 @@ function scanRows(data, start, end, domain, targetAccessor, constraints) {
  * @param {ViewportConstraint} constraint
  * @returns {ViewportConstraint}
  */
-function normalizeConstraint(constraint) {
+export function normalizeViewportConstraint(constraint) {
     const start = Math.min(constraint.domain[0], constraint.domain[1]);
     const end = Math.max(constraint.domain[0], constraint.domain[1]);
     return { ...constraint, domain: [start, end] };
@@ -382,11 +382,21 @@ function normalizeConstraint(constraint) {
  * @param {ViewportConstraint} constraint
  */
 export function matchesViewport(datum, constraint) {
-    const interval = readInterval(
-        datum,
-        constraint.accessor,
-        constraint.accessor2
+    const value = constraint.accessor(datum);
+    return matchesViewportValues(
+        value,
+        constraint.accessor2 ? constraint.accessor2(datum) : value,
+        constraint
     );
+}
+
+/**
+ * @param {import("../spec/channel.js").Scalar} value
+ * @param {import("../spec/channel.js").Scalar} value2
+ * @param {Pick<ViewportConstraint, "domain" | "mode">} constraint
+ */
+export function matchesViewportValues(value, value2, constraint) {
+    const interval = readInterval(value, value2);
     if (!interval) {
         return false;
     }
@@ -402,14 +412,11 @@ export function matchesViewport(datum, constraint) {
 }
 
 /**
- * @param {import("./flowNode.js").Datum} datum
- * @param {import("../types/encoder.js").Accessor} accessor
- * @param {import("../types/encoder.js").Accessor} [accessor2]
+ * @param {import("../spec/channel.js").Scalar} value
+ * @param {import("../spec/channel.js").Scalar} value2
  * @returns {{ start: number, end: number } | undefined}
  */
-function readInterval(datum, accessor, accessor2) {
-    const value = accessor(datum);
-    const value2 = accessor2 ? accessor2(datum) : value;
+function readInterval(value, value2) {
     if (value == null || value2 == null) {
         return undefined;
     }

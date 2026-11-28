@@ -20,15 +20,17 @@ import { packCssColor } from "../../color.js";
 import { getFacetRowArray } from "../../facetRows.js";
 import { rowCount } from "../../../data/columnar/block.js";
 import {
-    bindGeometryAccessor,
-    bindGeometryText,
+    bindColumnarAccessor,
     bindRecord,
+} from "../../../data/columnar/accessors.js";
+import {
+    bindGeometryText,
     getGeometrySnapshot,
 } from "./columnarGeometryInput.js";
 
-/** @typedef {import("./columnarGeometryInput.js").ReadValue} ReadValue */
+/** @typedef {import("../../../data/columnar/accessors.js").ReadValue} ReadValue */
 /** @typedef {import("../../../data/columnar/block.js").Block} Block */
-/** @typedef {{read: ReadValue, record: import("./columnarGeometryInput.js").ReadRecord}} BlockText */
+/** @typedef {{read: ReadValue, record: import("../../../data/columnar/accessors.js").ReadRecord}} BlockText */
 /** @typedef {(value: any) => number | number[]} ConvertValue */
 
 /**
@@ -251,7 +253,7 @@ export class GeometryBuilder {
                         bindGeometryText(block, this.encoders.text, record));
                 const updaters = this.#columnAttributes.map(
                     ({ accessor, convert, update }) => {
-                        const read = bindGeometryAccessor(
+                        const read = bindColumnarAccessor(
                             block,
                             accessor,
                             record

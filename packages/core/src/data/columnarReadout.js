@@ -1,11 +1,15 @@
 import { InternMap } from "internmap";
 import createDomain from "../utils/domainArray.js";
 import { isFieldDef } from "../encoder/encoder.js";
+import { bindColumnarAccessor, bindRecord } from "./columnar/accessors.js";
 import { materializeRow, physicalIndex, rowCount } from "./columnar/block.js";
 import { bindField, fieldPath } from "./columnar/fields.js";
 import { UNIQUE_ID_KEY } from "./columnar/kernels/identifierAllocator.js";
 import KeyIndex from "./keyIndex.js";
-import { matchesViewport } from "./viewportDomain.js";
+import {
+    matchesViewportValues,
+    normalizeViewportConstraint,
+} from "./viewportDomain.js";
 
 /** @typedef {import("./dataReadout.js").DataReadout} DataReadout */
 /** @typedef {import("./columnar/graph.js").CollectorState} CollectorState */
@@ -187,14 +191,42 @@ export default class ColumnarReadout {
     /** @type {DataReadout["getViewportDomain"]} */
     getViewportDomain(_key, type, accessor, constraints) {
         const domain = createDomain(type);
-        if (this.completed) {
-            for (const row of this.getData()) {
-                if (
-                    constraints.every((constraint) =>
-                        matchesViewport(row, constraint)
-                    )
-                ) {
-                    domain.extend(accessor(row));
+        if (!this.completed) return domain;
+        const normalized = constraints.map(normalizeViewportConstraint);
+
+        for (const { blocks } of this.snapshot.facets) {
+            for (const block of blocks) {
+                const length = rowCount(block);
+                if (!length) continue;
+                const record = bindRecord(block);
+                const target = bindColumnarAccessor(block, accessor, record);
+                const included = normalized.map((constraint) => {
+                    const start = bindColumnarAccessor(
+                        block,
+                        constraint.accessor,
+                        record
+                    );
+                    const end = constraint.accessor2
+                        ? bindColumnarAccessor(
+                              block,
+                              constraint.accessor2,
+                              record
+                          )
+                        : undefined;
+                    return (/** @type {number} */ row) => {
+                        const value = start(row);
+                        return matchesViewportValues(
+                            value,
+                            end ? end(row) : value,
+                            constraint
+                        );
+                    };
+                });
+
+                for (let i = 0; i < length; i++) {
+                    const row = physicalIndex(block, i);
+                    if (included.every((includes) => includes(row)))
+                        domain.extend(target(row));
                 }
             }
         }

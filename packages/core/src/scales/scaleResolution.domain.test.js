@@ -10,6 +10,7 @@ import MockLazySource from "../data/sources/lazy/mockLazySource.js";
 import LayerView from "../view/layerView.js";
 import UnitView from "../view/unitView.js";
 import { createHeadlessEngine } from "../genomeSpy/headlessBootstrap.js";
+import { createTestEmbed } from "../view/embedTestUtils.js";
 import { create } from "../view/testUtils.js";
 import {
     getRequiredScaleResolution,
@@ -985,39 +986,44 @@ describe("Scale resolution domain handling", () => {
         expect(getScaleDomain(view, "y")).toEqual([0, 3]);
     });
 
-    test("visible y domains use the current x viewport", async () => {
-        const view = await initView(
-            {
-                data: {
-                    values: [
-                        { x: 0, y: 2 },
-                        { x: 1, y: 3 },
-                        { x: 2, y: 100 },
-                    ],
-                },
-                mark: "point",
-                encoding: {
-                    x: {
-                        field: "x",
-                        type: "quantitative",
-                        scale: { zoom: true },
+    test.each([false, true])(
+        "visible y domains use the current x viewport (columnar=%s)",
+        async (columnar) => {
+            const { root: view } = await createTestEmbed(
+                {
+                    data: {
+                        values: [
+                            { x: 0, y: 2 },
+                            { x: 1, y: 3 },
+                            { x: 2, y: 100 },
+                        ],
                     },
-                    y: {
-                        field: "y",
-                        type: "quantitative",
-                        scale: { domain: { source: "viewport" } },
+                    mark: "point",
+                    encoding: {
+                        x: {
+                            field: "x",
+                            type: "quantitative",
+                            scale: { zoom: true },
+                        },
+                        y: {
+                            field: "y",
+                            type: "quantitative",
+                            scale: { domain: { source: "viewport" } },
+                        },
                     },
                 },
-            },
-            UnitView
-        );
+                { columnar }
+            );
 
-        getRequiredScaleResolution(view, "x").getScale().domain([1.5, -0.5]);
-        const yResolution = getRequiredScaleResolution(view, "y");
-        yResolution.reconfigureDomain();
+            getRequiredScaleResolution(view, "x")
+                .getScale()
+                .domain([1.5, -0.5]);
+            const yResolution = getRequiredScaleResolution(view, "y");
+            yResolution.reconfigureDomain();
 
-        expect(r(yResolution.getDataDomain())).toEqual([2, 3]);
-    });
+            expect(r(yResolution.getDataDomain())).toEqual([2, 3]);
+        }
+    );
 
     test("viewport domains update once after positional navigation pauses", async () => {
         const view = await initView(
@@ -1278,13 +1284,15 @@ describe("Scale resolution domain handling", () => {
         ).rejects.toThrow("form a dependency cycle");
     });
 
-    test.each([
-        { mode: "intersect", maximum: 100 },
-        { mode: "contain", maximum: 5 },
-    ])(
-        "implicit members inherit shared viewport mode $mode",
-        async ({ mode, maximum }) => {
-            const view = await initView(
+    test.each(
+        [false, true].flatMap((columnar) => [
+            { columnar, mode: "intersect", maximum: 100 },
+            { columnar, mode: "contain", maximum: 5 },
+        ])
+    )(
+        "implicit members inherit shared viewport mode $mode (columnar=$columnar)",
+        async ({ columnar, mode, maximum }) => {
+            const { root: view } = await createTestEmbed(
                 {
                     resolve: { scale: { y: "shared" } },
                     scales: { x: { domain: [0, 2] } },
@@ -1309,18 +1317,19 @@ describe("Scale resolution domain handling", () => {
                                 values: [
                                     { x: 1, x2: 2, y: 5 },
                                     { x: -1, x2: 3, y: 100 },
+                                    { x: 1, x2: null, y: 200 },
                                 ],
                             },
                             mark: "rule",
                             encoding: {
                                 x: { field: "x", type: "quantitative" },
                                 x2: { field: "x2" },
-                                y: { field: "y", type: "quantitative" },
+                                y: { expr: "datum.y", type: "quantitative" },
                             },
                         },
                     ],
                 },
-                LayerView
+                { columnar }
             );
 
             expect(getScaleDomain(view, "y")).toEqual([0, maximum]);

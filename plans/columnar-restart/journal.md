@@ -2227,3 +2227,35 @@ The row and columnar App routes both loaded the two recorded sources and
 produced identical WebGL captures. Their two structural variant layers contained
 1,984 and 992 items, and the copy-number layer contained 1,189. Include this
 example in the cutover inventory as a browser check for eager compressed VCF.
+
+### ChromHMM viewport domains
+
+Chromium ran three alternating App pairs against the pinned row checkout
+(`79098b094`), with the same recorded BigBed inputs, viewport, and WebGL
+completion fence. Each trial started a fresh page. Detail and summary counts
+agreed at all five checkpoints, and the first pair's frames matched byte for
+byte, including the covered zoom and provenance restore.
+
+| Operation          | Pinned row before (ms) | Columnar before (ms) | Pinned row after (ms) | Columnar after (ms) |
+| ------------------ | ---------------------: | -------------------: | --------------------: | ------------------: |
+| Startup            |                  2,334 |                5,122 |                 2,169 |               2,353 |
+| Covered zoom       |                    7.9 |                 10.4 |                   6.8 |                 9.9 |
+| Window replacement |                  1,966 |                5,030 |                 1,973 |               2,127 |
+| Regroup            |                  1,340 |                1,001 |                 1,299 |               1,003 |
+| Undo               |                  1,938 |                1,041 |                 1,658 |               1,011 |
+
+Separate CPU profiles attributed 2.70 s of startup and 2.96 s of replacement to
+viewport-domain scans. Most of that time went into reconstructing rows that the
+scale only needed a few fields from. BigBed block decoding accounted for roughly
+0.10 s, source packing 0.05 s, graph settlement 0.86–0.90 s, and layout plus
+render preparation 0.48 s. The explicit draw and fence interval was similar
+between engines during startup and replacement. CPU profile totals are sampled
+inclusive times and can overlap.
+
+Viewport scans now use the same column accessor binding as WebGL geometry. They
+bind target and constraint fields once per block; expression accessors still
+receive a shared materialized record when needed. The row and columnar scans
+share interval matching and normalize descending viewport domains. Regression
+coverage includes a reversed viewport, both interval modes, a missing interval
+endpoint, and an expression target. Repeating the paired run preserved the same
+counts and all five byte-identical frames.
