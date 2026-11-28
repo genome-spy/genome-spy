@@ -1964,3 +1964,22 @@ both builds, including an isolated retry. The final headless sweep held at 233
 initialized cases and 208 deterministic matches. All 4,542 Core and benchmark
 tests and five focused Chromium tests passed. Core type checking, changed-file
 lint, and release policy checks passed.
+
+### Two-CSV Core failure and recovery
+
+The authored headless Core regression reused the PoC's two URL inputs, Project,
+Aggregate, and child Formula failure. Each CSV contributed different values to
+the same groups. Both layouts used the URL decoders, the columnar view binding,
+and the embedding read API.
+
+With either one shared Aggregate or independent Aggregates, the healthy child
+published fresh values during the other child's failure. The failed readout was
+unavailable, and the propagation error pointed to the child Formula. A failure
+in a Formula above the fork made both reads unavailable and pointed to that
+shared declaration. A later parameter update restored both outputs without
+rebuilding the graph or changing the binding.
+[Core regression](../../packages/core/src/data/columnarCoreProbe.test.js)
+
+The existing binding carried the isolated graph's failure semantics through the
+Core readouts in both layouts. The test covers eager URL data and parameter
+replay. Lazy window processing has its own coverage checks.

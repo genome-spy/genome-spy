@@ -265,15 +265,25 @@ Tentative commit
 
 [Proposed Core–dataflow boundary and cutover sequence](core-dataflow-boundary.md)
 
-First extract Core's read operations while the ordinary route uses the row
-engine and native arrays. Pin that verified revision in a separate worktree. On
-the restart branch, connect sources, Core readout, and App provenance to the
-complete columnar graph. Validate the candidate with columnar execution as its
-sole ordinary route. Compare examples, public APIs, and end-to-end performance
-before landing the switch. Fix costly handoffs, then land the columnar execution
-path and row executor removal together. Record compatibility decisions,
-user-facing migration notes where needed, and release impact before delivery.
-[Core verification](verification.md#core-cutover)
+The row readout refactor is pinned at `79098b094`. The columnar Core candidate
+initialized 233 of 238 offline examples and passed authored WebGL checks for
+GFF3 and indexed FASTA. [Current coverage](journal.md#offline-example-inventory)
+
+1. **Complete.** The authored two-CSV test verified sibling publication, shared
+   failure, and recovery with both shared and per-branch reductions.
+   [Core failure and recovery](verification.md#core-failure-and-recovery)
+2. Close the remaining view, renderer, and App dependencies on the row executor
+   through the same graph.
+   [Remaining cutover work](core-dataflow-boundary.md#remaining-cutover-work)
+3. As soon as the App paths work, measure ASCAT and ChromHMM through GPU
+   completion against the pinned row control. Use the results to address costly
+   handoffs before the final parity sweep.
+   [Paired App benchmarks](verification.md#paired-app-benchmarks)
+4. Validate examples and public APIs with columnar execution as the sole
+   ordinary route. Land the switch and row executor removal together. Record
+   compatibility decisions, user-facing migration notes where needed, and
+   release impact before delivery.
+   [Final cutover](verification.md#final-cutover)
 
 Tentative commit
 `refactor(core): replace row execution with the columnar graph`.

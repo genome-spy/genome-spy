@@ -198,6 +198,130 @@ test("settles real Core sources, scoped params and scale mapping through the col
     expect(scaled.data.read(all)).toEqual({ rows: [], truncated: false });
 });
 
+test.each(["shared", "independent"])(
+    "publishes and recovers Core branches after a failure with %s reductions",
+    async (placement) => {
+        const files = new Map([
+            ["left.csv", "id,value\nA,4\nB,8\n"],
+            ["right.csv", "id,value\nA,5\nB,7\n"],
+        ]);
+        vi.stubGlobal(
+            "fetch",
+            async (/** @type {string} */ url) => new Response(files.get(url))
+        );
+        onTestFinished(() => {
+            vi.unstubAllGlobals();
+        });
+
+        /** @type {import("../spec/transform.js").AggregateParams} */
+        const aggregate = {
+            type: "aggregate",
+            groupby: ["id"],
+            ops: ["sum"],
+            fields: ["value"],
+            as: ["total"],
+        };
+        /** @type {import("../spec/transform.js").FormulaParams} */
+        const sharedFormula = {
+            type: "formula",
+            as: "value",
+            expr: "factor === 3 && datum.id === 'B' ? slice(datum.value, 0, 1) : datum.value",
+        };
+        /** @type {import("../spec/transform.js").FormulaParams} */
+        const childFormula = {
+            type: "formula",
+            as: "out",
+            expr: "factor === 2 && datum.id === 'B' ? slice(datum.total, 0, 1) : datum.total * 2",
+        };
+        /** @type {Map<object, string>} */
+        const origins = new Map([
+            [sharedFormula, "shared formula"],
+            [childFormula, "child formula"],
+        ]);
+        const context = createHeadlessViewContext();
+        context.getSpecOrigin = (fragment) => origins.get(fragment);
+
+        /**
+         * @param {string} name
+         * @param {import("../spec/transform.js").FormulaParams} formula
+         * @returns {import("../spec/view.js").UnitSpec}
+         */
+        const track = (name, formula) => ({
+            name,
+            mark: "point",
+            transform:
+                placement === "shared"
+                    ? [formula]
+                    : [{ ...aggregate }, formula],
+            encoding: {
+                x: {
+                    field: "out",
+                    type: "quantitative",
+                    axis: null,
+                    scale: { domain: [0, 100] },
+                },
+            },
+        });
+        const { view: root } = await createHeadlessEngine(
+            {
+                data: { url: [...files.keys()] },
+                params: [{ name: "factor", value: 1 }],
+                transform: [
+                    { type: "project", fields: ["id", "value"] },
+                    sharedFormula,
+                    ...(placement === "shared" ? [aggregate] : []),
+                ],
+                // Put the failing child first to exercise sibling publication
+                // even when Core encounters the error before the healthy child.
+                layer: [
+                    track("failing", childFormula),
+                    track("healthy", {
+                        type: "formula",
+                        as: "out",
+                        expr: "datum.total * factor",
+                    }),
+                ],
+            },
+            { context, columnar: true }
+        );
+        onTestFinished(() => root.disposeSubtree());
+        const views = createViewMutationApi({ viewRoot: root });
+        const healthy = views.get({ scope: [], view: "healthy" });
+        const failing = views.get({ scope: [], view: "failing" });
+        const runtime = root.paramRuntime;
+        /** @param {number} factor */
+        const update = (factor) => {
+            runtime.setValue("factor", factor);
+            runtime.flushNow();
+        };
+        /** @param {typeof healthy} view */
+        const values = (view) => view.data.read(all).rows.map(({ out }) => out);
+
+        expect(values(healthy)).toEqual([9, 15]);
+        expect(values(failing)).toEqual([18, 30]);
+
+        expect(() => update(2)).toThrow(
+            expect.objectContaining({
+                specLocation: { origin: "child formula", path: [] },
+            })
+        );
+        expect(values(healthy)).toEqual([18, 30]);
+        expect(() => failing.data.read(all)).toThrow("View data is not ready.");
+
+        expect(() => update(3)).toThrow(
+            expect.objectContaining({
+                specLocation: { origin: "shared formula", path: [] },
+            })
+        );
+        expect(() => healthy.data.read(all)).toThrow("View data is not ready.");
+        expect(() => failing.data.read(all)).toThrow("View data is not ready.");
+
+        update(4);
+        expect(values(healthy)).toEqual([36, 60]);
+        expect(values(failing)).toEqual([18, 30]);
+    }
+);
+
 test("picks the current snapshot and removes only the disposed view's branch", async () => {
     stubCsv();
     const invalidatePicks = vi.fn();

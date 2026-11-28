@@ -247,6 +247,19 @@ accepted value and leaves the timer unchanged. Include disposal while a replay
 is pending.
 [Row replay tests](../../packages/core/src/data/reactiveReplay.test.js)
 
+### Core failure and recovery
+
+Use the [PoC's two-CSV case](poc-reference.md#first-slice-architecture-review)
+through the authored headless Core path with real URL loaders and the columnar
+binding. Run it with one Aggregate before the fork and with an Aggregate in each
+child. Verify that both children publish initially. Then change a parameter so
+one child errors while the healthy sibling publishes a new result. Read both
+views through Core and check that the error identifies the failing transform.
+Fail an upstream transform shared by both children and verify both readouts
+become unavailable. Publish a subsequent successful revision and verify both
+outputs recover in both layouts.
+[Results](journal.md#two-csv-core-failure-and-recovery)
+
 ### Eager browser proof
 
 Use the existing eager Core binding in a test subclass at the browser's data
@@ -264,6 +277,18 @@ publications and locus encodings. Use the authored spec with cached GENCODE data
 for paired frame and picking parity. Use the small checked-in Tabix fixture for
 covered-window reuse, explicit invalidation, empty publication, and
 processing-error regression tests.
+
+### Paired App benchmarks
+
+Run these as soon as the App integrations work through the same graph. Pair the
+candidate with the pinned Core row control at `79098b094` using the same
+authored specs, recorded file responses, viewport, and GPU environment. Use
+ASCAT S96 and S100 gamma replay, and ChromHMM window replacement and regrouping.
+Check output parity and time the operations through WebGL GPU completion. Record
+decode, source packing, graph execution and publication, geometry, and upload
+where measurable. Include repeated controls and record which stages the
+interaction actually runs. Use the PoC measurements as historical context and
+the current paired runs to identify costly handoffs.
 
 ### Final cutover
 

@@ -344,11 +344,12 @@ failure. The proof keeps the lazy decoders' row emissions.
    package layout and engine's deferred replay are in place. Tentative commit
    `refactor(core): bind a complete columnar graph`. The eager headless route
    now binds the authored fixture, accepts Core loader publications, and runs
-   Core-owned timers. A Chromium test exercises the eager binding through the
-   normal browser lifecycle, including WebGL drawing and picking after replay.
-   The GFF3 browser proof exercises the loader, locus rewrites, axis, legend,
-   and mark rendering with columnar execution. App bindings, other authored lazy
-   workflows, and live branch insertion still need verification.
+   Core-owned timers. Chromium exercises the normal browser lifecycle, including
+   WebGL drawing and picking after replay. Authored GFF3 and indexed FASTA run
+   through the lazy loaders. The example sweep established the current headless
+   and WebGL parity baseline. The authored two-CSV regression verifies sibling
+   publication and recovery with both shared and per-branch reductions.
+   [Remaining cutover work](#remaining-cutover-work) ·
    [Headless binding results](journal.md#authored-eager-core-binding) ·
    [Eager browser proof](journal.md#eager-browser-proof)
 3. **Verify and remove the row executor.** Compare the ordinary columnar route
@@ -383,3 +384,21 @@ Inventory uses of the exported row-source and transform internals before
 deciding their compatibility treatment. Favor documented extensions and concrete
 supported callers. Representation tuning can continue in isolation once the real
 callers confirm the boundary.
+
+### Remaining cutover work
+
+- Bind live subtree insertion to the existing columnar graph. Extend the subtree
+  removal case to insert a view sharing the source, update both views, then
+  remove the new view and verify replay on the survivor.
+- Provide facet and placement reads for WebGPU and Canvas/SVG. Compare a faceted
+  example with an empty child range against the pinned row renderers.
+- Move App sample identity, metadata sources, and regrouping onto the host
+  boundary. Verify keyed selection lookup after replacement and ChromHMM
+  provenance restore through that boundary.
+- Bind two-axis displacement and scored labels. Rerun the five blocked offline
+  specs, including keyed placement across updates, placement animation with a
+  controlled clock, and label placement and domain contributions after a
+  viewport change. [Example sweep](journal.md#offline-example-inventory)
+
+Run [paired App benchmarks](verification.md#paired-app-benchmarks) once ASCAT
+gamma replay and ChromHMM regrouping work through the bound graph.
