@@ -2469,3 +2469,35 @@ absent optional struct, list, and map values from undefined to null. A later
 dependency change can target the wide-schema gain and verify nullable
 composites against the existing contract.
 [Upstream changelog](https://github.com/hyparam/hyparquet/blob/master/CHANGELOG.md#changelog)
+
+### Direct WebGL point attributes
+
+Tested a Point-only prototype that borrowed the exact typed array for an
+ordinary, one-component field from a single unselected block. A second variant
+used a bulk typed conversion for the picking ID. The existing encoder handled
+fields with normalization, categorical mapping, or split-precision values.
+
+On 350,000 synthetic points placed in a contiguous block with two GPU-ready
+integer columns, nine alternating Chromium samples reduced median vertex
+construction from 13.4 ms to 6.8 ms with borrowing and 3.9 ms with the ID
+conversion. Through draw completion the medians were 13.9, 7.1, and 4.1 ms.
+Matching cropped frame pixels checked ordering and values. The synthetic
+benchmark prepared matching typed buffers at the publication boundary. The
+ordinary input produced a selection, where all variants instead took about
+13.3 ms to build vertices. All live ASCAT S96 Point readouts carried selections
+and the full point sequence took 1.1 ms through completion in every variant.
+Upload submission itself was at most a few tenths of a millisecond. Removed
+the prototype. A later trial should start from a real publication with eligible
+physical columns and should check pick results before shipping.
+
+### Standalone Parquet reader trimming
+
+The chunk and standalone row paths have different performance constraints.
+Transposing the whole native block back to rows with cached code generation
+took 92.79 ms against 28.69 ms for the existing row-group decoder on the PISA
+matrix. Upstream's public row API also took about 49 ms in the dependency
+trial. Retained the existing transpose and narrowed its private decoder to the
+one full-file row call. Removed the unused chunk callback, range slicing
+options, and completion wrapper. After trimming, 12 paired samples took
+29.58 vs 29.98 ms with matching records across PISA and the optional struct,
+list, and map fixture. Both timings fell within the observed spread.

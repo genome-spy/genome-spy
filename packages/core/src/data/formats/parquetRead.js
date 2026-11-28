@@ -1,29 +1,12 @@
 /*
- * Adapted from hyparquet internals:
- * https://github.com/hyparam/hyparquet (notably src/read.js and src/rowgroup.js).
- *
- * GenomeSpy-specific changes in this copy:
- * - object-row output only (array row format removed)
- * - filtering support removed
- * - hot row transpose path optimized with cached codegen for typical schemas
- * - fallback to interpreted row builder for very wide schemas
+ * The row-returning format API uses a cached transpose for decoded groups.
+ * Adapted from https://github.com/hyparam/hyparquet.
  */
 
 import { parquetMetadataAsync, parquetSchema } from "hyparquet/src/metadata.js";
 import { parquetPlan, prefetchAsyncBuffer } from "hyparquet/src/plan.js";
 import { assembleAsync, readRowGroup } from "hyparquet/src/rowgroup.js";
 import { concat } from "hyparquet/src/utils.js";
-
-/**
- * Object-row variant of Parquet read options used by this trimmed reader.
- *
- * @typedef {Omit<
- *  import("hyparquet").ParquetReadOptions,
- *  "rowFormat" | "filter" | "filterStrict" | "onComplete"
- * > & {
- *  onComplete?: (rows: Record<string, any>[]) => void
- * }} ObjectParquetReadOptions
- */
 
 /**
  * @typedef {(
@@ -39,23 +22,6 @@ import { concat } from "hyparquet/src/utils.js";
 const rowGroupObjectBuilderCache = new Map();
 
 const MAX_CODEGEN_COLUMNS = 200;
-
-/**
- * @param {ObjectParquetReadOptions} options
- * @returns {import("hyparquet").AsyncRowGroup[]}
- */
-function parquetReadAsync(options) {
-    if (!options.metadata) {
-        throw new Error("parquet requires metadata");
-    }
-
-    const plan = parquetPlan(options);
-    options.file = prefetchAsyncBuffer(options.file, plan);
-
-    return plan.groups.map((groupPlan) =>
-        readRowGroup(options, plan, groupPlan)
-    );
-}
 
 /**
  * Flatten decoded data pages into a single decoded array.
@@ -228,99 +194,25 @@ async function asyncGroupToRowsObject(
 }
 
 /**
- * @param {ObjectParquetReadOptions} options
- * @returns {Promise<void>}
- */
-export async function parquetRead(options) {
-    if ("rowFormat" in options) {
-        throw new Error(
-            'parquetRead supports only object rows; use rowFormat: "object" implicitly'
-        );
-    }
-    if ("filter" in options || "filterStrict" in options) {
-        throw new Error("parquetRead does not support filtering");
-    }
-
-    options.metadata ??= await parquetMetadataAsync(options.file, options);
-
-    const { rowStart = 0, rowEnd, onChunk, onComplete } = options;
-
-    const asyncGroups = parquetReadAsync(options);
-
-    if (!onComplete && !onChunk) {
-        for (const { asyncColumns } of asyncGroups) {
-            for (const { data } of asyncColumns) {
-                await data;
-            }
-        }
-        return;
-    }
-
-    const schemaTree = parquetSchema(options.metadata);
-    const assembled = asyncGroups.map((group) =>
-        assembleAsync(group, schemaTree, options.parsers)
-    );
-
-    if (onChunk) {
-        for (const asyncGroup of assembled) {
-            for (const asyncColumn of asyncGroup.asyncColumns) {
-                asyncColumn.data.then(
-                    /**
-                     * @param {{ data: import("hyparquet").DecodedArray[]; skipped: number }} chunk
-                     */
-                    (chunk) => {
-                        let chunkRowStart =
-                            asyncGroup.groupStart + chunk.skipped;
-                        for (const columnData of chunk.data) {
-                            onChunk({
-                                columnName: asyncColumn.pathInSchema[0],
-                                columnData,
-                                rowStart: chunkRowStart,
-                                rowEnd: chunkRowStart + columnData.length,
-                            });
-                            chunkRowStart += columnData.length;
-                        }
-                    }
-                );
-            }
-        }
-    }
-
-    if (onComplete) {
-        /** @type {Record<string, any>[]} */
-        const rows = [];
-        for (const asyncGroup of assembled) {
-            const selectStart = Math.max(rowStart - asyncGroup.groupStart, 0);
-            const selectEnd = Math.min(
-                (rowEnd ?? Infinity) - asyncGroup.groupStart,
-                asyncGroup.groupRows
-            );
-            const groupData = await asyncGroupToRowsObject(
-                asyncGroup,
-                selectStart,
-                selectEnd
-            );
-            concat(rows, groupData);
-        }
-        onComplete(rows);
-    } else {
-        for (const { asyncColumns } of assembled) {
-            for (const { data } of asyncColumns) {
-                await data;
-            }
-        }
-    }
-}
-
-/**
- * @param {Omit<ObjectParquetReadOptions, "onComplete">} options
+ * Decode all rows for callers of the registered row format.
+ * @param {ArrayBuffer} file
  * @returns {Promise<Record<string, any>[]>}
  */
-export function parquetReadObjects(options) {
-    return new Promise((onComplete, reject) => {
-        parquetRead({
-            ...options,
-            onComplete,
-        }).catch(reject);
-    });
+export async function parquetReadObjects(file) {
+    const metadata = await parquetMetadataAsync(file);
+    /** @type {import("hyparquet").ParquetReadOptions} */
+    const options = { file, metadata };
+    const plan = parquetPlan(options);
+    options.file = prefetchAsyncBuffer(file, plan);
+    const schema = parquetSchema(metadata);
+    const groups = plan.groups.map((group) =>
+        assembleAsync(readRowGroup(options, plan, group), schema)
+    );
+
+    /** @type {Record<string, any>[]} */
+    const rows = [];
+    for (const group of groups) {
+        concat(rows, await asyncGroupToRowsObject(group, 0, group.groupRows));
+    }
+    return rows;
 }
