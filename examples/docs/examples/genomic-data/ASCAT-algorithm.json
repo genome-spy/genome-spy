@@ -54,7 +54,6 @@
         "max": 1.2,
         "step": 0.05,
         "name": "LogR decompaction (gamma)",
-        "debounce": 100,
         "description": "Controls LogR decompaction in the ASCAT copy-number equations."
       }
     },
