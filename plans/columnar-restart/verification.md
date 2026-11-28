@@ -227,12 +227,17 @@ geometry including an expression encoding, picks, and bounded detached data
 reads. Check GFF3 draw preparation time and allocations before and after the
 refactor. Record the verified row commit as the end-to-end comparison baseline.
 
-When binding the columnar graph, reuse the view mutation case with two scoped
-views sharing an input. Remove one, then verify replay in the remaining view and
-subscription cleanup for the removed view. Carry forward the hidden producer
-case where a visible scale depends on a `values` output. Verify that the hidden
-producer stays active across replacement and an unrelated hidden sibling stays
-deferred.
+Insert a visible or initially hidden view that inherits an existing source and
+upstream transform. Verify first-show activation, replay in both views without a
+fetch, and continued replay after removal. Hold a new font or source load open,
+update an existing view while the new branch waits, and verify that a failed
+insertion rolls back. Pick the newly inserted mark through WebGL and verify the
+original frame after removing it.
+[Live insertion results](journal.md#live-columnar-subtree-insertion)
+
+Carry forward the hidden producer case where a visible scale depends on a
+`values` output. Verify that the hidden producer stays active across replacement
+and an unrelated hidden sibling stays deferred.
 [View mutation tests](../../packages/core/src/view/viewMutationApi.acid.test.js)
 [Hidden producer test](../../packages/core/src/data/flowOutput.push.test.js)
 

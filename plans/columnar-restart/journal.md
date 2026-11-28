@@ -1983,3 +1983,28 @@ rebuilding the graph or changing the binding.
 The existing binding carried the isolated graph's failure semantics through the
 Core readouts in both layouts. The test covers eager URL data and parameter
 replay. Lazy window processing has its own coverage checks.
+
+### Live columnar subtree insertion
+
+Core's existing view initializer now adds live subtrees and first-show views to
+the columnar graph. An inserted view inherited the parent Formula and the
+accepted input from both CSV files. A parameter update recomputed both views,
+including the inserted view's own `values` output. After removal the original
+view still replayed, the removed readout stopped notifying, and the opening
+requests were the only CSV fetches.
+
+Attaching the endpoints immediately exposed a timing bug. Replay in a surviving
+view ran the inserted view's `measureText` operator while its font was pending.
+Keeping the new collectors and value outputs pending until their fonts and
+initial source loads are ready fixed the regression while existing views
+continued settling. Activation evaluates the new endpoints in one pass so a
+processing failure rejects the insertion. A failed URL-backed transform rolled
+back its subtree and source, and a subsequent insertion using that URL succeeded.
+
+Chromium picked the inserted WebGL point and matched the previous frame samples
+after its removal. The probe used a second declaration of an existing CSV
+source in the browser and inherited the parent's source in the headless run.
+
+The Core and benchmark suites passed 4,548 tests, and all five focused
+Chromium tests passed. Core type checking, changed-file lint, and release policy
+checks passed.

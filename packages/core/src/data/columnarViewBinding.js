@@ -30,7 +30,10 @@ import {
 } from "../view/flowBuilder.js";
 import { isFacetSpec } from "../view/viewSpecGuards.js";
 import { getOutputDeclarations } from "../view/transformOutputDeclarations.js";
-import { getInitializationDependencies } from "../genomeSpy/viewDataInit.js";
+import {
+    getInitializationDependencies,
+    initializeWithVisibility,
+} from "../genomeSpy/viewDataInit.js";
 
 /** @typedef {symbol} Handle */
 /** @typedef {import("../view/view.js").default} View */
@@ -39,7 +42,7 @@ import { getInitializationDependencies } from "../genomeSpy/viewDataInit.js";
 /** @typedef {import("../paramRuntime/types.js").ParamRef<unknown>} ParamRef */
 /** @typedef {import("../spec/transform.js").TransformParams} Transform */
 /** @typedef {import("./flowOutput.js").default} FlowOutput */
-/** @typedef {{handle: Handle, source: DataSource, owners: Set<View>}} SourceBinding */
+/** @typedef {{handle: Handle, source: DataSource, owners: Set<View>, initialLoad?: Promise<void>}} SourceBinding */
 /** @typedef {{view: View, handles: Set<Handle>, sources: Set<SourceBinding>, subscriptions: (() => void)[], relation?: Handle, dataSource?: DataSource, readout?: ColumnarReadout, binding: boolean}} BoundView */
 /** @typedef {{delay: number, timer?: ReturnType<typeof setTimeout>}} ReplayTimer */
 
@@ -175,40 +178,89 @@ export default class ColumnarViewBinding {
     /** @type {Map<Handle, ReplayTimer>} */
     #timers = new Map();
 
+    /** @type {Set<Handle>} */
+    #initializingEndpoints = new Set();
+
     #initializing = true;
 
     /** @param {View} root */
     constructor(root) {
         this.root = root;
         this.runtime = root.paramRuntime;
-        for (const view of root.getDescendants()) {
-            for (const output of view.flowOutputs)
-                this.#claimedOutputs.set(output.value, output);
-        }
     }
 
     /** @param {(dataFlow: import("./dataFlow.js").default) => void} [onDataFlowBuilt] */
     async initialize(onDataFlowBuilt) {
-        const { required } = getInitializationDependencies(this.root);
-        for (const view of required) this.#bind(view);
-        for (const rewrite of this.#encodingRewrites) rewrite();
-        this.#encodingRewrites.length = 0;
-        initializeBoundViews([...this.#views.keys()]);
-        onDataFlowBuilt?.(this.root.context.dataFlow);
-        await this.root.context.textMetrics.waitUntilReady();
-        this.root.invalidateSizeCache();
+        await initializeWithVisibility(this.root, () => {
+            const { required } = getInitializationDependencies(this.root);
+            return this.initializeViews(this.root, required, onDataFlowBuilt);
+        });
+    }
+
+    /**
+     * Attach a batch of views to the live graph. Existing sources keep their
+     * accepted input and remain active while this batch waits for its loaders.
+     * @param {View} root
+     * @param {Iterable<View>} views
+     * @param {(dataFlow: import("./dataFlow.js").default) => void} [onDataFlowBuilt]
+     */
+    async initializeViews(root, views, onDataFlowBuilt) {
+        const bound = this.#bindViews(views);
+        const { dataFlow, textMetrics } = root.context;
+        initializeBoundViews(bound);
+        onDataFlowBuilt?.(dataFlow);
+        const sources = this.#initializing
+            ? this.#sources.values()
+            : new Set(
+                  bound.flatMap((view) => [
+                      ...this.#views.get(view).sources,
+                      ...this.#sourceBindings(view),
+                  ])
+              ).values();
+
+        await textMetrics.waitUntilReady();
+        root.invalidateSizeCache();
         await Promise.all(
-            [...this.#sources.values()].map(({ source }) =>
-                loadDataSourceOnce(source)
-            )
+            sources
+                .filter(({ source }) => !source.disposed)
+                .map(
+                    (binding) =>
+                        (binding.initialLoad ??= loadDataSourceOnce(
+                            binding.source
+                        ))
+                )
         );
-        // Admit the initial eager facts together. In particular, a filter
-        // must see the first accepted value output on its first input.
+
+        // Evaluate the new endpoints together as part of the initiating
+        // operation, so its caller receives processing errors and can roll back.
+        for (const view of bound) {
+            for (const handle of this.#views.get(view)?.handles ?? [])
+                this.#initializingEndpoints.delete(handle);
+        }
         this.#initializing = false;
         this.#requestSettlement();
         this.runtime.flushNow();
         await this.runtime.whenPropagated();
-        broadcastSubtreeDataReady(this.root);
+        broadcastSubtreeDataReady(root);
+        return dataFlow;
+    }
+
+    /** @param {Iterable<View>} views */
+    #bindViews(views) {
+        for (const view of this.root.getDescendants()) {
+            for (const output of view.flowOutputs)
+                this.#claimedOutputs.set(output.value, output);
+        }
+        try {
+            for (const view of views) this.#bind(view);
+            for (const rewrite of this.#encodingRewrites) rewrite();
+        } finally {
+            this.#claimedOutputs.clear();
+            this.#encodingRewrites.length = 0;
+        }
+        return Array.from(this.#views.keys()).filter(
+            (view) => view.getDataInitializationState() === "none"
+        );
     }
 
     /** @param {View} view */
@@ -223,11 +275,16 @@ export default class ColumnarViewBinding {
 
     /** @param {View} view */
     *sourceDependencies(view) {
+        for (const { source } of this.#sourceBindings(view)) yield source;
+    }
+
+    /** @param {View} view */
+    *#sourceBindings(view) {
         const relation = this.#views.get(view)?.relation;
         if (relation === undefined) return;
         const handles = new Set(this.#graph.sourceDependencies(relation));
-        for (const { handle, source } of this.#sources.values()) {
-            if (handles.has(handle)) yield source;
+        for (const binding of this.#sources.values()) {
+            if (handles.has(binding.handle)) yield binding;
         }
     }
 
@@ -337,6 +394,7 @@ export default class ColumnarViewBinding {
         );
         owner.readout = new ColumnarReadout();
         this.#readouts.set(handle, owner.readout);
+        this.#initializingEndpoints.add(handle);
     }
 
     /** @param {BoundView} owner @param {Handle} handle */
@@ -486,6 +544,7 @@ export default class ColumnarViewBinding {
                     );
                     this.#produced.set(output, relation);
                     this.#outputs.set(relation, output);
+                    this.#initializingEndpoints.add(relation);
                 }
             } catch (error) {
                 throw annotateSpecError(error, location);
@@ -549,6 +608,9 @@ export default class ColumnarViewBinding {
             sources,
             parameters,
             replayRequests,
+            suspendedEndpoints: this.#initializingEndpoints.size
+                ? this.#initializingEndpoints
+                : undefined,
         });
         for (const [handle, state] of result.collectors) {
             const readout = this.#readouts.get(handle);
@@ -640,6 +702,7 @@ export default class ColumnarViewBinding {
             this.#readouts.delete(handle);
             this.#locations.delete(handle);
             this.#outputs.delete(handle);
+            this.#initializingEndpoints.delete(handle);
             this.#replayRequests.delete(handle);
             clearTimeout(this.#timers.get(handle)?.timer);
             this.#timers.delete(handle);
@@ -647,10 +710,7 @@ export default class ColumnarViewBinding {
         for (const [table, handle] of this.#tables)
             if (handles.has(handle)) this.#tables.delete(table);
         for (const [output, handle] of this.#produced) {
-            if (handles.has(handle)) {
-                this.#produced.delete(output);
-                this.#claimedOutputs.delete(output.value);
-            }
+            if (handles.has(handle)) this.#produced.delete(output);
         }
         if (!this.#views.size) {
             this.runtime.cancelUpdate(this.#settle);

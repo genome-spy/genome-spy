@@ -23,15 +23,14 @@ import { csv, data, eagerFixture } from "../../tests/columnarEagerFixture.js";
 /** @typedef {import("../view/view.js").default} View */
 
 function stubCsv() {
-    vi.stubGlobal(
-        "fetch",
-        vi.fn((url) =>
-            Promise.resolve(new Response(csv[data.url.indexOf(String(url))]))
-        )
+    const fetchCsv = vi.fn((url) =>
+        Promise.resolve(new Response(csv[data.url.indexOf(String(url))]))
     );
+    vi.stubGlobal("fetch", fetchCsv);
     onTestFinished(() => {
         vi.unstubAllGlobals();
     });
+    return fetchCsv;
 }
 
 /** @param {View} root @param {string} name */
@@ -399,6 +398,214 @@ test("picks the current snapshot and removes only the disposed view's branch", a
         rows: [{ key: "c", pos: 6, score: 11 }],
         truncated: false,
     });
+});
+
+test.each([true, false])(
+    "reuses inherited columnar data when an inserted track starts visible=%s",
+    async (visible) => {
+        const fetchCsv = stubCsv();
+        const { view: root, context } = await createHeadlessEngine(
+            {
+                name: "tracks",
+                data,
+                params: [
+                    { name: "factor", value: 2 },
+                    { name: "showInserted", value: visible },
+                ],
+                transform: [
+                    {
+                        type: "formula",
+                        as: "scaled",
+                        expr: "datum.pos * factor",
+                    },
+                ],
+                vconcat: [{ name: "original", mark: "point" }],
+            },
+            { columnar: true }
+        );
+        onTestFinished(() => root.disposeSubtree());
+
+        const views = createViewMutationApi({ viewRoot: root });
+        const original = views.get({ scope: [], view: "original" });
+        const source = root.getDataSource();
+        const inserted = await views.insert("root", {
+            name: "inserted",
+            visible: { expr: "showInserted" },
+            transform: [
+                { type: "values", field: "scaled", param: "values" },
+                {
+                    type: "formula",
+                    as: "adjusted",
+                    expr: "datum.scaled + values[0]",
+                },
+            ],
+            mark: "point",
+        });
+
+        const insertedView = unit(root, "inserted");
+        if (!visible) {
+            expect(() => inserted.data.read(all)).toThrow(
+                "View data is not ready."
+            );
+            root.paramRuntime.setValue("showInserted", true);
+            await waitUntil(() => insertedView.getDataReadout()?.completed);
+        }
+        expect(inserted.data.read(all).rows.map((row) => row.adjusted)).toEqual(
+            [8, 12, 16]
+        );
+        expect(context.dataFlow.collectors).toEqual([]);
+
+        root.paramRuntime.setValue("factor", 3);
+        await root.paramRuntime.whenPropagated();
+        expect(original.data.read(all).rows.map((row) => row.scaled)).toEqual([
+            6, 12, 18,
+        ]);
+        expect(inserted.data.read(all).rows.map((row) => row.adjusted)).toEqual(
+            [12, 18, 24]
+        );
+
+        const removed = vi.fn();
+        insertedView.getDataReadout().observe(removed);
+        await views.remove(inserted);
+        root.paramRuntime.setValue("factor", 4);
+        await root.paramRuntime.whenPropagated();
+        expect(original.data.read(all).rows.map((row) => row.scaled)).toEqual([
+            8, 16, 24,
+        ]);
+        expect(removed).not.toHaveBeenCalled();
+        expect(context.dataFlow.dataSources).toEqual([source]);
+        expect(fetchCsv).toHaveBeenCalledTimes(data.url.length);
+    }
+);
+
+test("an inserted view waits for fonts while the existing graph replays", async () => {
+    const fontRequested = Promise.withResolvers();
+    const fontReady = Promise.withResolvers();
+    const measureWidth = vi.fn(() => 10);
+    let waitingForFont = false;
+    onTestFinished(() => fontReady.resolve(undefined));
+
+    const { view: root } = await createHeadlessEngine(
+        {
+            name: "tracks",
+            data: { values: [{ label: "a" }] },
+            params: [{ name: "factor", value: 1 }],
+            vconcat: [
+                {
+                    name: "original",
+                    transform: [{ type: "formula", expr: "factor", as: "out" }],
+                    mark: "point",
+                },
+            ],
+        },
+        {
+            columnar: true,
+            contextOptions: {
+                textMetrics: {
+                    requestFont({ font }) {
+                        if (font === "Delayed") {
+                            waitingForFont = true;
+                            fontRequested.resolve(undefined);
+                        }
+                        return { measureWidth, getHeight: () => 10 };
+                    },
+                    async waitUntilReady() {
+                        if (waitingForFont) await fontReady.promise;
+                    },
+                },
+            },
+        }
+    );
+    onTestFinished(() => root.disposeSubtree());
+    const views = createViewMutationApi({ viewRoot: root });
+    const insertion = views.insert("root", {
+        name: "measured",
+        transform: [
+            {
+                type: "measureText",
+                field: "label",
+                font: "Delayed",
+                fontSize: 10,
+                as: "length",
+            },
+            { type: "values", field: "length", param: "lengths" },
+        ],
+        mark: "point",
+    });
+
+    await fontRequested.promise;
+    root.paramRuntime.setValue("factor", 2);
+    await root.paramRuntime.whenPropagated();
+    const original = views.get({ scope: [], view: "original" });
+    expect(original.data.read(all).rows).toEqual([{ label: "a", out: 2 }]);
+    const earlyMeasurements = measureWidth.mock.calls.length;
+
+    fontReady.resolve(undefined);
+    const measured = await insertion;
+    expect(earlyMeasurements).toBe(0);
+    expect(measured.data.read(all).rows).toEqual([{ label: "a", length: 10 }]);
+});
+
+test("rolls back a failed columnar insertion while existing views keep updating", async () => {
+    const loading = Promise.withResolvers();
+    const loaded = Promise.withResolvers();
+    vi.stubGlobal("fetch", async () => {
+        loading.resolve(undefined);
+        await loaded.promise;
+        return new Response("value\n4\n");
+    });
+    onTestFinished(() => {
+        loaded.resolve(undefined);
+        vi.unstubAllGlobals();
+    });
+
+    const { view: root, context } = await createHeadlessEngine(
+        {
+            name: "tracks",
+            params: [{ name: "count", value: 1 }],
+            vconcat: [
+                {
+                    name: "original",
+                    data: { values: [{}] },
+                    transform: [
+                        { type: "formula", expr: "count", as: "result" },
+                    ],
+                    mark: "point",
+                },
+            ],
+        },
+        { columnar: true }
+    );
+    onTestFinished(() => root.disposeSubtree());
+    const sources = context.dataFlow.dataSources;
+    const views = createViewMutationApi({ viewRoot: root });
+    const original = views.get({ scope: [], view: "original" });
+    const failed = expect(
+        views.insert("root", {
+            name: "inserted",
+            data: { url: "new.csv" },
+            transform: [
+                { type: "formula", expr: "datum.missing + 1", as: "result" },
+            ],
+            mark: "point",
+        })
+    ).rejects.toThrow(/missing/);
+
+    await loading.promise;
+    root.paramRuntime.setValue("count", 2);
+    await root.paramRuntime.whenPropagated();
+    expect(original.data.read(all).rows).toEqual([{ result: 2 }]);
+    loaded.resolve(undefined);
+    await failed;
+
+    expect(views.root().children()).toEqual([original]);
+    expect(context.dataFlow.dataSources).toEqual(sources);
+    const repaired = await views.insert("root", {
+        name: "inserted",
+        data: { url: "new.csv" },
+        mark: "point",
+    });
+    expect(repaired.data.read(all).rows).toEqual([{ value: 4 }]);
 });
 
 test("binds a hidden outer value producer and owns independent replay timers", async () => {

@@ -136,6 +136,50 @@ async function runScene(page, origin, columnar) {
         await expect
             .poll(sample)
             .toEqual([{ rgba: [255, 255, 255, 255], pick: "empty" }, kept]);
+        if (columnar) {
+            const spec = browserSpec().vconcat[1];
+            await page.evaluate(
+                async (spec) => {
+                    const { views } = globalThis.browserFixture;
+                    await views.insert({ scope: [], view: "probe" }, spec);
+                },
+                {
+                    ...spec,
+                    name: "inserted",
+                    transform: [
+                        {
+                            type: "formula",
+                            expr: "datum.pos * 10",
+                            as: "score",
+                        },
+                    ],
+                }
+            );
+
+            const inserted = { scope: [], view: "inserted" };
+            await expect
+                .poll(() =>
+                    page.evaluate(async (address) => {
+                        const { views } = globalThis.browserFixture;
+                        const bounds = views.getLayoutBounds(address);
+                        if (!bounds) return;
+                        const hit = await views.get(address).marks.pick({
+                            x: bounds.x + bounds.width * 0.5,
+                            y: bounds.y + bounds.height * 0.6,
+                        });
+                        if (hit.status === "hit") return hit.hit.datum;
+                    }, inserted)
+                )
+                .toEqual({ key: "b", pos: 4, score: 40 });
+
+            await page.evaluate((address) => {
+                const { views } = globalThis.browserFixture;
+                return views.remove(address);
+            }, inserted);
+            await expect
+                .poll(sample)
+                .toEqual([{ rgba: [255, 255, 255, 255], pick: "empty" }, kept]);
+        }
         const failedSources = await page.evaluate(() =>
             globalThis.browserFixture.dataLoading
                 .getSnapshot()

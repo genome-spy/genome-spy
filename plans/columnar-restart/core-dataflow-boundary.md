@@ -348,7 +348,12 @@ failure. The proof keeps the lazy decoders' row emissions.
    WebGL drawing and picking after replay. Authored GFF3 and indexed FASTA run
    through the lazy loaders. The example sweep established the current headless
    and WebGL parity baseline. The authored two-CSV regression verifies sibling
-   publication and recovery with both shared and per-branch reductions.
+   publication and recovery with both shared and per-branch reductions. Live
+   insertion and first-show activation use the same binding and source ownership
+   as startup. New collectors and value outputs stay pending during font and
+   source initialization while existing views continue to settle. The mutation
+   receives errors from the first settlement and owns rollback.
+   [Live insertion results](journal.md#live-columnar-subtree-insertion) ·
    [Remaining cutover work](#remaining-cutover-work) ·
    [Headless binding results](journal.md#authored-eager-core-binding) ·
    [Eager browser proof](journal.md#eager-browser-proof)
@@ -387,9 +392,6 @@ callers confirm the boundary.
 
 ### Remaining cutover work
 
-- Bind live subtree insertion to the existing columnar graph. Extend the subtree
-  removal case to insert a view sharing the source, update both views, then
-  remove the new view and verify replay on the survivor.
 - Provide facet and placement reads for WebGPU and Canvas/SVG. Compare a faceted
   example with an empty child range against the pinned row renderers.
 - Move App sample identity, metadata sources, and regrouping onto the host

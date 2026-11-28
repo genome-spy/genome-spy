@@ -30,6 +30,43 @@ export async function initializeViewData(
     textMetrics,
     onDataFlowBuilt
 ) {
+    return initializeWithVisibility(viewRoot, async () => {
+        const { required } = getInitializationDependencies(viewRoot);
+        const visibilityPredicate = (/** @type {View} */ view) =>
+            required.has(view);
+        const { dataFlow: builtDataFlow } = initializeViewSubtree(
+            viewRoot,
+            dataFlow,
+            visibilityPredicate
+        );
+        onDataFlowBuilt(builtDataFlow);
+
+        // Have to wait until asynchronous font loading is complete.
+        // Text mark's geometry builder and measureText transforms need font metrics
+        // before data can be converted into geometries or derived widths.
+        // TODO: Replace this subtree-wide wait with consumer-specific waits:
+        // await fonts inside text mark graphics updates and before loading data for
+        // subtrees that contain measureText transforms.
+        await textMetrics.waitUntilReady();
+        viewRoot.invalidateSizeCache();
+
+        // Find all data sources and initiate loading.
+        await loadViewSubtreeData(
+            viewRoot,
+            new Set(builtDataFlow.dataSources),
+            visibilityPredicate
+        );
+        return builtDataFlow;
+    });
+}
+
+/**
+ * Track visibility changes during loading and activate newly required views
+ * through the same initializer used by live mutations.
+ * @param {View} viewRoot
+ * @param {() => Promise<DataFlow>} initialize
+ */
+export async function initializeWithVisibility(viewRoot, initialize) {
     // During initial loading a parameter can change after we selected the sources.
     const context = viewRoot.context;
     let changed = false;
@@ -40,32 +77,7 @@ export async function initializeViewData(
         context.requestVisibilityRefresh = undefined;
     });
 
-    const { required } = getInitializationDependencies(viewRoot);
-    const visibilityPredicate = (/** @type {View} */ view) =>
-        required.has(view);
-    const { dataFlow: builtDataFlow } = initializeViewSubtree(
-        viewRoot,
-        dataFlow,
-        visibilityPredicate
-    );
-    onDataFlowBuilt(builtDataFlow);
-
-    // Have to wait until asynchronous font loading is complete.
-    // Text mark's geometry builder and measureText transforms need font metrics
-    // before data can be converted into geometries or derived widths.
-    // TODO: Replace this subtree-wide wait with consumer-specific waits:
-    // await fonts inside text mark graphics updates and before loading data for
-    // subtrees that contain measureText transforms.
-    await textMetrics.waitUntilReady();
-    viewRoot.invalidateSizeCache();
-
-    // Find all data sources and initiate loading.
-    await loadViewSubtreeData(
-        viewRoot,
-        new Set(builtDataFlow.dataSources),
-        visibilityPredicate
-    );
-
+    const dataFlow = await initialize();
     while (changed && context.requestVisibilityRefresh) {
         changed = false;
         await refreshVisibility(viewRoot);
@@ -87,7 +99,7 @@ export async function initializeViewData(
             });
         };
     }
-    return builtDataFlow;
+    return dataFlow;
 }
 
 /**
@@ -221,6 +233,13 @@ function initializeBatch(
     return completion;
 
     async function load() {
+        if (viewRoot.context.columnarBinding) {
+            return viewRoot.context.columnarBinding.initializeViews(
+                viewRoot,
+                viewsToInitialize
+            );
+        }
+
         // Only pre-existing materializations can provide a complete cache. A new
         // collector may receive just the tail of an in-flight load while fonts wait.
         const existingCollectors = new Set(dataFlow.collectors);

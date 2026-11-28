@@ -19,7 +19,7 @@ import { snapshot } from "./collector.js";
 /** @typedef {{value: unknown}} ParameterValue */
 /** @typedef {{revision: number, parameters: ParameterValue[]}} PendingReplay */
 /** @typedef {{kind: "transform", primary: Handle, operator: Operator, parameters: [string, Handle][], sides: [string, Handle][], deferred?: {pending?: PendingReplay}, cache?: {dependencies: unknown[], result: Result}}} Transform */
-/** @typedef {{results: Map<Handle, Result>, revision: number, replayRequests?: ReadonlyMap<Handle, number>, replays: Map<Handle, number | null>}} Evaluation */
+/** @typedef {{results: Map<Handle, Result>, revision: number, replayRequests?: ReadonlyMap<Handle, number>, suspendedEndpoints?: ReadonlySet<Handle>, replays: Map<Handle, number | null>}} Evaluation */
 
 // Some value producers only have an accepted candidate on nonempty input.
 export const retainValue = Symbol("retain produced value");
@@ -169,13 +169,16 @@ export class Graph {
      * collector and value output. A replay request admits a particular pending
      * revision. The result reports new replay revisions and cancellations for
      * the host's timers. Changes are available after the full pass.
-     * @param {{sources?: ReadonlyMap<Handle, SourceUpdate>, parameters?: ReadonlyMap<Handle, unknown>, replayRequests?: ReadonlyMap<Handle, number>}} [updates]
+     * The host can keep new collectors and value outputs pending while it
+     * prepares their resources, without blocking existing endpoints.
+     * @param {{sources?: ReadonlyMap<Handle, SourceUpdate>, parameters?: ReadonlyMap<Handle, unknown>, replayRequests?: ReadonlyMap<Handle, number>, suspendedEndpoints?: ReadonlySet<Handle>}} [updates]
      * @returns {Settlement}
      */
     settle({
         sources = new Map(),
         parameters = new Map(),
         replayRequests,
+        suspendedEndpoints,
     } = {}) {
         const revision = this.#revision + 1;
         const inputs = Array.from(sources, ([handle, update]) => {
@@ -221,11 +224,13 @@ export class Graph {
             results,
             revision,
             replayRequests,
+            suspendedEndpoints,
             replays: new Map(),
         };
         /** @type {Map<Handle, CollectorState>} */
         const changed = new Map();
         for (const [handle, endpoint] of this.#collectors) {
+            if (suspendedEndpoints?.has(handle)) continue;
             const result = this.#evaluate(endpoint.input, evaluation);
             if (result === endpoint.result) continue;
 
@@ -242,6 +247,7 @@ export class Graph {
         /** @type {Map<Handle, ValueState>} */
         const values = new Map();
         for (const [handle, endpoint] of this.#outputs) {
+            if (suspendedEndpoints?.has(handle)) continue;
             const result = this.#evaluate(handle, evaluation);
             if (result === endpoint.result) continue;
             const previous = endpoint.state;
@@ -264,6 +270,7 @@ export class Graph {
             endpoint.state = state;
         }
         for (const [handle, endpoint] of this.#outputs) {
+            if (suspendedEndpoints?.has(handle)) continue;
             endpoint.result = results.get(handle);
             if (values.has(handle)) endpoint.state = values.get(handle);
         }
@@ -324,7 +331,8 @@ export class Graph {
 
     /** @param {Handle} handle @param {Evaluation} evaluation @returns {Result} */
     #evaluate(handle, evaluation) {
-        const { results } = evaluation;
+        const { results, suspendedEndpoints } = evaluation;
+        if (suspendedEndpoints?.has(handle)) return pending;
         if (results.has(handle)) return results.get(handle);
         const node = this.#requireRelation(handle);
         const result =
