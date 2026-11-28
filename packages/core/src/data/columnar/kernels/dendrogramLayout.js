@@ -25,7 +25,7 @@ const OUTPUT_FIELDS = [
     "targetOffset",
 ];
 
-/** @param {import("../../../core/src/spec/transform.js").DendrogramParams} params */
+/** @param {import("../../../spec/transform.js").DendrogramParams} params */
 export function dendrogramFields(params) {
     const categorical = params.leaf !== undefined;
     if (categorical) {
@@ -94,7 +94,7 @@ export function layoutDendrogram(data, access, getLeafOrder) {
         leafAccessor,
         siblingOrderAccessor,
     } = access;
-    /** @type {import("../../../core/src/spec/channel.js").Scalar[]} */
+    /** @type {import("../../../spec/channel.js").Scalar[]} */
     let categories = [];
     /** @type {Map<string | number, LayoutNode<Row>>} */
     const byKey = new Map();
@@ -270,7 +270,7 @@ function assignCategories(leaves, leafAccessor, getLeafOrder) {
     return categories;
 }
 
-/** @param {unknown} values @returns {asserts values is import("../../../core/src/spec/channel.js").Scalar[]} */
+/** @param {unknown} values @returns {asserts values is import("../../../spec/channel.js").Scalar[]} */
 function validateCategories(values) {
     if (
         !Array.isArray(values) ||

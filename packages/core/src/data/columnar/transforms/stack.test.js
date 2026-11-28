@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { compileExpression } from "../../../core/src/paramRuntime/expressionCompiler.js";
+import { compileExpression } from "../../../paramRuntime/expressionCompiler.js";
 import { snapshot } from "../collector.js";
 import { packRows } from "../fromRows.js";
 import { withOrdering } from "../ordering.js";
@@ -22,11 +22,13 @@ test.each(["unknown", "contiguous", "group ends"])(
         };
         const second = packRows([{ group: "A", order: 1, value: 1 }], "second");
         const stack = createStack({
+            type: "stack",
             groupby: ["group"],
             field: "value",
             sort: { field: "order" },
             offset: "diverging",
         });
+        /** @type {import("../block.js").Facet} */
         const facet = { key: null, blocks: [first, second] };
         if (grouping !== "unknown")
             withOrdering(facet, {
@@ -74,7 +76,7 @@ test("regroups noncontiguous keys after Formula overwrites a certified field", (
         { expr: "datum.group % 2", as: "group" },
         compileExpression
     ).run(input, {}, {});
-    const stack = createStack({ groupby: ["group"] });
+    const stack = createStack({ type: "stack", groupby: ["group"] });
     const output = snapshot(stack.run(rewritten, {}, {}), 1);
     expect(
         Array.from({ length: output.rowCount }, (_, i) => output.readRow(i))

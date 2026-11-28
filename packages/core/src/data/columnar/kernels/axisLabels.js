@@ -5,9 +5,9 @@ import {
     removeOverlappingAxisLabels,
 } from "./axisLabelOverlap.js";
 
-/** @typedef {import("../../../core/src/spec/transform.js").AxisLabelLayoutParams} AxisLabelLayoutParams */
+/** @typedef {import("../../../spec/transform.js").AxisLabelLayoutParams} AxisLabelLayoutParams */
 /** @typedef {import("./scalePosition.js").LayoutScale} VegaScale */
-/** @typedef {import("../../../core/src/spec/channel.js").Scalar} Scalar */
+/** @typedef {import("../../../spec/channel.js").Scalar} Scalar */
 /**
  * @template Row
  * @typedef {{

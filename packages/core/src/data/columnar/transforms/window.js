@@ -1,4 +1,4 @@
-import { compare } from "vega-util";
+import { accessor, compare } from "vega-util";
 import { rowCount, separateRepeatedRows } from "../block.js";
 import { bindField, fieldPath, markDenseColumn } from "../fields.js";
 import partitionRows, { contiguousGroups } from "../kernels/partitionRows.js";
@@ -6,7 +6,7 @@ import { prepareWindow, evaluateWindow } from "../kernels/windowPartition.js";
 import { getContiguousGroups, preserveOrdering } from "../ordering.js";
 
 /** @typedef {import("../block.js").Block} Block */
-/** @typedef {import("../../../core/src/spec/transform.js").WindowParams | import("../../../core/src/spec/transform.js").JoinAggregateParams} Spec */
+/** @typedef {import("../../../spec/transform.js").WindowParams | import("../../../spec/transform.js").JoinAggregateParams} Spec */
 
 /**
  * Sort logical positions in an ordinary array and resolve their physical rows
@@ -59,7 +59,10 @@ export function createWindow(spec) {
                 const plan = prepared.bind(bind);
                 const groupKeys = groupPaths.map(bind);
                 const compareRows = sortPaths
-                    ? compare(sortPaths.map(bind), sort.order)
+                    ? compare(
+                          sortPaths.map((path) => accessor(bind(path))),
+                          sort.order
+                      )
                     : undefined;
                 const contiguous = getContiguousGroups(facet, groupPaths);
                 const groups = contiguous

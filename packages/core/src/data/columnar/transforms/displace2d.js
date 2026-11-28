@@ -28,7 +28,7 @@ function dimension(value, compile) {
     };
 }
 
-/** @param {import("../../../core/src/spec/transform.js").Displace2DParams} spec @param {ExpressionCompiler} [compile] @param {string} [viewportInput] @returns {import("../graph.js").Operator} */
+/** @param {import("../../../spec/transform.js").Displace2DParams} spec @param {ExpressionCompiler} [compile] @param {string} [viewportInput] @returns {import("../graph.js").Operator} */
 export function createDisplace2D(
     {
         x,

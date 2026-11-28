@@ -1,6 +1,6 @@
 /** @typedef {string | number | boolean} Scalar */
 /** @typedef {Map<number, boolean>} Memberships */
-/** @typedef {import("../../../core/src/spec/transform.js").SetIntersectionParams} SetIntersectionParams */
+/** @typedef {import("../../../spec/transform.js").SetIntersectionParams} SetIntersectionParams */
 
 /** @param {SetIntersectionParams} params */
 export function validateSetIntersection(params) {

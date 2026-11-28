@@ -2,7 +2,7 @@ import { mapBlocks, physicalIndex, rowCount } from "../block.js";
 import { bindField, fieldPath } from "../fields.js";
 import { truncateText, DEFAULT_ELLIPSIS } from "../kernels/truncateText.js";
 
-/** @param {import("../../../core/src/spec/transform.js").TruncateTextParams} spec @param {import("./measureText.js").TextMeasure} measure @returns {import("../graph.js").Operator} */
+/** @param {import("../../../spec/transform.js").TruncateTextParams} spec @param {import("./measureText.js").TextMeasure} measure @returns {import("../graph.js").Operator} */
 export function createTruncateText(
     { field, as = field, ellipsis = DEFAULT_ELLIPSIS, fontSize, limit },
     measure

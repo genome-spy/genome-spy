@@ -45,7 +45,7 @@ export function graphOutputs() {
     return { graph, annotations, points, names, scores, labels };
 }
 
-/** @param {readonly Readonly<Record<string, unknown>>[]} rows @returns {import("../../dataflow/src/graph.js").SourceUpdate} */
+/** @param {readonly Readonly<Record<string, unknown>>[]} rows @returns {import("../../core/src/data/columnar/graph.js").SourceUpdate} */
 export function rowsInput(rows) {
     return {
         status: "ready",

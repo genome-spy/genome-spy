@@ -3,7 +3,7 @@ import { bindField, fieldPath } from "../fields.js";
 import { bindScalar } from "../expressions/scalar.js";
 
 /** @typedef {(text: string, fontSize?: number) => number} TextMeasure */
-/** @param {import("../../../core/src/spec/transform.js").MeasureTextParams} spec @param {TextMeasure} measure @param {import("../expressions/scalar.js").ExpressionCompiler} [compile] @returns {import("../graph.js").Operator} */
+/** @param {import("../../../spec/transform.js").MeasureTextParams} spec @param {TextMeasure} measure @param {import("../expressions/scalar.js").ExpressionCompiler} [compile] @returns {import("../graph.js").Operator} */
 export function createMeasureText({ field, fontSize, as }, measure, compile) {
     const size = bindScalar(fontSize, compile);
     const path = fieldPath(field);

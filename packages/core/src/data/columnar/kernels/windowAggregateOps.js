@@ -19,7 +19,7 @@ const ORDERED_OPS = new Set(["min", "max", "q1", "median", "q3"]);
 const MOMENT_OPS = new Set(["mean", "variance"]);
 
 /**
- * @typedef {import("../../../core/src/spec/transform.js").AggregateOp} AggregateOp
+ * @typedef {import("../../../spec/transform.js").AggregateOp} AggregateOp
  * @typedef {Exclude<AggregateOp, "count">} FieldAggregateOp
  * @typedef {{ op: FieldAggregateOp, resultIndex: number }} AggregateResult
  */

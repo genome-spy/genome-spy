@@ -1708,3 +1708,32 @@ upload and presentation.
 
 The detached `tmp/columnar-row-baseline` worktree pins the verified readout
 revision for the later Core cutover comparison.
+
+### Binding prerequisites
+
+Deferred replay now lives on a consumer binding in `Graph`. The graph compares
+the values the operator used with the latest accepted values. It reports a
+pending revision to the host and accepts an explicit request for that revision.
+Tests cover a host parameter, multiple consumers of one `values` output, a
+superseded timer, and same-pass consumption of a new value on fresh upstream
+data. Equal and failed value production retain the accepted value without
+changing timer requests. The production Core binding will own timer lifetime.
+[Replay tests](../../packages/dataflow-bench/src/reactiveInputs.test.js)
+
+The packaging probe installed a real Core tarball outside the worktree. The
+first relocation exposed relative specification type paths and Vega accessor
+typing differences. Core's pinned `vega-util` expects sort accessors with
+metadata. Stack and Window now use its `accessor` helper, as Collect already
+does. Relocating the type imports made the existing declaration build work.
+
+A temporary import of the engine through Core's root, `minimal`, and `full`
+entries exercised a source-to-collector settlement from the installed tarball.
+The consumer type checked an actual `Graph` call and rejected a string replay
+revision. Chromium exercised the same graph through the packaged browser bundle.
+The browser bundle expects a browser DOM, so the initial Node import of that
+entry failed at `HTMLElement`. The final layout has one source tree under Core
+and the private workspace still supplies the Node bench entry.
+
+The final tarball passed runtime and type checks from a second offline consumer
+with no private workspace package installed. The Core and benchmark suites
+passed 4,532 tests, and the Node fixture produced its three expected revisions.

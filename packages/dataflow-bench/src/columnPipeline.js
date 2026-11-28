@@ -9,7 +9,7 @@ export function prepareColumns(facets) {
     }));
 }
 
-/** @param {readonly import("../../dataflow/src/graph.js").Operator[]} operators @param {Readonly<Record<string, unknown>>} [initial] */
+/** @param {readonly import("../../core/src/data/columnar/graph.js").Operator[]} operators @param {Readonly<Record<string, unknown>>} [initial] */
 export function columnPipeline(operators, initial = {}) {
     const graph = new Graph();
     const source = graph.source("fixture input");
@@ -26,7 +26,7 @@ export function columnPipeline(operators, initial = {}) {
     );
     const collector = graph.collect(terminal, "fixture output");
     return {
-        /** @param {import("../../dataflow/src/block.js").Table} table */
+        /** @param {import("../../core/src/data/columnar/block.js").Table} table */
         submit(table) {
             graph.settle({
                 sources: new Map([[source, { status: "ready", table }]]),

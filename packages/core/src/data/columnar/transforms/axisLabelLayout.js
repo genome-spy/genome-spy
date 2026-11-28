@@ -17,7 +17,7 @@ function optional(name) {
     };
 }
 
-/** @param {import("../../../core/src/spec/transform.js").AxisLabelLayoutParams} spec @param {string} [geometryInput] @returns {import("../graph.js").Operator} */
+/** @param {import("../../../spec/transform.js").AxisLabelLayoutParams} spec @param {string} [geometryInput] @returns {import("../graph.js").Operator} */
 export function createAxisLabelLayout(spec, geometryInput = "axisGeometry") {
     validateAxisLabelLayout(spec);
     const labelWidth = bindBlockRowField(fieldPath(spec.labelWidth));
@@ -28,7 +28,7 @@ export function createAxisLabelLayout(spec, geometryInput = "axisGeometry") {
     const explicit = optional("explicit");
     const zoomExtent = optional("zoomExtent");
     const value =
-        /** @type {(row: import("../blockRows.js").BlockRow) => import("../../../core/src/spec/channel.js").Scalar} */ (
+        /** @type {(row: import("../blockRows.js").BlockRow) => import("../../../spec/channel.js").Scalar} */ (
             optional("value")
         );
     const chromLabel =

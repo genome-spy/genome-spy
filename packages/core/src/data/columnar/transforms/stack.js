@@ -1,5 +1,5 @@
 import { sum } from "d3-array";
-import { compare } from "vega-util";
+import { accessor, compare } from "vega-util";
 import { separateRepeatedRows } from "../block.js";
 import { blockRows, bindBlockRowField, selectBlockRuns } from "../blockRows.js";
 import { fieldPath } from "../fields.js";
@@ -7,7 +7,7 @@ import partitionRows, { contiguousGroups } from "../kernels/partitionRows.js";
 import { getContiguousGroups } from "../ordering.js";
 
 /** @typedef {import("../blockRows.js").BlockRow} BlockRow */
-/** @param {import("../../../core/src/spec/transform.js").StackParams} spec @returns {import("../graph.js").Operator} */
+/** @param {import("../../../spec/transform.js").StackParams} spec @returns {import("../graph.js").Operator} */
 export function createStack({
     groupby,
     field,
@@ -27,7 +27,7 @@ export function createStack({
         ? compare(
               [sort.field]
                   .flat()
-                  .map((name) => bindBlockRowField(fieldPath(name))),
+                  .map((name) => accessor(bindBlockRowField(fieldPath(name)))),
               sort.order
           )
         : undefined;

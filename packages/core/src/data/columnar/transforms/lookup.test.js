@@ -9,6 +9,7 @@ test("scopes self lookup by file and supports forward references", () => {
         { id: "a", target: "b", length: 1 },
         { id: "b", target: "missing", length },
     ];
+    /** @type {import("../block.js").Table} */
     const table = [
         {
             key: null,
@@ -43,9 +44,11 @@ test("reads single-key matches across side blocks in selected order", () => {
         ]),
         selection: Uint32Array.of(1, 0, 2, 1),
     };
+    /** @type {import("../block.js").Table} */
     const table = [{ key: null, blocks: [input] }];
     /** @param {number} length */
     function run(length) {
+        /** @type {import("../block.js").Table} */
         const side = [
             {
                 key: null,

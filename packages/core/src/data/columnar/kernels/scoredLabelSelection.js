@@ -3,7 +3,7 @@ import { getScalePositionAdjustment } from "./scalePosition.js";
 import ReservationMap from "./reservationMap.js";
 import { topK } from "./topK.js";
 
-/** @param {import("../../../core/src/spec/transform.js").FilterScoredLabelsParams} spec */
+/** @param {import("../../../spec/transform.js").FilterScoredLabelsParams} spec */
 export function getScoredLabelChannel(spec) {
     const channel = spec.channel ?? "x";
     if (channel !== "x" && channel !== "y") {
@@ -16,7 +16,7 @@ export function getScoredLabelChannel(spec) {
  * Bind the field reads once. A call fits labels against the current domain and
  * axis length, in stable score order.
  * @template Row
- * @param {import("../../../core/src/spec/transform.js").FilterScoredLabelsParams} spec
+ * @param {import("../../../spec/transform.js").FilterScoredLabelsParams} spec
  * @param {{getScale: () => import("./scalePosition.js").LayoutScale, getAxisLength: () => number}} resolution
  * @param {{
  *     start: (row: Row) => number,

@@ -8,7 +8,7 @@ import {
     WINDOW_ONLY_OPS,
 } from "./windowOps.js";
 
-/** @typedef {import("../../../core/src/spec/transform.js").WindowParams | import("../../../core/src/spec/transform.js").JoinAggregateParams} Params */
+/** @typedef {import("../../../spec/transform.js").WindowParams | import("../../../spec/transform.js").JoinAggregateParams} Params */
 
 /** @template Row @typedef {{frame: [number | null, number | null], sharedFrame: boolean, ignorePeers: boolean, needsFrame: boolean, needsPeerBounds: boolean, outputFields: string[], partitionEvaluators: PartitionEvaluator<Row>[]}} BoundWindow */
 
@@ -101,7 +101,7 @@ export function prepareWindow(params, prepareField) {
             const input = fieldless ? undefined : prepareField(field);
             binders.push((bindField) => {
                 const evaluate = createWindowOperation(
-                    /** @type {import("../../../core/src/spec/transform.js").WindowOnlyOp} */ (
+                    /** @type {import("../../../spec/transform.js").WindowOnlyOp} */ (
                         op
                     ),
                     fieldless ? undefined : bindField(input),
@@ -163,7 +163,7 @@ export function prepareWindow(params, prepareField) {
 
 /**
  * @typedef {object} CompiledOperation
- * @prop {import("../../../core/src/spec/transform.js").WindowOp} op
+ * @prop {import("../../../spec/transform.js").WindowOp} op
  * @prop {"aggregate" | "window"} kind
  * @prop {string | null} field
  * @prop {number | null | undefined} parameter

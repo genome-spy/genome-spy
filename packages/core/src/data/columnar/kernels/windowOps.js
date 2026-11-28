@@ -49,7 +49,7 @@ export const FIELDLESS_WINDOW_OPS = new Set([
 
 /**
  * @template Row
- * @param {import("../../../core/src/spec/transform.js").WindowOnlyOp} op
+ * @param {import("../../../spec/transform.js").WindowOnlyOp} op
  * @param {((row: Row) => any) | undefined} accessor
  * @param {number | null | undefined} parameter
  * @returns {PartitionEvaluator<Row>}

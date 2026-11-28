@@ -126,6 +126,7 @@ test("continues typed sums in visit order through a coercible suffix", () => {
         },
         file: "numeric prefix",
     };
+    /** @type {string[]} */
     const coercions = [];
     const mixed = packRows(
         [

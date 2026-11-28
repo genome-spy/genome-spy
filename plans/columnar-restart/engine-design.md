@@ -7,14 +7,20 @@ transforms.
 
 ## Package layout
 
-| Area                                                | Responsibility                                                                                                                                                  |
-| --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `packages/dataflow/src/graph.js`                    | Build and run an inspectable graph with explicit primary inputs, parameter dependencies, side inputs, and output endpoints. Start with synchronous propagation. |
-| `packages/dataflow/src/block.js` and `collector.js` | Hold ordered column blocks and publish settled snapshots with facet, file, readiness, and revision information.                                                 |
-| `packages/dataflow/src/fromRows.js`                 | Convert plain record inputs at one ingress boundary.                                                                                                            |
-| `packages/dataflow/src/transforms/`                 | Register one discoverable module per transform. Keep field binding, validation, and the column kernel together.                                                 |
-| `packages/dataflow/src/expressions/`                | Adapt GenomeSpy expression parsing and evaluation to bound columns and parameter values.                                                                        |
-| `packages/dataflow-bench/`                          | Generate seeded inputs, run both engines, and capture comparisons. Keep small algorithmic tests beside their engine modules.                                    |
+Core packages the engine's source under `src/data/columnar`. The private
+[`@genome-spy/dataflow` entry](../../packages/dataflow/src/index.js) re-exports
+that source for standalone Node execution. Core-relative specification imports
+are type-only. Engine execution depends on the inputs and services supplied by
+its host.
+
+| Area                                                          | Responsibility                                                                                                                                                  |
+| ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/core/src/data/columnar/graph.js`                    | Build and run an inspectable graph with explicit primary inputs, parameter dependencies, side inputs, and output endpoints. Start with synchronous propagation. |
+| `packages/core/src/data/columnar/block.js` and `collector.js` | Hold ordered column blocks and publish settled snapshots with facet, file, readiness, and revision information.                                                 |
+| `packages/core/src/data/columnar/fromRows.js`                 | Convert plain record inputs at one ingress boundary.                                                                                                            |
+| `packages/core/src/data/columnar/transforms/`                 | Register one discoverable module per transform. Keep field binding, validation, and the column kernel together.                                                 |
+| `packages/core/src/data/columnar/expressions/`                | Adapt GenomeSpy expression parsing and evaluation to bound columns and parameter values.                                                                        |
+| `packages/dataflow-bench/`                                    | Generate seeded inputs, run both engines, and capture comparisons. Keep small algorithmic tests beside their engine modules.                                    |
 
 Core will translate view specs into bound inputs, operators, and outputs.
 Standalone tests build the same graph directly from in-memory data and existing
@@ -43,7 +49,7 @@ or host-service dependencies, and output endpoints. Keep these edges visible to
 the owning graph. The host owns dispatch, transport, cancellation, and backend
 resource lifetime. The engine owns dependency readiness and acceptance of
 results. Explicit dataset and signal boundaries have a precedent in VegaFusion.
-[First-slice graph](../../packages/dataflow/src/graph.js)
+[First-slice graph](../../packages/core/src/data/columnar/graph.js)
 [VegaFusion communication plan](https://vegafusion.io/about/how_it_works.html)
 
 - **On invalidation**, the affected outputs become pending for a new invocation

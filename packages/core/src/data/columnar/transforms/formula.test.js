@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vitest";
-import { compileExpression } from "../../../core/src/paramRuntime/expressionCompiler.js";
+import { compileExpression } from "../../../paramRuntime/expressionCompiler.js";
 import { createFormula } from "./formula.js";
 import { packRows } from "../fromRows.js";
 import { snapshot } from "../collector.js";
@@ -28,6 +28,7 @@ test("replaces one column without changing the input and preserves numeric preci
 
 test("copies a numeric prefix without evaluating rows again when the output turns mixed", () => {
     const input = [-0, 16777217, "category", NaN, undefined];
+    /** @type {number[]} */
     const read = [];
     const column = input.slice();
     for (let row = 0; row < input.length; row++) {

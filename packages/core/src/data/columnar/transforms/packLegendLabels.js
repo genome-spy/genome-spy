@@ -11,7 +11,7 @@ function dimension(value, fallback) {
         : () => value ?? fallback;
 }
 
-/** @param {import("../../../core/src/spec/transform.js").PackLegendLabelsParams} spec @param {import("../expressions/scalar.js").ExpressionCompiler} [compile] @returns {import("../graph.js").Operator} */
+/** @param {import("../../../spec/transform.js").PackLegendLabelsParams} spec @param {import("../expressions/scalar.js").ExpressionCompiler} [compile] @returns {import("../graph.js").Operator} */
 export function createPackLegendLabels(spec, compile) {
     const width = dimension(spec.labelWidth, 0);
     const size = dimension(spec.symbolSize, 100);

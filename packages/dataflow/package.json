@@ -6,16 +6,5 @@
   "exports": "./src/index.js",
   "scripts": {
     "test:tsc": "tsc --noEmit"
-  },
-  "dependencies": {
-    "d3-array": "^3.2.4",
-    "flatqueue": "^3.0.0",
-    "vega-expression": "^6.1.0",
-    "vega-scale": "^8.1.0",
-    "vega-util": "^2.1.3"
-  },
-  "devDependencies": {
-    "@types/d3-array": "^3.2.2",
-    "@types/estree": "^1.0.9"
   }
 }

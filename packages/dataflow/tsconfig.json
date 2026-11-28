@@ -1,5 +1,4 @@
 {
   "extends": "../../tsconfig.json",
-  "include": ["src", "../../external-typings/vega-scale.d.ts"],
-  "exclude": ["src/**/*.test.js"]
+  "include": ["src", "../../external-typings/vega-scale.d.ts"]
 }

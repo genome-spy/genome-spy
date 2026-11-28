@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { compileExpression } from "../../../core/src/paramRuntime/expressionCompiler.js";
+import { compileExpression } from "../../../paramRuntime/expressionCompiler.js";
 import { createFilter } from "./filter.js";
 import { packRows } from "../fromRows.js";
 import { snapshot } from "../collector.js";

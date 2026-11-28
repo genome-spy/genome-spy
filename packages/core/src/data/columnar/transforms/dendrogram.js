@@ -9,7 +9,7 @@ import { bindScalar } from "../expressions/scalar.js";
 import { retainValue } from "../graph.js";
 import { UNIQUE_ID_KEY } from "../kernels/identifierAllocator.js";
 
-/** @param {import("../../../core/src/spec/transform.js").DendrogramParams} spec @param {import("../expressions/scalar.js").ExpressionCompiler} [compile] @returns {import("../graph.js").Operator} */
+/** @param {import("../../../spec/transform.js").DendrogramParams} spec @param {import("../expressions/scalar.js").ExpressionCompiler} [compile] @returns {import("../graph.js").Operator} */
 export function createDendrogram(spec, compile) {
     const names = dendrogramFields(spec);
     const categorical = spec.leaf !== undefined;

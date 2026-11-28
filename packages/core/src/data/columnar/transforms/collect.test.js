@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { compileExpression } from "../../../core/src/paramRuntime/expressionCompiler.js";
+import { compileExpression } from "../../../paramRuntime/expressionCompiler.js";
 import { snapshot } from "../collector.js";
 import { packRows } from "../fromRows.js";
 import { Graph } from "../graph.js";
@@ -93,6 +93,7 @@ test("reuses certified facet order across filtering and checks the sort on each 
     expect(first.facets[0]).toBe(read(before).facets[0]);
     expect(read(changed).readRow(0).start).toBe(-3);
 
+    /** @type {import("../block.js").Table} */
     const replacement = [
         {
             key: null,

@@ -25,7 +25,7 @@ import { rowReference } from "./rowReference.js";
 
 /**
  * @param {import("./rowReference.js").Spec[]} specs
- * @param {import("../../dataflow/src/graph.js").Operator[]} operators
+ * @param {import("../../core/src/data/columnar/graph.js").Operator[]} operators
  * @param {import("./rowReference.js").InputFacet[]} input
  */
 function compare(specs, operators, input) {

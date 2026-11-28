@@ -25,7 +25,7 @@ import {
 
 /** @typedef {import("./rowReference.js").InputFacet} InputFacet */
 /** @typedef {import("./rowReference.js").Spec} Spec */
-/** @typedef {import("../../dataflow/src/graph.js").Operator} Operator */
+/** @typedef {import("../../core/src/data/columnar/graph.js").Operator} Operator */
 /** @typedef {{key: string[], members: string[][]}} Group */
 /** @typedef {{row: () => void, column: () => void}} Arms */
 
@@ -66,7 +66,7 @@ assert(
     ["generated", "scalar"].includes(options.expressions),
     "expressions must be generated or scalar"
 );
-/** @type {import("../../dataflow/src/expressions/compile.js").ExpressionCompiler} */
+/** @type {import("../../core/src/data/columnar/expressions/compile.js").ExpressionCompiler} */
 const compileExpression =
     options.expressions === "generated"
         ? compileHostExpression

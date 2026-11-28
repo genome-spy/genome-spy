@@ -9,8 +9,8 @@ import {
     packRows,
     physicalIndex,
     rowCount,
-} from "../../../dataflow/src/index.js";
-import { bindField, fieldPath } from "../../../dataflow/src/fields.js";
+} from "./columnar/index.js";
+import { bindField, fieldPath } from "./columnar/fields.js";
 import Collector from "./collector.js";
 import { isDataReady } from "./dataReadiness.js";
 import FlowNode from "./flowNode.js";
@@ -35,10 +35,10 @@ import {
 import { createViewMutationApi } from "../view/viewMutationApi.js";
 import UnitView from "../view/unitView.js";
 
-/** @typedef {import("../../../dataflow/src/graph.js").CollectorState} CollectorState */
-/** @typedef {import("../../../dataflow/src/graph.js").SourceUpdate} SourceUpdate */
-/** @typedef {import("../../../dataflow/src/graph.js").Handle} Handle */
-/** @typedef {import("../../../dataflow/src/graph.js").Values} Values */
+/** @typedef {import("./columnar/graph.js").CollectorState} CollectorState */
+/** @typedef {import("./columnar/graph.js").SourceUpdate} SourceUpdate */
+/** @typedef {import("./columnar/graph.js").Handle} Handle */
+/** @typedef {import("./columnar/graph.js").Values} Values */
 /** @typedef {import("../paramRuntime/types.js").ParamRef<unknown>} ParamRef */
 /** @typedef {import("./flowNode.js").Datum} Datum */
 /** @typedef {import("../types/flowBatch.js").FileBatch} FileBatch */
@@ -348,7 +348,7 @@ function createProbe(root, invalidatePicks) {
     /**
      * @param {View} view
      * @param {Handle} input
-     * @param {(compile: import("../../../dataflow/src/expressions/compile.js").ExpressionCompiler) => import("../../../dataflow/src/graph.js").Operator} make
+     * @param {(compile: import("./columnar/expressions/compile.js").ExpressionCompiler) => import("./columnar/graph.js").Operator} make
      * @param {Handle[]} owned
      */
     function attachExpression(view, input, make, owned) {

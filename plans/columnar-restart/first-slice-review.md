@@ -48,7 +48,7 @@ fresh record with the same cell values.
   derived side relation follows the same rules for pending, failed, and ready
   empty results. This covers the publication difference from the paused CSV
   probe in an isolated graph.
-  [Graph cases](../../packages/dataflow/src/graph.test.js)
+  [Graph cases](../../packages/core/src/data/columnar/graph.test.js)
 - **A physical file boundary survives a fork.** `UrlSource` emits file metadata
   per descriptor and `NamedSource` emits a file batch on replacement. The
   fixture retains both files in facet A on the detail branch while the summary

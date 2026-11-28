@@ -75,7 +75,7 @@ a named source by its resolved declaration identity. Share a loader only when
 its source definition and scoped load dependencies agree. Keep resolved scale
 dependencies tied to ref identity. Preserve the functions captured by Core's
 compiler in both generated and scalar evaluators.
-[Graph construction](../../packages/dataflow/src/graph.js),
+[Graph construction](../../packages/core/src/data/columnar/graph.js),
 [named scopes](../../packages/core/src/data/namedDataScope.js),
 [expression refs](../../packages/core/src/paramRuntime/expressionRef.js)
 
@@ -92,10 +92,10 @@ Start from Core's existing visibility and output-owner traversal. It keeps a
 hidden `values` producer active when a visible consumer uses the output only
 through a scale, encoding, or computed parameter. Follow the required views'
 bound source handles in place of the old walk through execution nodes.
-[Graph updates](../../packages/dataflow/src/graph.js),
+[Graph updates](../../packages/core/src/data/columnar/graph.js),
 [producer activation](../../packages/core/src/genomeSpy/viewDataInit.js),
 [subtree readiness](../../packages/core/src/view/dataReadiness.js),
-[coordinate lookup](../../packages/dataflow/src/transforms/coordinateLookup.js)
+[coordinate lookup](../../packages/core/src/data/columnar/transforms/coordinateLookup.js)
 
 **Use one Core settlement job.** Submit pending accepted source and scoped-value
 changes together in Core's existing reactive scheduler. Apply changed collector
@@ -109,7 +109,7 @@ needed for domain contribution decisions out of binding, so Core can keep that
 policy without inspecting runtime nodes.
 [Core reactivity](../../packages/core/docs/architecture/reactivity.md#coherent-synchronous-updates),
 [domain inputs](../../packages/core/src/scales/domainInputs.js),
-[graph outputs](../../packages/dataflow/src/graph.js)
+[graph outputs](../../packages/core/src/data/columnar/graph.js)
 
 **Separate current values from deferred replay.** Keep each parameter edge
 direct, whether it comes from a scoped Core ref or a `values` producer. Today
@@ -118,7 +118,7 @@ Formula-to-Filter check, submitting a new cutoff immediately replayed the
 Filter. Holding back the cutoff let a fresh Formula result reach the Filter with
 the old value. A direct `values` edge can cause the same early replay.
 [Debounce semantics](../../docs/grammar/transform/formula.md),
-[graph dependency check](../../packages/dataflow/src/graph.js),
+[graph dependency check](../../packages/core/src/data/columnar/graph.js),
 [isolated replacement test](../../packages/dataflow-bench/src/reactiveInputs.test.js)
 
 Keep immediate consumers on the existing update path. For each debounced
@@ -130,14 +130,17 @@ replay revision and when fresh input satisfies it. A `values` producer's equal
 output or failure retains its accepted revision. Producer errors still follow
 the ordinary reporting path.
 
-Core owns one timer per debounced operator. Restart it on a newer unconsumed
-revision and cancel it when the operator consumes that revision on fresh input
-or the view is disposed. Expiry queues a replay through the same settlement job
-for the pending revision. Settlement skips the request when that revision was
-already consumed or a newer revision restarted the delay. A graph-produced value
-is available directly to consumers in the pass that produces it. Core uses the
-settled replay requests to manage timers. `whenPropagated()` covers the
-scheduled replay once it is queued. Waiting for expiry is outside the barrier.
+`Graph.transform()` accepts `deferReplay` on a consumer binding. Settlement
+reports a pending version in `replays`, or `null` when it clears that request.
+`replayRequests` admits a specific version for a consumer. Core owns one timer
+per debounced operator. Restart it on a newer unconsumed revision and cancel it
+when the operator consumes that revision on fresh input or the view is disposed.
+Expiry queues a replay through the same settlement job for the pending revision.
+Settlement skips the request when that revision was already consumed or a newer
+revision restarted the delay. A graph-produced value is available directly to
+consumers in the pass that produces it. Core uses the settled replay requests to
+manage timers. `whenPropagated()` covers the scheduled replay once it is queued.
+Waiting for expiry is outside the barrier.
 [Existing replay contract](../../packages/core/docs/architecture/reactivity.md#coherent-synchronous-updates)
 
 A future asynchronous subgraph can submit its completion in a later synchronous
@@ -159,7 +162,7 @@ the production mutation preflight needs it. The same ownership and
 accepted-publication boundary lets a future async dispatch return in a later
 settlement.
 [Core mutation preflight](../../packages/core/src/view/containerMutationHelper.js),
-[graph disposal](../../packages/dataflow/src/graph.js),
+[graph disposal](../../packages/core/src/data/columnar/graph.js),
 [future completions](engine-design.md#future-asynchronous-subgraphs)
 
 ## Collector reads
@@ -182,6 +185,16 @@ filter returns no rows. Adapt the single unfaceted key at the consumer boundary.
 Use logical positions for iteration and ranges.
 [Facet lifecycle](../../packages/core/docs/architecture/views-and-dataflow.md#dataflow-graph)
 
+Keep the endpoint identity stable for its bound lifetime. Install the changed
+states for the whole settlement, then deliver ready-data callbacks to consumers
+with readable results, including ready empty results. Route pending and failed
+states through readiness and error handling. Domain invalidation has its own
+contract because an accessor can change while the publication revision stays the
+same. Keep lazy coverage tied to bound source lifetimes.
+[Mark data initialization](../../packages/core/src/data/flowInit.js),
+[domain subscriptions](../../packages/core/src/scales/domainInputs.js),
+[lazy readiness](../../packages/core/src/view/dataReadiness.js)
+
 The preparatory refactor serves these reads from native row arrays, the
 collector's `dataRevision`, and its existing observers and lookups. The row
 collector resets its facet map in place, so validate the revision on reads that
@@ -191,8 +204,8 @@ block and selection readers inside the same read operations. Keep column blocks
 out of the common contract. Deleting the row adapter should leave the callers'
 read requests and ownership intact.
 [Row collector](../../packages/core/src/data/collector.js),
-[columnar snapshot](../../packages/dataflow/src/collector.js),
-[block representation](../../packages/dataflow/src/block.js)
+[columnar snapshot](../../packages/core/src/data/columnar/collector.js),
+[block representation](../../packages/core/src/data/columnar/block.js)
 
 - **Field reads.** Bind the actual encoded fields or expression dependencies
   once per storage batch. The columnar path uses the shared field and
@@ -220,9 +233,16 @@ read requests and ownership intact.
   [selection identity](../../packages/core/src/selection/selection.js)
 - **Consumer-specific state.** Cache domains and viewport indexes with their
   bound accessors in Core. The renderer owns encoded attributes, placement
-  ranges, buffers, and glyphs. App keeps provenance keys and group membership.
-  Pass `sampleCount` through the facet metadata produced by `mergeFacets`,
-  including members with zero rows.
+  ranges, buffers, and glyphs. Use publication and logical facet or placement
+  range as cache keys in WebGPU and Canvas. Core's view binding supplies the
+  resolved locus mappings used by tooltips. App keeps provenance keys and group
+  membership and uses the same endpoint for facet-scoped datum access. Pass
+  `sampleCount` through the facet metadata produced by `mergeFacets`, including
+  members with zero rows.
+  [WebGPU ranges](../../packages/core/src/rendering/webgpu/webGpuMarkData.js),
+  [Canvas index](../../packages/core/src/rendering/canvas2d/canvasXIndexManager.js),
+  [tooltip coordinate mappings](../../packages/core/src/tooltip/tooltipContext.js),
+  [App datum lookup](../../packages/app/src/sampleView/datumLookup.js)
 
 DuckDB provides a precedent for treating selection and physical storage as
 separate parts of a vector read. Arrow's nested layouts illustrate why
@@ -281,8 +301,8 @@ read. [GFF3 measurements](journal.md#sharing-packed-list-selections)
    refs and `values`, lazy coverage, error reporting, shared source ownership,
    and subtree removal. Adapt App sample identity, metadata sources, and
    regrouping to the same host boundary. Verify provenance restore on ChromHMM,
-   parameter-only replay on ASCAT, and GFF3 plus a second renderer path. Settle
-   the packaging layout before adding production imports. Tentative commit
+   parameter-only replay on ASCAT, and GFF3 plus a second renderer path. The
+   package layout and engine's deferred replay are in place. Tentative commit
    `refactor(core): bind a complete columnar graph`.
 3. **Verify and remove the row executor.** Compare the ordinary columnar route
    on the restart branch against the pinned row worktree. Verify renderer and
@@ -303,14 +323,12 @@ graph construction and retires with the row engine. The boundary survives
 deletion of the row builder, its adapter, and its replay machinery.
 [PoC execution-boundary findings](poc-reference.md#first-slice-architecture-review)
 
-Ship the engine as internal Core modules with one authoritative source tree and
-an independently executable entry point for Node tests and benchmarks. Core's
-root, `minimal`, and `full` entries are published as modules. The build must
-resolve their runtime and type imports inside the Core tarball or through
-published dependencies. A workspace link to the private engine resolves in the
-monorepo and cannot satisfy that consumer contract. Confirm the source layout
-with Core's existing build and declaration steps before wiring the binding.
-[Engine manifest](../../packages/dataflow/package.json),
+Core ships the engine under `src/data/columnar` using the existing build and
+declaration steps. The private `@genome-spy/dataflow` workspace forwards to the
+same source for Node tests and benchmarks. Use package-local relative imports
+from production Core. The [package experiment](journal.md#binding-prerequisites)
+verified a temporary engine import through Core's packed entries from a fresh
+consumer. [Standalone entry](../../packages/dataflow/src/index.js),
 [Core build](../../packages/core/scripts/build.mjs),
 [Core prepack](../../packages/core/scripts/prepack.mjs)
 

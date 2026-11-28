@@ -6,7 +6,7 @@ import {
 } from "../kernels/scoredLabelSelection.js";
 import { layoutRows } from "./layoutRows.js";
 
-/** @param {import("../../../core/src/spec/transform.js").FilterScoredLabelsParams} spec @param {string} [geometryInput] @returns {import("../graph.js").Operator} */
+/** @param {import("../../../spec/transform.js").FilterScoredLabelsParams} spec @param {string} [geometryInput] @returns {import("../graph.js").Operator} */
 export function createFilterScoredLabels(spec, geometryInput = "axisGeometry") {
     getScoredLabelChannel(spec);
     const start = bindBlockRowField(fieldPath(spec.pos));

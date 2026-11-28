@@ -27,7 +27,7 @@ function createLayoutColumns(count) {
 
 /**
  * Compute layout columns in logical legend-entry order.
- * @param {import("../../../core/src/spec/transform.js").PackLegendLabelsParams} spec
+ * @param {import("../../../spec/transform.js").PackLegendLabelsParams} spec
  * @param {number} count
  * @param {(index: number) => number} labelWidth
  * @param {(index: number) => unknown} symbolSize

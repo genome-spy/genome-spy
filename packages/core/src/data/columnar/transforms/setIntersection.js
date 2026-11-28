@@ -4,7 +4,7 @@ import SetIntersections, {
     validateSetIntersection,
 } from "../kernels/setIntersections.js";
 
-/** @param {import("../../../core/src/spec/transform.js").SetIntersectionParams} spec @returns {import("../graph.js").Operator} */
+/** @param {import("../../../spec/transform.js").SetIntersectionParams} spec @returns {import("../graph.js").Operator} */
 export function createSetIntersection(spec) {
     validateSetIntersection(spec);
     const element = [spec.element]

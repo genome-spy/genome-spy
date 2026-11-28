@@ -5,7 +5,7 @@ numeric reduction on the ordinary columnar graph. Choose how to execute from
 operator capabilities, graph edges, and guarantees of the current input. Leave
 the authored transforms, scopes, and publication points in the logical graph.
 
-[Current graph](../../packages/dataflow/src/graph.js)
+[Current graph](../../packages/core/src/data/columnar/graph.js)
 [Execution evidence](journal.md#streaming-and-direct-reduction-feasibility)
 
 ## Ownership and scope
