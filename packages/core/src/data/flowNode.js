@@ -26,20 +26,6 @@ export const BEHAVIOR_COLLECTS = 1 << 2;
  */
 
 /**
- * @typedef {object} FlowNodeDebugState
- * @prop {string} label
- * @prop {FlowNode[]} children
- * @prop {FlowNode | undefined} parent
- * @prop {{ count: number, first: Datum | null }} stats
- * @prop {boolean} completed
- * @prop {boolean} initialized
- * @prop {boolean} disposed
- * @prop {Record<string, any> | undefined} params
- * @prop {import("../view/view.js").default | undefined} view
- * @prop {import("../spec/channel.js").ChannelWithScale[]} domainSensitiveScaleChannels
- */
-
-/**
  * This is heavily inspired by Vega's and Vega-Lite's data flow system.
  *
  * @typedef {import("./dataReadout.js").Datum} Datum
@@ -48,12 +34,6 @@ export const BEHAVIOR_COLLECTS = 1 << 2;
 export default class FlowNode {
     /** @type {import("./flowOutput.js").default | undefined} */
     output;
-
-    stats = {
-        count: 0,
-        /** @type {Datum} */
-        first: null,
-    };
 
     /** @type {boolean} */
     #initialized = false;
@@ -159,31 +139,6 @@ export default class FlowNode {
     }
 
     /**
-     * @returns {FlowNodeDebugState}
-     */
-    getDebugState() {
-        const flowNode = /** @type {any} */ (this);
-        return {
-            label: this.label,
-            children: this.children.slice(),
-            parent: this.parent,
-            stats: {
-                count: this.stats.count,
-                first: this.stats.first,
-            },
-            completed: this.completed,
-            initialized: this.#initialized,
-            disposed: this.#disposed,
-            params:
-                "params" in flowNode
-                    ? structuredClone(flowNode.params)
-                    : undefined,
-            view: getDebugView(flowNode, this.paramRuntimeProvider),
-            domainSensitiveScaleChannels: this.domainSensitiveScaleChannels,
-        };
-    }
-
-    /**
      * Resets the node and all its descendants to their initial state, i.e., preparing
      * for a new batch of data.
      */
@@ -194,9 +149,6 @@ export default class FlowNode {
         for (const child of this.children) {
             child.reset();
         }
-
-        this.stats.count = 0;
-        this.stats.first = null;
     }
 
     /**
@@ -231,20 +183,15 @@ export default class FlowNode {
     #updatePropagator() {
         this._propagate = Function(
             "children",
-            "stats",
             range(this.children.length)
                 .map((i) => `const child${i} = children[${i}];`)
                 .join("\n") +
                 `return function propagate(datum) {
-                    if (stats.count === 0) {
-                        stats.first = structuredClone(datum);
-                    }
-                    stats.count++;
                 ${range(this.children.length)
                     .map((i) => `child${i}.handle(datum);`)
                     .join("\n")}
                 };`
-        )(this.children, this.stats);
+        )(this.children);
     }
 
     /**
@@ -564,26 +511,6 @@ export default class FlowNode {
      */
     _propagate(datum) {
         // Implementation is set dynamically in add/removeChild
-    }
-}
-
-/**
- * @param {any} flowNode
- * @param {ParamRuntimeProvider | undefined} paramRuntimeProvider
- * @returns {import("../view/view.js").default | undefined}
- */
-function getDebugView(flowNode, paramRuntimeProvider) {
-    if ("view" in flowNode) {
-        return flowNode.view;
-    } else if (
-        paramRuntimeProvider &&
-        "getPathString" in paramRuntimeProvider
-    ) {
-        return /** @type {import("../view/view.js").default} */ (
-            paramRuntimeProvider
-        );
-    } else {
-        return undefined;
     }
 }
 

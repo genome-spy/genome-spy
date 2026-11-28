@@ -224,15 +224,16 @@ test("scopes self-input indexes and duplicate keys to individual batches", () =>
         default: null,
     });
     const output = new Collector({ type: "collect" });
+    const handle = vi.spyOn(output, "handle");
     lookup.addChild(output);
     lookup.initializeOnce();
 
     lookup.beginBatch({ type: "file", url: "first.vcf" });
     lookup.handle({ id: "shared", mate: "later", label: "first-file" });
-    expect(lookup.stats.count).toBe(0);
+    expect(handle).not.toHaveBeenCalled();
 
     lookup.beginBatch({ type: "file", url: "second.vcf" });
-    expect(lookup.stats.count).toBe(1);
+    expect(handle).toHaveBeenCalledOnce();
     lookup.handle({ id: "shared", mate: "shared", label: "second-file" });
     lookup.complete();
 

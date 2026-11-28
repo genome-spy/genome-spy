@@ -220,12 +220,13 @@ export default class ColumnarViewBinding {
             sources.set(handle, source);
         }
         for (const node of this.#graph.debugNodes()) {
+            const source = sources.get(node.handle);
             yield {
                 ...node,
                 view: owners.get(node.handle),
                 params:
                     this.#transformOrigins.get(node.handle)?.spec ??
-                    sources.get(node.handle)?.getDebugState().params,
+                    (source && "params" in source ? source.params : undefined),
                 domainSensitiveScaleChannels:
                     this.#domainSensitiveChannels.get(node.handle) ?? [],
             };
