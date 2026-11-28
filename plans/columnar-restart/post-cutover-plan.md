@@ -90,42 +90,24 @@ source revision.
 [Public analysis entry point](../../packages/core/src/view/viewMutationApi.js#L410)
 [Analysis specification](../../packages/core/src/types/transformData.d.ts)
 
-The shared example suite and the public API fixture now use the columnar view
-binding. The isolated benchmark loads its explicit pinned row checkout. The
-remaining row callers are legacy headless fixtures and checkout-local parity
-tests. Migrate these in groups. Start with the transform field-location tests,
-then the live view and App fixtures that drive source and layout lifecycle.
-Preserve their behavior assertions through the columnar readout and keep
-intentional engine comparisons in the pinned checkouts.
-[Headless bootstrap](../../packages/core/src/genomeSpy/headlessBootstrap.js#L197)
-[Row benchmark reference](../../packages/dataflow-bench/src/rowReference.js)
+Core and App headless fixtures and shared example tests now use the columnar
+view binding. Checkout-local tests assert behavior from published rows and
+snapshots. The paired benchmark loads the row implementation from its pinned
+checkout. The bounded analysis migration landed in `c1fbbfe17`, App's old facet
+merge was removed in `6b8623a39`, and `0f0d5e00b` removed the old Core builder,
+optimizer, replay, and pruning paths.
 
-Inspector now snapshots the columnar graph directly. Delete the remaining
-row-only flow builder, optimizer, subtree replay, and pruning as their callers
-are migrated. Retire App's row-only `mergeFacets.js` and its private test
-registration at the same point as the row App fixtures. Preserve layout,
-visibility, shared source handles, and disposal in their existing owners.
-Extract only the used view-initialization and source helpers from `flowInit.js`,
-including App's owner-local sample-identity loader. Treat removal of
-`DataSource`'s `FlowNode` inheritance as the next boundary change if real
-loaders still need its lifecycle methods. Avoid replacing the retired executor
-with generic layers whose only remaining caller is a test.
-[Legacy graph construction](../../packages/core/src/view/flowBuilder.js)
-[Mixed initialization helpers](../../packages/core/src/data/flowInit.js)
-[App row merge](../../packages/app/src/sampleView/mergeFacets.js)
+Core's wildcard path exposed some internal implementation modules. The
+documented embedding, source, format, and renderer paths were checked against an
+installed tarball. The old builder, flow-handle implementation, and optimizer
+have no checkout-local runtime consumers. The row transport hooks on
+`DataSource` and remaining isolated row algorithm tests stay available while the
+source boundary is migrated. Those tests do not select a second Core or App
+executor.
 
-Before deleting modules, classify the current wildcard subpath exports. Keep the
-documented optional source, format, and renderer imports and the App and
-Inspector's supported interfaces. Remove or replace reachable row internals
-after identifying consumers and recording any release compatibility impact.
-Repeat the packed-consumer checks and report net production SLOC, including the
-remaining shared paths. Update the views and dataflow architecture document to
-describe the single binding and surviving lifecycles.
 [Core exports](../../packages/core/package.json)
 [Documented optional imports](../../docs/api/embedding.md#minimal)
-
-The one-shot migration landed in `c1fbbfe17`. Keep the final row deletion in a
-separate commit.
+[Retirement verification and line counts](journal.md#embedded-row-executor-retired)
 
 ### 3. Pilot native input on one measured format
 

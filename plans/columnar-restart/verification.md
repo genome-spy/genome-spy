@@ -92,8 +92,9 @@ The isolated checks exercise the transform factories with synthetic host values
 for fonts, scale mappings, assembly offsets, and App group membership. The
 placement operators compute target layout. Core's actual request scheduling,
 font lifecycle, and interpolation of displayed positions belong to the Core
-probe. The debounce case compares accepted publications against the row executor
-under a controlled clock.
+probe. The debounce case checks accepted publications under a controlled clock.
+The isolated transform snapshots were verified against the synthetic row
+baseline at `d9c18e8fa`. Checkout-local CI can run them without a second engine.
 
 ### Synthetic benchmarks
 

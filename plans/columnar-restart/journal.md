@@ -2392,3 +2392,44 @@ Core, App, Inspector, and the dataflow benchmark passed 5,302 tests. The Core,
 App, and benchmark TypeScript checks and the lean bundle check also passed. The
 broader monorepo run reported failures in App Agent and release tooling. All of
 its failing cases also failed on the pre-cleanup tree at `a92ee90e1`.
+
+### Embedded row executor retired
+
+Core and App now bind their headless fixtures, ordinary embeds, visibility
+updates, and subtree mutations through the same columnar graph. Removed the row
+builder, optimizer, view flow handles, source replay path, and collector
+pruning. App's sample summary tests use the columnar facet merge. The paired CLI
+benchmark uses the pinned row checkout, and the isolated tests check its
+captured outputs. The source protocol still carries record batches, and some
+isolated tests still exercise legacy row operators directly.
+
+The field-location tests caught lost paths for lists of inputs and nested sort
+fields. Operators now carry their authored field locations into their readers.
+Migrating the remaining fixtures also caught deferred scale errors that escaped
+the eager-source diagnostic, custom source identities that were ignored by the
+binding, and empty dendrograms that retained their previous leaf order. Tests
+now check named-data revisions, disposal, and publication state through
+readouts. A hidden App sample label can still bind its data while a visible
+title depends on it. The first-show fixture disables that title to exercise a
+truly deferred branch.
+
+| Scope                          | Row master | Before this pass | Current |
+| ------------------------------ | ---------: | ---------------: | ------: |
+| Core data and view integration |     13,591 |           20,384 |  19,691 |
+| All Core source                |     74,096 |           78,641 |  77,870 |
+| All App source                 |     25,297 |           25,240 |  25,111 |
+
+The same production JavaScript counting rules as the default switch compare
+`ade9bb42c`, `d0485c797`, and `0f0d5e00b`. This pass removed a net 900 lines
+across Core and App. Core data and integration remains 6,100 lines above row
+master. This scope still includes the row source transport and isolated row
+operator implementations.
+
+The Core, App, Inspector, and benchmark suites passed 5,259 tests. Core, App,
+and benchmark TypeScript checks, the Core build, and the lean bundle check
+passed. An offline tarball install resolved Core's public types, Canvas, VCF,
+and BigBed imports. Chromium verified named dataset replacement and parameter
+replay through all four entry points. The initial packaged run failed because
+the smoke script still read the deleted collector registry. After updating the
+script to check the live binding and published rows, every entry passed. The
+paired synthetic benchmark checked equal outputs for all three workloads.
