@@ -2732,9 +2732,19 @@ Used the ordinary five-track
 on columnar `d57700900` in Chrome with Metal WebGL on an Apple M5. Local HTTP
 range responses served the five unmodified files from the spec. The comparison
 held the existing graph, file partition, window quantization, and 200 ms
-debounce fixed. The scratch browser trial published one block per window. It
-used `@gmod/bbi` 9.3.3's typed multi-region query for raw features and copied
-the row decoder's summary values directly into Float64 columns.
+debounce fixed. Both paths fed the same columnar graph.
+
+- Current ingestion uses `getFeaturesMulti` to decode feature objects.
+  `BigWigSource` maps each feature to another object with `chrom`, `start`,
+  `end`, `score`, and the descriptor's `sample` field. `SourceBatches` collects
+  those objects and runs the generic row packer before settlement.
+- For raw windows, the trial used `@gmod/bbi` 9.3.3's typed multi-region query
+  to read starts, ends, and scores without feature objects. It added chromosome
+  and sample values and published one column block.
+- For summaries, the trial kept `getFeaturesMulti` and wrote its feature
+  values straight into a block with a Float64 score column. It skipped the
+  second set of objects and the generic row packer while preserving the decoder's
+  score precision.
 
 Each browser session warmed both raw and both summary domains before timing. The
 table uses nine alternating pairs after a separate audit pair. Raw domains were
