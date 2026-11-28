@@ -10,6 +10,7 @@ import {
     createIdentifier,
     createMergeFacets,
     createSample,
+    createValues,
     Graph,
     packRows,
     structColumn,
@@ -393,7 +394,7 @@ test("replacement data satisfies a queued debounce using the current parameter",
     const filtered = graph.transform(
         source,
         createFilter({ expr }, compileExpression),
-        { parameters: { cutoff } }
+        { parameters: { cutoff }, deferReplay: true }
     );
     const output = graph.collect(filtered, "output");
     try {
@@ -402,22 +403,115 @@ test("replacement data satisfies a queued debounce using the current parameter",
         graph.settle({ sources: new Map([[source, rowsInput(rows)]]) });
         row.replay({ cutoff: 2 });
         expect(row.read()).toEqual(rows);
+        const initial = graph.read(output);
+        const replay = graph
+            .settle({ parameters: new Map([[cutoff, 2]]) })
+            .replays.get(filtered);
+        expect(replay).toBeTypeOf("number");
+        expect(graph.read(output)).toBe(initial);
         vi.advanceTimersByTime(10);
         const replacement = [{ value: 1 }, { value: 4 }];
         row.submit([{ key: null, files: [{ rows: replacement }] }]);
-        graph.settle({
+        const update = graph.settle({
             sources: new Map([[source, rowsInput(replacement)]]),
-            parameters: new Map([[cutoff, 2]]),
         });
+        expect(update.replays.get(filtered)).toBeNull();
         expect(ready(graph.read(output)).readRow(0)).toEqual(row.read()[0]);
         const accepted = graph.read(output);
         vi.advanceTimersByTime(25);
-        // A host flush delivering the already consumed value causes no replay.
-        graph.settle({ parameters: new Map([[cutoff, 2]]) });
+        graph.settle({ replayRequests: new Map([[filtered, replay]]) });
         expect(graph.read(output)).toBe(accepted);
         expect(row.read()).toEqual([{ value: 4 }]);
     } finally {
         row.dispose();
         vi.useRealTimers();
     }
+});
+
+test("admits replay independently for consumers of the same produced value", () => {
+    const graph = new Graph();
+    const data = graph.source("rows");
+    const settings = graph.source("settings");
+    const cutoff = graph.transform(settings, createValues({ field: "cutoff" }));
+    const upstream = graph.transform(
+        data,
+        createFormula({ expr: "datum.value", as: "score" }, compileExpression)
+    );
+    const operator = createFilter(
+        { expr: "datum.score >= cutoff[0]" },
+        compileExpression
+    );
+    const addConsumer = (/** @type {boolean} */ deferReplay) => {
+        const transform = graph.transform(upstream, operator, {
+            parameters: { cutoff },
+            deferReplay,
+        });
+        const output = graph.collect(transform, "output");
+        return [transform, output];
+    };
+    const [, immediate] = addConsumer(false);
+    const [fast, fastOutput] = addConsumer(true);
+    const [slow, slowOutput] = addConsumer(true);
+
+    const replace = (/** @type {number} */ value) =>
+        new Map([[settings, rowsInput([{ cutoff: value }])]]);
+    const read = (/** @type {symbol} */ output) => {
+        const snapshot = ready(graph.read(output));
+        return Array.from(
+            { length: snapshot.rowCount },
+            (_, i) => snapshot.readRow(i).value
+        );
+    };
+    const sources = replace(1);
+    sources.set(data, rowsInput([{ value: 1 }, { value: 3 }, { value: 5 }]));
+    graph.settle({ sources });
+
+    const change = graph.settle({ sources: replace(3) });
+    expect(read(immediate)).toEqual([3, 5]);
+    expect(read(fastOutput)).toEqual([1, 3, 5]);
+    expect(read(slowOutput)).toEqual([1, 3, 5]);
+    const fastReplay = change.replays.get(fast);
+    const slowReplay = change.replays.get(slow);
+    expect(graph.settle({ sources: replace(3) }).replays.size).toBe(0);
+    expect(
+        graph.settle({
+            sources: new Map([
+                [settings, { status: "failed", error: new Error("settings") }],
+            ]),
+        }).replays.size
+    ).toBe(0);
+
+    // The host admits the shorter delay first. A newer value arriving at the
+    // longer deadline supersedes that timer without affecting the fast result.
+    graph.settle({ replayRequests: new Map([[fast, fastReplay]]) });
+    expect(read(fastOutput)).toEqual([3, 5]);
+    expect(read(slowOutput)).toEqual([1, 3, 5]);
+    const newer = graph.settle({
+        sources: replace(4),
+        replayRequests: new Map([[slow, slowReplay]]),
+    });
+    expect(read(slowOutput)).toEqual([1, 3, 5]);
+    graph.settle({
+        replayRequests: new Map([[slow, newer.replays.get(slow)]]),
+    });
+    expect(read(slowOutput)).toEqual([5]);
+    expect(read(fastOutput)).toEqual([3, 5]);
+
+    graph.settle({ sources: replace(6) });
+    const fresh = replace(4);
+    fresh.set(data, rowsInput([{ value: 2 }, { value: 5 }, { value: 6 }]));
+    expect(graph.settle({ sources: fresh }).replays).toEqual(
+        new Map([
+            [fast, null],
+            [slow, null],
+        ])
+    );
+    expect(read(immediate)).toEqual([5, 6]);
+    expect(read(fastOutput)).toEqual([5, 6]);
+    expect(read(slowOutput)).toEqual([5, 6]);
+    expect(
+        graph.settle({
+            replayRequests: new Map([[fast, newer.replays.get(fast)]]),
+        }).collectors.size
+    ).toBe(0);
 });

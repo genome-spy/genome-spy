@@ -14,9 +14,12 @@ import { snapshot } from "./collector.js";
 /** @typedef {{status: "ready", table: Table} | {status: "failed", error: unknown} | typeof pending} SourceUpdate */
 /** @typedef {Readonly<{status: "ready", snapshot: Snapshot}> | Failure | typeof pending} CollectorState */
 /** @typedef {Readonly<{publication: PublishedValue} & ({status: "ready"} | Failure | typeof pending)>} ValueState */
-/** @typedef {Readonly<{collectors: ReadonlyMap<Handle, CollectorState>, values: ReadonlyMap<Handle, ValueState>}>} Settlement */
+/** @typedef {Readonly<{collectors: ReadonlyMap<Handle, CollectorState>, values: ReadonlyMap<Handle, ValueState>, replays: ReadonlyMap<Handle, number | null>}>} Settlement */
 /** @typedef {{kind: "source", result: Result}} Source */
-/** @typedef {{kind: "transform", primary: Handle, operator: Operator, parameters: [string, Handle][], sides: [string, Handle][], cache?: {dependencies: unknown[], result: Result}}} Transform */
+/** @typedef {{value: unknown}} ParameterValue */
+/** @typedef {{revision: number, parameters: ParameterValue[]}} PendingReplay */
+/** @typedef {{kind: "transform", primary: Handle, operator: Operator, parameters: [string, Handle][], sides: [string, Handle][], deferred?: {pending?: PendingReplay}, cache?: {dependencies: unknown[], result: Result}}} Transform */
+/** @typedef {{results: Map<Handle, Result>, revision: number, replayRequests?: ReadonlyMap<Handle, number>, replays: Map<Handle, number | null>}} Evaluation */
 
 // Some value producers only have an accepted candidate on nonempty input.
 export const retainValue = Symbol("retain produced value");
@@ -66,9 +69,13 @@ export class Graph {
      * acyclic graph. Parameter names are local to each operator.
      * @param {Handle} primary
      * @param {Operator} operator
-     * @param {{parameters?: Bindings, sides?: Bindings}} [bindings]
+     * @param {{parameters?: Bindings, sides?: Bindings, deferReplay?: boolean}} [bindings]
      */
-    transform(primary, operator, { parameters = {}, sides = {} } = {}) {
+    transform(
+        primary,
+        operator,
+        { parameters = {}, sides = {}, deferReplay = false } = {}
+    ) {
         this.#requireRelation(primary);
         const boundParameters = (operator.parameters ?? []).map((name) => {
             const input = parameters[name];
@@ -89,6 +96,7 @@ export class Graph {
             operator,
             parameters: boundParameters,
             sides: boundSides,
+            ...(deferReplay && boundParameters.length ? { deferred: {} } : {}),
         });
         if (operator.output) {
             this.#outputs.set(handle, {
@@ -135,11 +143,17 @@ export class Graph {
 
     /**
      * Apply accepted source and parameter updates and settle every active
-     * collector and value output. Changes are available after the full pass.
-     * @param {{sources?: ReadonlyMap<Handle, SourceUpdate>, parameters?: ReadonlyMap<Handle, unknown>}} [updates]
+     * collector and value output. A replay request admits a particular pending
+     * revision. The result reports new replay revisions and cancellations for
+     * the host's timers. Changes are available after the full pass.
+     * @param {{sources?: ReadonlyMap<Handle, SourceUpdate>, parameters?: ReadonlyMap<Handle, unknown>, replayRequests?: ReadonlyMap<Handle, number>}} [updates]
      * @returns {Settlement}
      */
-    settle({ sources = new Map(), parameters = new Map() } = {}) {
+    settle({
+        sources = new Map(),
+        parameters = new Map(),
+        replayRequests,
+    } = {}) {
         const revision = this.#revision + 1;
         const inputs = Array.from(sources, ([handle, update]) => {
             const source = this.#requireSource(handle);
@@ -179,10 +193,17 @@ export class Graph {
 
         /** @type {Map<Handle, Result>} */
         const results = new Map();
+        /** @type {Evaluation} */
+        const evaluation = {
+            results,
+            revision,
+            replayRequests,
+            replays: new Map(),
+        };
         /** @type {Map<Handle, CollectorState>} */
         const changed = new Map();
         for (const [handle, endpoint] of this.#collectors) {
-            const result = this.#evaluate(endpoint.input, results, revision);
+            const result = this.#evaluate(endpoint.input, evaluation);
             if (result === endpoint.result) continue;
 
             changed.set(
@@ -198,7 +219,7 @@ export class Graph {
         /** @type {Map<Handle, ValueState>} */
         const values = new Map();
         for (const [handle, endpoint] of this.#outputs) {
-            const result = this.#evaluate(handle, results, revision);
+            const result = this.#evaluate(handle, evaluation);
             if (result === endpoint.result) continue;
             const previous = endpoint.state;
             /** @type {ValueState} */
@@ -223,7 +244,7 @@ export class Graph {
             endpoint.result = results.get(handle);
             if (values.has(handle)) endpoint.state = values.get(handle);
         }
-        return { collectors: changed, values };
+        return { collectors: changed, values, replays: evaluation.replays };
     }
 
     /**
@@ -273,26 +294,33 @@ export class Graph {
         return source;
     }
 
-    /** @param {Handle} handle @param {Map<Handle, Result>} results @param {number} revision @returns {Result} */
-    #evaluate(handle, results, revision) {
+    /** @param {Handle} handle @param {Evaluation} evaluation @returns {Result} */
+    #evaluate(handle, evaluation) {
+        const { results } = evaluation;
         if (results.has(handle)) return results.get(handle);
         const node = this.#requireRelation(handle);
         const result =
             node.kind === "source"
                 ? node.result
-                : this.#runTransform(handle, node, results, revision);
+                : this.#runTransform(handle, node, evaluation);
         results.set(handle, result);
         return result;
     }
 
-    /** @param {Handle} handle @param {Transform} node @param {Map<Handle, Result>} results @param {number} revision @returns {Result} */
-    #runTransform(handle, node, results, revision) {
-        const primary = this.#evaluate(node.primary, results, revision);
+    /** @param {Handle} handle @param {Transform} node @param {Evaluation} evaluation @returns {Result} */
+    #runTransform(handle, node, evaluation) {
+        const { revision, replayRequests, replays } = evaluation;
+        const primary = this.#evaluate(node.primary, evaluation);
         const sides = node.sides.map(([, input]) =>
-            this.#evaluate(input, results, revision)
+            this.#evaluate(input, evaluation)
         );
         const inputs = [primary, ...sides];
+        const deferred = node.deferred;
         if (!inputs.every((result) => result.status === "ready")) {
+            if (deferred?.pending) {
+                deferred.pending = undefined;
+                replays.set(handle, null);
+            }
             node.cache = undefined;
             return (
                 inputs.find((result) => result.status === "failed") ?? pending
@@ -303,7 +331,7 @@ export class Graph {
             const parameter = this.#parameters.get(input);
             if (parameter) return parameter;
 
-            const producer = this.#evaluate(input, results, revision);
+            const producer = this.#evaluate(input, evaluation);
             return producer.status === "ready"
                 ? producer.value
                 : this.#outputs.get(input).state.publication;
@@ -315,6 +343,36 @@ export class Graph {
             dependencies.every((value, i) => value === cache.dependencies[i])
         ) {
             return cache.result;
+        }
+
+        // Only a value-triggered replay of an already ready result can wait.
+        // Fresh primary or side data consume all current values immediately.
+        if (deferred) {
+            if (
+                cache?.result.status === "ready" &&
+                inputs.every((input, i) => input === cache.dependencies[i])
+            ) {
+                let pendingReplay = deferred.pending;
+                if (
+                    !pendingReplay ||
+                    !params.every(
+                        (value, i) => value === pendingReplay.parameters[i]
+                    )
+                ) {
+                    pendingReplay = deferred.pending = {
+                        revision,
+                        parameters: params,
+                    };
+                    replays.set(handle, revision);
+                }
+                if (replayRequests?.get(handle) !== pendingReplay.revision) {
+                    return cache.result;
+                }
+            }
+            if (deferred.pending) {
+                deferred.pending = undefined;
+                replays.set(handle, null);
+            }
         }
 
         const values = Object.fromEntries(
