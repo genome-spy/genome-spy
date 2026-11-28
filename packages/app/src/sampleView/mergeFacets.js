@@ -1,7 +1,7 @@
 import { isFieldDef } from "@genome-spy/core/encoder/encoder.js";
 import {
     isSampleGroup,
-    iterateGroupHierarchy,
+    getNonemptyGroupPaths,
     SAMPLE_SLICE_NAME,
 } from "./state/sampleSlice.js";
 import { peek } from "@genome-spy/core/utils/arrayUtils.js";
@@ -140,9 +140,7 @@ export default class MergeSampleFacets extends FlowNode {
      * @param {import("./state/sampleSlice.js").SampleHierarchy} sampleHierarchy
      */
     #mergeAndPropagate(sampleHierarchy) {
-        const groupPaths = [
-            ...iterateGroupHierarchy(sampleHierarchy.rootGroup),
-        ].filter((path) => isSampleGroup(peek(path)));
+        const groupPaths = getNonemptyGroupPaths(sampleHierarchy);
 
         for (const [i, groupPath] of groupPaths.entries()) {
             const group = peek(groupPath);

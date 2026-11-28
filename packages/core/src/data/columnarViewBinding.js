@@ -3,6 +3,7 @@ import {
     createCollect,
     createIdentifier,
     createLinearizeGenomicCoordinate,
+    createMergeFacets,
     createPublish,
     listColumn,
     packRows,
@@ -22,6 +23,7 @@ import SingleAxisLazySource from "./sources/lazy/singleAxisLazySource.js";
 import NamedSource, { isNamedData } from "./sources/namedSource.js";
 import { getAuxiliaryDataInput } from "./transforms/auxiliaryData.js";
 import { getLocusGenome } from "./transforms/linearizeGenomicCoordinate.js";
+import { isFieldDef } from "../encoder/encoder.js";
 import { annotateSpecError } from "../utils/specError.js";
 import UnitView from "../view/unitView.js";
 import {
@@ -46,7 +48,7 @@ import {
 /** @typedef {import("../spec/transform.js").TransformParams} Transform */
 /** @typedef {import("./flowOutput.js").default} FlowOutput */
 /** @typedef {{handle: Handle, source: DataSource, owners: Set<View>, initialLoad?: Promise<void>}} SourceBinding */
-/** @typedef {{view: View, handles: Set<Handle>, sources: Set<SourceBinding>, subscriptions: (() => void)[], relation?: Handle, dataSource?: DataSource, readout?: ColumnarReadout, binding: boolean}} BoundView */
+/** @typedef {{view: View, handles: Set<Handle>, sources: Set<SourceBinding>, subscriptions: (() => void)[], relation?: Handle, linearizedX?: import("../spec/channel.js").Encoding["x"], dataSource?: DataSource, readout?: ColumnarReadout, binding: boolean}} BoundView */
 /** @typedef {{delay: number, timer?: ReturnType<typeof setTimeout>}} ReplayTimer */
 
 /**
@@ -174,6 +176,8 @@ export default class ColumnarViewBinding {
     #locations = new Map();
     /** @type {Set<Handle>} */
     #authoredIdentifiers = new Set();
+    /** @type {Map<Handle, View>} */
+    #facetScopes = new Map();
     /** @type {Map<Handle, readonly ChannelWithScale[]>} */
     #domainSensitiveChannels = new Map();
     /** @type {Map<Handle, () => SourceUpdate>} */
@@ -361,6 +365,7 @@ export default class ColumnarViewBinding {
             view.mark.initializeRecordIdentity();
             const linearize = linearizeLocusAccess(view);
             if (linearize) {
+                owner.linearizedX = linearize.rewrittenEncoding.x;
                 this.#encodingRewrites.push(linearize.rewrite);
                 for (const spec of linearize.transforms) {
                     const genome = getLocusGenome(view, spec.channel);
@@ -536,6 +541,10 @@ export default class ColumnarViewBinding {
                     );
                     continue;
                 }
+                if (spec.type === "mergeFacets") {
+                    relation = this.#bindFacetMerge(relation, owner, location);
+                    continue;
+                }
                 if (spec.type === "publish") {
                     const published = this.#own(
                         owner,
@@ -562,7 +571,8 @@ export default class ColumnarViewBinding {
                 const { operator, refs, debounce } = bindColumnarOperator(
                     spec,
                     view,
-                    sideSource
+                    sideSource,
+                    this.#facetBindings(relation, view)
                 );
                 const sides = auxiliary && {
                     [spec.type]: this.#bindTransforms(
@@ -617,6 +627,68 @@ export default class ColumnarViewBinding {
             }
         }
         return relation;
+    }
+
+    /**
+     * @param {Handle} input
+     * @param {BoundView} owner
+     * @param {import("../types/embedApi.js").SpecLocation} location
+     */
+    #bindFacetMerge(input, owner, location) {
+        const { view } = owner;
+        const binding = view.options.facetMerge;
+        if (!binding?.groupby.length)
+            throw new Error("Sample summarization requires a sample field.");
+        const inheritedX =
+            view.options.inheritEncoding && view.spec.encoding?.x === undefined
+                ? this.#views.get(view.dataParent)?.linearizedX
+                : undefined;
+        const x = inheritedX ?? view.getEncoding().x;
+        if (!isFieldDef(x))
+            throw new Error("Sample summarization requires an x field.");
+        const field = x.field;
+        const prepared = this.#own(
+            owner,
+            this.#graph.transform(
+                input,
+                createCollect({
+                    groupby: binding.groupby,
+                    sort: {
+                        field,
+                        numeric: x.type !== "nominal" && x.type !== "ordinal",
+                    },
+                })
+            )
+        );
+        const membership = this.#parameter(
+            "groups",
+            binding.membership(),
+            owner
+        );
+        const merged = this.#own(
+            owner,
+            this.#graph.transform(prepared, createMergeFacets({ field }), {
+                parameters: { groups: membership },
+            })
+        );
+        this.#locations.set(prepared, location);
+        this.#locations.set(merged, location);
+        this.#facetScopes.set(merged, view);
+        return merged;
+    }
+
+    /** @param {Handle} relation @param {View} view */
+    #facetBindings(relation, view) {
+        if (!this.#facetScopes.size) return;
+        const scope = this.#graph
+            .primaryPath(relation)
+            .map((handle) => this.#facetScopes.get(handle))
+            .find(Boolean);
+        if (!scope) return;
+        for (const ancestor of view.getDataAncestors()) {
+            if (ancestor === scope) return { sampleCount: "sampleCount" };
+            if (ancestor.paramRuntime.hasLocalParam("sampleCount")) return;
+        }
     }
 
     /** @param {string} name @param {ParamRef} ref @param {BoundView} owner */
@@ -768,6 +840,7 @@ export default class ColumnarViewBinding {
             this.#readouts.delete(handle);
             this.#locations.delete(handle);
             this.#authoredIdentifiers.delete(handle);
+            this.#facetScopes.delete(handle);
             this.#domainSensitiveChannels.delete(handle);
             this.#outputs.delete(handle);
             this.#initializingEndpoints.delete(handle);

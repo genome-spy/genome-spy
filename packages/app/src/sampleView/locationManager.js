@@ -11,7 +11,7 @@ import transition, {
     createCancelToken,
 } from "@genome-spy/core/utils/transition.js";
 import { easeCubicOut, easeExpOut } from "d3-ease";
-import { getFlattenedGroupHierarchy } from "./state/sampleSlice.js";
+import { getNonemptyGroupPaths } from "./state/sampleSlice.js";
 
 /** @typedef {import("@genome-spy/core/view/layout/flexLayout.js").LocSize} LocSize */
 /** @typedef {{step: number, inset: number, gap: number, origin: number, summary: number}} RowGeometry */
@@ -580,7 +580,7 @@ export class LocationManager {
                 sampleHierarchy.rootGroup
         ) {
             this.#topology = createSampleTopology(
-                getFlattenedGroupHierarchy(sampleHierarchy),
+                getNonemptyGroupPaths(sampleHierarchy),
                 this.#rowGeometry
             );
         }
@@ -690,7 +690,6 @@ function createSampleTopology(paths, geometry) {
             /** @type {import("./state/sampleState.js").SampleGroup} */ (
                 path.at(-1)
             ).samples;
-        if (!samples.length) continue;
         const firstLeaf = leaves.length;
         const start = sampleIds.length;
         const end = start + samples.length;

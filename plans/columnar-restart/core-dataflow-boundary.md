@@ -422,86 +422,45 @@ callers confirm the boundary.
 
 ### App integration required for cutover
 
-A headless SampleView already binds and partitions detail tracks by the sample
-channel. Implicit identity extraction works through the existing sample domain.
-The App provenance bridge also reads saved selection keys and observes ready
-publications through `DataReadout`. The remaining production callers are in
-SampleView and its generated views.
+App now runs SampleView through the columnar binding, with the ordinary App
+startup, action pipeline, metadata lifecycle, and provenance.
 
-1. **Sample identity.** Replace the owner-local `createChain` and its
-   `ProcessSampleIdentity` collector with an App-owned identity load using a
-   shared source-loading boundary. Keep the ordered, string-normalized sample
-   IDs, display-name fallback, and stable index numbers. Load explicit IDs
-   before initial metadata and preserve disposal and rollback on failed
-   insertion. Confirm that implicit identity is extracted once from the main
-   sample subtree and that an explicit sample with zero detail rows still exists
-   in the cohort.
-   [SampleView identity](../../packages/app/src/sampleView/sampleView.js#L951),
-   [App attachment](../../packages/app/src/app.js#L411)
-2. **Generated sidebar data.** The group, label, and metadata views already
-   declare named datasets. Publish them through the shared named-data boundary
-   and initialize newly generated metadata children and guides through Core's
-   existing subtree lifecycle. Read measured label widths from ready
-   publications. Verify first-show activation, metadata updates during a pending
-   build, the group column appearing after grouping, and scales and guides
-   becoming ready before the metadata gate opens.
-   [Sample labels](../../packages/app/src/sampleView/sampleLabelView.js#L108),
-   [Group chrome](../../packages/app/src/sampleView/sampleGroupView.js#L303),
-   [Metadata lifecycle](../../packages/app/src/sampleView/metadata/metadataView.js#L322)
-3. **Aggregate tracks.** Bind the existing columnar `mergeFacets` to an
-   explicitly sample-partitioned input with each member sorted by the resolved
-   merge field. Detail-track facets already work at the unit endpoint. Summary
-   branches can inherit upstream data before that endpoint, so the summary
-   binding must obtain or establish the partition and order it consumes. App
-   supplies the ordered leaf memberships as a scoped graph input. Use the same
-   group order for published facet IDs and summary placement, including the
-   initial cohort, regrouping, visibility changes, and lazy replacements.
-   Resolve the documented `sampleCount` name from the current facet when binding
-   aggregate-track expressions. The isolated Merge, Coverage, and Formula path
-   already does this through facet metadata. Count membership even when a sample
-   has no rows in the current window. Verify layered summaries and normalization
-   on unequal-sized groups.
-   [Generated summary views](../../packages/app/src/sampleView/sampleView.js#L2054),
-   [Row merge](../../packages/app/src/sampleView/mergeFacets.js#L138),
-   [Columnar merge](../../packages/core/src/data/columnar/transforms/mergeFacets.js#L148),
-   [Facet expression test](../../packages/dataflow-bench/src/reactiveInputs.test.js#L24)
-4. **View-backed attributes.** Move point-at-locus lookups, interval
-   aggregations, and feature-field enumeration onto `DataReadout.getFacetRows`
-   and `getFacetBatches`. The existing interval traversal accepts iterables.
-   Read the current publication after the existing visibility and lazy-readiness
-   gates. Verify point and half-open interval behavior, missing samples,
-   feature-value filters, and replay at a different viewport.
-   [Point lookup](../../packages/app/src/sampleView/datumLookup.js),
-   [Interval aggregation](../../packages/app/src/sampleView/attributeAggregation/attributeAccessors.js),
-   [Feature fields](../../packages/app/src/sampleView/selectionFeatureFieldValues.js),
-   [Readiness](../../packages/app/src/sampleView/sampleView.js#L442)
+- **Sample identity.** The SampleView owns its one-shot identity read. Both
+  engines resolve it before dependent loaders so URL expressions can use
+  `visibleSamples`. Metadata-backed identity uses the same metadata adapter, and
+  implicit membership still comes from the main track's sample domain. Insertion
+  rolls back on source failure.
+  [SampleView identity](../../packages/app/src/sampleView/sampleView.js)
+- **Generated sidebar data.** Sample labels, group labels, and generated
+  metadata publish into owner-local named datasets. Core initializes the rebuilt
+  views and guides and awaits any initialization in flight. Label width comes
+  from the measured publication.
+  [Sample labels](../../packages/app/src/sampleView/sampleLabelView.js),
+  [Group chrome](../../packages/app/src/sampleView/sampleGroupView.js),
+  [Metadata lifecycle](../../packages/app/src/sampleView/metadata/metadataView.js)
+- **Aggregate tracks.** App supplies ordered leaf memberships. The columnar
+  binding prepares a sample-partitioned, start-sorted relation and connects it
+  to the existing MergeFacets operator. Membership and layout use the same
+  ordered paths. Formula and Filter resolve `sampleCount` from the current
+  output facet, including members with no input rows. A descendant parameter can
+  shadow the implicit value, and its own data source starts a separate data
+  path. Lost facet metadata produces a diagnostic. The current compatibility
+  proof covers the documented data transform usage. Decide what to support for
+  view-level and scalar layout expressions before the switch.
+  [Generated summary views](../../packages/app/src/sampleView/sampleView.js),
+  [Columnar binding](../../packages/core/src/data/columnarViewBinding.js),
+  [Row and columnar summary tests](../../packages/app/src/sampleView/mergeFacets.test.js)
+- **View-backed attributes.** Point-at-locus lookups, interval aggregations, and
+  feature-value enumeration use the shared facet readout. App continues to own
+  attribute actions and waits for the existing viewport readiness before
+  reading. [Point lookup](../../packages/app/src/sampleView/datumLookup.js),
+  [Interval aggregation](../../packages/app/src/sampleView/attributeAggregation/attributeAccessors.js),
+  [Feature fields](../../packages/app/src/sampleView/selectionFeatureFieldValues.js)
 
-#### Implementation order
-
-- Use the ready publication for view-backed attributes. The existing facet
-  iterator covers interval hits and point lookup, including row order for
-  overlapping features.
-  `refactor(app): read sample attributes from published data`
-- Write generated sidebar rows to the dataset owner before activation. Use
-  Core's ordinary initialization for the rebuilt metadata views and guides.
-  Sample labels read their measured width from the accepted publication.
-  `refactor(app): publish generated tracks through named data`
-- Load explicit identity as one owner-local input through Core's source loading
-  contract. App sets the cohort after successful load and handles failure,
-  disposal, and bootstrap before metadata. Metadata-backed identity continues to
-  use its adapter. `refactor(app): load sample identity outside the view graph`
-- Bind generated aggregate tracks as ordinary graph relations. The App supplies
-  ordered leaf memberships, the sample field, and the positional field to the
-  generated view. Core binds a Collect and the existing MergeFacets relation.
-  Track the facet expression scope along the data path so a child with its own
-  source and a shadowing parameter use their ordinary scopes. Both engines use
-  the same order of nonempty cohort leaves for merge and layout. Samples that
-  have no input rows still count toward their leaf's size.
-  `refactor(app): bind sample summaries to the columnar graph`
-
-Use a private App fixture that selects the complete columnar graph at the
-existing Core initialization boundary. Verify real App startup, metadata
-changes, grouping, and undo or bookmark restore. Exercise the
-[paired App benchmarks](verification.md#paired-app-benchmarks) for ASCAT S96 and
-S100 and the ChromHMM lazy-window and regrouping workflow. The final cutover
-also needs the broader Core renderer and interaction matrix.
+The App lifecycle fixture verifies explicit identity before a dependent URL,
+rollback of a failed identity load, labels, metadata replacement, inherited
+locus summaries, quantitative grouping from a track, and undo. Browser checks of
+the recorded ChromHMM and ASCAT inputs exercised the same routes. The repeated
+[paired App benchmarks](verification.md#paired-app-benchmarks) and broader
+renderer and interaction checks remain for final cutover.
+[App integration results](journal.md#app-integration-through-the-columnar-binding)

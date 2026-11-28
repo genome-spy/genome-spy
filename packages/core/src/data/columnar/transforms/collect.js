@@ -6,7 +6,7 @@ import { hasNumericOrder } from "../ordering.js";
 
 /** @typedef {import("../blockRows.js").BlockRow} BlockRow */
 /** @typedef {"ascending" | "descending"} Order */
-/** @typedef {{field: string | string[], order?: Order | Order[]}} Sort */
+/** @typedef {{field: string | string[], order?: Order | Order[], numeric?: boolean}} Sort */
 
 /**
  * Compare the same keys as Core's Collector. The single top-level field path
@@ -18,6 +18,7 @@ function compileSort(sort) {
     const paths = fields.map(fieldPath);
     const reads = paths.map(bindBlockRowField);
     if (
+        sort.numeric !== false &&
         paths.length === 1 &&
         paths[0].length === 1 &&
         !fields[0].includes(".")

@@ -3,6 +3,8 @@ import {
     initializeViewData,
     initializeVisibleViewData,
 } from "@genome-spy/core/genomeSpy/viewDataInit.js";
+import { initializeColumnarViewData } from "@genome-spy/core/data/columnarViewBinding.js";
+import { updateViewDataset } from "@genome-spy/core/view/viewMutationApi.js";
 import { transforms } from "@genome-spy/core/data/transforms/transformFactory.js";
 import { UNIQUE_ID_KEY } from "@genome-spy/core/data/transforms/identifier.js";
 import MergeSampleFacets from "./mergeFacets.js";
@@ -12,7 +14,7 @@ import { AUGMENTED_KEY } from "../state/provenanceReducerBuilder.js";
 
 transforms.mergeFacets = MergeSampleFacets;
 
-describe("MergeSampleFacets visibility", () => {
+describe.each([false, true])("MergeSampleFacets (columnar: %s)", (columnar) => {
     /**
      * @param {import("@genome-spy/app/spec/sampleView.js").SampleSpec} spec
      * @param {boolean} [summaryVisible]
@@ -29,16 +31,20 @@ describe("MergeSampleFacets visibility", () => {
                 child.handleBroadcast({ type: "layoutComputed" })
             );
         };
-        await initializeViewData(
-            view,
-            context.dataFlow,
-            context.textMetrics,
-            () => undefined
-        );
+        if (columnar) {
+            await initializeColumnarViewData(view);
+        } else {
+            await initializeViewData(
+                view,
+                context.dataFlow,
+                context.textMetrics,
+                () => undefined
+            );
+        }
 
         const summaryView = view.findDescendantByName("summary");
         if (!summaryVisible) {
-            expect(summaryView?.flowHandle).toBeUndefined();
+            expect(summaryView?.getDataReadout()).toBeUndefined();
         }
 
         return {
@@ -231,7 +237,7 @@ describe("MergeSampleFacets visibility", () => {
 
             await showSummary();
 
-            const collector = summaryView?.getCollector?.();
+            const collector = summaryView?.getDataReadout?.();
             expect(collector).toBeDefined();
             expect(collector?.completed).toBe(true);
             expect(collector?.getItemCount()).toBeGreaterThan(0);
@@ -258,7 +264,7 @@ describe("MergeSampleFacets visibility", () => {
 
             await showSummary();
 
-            const collector = summaryView?.getCollector?.();
+            const collector = summaryView?.getDataReadout?.();
             expect(collector).toBeDefined();
             expect(collector?.completed).toBe(true);
             expect(collector?.getItemCount()).toBeGreaterThan(0);
@@ -286,7 +292,7 @@ describe("MergeSampleFacets visibility", () => {
             await showSummary();
 
             const coverageView = view.findDescendantByName("coverage");
-            const collector = coverageView?.getCollector?.();
+            const collector = coverageView?.getDataReadout?.();
             expect(collector).toBeDefined();
             expect(collector?.completed).toBe(true);
             expect(collector?.getItemCount()).toBeGreaterThan(0);
@@ -298,7 +304,7 @@ describe("MergeSampleFacets visibility", () => {
 
             await showSummary();
 
-            const collector = summaryView?.getCollector?.();
+            const collector = summaryView?.getDataReadout?.();
             expect(collector).toBeDefined();
             expect(collector?.completed).toBe(true);
             const summaryData = Array.from(collector?.getData() ?? []).map(
@@ -318,7 +324,9 @@ describe("MergeSampleFacets visibility", () => {
             throw new Error("Expected a summary");
         spec.spec.aggregateSamples[0].visible = { expr: "showSummary" };
         const { store, view } = await createMergeFacetsScenario(spec, true);
-        const collector = view.findDescendantByName("coverage").getCollector();
+        const collector = view
+            .findDescendantByName("coverage")
+            .getDataReadout();
         expect(collector.getItemCount()).toBeGreaterThan(1);
         view.paramRuntime.setValue("showSummary", false);
         await view.paramRuntime.whenPropagated();
@@ -348,6 +356,68 @@ describe("MergeSampleFacets visibility", () => {
             x2: 4,
             coverage: 1,
         });
+    });
+
+    it("keeps each cohort denominator when a member has no rows in the window", async () => {
+        const spec = createCoverageSummarySpec();
+        spec.spec.name = "segments";
+        spec.datasets = {
+            intervals: [
+                { sample: "A", x: 1, x2: 4, value: 1 },
+                { sample: "B", x: 2, x2: 5, value: 2 },
+            ],
+        };
+        spec.spec.data = { name: "intervals" };
+        spec.samples.identity = {
+            data: {
+                values: [{ sample: "A" }, { sample: "B" }, { sample: "C" }],
+            },
+        };
+        if (!("aggregateSamples" in spec.spec))
+            throw new Error("Expected a summary");
+        const summary = spec.spec.aggregateSamples[0];
+        if (!("layer" in summary))
+            throw new Error("Expected a layered summary");
+        summary.layer.push({
+            name: "local-sample-count",
+            params: [{ name: "sampleCount", value: 10 }],
+            transform: [
+                { type: "formula", expr: "sampleCount", as: "coverage" },
+            ],
+            mark: "point",
+        });
+        const { store, view, showSummary } =
+            await createMergeFacetsScenario(spec);
+        await showSummary();
+        store.dispatch(
+            sampleSlice.actions.groupByNominal({
+                attribute: { type: "SAMPLE_ATTRIBUTE", specifier: "group" },
+                [AUGMENTED_KEY]: { values: { A: "G1", B: "G2", C: "G1" } },
+            })
+        );
+        const readout = view.findDescendantByName("coverage").getDataReadout();
+        /** @param {number} group */
+        const rows = (group) => Array.from(readout.getFacetRows([group]) ?? []);
+        await vi.waitFor(() => {
+            expect(rows(0)).toMatchObject([{ x: 1, x2: 4, coverage: 0.5 }]);
+            expect(rows(1)).toMatchObject([{ x: 2, x2: 5, coverage: 1 }]);
+        });
+
+        const local = view
+            .findDescendantByName("local-sample-count")
+            .getDataReadout();
+        expect(Array.from(local.getData(), ({ coverage }) => coverage)).toEqual(
+            [10, 10]
+        );
+
+        updateViewDataset(view, "intervals", [
+            { sample: "A", x: 2, x2: 6, value: 1 },
+            { sample: "C", x: 2, x2: 6, value: 3 },
+            { sample: "B", x: 1, x2: 5, value: 2 },
+        ]);
+        await view.paramRuntime.whenPropagated();
+        expect(rows(0)).toMatchObject([{ x: 2, x2: 6, coverage: 1 }]);
+        expect(rows(1)).toMatchObject([{ x: 1, x2: 5, coverage: 1 }]);
     });
 
     it("recomputes categorical frequencies for the samples in each group", async () => {
@@ -416,12 +486,12 @@ describe("MergeSampleFacets visibility", () => {
             true
         );
 
-        const summary = summaryView.getCollector();
-        const segments = view.findDescendantByName("segments").getCollector();
+        const summary = summaryView.getDataReadout();
+        const segments = view.findDescendantByName("segments").getDataReadout();
         const firstSpan = () =>
-            summary.facetBatches
-                .get([0])
-                ?.find((row) => row.start === 0 && row.category === "active");
+            Array.from(summary.getFacetRows([0]) ?? []).find(
+                (row) => row.start === 0 && row.category === "active"
+            );
 
         store.dispatch(
             sampleSlice.actions.groupByNominal({
@@ -439,9 +509,11 @@ describe("MergeSampleFacets visibility", () => {
                 frequency: 0.5,
             });
             expect(
-                summary.facetBatches.get([0]).find((row) => row.start === 2)
+                Array.from(summary.getFacetRows([0])).find(
+                    (row) => row.start === 2
+                )
             ).toMatchObject({ end: 3, total: 1, frequency: 1 });
-            expect(summary.facetBatches.get([1])[0]).toMatchObject({
+            expect(Array.from(summary.getFacetRows([1]))[0]).toMatchObject({
                 category: "quiet",
                 total: 1,
             });
@@ -469,7 +541,7 @@ describe("MergeSampleFacets visibility", () => {
         const span = firstSpan();
         const id = span[UNIQUE_ID_KEY];
         expect(id).toBeGreaterThan(0);
-        expect(summary.findDatumByUniqueId(id)).toBe(span);
+        expect(summary.findDatumByUniqueId(id)).toEqual(span);
         expect(segments.findDatumByUniqueId(id)).toBeUndefined();
     });
 });

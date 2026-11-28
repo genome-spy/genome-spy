@@ -16,6 +16,7 @@ import UnitView from "@genome-spy/core/view/unitView.js";
 import SampleGroupView from "./sampleGroupView.js";
 import {
     getFlattenedGroupHierarchy,
+    getNonemptyGroupPaths,
     SAMPLE_SLICE_NAME,
     sampleSlice,
     augmentAttributeAction,
@@ -143,6 +144,9 @@ export default class SampleView extends ContainerView {
 
     /** @type {Promise<void> | undefined} */
     #identityLoad;
+
+    /** @type {import("@genome-spy/core/paramRuntime/types.js").WritableParamRef<readonly import("@genome-spy/core/data/columnar/transforms/mergeFacets.js").MergeGroup[]> | undefined} */
+    #summaryMembership;
 
     /** @type {ConcatView} */
     #sidebarView;
@@ -641,6 +645,7 @@ export default class SampleView extends ContainerView {
                 withMicrotask(() => {
                     if (this.disposed) return;
                     this.locationManager.reset();
+                    this.#summaryMembership?.set(this.#getSummaryGroups());
                     this.invalidateSizeCache();
                     this.sampleGroupView?.updateGroups();
                     this.#updateVisibleSamplesParam();
@@ -1010,11 +1015,19 @@ export default class SampleView extends ContainerView {
             : "displayName";
 
         const rows = await readDataSourceRows(this.#identitySource);
+        if (this.disposed)
+            throw new DOMException(
+                "The sample view was disposed.",
+                "AbortError"
+            );
         const samples = rows.map((datum, indexNumber) => {
             const id = String(datum[idField]);
             return {
                 id,
-                displayName: String(datum[displayNameField] ?? id),
+                displayName: String(
+                    (displayNameField ? datum[displayNameField] : undefined) ??
+                        id
+                ),
                 indexNumber,
             };
         });
@@ -2050,6 +2063,23 @@ export default class SampleView extends ContainerView {
         return true;
     }
 
+    #getSummaryGroups() {
+        return getNonemptyGroupPaths(this.sampleHierarchy).map((path, i) => ({
+            key: [i],
+            members:
+                /** @type {import("./state/sampleState.js").SampleGroup} */ (
+                    path.at(-1)
+                ).samples.map((id) => [id]),
+        }));
+    }
+
+    #getSummaryMembership() {
+        return (this.#summaryMembership ??= this.paramRuntime.signal(
+            "sample group membership",
+            this.#getSummaryGroups()
+        ));
+    }
+
     async #createSummaryViews() {
         /** @type {View[]} */
         const summaryViews = [];
@@ -2080,6 +2110,10 @@ export default class SampleView extends ContainerView {
                         {
                             axisLabelClipPolicy: { y: "anchor" },
                             inheritEncoding: true,
+                            facetMerge: {
+                                groupby: view.getFacetFields(),
+                                membership: () => this.#getSummaryMembership(),
+                            },
                         }
                     )
                 );

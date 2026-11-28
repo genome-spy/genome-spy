@@ -2139,3 +2139,49 @@ binders now use the same validation for nested side-input transforms and
 transforms that cannot consume inherited facet data. Keyed displacement remains
 the supported way to retain placement across membership changes in a new
 publication.
+
+### App integration through the columnar binding
+
+The App milestone migrated attribute reads, then generated sidebar data, then
+explicit sample identity and summary tracks. Point and interval readers use the
+publication's facet iterators. Sidebar datasets are written at their owner, so
+updates can arrive before a hidden view binds a source. New metadata children
+await the same Core initialization as other view mutations. Explicit sample
+identity loads before dependent track URLs and fails the insertion if its source
+cannot publish. The App lifecycle tests exercise metadata replacement and
+threshold grouping from a locus-backed attribute followed by undo, with both
+engines.
+
+The summary branch is Collect followed by the existing MergeFacets, with one
+App-owned input for the ordered membership. Summary layout and execution use the
+same nonempty group paths. Unlike the PoC's special executor for this region,
+the ordinary graph settles source replacement, membership changes, and
+expression replay. A rowless cohort member remains in the denominator. The
+review caught inherited locus encodings that the columnar binder was validating
+before rewrite. The merge now uses the bound detail view's linearized field. The
+review also caught display-name fallback on an omitted field and late sample
+identity after disposal. Both are handled before publishing cohort state. A
+missing facet-scoped expression value produces a diagnostic.
+
+In Chromium with recorded inputs and both routes from the current worktree,
+ChromHMM's WebGL captures matched byte-for-byte on startup, covered zoom, window
+replacement, regrouping, and undo. Undo restored all 1,764,028 summary rows from
+the replacement window. The first restore check sampled the row route before its
+animation-scheduled update. Waiting for the new summary revision in both routes
+made this check compare the accepted publications. One through-fence trial
+measured 2.11 s row and 4.98 s columnar on startup, 1.93 s and 4.97 s on window
+replacement, 1.30 s and 0.99 s on regrouping, and 1.87 s and 1.02 s on undo.
+This was a parity run with incidental timing. It makes the source-to-summary
+path during window replacement worth profiling in repeated runs.
+
+ASCAT S96 and S100 each published the same 9,696 sunrise cells with matching
+coordinates and scores before and after gamma changed from 0.55 to 0.65. Waiting
+for the new eager grid revision was necessary on the row route. The single
+through-fence timings were 183 ms row and 41 ms columnar for S96, and 194 ms and
+43 ms for S100. Run repeated measurements against the pinned row build before
+drawing performance conclusions.
+
+The full Core, App, and benchmark suites passed 5,285 tests. The focused summary
+and graph expression suites also passed after adding the shadowing and
+missing-facet-value checks. Type checking, changed-file lint, release policy
+validation, and the seven Core Chromium tests passed.

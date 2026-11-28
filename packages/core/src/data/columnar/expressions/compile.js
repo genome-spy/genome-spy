@@ -217,8 +217,15 @@ export function compileColumnExpression(
      */
     function prepare(block, values, facet, useBlockLoop) {
         const globals = { ...values };
-        for (const name of facetFields)
-            globals[name] = facet[facetBindings[name]];
+        for (const name of facetFields) {
+            const field = facetBindings[name];
+            if (!Object.hasOwn(facet, field)) {
+                throw new Error(
+                    `Facet value "${name}" is unavailable for expression: ${expr}`
+                );
+            }
+            globals[name] = facet[field];
+        }
 
         const complete =
             !observesRecord &&

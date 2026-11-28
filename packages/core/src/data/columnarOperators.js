@@ -51,8 +51,9 @@ import { getScoredLabelChannel } from "./columnar/kernels/scoredLabelSelection.j
  * @param {import("../spec/transform.js").TransformParams} spec
  * @param {import("../view/view.js").default} view
  * @param {import("./sources/dataSource.js").default} [sideSource]
+ * @param {Readonly<Record<string, string>>} [facetBindings]
  */
-export function bindColumnarOperator(spec, view, sideSource) {
+export function bindColumnarOperator(spec, view, sideSource, facetBindings) {
     /** @type {Map<string, ParamRef>} */
     const refs = new Map();
 
@@ -89,7 +90,7 @@ export function bindColumnarOperator(spec, view, sideSource) {
     const operator =
         spec.type === "coordinateLookup"
             ? bindCoordinateLookup(spec, view, sideSource, refs)
-            : createOperator(spec, compile, view, refs);
+            : createOperator(spec, compile, view, refs, facetBindings);
     for (const name of operator.parameters ?? []) {
         if (refs.has(name)) continue;
         const ref = view.paramRuntime.getParamRef(name);
@@ -113,11 +114,13 @@ export function bindColumnarOperator(spec, view, sideSource) {
  * @param {import("./columnar/expressions/compile.js").ExpressionCompiler} compile
  * @param {import("../view/view.js").default} view
  * @param {Map<string, ParamRef>} refs
+ * @param {Readonly<Record<string, string>>} facetBindings
  */
-function createOperator(spec, compile, view, refs) {
+function createOperator(spec, compile, view, refs, facetBindings) {
     switch (spec.type) {
         case "filter": {
-            if ("expr" in spec) return createFilter(spec, compile);
+            if ("expr" in spec)
+                return createFilter(spec, compile, facetBindings);
             const selection = view.paramRuntime.findValue(spec.param);
             if (!selection) {
                 throw new Error(
@@ -130,7 +133,7 @@ function createOperator(spec, compile, view, refs) {
             );
         }
         case "formula":
-            return createFormula(spec, compile);
+            return createFormula(spec, compile, facetBindings);
         case "collect":
             return createCollect(spec);
         case "lookup":

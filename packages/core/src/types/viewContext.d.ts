@@ -28,6 +28,13 @@ export interface Hover {
 export type DataLoadingStatus = "loading" | "complete" | "error";
 
 export interface ViewOptions {
+    /** Host input for a generated mergeFacets transform. @internal */
+    facetMerge?: {
+        groupby: readonly string[];
+        membership: () => import("../paramRuntime/types.js").ParamRef<
+            readonly import("../data/columnar/transforms/mergeFacets.js").MergeGroup[]
+        >;
+    };
     /** Marks generated decorative subtrees before scale and guide resolution. */
     chrome?: boolean;
     /** Inherits encodings from the data parent. Authored composition children opt in. */

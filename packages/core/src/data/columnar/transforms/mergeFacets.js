@@ -5,7 +5,7 @@ import { fieldPath, firstMissingCell, markDenseColumn } from "../fields.js";
 import { isList, isStruct } from "../nestedColumns.js";
 
 /** @typedef {import("../block.js").Block} Block */
-/** @typedef {Readonly<{key: readonly unknown[], members: readonly (readonly unknown[])[]}>} Group */
+/** @typedef {Readonly<{key: readonly unknown[], members: readonly (readonly unknown[])[]}>} MergeGroup */
 /** @typedef {ReturnType<typeof describeBlock>} MergeBlock */
 /** @typedef {{blocks: readonly Block[], blockIndex: number, block?: Block, layout?: MergeBlock, offset: number, count: number, read?: (row: number) => number}} Cursor */
 
@@ -161,7 +161,9 @@ export function createMergeFacets({ field }, membership = "groups") {
             const facets = new Map(
                 table.map((facet) => [JSON.stringify(facet.key), facet.blocks])
             );
-            const groups = /** @type {readonly Group[]} */ (values[membership]);
+            const groups = /** @type {readonly MergeGroup[]} */ (
+                values[membership]
+            );
             return groups.map(({ key, members }) => ({
                 key,
                 blocks: mergeRuns(

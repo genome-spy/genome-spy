@@ -492,34 +492,73 @@ test("rolls back an inserted cohort when its explicit identity URL fails", async
     expect(app.getSampleView().getSamples()).toHaveLength(2);
 });
 
-test("columnar App publishes labels and rebuilt metadata", async () => {
-    columnar = true;
-    const app = await createApp([], {}, { vconcat: [cohortSpec("A")] });
-    const sampleView = app.getSampleView();
-    const labels = sampleView.sampleLabelView.getDataReadout();
-    expect(Array.from(labels.getData(), ({ id }) => id)).toEqual(["s1", "s2"]);
+test.each([false, true])(
+    "App publishes sidebar data and restores locus summaries after grouping (columnar: %s)",
+    async (candidate) => {
+        columnar = candidate;
+        const spec = cohortSpec("A");
+        if (!("mark" in spec.spec)) throw new Error("Expected a unit spec.");
+        spec.spec.encoding.size = { field: "pos", type: "quantitative" };
+        spec.spec.aggregateSamples = [{ name: "summary", mark: "point" }];
+        const app = await createApp([], {}, { vconcat: [spec] });
+        const sampleView = app.getSampleView();
+        const labels = sampleView.sampleLabelView.getDataReadout();
+        expect(Array.from(labels.getData(), ({ id }) => id)).toEqual([
+            "s1",
+            "s2",
+        ]);
+        const summary = sampleView
+            .findDescendantByName("summary")
+            .getDataReadout();
+        expect(Array.from(summary.getFacetRows([0]), ({ pos }) => pos)).toEqual(
+            [200, 300]
+        );
 
-    await app.intentPipeline.submit(
-        sampleSlice.actions.addMetadata({
-            columnarMetadata: { sample: ["s1", "s2"], added: [1, 2] },
-        })
-    );
-    await sampleView.metadataView.awaitMetadataReady();
-    const added =
-        sampleView.metadataView.findDescendantByName("attribute-added");
-    const addedValues = [
-        ...new Set(
-            added
-                .getDescendants()
-                .flatMap((view) =>
-                    Array.from(view.getDataReadout()?.getData() ?? [])
-                )
-                .map((row) => row.added)
-                .filter((value) => value !== undefined)
-        ),
-    ];
-    expect(addedValues.toSorted()).toEqual([1, 2]);
-});
+        await app.intentPipeline.submit(
+            sampleSlice.actions.addMetadata({
+                columnarMetadata: { sample: ["s1", "s2"], added: [1, 2] },
+            })
+        );
+        await sampleView.metadataView.awaitMetadataReady();
+        const added =
+            sampleView.metadataView.findDescendantByName("attribute-added");
+        const addedValues = [
+            ...new Set(
+                added
+                    .getDescendants()
+                    .flatMap((view) =>
+                        Array.from(view.getDataReadout()?.getData() ?? [])
+                    )
+                    .map((row) => row.added)
+                    .filter((value) => value !== undefined)
+            ),
+        ];
+        expect(addedValues.toSorted()).toEqual([1, 2]);
+
+        await app.intentPipeline.submit(
+            sampleSlice.actions.groupByThresholds({
+                thresholds: [{ operator: "lt", operand: 250 }],
+                attribute: {
+                    type: "VALUE_AT_LOCUS",
+                    specifier: {
+                        view: { scope: [], view: "signal" },
+                        field: "pos",
+                        interval: [190, 310],
+                        aggregation: { op: "max" },
+                    },
+                },
+            })
+        );
+        const groupCounts = () =>
+            Array.from(summary.getFacetBatches())
+                .filter(([id]) => id !== undefined)
+                .map(([, rows]) => rows.length);
+        await vi.waitFor(() => expect(groupCounts()).toEqual([1, 1]));
+
+        app.provenance.undo();
+        await vi.waitFor(() => expect(groupCounts()).toEqual([2]));
+    }
+);
 
 test("View settings toggles generated metadata columns and keeps choices across rebuilds", async () => {
     const app = await createApp([], {}, { vconcat: [cohortSpec("A")] });

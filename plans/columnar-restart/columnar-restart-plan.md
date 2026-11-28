@@ -273,9 +273,11 @@ and indexed FASTA.
 1. **Complete.** The authored two-CSV test verified sibling publication, shared
    failure, and recovery with both shared and per-branch reductions.
    [Core failure and recovery](verification.md#core-failure-and-recovery)
-2. Complete the App sample identity, generated sidebar data, aggregate tracks,
-   and view-backed attribute reads through the same graph.
-   [App integration inventory](core-dataflow-boundary.md#app-integration-required-for-cutover)
+2. **Complete for the verified App workflows.** Sample identity, generated
+   sidebar data, aggregate tracks, and view-backed attribute reads use the
+   shared boundaries. ChromHMM regrouping and restore and ASCAT gamma replay ran
+   through the columnar App binding.
+   [App integration](core-dataflow-boundary.md#app-integration-required-for-cutover)
 3. As soon as the App paths work, measure ASCAT and ChromHMM through GPU
    completion against the pinned row control. Use the results to address costly
    handoffs before the final parity sweep.

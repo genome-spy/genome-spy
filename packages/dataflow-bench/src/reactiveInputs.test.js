@@ -56,6 +56,20 @@ test("regrouped coverage uses facet membership, including members without rows",
     ]);
 });
 
+test("reports an unavailable facet expression value", () => {
+    const pipeline = columnPipeline([
+        createFormula(
+            { expr: "sampleCount", as: "normalized" },
+            compileExpression,
+            { sampleCount: "sampleCount" }
+        ),
+    ]);
+    pipeline.submit([{ key: [0], blocks: [packRows([{}])] }]);
+    expect(() => pipeline.read()).toThrow(
+        /Facet value "sampleCount" is unavailable/
+    );
+});
+
 test("coordinate lookup distinguishes a pending viewport from ready clipped results", () => {
     const graph = new Graph();
     const primary = graph.source("points");
