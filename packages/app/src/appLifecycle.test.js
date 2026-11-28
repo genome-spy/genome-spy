@@ -56,8 +56,10 @@ vi.mock("vega-loader", async (importOriginal) => {
 
 /** @type {App[]} */
 const apps = [];
+let columnar = false;
 
 beforeEach(() => {
+    columnar = false;
     window.history.replaceState(
         null,
         "",
@@ -100,6 +102,7 @@ beforeEach(() => {
             this.genomeStore = context.genomeStore;
             await createHeadlessEngine(this.spec, {
                 context,
+                columnar,
                 onViewHierarchyCreated: (view) => {
                     this.viewRoot = view;
                     this.initializeViewVisibility();
@@ -434,6 +437,35 @@ test("a legacy choice is consumed by the first matching track", async () => {
     const replacement = await app.views.insert(root, spec);
     expect(replacement.visibility.override).toBeUndefined();
     expect(replacement.visibility.locallyVisible).toBe(true);
+});
+
+test("columnar App publishes labels and rebuilt metadata", async () => {
+    columnar = true;
+    const app = await createApp([], {}, { vconcat: [cohortSpec("A")] });
+    const sampleView = app.getSampleView();
+    const labels = sampleView.sampleLabelView.getDataReadout();
+    expect(Array.from(labels.getData(), ({ id }) => id)).toEqual(["s1", "s2"]);
+
+    await app.intentPipeline.submit(
+        sampleSlice.actions.addMetadata({
+            columnarMetadata: { sample: ["s1", "s2"], added: [1, 2] },
+        })
+    );
+    await sampleView.metadataView.awaitMetadataReady();
+    const added =
+        sampleView.metadataView.findDescendantByName("attribute-added");
+    const addedValues = [
+        ...new Set(
+            added
+                .getDescendants()
+                .flatMap((view) =>
+                    Array.from(view.getDataReadout()?.getData() ?? [])
+                )
+                .map((row) => row.added)
+                .filter((value) => value !== undefined)
+        ),
+    ];
+    expect(addedValues.toSorted()).toEqual([1, 2]);
 });
 
 test("View settings toggles generated metadata columns and keeps choices across rebuilds", async () => {

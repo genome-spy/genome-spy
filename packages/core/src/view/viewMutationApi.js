@@ -162,11 +162,11 @@ function isLiveView(view, getRootView) {
 /**
  * @param {import("./view.js").default} view
  * @param {string} name
- * @param {() => import("./view.js").default} getRootView
+ * @param {() => import("./view.js").default} [getRootView]
  * @returns {import("../data/namedDataScope.js").NamedDataBinding}
  */
 function getOwnedNamedDataBinding(view, name, getRootView) {
-    if (!isLiveView(view, getRootView)) {
+    if (getRootView && !isLiveView(view, getRootView)) {
         throw new ViewMutationError(
             "staleHandle",
             "Cannot update named data through a stale view handle."
@@ -203,6 +203,16 @@ function getOwnedNamedDataBinding(view, name, getRootView) {
             name +
             "\". Add it to the view's datasets object before updating it."
     );
+}
+
+/**
+ * Publish owner-local data from a generated view, including before activation.
+ * @param {import("./view.js").default} view
+ * @param {string} name
+ * @param {import("../data/flowNode.js").Datum[]} data
+ */
+export function updateViewDataset(view, name, data) {
+    updateNamedDataBinding(view, getOwnedNamedDataBinding(view, name), data);
 }
 
 /**

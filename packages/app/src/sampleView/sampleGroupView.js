@@ -1,3 +1,4 @@
+import { updateViewDataset } from "@genome-spy/core/view/viewMutationApi.js";
 import LayerView from "@genome-spy/core/view/layerView.js";
 import { contextMenu } from "../utils/ui/contextMenu.js";
 import { iterateGroupHierarchy } from "./state/sampleSlice.js";
@@ -306,15 +307,6 @@ export default class SampleGroupView extends LayerView {
 
         this.#setGroupColumnVisibility(hasVisibleGroups);
 
-        const dynamicSource =
-            /** @type {import("@genome-spy/core/data/sources/namedSource.js").default} */ (
-                this.flowHandle?.dataSource
-            );
-
-        if (!dynamicSource) {
-            throw new Error("Cannot find sample group data source handle!");
-        }
-
         const attributeTitles = this.#getAttributeTitles();
 
         const data = groupLocations.map((g) => ({
@@ -334,7 +326,7 @@ export default class SampleGroupView extends LayerView {
             n: g.key.n,
         }));
 
-        dynamicSource.updateDynamicData(data);
+        updateViewDataset(this, "groups", data);
     }
 
     /**

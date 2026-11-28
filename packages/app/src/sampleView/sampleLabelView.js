@@ -1,3 +1,4 @@
+import { updateViewDataset } from "@genome-spy/core/view/viewMutationApi.js";
 import UnitView from "@genome-spy/core/view/unitView.js";
 import {
     combineClipOptions,
@@ -47,14 +48,6 @@ export class SampleLabelView extends UnitView {
     #attributeInfoSource;
 
     /**
-     * Last sample-state snapshot. Hidden views may not have a data source yet,
-     * so the snapshot is replayed when lazy initialization creates one.
-     *
-     * @type {import("./state/sampleState.js").Sample[]}
-     */
-    #samples = [];
-
-    /**
      * @param {import("./sampleView.js").default} sampleView
      * @param {import("@genome-spy/core/view/containerView.js").default} sidebarView
      */
@@ -90,50 +83,30 @@ export class SampleLabelView extends UnitView {
                 sampleView.provenance.store,
                 (state) => state.provenance.present.sampleView.sampleData,
                 (sampleData) => {
-                    this.#setSamples(Object.values(sampleData.entities));
+                    this.#setSamples(Object.values(sampleData?.entities ?? {}));
                 }
             )
         );
         this.registerDisposer(
-            this._addBroadcastHandler("subtreeDataReady", () => {
-                this.#setSamples(this.#samples);
-            })
+            this._addBroadcastHandler("subtreeDataReady", () =>
+                this.#setAutoLabelWidth()
+            )
         );
     }
 
-    /**
-     *
-     * @param {import("./state/sampleState.js").Sample[]} samples
-     */
+    /** @param {import("./state/sampleState.js").Sample[]} samples */
     #setSamples(samples) {
-        this.#samples = samples;
-
-        const dynamicSource =
-            /** @type {import("@genome-spy/core/data/sources/namedSource.js").default} */ (
-                this.flowHandle?.dataSource
-            );
-
-        if (!dynamicSource) {
-            // Configured-hidden views are intentionally skipped by lazy data
-            // initialization. Keep #samples current and replay it when the
-            // lazy-initialized subtree reports that its data source is ready.
-            return;
-        }
-
         const labelTitle = getLabelTitle(this.#sampleView.spec.samples) ?? "";
-
-        dynamicSource.updateDynamicData(
-            // Make a copy because the state-derived data is immutable
+        updateViewDataset(
+            this,
+            "samples",
             samples.map((sample) => ({
                 id: sample.id,
                 displayName: sample.displayName ?? sample.id,
                 [LABEL_TITLE_FIELD]: labelTitle,
             }))
         );
-
-        if (this.#autoLabelWidth) {
-            this.#setAutoLabelWidth();
-        }
+        this.#setAutoLabelWidth();
     }
 
     /**
@@ -162,12 +135,12 @@ export class SampleLabelView extends UnitView {
      * Infers the label column width from the measured sample labels and title.
      */
     #setAutoLabelWidth() {
-        const collector = this.getCollector();
-        if (!collector?.completed) {
+        const readout = this.getDataReadout();
+        if (!this.#autoLabelWidth || !readout?.isPublicationReady()) {
             return;
         }
 
-        const nextWidth = getLabelWidth(collector);
+        const nextWidth = getLabelWidth(readout);
 
         if (this.spec.width === nextWidth) {
             return;
@@ -326,12 +299,12 @@ function createLabelViewSpec(sampleDef, metadataDef) {
 }
 
 /**
- * @param {import("@genome-spy/core/data/collector.js").default} collector
+ * @param {import("@genome-spy/core/data/dataReadout.js").DataReadout} readout
  * @returns {number}
  */
-function getLabelWidth(collector) {
+function getLabelWidth(readout) {
     let labelWidth = 0;
-    collector.visitData((datum) => {
+    readout.visitData((datum) => {
         labelWidth = Math.max(
             labelWidth,
             Number(datum[LABEL_WIDTH_FIELD]) || 0,

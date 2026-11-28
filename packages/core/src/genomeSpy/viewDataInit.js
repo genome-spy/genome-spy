@@ -181,7 +181,7 @@ export async function refreshVisibility(root, affected) {
  * @param {Iterable<import("../view/view.js").default>} [candidateViews]
  * @returns {Promise<import("../data/dataFlow.js").default>}
  */
-export function initializeVisibleViewData(
+export async function initializeVisibleViewData(
     viewRoot,
     dataFlow,
     textMetrics,
@@ -191,12 +191,13 @@ export function initializeVisibleViewData(
     const visible = (/** @type {View} */ view) => required.has(view);
     const candidates =
         candidateViews && new Set([...candidateViews, ...producerPaths]);
-    return (
-        initializeBatch(viewRoot, visible, candidates, {
-            dataFlow,
-            textMetrics,
-        }) ?? Promise.resolve(dataFlow)
-    );
+    initializeBatch(viewRoot, visible, candidates, { dataFlow, textMetrics });
+    const pending = required
+        .values()
+        .filter((view) => !candidates || candidates.has(view))
+        .map((view) => pendingInitializations.get(view));
+    await Promise.all(new Set(pending));
+    return dataFlow;
 }
 
 /**
