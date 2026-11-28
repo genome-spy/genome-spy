@@ -30,6 +30,7 @@ const textDecoder = new TextDecoder();
  */
 export default class UrlSource extends DataSource {
     #abortController = new AbortController();
+    #downstreamProcessingError = false;
 
     /**
      * @param {import("../../spec/data.js").UrlData} params
@@ -93,6 +94,7 @@ export default class UrlSource extends DataSource {
         const signal = this.#abortController.signal;
         const isCurrent = () => !this.disposed && !signal.aborted;
 
+        this.#downstreamProcessingError = false;
         this.setLoadingStatus("loading");
         this.reset();
 
@@ -200,9 +202,18 @@ export default class UrlSource extends DataSource {
         }
     }
 
-    /** A successful read can still fail during columnar publication. @param {unknown} error */
-    reportProcessingError(error) {
+    get hasDownstreamProcessingError() {
+        return this.#downstreamProcessingError;
+    }
+
+    /**
+     * A load can report a downstream processing error for diagnostics.
+     * @param {unknown} error
+     * @param {{downstream?: boolean}} [options]
+     */
+    reportProcessingError(error, { downstream = false } = {}) {
         if (this.resultError) return;
+        this.#downstreamProcessingError = downstream;
         this.resultError = error;
         this.#reportError(error, "processing");
     }

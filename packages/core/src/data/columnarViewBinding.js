@@ -843,7 +843,8 @@ export default class ColumnarViewBinding {
                     .filter((handle) => sources.get(handle)?.status === "ready")
                     .map((handle) => this.#sourceForHandle(handle))
                     .find((source) => source instanceof UrlSource);
-                if (load) load.reportProcessingError(error);
+                if (load)
+                    load.reportProcessingError(error, { downstream: true });
                 else unhandled ??= /** @type {Error} */ (error);
             }
         }

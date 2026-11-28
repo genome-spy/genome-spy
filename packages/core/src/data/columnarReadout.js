@@ -35,6 +35,9 @@ export default class ColumnarReadout {
     #observers = new Set();
 
     /** @type {Set<() => void>} */
+    #outcomeObservers = new Set();
+
+    /** @type {Set<() => void>} */
     #domainObservers = new Set();
 
     /** @type {{id: number, row: Datum} | undefined} */
@@ -48,6 +51,10 @@ export default class ColumnarReadout {
 
     get completed() {
         return this.#state.status === "ready";
+    }
+
+    get failure() {
+        return this.#state.status === "failed" ? this.#state : undefined;
     }
 
     get dataRevision() {
@@ -76,11 +83,13 @@ export default class ColumnarReadout {
         if (this.completed) {
             for (const listener of this.#observers) listener();
         }
+        for (const listener of this.#outcomeObservers) listener();
     }
 
     dispose() {
         this.install({ status: "pending" });
         this.#observers.clear();
+        this.#outcomeObservers.clear();
         this.#domainObservers.clear();
     }
 
@@ -92,6 +101,12 @@ export default class ColumnarReadout {
     observe(listener) {
         this.#observers.add(listener);
         return () => this.#observers.delete(listener);
+    }
+
+    /** @param {() => void} listener */
+    observeOutcome(listener) {
+        this.#outcomeObservers.add(listener);
+        return () => this.#outcomeObservers.delete(listener);
     }
 
     /** @type {DataReadout["subscribeDomainChanges"]} */

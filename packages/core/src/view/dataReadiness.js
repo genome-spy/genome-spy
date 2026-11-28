@@ -1,9 +1,11 @@
 import Collector from "../data/collector.js";
+import ColumnarReadout from "../data/columnarReadout.js";
 import {
     areDataDependenciesReady,
     iterateViewDataDependencies,
 } from "../data/dataReadiness.js";
 import DataSource from "../data/sources/dataSource.js";
+import UrlSource from "../data/sources/urlSource.js";
 import SingleAxisLazySource from "../data/sources/lazy/singleAxisLazySource.js";
 import UnitView from "./unitView.js";
 
@@ -178,8 +180,12 @@ export function awaitSubtreeLazyReady(
                 const branches = Array.from(
                     iterateLazyBranches(subtreeRoot, shouldConsiderView)
                 );
+                if (!areSubtreeSourcesSettled(context, branches)) return false;
+                for (const { readout } of branches) {
+                    if (readout instanceof ColumnarReadout && readout.failure)
+                        throw readout.failure.error;
+                }
                 if (
-                    !areSubtreeSourcesSettled(context, branches) ||
                     !branches.every((branch) =>
                         isLazyBranchReady(branch, readinessRequest)
                     )
@@ -202,7 +208,11 @@ export function awaitSubtreeLazyReady(
             const observe = (readout) => {
                 if (observedReadouts.has(readout)) return;
                 observedReadouts.add(readout);
-                unregisters.add(readout.observe(checkReady));
+                unregisters.add(
+                    readout instanceof ColumnarReadout
+                        ? readout.observeOutcome(checkReady)
+                        : readout.observe(checkReady)
+                );
             };
             for (const { readout, nodes } of iterateLazyBranches(
                 subtreeRoot,
@@ -265,7 +275,14 @@ function areSubtreeSourcesSettled(context, branches) {
         if (!(source instanceof DataSource)) continue;
 
         const entry = context.dataFlow.loadingStatusRegistry.getSource(source);
+        // A diagnostic attributed to a URL can describe just one of its
+        // downstream endpoints. Inspect each observed publication separately.
         if (entry?.status === "error") {
+            if (
+                source instanceof UrlSource &&
+                source.hasDownstreamProcessingError
+            )
+                continue;
             throw new Error(
                 `Data loading failed at "${entry.viewPath}": ${entry.message ?? entry.sourceId}`
             );

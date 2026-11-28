@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import LoadingStatusRegistry from "../genomeSpy/loadingStatusRegistry.js";
 import Collector from "../data/collector.js";
+import { initializeColumnarViewData } from "../data/columnarViewBinding.js";
 import DataSource from "../data/sources/dataSource.js";
 import SingleAxisLazySource from "../data/sources/lazy/singleAxisLazySource.js";
 import IntervalUrlSource from "../data/sources/lazy/intervalUrlSource.js";
@@ -335,8 +336,11 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
-/** @param {import("../spec/root.js").RootSpec} spec */
-async function createLoadingGraph(spec) {
+/**
+ * @param {import("../spec/root.js").RootSpec} spec
+ * @param {boolean} [columnar]
+ */
+async function createLoadingGraph(spec, columnar = false) {
     disposers.push(
         registerLazyDataSource(
             /** @type {(params: import("../spec/data.js").LazyDataParams) => params is any} */
@@ -347,8 +351,12 @@ async function createLoadingGraph(spec) {
     const context = createBroadcastingTestViewContext();
     const root = await context.createOrImportView(spec, null, null, "root");
     disposers.push(() => root.disposeSubtree());
-    const { dataSources } = initializeViewSubtree(root, context.dataFlow);
-    await loadViewSubtreeData(root, dataSources);
+    if (columnar) {
+        await initializeColumnarViewData(root);
+    } else {
+        const { dataSources } = initializeViewSubtree(root, context.dataFlow);
+        await loadViewSubtreeData(root, dataSources);
+    }
     const lazy = context.dataFlow.dataSources.filter(
         (source) => source instanceof ControlledSource
     );
@@ -360,6 +368,57 @@ const controlledData = /** @type {any} */ ({
 });
 const xEncoding = /** @type {import("../spec/channel.js").Encoding} */ ({
     x: { field: "x", type: "quantitative", scale: { domain: [0, 10] } },
+});
+
+it("waits for a lazy endpoint that shares input with a failed eager endpoint", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const fetchData = vi.fn(async () => new Response("key,category\n1,B"));
+    vi.stubGlobal("fetch", fetchData);
+    const shared = { url: "shared.csv" };
+    const {
+        context,
+        root,
+        lazy: [source],
+    } = await createLoadingGraph(
+        {
+            data: shared,
+            vconcat: [
+                {
+                    transform: [
+                        { type: "formula", expr: "datum.missing", as: "bad" },
+                    ],
+                    mark: "point",
+                },
+                {
+                    name: "lazy",
+                    data: controlledData,
+                    transform: [
+                        {
+                            type: "lookup",
+                            from: shared,
+                            key: "key",
+                            fields: ["key"],
+                            values: ["category"],
+                        },
+                    ],
+                    mark: "point",
+                    encoding: xEncoding,
+                },
+            ],
+        },
+        true
+    );
+    const track = root.getDescendants().find((view) => view.name === "lazy");
+    expect(fetchData).toHaveBeenCalledOnce();
+    expect(context.dataFlow.loadingStatusRegistry.getSnapshot()).toContainEqual(
+        expect.objectContaining({ status: "error", errorPhase: "processing" })
+    );
+    const ready = awaitSubtreeLazyReady(context, track, { x: [0, 10] });
+    source.succeed();
+    await expect(ready).resolves.toBeUndefined();
+    expect([...track.getDataReadout().getData()]).toEqual([
+        expect.objectContaining({ x: 1, category: "B" }),
+    ]);
 });
 
 it.each(["before", "during"])(
