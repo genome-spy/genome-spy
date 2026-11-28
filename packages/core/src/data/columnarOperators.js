@@ -42,6 +42,7 @@ import SingleAxisLazySource from "./sources/lazy/singleAxisLazySource.js";
 import { isSelfLookup } from "./transforms/lookup.js";
 import { makeSelectionTestExpression } from "../selection/selection.js";
 import { getScoredLabelChannel } from "./columnar/kernels/scoredLabelSelection.js";
+import { locatedFieldPath } from "./columnar/fields.js";
 
 /** @typedef {import("../paramRuntime/types.js").ParamRef<unknown>} ParamRef */
 /** @typedef {import("./columnar/graph.js").Values} Values */
@@ -117,6 +118,19 @@ export function bindColumnarOperator(spec, view, sideSource, facetBindings) {
  * @param {Readonly<Record<string, string>>} facetBindings
  */
 function createOperator(spec, compile, view, refs, facetBindings) {
+    /** @type {import("./columnar/fields.js").LocateField} */
+    const locate = (field, property, index, declaration = spec) => {
+        const value = /** @type {Record<string, unknown>} */ (declaration)[
+            property
+        ];
+        /** @type {(string | number)[]} */
+        const path = value == null ? [] : [property];
+        if (Array.isArray(value) && index !== undefined) path.push(index);
+        return locatedFieldPath(
+            field,
+            view.paramRuntime.getSpecLocation(declaration, path)
+        );
+    };
     switch (spec.type) {
         case "filter": {
             if ("expr" in spec)
@@ -135,13 +149,13 @@ function createOperator(spec, compile, view, refs, facetBindings) {
         case "formula":
             return createFormula(spec, compile, facetBindings);
         case "collect":
-            return createCollect(spec);
+            return createCollect(spec, locate);
         case "lookup":
-            return createLookup(spec, { self: isSelfLookup(spec) });
+            return createLookup(spec, { self: isSelfLookup(spec) }, locate);
         case "cross":
             return createCross();
         case "values":
-            return createValues(spec);
+            return createValues(spec, locate);
         case "identifier":
             return createIdentifier();
         case "linearizeGenomicCoordinate": {
@@ -153,7 +167,7 @@ function createOperator(spec, compile, view, refs, facetBindings) {
                     getLocusGenome(view, spec.channel).cumulativeChromPositions
                 )
             );
-            return createLinearizeGenomicCoordinate(spec, input);
+            return createLinearizeGenomicCoordinate(spec, input, locate);
         }
         case "sample":
             return createSample(spec);
@@ -162,47 +176,47 @@ function createOperator(spec, compile, view, refs, facetBindings) {
                 view.paramRuntime.getSpecLocation(spec, [property, index])
             );
         case "project":
-            return createProject(spec);
+            return createProject(spec, locate);
         case "flatten":
-            return createFlatten(spec);
+            return createFlatten(spec, locate);
         case "flattenSequence":
-            return createFlattenSequence(spec);
+            return createFlattenSequence(spec, locate);
         case "flattenCigar":
-            return createFlattenCigar(spec);
+            return createFlattenCigar(spec, locate);
         case "flattenCompressedExons":
-            return createFlattenCompressedExons(spec);
+            return createFlattenCompressedExons(spec, locate);
         case "flattenDelimited":
-            return createFlattenDelimited(spec);
+            return createFlattenDelimited(spec, locate);
         case "alignmentMismatches":
-            return createAlignmentMismatches(spec);
+            return createAlignmentMismatches(spec, locate);
         case "regexExtract":
-            return createRegexExtract(spec);
+            return createRegexExtract(spec, locate);
         case "regexFold":
             return createRegexFold(spec);
         case "coverage":
-            return createCoverage(spec);
+            return createCoverage(spec, locate);
         case "categoricalCoverage":
-            return createCategoricalCoverage(spec);
+            return createCategoricalCoverage(spec, locate);
         case "setIntersection":
-            return createSetIntersection(spec);
+            return createSetIntersection(spec, locate);
         case "dendrogram":
             return createDendrogram(spec, compile);
         case "displace1d":
-            return createDisplace1D(spec, compile);
+            return createDisplace1D(spec, compile, locate);
         case "displace2d":
-            return bindDisplace2D(spec, compile, view, refs);
+            return bindDisplace2D(spec, compile, view, refs, locate);
         case "pileup":
-            return createPileup(spec);
+            return createPileup(spec, locate);
         case "measureText":
         case "truncateText": {
             const font = requestFont(view.context.textMetrics, spec);
             const measure = font.measureWidth.bind(font);
             return spec.type === "measureText"
-                ? createMeasureText(spec, measure, compile)
-                : createTruncateText(spec, measure);
+                ? createMeasureText(spec, measure, compile, locate)
+                : createTruncateText(spec, measure, locate);
         }
         case "packLegendLabels":
-            return createPackLegendLabels(spec, compile);
+            return createPackLegendLabels(spec, compile, locate);
         case "axisLabelLayout":
         case "filterScoredLabels": {
             const input = "\0axisGeometry";
@@ -213,14 +227,14 @@ function createOperator(spec, compile, view, refs, facetBindings) {
             refs.set(input, bindAxisGeometry(view, channel, isAxisLabel));
             return isAxisLabel
                 ? createAxisLabelLayout(spec, input)
-                : createFilterScoredLabels(spec, input);
+                : createFilterScoredLabels(spec, input, locate);
         }
         case "stack":
-            return createStack(spec);
+            return createStack(spec, locate);
         case "window":
-            return createWindow(spec);
+            return createWindow(spec, locate);
         case "joinaggregate":
-            return createJoinAggregate(spec);
+            return createJoinAggregate(spec, locate);
         default:
             throw new Error(
                 `Columnar transform "${spec.type}" is not bound yet.`
@@ -265,9 +279,10 @@ function bindAxisGeometry(view, channel, useViewLength = false) {
  * @param {import("./columnar/expressions/compile.js").ExpressionCompiler} compile
  * @param {import("../view/view.js").default} view
  * @param {Map<string, ParamRef>} refs
+ * @param {import("./columnar/fields.js").LocateField} locate
  * @returns {import("./columnar/graph.js").Operator}
  */
-function bindDisplace2D(spec, compile, view, refs) {
+function bindDisplace2D(spec, compile, view, refs, locate) {
     const input = "\0displaceViewport";
     const x = bindAxisGeometry(view, "x");
     const y = bindAxisGeometry(view, "y");
@@ -283,12 +298,12 @@ function bindDisplace2D(spec, compile, view, refs) {
 
     const animator = view.context.animator;
     if (animator.transitionsEnabled === false)
-        return createDisplace2D(spec, compile, input);
+        return createDisplace2D(spec, compile, input, undefined, locate);
 
     const frameInput = "\0displaceFrame";
     const frame = view.paramRuntime.signal("displacement frame", 0);
     refs.set(frameInput, frame);
-    const operator = createDisplace2D(spec, compile, input, frameInput);
+    const operator = createDisplace2D(spec, compile, input, frameInput, locate);
     let requested = false;
     let disposed = false;
     const requestFrame = () => {

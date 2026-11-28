@@ -6,14 +6,22 @@ import {
 } from "../kernels/scoredLabelSelection.js";
 import { layoutRows } from "./layoutRows.js";
 
-/** @param {import("../../../spec/transform.js").FilterScoredLabelsParams} spec @param {string} [geometryInput] @returns {import("../graph.js").Operator} */
-export function createFilterScoredLabels(spec, geometryInput = "axisGeometry") {
+/** @param {import("../../../spec/transform.js").FilterScoredLabelsParams} spec @param {string} [geometryInput] @param {import("../fields.js").LocateField} [locate] @returns {import("../graph.js").Operator} */
+export function createFilterScoredLabels(
+    spec,
+    geometryInput = "axisGeometry",
+    locate = fieldPath
+) {
     getScoredLabelChannel(spec);
-    const start = bindBlockRowField(fieldPath(spec.pos));
-    const end = spec.pos2 ? bindBlockRowField(fieldPath(spec.pos2)) : start;
-    const score = bindBlockRowField(fieldPath(spec.score));
-    const width = bindBlockRowField(fieldPath(spec.width));
-    const lane = spec.lane ? bindBlockRowField(fieldPath(spec.lane)) : () => 0;
+    const start = bindBlockRowField(locate(spec.pos, "pos"));
+    const end = spec.pos2
+        ? bindBlockRowField(locate(spec.pos2, "pos2"))
+        : start;
+    const score = bindBlockRowField(locate(spec.score, "score"));
+    const width = bindBlockRowField(locate(spec.width, "width"));
+    const lane = spec.lane
+        ? bindBlockRowField(locate(spec.lane, "lane"))
+        : () => 0;
     const as = spec.asMidpoint;
     return {
         name: "filterScoredLabels",

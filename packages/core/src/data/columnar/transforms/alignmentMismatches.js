@@ -4,15 +4,18 @@ import { parseMdTag } from "../kernels/mdUtils.js";
 import { hasCell, readCell } from "../nestedColumns.js";
 import { expandBlock } from "./expandBlock.js";
 
-/** @param {{start?: string, cigar?: string, sequence?: string, quality?: string, md?: string, copyFields?: string[]}} [spec] */
-export function createAlignmentMismatches({
-    start = "start",
-    cigar = "cigar",
-    sequence = "seq",
-    quality = "qual",
-    md = "md",
-    copyFields,
-} = {}) {
+/** @param {{start?: string, cigar?: string, sequence?: string, quality?: string, md?: string, copyFields?: string[]}} [spec] @param {import("../fields.js").LocateField} [locate] */
+export function createAlignmentMismatches(
+    {
+        start = "start",
+        cigar = "cigar",
+        sequence = "seq",
+        quality = "qual",
+        md = "md",
+        copyFields,
+    } = {},
+    locate = fieldPath
+) {
     const names = [
         "mismatchStart",
         "mismatchEnd",
@@ -21,8 +24,13 @@ export function createAlignmentMismatches({
         "refBase",
         "baseQuality",
     ];
-    const paths = [start, cigar, sequence, md].map(fieldPath);
-    const qualityPath = fieldPath(quality);
+    const paths = [
+        locate(start, "start"),
+        locate(cigar, "cigar"),
+        locate(sequence, "sequence"),
+        locate(md, "md"),
+    ];
+    const qualityPath = locate(quality, "quality");
     return expandBlock(
         "alignmentMismatches",
         names,

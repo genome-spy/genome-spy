@@ -6,22 +6,25 @@ import CoverageSweep from "../kernels/coverageSweep.js";
 /** @typedef {import("../block.js").Block} Block */
 /** @typedef {{start: string, end: string, chrom?: string, asStart?: string, asEnd?: string, asChrom?: string}} Coordinates */
 
-/** @param {Coordinates & {weight?: string, as?: string}} spec @returns {import("../graph.js").Operator} */
-export function createCoverage({
-    start,
-    end,
-    chrom,
-    weight,
-    as = "coverage",
-    asStart = start,
-    asEnd = end,
-    asChrom = chrom,
-}) {
+/** @param {Coordinates & {weight?: string, as?: string}} spec @param {import("../fields.js").LocateField} [locate] @returns {import("../graph.js").Operator} */
+export function createCoverage(
+    {
+        start,
+        end,
+        chrom,
+        weight,
+        as = "coverage",
+        asStart = start,
+        asEnd = end,
+        asChrom = chrom,
+    },
+    locate = fieldPath
+) {
     const bind = bindSharedFields([
-        fieldPath(start),
-        fieldPath(end),
-        chrom ? fieldPath(chrom) : undefined,
-        weight ? fieldPath(weight) : undefined,
+        locate(start, "start"),
+        locate(end, "end"),
+        chrom ? locate(chrom, "chrom") : undefined,
+        weight ? locate(weight, "weight") : undefined,
     ]);
 
     return {

@@ -9,13 +9,14 @@ import {
 
 /**
  * @param {{fields: readonly string[], as?: readonly string[]}} spec
+ * @param {import("../fields.js").LocateField} [locate]
  * @returns {import("../graph.js").Operator}
  */
-export function createProject({ fields, as }) {
+export function createProject({ fields, as }, locate = fieldPath) {
     if (as && as.length !== fields.length) {
         throw new Error('"fields" and "as" have unequal lengths.');
     }
-    const paths = fields.map(fieldPath);
+    const paths = fields.map((name, i) => locate(name, "fields", i));
     const names =
         as ?? paths.map((path, i) => (path.length === 1 ? path[0] : fields[i]));
     return {
@@ -25,7 +26,10 @@ export function createProject({ fields, as }) {
                 const columns = Object.fromEntries(
                     paths.map((path, i) => {
                         if (path.length === 1)
-                            return [names[i], requireColumn(block, path[0])];
+                            return [
+                                names[i],
+                                requireColumn(block, path[0], path.location),
+                            ];
 
                         const existing = findColumnPath(block, path);
                         if (

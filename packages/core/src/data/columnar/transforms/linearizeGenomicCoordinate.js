@@ -5,16 +5,18 @@ import { bindField, fieldPath } from "../fields.js";
  * The host supplies chromosome offsets from the scoped assembly configuration.
  * @param {{chrom: string, pos: string | string[], as: string | string[], offset?: number | number[]}} spec
  * @param {string} [assembly]
+ * @param {import("../fields.js").LocateField} [locate]
  * @returns {import("../graph.js").Operator}
  */
 export function createLinearizeGenomicCoordinate(
     { chrom, pos, as, offset = 0 },
-    assembly = "chromosomeOffsets"
+    assembly = "chromosomeOffsets",
+    locate = fieldPath
 ) {
     const names = [as].flat();
-    const positions = [pos].flat().map(fieldPath);
+    const positions = [pos].flat().map((name, i) => locate(name, "pos", i));
     const offsets = [offset].flat();
-    const chromPath = fieldPath(chrom);
+    const chromPath = locate(chrom, "chrom");
     if (
         positions.length !== names.length ||
         (offsets.length !== 1 && offsets.length !== names.length)

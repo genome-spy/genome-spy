@@ -42,13 +42,19 @@ function windowRows(blocks) {
     };
 }
 
-/** @param {Spec} spec @returns {import("../graph.js").Operator} */
-export function createWindow(spec) {
-    const prepared = prepareWindow(spec, fieldPath);
-    const groupPaths = (spec.groupby ?? []).map(fieldPath);
+/** @param {Spec} spec @param {import("../fields.js").LocateField} [locate] @returns {import("../graph.js").Operator} */
+export function createWindow(spec, locate = fieldPath) {
+    const prepared = prepareWindow(spec, (name, i) =>
+        locate(name, "fields", i)
+    );
+    const groupPaths = (spec.groupby ?? []).map((name, i) =>
+        locate(name, "groupby", i)
+    );
     const changes = { writtenFields: prepared.outputFields };
     const sort = spec.type === "window" ? spec.sort : undefined;
-    const sortPaths = sort && [sort.field].flat().map(fieldPath);
+    const sortPaths =
+        sort &&
+        [sort.field].flat().map((name, i) => locate(name, "field", i, sort));
     return {
         name: spec.type,
         run(table) {

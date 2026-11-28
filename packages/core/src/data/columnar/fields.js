@@ -4,6 +4,9 @@ import { physicalIndex, rowCount } from "./block.js";
 import { hasCell, isList, isStruct, readCell } from "./nestedColumns.js";
 
 /** @typedef {import("./block.js").Block} Block */
+/** @typedef {import("../../types/embedApi.js").SpecLocation} SpecLocation */
+/** @typedef {readonly string[] & {location?: SpecLocation}} FieldPath */
+/** @typedef {(field: string, property: string, index?: number, declaration?: object) => FieldPath} LocateField */
 
 const ordinaryRecord = Object.freeze({});
 
@@ -49,6 +52,16 @@ export function fieldPath(field) {
     return splitAccessPath(field);
 }
 
+/**
+ * @param {string} field
+ * @param {SpecLocation | undefined} location
+ * @returns {FieldPath}
+ */
+export function locatedFieldPath(field, location) {
+    const path = fieldPath(field);
+    return location ? Object.assign(path, { location }) : path;
+}
+
 /** @param {Block} block @param {string} name */
 export function getColumn(block, name) {
     return Object.hasOwn(block.columns, name) ? block.columns[name] : undefined;
@@ -71,6 +84,7 @@ function missingField(block, name, row) {
  * @returns {(row: number) => any}
  */
 export function bindField(block, path, location) {
+    location ??= /** @type {FieldPath} */ (path).location;
     const read = resolveField(block, path);
     if (!location) return read;
     return (row) => {
@@ -143,17 +157,19 @@ export function firstMissingCell(block, column) {
  * Keep holes in unselected positions, and share storage for ordinary columns.
  * @param {Block} block
  * @param {string} name
+ * @param {SpecLocation} [location]
  * @returns {import("./block.js").Column}
  */
-export function requireColumn(block, name) {
+export function requireColumn(block, name, location) {
     const column = getColumn(block, name);
     const direct = column && !(name in ordinaryRecord);
     if (direct) {
         const row = firstMissingCell(block, column);
-        if (row !== undefined) throw missingField(block, name, row);
+        if (row !== undefined)
+            throw annotateSpecError(missingField(block, name, row), location);
         return column;
     }
-    const read = bindField(block, [name]);
+    const read = bindField(block, [name], location);
     const values = new Array(block.length);
     for (let i = 0, count = rowCount(block); i < count; i++) {
         const row = physicalIndex(block, i);

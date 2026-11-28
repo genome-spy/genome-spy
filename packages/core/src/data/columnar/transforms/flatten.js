@@ -62,16 +62,20 @@ function flattenRoot(block, index) {
  * Both raw arrays and packed lists contribute lengths and child positions to
  * the same expansion loop. The first field determines output cardinality.
  * @param {{fields?: string | string[], as?: string | string[], index?: string}} spec
+ * @param {import("../fields.js").LocateField} [locate]
  * @returns {import("../graph.js").Operator}
  */
-export function createFlatten({ fields, as = fields, index }) {
+export function createFlatten(
+    { fields, as = fields, index },
+    locate = fieldPath
+) {
     if (!fields)
         return {
             name: "flatten",
             run: (table) =>
                 mapBlocks(table, (block) => flattenRoot(block, index)),
         };
-    const paths = [fields].flat().map(fieldPath);
+    const paths = [fields].flat().map((name, i) => locate(name, "fields", i));
     const names = [as].flat();
     if (!paths.length || names.length !== paths.length)
         throw new Error(

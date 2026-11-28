@@ -8,15 +8,16 @@ import {
 } from "../kernels/displace1dSolver.js";
 import { layoutRows } from "./layoutRows.js";
 
-/** @param {import("../../../spec/transform.js").Displace1DParams} spec @param {import("../expressions/scalar.js").ExpressionCompiler} [compile] @returns {import("../graph.js").Operator} */
+/** @param {import("../../../spec/transform.js").Displace1DParams} spec @param {import("../expressions/scalar.js").ExpressionCompiler} [compile] @param {import("../fields.js").LocateField} [locate] @returns {import("../graph.js").Operator} */
 export function createDisplace1D(
     { pos, length, positionFactor = 1, extent, as = "displacement" },
-    compile
+    compile,
+    locate = fieldPath
 ) {
-    const position = bindBlockRowField(fieldPath(pos));
+    const position = bindBlockRowField(locate(pos, "pos"));
     const lengthField =
         typeof length === "string"
-            ? bindBlockRowField(fieldPath(length))
+            ? bindBlockRowField(locate(length, "length"))
             : undefined;
     const lengthValue = bindScalar(
         typeof length === "string" ? 0 : length,

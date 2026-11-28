@@ -1,12 +1,12 @@
 import { bindField, fieldPath } from "../fields.js";
 import { expandBlock } from "./expandBlock.js";
 
-/** @param {{field?: string, as?: [string, string]}} [spec] */
-export function createFlattenSequence({
-    field = "sequence",
-    as = ["pos", "sequence"],
-} = {}) {
-    const path = fieldPath(field);
+/** @param {{field?: string, as?: [string, string]}} [spec] @param {import("../fields.js").LocateField} [locate] */
+export function createFlattenSequence(
+    { field = "sequence", as = ["pos", "sequence"] } = {},
+    locate = fieldPath
+) {
+    const path = locate(field, "field");
     return expandBlock("flattenSequence", as, (block) => {
         const read = bindField(block, path);
         return (row, emit) => {

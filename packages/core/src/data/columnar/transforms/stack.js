@@ -7,27 +7,36 @@ import partitionRows, { contiguousGroups } from "../kernels/partitionRows.js";
 import { getContiguousGroups } from "../ordering.js";
 
 /** @typedef {import("../blockRows.js").BlockRow} BlockRow */
-/** @param {import("../../../spec/transform.js").StackParams} spec @returns {import("../graph.js").Operator} */
-export function createStack({
-    groupby,
-    field,
-    baseField,
-    sort,
-    offset = "zero",
-    cardinality = 4,
-    as = ["y0", "y1"],
-}) {
-    const groupPaths = groupby.map(fieldPath);
+/** @param {import("../../../spec/transform.js").StackParams} spec @param {import("../fields.js").LocateField} [locate] @returns {import("../graph.js").Operator} */
+export function createStack(
+    {
+        groupby,
+        field,
+        baseField,
+        sort,
+        offset = "zero",
+        cardinality = 4,
+        as = ["y0", "y1"],
+    },
+    locate = fieldPath
+) {
+    const groupPaths = groupby.map((name, i) => locate(name, "groupby", i));
     const keyReaders = groupPaths.map(bindBlockRowField);
-    const readValue = field ? bindBlockRowField(fieldPath(field)) : () => 1;
+    const readValue = field
+        ? bindBlockRowField(locate(field, "field"))
+        : () => 1;
     const readBase = baseField
-        ? bindBlockRowField(fieldPath(baseField))
+        ? bindBlockRowField(locate(baseField, "baseField"))
         : undefined;
     const compareRows = sort
         ? compare(
               [sort.field]
                   .flat()
-                  .map((name) => accessor(bindBlockRowField(fieldPath(name)))),
+                  .map((name, i) =>
+                      accessor(
+                          bindBlockRowField(locate(name, "field", i, sort))
+                      )
+                  ),
               sort.order
           )
         : undefined;

@@ -2,12 +2,11 @@ import { bindField, fieldPath } from "../fields.js";
 import { walkCigar } from "../kernels/cigarUtils.js";
 import { expandBlock } from "./expandBlock.js";
 
-/** @param {{start?: string, cigar?: string, copyFields?: string[]}} [spec] */
-export function createFlattenCigar({
-    start = "start",
-    cigar = "cigar",
-    copyFields,
-} = {}) {
+/** @param {{start?: string, cigar?: string, copyFields?: string[]}} [spec] @param {import("../fields.js").LocateField} [locate] */
+export function createFlattenCigar(
+    { start = "start", cigar = "cigar", copyFields } = {},
+    locate = fieldPath
+) {
     const names = [
         "cigarOp",
         "cigarStart",
@@ -17,8 +16,8 @@ export function createFlattenCigar({
         "readEnd",
         "cigarType",
     ];
-    const startPath = fieldPath(start);
-    const cigarPath = fieldPath(cigar);
+    const startPath = locate(start, "start");
+    const cigarPath = locate(cigar, "cigar");
     return expandBlock(
         "flattenCigar",
         names,

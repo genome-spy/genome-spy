@@ -23,10 +23,10 @@ import { layoutRows } from "./layoutRows.js";
 /** @typedef {import("../kernels/displace2dMotion.js").PlacementItem & { index: number }} Item */
 /** @typedef {import("../kernels/displace2dConstraintSolver.js").Displace2DConstraintSolver<Item>} Solver */
 
-/** @param {string | number | {expr: string}} value @param {ExpressionCompiler} [compile] */
-function dimension(value, compile) {
+/** @param {string | number | {expr: string}} value @param {string} property @param {import("../fields.js").LocateField} locate @param {ExpressionCompiler} [compile] */
+function dimension(value, property, locate, compile) {
     if (typeof value === "string") {
-        const read = bindBlockRowField(fieldPath(value));
+        const read = bindBlockRowField(locate(value, property));
         return { parameters: /** @type {string[]} */ ([]), bind: () => read };
     }
     const scalar = bindScalar(value, compile);
@@ -44,6 +44,7 @@ function dimension(value, compile) {
  * @param {ExpressionCompiler} [compile]
  * @param {string} [viewportInput]
  * @param {string} [frameInput] Host revision submitted after advancing a frame.
+ * @param {import("../fields.js").LocateField} [locate]
  * @returns {import("../graph.js").Operator & {advance: (timestamp: number) => boolean, needsFrame: () => boolean}}
  */
 export function createDisplace2D(
@@ -60,17 +61,21 @@ export function createDisplace2D(
     },
     compile,
     viewportInput = "viewport",
-    frameInput
+    frameInput,
+    locate = fieldPath
 ) {
     if (key && as.includes(key))
         throw new Error("displace2d output must preserve the key.");
-    const readX = bindBlockRowField(fieldPath(x));
-    const readY = bindBlockRowField(fieldPath(y));
-    const readKey = key && bindBlockRowField(fieldPath(key));
+    const readX = bindBlockRowField(locate(x, "x"));
+    const readY = bindBlockRowField(locate(y, "y"));
+    const readKey = key && bindBlockRowField(locate(key, "key"));
     const animation = bindScalar(animationHalfLife, compile);
-    const sizes = [width, height, anchorWidth, anchorHeight].map((value) =>
-        dimension(value, compile)
-    );
+    const sizes = Object.entries({
+        width,
+        height,
+        anchorWidth,
+        anchorHeight,
+    }).map(([property, value]) => dimension(value, property, locate, compile));
     const positionInputs = Array.from(
         new Set([
             viewportInput,

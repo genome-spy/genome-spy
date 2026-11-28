@@ -4,15 +4,16 @@ import SetIntersections, {
     validateSetIntersection,
 } from "../kernels/setIntersections.js";
 
-/** @param {import("../../../spec/transform.js").SetIntersectionParams} spec @returns {import("../graph.js").Operator} */
-export function createSetIntersection(spec) {
+/** @param {import("../../../spec/transform.js").SetIntersectionParams} spec @param {import("../fields.js").LocateField} [locate] @returns {import("../graph.js").Operator} */
+export function createSetIntersection(spec, locate = fieldPath) {
     validateSetIntersection(spec);
     const element = [spec.element]
         .flat()
-        .map((field) => bindBlockRowField(fieldPath(field)));
-    const set = bindBlockRowField(fieldPath(spec.set));
+        .map((field, i) => bindBlockRowField(locate(field, "element", i)));
+    const set = bindBlockRowField(locate(spec.set, "set"));
     const membership =
-        spec.membership && bindBlockRowField(fieldPath(spec.membership));
+        spec.membership &&
+        bindBlockRowField(locate(spec.membership, "membership"));
     return {
         name: "setIntersection",
         run(table) {

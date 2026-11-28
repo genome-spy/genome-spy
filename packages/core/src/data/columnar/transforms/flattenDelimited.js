@@ -1,9 +1,12 @@
 import { bindField, fieldPath } from "../fields.js";
 import { expandBlock } from "./expandBlock.js";
 
-/** @param {{field: string | string[], separator: string | string[], as?: string | string[]}} spec */
-export function createFlattenDelimited({ field, separator, as = field }) {
-    const paths = [field].flat().map(fieldPath);
+/** @param {{field: string | string[], separator: string | string[], as?: string | string[]}} spec @param {import("../fields.js").LocateField} [locate] */
+export function createFlattenDelimited(
+    { field, separator, as = field },
+    locate = fieldPath
+) {
+    const paths = [field].flat().map((name, i) => locate(name, "field", i));
     const separators = [separator].flat();
     const names = [as].flat();
     if (

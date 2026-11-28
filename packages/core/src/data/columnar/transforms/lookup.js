@@ -36,11 +36,13 @@ function findKey(root, key, match) {
  * Build one key index per accepted side table or self-lookup batch.
  * @param {{key: string | string[], fields?: string | string[], values?: string[], as?: string[], default?: unknown}} spec
  * @param {{side?: string, self?: boolean}} [binding]
+ * @param {import("../fields.js").LocateField} [locate]
  * @returns {import("../graph.js").Operator}
  */
 export function createLookup(
-    { key, fields = key, values, as, default: fallback = null },
-    { side = "lookup", self = false } = {}
+    { key, fields, values, as, default: fallback = null },
+    { side = "lookup", self = false } = {},
+    locate = fieldPath
 ) {
     const keys = [key].flat();
     const primaryFields = [fields ?? key].flat();
@@ -54,8 +56,12 @@ export function createLookup(
             'Lookup "as" must name each explicit, nonempty "values" field.'
         );
     }
-    const readKeys = keys.map((name) => bindBlockRowField(fieldPath(name)));
-    const primaryPaths = primaryFields.map(fieldPath);
+    const readKeys = keys.map((name, i) =>
+        bindBlockRowField(locate(name, "key", i))
+    );
+    const primaryPaths = primaryFields.map((name, i) =>
+        locate(name, fields ? "fields" : "key", i)
+    );
     const singleKey = keys.length === 1;
     const defaultValue = fallback ?? null;
     const copyDefault =
@@ -110,8 +116,8 @@ export function createLookup(
             positionalBlock,
             names: as ?? projected ?? [],
             bindValues: bindSharedFields(
-                (projected ?? []).map((name) =>
-                    values ? fieldPath(name) : [name]
+                (projected ?? []).map((name, i) =>
+                    values ? locate(name, "values", i) : [name]
                 )
             ),
         };

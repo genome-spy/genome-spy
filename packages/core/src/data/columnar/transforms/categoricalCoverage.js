@@ -12,18 +12,22 @@ import { withOrdering } from "../ordering.js";
  * Sweep sorted half-open intervals, committing starts and ends at a coordinate
  * together so unchanged count vectors merge into one output span.
  * @param {import("./coverage.js").Coordinates & {category: string, as?: string[]}} spec
+ * @param {import("../fields.js").LocateField} [locate]
  * @returns {import("../graph.js").Operator}
  */
-export function createCategoricalCoverage({
-    start,
-    end,
-    chrom,
-    category,
-    asStart = start,
-    asEnd = end,
-    asChrom = chrom,
-    as = ["category", "count", "total"],
-}) {
+export function createCategoricalCoverage(
+    {
+        start,
+        end,
+        chrom,
+        category,
+        asStart = start,
+        asEnd = end,
+        asChrom = chrom,
+        as = ["category", "count", "total"],
+    },
+    locate = fieldPath
+) {
     const names = [asStart, asEnd, ...as, ...(asChrom ? [asChrom] : [])];
     if (
         as.length !== 3 ||
@@ -35,10 +39,10 @@ export function createCategoricalCoverage({
         );
     }
     const bind = bindSharedFields([
-        fieldPath(start),
-        fieldPath(end),
-        fieldPath(category),
-        chrom ? fieldPath(chrom) : undefined,
+        locate(start, "start"),
+        locate(end, "end"),
+        locate(category, "category"),
+        chrom ? locate(chrom, "chrom") : undefined,
     ]);
     const numericOrder = chrom
         ? undefined

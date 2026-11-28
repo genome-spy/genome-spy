@@ -2,9 +2,12 @@ import { mapBlocks, physicalIndex, rowCount } from "../block.js";
 import { bindField, fieldPath, getColumn } from "../fields.js";
 import { hasCell, readCell } from "../nestedColumns.js";
 
-/** @param {{field: string, regex: string, as: string | string[], skipInvalidInput?: boolean}} spec @returns {import("../graph.js").Operator} */
-export function createRegexExtract({ field, regex, as, skipInvalidInput }) {
-    const path = fieldPath(field);
+/** @param {{field: string, regex: string, as: string | string[], skipInvalidInput?: boolean}} spec @param {import("../fields.js").LocateField} [locate] @returns {import("../graph.js").Operator} */
+export function createRegexExtract(
+    { field, regex, as, skipInvalidInput },
+    locate = fieldPath
+) {
+    const path = locate(field, "field");
     const names = [as].flat();
     const pattern = new RegExp(regex);
     return {

@@ -2,14 +2,13 @@ import { bindField, fieldPath } from "../fields.js";
 import numberExtractor from "../kernels/numberExtractor.js";
 import { expandBlock } from "./expandBlock.js";
 
-/** @param {{exons?: string, start?: string, as?: [string, string]}} [spec] */
-export function createFlattenCompressedExons({
-    exons = "exons",
-    start = "start",
-    as = ["exonStart", "exonEnd"],
-} = {}) {
-    const exonsPath = fieldPath(exons);
-    const startPath = fieldPath(start);
+/** @param {{exons?: string, start?: string, as?: [string, string]}} [spec] @param {import("../fields.js").LocateField} [locate] */
+export function createFlattenCompressedExons(
+    { exons = "exons", start = "start", as = ["exonStart", "exonEnd"] } = {},
+    locate = fieldPath
+) {
+    const exonsPath = locate(exons, "exons");
+    const startPath = locate(start, "start");
     return expandBlock("flattenCompressedExons", as, (block) => {
         const readExons = bindField(block, exonsPath);
         const readStart = bindField(block, startPath);

@@ -2,22 +2,18 @@ import FlatQueue from "flatqueue";
 import { physicalIndex, rowCount, separateRepeatedRows } from "../block.js";
 import { bindField, fieldPath } from "../fields.js";
 
-/** @param {{start: string, end: string, spacing?: number, as?: string, preference?: string, preferredOrder?: unknown[]}} spec @returns {import("../graph.js").Operator} */
-export function createPileup({
-    start,
-    end,
-    spacing = 1,
-    as = "lane",
-    preference,
-    preferredOrder,
-}) {
+/** @param {{start: string, end: string, spacing?: number, as?: string, preference?: string, preferredOrder?: unknown[]}} spec @param {import("../fields.js").LocateField} [locate] @returns {import("../graph.js").Operator} */
+export function createPileup(
+    { start, end, spacing = 1, as = "lane", preference, preferredOrder },
+    locate = fieldPath
+) {
     if (!!preference !== !!preferredOrder)
         throw new Error(
             'Pileup requires both "preference" and "preferredOrder".'
         );
-    const left = fieldPath(start);
-    const right = fieldPath(end);
-    const priority = preference && fieldPath(preference);
+    const left = locate(start, "start");
+    const right = locate(end, "end");
+    const priority = preference && locate(preference, "preference");
     return {
         name: "pileup",
         run(table) {

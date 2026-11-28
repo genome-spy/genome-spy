@@ -41,7 +41,7 @@ import {
  * Validate the spec once and prepare operations for facet-local field readers.
  * @template Field
  * @param {Params} params
- * @param {(field: string) => Field} prepareField
+ * @param {(field: string, index: number) => Field} prepareField
  */
 export function prepareWindow(params, prepareField) {
     if (!Array.isArray(params.ops) || params.ops.length == 0) {
@@ -98,7 +98,9 @@ export function prepareWindow(params, prepareField) {
         if (kind == "window") {
             const fieldless = FIELDLESS_WINDOW_OPS.has(op);
             needsPeerBounds ||= fieldless && op !== "row_number";
-            const input = fieldless ? undefined : prepareField(field);
+            const input = fieldless
+                ? undefined
+                : prepareField(field, resultIndex);
             binders.push((bindField) => {
                 const evaluate = createWindowOperation(
                     /** @type {import("../../../spec/transform.js").WindowOnlyOp} */ (
@@ -115,7 +117,10 @@ export function prepareWindow(params, prepareField) {
         } else {
             let group = aggregateGroups.get(field);
             if (!group) {
-                group = { field: prepareField(field), results: [] };
+                group = {
+                    field: prepareField(field, resultIndex),
+                    results: [],
+                };
                 aggregateGroups.set(field, group);
             }
             group.results.push({

@@ -4,18 +4,23 @@ import { layoutLegendLabels } from "../kernels/legendLabelLayout.js";
 import { bindScalar } from "../expressions/scalar.js";
 import { hasCell, readCell } from "../nestedColumns.js";
 
-/** @param {string | number | undefined} value @param {number} fallback */
-function dimension(value, fallback) {
+/** @param {string | number | undefined} value @param {number} fallback @param {string} property @param {import("../fields.js").LocateField} locate */
+function dimension(value, fallback, property, locate) {
     return typeof value === "string"
-        ? bindBlockRowField(fieldPath(value))
+        ? bindBlockRowField(locate(value, property))
         : () => value ?? fallback;
 }
 
-/** @param {import("../../../spec/transform.js").PackLegendLabelsParams} spec @param {import("../expressions/scalar.js").ExpressionCompiler} [compile] @returns {import("../graph.js").Operator} */
-export function createPackLegendLabels(spec, compile) {
-    const width = dimension(spec.labelWidth, 0);
-    const size = dimension(spec.symbolSize, 100);
-    const stroke = dimension(spec.symbolStrokeWidth, 0);
+/** @param {import("../../../spec/transform.js").PackLegendLabelsParams} spec @param {import("../expressions/scalar.js").ExpressionCompiler} [compile] @param {import("../fields.js").LocateField} [locate] @returns {import("../graph.js").Operator} */
+export function createPackLegendLabels(spec, compile, locate = fieldPath) {
+    const width = dimension(spec.labelWidth, 0, "labelWidth", locate);
+    const size = dimension(spec.symbolSize, 100, "symbolSize", locate);
+    const stroke = dimension(
+        spec.symbolStrokeWidth,
+        0,
+        "symbolStrokeWidth",
+        locate
+    );
     const extent = bindScalar(spec.yExtent, compile);
     return {
         name: "packLegendLabels",

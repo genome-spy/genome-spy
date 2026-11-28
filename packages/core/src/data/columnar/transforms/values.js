@@ -6,10 +6,11 @@ import { bindField, fieldPath } from "../fields.js";
 /**
  * Publish the selected leaves in table order and pass the input through.
  * @param {{field: string}} spec
+ * @param {import("../fields.js").LocateField} [locate]
  * @returns {import("../graph.js").Operator}
  */
-export function createValues({ field }) {
-    const path = fieldPath(field);
+export function createValues({ field }, locate = fieldPath) {
+    const path = locate(field, "field");
     return {
         name: "values",
         run: (table) => table,

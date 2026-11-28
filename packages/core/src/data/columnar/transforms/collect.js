@@ -12,10 +12,11 @@ import { hasNumericOrder } from "../ordering.js";
  * Compare the same keys as Core's Collector. The single top-level field path
  * uses its numeric subtraction rule, including comparisons that produce NaN.
  * @param {Sort} sort
+ * @param {import("../fields.js").LocateField} locate
  */
-function compileSort(sort) {
+function compileSort(sort, locate) {
     const fields = Array.isArray(sort.field) ? sort.field : [sort.field];
-    const paths = fields.map(fieldPath);
+    const paths = fields.map((field, i) => locate(field, "field", i, sort));
     const reads = paths.map(bindBlockRowField);
     if (
         sort.numeric !== false &&
@@ -47,11 +48,14 @@ function compileSort(sort) {
 
 /**
  * @param {{groupby?: readonly string[], sort?: Sort}} [spec]
+ * @param {import("../fields.js").LocateField} [locate]
  * @returns {import("../graph.js").Operator}
  */
-export function createCollect({ groupby = [], sort } = {}) {
-    const { compareRows, numericOrder } = sort ? compileSort(sort) : {};
-    const groupKeys = groupby.map((name) => bindBlockRowField(fieldPath(name)));
+export function createCollect({ groupby = [], sort } = {}, locate = fieldPath) {
+    const { compareRows, numericOrder } = sort ? compileSort(sort, locate) : {};
+    const groupKeys = groupby.map((name, i) =>
+        bindBlockRowField(locate(name, "groupby", i))
+    );
 
     return {
         name: "collect",
