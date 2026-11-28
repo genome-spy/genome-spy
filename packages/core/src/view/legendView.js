@@ -1631,7 +1631,7 @@ export default class LegendView extends ContainerView {
         /** @type {Set<{suspendRangeUpdates: () => () => void}>} */
         const dataSources = new Set();
         for (const descendant of this.getDescendants()) {
-            const dataSource = descendant.flowHandle?.dataSource;
+            const dataSource = descendant.getDataSource();
             if (dataSource && "suspendRangeUpdates" in dataSource) {
                 dataSources.add(
                     /** @type {{suspendRangeUpdates: () => () => void}} */ (

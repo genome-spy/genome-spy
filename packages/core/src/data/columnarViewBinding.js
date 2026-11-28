@@ -40,7 +40,7 @@ import { getInitializationDependencies } from "../genomeSpy/viewDataInit.js";
 /** @typedef {import("../spec/transform.js").TransformParams} Transform */
 /** @typedef {import("./flowOutput.js").default} FlowOutput */
 /** @typedef {{handle: Handle, source: DataSource, owners: Set<View>}} SourceBinding */
-/** @typedef {{view: View, handles: Set<Handle>, sources: Set<SourceBinding>, subscriptions: (() => void)[], relation?: Handle, readout?: ColumnarReadout, binding: boolean}} BoundView */
+/** @typedef {{view: View, handles: Set<Handle>, sources: Set<SourceBinding>, subscriptions: (() => void)[], relation?: Handle, dataSource?: DataSource, readout?: ColumnarReadout, binding: boolean}} BoundView */
 /** @typedef {{delay: number, timer?: ReturnType<typeof setTimeout>}} ReplayTimer */
 
 /**
@@ -217,6 +217,11 @@ export default class ColumnarViewBinding {
     }
 
     /** @param {View} view */
+    dataSource(view) {
+        return this.#views.get(view)?.dataSource;
+    }
+
+    /** @param {View} view */
     *sourceDependencies(view) {
         const relation = this.#views.get(view)?.relation;
         if (relation === undefined) return;
@@ -248,6 +253,9 @@ export default class ColumnarViewBinding {
         let relation = view.spec.data
             ? this.#input(view.spec.data, owner)
             : view.dataParent && this.#bind(view.dataParent);
+        owner.dataSource = owner.sources
+            .values()
+            .find((source) => source.handle === relation)?.source;
         if (view.spec.transform)
             relation = this.#bindTransforms(
                 relation,

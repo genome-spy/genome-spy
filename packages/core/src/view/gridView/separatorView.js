@@ -117,7 +117,7 @@ export default class SeparatorView {
 
         const dataSource =
             /** @type {import("../../data/sources/inlineSource.js").default} */ (
-                this.#view.flowHandle?.dataSource
+                this.#view.getDataSource()
             );
         dataSource?.updateDynamicData(this.#data);
     }

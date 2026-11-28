@@ -221,7 +221,7 @@ export default class FacetHeaderView extends UnitView {
     updateData(data) {
         const source =
             /** @type {import("../data/sources/inlineSource.js").default | undefined} */ (
-                this.flowHandle?.dataSource
+                this.getDataSource()
             );
         if (source) {
             const readout = this.getDataReadout();

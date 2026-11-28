@@ -164,8 +164,8 @@ test("eager columnar data reaches the browser frame and picking after replay", a
     }
 });
 
-test("columnar axis ticks survive layout reflow", async ({ page, baseURL }) => {
-    const url = new URL("/columnar-axis.html", baseURL).href;
+async function launchExample(page, baseURL, examplePath) {
+    const url = new URL("/columnar-example.html", baseURL).href;
     await page.route(url, (route) =>
         route.fulfill({
             contentType: "text/html",
@@ -174,8 +174,16 @@ test("columnar axis ticks survive layout reflow", async ({ page, baseURL }) => {
     );
     await page.goto(url);
     await page.evaluate(launchBrowserFixture, {
-        spec: loadSharedExampleSpec("examples/core/config/config-basic.json"),
+        spec: loadSharedExampleSpec(examplePath),
     });
+}
+
+test("columnar axis ticks survive layout reflow", async ({ page, baseURL }) => {
+    await launchExample(
+        page,
+        baseURL,
+        "examples/core/config/config-basic.json"
+    );
     const axis = () =>
         page.evaluate(async () => {
             const root = globalThis.browserFixture.debug.getViewRoot();
@@ -201,6 +209,31 @@ test("columnar axis ticks survive layout reflow", async ({ page, baseURL }) => {
             .poll(async () => (await axis()).width)
             .toBeLessThan(before.width);
         await expect.poll(async () => (await axis()).count).toBeGreaterThan(0);
+    } finally {
+        await page.evaluate(() => globalThis.browserFixture.finalize());
+    }
+});
+
+test("columnar facet headers receive labels from layout", async ({
+    page,
+    baseURL,
+}) => {
+    await launchExample(page, baseURL, "examples/core/facet/sine_offsets.json");
+    try {
+        await expect
+            .poll(() =>
+                page.evaluate(() => {
+                    const root = globalThis.browserFixture.debug.getViewRoot();
+                    const header = [...root.getDescendants()].find((view) =>
+                        view.name.startsWith("facetHeaderRow")
+                    );
+                    return Array.from(
+                        header?.getDataReadout().getData() ?? [],
+                        (datum) => datum.text
+                    );
+                })
+            )
+            .toEqual(["0", "90", "180", "270"]);
     } finally {
         await page.evaluate(() => globalThis.browserFixture.finalize());
     }

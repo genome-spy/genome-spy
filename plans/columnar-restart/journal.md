@@ -1947,3 +1947,20 @@ now captures the length at Core's `layoutComputed` event and keeps scale mapping
 as a separate reactive input. The bottom axis retained all nine ticks in
 Chromium, and the visible frame matched the pinned row build. A regression test
 resizes the viewport and checks that the ticks survive the reflow.
+
+The paired Chromium sweep used a fixed 960 × 680 viewport, WebGL raster export,
+and the same local asset bytes. Of the 208 ready deterministic offline cases,
+177 initially matched, seven differed, and 24 had no paired capture. The seven
+differences all came from layout updates sent through the row flow handle. They
+were six examples with missing facet headers and one with missing grid
+separators. Core now accesses the loader declared by the view through either
+runtime, including when controlling legend range updates. All seven differences
+matched on rerun. Six initial timeouts also matched when retried, bringing the
+total to 190 byte-identical raster exports.
+
+Seventeen cases requested external fonts and remain outside the offline raster
+comparison. `surround-acid-test.json` reached raster export but timed out in
+both builds, including an isolated retry. The final headless sweep held at 233
+initialized cases and 208 deterministic matches. All 4,542 Core and benchmark
+tests and five focused Chromium tests passed. Core type checking, changed-file
+lint, and release policy checks passed.

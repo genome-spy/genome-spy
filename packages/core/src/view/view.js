@@ -1291,6 +1291,13 @@ export default class View {
             : this.flowHandle?.collector;
     }
 
+    /** The loader declared by this view. */
+    getDataSource() {
+        return this.context.columnarBinding
+            ? this.context.columnarBinding.dataSource(this)
+            : this.flowHandle?.dataSource;
+    }
+
     /** Scale domains that affect data produced for this view. */
     getDomainSensitiveScaleChannels() {
         return collectDomainSensitiveScaleChannels(this.flowHandle?.collector);
