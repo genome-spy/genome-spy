@@ -63,7 +63,7 @@ describe("shared examples", () => {
         })) {
             const track = tracks.find((child) => child.name === name);
             expect(
-                Array.from(track.getCollector().getData(), (datum) =>
+                Array.from(track.getDataReadout().getData(), (datum) =>
                     track.mark.encoders.fill(datum)
                 )
             ).toEqual(colors);
@@ -86,14 +86,14 @@ describe("shared examples", () => {
         const unit = /** @type {UnitView} */ (
             view.getDescendants().find((child) => child instanceof UnitView)
         );
-        expect(unit.getCollector().getItemCount()).toBeGreaterThan(0);
+        expect(unit.getDataReadout().getItemCount()).toBeGreaterThan(0);
     });
 
     test.each([
         "examples/docs/grammar/mark/point/point-mark.json",
         "examples/core/scales/diverging_test.json",
     ])("disposes the columnar legend source for %s", async (examplePath) => {
-        const { view } = await initializeExample(examplePath, true);
+        const { view } = await initializeExample(examplePath);
         // Reading a mapping can queue a legend publication before teardown.
         for (const child of view.getDescendants()) {
             if (child instanceof UnitView) {
@@ -111,29 +111,27 @@ describe("shared examples", () => {
     test("publishes dendrogram orders from the columnar graph", async () => {
         const path =
             "examples/docs/grammar/transform/dendrogram/clustered-heatmap-band.json";
-        const row = await initializeExample(path);
-        const columnar = await initializeExample(path, true);
-        const orders = (
-            /** @type {import("./src/view/view.js").default} */ view
-        ) => {
-            const runtime = getTopLevelSpecView(view).paramRuntime;
-            return [
-                runtime.getValue("geneOrder"),
-                runtime.getValue("sampleOrder"),
-            ];
-        };
-        expect(orders(columnar.view)).toEqual(orders(row.view));
-        expect(orders(columnar.view).map((order) => order.length)).toEqual([
-            4, 4,
+        const { view } = await initializeExample(path);
+        const runtime = getTopLevelSpecView(view).paramRuntime;
+        expect(runtime.getValue("geneOrder")).toEqual([
+            "TP53",
+            "MYC",
+            "EGFR",
+            "BRCA1",
+        ]);
+        expect(runtime.getValue("sampleOrder")).toEqual([
+            "Sample C",
+            "Sample A",
+            "Sample D",
+            "Sample B",
         ]);
     });
 });
 
 /**
  * @param {string} examplePath
- * @param {boolean} [columnar]
  */
-async function initializeExample(examplePath, columnar = false) {
+async function initializeExample(examplePath) {
     const spec = loadSharedExampleSpec(examplePath);
     spec.baseUrl ??= curatedBaseUrl;
 
@@ -143,7 +141,7 @@ async function initializeExample(examplePath, columnar = false) {
     await ensureAssembliesForSpec(spec, genomeStore);
 
     const engine = await createHeadlessEngine(spec, {
-        columnar,
+        columnar: true,
         contextOptions: {
             genomeStore,
             viewFactoryOptions: {
