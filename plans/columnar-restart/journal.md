@@ -3218,3 +3218,43 @@ D3 dependencies because its static server resolves them from the worktree.
 Renderer TypeScript and scoped lint passed. The renderer's series API and
 configuration contract are unchanged. The local timings and profiles are
 under `tmp/webgpu-column-pilot/text-layout/`.
+
+### Deferred inlining of single-use Formula columns
+
+ASCAT gamma replay spends about 6–7 ms in the five scoring formulas between
+the second Cross and Aggregate. The formulas visit 775,680 candidate–segment
+pairs on S96 and 882,336 on S100. The five dense Float64 outputs allocate
+29.6 and 33.7 MiB per replay. LogR decompaction already runs once per segment
+before Cross. The two raw estimates take most of the measured Formula time.
+
+A temporary copy of the example inlined both rounding expressions into the
+weighted error formula. It dropped 11.8 MiB of numeric output on S96 and
+13.5 MiB on S100. Paired Chromium runs used the same columnar branch at
+`1bcfb84cd`, the same WebGPU renderer, and the recorded TSV responses.
+Ordered scores and rendered frames matched for both gamma values and both
+allele modes. These are warm medians through GPU completion.
+
+| Interaction | Authored (ms) | Temporary variant (ms) |
+| --- | ---: | ---: |
+| S96 gamma, minor allele | 16.45 | 14.20 |
+| S100 gamma, minor allele | 16.00 | 15.20 |
+| S96 gamma, both alleles | 16.40 | 14.10 |
+| S96 toggle both alleles | 9.45 | 9.15 |
+
+The allele toggle showed no consistent gain. The graph already reuses the
+upstream raw estimates when changing this option. The temporary variant
+still performs rounding in the affected scoring formula on this replay.
+
+A future compiler trial could treat a single-use numeric field as a local
+value inside a generated Formula loop. Start with an unbranched chain and
+an explicit Aggregate or Project boundary that drops the field before any
+readout can observe it. Require complete numeric inputs and deterministic
+operations that cannot throw. The ordinary transform path covers other
+expressions and preserves the authored order of field and runtime errors.
+Keep the arithmetic order and benchmark a downstream-only parameter change
+to check that the optimization preserves reuse of expensive upstream work.
+
+This is deferred pending a second independent workload with the same
+opportunity. The eligibility rule should follow field use and expression
+semantics. ASCAT serves as one benchmark for that rule. Worktree-local
+diagnostics are in `tmp/webgpu-column-pilot/ascat-formulas/`.
