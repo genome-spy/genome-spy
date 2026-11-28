@@ -204,25 +204,29 @@ buffer. Multi-batch Arrow values and file provenance were verified through
 the regular reader and a Core lookup.
 [Arrow URL measurements](journal.md#native-arrow-ipc-through-publication)
 
-The scaled ChromHMM window trace spent about 1.0 s settling the graph and
-315 ms reading and parsing BigBed. The path into settlement took a further
-68 ms after the read. Focus investigation on grouped Collect, Stack, field
-binding, and the renderer before adding a BigBed-specific native transport.
+The pre-optimization ChromHMM window trace spent about 1.0 s settling the
+graph and 315 ms reading and parsing BigBed. The path into settlement took a
+further 68 ms after the read. Reprofile after the Collect and rectangle
+changes before prioritizing Stack, field reads, or native indexed input.
 For an indexed source pilot, BigWig already has a public typed-array query.
 Measure it on a real replacement before changing the lazy publication
 contract.
 [Indexed window profile](journal.md#indexed-chromhmm-window-profile)
 
-For grouped Collect, first try logical row indices and bind key readers once
-per input block. Preserve the tuple partitioner's equality and encounter
-order, the serialized facet keys, and existing sort and diagnostic behavior.
-Publish selections over the original blocks. Compare time and allocation on
-the scaled ChromHMM replacement and check sort-only and multifile cases.
-Use the result to decide whether to carry the representation into Stack.
-Measure rectangle construction independently.
+Collect now binds field readers per input block and partitions logical row
+indices. The scaled ChromHMM replacement confirmed faster grouped and
+sort-only Collect with fewer sampled JavaScript allocations. The earlier
+Stack experiment showed a different result, so evaluate Stack independently.
+[Collect measurements](journal.md#indexed-row-references-in-collect)
 
-Evaluate hyparquet's wide-schema improvement as a separate dependency change. Use the smaller
-1.31.5 upgrade or test the latest release's nullable composites and indexed
+The WebGL rectangle writer now emits its six repeated vertices through
+the existing array writer. The separate ChromHMM comparison measures
+geometry construction, upload, and draw completion with the Collect change
+held fixed.
+[Rectangle measurements](journal.md#repeated-webgl-rectangle-vertices)
+
+Evaluate hyparquet's wide-schema improvement as a separate dependency
+change. Use the smaller 1.31.5 upgrade or test the latest release's nullable composites and indexed
 range behavior against the current loader contract.
 
 Before revisiting direct upload, measure the physical column types and

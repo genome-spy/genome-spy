@@ -2630,3 +2630,39 @@ under Collect during replacement, with collected objects included. The
 sampler does not count typed-array backing storage. Each populated input
 ordinal adds two 32-bit entries in those buffers. The tuple partitioner is
 shared with Stack and Window. This pass changes only Collect's inputs to it.
+
+Synthetic controls also compared the complete output for ten alternating Node
+runs per arm after warmup. The median for 120,000 distinct groups was 46.0 to
+34.8 ms. Compound grouping and sorting over four files with selections fell
+from 21.0 to 13.9 ms. Sort-only took 39.6 to 21.8 ms.
+
+### Repeated WebGL rectangle vertices
+
+ChromHMM paints approximately 2.62 million detail and summary rectangles
+after replacing the indexed window. Each rectangle uses six vertices with
+identical attribute values. The existing array writer now repeats each
+attribute write six times and advances the vertex count once per rectangle.
+This removes the separate Rect-only code generator and preserves the per-vertex
+buffer and range layout. The range and byte-value test exercises the small
+writer and the generated writer.
+
+Three alternating Chromium pairs held Collect at `5ab10d7dc` while comparing
+the previous rectangle writer with the final implementation. Median times
+cover all rectangle marks in the replacement.
+
+| Window replacement     | Previous | Batched writes |
+| ---------------------- | -------: | -------------: |
+| Rectangle traversal    | 353.0 ms |       306.5 ms |
+| Buffer upload calls    |  46.0 ms |        45.1 ms |
+| First completed draw   | 1,911 ms |       1,851 ms |
+
+Through-draw ranges were 1,881–1,912 ms and 1,843–1,868 ms. The gains came
+from CPU-side attribute traversal. Frame hashes and record counts matched at
+startup, covered zoom, replacement, regroup, and restore. A detail pick after
+replacement resolved the same sample, state, and genomic interval. The first
+audit tried points in one uncovered area and got empty picks. The successful
+audit checked the visible marks and compared a nonempty hit in both arms.
+
+Core, App, Inspector, and the dataflow benchmark passed 5,252 tests. TypeScript,
+lint on the changed code, minimal-bundle verification, and release checks
+passed.

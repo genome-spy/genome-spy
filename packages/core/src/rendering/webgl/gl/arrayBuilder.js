@@ -39,11 +39,12 @@ export default class ArrayBuilder {
         this.vertexCount = 0;
     }
 
-    configure() {
+    /** @param {number} [verticesPerPush] Consecutive vertices sharing the current attribute values. */
+    configure(verticesPerPush = 1) {
         if (this.#configured) {
             throw new Error("Already configured!");
         }
-        this.#configurePushAll();
+        this.#configurePushAll(verticesPerPush);
         this.#configureUpdateFromDatum();
         this.#configured = true;
     }
@@ -167,27 +168,37 @@ export default class ArrayBuilder {
         throw new Error("Call configure() first!");
     }
 
-    #configurePushAll() {
+    /** @param {number} verticesPerPush */
+    #configurePushAll(verticesPerPush) {
         if (this.size > UNROLL_LIMIT) {
             const preps = this.pushers
                 .map((_v, i) => `const p${i} = that.pushers[${i}];`)
                 .join("\n");
-            const pushs = this.pushers.map((_v, i) => `  p${i}();`).join("\n");
+            const writes = this.pushers
+                .map((_v, i) => "  " + `p${i}();`.repeat(verticesPerPush))
+                .join("\n");
 
             this.pushAll = new Function(
                 "that",
                 `${preps}
 return function unrolledPushAll() {
-${pushs}
-  that.vertexCount++;
+${writes}
+  that.vertexCount += ${verticesPerPush};
 };`
             )(this);
-        } else {
+        } else if (verticesPerPush === 1) {
             this.pushAll = () => {
                 for (let i = 0; i < this.pushers.length; i++) {
                     this.pushers[i]();
                 }
                 this.vertexCount++;
+            };
+        } else {
+            this.pushAll = () => {
+                for (const push of this.pushers) {
+                    for (let i = 0; i < verticesPerPush; i++) push();
+                }
+                this.vertexCount += verticesPerPush;
             };
         }
     }

@@ -11,3 +11,6 @@ registrations continue to work.
 
 Embedded Arrow IPC and Parquet visualizations can load directly into columns,
 reducing the time to the first draw for large inputs.
+
+Large faceted genomic views update more quickly when a pan or zoom loads a new
+window.

@@ -366,41 +366,8 @@ export class RectVertexBuilder extends GeometryBuilder {
             attributes,
             numVertices: numItems * 6,
         });
-        this.variableBuilder.configure();
-
-        const pushAll = this.variableBuilder.pushAll;
-
-        this.pushAllSixTimes =
-            // TODO: Don't do this stupid comparison. Instead, reuse the previous GeometryBuilder.
-            numItems > 500
-                ? // Make a new function instance where the JS engine can inline
-                  // all pushAll calls to avoid the function call overhead.
-                  new Function(
-                      "pushAll",
-                      `return function unrolledPushAllSixTimes() {
-  pushAll(); pushAll(); pushAll(); pushAll(); pushAll(); pushAll();
-};`
-                  )(pushAll)
-                : function pushAllSixTimes() {
-                      pushAll();
-                      pushAll();
-                      pushAll();
-                      pushAll();
-                      pushAll();
-                      pushAll();
-                  };
-    }
-
-    /** @type {GeometryBuilder["writeRange"]} */
-    writeRange(lo, hi, update) {
-        for (let i = lo; i < hi; i++) {
-            // Start a new segment.
-            update(i);
-
-            // Six vertices per rect. The vertex shader is using gl_VertexID to
-            // determine the vertex position within the rect.
-            this.pushAllSixTimes();
-        }
+        // The shader places six vertices per rectangle using gl_VertexID.
+        this.variableBuilder.configure(6);
     }
 }
 

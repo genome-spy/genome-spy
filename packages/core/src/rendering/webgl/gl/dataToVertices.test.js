@@ -204,29 +204,39 @@ describe("Vertex builders", () => {
         ]);
     });
 
-    test("RectVertexBuilder builds x-indexes from generated vertex buffers", () => {
-        const builder = new RectVertexBuilder({
-            encoders: {
-                x: makeEncoder("x", true),
-                x2: makeEncoder("x2"),
-            },
-            attributes: ["x", "x2"],
-            numItems: 2,
-        });
+    test.each([2, 2000])(
+        "RectVertexBuilder repeats attributes and indexes its vertex ranges at capacity %i",
+        (numItems) => {
+            const builder = new RectVertexBuilder({
+                encoders: {
+                    x: makeEncoder("x", true),
+                    x2: makeEncoder("x2"),
+                },
+                attributes: ["x", "x2"],
+                numItems,
+            });
 
-        builder.addBatch("facet", [
-            { x: 10, x2: 12 },
-            { x: 20, x2: 22 },
-        ]);
+            builder.addBatch("facet", [
+                { x: 10, x2: 12 },
+                { x: 20, x2: 22 },
+            ]);
 
-        const rangeEntry = builder.rangeMap.get("facet");
+            const { arrays } = builder.toArrays();
+            expect([...arrays.attr_x.data.slice(0, 12)]).toEqual([
+                10, 10, 10, 10, 10, 10, 20, 20, 20, 20, 20, 20,
+            ]);
+            expect([...arrays.attr_x2.data.slice(0, 12)]).toEqual([
+                12, 12, 12, 12, 12, 12, 22, 22, 22, 22, 22, 22,
+            ]);
+            const rangeEntry = builder.rangeMap.get("facet");
 
-        // Rects emit six vertices per datum, so the x-index should cover each run.
-        expect(rangeEntry.count).toBe(12);
-        expect(rangeEntry.xIndex).toBeTypeOf("function");
-        expect(rangeEntry.xIndex(11, 13)).toEqual([0, 6]);
-        expect(rangeEntry.xIndex(21, 23)).toEqual([6, 12]);
-    });
+            // Rects emit six vertices per datum, so the x-index should cover each run.
+            expect(rangeEntry.count).toBe(12);
+            expect(rangeEntry.xIndex).toBeTypeOf("function");
+            expect(rangeEntry.xIndex(11, 13)).toEqual([0, 6]);
+            expect(rangeEntry.xIndex(21, 23)).toEqual([6, 12]);
+        }
+    );
 
     test("PointVertexBuilder builds x-indexes from generated vertex buffers", () => {
         const builder = new PointVertexBuilder({
