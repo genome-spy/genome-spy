@@ -2318,3 +2318,33 @@ reached the side first. Primary lineage now takes precedence when both are
 eligible, with regressions for a failing Formula and Aggregate after Lookup. The
 follow-up plan covers how to retain branch-local failures when consumers share
 one successfully decoded source.
+
+### Source lines at the default switch
+
+The comparison uses local `master` at `ade9bb42c` and the switch commit
+`7e2ed235a`. Count JavaScript lines with parser tokens. Exclude blank and
+comment-only lines, declarations, tests, fixtures named as tests, test setup and
+helpers, and generated output. These counts come from the two committed trees.
+
+| Scope                                           | Row master | Columnar default | Difference |
+| ----------------------------------------------- | ---------: | ---------------: | ---------: |
+| Core data and view integration                  |     13,591 |           20,400 |     +6,809 |
+| Columnar engine and three Core binding files    |          0 |            8,484 |     +8,484 |
+| Legacy dataflow paths, including shared helpers |      8,293 |            7,709 |       −584 |
+| All Core source                                 |     74,096 |           78,735 |     +4,639 |
+| All App source                                  |     25,297 |           25,240 |        −57 |
+
+The data and view integration scope is `packages/core/src/data` plus
+`view/flowBuilder.js` and `genomeSpy/viewDataInit.js`. The columnar subtotal
+includes `data/columnar/`, `columnarOperators.js`, `columnarReadout.js`, and
+`columnarViewBinding.js`. The legacy subtotal covers `data/transforms/`, the
+collector and derived collector, row graph, node, handle, initialization,
+optimizer, output, side input, viewport helpers, and the two view integration
+files. It includes helpers still used by the columnar path.
+
+The direct patch under `packages/core/src/data` adds 8,791 and deletes 1,994
+production lines, for a net 6,797. The two view integration files bring the net
+to 6,809. The fork's data and view integration scope at `d9c18e8fa` was 12,553
+lines, so growth from the common base was 7,847 lines. The direct comparison
+includes unrelated changes made on master since the fork. Keep the same scope
+and counting rules when measuring the retirement work.
