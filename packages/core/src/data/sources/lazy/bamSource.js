@@ -159,6 +159,15 @@ export function createTagFields(tags) {
  *   `createTagFields`, copied onto the datum
  */
 export function createBamReadDatum(chrom, record, tagFields) {
+    // BAM exposes a view into its read buffer. Keep an owned array for the datum.
+    const qualities = record.qual;
+    /** @type {number[] | undefined} */
+    let qual;
+    if (qualities) {
+        qual = new Array(qualities.length);
+        for (let i = 0; i < qualities.length; i++) qual[i] = qualities[i];
+    }
+
     /** @type {import("../../flowNode.js").Datum} */
     const datum = {
         chrom,
@@ -169,7 +178,7 @@ export function createBamReadDatum(chrom, record, tagFields) {
         mapq: record.mq,
         strand: record.strand === 1 ? "+" : "-",
         seq: record.seq,
-        qual: record.qual ? Array.from(record.qual) : undefined,
+        qual,
         md: record.getTag("MD"),
         flags: record.flags,
         isPaired: record.isPaired(),

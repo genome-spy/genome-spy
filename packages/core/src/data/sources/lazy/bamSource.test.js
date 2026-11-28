@@ -295,7 +295,8 @@ describe("BamSource", () => {
         ]);
     });
 
-    test("maps a BAM record to a read-level datum", () => {
+    test("maps a BAM record to a read-level datum with owned quality scores", () => {
+        const qualities = Uint8Array.of(30, 31, 32, 33);
         /** @type {FakeBamRecord} */
         const record = {
             start: 100,
@@ -305,7 +306,7 @@ describe("BamSource", () => {
             mq: 60,
             strand: 1,
             seq: "ACGT",
-            qual: Uint8Array.from([30, 31, 32, 33]),
+            qual: qualities,
             flags: 99,
             getTag: (tag) => (tag == "MD" ? "10A13" : undefined),
             isPaired: () => true,
@@ -316,7 +317,9 @@ describe("BamSource", () => {
             isSupplementary: () => false,
         };
 
-        expect(createDatum("chr1", record)).toEqual({
+        const datum = createDatum("chr1", record);
+        qualities[0] = 0;
+        expect(datum).toEqual({
             chrom: "chr1",
             start: 100,
             end: 125,

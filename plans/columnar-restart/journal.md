@@ -3295,3 +3295,16 @@ and feature order within the same file batch. Descriptor fields are shared
 within each feature range and may be absent in other ranges. The twelve
 ordered publications matched the parent revision across opening, summary
 replacements, the detail bookmark, and raw replacements, including scores.
+
+### BAM base quality copying
+
+Profiled decoded records from the local HG002 BAM recipe. Replaying the same
+14,012 reads from a 20 kb window took a median 28.9 ms to make source records.
+Reading the quality getter once and retaining Array.from took 28.7 ms. Reading
+once and copying into a preallocated ordinary array took 7.9 ms. A wider
+101,865-read decoded window took 229.5 ms before and 76.6 ms after. Each arm
+ran thirteen measured passes after warmup. The test compared all ordered
+record fields, including qualities and optional tags. A regression test
+updates the reader's quality buffer after conversion and confirms that the
+published datum retains its values. The source continues to accept ordinary
+record semantics for transforms and inspectors.
