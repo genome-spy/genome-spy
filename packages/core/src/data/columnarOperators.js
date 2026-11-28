@@ -1,10 +1,15 @@
 import {
     createAggregate,
     createAxisLabelLayout,
+    createCategoricalCoverage,
     createCollect,
+    createCoverage,
     createCross,
+    createDendrogram,
+    createDisplace1D,
     createFilter,
     createFlatten,
+    createFlattenSequence,
     createFormula,
     createIdentifier,
     createJoinAggregate,
@@ -13,6 +18,8 @@ import {
     createPackLegendLabels,
     createPileup,
     createProject,
+    createRegexFold,
+    createSetIntersection,
     createStack,
     createTruncateText,
     createValues,
@@ -21,6 +28,11 @@ import {
 import { compileExpression } from "../paramRuntime/expressionCompiler.js";
 import { requestFont } from "../fonts/textMetrics.js";
 import { isSelfLookup } from "./transforms/lookup.js";
+import {
+    isCategorySelection,
+    isIntervalSelection,
+    makeSelectionTestExpression,
+} from "../selection/selection.js";
 
 /** @typedef {import("../paramRuntime/types.js").ParamRef<unknown>} ParamRef */
 /** @typedef {import("./columnar/graph.js").Values} Values */
@@ -91,9 +103,27 @@ export function bindColumnarOperator(spec, view) {
  */
 function createOperator(spec, compile, view, refs) {
     switch (spec.type) {
-        case "filter":
+        case "filter": {
             if ("expr" in spec) return createFilter(spec, compile);
-            throw new Error("Columnar selection filters are not bound yet.");
+            const selection = view.paramRuntime.findValue(spec.param);
+            if (!selection) {
+                throw new Error(
+                    `Selection parameter "${spec.param}" not found.`
+                );
+            }
+            if (
+                !isIntervalSelection(selection) &&
+                !isCategorySelection(selection)
+            ) {
+                throw new Error(
+                    "Columnar record selection filters require shared record identities."
+                );
+            }
+            return createFilter(
+                { expr: makeSelectionTestExpression(spec, selection) },
+                compile
+            );
+        }
         case "formula":
             return createFormula(spec, compile);
         case "collect":
@@ -112,6 +142,20 @@ function createOperator(spec, compile, view, refs) {
             return createProject(spec);
         case "flatten":
             return createFlatten(spec);
+        case "flattenSequence":
+            return createFlattenSequence(spec);
+        case "regexFold":
+            return createRegexFold(spec);
+        case "coverage":
+            return createCoverage(spec);
+        case "categoricalCoverage":
+            return createCategoricalCoverage(spec);
+        case "setIntersection":
+            return createSetIntersection(spec);
+        case "dendrogram":
+            return createDendrogram(spec, compile);
+        case "displace1d":
+            return createDisplace1D(spec, compile);
         case "pileup":
             return createPileup(spec);
         case "measureText":

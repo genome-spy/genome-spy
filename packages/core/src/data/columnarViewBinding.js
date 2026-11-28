@@ -29,6 +29,7 @@ import {
     linearizeLocusAccess,
 } from "../view/flowBuilder.js";
 import { isFacetSpec } from "../view/viewSpecGuards.js";
+import { getOutputDeclarations } from "../view/transformOutputDeclarations.js";
 import { getInitializationDependencies } from "../genomeSpy/viewDataInit.js";
 
 /** @typedef {symbol} Handle */
@@ -465,8 +466,16 @@ export default class ColumnarViewBinding {
                 this.#locations.set(relation, location);
                 if (debounce !== undefined)
                     this.#timers.set(relation, { delay: debounce });
-                if (spec.type === "values") {
-                    const output = view.paramRuntime.resolveOutput(spec.param);
+                if (operator.output) {
+                    const declaration = getOutputDeclarations([spec]).next();
+                    if (declaration.done) {
+                        throw new Error(
+                            `Missing output declaration for "${spec.type}".`
+                        );
+                    }
+                    const output = view.paramRuntime.resolveOutput(
+                        declaration.value.target
+                    );
                     this.#produced.set(output, relation);
                     this.#outputs.set(relation, output);
                 }

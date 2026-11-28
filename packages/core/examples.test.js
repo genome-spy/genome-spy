@@ -5,6 +5,7 @@ import { resolveRootGenomeConfig } from "./src/genome/rootGenomeConfig.js";
 import { createHeadlessEngine } from "./src/genomeSpy/headlessBootstrap.js";
 import UrlSource from "./src/data/sources/urlSource.js";
 import UnitView from "./src/view/unitView.js";
+import { getTopLevelSpecView } from "./src/view/viewFactory.js";
 import {
     collectSharedExamplePaths,
     loadSharedExampleSpec,
@@ -105,6 +106,26 @@ describe("shared examples", () => {
         }
         view.disposeSubtree();
         await view.paramRuntime.whenPropagated();
+    });
+
+    test("publishes dendrogram orders from the columnar graph", async () => {
+        const path =
+            "examples/docs/grammar/transform/dendrogram/clustered-heatmap-band.json";
+        const row = await initializeExample(path);
+        const columnar = await initializeExample(path, true);
+        const orders = (
+            /** @type {import("./src/view/view.js").default} */ view
+        ) => {
+            const runtime = getTopLevelSpecView(view).paramRuntime;
+            return [
+                runtime.getValue("geneOrder"),
+                runtime.getValue("sampleOrder"),
+            ];
+        };
+        expect(orders(columnar.view)).toEqual(orders(row.view));
+        expect(orders(columnar.view).map((order) => order.length)).toEqual([
+            4, 4,
+        ]);
     });
 });
 

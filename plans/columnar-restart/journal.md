@@ -1918,3 +1918,24 @@ The first 21 binding failures were dendrogram (4), two-axis displacement (4),
 selection filters (3), coverage (3), regex fold (2), and one each for sequence
 flattening, one-axis displacement, categorical coverage, scored labels, and set
 intersection. These counts are the first failure per example.
+
+The binding pass reused the existing operators for coverage, categorical
+coverage, regex fold, sequence flattening, set intersection, dendrogram, and
+one-axis displacement. Dendrogram uses the same host output declaration path as
+`values`. Interval and category filters reuse Core's selection test expression.
+Record-based selection filters still need a shared identity binding across the
+producer and consumer.
+
+After these changes, 233 of 238 offline candidates initialized in the columnar
+graph with clean teardown. All 208 ready deterministic cases matched their
+pinned row records, facet membership, and resolved scale domains. Twenty-four
+randomized cases passed startup. The multi-URL BigWig example remained pending
+in the headless run because it depends on lazy loading. Four examples still need
+two-axis displacement, including keyed placement and animation. One needs scored
+labels with viewport geometry and domain contribution rules.
+
+The authored six-frame translation example ran through the real indexed FASTA
+source in Chromium with cached chr7 ranges and no row collectors. Both builds
+requested the same bytes. On opening and on a pan to a new window, the visible
+canvas frames matched byte for byte. The two strands each published 6,998
+matching translation records in both windows.

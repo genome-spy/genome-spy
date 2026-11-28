@@ -7,6 +7,7 @@ import {
     createHeadlessViewContext,
 } from "../genomeSpy/headlessBootstrap.js";
 import InteractionController from "../genomeSpy/interactionController.js";
+import { intervalSelection } from "../selection/index.js";
 import { createTestEmbed } from "../view/embedTestUtils.js";
 import Rectangle from "../view/layout/rectangle.js";
 import ViewRenderingContext from "../view/renderingContext/viewRenderingContext.js";
@@ -73,6 +74,37 @@ async function openProbe(invalidatePicks) {
 }
 
 const all = /** @type {const} */ ({ scope: "all", limit: 10 });
+
+test("replays a columnar interval filter when its brush changes", async () => {
+    const { view } = await createHeadlessEngine(
+        {
+            name: "filtered",
+            params: [
+                {
+                    name: "brush",
+                    select: { type: "interval", encodings: ["x"] },
+                },
+            ],
+            data: { values: [{ pos: 1 }, { pos: 4 }, { pos: 8 }] },
+            transform: [
+                { type: "filter", param: "brush", fields: { x: "pos" } },
+            ],
+            mark: "point",
+            encoding: {
+                x: { field: "pos", type: "quantitative", axis: null },
+            },
+        },
+        { columnar: true }
+    );
+    onTestFinished(() => view.disposeSubtree());
+    const filtered = unit(view, "filtered");
+    const readout = filtered.getDataReadout();
+    expect([...readout.getData()].map((row) => row.pos)).toEqual([1, 4, 8]);
+
+    filtered.paramRuntime.setValue("brush", intervalSelection({ x: [3, 6] }));
+    await view.paramRuntime.whenPropagated();
+    expect([...readout.getData()].map((row) => row.pos)).toEqual([4]);
+});
 
 test("settles real Core sources, scoped params and scale mapping through the columnar graph", async () => {
     stubCsv();
