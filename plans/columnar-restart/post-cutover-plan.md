@@ -225,9 +225,21 @@ geometry construction, upload, and draw completion with the Collect change
 held fixed.
 [Rectangle measurements](journal.md#repeated-webgl-rectangle-vertices)
 
+Coverage group boundaries now reach Stack in the ordinary ChromHMM summary.
+Each chromosome and start identify a span, so that prefix has the same
+boundaries as the chromosome, start, and end tuple. Lookup with a side
+relation forwards guarantees for untouched fields. Formula and an all-pass
+Filter carry the same ends. A Filter that removes rows preserves the
+contiguity guarantee and discards the original positions.
+
+Exact boundaries ran faster than contiguity alone or the original hash
+grouping. The next Stack profile should start inside the group loop and
+assess sorting, reads, and output writes separately.
+[ChromHMM rebaseline and Stack profile](journal.md#chromhmm-rebaseline-and-coverage-group-ends)
+
 Evaluate hyparquet's wide-schema improvement as a separate dependency
-change. Use the smaller 1.31.5 upgrade or test the latest release's nullable composites and indexed
-range behavior against the current loader contract.
+change. Use the smaller 1.31.5 upgrade or test the latest release's nullable
+composites and indexed range behavior against the current loader contract.
 
 Before revisiting direct upload, measure the physical column types and
 selection patterns at the renderer on a workload with appreciable geometry

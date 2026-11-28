@@ -2666,3 +2666,61 @@ audit checked the visible marks and compared a nonempty hit in both arms.
 Core, App, Inspector, and the dataflow benchmark passed 5,252 tests. TypeScript,
 lint on the changed code, minimal-bundle verification, and release checks
 passed.
+
+### ChromHMM rebaseline and coverage group ends
+
+Four paired Chromium/WebGL trials after warmup compared the optimized columnar
+checkout `6035b9d79` with row `79098b094`. Both loaded the same scaled indexed
+BigBed responses. Record counts and frame hashes agreed at all five checkpoints.
+
+| Through WebGL completion | Pinned row | Columnar |
+| ------------------------ | ---------: | -------: |
+| Startup                  |   2,042 ms | 2,156 ms |
+| Covered zoom             |     6.8 ms |   9.0 ms |
+| Window replacement       |   1,879 ms | 1,845 ms |
+| Regroup                  |   1,301 ms | 1,008 ms |
+| Restore                  |   1,660 ms |   834 ms |
+
+On the ordinary summary branch, CategoricalCoverage emits a group for each
+span with fields `chrom`, `start`, and `end`. A chromosome and start identify
+one emitted span, so the same boundaries also apply to that prefix. The source
+trace found that Lookup dropped the certificate before Formula and Filter.
+Stack requested the chromosome and start pair. It therefore entered hash
+grouping even though Coverage already knew the boundaries.
+
+The producer now certifies the unique prefix. Lookup with a side relation
+preserves guarantees for columns it leaves intact. The filtering step keeps
+every row on this measurement and forwards all 225,095 group ends across
+12 facets. A regression exercises a partial filter, where contiguity survives
+and the original position vector is invalidated. Stack output matches the
+ordinary grouping path with the same sort on both branches.
+
+Four rotating three-way trials isolated the cost of grouping. The parent arm
+used `6035b9d79`. The contiguity control received the updated certificate and
+used the existing group-key scan. The exact-ends arm used the certified
+positions. All arms matched rendered frames and the picked record in the
+stacked summary.
+
+| Window replacement      | Parent | Contiguity | Exact ends |
+| ----------------------- | -----: | ---------: | ---------: |
+| Stack                   | 199 ms |     176 ms |     145 ms |
+| First completed draw    | 1,850 ms | 1,851 ms | 1,809 ms |
+
+The exact-ends draw range was 1,777–1,855 ms, against 1,816–1,868 ms for the
+parent. One of those four pairs was 2.5 ms slower through the fence, motivating
+a separate parent-versus-exact confirmation. Separately sampled CPU time under
+Stack fell from 195 to 144 ms. With the bounds in place, the group-and-write
+loop accounted for 82 ms of self time. Group iteration took 31 ms inclusive,
+including the row iterator, and sort comparisons took 18 ms inclusive.
+
+A six-pair confirmation on the final code limited each session to startup,
+covered zoom, and replacement. Stack medians were 203 ms for the parent and
+145 ms with exact ends, and ready publication went from 1,497 to 1,447 ms.
+Completed replacement medians were 1,858 and 1,814 ms. Each pair improved
+through the fence, by 22–94 ms. Frame hashes and the picked summary record
+matched again. The existing columnar release note covers the window update
+improvement.
+
+Core, App, Inspector, and the dataflow benchmark passed 5,253 tests.
+TypeScript, lint on changed JavaScript, minimal-bundle verification, and
+release checks passed.

@@ -1,4 +1,5 @@
 import { hasCell } from "../nestedColumns.js";
+import { preserveOrdering } from "../ordering.js";
 import { mapBlocks, physicalIndex, rowCount } from "../block.js";
 import {
     bindBlockRowField,
@@ -251,7 +252,10 @@ export function createLookup(
                 lookup = prepare(foreign.flatMap(({ blocks }) => blocks));
                 indices.set(foreign, lookup);
             }
-            return mapBlocks(table, (block) => extend(block, lookup));
+            const output = mapBlocks(table, (block) => extend(block, lookup));
+            return preserveOrdering(table, output, {
+                writtenFields: lookup.names,
+            });
         },
     };
 }

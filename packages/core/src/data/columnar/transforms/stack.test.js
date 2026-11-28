@@ -2,8 +2,11 @@ import { expect, test } from "vitest";
 import { compileExpression } from "../../../paramRuntime/expressionCompiler.js";
 import { snapshot } from "../collector.js";
 import { packRows } from "../fromRows.js";
-import { withOrdering } from "../ordering.js";
+import { getContiguousGroups, withOrdering } from "../ordering.js";
+import { createCategoricalCoverage } from "./categoricalCoverage.js";
+import { createFilter } from "./filter.js";
 import { createFormula } from "./formula.js";
+import { createLookup } from "./lookup.js";
 import { createStack } from "./stack.js";
 
 test.each(["unknown", "contiguous", "group ends"])(
@@ -61,6 +64,83 @@ test.each(["unknown", "contiguous", "group ends"])(
         ]);
     }
 );
+
+test("uses coverage starts as group boundaries through Lookup, Formula, and Filter", () => {
+    const coverage = createCategoricalCoverage({
+        chrom: "chrom",
+        start: "start",
+        end: "end",
+        category: "state",
+    });
+    const spans = coverage.run(
+        [
+            {
+                key: null,
+                blocks: [
+                    packRows([
+                        { chrom: "chr1", start: 0, end: 4, state: "A" },
+                        { chrom: "chr1", start: 0, end: 2, state: "B" },
+                        { chrom: "chr1", start: 2, end: 4, state: "C" },
+                        { chrom: "chr2", start: 0, end: 4, state: "D" },
+                    ]),
+                ],
+            },
+        ],
+        {},
+        {}
+    );
+    const joined = createLookup({ key: "category", values: ["score"] }).run(
+        spans,
+        {},
+        {
+            lookup: [
+                {
+                    key: null,
+                    blocks: [
+                        packRows([
+                            { category: "A", score: 1 },
+                            { category: "B", score: 2 },
+                            { category: "C", score: 3 },
+                            { category: "D", score: 4 },
+                        ]),
+                    ],
+                },
+            ],
+        }
+    );
+    const computed = createFormula(
+        { expr: "datum.score * 2", as: "value" },
+        compileExpression
+    ).run(joined, {}, {});
+    const pass = createFilter(
+        { expr: "datum.value != null" },
+        compileExpression
+    ).run(computed, {}, {});
+    const partial = createFilter(
+        { expr: "datum.value >= 6" },
+        compileExpression
+    ).run(computed, {}, {});
+    const key = [["chrom"], ["start"]];
+
+    const byStart = getContiguousGroups(pass[0], key);
+    expect(byStart.ends).toEqual(Uint32Array.of(2, 4, 5));
+    expect(getContiguousGroups(pass[0], [...key, ["end"]])).toBe(byStart);
+    expect(getContiguousGroups(pass[0], [["chrom"]])).toBeUndefined();
+    expect(getContiguousGroups(partial[0], key)).toBeDefined();
+    expect(getContiguousGroups(partial[0], key).ends).toBeUndefined();
+
+    const stack = createStack({
+        type: "stack",
+        groupby: ["chrom", "start"],
+        field: "value",
+        sort: { field: "score", order: "descending" },
+    });
+    for (const input of [pass, partial]) {
+        // Copying the facets discards their certificate and exercises hash grouping.
+        const ordinary = input.map((facet) => ({ ...facet }));
+        expect(stack.run(input, {}, {})).toEqual(stack.run(ordinary, {}, {}));
+    }
+});
 
 test("regroups noncontiguous keys after Formula overwrites a certified field", () => {
     const input = [

@@ -2,7 +2,7 @@
 /** @typedef {import("./block.js").Table} Table */
 /** @typedef {readonly string[]} FieldPath */
 /** @typedef {{path: FieldPath, descending: boolean}} NumericOrder */
-/** @typedef {{keys: readonly FieldPath[], ends?: Uint32Array}} ContiguousGroups */
+/** @typedef {{keys: readonly FieldPath[], uniquePrefixLength?: number, ends?: Uint32Array}} ContiguousGroups */
 /** @typedef {{numericOrder?: NumericOrder, contiguous?: ContiguousGroups}} Ordering */
 
 // A new facet starts without guarantees until its producer certifies them.
@@ -12,8 +12,10 @@ const orderings = new WeakMap();
 /**
  * Certify order across all logical blocks before publishing the facet.
  * Numeric order requires finite values. Contiguity uses SameValueZero on
- * primitive values in the complete tuple. Optional ends mark the exclusive
- * logical row positions of successive nonempty groups across all blocks.
+ * primitive values in the complete tuple. A unique prefix identifies the same
+ * groups, so any prefix of at least that length has the same boundaries.
+ * Optional ends mark the exclusive logical row positions of successive
+ * nonempty groups across all blocks.
  * The last end equals the logical row count. The vector is empty for an empty
  * facet and immutable after publication.
  * @param {Facet} facet
@@ -47,8 +49,10 @@ export function hasNumericOrder(facet, expected) {
 export function getContiguousGroups(facet, keys) {
     const actual = orderings.get(facet)?.contiguous;
     if (
-        actual?.keys.length === keys.length &&
-        actual.keys.every((path, i) => samePath(path, keys[i]))
+        actual &&
+        keys.length >= (actual.uniquePrefixLength ?? actual.keys.length) &&
+        keys.length <= actual.keys.length &&
+        keys.every((path, i) => samePath(path, actual.keys[i]))
     )
         return actual;
 }
@@ -82,7 +86,7 @@ export function preserveOrdering(
                     (block, j) => block !== input[i].blocks[j]
                 ))
         )
-            contiguous = { keys: contiguous.keys };
+            contiguous = { ...contiguous, ends: undefined };
         if (
             numericOrder === ordering.numericOrder &&
             contiguous === ordering.contiguous
