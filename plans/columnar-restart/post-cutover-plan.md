@@ -21,9 +21,10 @@ decoders and renderers consume columns.
 
 The source boundary accepts record batches and owned column blocks. Eligible
 eager Parquet and Arrow sources and lazy BigBed, BigWig, and FigWig sources
-publish blocks. Other loaders can emit record callbacks into `SourceBatches`, which fills row arrays
-and packs column blocks at settlement. `DataFlow` tracks sources for named
-datasets, loading status, and disposal. The public `ViewHandle.data.transform()`
+publish blocks. Other loaders emit record callbacks into `SourceBatches`,
+which fills row arrays and packs column blocks at settlement. `DataFlow` tracks
+sources for named datasets, loading status, and disposal. The public
+`ViewHandle.data.transform()`
 uses a standalone columnar graph. App still loads sample identity before its
 dependent views can bind to the visualization graph.
 [Loader-to-graph adapter](../../packages/core/src/data/columnarViewBinding.js#L79)
@@ -222,6 +223,13 @@ trial found little end-to-end gain and a score precision issue in BBI's typed
 summary output. The 256-track ENCODE recipe justified direct packing of the
 ordinary decoded features, which retains score precision and descriptor order.
 [BigWig cohort measurements](journal.md#bigwig-cohort-window-publication)
+
+BAM copies base qualities into a preallocated array. GFF3 passes Tabix lines
+straight to the feature parser. The lazy-source pass found small or inconclusive
+packing gains for Tabix TSV and VCF. Indexed FASTA publishes one sequence record
+per fetched interval.
+[BAM profile](journal.md#bam-base-quality-copying)
+[Remaining source profiles](journal.md#gff3-and-remaining-lazy-source-profiles)
 
 Collect now binds field readers per input block and partitions logical row
 indices. The scaled ChromHMM replacement confirmed faster grouped and

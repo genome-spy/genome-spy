@@ -22,9 +22,15 @@ export default class Gff3Source extends TabixSource {
      * @param {import("gff-nostream")} gff
      */
     _parseFeatures(lines, gff) {
-        const features = gff.parseStringSync(lines.join("\n"));
-
-        return features;
+        // Tabix already provides complete lines with their terminators removed.
+        const records = [];
+        for (const line of lines) {
+            if (line.startsWith("##FASTA") || line.startsWith(">")) break;
+            if (line && !line.startsWith("#")) {
+                records.push({ line, hasEscapes: line.includes("%") });
+            }
+        }
+        return gff.parseRecords(records);
     }
 }
 

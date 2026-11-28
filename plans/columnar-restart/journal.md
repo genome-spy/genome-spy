@@ -3308,3 +3308,28 @@ record fields, including qualities and optional tags. A regression test
 updates the reader's quality buffer after conversion and confirms that the
 published datum retains its values. The source continues to accept ordinary
 record semantics for transforms and inspectors.
+
+### GFF3 and remaining lazy source profiles
+
+GFF3 now passes the lines supplied by Tabix to gff-nostream's record parser.
+The previous call joined those lines into a string, which the parser split
+again. The loaded and neighboring GENCODE windows supplied 8,073 and 5,072
+lines. Over 31 alternating pairs on each window, the median paired parsing
+savings were 1.08 and 0.60 ms. The feature trees matched in both windows. A
+separate parser comparison covered escaped attributes and the FASTA section
+boundary.
+
+The chr17 ClinVar VCF window read 26,463 variants. Parsing took about 81 ms
+and generic packing took 6.2 ms. A trial that reused the parser's plain record
+saved 0.43 ms median paired and won 13 of 23 comparisons. Keep the existing variant conversion. Tabix TSV
+packing took 0.04 ms for 157 gene rows and 0.45 ms across the 3,435 chr1 gene
+rows. A Tabix TSV made from the local cCRE intervals showed 0.36 ms for 3,693
+records in 10 Mb and 0.87 ms for all 9,012 fixture records. Direct TSV ingestion
+would need to preserve Vega's parsing and inference for little gain here.
+
+Indexed FASTA publishes one record per fetched sequence interval. The six-frame
+example expands sequence into bases and codons in transforms, so loader packing
+scales with fetched intervals. Generated axis and legend sources already restrict
+publication to their ticks, domain entries, or layout groups. BigBed retains
+its measured native path for eligible scalar windows. Revisit the other source
+paths when a profile shows meaningful loader or packing cost.
