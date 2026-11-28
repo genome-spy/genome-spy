@@ -2353,3 +2353,42 @@ to 6,809. The fork's data and view integration scope at `d9c18e8fa` was 12,553
 lines, so growth from the common base was 7,847 lines. The direct comparison
 includes unrelated changes made on master since the fork. Keep the same scope
 and counting rules when measuring the retirement work.
+
+### First row retirement checkpoint
+
+`ViewHandle.data.transform()` now executes on a private columnar graph. The
+existing public tests cover detached results, input-limit precedence, output
+truncation, and indexed failures. Inspector reads the published graph and the
+old row traversal and its per-record debug counters are gone. The headless
+public API fixtures and the shared example suite use the columnar graph. The
+isolated benchmark loaded `d9c18e8fa` directly and checked equivalent outputs
+for all three workloads in a three-repeat smoke run.
+
+The full headless switch experiment failed 175 tests. Many reached directly into
+row collectors or expected record object identity across reads. The experiment
+also exposed actual regressions. An inserted data-less container passed a null
+relation to the graph, and columnar domain reads and expression binding lost the
+authored property path in errors. Both have focused fixes. The scoped readiness
+regression now waits successfully for a healthy lazy consumer even when its
+shared eager source has reported another endpoint's processing failure. The
+remaining fixture migration needs coverage for more transform field locations,
+lazy scale publication, and App sample and metadata setup. The global fixture
+switch was reverted so that coverage stays active during this work.
+
+At `9d5708099`, under the same counting rules as the default switch:
+
+| Scope                          | Row master | Default switch | Current |
+| ------------------------------ | ---------: | -------------: | ------: |
+| Core data and view integration |     13,591 |         20,400 |  20,384 |
+| All Core source                |     74,096 |         78,735 |  78,641 |
+| All App source                 |     25,297 |         25,240 |  25,240 |
+
+The patch since the post-cutover plan adds 143 and removes 234 production
+JavaScript lines from Core. The old executor is still present because the
+remaining headless fixtures and checkout-local comparisons use it. Repeat the
+count when the builder, optimizer, pruning, and replay paths are deleted.
+
+Core, App, Inspector, and the dataflow benchmark passed 5,302 tests. The Core,
+App, and benchmark TypeScript checks and the lean bundle check also passed. The
+broader monorepo run reported failures in App Agent and release tooling. All of
+its failing cases also failed on the pre-cleanup tree at `a92ee90e1`.

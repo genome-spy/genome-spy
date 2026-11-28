@@ -23,9 +23,9 @@ The source boundary is still a row transport. Loaders emit per-record callbacks
 into `SourceBatches`, which fills row arrays and packs column blocks at
 settlement. `DataFlow` tracks sources for named datasets, loading status, and
 disposal, alongside the remaining row collectors. Those retained components have
-distinct callers. In particular, the public `ViewHandle.data.transform()` runs a
-bounded one-shot row pipeline, and App loads sample identity before its
-dependent views can bind to a graph.
+distinct callers. The public `ViewHandle.data.transform()` now uses a standalone
+columnar graph. App still loads sample identity before its dependent views can
+bind to the visualization graph.
 [Loader-to-graph adapter](../../packages/core/src/data/columnarViewBinding.js#L79)
 [DataFlow responsibilities](../../packages/core/src/data/dataFlow.js)
 [One-shot executor](../../packages/core/src/data/runDataTransforms.js)
@@ -38,9 +38,10 @@ side-only mark still published its row. Primary-lineage precedence addresses
 that attribution case. In a second check, a failing Formula shared its eager
 input with a lookup in a healthy lazy branch. The healthy branch published a row
 and the readiness predicate returned true, but its scoped readiness wait
-rejected with the other branch's error. The wait checks the source registry
-before inspecting the branch's accepted endpoint. Keep the initial batch as a
-barrier for hidden value producers and their debounced consumers.
+rejected with the other branch's error. The wait now uses the accepted endpoint
+for downstream errors attributed to an eager URL source. Load failures still
+come from the source registry. Keep the initial batch as a barrier for hidden
+value producers and their debounced consumers.
 [Processing outcomes](../../packages/core/src/data/columnarViewBinding.js#L764)
 [Readiness wait](../../packages/core/src/view/dataReadiness.js#L257)
 [Initialization experiment](journal.md#source-failures-at-the-cutover-boundary)
@@ -52,6 +53,7 @@ row-path inventory includes genuine shared code, so use its file list to trace
 callers before counting possible deletions. Prefer removing complete execution
 paths over small reductions scattered across operators.
 [Line-count scope and results](journal.md#source-lines-at-the-default-switch)
+[Cleanup checkpoint](journal.md#first-row-retirement-checkpoint)
 
 ## Ordered work
 
@@ -75,39 +77,39 @@ empty windows. Keep scoped value publication and current coverage aligned with
 the accepted data revision. Hold the same ownership boundary for later
 asynchronous work, with no asynchronous transform executor in this milestone.
 
-Tentative commit
-`fix(core): preserve scoped readiness across processing failures`.
+The shared eager-source regression is covered by `3da189468`. Complete the
+remaining outcome checks when changing the source loading boundary.
 
 ### 2. Move remaining callers off the row executor and delete it
 
-First route bounded one-shot analysis through a standalone instance of the
-columnar graph. Preserve the current input-limit rejection and final output
-truncation, record detachment, ordering, supported transforms, host expression
-semantics, and indexed error context. Analysis consumes a scoped copy and owns
-no live view, parameter binding, or source revision. Compare Formula, Filter,
-Sample, Aggregate, Window, and JoinAggregate with the existing public API tests,
-including empty results and deterministic sampling.
+Bounded one-shot analysis now runs on a standalone columnar graph. It preserves
+input-limit rejection, final output truncation, record detachment, ordering,
+supported transforms, host expression semantics, and indexed error context.
+Analysis consumes a scoped copy and owns no live view, parameter binding, or
+source revision.
 [Public analysis entry point](../../packages/core/src/view/viewMutationApi.js#L410)
 [Analysis specification](../../packages/core/src/types/transformData.d.ts)
 
-Then make normal headless fixtures use the same view binding as browser embeds.
-Move intentional comparative runs to the pinned row checkout. The isolated
-benchmark already accepts a row worktree, while `rowReference.js` still loads
-the branch's row modules at import time. Use pinned comparisons for experiments
-and behavioral assertions for checkout-local CI.
+The shared example suite and the public API fixture now use the columnar view
+binding. The isolated benchmark loads its explicit pinned row checkout. The
+remaining row callers are legacy headless fixtures and checkout-local parity
+tests. Migrate these in groups. Start with the transform field-location tests,
+then the live view and App fixtures that drive source and layout lifecycle.
+Preserve their behavior assertions through the columnar readout and keep
+intentional engine comparisons in the pinned checkouts.
 [Headless bootstrap](../../packages/core/src/genomeSpy/headlessBootstrap.js#L197)
 [Row benchmark reference](../../packages/dataflow-bench/src/rowReference.js)
 
-Delete the row-only portions of the flow builder, optimizer, subtree replay and
-pruning, and Inspector snapshot traversal once their callers are gone. Retire
-App's row-only `mergeFacets.js` and its private test registration at the same
-point as the row App fixtures. Preserve layout, visibility, shared source
-handles, and disposal in their existing owners. Extract only the used
-view-initialization and source helpers from `flowInit.js`, including App's
-owner-local sample-identity loader. Treat removal of `DataSource`'s `FlowNode`
-inheritance as the next boundary change if real loaders still need its lifecycle
-methods. Avoid replacing the retired executor with generic layers whose only
-remaining caller is a test.
+Inspector now snapshots the columnar graph directly. Delete the remaining
+row-only flow builder, optimizer, subtree replay, and pruning as their callers
+are migrated. Retire App's row-only `mergeFacets.js` and its private test
+registration at the same point as the row App fixtures. Preserve layout,
+visibility, shared source handles, and disposal in their existing owners.
+Extract only the used view-initialization and source helpers from `flowInit.js`,
+including App's owner-local sample-identity loader. Treat removal of
+`DataSource`'s `FlowNode` inheritance as the next boundary change if real
+loaders still need its lifecycle methods. Avoid replacing the retired executor
+with generic layers whose only remaining caller is a test.
 [Legacy graph construction](../../packages/core/src/view/flowBuilder.js)
 [Mixed initialization helpers](../../packages/core/src/data/flowInit.js)
 [App row merge](../../packages/app/src/sampleView/mergeFacets.js)
@@ -122,8 +124,8 @@ describe the single binding and surviving lifecycles.
 [Core exports](../../packages/core/package.json)
 [Documented optional imports](../../docs/api/embedding.md#minimal)
 
-Tentative commits `refactor(core): run bounded analysis on the columnar graph`
-and `refactor(core): retire the embedded row executor`.
+The one-shot migration landed in `c1fbbfe17`. Keep the final row deletion in a
+separate commit.
 
 ### 3. Pilot native input on one measured format
 
