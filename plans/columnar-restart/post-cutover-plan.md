@@ -19,10 +19,11 @@ decoders and renderers consume columns.
 [Core binding](../../packages/core/src/data/columnarViewBinding.js)
 [Settlement contract](../../packages/core/src/data/columnar/graph.js)
 
-The source boundary is still a row transport. Loaders emit per-record callbacks
-into `SourceBatches`, which fills row arrays and packs column blocks at
-settlement. `DataFlow` tracks sources for named datasets, loading status, and
-disposal. The public `ViewHandle.data.transform()` now uses a standalone
+The source boundary accepts record batches and owned column blocks. Eligible
+eager Parquet and Arrow sources publish blocks. Lazy sources emit per-record
+callbacks into `SourceBatches`, which fills row arrays and packs column blocks
+at settlement. `DataFlow` tracks sources for named datasets, loading status,
+and disposal. The public `ViewHandle.data.transform()` now uses a standalone
 columnar graph. App still loads sample identity before its dependent views can
 bind to the visualization graph.
 [Loader-to-graph adapter](../../packages/core/src/data/columnarViewBinding.js#L79)
@@ -208,10 +209,15 @@ The pre-optimization ChromHMM window trace spent about 1.0 s settling the
 graph and 315 ms reading and parsing BigBed. The path into settlement took a
 further 68 ms after the read. Reprofile after the Collect and rectangle
 changes before prioritizing Stack, field reads, or native indexed input.
-For an indexed source pilot, BigWig already has a public typed-array query.
-Measure it on a real replacement before changing the lazy publication
-contract.
 [Indexed window profile](journal.md#indexed-chromhmm-window-profile)
+
+The five-track BigWig trial removed about 1.3 ms of row mapping and packing in
+base-resolution windows. With the default debounce, the median paired gain
+through WebGL completion was 0.1 ms. The decoder's typed summary scores rounded
+values, and a separate precision-preserving block trial also had small and
+variable gains. Keep the existing lazy transport for now. Revisit it on a
+workload with substantial measured decode or packing cost.
+[BigWig window measurements and parity](journal.md#native-bigwig-window-trial)
 
 Collect now binds field readers per input block and partitions logical row
 indices. The scaled ChromHMM replacement confirmed faster grouped and

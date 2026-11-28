@@ -2724,3 +2724,67 @@ improvement.
 Core, App, Inspector, and the dataflow benchmark passed 5,253 tests.
 TypeScript, lint on changed JavaScript, minimal-bundle verification, and
 release checks passed.
+
+### Native BigWig window trial
+
+Used the ordinary five-track
+[H3K27ac facet example](../../examples/docs/grammar/facet/multi-url-bigwig.json)
+on columnar `d57700900` in Chrome with Metal WebGL on an Apple M5. Local HTTP
+range responses served the five unmodified files from the spec. The comparison
+held the existing graph, file partition, window quantization, and 200 ms
+debounce fixed. The scratch browser trial published one block per window. It
+used `@gmod/bbi` 9.3.3's typed multi-region query for raw features and copied
+the row decoder's summary values directly into Float64 columns.
+
+Each browser session warmed both raw and both summary domains before timing. The
+table uses nine alternating pairs after a separate audit pair. Raw domains were
+chr10 84,000,000–84,005,000 and 84,030,000–84,035,000 and published 3,917 and
+4,841 rows. Summary domains were chr10 82,400,000–92,400,000 and
+70,100,000–80,100,000 and published 3,878 and 362 rows. The accepted windows
+extend beyond those display domains. The timed barrier waited for a newer
+collector revision, drew, and called `gl.finish()`. Scale animations were made
+instantaneous in both arms.
+
+| Median phase, in ms                 | Raw rows | Raw blocks | Summary rows | Summary blocks |
+| ----------------------------------- | -------: | ---------: | -----------: | -------------: |
+| Start of request to decoded data    |      6.2 |        6.7 |          5.8 |            5.8 |
+| Map and pack rows or assemble block |      1.3 |        0.1 |          0.6 |            0.2 |
+| Graph settlement                    |      1.4 |        1.5 |          0.7 |            0.8 |
+| Rectangle geometry update           |      1.6 |        1.7 |          0.7 |            0.9 |
+| Load start to completed draw        |     13.2 |       12.6 |         10.3 |           10.9 |
+| Zoom to completed draw              |    217.6 |      216.7 |        214.8 |          214.5 |
+
+Read and decode includes the local range responses. Geometry includes the GL
+buffer update calls. Those calls and the explicit fence each typically took at
+most 0.1 ms. Stage timings can overlap. The median paired draw gain was 0.1 ms
+for raw windows, with differences from a 6.1 ms loss to a 4.0 ms gain. For
+summaries it was 1.1 ms, from a 2.9 ms loss to a 3.9 ms gain. The raw conversion
+saved a median 1.25 ms in all 18 paired replacements. Summaries saved 0.4 ms at
+that stage. A precision-preserving block transport would add another form of
+lazy publication for little change in user interaction, so the production path
+stays with rows.
+
+Raw typed coordinates and scores matched exactly. On the 3,878-row summary
+window, the public typed query rounded 3,500 scores, with a maximum absolute
+difference of 2.21e-7. The row decoder divides the stored sum by the valid count
+as a JavaScript number. The typed decoder writes that quotient to a Float32
+array. The Float64 block trial preserved the row scores.
+
+Both measured paths matched ordered records, descriptor fields, accepted
+coverage, settled scale domains and WebGL frames, and three nonempty picks. An
+early audit compared y domains during their animated transition and got
+different domains and frames. Making transitions instantaneous and capturing the
+settled frame resolved the mismatch. The chr10 102,000,000–106,000,000 control
+published a ready snapshot with zero rows. Holding a raw load after decode,
+publishing a disjoint window, then releasing the stale result kept the newer
+revision and coverage in both arms. The scratch trial used the spec's `sample`
+descriptor field.
+
+The fixture files are addressed by the spec's URL template. In its sample order
+their SHA-256 hashes are:
+
+- `10c27b768c534b022e7eb451913b7f2b0a75a43d9ed0f728ccea95e9e8c24745`
+- `1bb9da41da0726da56af26530aef5308efa348d911a5a27e6d48adbcf283a77c`
+- `f1aa09b26347f22a29cdf6cf56d34fa8904014da40f8e79fceb2dc9d2174b6f7`
+- `4b00caa2762b1162699004909becdb8037def88aa0b92103105a06451fc0aaad`
+- `f428166a8450c060f462594e0e01fd5d10fd66541ebbccf78ad72fac05be71bc`
