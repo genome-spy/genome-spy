@@ -6,7 +6,7 @@ import {
 } from "../genomeSpy/headlessBootstrap.js";
 import { getEncoderAccessors } from "../encoder/encoder.js";
 import ViewParamRuntime from "../paramRuntime/viewParamRuntime.js";
-import createTransform from "../data/transforms/transformFactory.js";
+import { createRegexExtract } from "../data/columnar/transforms/regexExtract.js";
 
 afterEach(() => {
     vi.restoreAllMocks();
@@ -97,7 +97,7 @@ test("standalone transform construction preserves ordinary errors without a view
         as: "y",
     };
     try {
-        createTransform(declaration);
+        createRegexExtract(declaration);
         expect.unreachable("Invalid regular expression must fail construction");
     } catch (error) {
         expect(error).toBeInstanceOf(SyntaxError);

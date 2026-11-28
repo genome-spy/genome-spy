@@ -10,7 +10,6 @@ import { createAndInitialize, renderToLayout } from "../../view/testUtils.js";
 import UnitView from "../../view/unitView.js";
 import Collector from "../collector.js";
 import Displace2DTransform from "./displace2d.js";
-import createTransform from "./transformFactory.js";
 
 const FRAME_INTERVAL = 1000 / 60;
 const TEST_AXIS_LENGTH = 10_000;
@@ -1147,20 +1146,5 @@ describe("Displace2DTransform", () => {
         await paramRuntime.whenPropagated();
 
         expect(repropagate).not.toHaveBeenCalled();
-    });
-
-    test("is available through the transform factory", () => {
-        expect(
-            createTransform(
-                /** @type {import("../../spec/transform.js").Displace2DParams} */ ({
-                    type: "displace2d",
-                    x: "x",
-                    y: "y",
-                    width: 10,
-                    height: 10,
-                }),
-                createTestView()
-            )
-        ).toBeInstanceOf(Displace2DTransform);
     });
 });

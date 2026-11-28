@@ -171,3 +171,142 @@ test("continues typed sums in visit order through a coercible suffix", () => {
     ).toThrow('Invalid field "amount". Available fields or properties: group');
     expect(coercions).toEqual([]);
 });
+
+/** @param {import("../../../spec/transform.js").AggregateParams} params @param {Record<string, unknown>[]} rows */
+function transform(params, rows) {
+    const table = createAggregate(params).run(
+        [{ key: null, blocks: [packRows(rows)] }],
+        {},
+        {}
+    );
+    const output = snapshot(table, 1);
+    return Array.from({ length: output.rowCount }, (_, index) =>
+        output.readRow(index)
+    );
+}
+test("Compute count, sum, min, max, and mean for groups. Use default output field names.", () => {
+    const input = [
+        { name: "alpha", data: 123 },
+        { name: "beta", data: 456 },
+        { name: "beta", data: 789 },
+    ];
+
+    expect(
+        transform(
+            {
+                type: "aggregate",
+                groupby: ["name"],
+                fields: ["data", "data", "data", "data", "data"],
+                ops: ["count", "sum", "min", "max", "mean"],
+            },
+            input
+        )
+    ).toEqual([
+        {
+            name: "alpha",
+            count_data: 1,
+            sum_data: 123,
+            min_data: 123,
+            max_data: 123,
+            mean_data: 123,
+        },
+        {
+            name: "beta",
+            count_data: 2,
+            sum_data: 1245,
+            min_data: 456,
+            max_data: 789,
+            mean_data: 622.5,
+        },
+    ]);
+});
+
+test("Allow custom output field names", () => {
+    const input = [
+        { name: "alpha", data: 123 },
+        { name: "beta", data: 456 },
+        { name: "beta", data: 789 },
+    ];
+
+    expect(
+        transform(
+            {
+                type: "aggregate",
+                fields: ["data", "data", "data", "data", "data"],
+                ops: ["count", "sum", "min", "max", "mean"],
+                as: ["count", "total", "min", "max", "average"],
+            },
+            input
+        )
+    ).toEqual([
+        {
+            count: 3,
+            total: 1368,
+            min: 123,
+            max: 789,
+            average: 456,
+        },
+    ]);
+});
+
+test("Compute quartiles with Vega-compatible q1 and q3 ops", () => {
+    const input = [
+        { name: "alpha", data: 1 },
+        { name: "alpha", data: 2 },
+        { name: "alpha", data: 3 },
+        { name: "alpha", data: 4 },
+        { name: "alpha", data: 5 },
+        { name: "beta", data: 10 },
+        { name: "beta", data: 20 },
+        { name: "beta", data: 30 },
+        { name: "beta", data: 40 },
+        { name: "beta", data: 50 },
+    ];
+
+    expect(
+        transform(
+            {
+                type: "aggregate",
+                groupby: ["name"],
+                fields: ["data", "data", "data"],
+                ops: ["q1", "median", "q3"],
+                as: ["q1", "median", "q3"],
+            },
+            input
+        )
+    ).toEqual([
+        { name: "alpha", q1: 2, median: 3, q3: 4 },
+        { name: "beta", q1: 20, median: 30, q3: 40 },
+    ]);
+});
+
+test("Throw if the length of fields and ops does not match", () => {
+    const input = [{ name: "beta", data: 789 }];
+
+    expect(() =>
+        transform(
+            {
+                type: "aggregate",
+                fields: ["data", "data", "data", "data"],
+                ops: ["count", "sum", "min", "max", "mean"],
+            },
+            input
+        )
+    ).toThrow();
+});
+
+test("Throw if the length of fields and as does not match", () => {
+    const input = [{ name: "beta", data: 789 }];
+
+    expect(() =>
+        transform(
+            {
+                type: "aggregate",
+                fields: ["data"],
+                ops: ["count"],
+                as: ["count", "total"],
+            },
+            input
+        )
+    ).toThrow();
+});

@@ -2,7 +2,6 @@ import { describe, expect, test } from "vitest";
 import Collector from "../collector.js";
 import { processData } from "../flowTestUtils.js";
 import SetIntersectionTransform from "./setIntersection.js";
-import createTransform from "./transformFactory.js";
 
 /**
  * @param {import("../../spec/transform.js").SetIntersectionParams} params
@@ -292,18 +291,5 @@ describe("SetIntersection transform", () => {
                 member: true,
             },
         ]);
-    });
-
-    test("is available through the transform factory", () => {
-        const params =
-            /** @type {import("../../spec/transform.js").SetIntersectionParams} */ ({
-                type: "setIntersection",
-                element: "element",
-                set: "set",
-            });
-
-        expect(createTransform(params)).toBeInstanceOf(
-            SetIntersectionTransform
-        );
     });
 });

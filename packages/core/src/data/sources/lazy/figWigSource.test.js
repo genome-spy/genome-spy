@@ -1,7 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Collector from "../../collector.js";
-import AggregateTransform from "../../transforms/aggregate.js";
-import ValuesTransform from "../../transforms/values.js";
 import ViewParamRuntime from "../../../paramRuntime/viewParamRuntime.js";
 import FigWigSource from "./figWigSource.js";
 
@@ -248,18 +246,9 @@ describe("FigWigSource", () => {
         source.disposeSubtree();
     });
 
-    it("reactively selects, empties and restores tracks while retaining the reader and publishing downstream output", async () => {
-        const { create, view, setTracks, paramRuntime } = createFixture();
+    it("reactively selects, empties and restores tracks while retaining the reader", async () => {
+        const { create, setTracks, paramRuntime } = createFixture();
         const { source, rows } = create({ tracks: { expr: "visibleSamples" } });
-        const output = paramRuntime.registerOutput("counts");
-        const aggregate = new AggregateTransform({ type: "aggregate" });
-        const values = new ValuesTransform(
-            { type: "values", field: "count", param: "counts" },
-            /** @type {any} */ (view)
-        );
-        source.addChild(aggregate);
-        aggregate.addChild(values);
-        values.initializeOnce();
         await source.requestInterval([0, 100]);
 
         setTracks(["B"]);
@@ -274,7 +263,6 @@ describe("FigWigSource", () => {
         await vi.runAllTimersAsync();
         expect(rows()).toEqual([]);
         expect(queries).toHaveLength(queryCount);
-        expect(output.value.get()).toEqual([0]);
         expect(source.isDataReadyForDomain({ x: [0, 100] })).toBe(true);
 
         setTracks(["B", "A"]);
@@ -284,7 +272,6 @@ describe("FigWigSource", () => {
         );
         expect(readers).toHaveLength(1);
         expect(readers[0].getHeader).toHaveBeenCalledTimes(1);
-        expect(output.value.get()).toEqual([rows().length]);
         source.disposeSubtree();
         await source.whenDisposed();
         expect(readers[0].close).toHaveBeenCalledOnce();

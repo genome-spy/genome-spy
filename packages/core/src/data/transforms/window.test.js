@@ -3,7 +3,6 @@ import Collector from "../collector.js";
 import { processData } from "../flowTestUtils.js";
 import { initializeColumnarViewData } from "../columnarViewBinding.js";
 import { createTestViewContext } from "../../view/testUtils.js";
-import createTransform from "./transformFactory.js";
 import WindowTransform from "./window.js";
 
 /**
@@ -545,7 +544,7 @@ describe("Joinaggregate transform", () => {
         };
 
         expect(
-            processData(createTransform(params), [
+            processData(new WindowTransform(params), [
                 { id: "a1", group: "A", value: 5 },
                 { id: "b1", group: "B", value: null },
                 { id: "a2", group: "A", value: 1 },
@@ -564,8 +563,12 @@ describe("Joinaggregate transform", () => {
     });
 
     test("rejects window-only operations", () => {
-        const params = { type: "joinaggregate", ops: ["row_number"] };
+        /** @type {import("../../spec/transform.js").JoinAggregateParams} */
+        const params = {
+            type: "joinaggregate",
+            ops: [/** @type {any} */ ("row_number")],
+        };
 
-        expect(() => createTransform(params)).toThrow(/row_number/);
+        expect(() => new WindowTransform(params)).toThrow(/row_number/);
     });
 });

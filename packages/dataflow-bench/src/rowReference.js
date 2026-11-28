@@ -9,7 +9,7 @@
  *   typeof import("../../core/src/data/flowNode.js"),
  *   { optimizeFlowGraph(root: import("../../core/src/data/flowNode.js").default): void },
  *   typeof import("../../core/src/data/transforms/clone.js"),
- *   typeof import("../../core/src/data/transforms/transformFactory.js"),
+ *   { default(spec: Spec, view: import("../../core/src/view/view.js").default): import("../../core/src/data/flowNode.js").default },
  *   typeof import("../../core/src/paramRuntime/viewParamRuntime.js")
  * ]} RowModules
  */
