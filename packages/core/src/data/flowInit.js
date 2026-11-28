@@ -4,6 +4,7 @@ import UnitView from "../view/unitView.js";
 import { buildDataFlow, collectSubtreeViews } from "../view/flowBuilder.js";
 import { optimizeDataFlow } from "./flowOptimizer.js";
 import DataSource from "./sources/dataSource.js";
+import FlowNode from "./flowNode.js";
 import { VISIT_SKIP } from "../view/view.js";
 
 /** @type {WeakMap<import("./sources/dataSource.js").default, Promise<void>>} */
@@ -58,6 +59,46 @@ export function loadDataSourceOnce(dataSource, options) {
 
     inFlightLoads.set(dataSource, loadPromise);
     return loadPromise;
+}
+
+/**
+ * Read one publication from an owner-local eager source without registering a
+ * view dataflow branch. The caller owns source disposal.
+ * @param {DataSource} source
+ */
+export async function readDataSourceRows(source) {
+    const input = new (class extends FlowNode {
+        /** @type {import("./flowNode.js").Datum[]} */
+        rows = [];
+
+        reset() {
+            this.rows.length = 0;
+        }
+
+        /** @param {import("./flowNode.js").Datum} datum */
+        handle(datum) {
+            this.rows.push(datum);
+        }
+    })();
+    source.addChild(input);
+    try {
+        source.initializeOnce();
+        await loadDataSourceOnce(source);
+        if (source.disposed)
+            throw new DOMException(
+                "The data source was disposed.",
+                "AbortError"
+            );
+        if (!source.resultSuccessful)
+            throw (
+                source.resultError ??
+                new Error("The source did not publish data.")
+            );
+        return input.rows;
+    } finally {
+        source.removeChild(input);
+        input.dispose();
+    }
 }
 
 /**

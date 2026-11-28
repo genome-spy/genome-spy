@@ -50,6 +50,11 @@ export default class MetadataIdentitySource extends DataSource {
             if (samples.some((sample) => sample.id === "")) {
                 throw new Error("Sample identity contains an empty sample id.");
             }
+            if (new Set(samples.map(({ id }) => id)).size !== samples.length) {
+                throw new Error(
+                    "The sample data contains duplicate sample ids!"
+                );
+            }
 
             this.reset();
             this.beginBatch({ type: "file" });

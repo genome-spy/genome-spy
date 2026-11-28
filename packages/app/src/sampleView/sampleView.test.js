@@ -1724,15 +1724,8 @@ describe("provenance rewind and identity loading", () => {
             },
         };
 
-        const { context, store } = await createSampleViewForTest({
-            spec,
-        });
-
-        await Promise.all(
-            context.dataFlow.dataSources
-                .filter((source) => source.constructor.name !== "NamedSource")
-                .map((source) => source.load())
-        );
+        const { view, store } = await createSampleViewForTest({ spec });
+        await view.ensureSampleIdentity();
 
         const state = store.getState().provenance.present?.[SAMPLE_SLICE_NAME];
         expect(state?.sampleData?.ids).toEqual(["B", "A"]);

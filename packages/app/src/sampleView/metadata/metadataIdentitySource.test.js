@@ -92,11 +92,8 @@ describe("metadata-backed sample identity", () => {
             fixture.view.sampleHierarchy.sampleMetadata.attributeNames
         ).toEqual([]);
 
-        // A native reload can replay the collector, but membership is initialized once.
-        const source = fixture.context.dataFlow.dataSources.find(
-            (s) => s.label === "metadataIdentitySource"
-        );
-        await source.load();
+        // Calling the startup boundary again keeps the accepted sample universe.
+        await fixture.view.ensureSampleIdentity();
         expect(fixture.view.sampleHierarchy.sampleData).toBe(state.sampleData);
         expect(
             dispatch.mock.calls.filter(
@@ -240,10 +237,7 @@ describe("metadata-backed sample identity", () => {
             },
         ];
         const fixture = await createSampleViewForTest({ spec: specification });
-        const source = fixture.context.dataFlow.dataSources.find(
-            (s) => s.label === "metadataIdentitySource"
-        );
-        const pending = source.load();
+        const pending = fixture.view.ensureSampleIdentity();
         await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
         fixture.view.disposeSubtree();
         expect(signal.aborted).toBe(true);

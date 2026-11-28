@@ -1045,6 +1045,13 @@ export default class View {
     }
 
     /**
+     * Resolve owner-local inputs that must be available before loaders run.
+     * @returns {void | Promise<void>}
+     * @internal
+     */
+    prepareData() {}
+
+    /**
      * @returns {"none" | "pending" | "ready"}
      */
     getDataInitializationState() {

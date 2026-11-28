@@ -60,6 +60,14 @@ export async function initializeViewData(
     });
 }
 
+/** @param {Iterable<View>} views */
+function prepareViewData(views) {
+    const preparations = Array.from(views, (view) => view.prepareData()).filter(
+        Boolean
+    );
+    if (preparations.length) return Promise.all(preparations);
+}
+
 /**
  * Track visibility changes during loading and activate newly required views
  * through the same initializer used by live mutations.
@@ -77,6 +85,10 @@ export async function initializeWithVisibility(viewRoot, initialize) {
         context.requestVisibilityRefresh = undefined;
     });
 
+    const preparation = prepareViewData(
+        getInitializationDependencies(viewRoot).required
+    );
+    if (preparation) await preparation;
     const dataFlow = await initialize();
     while (changed && context.requestVisibilityRefresh) {
         changed = false;
@@ -219,6 +231,7 @@ function initializeBatch(
             .filter(
                 (view) =>
                     (!candidates || candidates.has(view)) &&
+                    !pendingInitializations.has(view) &&
                     view.getDataInitializationState() === "none"
             )
     );
@@ -234,6 +247,8 @@ function initializeBatch(
     return completion;
 
     async function load() {
+        const preparation = prepareViewData(viewsToInitialize);
+        if (preparation) await preparation;
         if (viewRoot.context.columnarBinding) {
             return viewRoot.context.columnarBinding.initializeViews(
                 viewRoot,

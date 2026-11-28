@@ -439,6 +439,59 @@ test("a legacy choice is consumed by the first matching track", async () => {
     expect(replacement.visibility.locallyVisible).toBe(true);
 });
 
+test.each([false, true])(
+    "initializes explicit identity before dependent track data (columnar: %s)",
+    async (candidate) => {
+        columnar = candidate;
+        const spec = cohortSpec("A");
+        spec.samples.identity = {
+            data: { values: [{ sample: "s2" }, { sample: "s1" }] },
+        };
+        spec.data = {
+            url: {
+                expr: "'https://example.org/' + visibleSamples[0] + '.json'",
+            },
+        };
+        const fetch = vi.fn(async (url) => {
+            expect(String(url)).toBe("https://example.org/s2.json");
+            return new Response(
+                JSON.stringify([{ sample: "s2", chrom: "chrA", pos: 300 }])
+            );
+        });
+        vi.stubGlobal("fetch", fetch);
+        const app = await createApp([], {}, { vconcat: [spec] });
+        expect(fetch).toHaveBeenCalledOnce();
+        const sampleView = app.getSampleView();
+        expect(sampleView.sampleHierarchy.sampleData.ids).toEqual(["s2", "s1"]);
+        expect(
+            sampleView
+                .findDescendantByName("signal")
+                .getDataReadout()
+                .getItemCount()
+        ).toBe(1);
+    }
+);
+
+test("rolls back an inserted cohort when its explicit identity URL fails", async () => {
+    columnar = true;
+    const app = await createApp();
+    const spec = cohortSpec("A");
+    spec.samples.identity = {
+        data: { url: "https://example.org/sample-ids.json" },
+    };
+    vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => new Response("", { status: 503 }))
+    );
+
+    await expect(app.views.insert(app.views.root(), spec)).rejects.toThrow(
+        /Could not load data.*sample-ids\.json/
+    );
+    expect(app.getSampleView()).toBeUndefined();
+    await app.views.insert(app.views.root(), cohortSpec("A"));
+    expect(app.getSampleView().getSamples()).toHaveLength(2);
+});
+
 test("columnar App publishes labels and rebuilt metadata", async () => {
     columnar = true;
     const app = await createApp([], {}, { vconcat: [cohortSpec("A")] });
