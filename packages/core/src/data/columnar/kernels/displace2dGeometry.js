@@ -1,9 +1,11 @@
 import { getScalePositionAdjustment } from "./scalePosition.js";
 
 /**
+ * @typedef {((value: any) => number) & Pick<import("./scalePosition.js").LayoutScale, "type" | "step" | "bandwidth">} DisplaceScale
+ *
  * @typedef {object} DisplaceViewport
- * @prop {import("./scalePosition.js").LayoutScale} xScale
- * @prop {import("./scalePosition.js").LayoutScale} yScale
+ * @prop {DisplaceScale} xScale
+ * @prop {DisplaceScale} yScale
  * @prop {number} xAxisLength
  * @prop {number} yAxisLength
  */

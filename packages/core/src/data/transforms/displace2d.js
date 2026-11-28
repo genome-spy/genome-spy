@@ -3,17 +3,19 @@ import {
     activateExprRefProps,
     isExprRef,
 } from "../../paramRuntime/paramUtils.js";
-import { getScalePositionAdjustment } from "../../scales/scalePosition.js";
 import Transform from "./transform.js";
-import { Displace2DConstraintSolver } from "./displace2dConstraintSolver.js";
-
-const FRAME_BUDGET = 4;
-const INITIAL_STEPS = 2;
-const MAX_STEPS_PER_FRAME = 64;
-const DEFAULT_ANIMATION_HALF_LIFE = 120;
-const MAX_DISPLAY_SPEED = 600; // Logical pixels per second, per axis.
-const DISPLAY_EPSILON = 0.05;
-const DEFAULT_FRAME_INTERVAL = 1000 / 60;
+import {
+    advanceDisplace2DFrame,
+    DEFAULT_ANIMATION_HALF_LIFE,
+    displace2DFrameInterval,
+    prepareDisplace2DItem,
+    prepareDisplace2DSolver,
+} from "../columnar/kernels/displace2dMotion.js";
+import {
+    createDisplace2DViewport,
+    validateAnimationHalfLife,
+    validateDisplace2DKey,
+} from "../columnar/kernels/displace2dGeometry.js";
 
 /**
  * @typedef {object} PlacementProps
@@ -60,7 +62,7 @@ export default class Displace2DTransform extends Transform {
     /** @type {{ index: number, flowBatch: import("../../types/flowBatch.js").FlowBatch }[]} */
     #liveBatchStarts = [];
 
-    /** @type {Displace2DConstraintSolver[]} */
+    /** @type {import("./displace2dConstraintSolver.js").Displace2DConstraintSolver<PlacementItem>[]} */
     #relaxations = [];
 
     /** @type {PlacementStateMap} */
@@ -244,12 +246,12 @@ export default class Displace2DTransform extends Transform {
         const yScale = this.#yScaleResolution.getScale();
         const xAxisLength = this.#xScaleResolution.getAxisLength();
         const yAxisLength = this.#yScaleResolution.getAxisLength();
-        const xAdjustment = getScalePositionAdjustment(xScale);
-        const yAdjustment = getScalePositionAdjustment(yScale);
-        /** @type {[number, number] | undefined} */
-        const xExtent = [0, xAxisLength];
-        /** @type {[number, number] | undefined} */
-        const yExtent = [0, yAxisLength];
+        const geometry = createDisplace2DViewport({
+            xScale,
+            yScale,
+            xAxisLength,
+            yAxisLength,
+        });
         /** @type {PlacementItem[]} */
         const items = [];
         const progressive =
@@ -261,7 +263,7 @@ export default class Displace2DTransform extends Transform {
             const datum = data[dataIndex];
             const key = keyAccessor ? keyAccessor(datum) : datum;
             if (keyAccessor) {
-                validateKey(key);
+                validateDisplace2DKey(key);
                 if (nextStates.has(key)) {
                     throw new Error(`displace2d key must be unique: ${key}`);
                 }
@@ -270,57 +272,31 @@ export default class Displace2DTransform extends Transform {
             if (keyAccessor) {
                 nextStates.set(key, item);
             }
-            const anchorX =
-                (xScale(this.#xAccessor(datum)) + xAdjustment) * xAxisLength;
-            const anchorY =
-                (1 - yScale(this.#yAccessor(datum)) - yAdjustment) *
-                yAxisLength;
-            const anchorInViewport =
-                anchorX >= 0 &&
-                anchorX <= xAxisLength &&
-                anchorY >= 0 &&
-                anchorY <= yAxisLength;
+            const anchorX = geometry.x(this.#xAccessor(datum));
+            const anchorY = geometry.y(this.#yAccessor(datum));
 
             // An off-viewport anchor would pull its label back into view.
-            if (!anchorInViewport) {
+            if (!geometry.contains(anchorX, anchorY)) {
                 datum[this.#as[0]] = 0;
                 datum[this.#as[1]] = 0;
                 continue;
             }
 
-            if (item) {
-                retained = true;
-                const anchorDeltaX = anchorX - item.anchorX;
-                const anchorDeltaY = anchorY - item.anchorY;
-                item.x += anchorDeltaX;
-                item.y += anchorDeltaY;
-                item.displayX += anchorDeltaX;
-                item.displayY += anchorDeltaY;
-                item.datum = datum;
-                item.anchorX = anchorX;
-                item.anchorY = anchorY;
-                item.width = this.#widthAccessor(datum);
-                item.height = this.#heightAccessor(datum);
-                item.anchorWidth = this.#anchorWidthAccessor(datum);
-                item.anchorHeight = this.#anchorHeightAccessor(datum);
-                item.priority = items.length;
-            } else {
-                initialized = true;
-                item = {
+            if (item) retained = true;
+            else initialized = true;
+            item = prepareDisplace2DItem(
+                {
                     datum,
                     anchorX,
                     anchorY,
-                    x: anchorX,
-                    y: anchorY,
                     width: this.#widthAccessor(datum),
                     height: this.#heightAccessor(datum),
                     anchorWidth: this.#anchorWidthAccessor(datum),
                     anchorHeight: this.#anchorHeightAccessor(datum),
                     priority: items.length,
-                    displayX: anchorX,
-                    displayY: anchorY,
-                };
-            }
+                },
+                item
+            );
             if (progressive) {
                 nextStates.set(key, item);
             }
@@ -330,19 +306,14 @@ export default class Displace2DTransform extends Transform {
             return undefined;
         }
 
-        const solver = new Displace2DConstraintSolver(items, xExtent, yExtent);
-        if (progressive) {
-            if (retained) {
-                solver.compactTowardAnchors();
-            }
-            if (initialized) {
-                for (let i = 0; i < INITIAL_STEPS; i++) {
-                    solver.step();
-                }
-            }
-        } else {
-            solver.solve();
-        }
+        const solver = prepareDisplace2DSolver(
+            items,
+            xAxisLength,
+            yAxisLength,
+            progressive,
+            retained,
+            initialized
+        );
         for (const item of items) {
             item.datum[this.#as[0]] =
                 (progressive ? item.displayX : item.x) - item.anchorX;
@@ -435,86 +406,26 @@ export default class Displace2DTransform extends Transform {
             return;
         }
 
-        const elapsed = Math.min(
-            50,
-            Math.max(
-                1,
-                this.#lastAnimationTimestamp === undefined
-                    ? DEFAULT_FRAME_INTERVAL
-                    : timestamp - this.#lastAnimationTimestamp
-            )
+        const elapsed = displace2DFrameInterval(
+            timestamp,
+            this.#lastAnimationTimestamp
         );
         this.#lastAnimationTimestamp = timestamp;
-        const start = performance.now();
-        let solverActive = false;
-        for (let i = 0; i < MAX_STEPS_PER_FRAME; i++) {
-            solverActive = this.#stepRelaxations();
-            if (!solverActive || performance.now() - start >= FRAME_BUDGET) {
-                break;
-            }
-        }
-
-        const displayState = this.#advanceDisplayedPositions(elapsed);
-        if (displayState != 0) {
+        const { changed, pending } = advanceDisplace2DFrame(
+            this.#relaxations,
+            elapsed,
+            this.#animationHalfLifeReader()
+        );
+        if (changed) {
             this.#writeRelaxedOffsets();
             this.#replayChildren();
         }
-        if (solverActive || displayState == 2) {
+        if (pending) {
             this.#requestAnimation();
         } else {
             this.#lastAnimationTimestamp = undefined;
         }
     };
-
-    #stepRelaxations() {
-        let active = false;
-        for (const relaxation of this.#relaxations) {
-            if (relaxation.active) {
-                relaxation.step();
-            }
-            active ||= relaxation.active;
-        }
-        return active;
-    }
-
-    /**
-     * @param {number} elapsed
-     * @returns {0 | 1 | 2} No change, changed and settled, or still moving.
-     */
-    #advanceDisplayedPositions(elapsed) {
-        const halfLife = validateAnimationHalfLife(
-            this.#animationHalfLifeReader()
-        );
-        const alpha = 1 - 2 ** (-elapsed / halfLife);
-        const maxStep = (MAX_DISPLAY_SPEED * elapsed) / 1000;
-        let changed = false;
-        let pending = false;
-        for (const relaxation of this.#relaxations) {
-            for (const item of relaxation.items) {
-                const placement = /** @type {PlacementItem} */ (item);
-                const dx = item.x - placement.displayX;
-                const dy = item.y - placement.displayY;
-                if (dx != 0) {
-                    placement.displayX +=
-                        Math.abs(dx) <= DISPLAY_EPSILON
-                            ? dx
-                            : clamp(dx * alpha, -maxStep, maxStep);
-                    changed = true;
-                }
-                if (dy != 0) {
-                    placement.displayY +=
-                        Math.abs(dy) <= DISPLAY_EPSILON
-                            ? dy
-                            : clamp(dy * alpha, -maxStep, maxStep);
-                    changed = true;
-                }
-                pending ||=
-                    Math.abs(item.x - placement.displayX) > DISPLAY_EPSILON ||
-                    Math.abs(item.y - placement.displayY) > DISPLAY_EPSILON;
-            }
-        }
-        return changed ? (pending ? 2 : 1) : 0;
-    }
 
     #writeRelaxedOffsets() {
         for (const relaxation of this.#relaxations) {
@@ -592,29 +503,4 @@ export default class Displace2DTransform extends Transform {
     handle(datum) {
         this.#data.push(datum);
     }
-}
-
-/** @param {any} key */
-function validateKey(key) {
-    if (
-        typeof key != "string" &&
-        !(typeof key == "number" && Number.isFinite(key))
-    ) {
-        throw new Error("displace2d keys must be strings or finite numbers.");
-    }
-}
-
-/** @param {number} halfLife */
-function validateAnimationHalfLife(halfLife) {
-    if (!Number.isFinite(halfLife) || halfLife <= 0) {
-        throw new Error(
-            "displace2d animationHalfLife must be positive and finite."
-        );
-    }
-    return halfLife;
-}
-
-/** @param {number} value @param {number} min @param {number} max */
-function clamp(value, min, max) {
-    return Math.max(min, Math.min(max, value));
 }

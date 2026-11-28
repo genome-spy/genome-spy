@@ -283,6 +283,53 @@ for paired frame and picking parity. Use the small checked-in Tabix fixture for
 covered-window reuse, explicit invalidation, empty publication, and
 processing-error regression tests.
 
+### Faceted renderer parity
+
+Use the same three-cell specification on the columnar candidate and pinned row
+control. Filter one child to an empty result, then replace the named dataset so
+a different child becomes empty and the surviving pick resolves to the new
+record. Compare visible frames by backend in WebGPU and Canvas, and compare mark
+positions in the SVG export. Cover explicit placement topology separately with a
+missing facet between two populated ranges and a nonzero x-index offset.
+[Browser test](../../packages/core/tests/columnarFacetRenderers.playwright.js) ·
+[Placement tests](../../packages/core/src/rendering/webgpu/webGpuMarkData.test.js)
+
+### Core compatibility bindings
+
+Use a controlled frame clock to compare keyed two-axis displacement across
+startup, animation, and dataset replacement. Read the first columnar snapshot
+again after animation and verify that its neutral offsets are unchanged. Check
+scored-label zoom on an inferred scale shared with an unfiltered layer, record
+selection filtering in a sibling of the selection source, and coordinate lookup
+with a transformed lazy side input and two successive coverage windows. Verify
+that zooming within coverage preserves the publication revision. Run the
+authored DynSeq example with cached FASTA and BigWig responses through covered
+zoom, allele replacement, and an uncovered window.
+[Layout and lookup tests](../../packages/core/src/data/columnarLayoutParity.test.js)
+· [Record identity tests](../../packages/core/src/view/recordIdentity.test.js)
+
+### App keyed selection and provenance
+
+Exercise the App provenance bridge on an authored facet in both Core paths. Save
+a nested composite key with a filtered duplicate in the input. Move the selected
+record to a different facet through named-data replacement and replay the saved
+entry. Verify that the selection contains the replacement record. Publish a
+visible duplicate across facets and verify that Core reports the duplicate key
+fields.
+[App provenance test](../../packages/app/src/state/paramProvenanceBridge.test.js)
+
+### SampleView cutover
+
+Run a fixture through ordinary App startup with the full columnar binding. Check
+implicit, explicit, and metadata-backed sample identity, sidebar content and
+guides after metadata replacement, and hidden summaries on first show. Group
+samples, including one with no rows in the current viewport, and compare detail
+and summary placement, published values, and `sampleCount` normalization with
+the row control. Change the viewport and restore a saved grouping that uses
+view-backed attributes. Exercise point lookup, interval aggregation, and
+feature-value enumeration after the lazy publication is ready.
+[App integration inventory](core-dataflow-boundary.md#app-integration-required-for-cutover)
+
 ### Paired App benchmarks
 
 Run these as soon as the App integrations work through the same graph. Pair the

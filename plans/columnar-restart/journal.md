@@ -1999,12 +1999,128 @@ Keeping the new collectors and value outputs pending until their fonts and
 initial source loads are ready fixed the regression while existing views
 continued settling. Activation evaluates the new endpoints in one pass so a
 processing failure rejects the insertion. A failed URL-backed transform rolled
-back its subtree and source, and a subsequent insertion using that URL succeeded.
+back its subtree and source, and a subsequent insertion using that URL
+succeeded.
 
 Chromium picked the inserted WebGL point and matched the previous frame samples
-after its removal. The probe used a second declaration of an existing CSV
-source in the browser and inherited the parent's source in the headless run.
+after its removal. The probe used a second declaration of an existing CSV source
+in the browser and inherited the parent's source in the headless run.
 
-The Core and benchmark suites passed 4,548 tests, and all five focused
-Chromium tests passed. Core type checking, changed-file lint, and release policy
-checks passed.
+The Core and benchmark suites passed 4,548 tests, and all five focused Chromium
+tests passed. Core type checking, changed-file lint, and release policy checks
+passed.
+
+### Faceted WebGPU, Canvas, and SVG parity
+
+A facet read now identifies a sized row sequence in one publication. The row
+collector lends its arrays and the columnar readout traverses immutable blocks
+in logical order. WebGPU gathers each occurrence into its packed array and
+builds x indexes over intervals in that array. This keeps zero-length placement
+ranges aligned and avoids a second per-facet row array. Its mark adapter still
+builds typed channels from those packed records. Canvas and SVG share their
+existing draw loops and prepare an indexed array only for each requested facet,
+reusing it for the life of the publication.
+
+The paired browser fixture used a three-column facet with the middle child
+filtered to empty. A replacement emptied the first child, populated the middle
+one, and changed the final child's picked record. WebGPU and Canvas returned the
+same picks as the pinned row build at `79098b094`. SVG put the two visible
+points in the same cells on both builds before and after replacement. The
+placement test also exercises an explicit topology with a missing facet, and the
+x-index tests check conservative search ranges inside a packed interval with a
+nonzero start.
+
+The paired WebGPU and Canvas frame captures were byte-identical for each
+renderer before and after replacement. The Core and benchmark suites passed
+4,549 tests and all seven focused browser tests passed. Core type checking,
+changed-file lint, and release policy checks passed.
+
+### App keyed selection and provenance
+
+The App bridge now uses `DataReadout` for saved record selections, expansion
+origins, and intervals derived from an origin record. Core's shared key index
+validates the same fields and tuples on both engines. The columnar index reads
+the key columns and stores logical row positions. It materializes a matching
+datum from the snapshot and releases the index when a new publication arrives.
+
+The App regression saved a nested composite key from a faceted spec, replaced
+the named data, and replayed the saved entry on both engines. The selection
+resolved to the replacement record in a different facet. A filtered duplicate
+was excluded from the index, and visible duplicates across facets produced the
+existing diagnostic.
+
+Running App tests against the linked Core workspace initially split Core's
+registrations and scope identities between module instances. Inlining Core in
+App's Vitest dependency graph made both registries consistent and resolved the
+legend and scoped-title test failures. The next integration slice still needs
+the App sample sources and grouped tracks.
+
+The App, Core, and benchmark suites passed 5,268 tests. App and Core type
+checking, changed-file lint, and release policy checks passed.
+
+### Remaining Core compatibility bindings
+
+Core now binds two-axis displacement, scored labels, and shared-record selection
+filters. Comparing Core's transform registry with the columnar binder also
+exposed Sample, FlattenDelimited, FlattenCompressedExons, FlattenCigar,
+AlignmentMismatches, RegexExtract, CoordinateLookup, and explicit genomic
+linearization. The operators already existed in the standalone engine. The
+offline inventory had missed most of these because their authored examples
+depend on external files.
+
+Both displacement routes now use one solver and frame step. The controlled clock
+test matched row offsets at each sampled frame and after replacing and
+reordering keyed input. A previously published columnar snapshot kept its
+initial neutral offsets. The authored displaced-label example reached a settled
+Chromium layout on both engines. All ten label offsets agreed within 0.1 pixels.
+Scored-label replay respected the shared zoom with an unfiltered layer present,
+and shared IDs reached the selection filter as well as non-picking mark
+predicates.
+
+The coordinate lookup test initially requested coverage ending at 10 for an
+index scale spanning the inclusive values 0 through 10. Both engines correctly
+kept the read unavailable because the corresponding continuous domain ends
+at 11. The corrected test verifies one published window, a pending viewport on
+zoom, and recovery after a second publication. Carrying the covered domain with
+the raw side publication keeps coverage and revision aligned even when a side
+transform changes the lookup rows.
+
+The authored DynSeq browser check then exposed a second issue. Zooming within
+the loaded window reran the coordinate lookup and changed the publication
+revision. The graph now distinguishes parameters that only control readiness. A
+target-domain change inside coverage retains the publication, while a change
+outside coverage marks it pending. With cached FASTA and BigWig responses, both
+WebGL routes published identical DynSeq records on opening, covered zoom, allele
+replacement, and loading a new 350-base window.
+
+Both engines opened all 238 offline specs. All 213 deterministic initial outputs
+matched the pinned row baseline after ignoring the row collector's empty default
+bucket on the pending multi-BigWig facet. This compares readiness, published
+records, facet membership, and domains before browser layout. All 25 randomized
+examples opened. A shared random seed did not make their records identical when
+the engines evaluated independent expressions in different orders. These cases
+still need checks against their behavioral contracts for cutover. Twenty-eight
+externally loaded cases were outside the offline sweep.
+
+The App, Core, and benchmark suites passed 5,275 tests. Seven existing Chromium
+tests passed in addition to the authored displacement check. Type checking for
+Core and App, changed-file lint, and release policy checks passed.
+
+### SampleView columnar integration audit
+
+A temporary headless probe used the real SampleView and columnar binding. Detail
+rows arrived in the expected sample facets. Implicit sample IDs came from the
+existing sample domain. Explicit identity was absent until
+`ensureSampleIdentity()` ran the App-owned row chain. The generated sample label
+readout was empty, a point-at-locus lookup missed a published sample row, and a
+visible aggregate track failed to bind `mergeFacets`.
+
+The remaining callers are explicit identity loading, the generated sample,
+group, and metadata datasets, aggregate-track binding, and the three attribute
+reads. App's metadata readiness gates and keyed provenance can keep using the
+shared Core readiness and readout interfaces. The summary case needs explicit
+sample partitioning before the merge, ordered cohort membership from App, and a
+facet-local binding for the documented `sampleCount` expression name. The
+standalone Merge, Coverage, and Formula test already verifies the denominator
+with a member that has no rows in the window.
+[App integration inventory](core-dataflow-boundary.md#app-integration-required-for-cutover)

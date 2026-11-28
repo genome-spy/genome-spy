@@ -8,7 +8,7 @@ import { createLookup } from "./lookup.js";
  * The host publishes the loaded domain with the side table and supplies the
  * current target domain. The assembly mapping is only needed for chrom/pos.
  * @param {Parameters<typeof createLookup>[0]} spec
- * @param {{side?: string, coverage?: string, target?: string, assembly?: string}} [binding]
+ * @param {{side?: string, coverage?: string, coverageSide?: string, target?: string, assembly?: string}} [binding]
  * @returns {import("../graph.js").Operator}
  */
 export function createCoordinateLookup(
@@ -16,6 +16,7 @@ export function createCoordinateLookup(
     {
         side = "lookup",
         coverage = "loadedDomain",
+        coverageSide,
         target = "targetDomain",
         assembly = "chromosomeOffsets",
     } = {}
@@ -26,13 +27,27 @@ export function createCoordinateLookup(
         throw new Error(
             "Coordinate lookup requires continuous or chrom/pos fields."
         );
-    const positions =
-        paths.length === 1 ? [coverage, target] : [coverage, target, assembly];
+    const positions = [
+        ...(coverageSide ? [] : [coverage]),
+        target,
+        ...(paths.length === 2 ? [assembly] : []),
+    ];
+    /**
+     * @param {import("../graph.js").Values} values
+     * @param {Readonly<Record<string, import("../block.js").Table>>} sides
+     */
+    const loadedDomain = (values, sides) =>
+        /** @type {Domain | undefined} */ (
+            coverageSide
+                ? sides[coverageSide][0]?.metadata?.loadedDomain
+                : values[coverage]
+        );
     return {
         name: "coordinateLookup",
         parameters: positions,
-        ready(values) {
-            const loaded = /** @type {Domain | undefined} */ (values[coverage]);
+        readinessParameters: [target],
+        ready(values, sides) {
+            const loaded = loadedDomain(values, sides);
             const viewport = /** @type {Domain | undefined} */ (values[target]);
             return (
                 !!loaded &&
@@ -42,7 +57,7 @@ export function createCoordinateLookup(
             );
         },
         run(table, values, sides) {
-            const domain = /** @type {Domain} */ (values[coverage]);
+            const domain = loadedDomain(values, sides);
             const lo = Math.min(...domain);
             const hi = Math.max(...domain);
             const offsets = /** @type {ReadonlyMap<unknown, number>} */ (

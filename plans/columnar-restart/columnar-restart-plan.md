@@ -263,18 +263,19 @@ Tentative commit
 
 ### 4. Verify and switch Core
 
-[Proposed Core–dataflow boundary and cutover sequence](core-dataflow-boundary.md)
+[Core–dataflow boundary and cutover sequence](core-dataflow-boundary.md)
 
 The row readout refactor is pinned at `79098b094`. The columnar Core candidate
-initialized 233 of 238 offline examples and passed authored WebGL checks for
-GFF3 and indexed FASTA. [Current coverage](journal.md#offline-example-inventory)
+initialized all 238 offline examples and passed authored WebGL checks for GFF3
+and indexed FASTA.
+[Current coverage](journal.md#remaining-core-compatibility-bindings)
 
 1. **Complete.** The authored two-CSV test verified sibling publication, shared
    failure, and recovery with both shared and per-branch reductions.
    [Core failure and recovery](verification.md#core-failure-and-recovery)
-2. Close the remaining view, renderer, and App dependencies on the row executor
-   through the same graph.
-   [Remaining cutover work](core-dataflow-boundary.md#remaining-cutover-work)
+2. Complete the App sample identity, generated sidebar data, aggregate tracks,
+   and view-backed attribute reads through the same graph.
+   [App integration inventory](core-dataflow-boundary.md#app-integration-required-for-cutover)
 3. As soon as the App paths work, measure ASCAT and ChromHMM through GPU
    completion against the pinned row control. Use the results to address costly
    handoffs before the final parity sweep.

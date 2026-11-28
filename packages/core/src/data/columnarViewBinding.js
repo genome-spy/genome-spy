@@ -36,6 +36,7 @@ import {
 } from "../genomeSpy/viewDataInit.js";
 
 /** @typedef {symbol} Handle */
+/** @typedef {import("../spec/channel.js").ChannelWithScale} ChannelWithScale */
 /** @typedef {import("../view/view.js").default} View */
 /** @typedef {import("./sources/dataSource.js").default} DataSource */
 /** @typedef {import("./columnar/graph.js").SourceUpdate} SourceUpdate */
@@ -98,11 +99,12 @@ class SourceBatches extends FlowNode {
         const files = this.#files;
         this.#files = [];
         // A lazy startup or invalidation completes without a published window.
-        if (
-            this.source instanceof SingleAxisLazySource &&
-            !this.source.getLoadedDomain()
-        )
-            return;
+        const lazy =
+            this.source instanceof SingleAxisLazySource
+                ? this.source
+                : undefined;
+        const loadedDomain = lazy?.getLoadedDomain()?.slice();
+        if (lazy && !loadedDomain) return;
 
         // The loader records success after its completion fan-out. Read that
         // result once Core's scheduler accepts the completed publication.
@@ -113,6 +115,7 @@ class SourceBatches extends FlowNode {
                       table: [
                           {
                               key: null,
+                              metadata: loadedDomain && { loadedDomain },
                               blocks: files.map(({ file, rows }) =>
                                   packSourceRows(rows, file)
                               ),
@@ -167,6 +170,10 @@ export default class ColumnarViewBinding {
     #readouts = new Map();
     /** @type {Map<Handle, import("../types/embedApi.js").SpecLocation>} */
     #locations = new Map();
+    /** @type {Set<Handle>} */
+    #authoredIdentifiers = new Set();
+    /** @type {Map<Handle, readonly ChannelWithScale[]>} */
+    #domainSensitiveChannels = new Map();
     /** @type {Map<Handle, () => SourceUpdate>} */
     #pendingSources = new Map();
     /** @type {Map<Handle, ParamRef>} */
@@ -274,6 +281,20 @@ export default class ColumnarViewBinding {
     }
 
     /** @param {View} view */
+    getDomainSensitiveScaleChannels(view) {
+        /** @type {Set<ChannelWithScale>} */
+        const channels = new Set();
+        const relation = this.#views.get(view)?.relation;
+        if (relation === undefined) return channels;
+        for (const handle of this.#graph.primaryPath(relation)) {
+            for (const channel of this.#domainSensitiveChannels.get(handle) ??
+                [])
+                channels.add(channel);
+        }
+        return channels;
+    }
+
+    /** @param {View} view */
     *sourceDependencies(view) {
         for (const { source } of this.#sourceBindings(view)) yield source;
     }
@@ -357,11 +378,18 @@ export default class ColumnarViewBinding {
                     );
                 }
             }
-            if (view.mark.requiresRecordIdentity())
+            if (view.mark.requiresRecordIdentity()) {
+                const preserveExisting = this.#graph
+                    .primaryPath(relation)
+                    .some((handle) => this.#authoredIdentifiers.has(handle));
                 relation = this.#own(
                     owner,
-                    this.#graph.transform(relation, createIdentifier())
+                    this.#graph.transform(
+                        relation,
+                        createIdentifier(preserveExisting)
+                    )
                 );
+            }
             const groupby = view
                 .getLayoutAncestors()
                 .some((ancestor) => isFacetSpec(ancestor.spec))
@@ -447,6 +475,11 @@ export default class ColumnarViewBinding {
         let connection = this.#sources.get(key);
         if (!connection) {
             const handle = this.#graph.source(source.label);
+            if (source.domainSensitiveScaleChannels.length)
+                this.#domainSensitiveChannels.set(
+                    handle,
+                    source.domainSensitiveScaleChannels
+                );
             connection = { handle, source, owners: new Set() };
             this.#sources.set(key, connection);
             source.addChild(
@@ -503,17 +536,27 @@ export default class ColumnarViewBinding {
                     continue;
                 }
 
+                const auxiliary = getAuxiliaryDataInput(spec);
+                const input = auxiliary && this.#input(auxiliary.data, owner);
+                const sideSource =
+                    spec.type === "coordinateLookup"
+                        ? this.#sources
+                              .values()
+                              .find((binding) => binding.handle === input)
+                              ?.source
+                        : undefined;
                 const { operator, refs, debounce } = bindColumnarOperator(
                     spec,
-                    view
+                    view,
+                    sideSource
                 );
-                const auxiliary = getAuxiliaryDataInput(spec);
                 const sides = auxiliary && {
                     [spec.type]: this.#bindTransforms(
-                        this.#input(auxiliary.data, owner),
+                        input,
                         auxiliary.transforms,
                         owner
                     ),
+                    ...(sideSource && { coverage: input }),
                 };
                 const parameters = Object.fromEntries(
                     [...refs].map(([name, ref]) => [
@@ -530,6 +573,15 @@ export default class ColumnarViewBinding {
                     })
                 );
                 this.#locations.set(relation, location);
+                if (spec.type === "identifier")
+                    this.#authoredIdentifiers.add(relation);
+                if (
+                    spec.type === "filterScoredLabels" ||
+                    spec.type === "axisLabelLayout"
+                )
+                    this.#domainSensitiveChannels.set(relation, [
+                        spec.channel ?? "x",
+                    ]);
                 if (debounce !== undefined)
                     this.#timers.set(relation, { delay: debounce });
                 if (operator.output) {
@@ -701,6 +753,8 @@ export default class ColumnarViewBinding {
             this.#readouts.get(handle)?.dispose();
             this.#readouts.delete(handle);
             this.#locations.delete(handle);
+            this.#authoredIdentifiers.delete(handle);
+            this.#domainSensitiveChannels.delete(handle);
             this.#outputs.delete(handle);
             this.#initializingEndpoints.delete(handle);
             this.#replayRequests.delete(handle);

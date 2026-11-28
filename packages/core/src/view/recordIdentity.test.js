@@ -46,9 +46,14 @@ test.each([false, true])(
     }
 );
 
-test.each([false, true])(
-    "non-picking selection consumers infer IDs regardless of source order (source first: %s)",
-    async (sourceFirst) => {
+test.each([
+    { sourceFirst: false, columnar: false },
+    { sourceFirst: true, columnar: false },
+    { sourceFirst: false, columnar: true },
+    { sourceFirst: true, columnar: true },
+])(
+    "shared identifiers reach non-picking consumers (source first: $sourceFirst, columnar: $columnar)",
+    async ({ sourceFirst, columnar }) => {
         /** @type {import("../spec/view.js").UnitSpec} */
         const source = {
             name: "source",
@@ -91,6 +96,13 @@ test.each([false, true])(
                 },
             },
             {
+                name: "filtered",
+                mark: "point",
+                transform: [
+                    { type: "filter", param: "selected", empty: false },
+                ],
+            },
+            {
                 name: "inertOrder",
                 mark: { type: "rule", tooltip: null },
                 encoding: {
@@ -101,27 +113,30 @@ test.each([false, true])(
                 },
             },
         ];
-        const { root, views } = await createTestEmbed({
-            params: [{ name: "selected", value: null }],
-            data: {
-                values: [
-                    { id: "A", chrom: "chr1", x: 1 },
-                    { id: "B", chrom: "chr1", x: 2 },
-                ],
+        const { root, views } = await createTestEmbed(
+            {
+                params: [{ name: "selected", value: null }],
+                data: {
+                    values: [
+                        { id: "A", chrom: "chr1", x: 1 },
+                        { id: "B", chrom: "chr1", x: 2 },
+                    ],
+                },
+                // Match IDs across branches while leaving channel inference to Core.
+                transform: [{ type: "identifier" }],
+                encoding: {
+                    key: { field: "id" },
+                    x: { chrom: "chrom", pos: "x", type: "locus", axis: null },
+                },
+                vconcat: sourceFirst
+                    ? [source, ...consumers]
+                    : [...consumers, source],
             },
-            // Match IDs across branches while leaving channel inference to Core.
-            transform: [{ type: "identifier" }],
-            encoding: {
-                key: { field: "id" },
-                x: { chrom: "chrom", pos: "x", type: "locus", axis: null },
-            },
-            vconcat: sourceFirst
-                ? [source, ...consumers]
-                : [...consumers, source],
-        });
-        const [colored, ordered, inertOrder] = Array.from(units(root)).filter(
-            (v) => v.name !== "source"
+            { columnar }
         );
+        const [colored, ordered, filtered, inertOrder] = Array.from(
+            units(root)
+        ).filter((v) => v.name !== "source");
         for (const unit of [colored, ordered]) {
             expect(unit.mark.isPickingParticipant()).toBe(false);
             expect(unit.mark.encoders.uniqueId).toBeDefined();
@@ -131,7 +146,11 @@ test.each([false, true])(
         getPointSelection(views.get({ scope: [], view: "source" })).setValue([
             ["A"],
         ]);
-        const [picked, other] = colored.getCollector().getData();
+        await root.paramRuntime.whenPropagated();
+        const [picked, other] = colored.getDataReadout().getData();
+        expect(
+            Array.from(filtered.getDataReadout().getData(), ({ id }) => id)
+        ).toEqual(["A"]);
         expect(colored.mark.encoders.fill(picked)).toBe("red");
         expect(colored.mark.encoders.fill(other)).toBe("gray");
         expect(ordered.mark.getOrder().predicate(picked)).toBe(true);

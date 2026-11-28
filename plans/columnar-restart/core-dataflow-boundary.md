@@ -231,6 +231,7 @@ read requests and ownership intact.
   [WebGL picks](../../packages/core/src/rendering/webgl/renderCoordinator.js),
   [WebGPU picks](../../packages/core/src/rendering/webgpu/webGpuRenderCoordinator.js),
   [selection identity](../../packages/core/src/selection/selection.js)
+
 - **Consumer-specific state.** Cache domains and viewport indexes with their
   bound accessors in Core. The renderer owns encoded attributes, placement
   ranges, buffers, and glyphs. Use publication and logical facet or placement
@@ -243,6 +244,12 @@ read requests and ownership intact.
   [Canvas index](../../packages/core/src/rendering/canvas2d/canvasXIndexManager.js),
   [tooltip coordinate mappings](../../packages/core/src/tooltip/tooltipContext.js),
   [App datum lookup](../../packages/app/src/sampleView/datumLookup.js)
+
+The App provenance bridge now reads keys and listens for ready data through
+`DataReadout`. Core shares key validation and duplicate diagnostics across
+engines. The columnar lookup indexes logical row positions and reads matching
+records from the current snapshot.
+[Keyed provenance results](journal.md#app-keyed-selection-and-provenance)
 
 DuckDB provides a precedent for treating selection and physical storage as
 separate parts of a vector read. Arrow's nested layouts illustrate why
@@ -273,11 +280,15 @@ through the actual WebGL delegates. It uses the row lazy source upstream of the
 native column input check.
 [Geometry results](journal.md#native-webgl-preparation)
 
-Trace WebGPU through `getPackedMarkData()` and its existing renderer adapter.
-Use the renderer's public buffer or mark input boundary and identify any fields
-it still requires Core to gather. Canvas and SVG share an occurrence reader.
-Keep that reader's facet selection and placement semantics while evaluating its
-needed values.
+Give WebGPU and the immediate renderers a sized facet read with stable identity
+within a publication. The row readout can lend its existing arrays. The columnar
+readout iterates the snapshot in logical order. WebGPU gathers into the packed
+array it already passes to Core's mark adapter for encoding into typed channels.
+Build x indexes over intervals in that packed array and retain an empty range
+for each empty placement. Canvas and SVG share the occurrence reader and can
+prepare a facet array once per publication for their draw loops. Compare a
+faceted spec with an empty child through the pinned row and columnar routes,
+including picking after replacing the data.
 [WebGL batch writer](../../packages/core/src/rendering/webgl/gl/dataToVertices.js),
 [text geometry](../../packages/core/src/rendering/webgl/marks/text.js),
 [WebGPU mark data](../../packages/core/src/rendering/webgpu/webGpuMarkData.js),
@@ -354,7 +365,7 @@ failure. The proof keeps the lazy decoders' row emissions.
    source initialization while existing views continue to settle. The mutation
    receives errors from the first settlement and owns rollback.
    [Live insertion results](journal.md#live-columnar-subtree-insertion) ·
-   [Remaining cutover work](#remaining-cutover-work) ·
+   [App integration inventory](#app-integration-required-for-cutover) ·
    [Headless binding results](journal.md#authored-eager-core-binding) ·
    [Eager browser proof](journal.md#eager-browser-proof)
 3. **Verify and remove the row executor.** Compare the ordinary columnar route
@@ -390,17 +401,84 @@ deciding their compatibility treatment. Favor documented extensions and concrete
 supported callers. Representation tuning can continue in isolation once the real
 callers confirm the boundary.
 
-### Remaining cutover work
+### Core compatibility bindings
 
-- Provide facet and placement reads for WebGPU and Canvas/SVG. Compare a faceted
-  example with an empty child range against the pinned row renderers.
-- Move App sample identity, metadata sources, and regrouping onto the host
-  boundary. Verify keyed selection lookup after replacement and ChromHMM
-  provenance restore through that boundary.
-- Bind two-axis displacement and scored labels. Rerun the five blocked offline
-  specs, including keyed placement across updates, placement animation with a
-  controlled clock, and label placement and domain contributions after a
-  viewport change. [Example sweep](journal.md#offline-example-inventory)
+- Record selection filters use Core's selection predicate compiler. An authored
+  upstream `identifier` supplies the same IDs to the selecting branch and its
+  consumers. The mark still assigns private IDs where needed.
+- Scored labels use the resolved scale mapping and computed axis length. Core
+  gets domain-sensitive channels from the primary graph path, so a viewport
+  change avoids feedback through the scale's data-domain subscriptions.
+- Two-axis displacement uses both resolved axis geometries and the Core
+  animator. Row and columnar execution share solver initialization, frame
+  budgets, and display interpolation. Keyed placement carries across input
+  revisions, and each changed frame publishes fresh offset columns.
+- The remaining Core registry entries bind the existing columnar operators.
+  Coordinate lookup receives the target domain separately from the loaded
+  domain, which travels with the accepted raw side publication. Transforms on
+  the side input can change its rows without changing the loading coverage.
 
-Run [paired App benchmarks](verification.md#paired-app-benchmarks) once ASCAT
-gamma replay and ChromHMM regrouping work through the bound graph.
+[Core compatibility results](journal.md#remaining-core-compatibility-bindings)
+
+### App integration required for cutover
+
+A headless SampleView already binds and partitions detail tracks by the sample
+channel. Implicit identity extraction works through the existing sample domain.
+The App provenance bridge also reads saved selection keys and observes ready
+publications through `DataReadout`. The remaining production callers are in
+SampleView and its generated views.
+
+1. **Sample identity.** Replace the owner-local `createChain` and its
+   `ProcessSampleIdentity` collector with an App-owned identity load using a
+   shared source-loading boundary. Keep the ordered, string-normalized sample
+   IDs, display-name fallback, and stable index numbers. Load explicit IDs
+   before initial metadata and preserve disposal and rollback on failed
+   insertion. Confirm that implicit identity is extracted once from the main
+   sample subtree and that an explicit sample with zero detail rows still exists
+   in the cohort.
+   [SampleView identity](../../packages/app/src/sampleView/sampleView.js#L951),
+   [App attachment](../../packages/app/src/app.js#L411)
+2. **Generated sidebar data.** The group, label, and metadata views already
+   declare named datasets. Publish them through the shared named-data boundary
+   and initialize newly generated metadata children and guides through Core's
+   existing subtree lifecycle. Read measured label widths from ready
+   publications. Verify first-show activation, metadata updates during a pending
+   build, the group column appearing after grouping, and scales and guides
+   becoming ready before the metadata gate opens.
+   [Sample labels](../../packages/app/src/sampleView/sampleLabelView.js#L108),
+   [Group chrome](../../packages/app/src/sampleView/sampleGroupView.js#L303),
+   [Metadata lifecycle](../../packages/app/src/sampleView/metadata/metadataView.js#L322)
+3. **Aggregate tracks.** Bind the existing columnar `mergeFacets` to an
+   explicitly sample-partitioned input with each member sorted by the resolved
+   merge field. Detail-track facets already work at the unit endpoint. Summary
+   branches can inherit upstream data before that endpoint, so the summary
+   binding must obtain or establish the partition and order it consumes. App
+   supplies the ordered leaf memberships as a scoped graph input. Use the same
+   group order for published facet IDs and summary placement, including the
+   initial cohort, regrouping, visibility changes, and lazy replacements.
+   Resolve the documented `sampleCount` name from the current facet when binding
+   aggregate-track expressions. The isolated Merge, Coverage, and Formula path
+   already does this through facet metadata. Count membership even when a sample
+   has no rows in the current window. Verify layered summaries and normalization
+   on unequal-sized groups.
+   [Generated summary views](../../packages/app/src/sampleView/sampleView.js#L2054),
+   [Row merge](../../packages/app/src/sampleView/mergeFacets.js#L138),
+   [Columnar merge](../../packages/core/src/data/columnar/transforms/mergeFacets.js#L148),
+   [Facet expression test](../../packages/dataflow-bench/src/reactiveInputs.test.js#L24)
+4. **View-backed attributes.** Move point-at-locus lookups, interval
+   aggregations, and feature-field enumeration onto `DataReadout.getFacetRows`
+   and `getFacetBatches`. The existing interval traversal accepts iterables.
+   Read the current publication after the existing visibility and lazy-readiness
+   gates. Verify point and half-open interval behavior, missing samples,
+   feature-value filters, and replay at a different viewport.
+   [Point lookup](../../packages/app/src/sampleView/datumLookup.js),
+   [Interval aggregation](../../packages/app/src/sampleView/attributeAggregation/attributeAccessors.js),
+   [Feature fields](../../packages/app/src/sampleView/selectionFeatureFieldValues.js),
+   [Readiness](../../packages/app/src/sampleView/sampleView.js#L442)
+
+Use a private App fixture that selects the complete columnar graph at the
+existing Core initialization boundary. Verify real App startup, metadata
+changes, grouping, and undo or bookmark restore. Exercise the
+[paired App benchmarks](verification.md#paired-app-benchmarks) for ASCAT S96 and
+S100 and the ChromHMM lazy-window and regrouping workflow. The final cutover
+also needs the broader Core renderer and interaction matrix.

@@ -1300,7 +1300,9 @@ export default class View {
 
     /** Scale domains that affect data produced for this view. */
     getDomainSensitiveScaleChannels() {
-        return collectDomainSensitiveScaleChannels(this.flowHandle?.collector);
+        return this.context.columnarBinding
+            ? this.context.columnarBinding.getDomainSensitiveScaleChannels(this)
+            : collectDomainSensitiveScaleChannels(this.flowHandle?.collector);
     }
 
     /**

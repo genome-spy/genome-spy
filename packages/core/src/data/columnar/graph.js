@@ -6,7 +6,12 @@ import { snapshot } from "./collector.js";
 /** @typedef {Readonly<Record<string, Handle>>} Bindings */
 /** @typedef {Readonly<Record<string, unknown>>} Values */
 /** @typedef {{initial: unknown, read: (table: Table) => unknown, equals: (previous: any, next: any) => boolean}} ValueOutput */
-/** @typedef {{name: string, parameters?: readonly string[], output?: ValueOutput, ready?: (values: Values, sides: Readonly<Record<string, Table>>) => boolean, run: (input: Table, values: Values, sides: Readonly<Record<string, Table>>) => Table}} Operator */
+/**
+ * Parameters listed in readinessParameters are used only by ready().
+ * Changing them rechecks readiness. Reuse a result that stays ready when
+ * the execution inputs are unchanged.
+ * @typedef {{name: string, parameters?: readonly string[], readinessParameters?: readonly string[], output?: ValueOutput, ready?: (values: Values, sides: Readonly<Record<string, Table>>) => boolean, run: (input: Table, values: Values, sides: Readonly<Record<string, Table>>) => Table}} Operator
+ */
 /** @typedef {Readonly<{value: unknown, revision: number}>} PublishedValue */
 /** @typedef {{status: "ready", table: Table, revision: number, value?: PublishedValue}} Publication */
 /** @typedef {Readonly<{status: "failed", origin: Handle, error: unknown, revision: number}>} Failure */
@@ -139,6 +144,16 @@ export class Graph {
         if (!endpoint)
             throw new Error(`Unknown value output ${String(output)}.`);
         return endpoint.state;
+    }
+
+    /** @param {Handle} relation */
+    *primaryPath(relation) {
+        for (;;) {
+            yield relation;
+            const node = this.#requireRelation(relation);
+            if (node.kind === "source") return;
+            relation = node.primary;
+        }
     }
 
     /**
@@ -419,9 +434,23 @@ export class Graph {
         );
         /** @type {Result} */
         let result;
+        const { readinessParameters, output } = node.operator;
         try {
             if (node.operator.ready && !node.operator.ready(values, tables)) {
                 result = pending;
+            } else if (
+                readinessParameters &&
+                cache?.result.status === "ready" &&
+                dependencies.every(
+                    (dependency, i) =>
+                        dependency === cache.dependencies[i] ||
+                        (i >= inputs.length &&
+                            readinessParameters.includes(
+                                node.parameters[i - inputs.length][0]
+                            ))
+                )
+            ) {
+                result = cache.result;
             } else {
                 const table = node.operator.run(
                     inputs[0].table,
@@ -429,7 +458,6 @@ export class Graph {
                     tables
                 );
                 result = { status: "ready", table, revision };
-                const output = node.operator.output;
                 if (output) {
                     const previous =
                         this.#outputs.get(handle).state.publication;
