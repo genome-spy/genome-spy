@@ -2124,3 +2124,18 @@ facet-local binding for the documented `sampleCount` expression name. The
 standalone Merge, Coverage, and Formula test already verifies the denominator
 with a member that has no rows in the window.
 [App integration inventory](core-dataflow-boundary.md#app-integration-required-for-cutover)
+
+### Independent Core checkpoint review
+
+The reviewer traced publication, picking, lazy coverage, and disposal through
+the two checkpoint commits. The restart keeps one graph responsible for
+dependencies and publication. Shared readouts keep provenance and rendering
+outside execution, and the two displacement bindings share one solver.
+
+A callback already copied into the animator's current frame could run after its
+owning view was disposed. The controlled-clock test now removes the view from an
+earlier callback in that frame and checks that placement cannot reschedule. Both
+binders now use the same validation for nested side-input transforms and
+transforms that cannot consume inherited facet data. Keyed displacement remains
+the supported way to retain placement across membership changes in a new
+publication.

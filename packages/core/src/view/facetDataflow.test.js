@@ -279,23 +279,35 @@ test("multi-file lookup retains forward references and physical row shapes throu
     expect(fetch).toHaveBeenCalledTimes(2);
 });
 
-test.each([
-    "displace1d",
-    "filterScoredLabels",
-    "packLegendLabels",
-    "axisLabelLayout",
-    "collect",
-])("rejects unsupported %s on inherited facet data", async (type) => {
-    await expect(
-        initialize({
-            spec: {
-                mark: "point",
-                transform: [/** @type {any} */ ({ type, groupby: ["v"] })],
-            },
-        })
-    ).rejects.toThrow(
-        type === "collect"
-            ? /cannot repartition/
-            : /does not support inherited facet/
-    );
-});
+test.each([false, true])(
+    "rejects unsupported transforms on inherited facet data (columnar: %s)",
+    async (columnar) => {
+        for (const type of [
+            "displace1d",
+            "filterScoredLabels",
+            "packLegendLabels",
+            "axisLabelLayout",
+            "collect",
+        ]) {
+            await expect(
+                createHeadlessEngine(
+                    {
+                        data: { values: data },
+                        facet: { field: "g" },
+                        spec: {
+                            mark: "point",
+                            transform: [
+                                /** @type {any} */ ({ type, groupby: ["v"] }),
+                            ],
+                        },
+                    },
+                    { columnar }
+                )
+            ).rejects.toThrow(
+                type === "collect"
+                    ? /cannot repartition/
+                    : /does not support inherited facet/
+            );
+        }
+    }
+);

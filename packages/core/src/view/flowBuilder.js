@@ -4,10 +4,7 @@ import { NamedDataBinding } from "../data/namedDataScope.js";
 import { iterateDataDependencies } from "../data/dataReadiness.js";
 import SingleAxisLazySource from "../data/sources/lazy/singleAxisLazySource.js";
 import { annotateSpecError } from "../utils/specError.js";
-import {
-    getAuxiliaryDataInput,
-    hasAuxiliaryDataInput,
-} from "../data/transforms/auxiliaryData.js";
+import { getAuxiliaryDataInput } from "../data/transforms/auxiliaryData.js";
 import createTransform from "../data/transforms/transformFactory.js";
 import createDataSource from "../data/sources/dataSourceFactory.js";
 import UnitView from "./unitView.js";
@@ -186,25 +183,7 @@ export function buildDataFlow(
                 trackTerminal(view, collector);
                 continue;
             }
-            if (inheritsFacetData(view)) {
-                if (params.type === "collect" && params.groupby?.length) {
-                    throw new Error(
-                        "collect.groupby cannot repartition inherited facet data."
-                    );
-                }
-                if (
-                    [
-                        "displace1d",
-                        "filterScoredLabels",
-                        "packLegendLabels",
-                        "axisLabelLayout",
-                    ].includes(params.type)
-                ) {
-                    throw new Error(
-                        `Transform "${params.type}" does not support inherited facet data.`
-                    );
-                }
-            }
+            if (inheritsFacetData(view)) validateFacetTransform(params);
             /** @type {FlowNode} */
             let transform;
             /**
@@ -269,11 +248,6 @@ export function buildDataFlow(
         let node = dataSource;
         try {
             for (const params of transforms) {
-                if (hasAuxiliaryDataInput(params)) {
-                    throw new Error(
-                        "Transforms with side inputs cannot be used in a side-input transform pipeline."
-                    );
-                }
                 const transform = createTransform(params, view);
                 appendTransformWithClone(transform, (child) => {
                     node.addChild(child);
@@ -517,6 +491,27 @@ function validateDerivedInput(input, collector) {
     }
 }
 
+/** @param {import("../spec/transform.js").TransformParams} params */
+export function validateFacetTransform(params) {
+    if (params.type === "collect" && params.groupby?.length) {
+        throw new Error(
+            "collect.groupby cannot repartition inherited facet data."
+        );
+    }
+    if (
+        [
+            "displace1d",
+            "filterScoredLabels",
+            "packLegendLabels",
+            "axisLabelLayout",
+        ].includes(params.type)
+    ) {
+        throw new Error(
+            `Transform "${params.type}" does not support inherited facet data.`
+        );
+    }
+}
+
 /**
  * An explicit data source overrides the surrounding facet execution scope.
  * Layout ancestry alone also includes child-owned and auxiliary data.
@@ -524,7 +519,7 @@ function validateDerivedInput(input, collector) {
  * @param {import("./view.js").default} view
  * @returns {boolean}
  */
-function inheritsFacetData(view) {
+export function inheritsFacetData(view) {
     for (const ancestor of view.getDataAncestors()) {
         if (ancestor !== view && isFacetSpec(ancestor.spec)) {
             return true;

@@ -285,6 +285,7 @@ function bindDisplace2D(spec, compile, view, refs) {
     refs.set(frameInput, frame);
     const operator = createDisplace2D(spec, compile, input, frameInput);
     let requested = false;
+    let disposed = false;
     const requestFrame = () => {
         if (operator.needsFrame() && !requested) {
             requested = true;
@@ -293,6 +294,7 @@ function bindDisplace2D(spec, compile, view, refs) {
     };
     /** @param {number} timestamp */
     const advance = (timestamp) => {
+        if (disposed) return;
         requested = false;
         if (operator.advance(timestamp)) {
             frame.set(frame.get() + 1);
@@ -300,7 +302,10 @@ function bindDisplace2D(spec, compile, view, refs) {
         }
         requestFrame();
     };
-    view.registerDisposer(() => animator.cancelTransition(advance));
+    view.registerDisposer(() => {
+        disposed = true;
+        animator.cancelTransition(advance);
+    });
     return {
         ...operator,
         run(table, values, sides) {

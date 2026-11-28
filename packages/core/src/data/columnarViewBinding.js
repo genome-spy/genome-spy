@@ -26,7 +26,9 @@ import { annotateSpecError } from "../utils/specError.js";
 import UnitView from "../view/unitView.js";
 import {
     getCompareParamsForView,
+    inheritsFacetData,
     linearizeLocusAccess,
+    validateFacetTransform,
 } from "../view/flowBuilder.js";
 import { isFacetSpec } from "../view/viewSpecGuards.js";
 import { getOutputDeclarations } from "../view/transformOutputDeclarations.js";
@@ -338,7 +340,8 @@ export default class ColumnarViewBinding {
             relation = this.#bindTransforms(
                 relation,
                 view.spec.transform,
-                owner
+                owner,
+                inheritsFacetData(view)
             );
 
         if (isFacetSpec(view.spec)) {
@@ -505,8 +508,13 @@ export default class ColumnarViewBinding {
         return connection.handle;
     }
 
-    /** @param {Handle} relation @param {Transform[]} transforms @param {BoundView} owner */
-    #bindTransforms(relation, transforms, owner) {
+    /**
+     * @param {Handle} relation
+     * @param {Transform[]} transforms
+     * @param {BoundView} owner
+     * @param {boolean} [inheritedFacet]
+     */
+    #bindTransforms(relation, transforms, owner, inheritedFacet = false) {
         const view = owner.view;
         for (const spec of transforms) {
             const location = view.paramRuntime.getSpecLocation(spec, []);
@@ -520,7 +528,12 @@ export default class ColumnarViewBinding {
                         throw new Error(
                             "A branch requires transforms over its current input."
                         );
-                    this.#bindTransforms(relation, spec.transform, owner);
+                    this.#bindTransforms(
+                        relation,
+                        spec.transform,
+                        owner,
+                        inheritedFacet
+                    );
                     continue;
                 }
                 if (spec.type === "publish") {
@@ -536,6 +549,7 @@ export default class ColumnarViewBinding {
                     continue;
                 }
 
+                if (inheritedFacet) validateFacetTransform(spec);
                 const auxiliary = getAuxiliaryDataInput(spec);
                 const input = auxiliary && this.#input(auxiliary.data, owner);
                 const sideSource =

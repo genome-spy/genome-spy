@@ -125,6 +125,15 @@ test("matches keyed displacement replay under a controlled frame clock", async (
             expect(after[1 - i].dx).toBeCloseTo(previous.dx, 8);
             expect(after[1 - i].dy).toBeCloseTo(previous.dy, 8);
         }
+
+        // A frame may already hold the placement callback when a view is removed.
+        expect(columnar.animator.transitions.length).toBeGreaterThan(0);
+        columnar.animator.transitions.unshift(() =>
+            columnar.root.disposeSubtree()
+        );
+        columnar.animator.frame(80);
+        expect(columnar.animator.transitions).toHaveLength(0);
+        row.root.disposeSubtree();
     } finally {
         clock.mockRestore();
     }
