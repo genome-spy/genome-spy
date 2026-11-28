@@ -67,6 +67,23 @@ export function getColumn(block, name) {
     return Object.hasOwn(block.columns, name) ? block.columns[name] : undefined;
 }
 
+/**
+ * Return one entire flat column when storage guarantees every physical slot.
+ * Typed arrays guarantee presence by length. Plain arrays need certification.
+ * @param {Block} block
+ * @param {string} name
+ */
+export function getDenseFlatColumn(block, name) {
+    const column = getColumn(block, name);
+    return column &&
+        column.length === block.length &&
+        !isList(column) &&
+        !isStruct(column) &&
+        (ArrayBuffer.isView(column) || denseColumns.has(column))
+        ? column
+        : undefined;
+}
+
 /** @param {Block} block @param {string} name @param {number} row */
 function missingField(block, name, row) {
     const fields = Object.keys(block.columns).filter((key) =>

@@ -3009,3 +3009,50 @@ uses the current WebGPU API and ordinary build-time renderer selection.
 
 Core, App, Inspector, and the dataflow benchmark passed 5,244 tests. Core
 TypeScript, lint on the changed code, and release policy checks passed.
+
+### Bulk WebGPU series conversion
+
+The channel profile on `e4cb18ccd` divided the ChromHMM replacement series cost
+among coordinates, quantitative values, categorical fill, and picking IDs. The
+fixture uses regular integer coordinates for its genomic series. All replacement
+blocks carry selections.
+
+Fusing the existing accessor and destination loops saved about 5 ms of series
+work in the three-way control. Specializing that fused accessor loop gave little
+further improvement. A direct gather from certified storage saved about 22 ms,
+and also benefited from independent call sites. Treating typed storage as dense
+in the general field binder lowered series work but slowed the completed draw in
+all three pairs. The retained change applies the storage check at the WebGPU
+bulk writer.
+
+For large series, the writer resolves a flat dense column per block and reads
+its physical slots in logical selection order. Typed arrays prove physical
+presence by length. Plain arrays require the existing density certificate. One
+generated loop per qualifying series gives V8 independent call sites for its
+storage and conversion types. The existing converter retains normalization,
+category mapping, precision packing, and validation. Small series, sparse and
+nested fields, and record-backed accessors still use Core's bound field reader.
+
+Five alternating Chromium pairs after an audit pair compared the final writer
+with `e4cb18ccd` on the same scaled ChromHMM fixture. Both arms used the same
+renderer, uploads, and queue-completion barrier.
+
+| Replacement stage, median ms | Previous writer | Bulk writer |
+| ---------------------------- | --------------: | ----------: |
+| Mark and series preparation  |           184.5 |        75.6 |
+| CPU draw after readiness     |           267.2 |       159.1 |
+| Completed WebGPU draw        |         1,815.6 |     1,714.6 |
+
+All five replacements improved through GPU completion. The median paired gain
+was 106.3 ms, with a range of 88.4–123.2 ms. In a separate channel audit,
+regular genomic positions went from 58.9 to 21.2 ms, quantitative y/y2 from 51.5
+to 19.4 ms, categorical fill from 44.1 to 26.4 ms, and picking IDs from 36.4 to
+10.7 ms. These audit figures are single observations.
+
+The audit matched replacement series bytes, ordered detail rows, and a summary
+pick. ChromHMM matched frames through startup, covered zoom, replacement,
+regroup, and restore. The unfaceted cCRE track matched frames and records at
+startup and replacement. The rectangle series regression exercises repeated
+selections followed by an unselected span above the bulk threshold. The focused
+WebGPU and columnar suites passed 268 tests. Core TypeScript, lint, formatting,
+and release policy checks passed.

@@ -2014,9 +2014,7 @@ function fillSeries(data, accessor, values, convert) {
             values[index] = convert(accessor(datum));
         });
     } else {
-        data.forEachValue(accessor, (value, index) => {
-            values[index] = convert(value);
-        });
+        data.writeSeries(accessor, values, convert);
     }
     return values;
 }

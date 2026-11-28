@@ -1,4 +1,5 @@
 import ColumnarReadout from "../../data/columnarReadout.js";
+import { fieldPath, getDenseFlatColumn } from "../../data/columnar/fields.js";
 import {
     bindColumnarAccessor,
     bindRecord,
@@ -24,6 +25,35 @@ import {
 /** @typedef {import("../../types/encoder.js").Accessor} Accessor */
 /** @typedef {import("../../spec/channel.js").Scalar} Scalar */
 /** @typedef {Datum[] | ColumnarMarkData} MarkData */
+/** @typedef {Float32Array | Float64Array | Uint32Array} SeriesArray */
+/** @typedef {(value: Scalar) => number} SeriesConversion */
+/** @typedef {(column: import("../../data/columnar/block.js").Column, selection: Uint32Array | undefined, count: number, offset: number, target: SeriesArray, convert: SeriesConversion) => void} DenseSeriesWriter */
+
+let nextDenseWriterId = 0;
+
+/** Give large series independent call sites for their field and conversion types. */
+function createDenseSeriesWriter() {
+    return /** @type {DenseSeriesWriter} */ (
+        new Function(
+            "column",
+            "selection",
+            "count",
+            "offset",
+            "target",
+            "convert",
+            `
+            // WebGPU series ${nextDenseWriterId++}
+            if (selection) {
+                for (let i = 0; i < count; i++)
+                    target[offset + i] = convert(column[selection[i]]);
+            } else {
+                for (let i = 0; i < count; i++)
+                    target[offset + i] = convert(column[i]);
+            }
+        `
+        )
+    );
+}
 
 /** Published blocks in packed instance order, including each logical selection. */
 export class ColumnarMarkData {
@@ -44,22 +74,46 @@ export class ColumnarMarkData {
         return this.#first;
     }
 
-    /** @param {Accessor} accessor @param {(value: Scalar, index: number) => void} visit */
-    forEachValue(accessor, visit) {
+    /** @param {Accessor} accessor @param {SeriesArray} target @param {SeriesConversion} convert */
+    writeSeries(accessor, target, convert) {
+        const binding = accessor.fieldBinding;
+        const path =
+            this.length > 10_000 && binding && fieldPath(binding.field);
+        const normalize = binding?.normalize;
+        const convertDense = normalize
+            ? (/** @type {Scalar} */ value) => convert(normalize(value))
+            : convert;
+        /** @type {DenseSeriesWriter | undefined} */
+        let writeDense;
         let offset = 0;
         for (const block of this.blocks) {
-            const read = bindColumnarAccessor(
-                block,
-                accessor,
-                bindRecord(block)
-            );
             const count = rowCount(block);
             const selection = block.selection;
-            if (selection) {
-                for (let i = 0; i < count; i++)
-                    visit(read(selection[i]), offset + i);
+            const column =
+                path && path.length === 1 && getDenseFlatColumn(block, path[0]);
+            if (column) {
+                writeDense ??= createDenseSeriesWriter();
+                writeDense(
+                    column,
+                    selection,
+                    count,
+                    offset,
+                    target,
+                    convertDense
+                );
             } else {
-                for (let i = 0; i < count; i++) visit(read(i), offset + i);
+                const read = bindColumnarAccessor(
+                    block,
+                    accessor,
+                    bindRecord(block)
+                );
+                if (selection) {
+                    for (let i = 0; i < count; i++)
+                        target[offset + i] = convert(read(selection[i]));
+                } else {
+                    for (let i = 0; i < count; i++)
+                        target[offset + i] = convert(read(i));
+                }
             }
             offset += count;
         }

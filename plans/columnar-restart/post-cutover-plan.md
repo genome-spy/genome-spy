@@ -283,9 +283,11 @@ use row batches. Keep the WebGL rectangle renderer outside this milestone.
 
 The tests cover selected publications, empty facets, nonzero ranges,
 expression replay, typed series, and picking IDs. ChromHMM and cCRE matched
-the pre-integration WebGPU adapter. Before expanding the path to more marks,
-measure bulk series conversion on selected blocks and preserve the existing
-encoder diagnostics and draw ordering.
+the pre-integration WebGPU adapter. A bulk writer now gathers large dense
+series directly in logical selection order while preserving field conversion
+and diagnostics. On ChromHMM, the paired replacement gain through GPU
+completion was 106 ms.
+[Bulk series comparison](journal.md#bulk-webgpu-series-conversion)
 
 ## Benchmark and release checks
 

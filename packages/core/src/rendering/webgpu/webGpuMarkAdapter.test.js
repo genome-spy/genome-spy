@@ -2087,6 +2087,9 @@ describe("WebGPU mark adapter", () => {
             }
             const original = readout.snapshot;
             const [{ blocks }] = original.facets;
+            // Exercise repeated selections followed by an unselected span.
+            const count = position === "field" ? 10_003 : 3;
+            const selection = new Uint32Array(count - 2);
             readout.install({
                 status: "ready",
                 snapshot: snapshot(
@@ -2096,8 +2099,9 @@ describe("WebGPU mark adapter", () => {
                             blocks: [
                                 {
                                     ...blocks[0],
-                                    selection: Uint32Array.of(0, 0, 1),
+                                    selection,
                                 },
+                                { ...blocks[0], selection: undefined },
                             ],
                         },
                     ],
@@ -2111,7 +2115,7 @@ describe("WebGPU mark adapter", () => {
             const { firstInstance, instanceCount, xIndex } = [
                 ...packed.ranges.values(),
             ][0];
-            expect([firstInstance, instanceCount]).toEqual([0, 3]);
+            expect([firstInstance, instanceCount]).toEqual([0, count]);
             expect(xIndex !== undefined).toBe(position === "field");
             const rows = Array.from(readout.getData());
 
@@ -2133,8 +2137,10 @@ describe("WebGPU mark adapter", () => {
                 );
             }
             expect(readFromBlocks.x.data).toBeInstanceOf(Uint32Array);
-            expect(readFromBlocks.x.data).toHaveLength(6);
-            expect(readFromBlocks.y.data).toEqual(Float32Array.of(2, 2, NaN));
+            expect(readFromBlocks.x.data).toHaveLength(count * 2);
+            const scores = new Float32Array(count).fill(2);
+            scores[count - 1] = NaN;
+            expect(readFromBlocks.y.data).toEqual(scores);
             expect(readFromBlocks.uniqueId.data).toEqual(
                 Uint32Array.from(rows, (row) => Number(row.__uniqueId))
             );
@@ -2147,7 +2153,7 @@ describe("WebGPU mark adapter", () => {
             );
             expect(getPackedMarkData(unit.mark)).toBe(packed);
             const updated = channels(packed.data);
-            expect(updated.y2.data).toEqual(Float32Array.of(4, 4, 4));
+            expect(updated.y2.data).toEqual(new Float32Array(count).fill(4));
             if (position === "expression") {
                 expect(updated.x.data).not.toEqual(readFromBlocks.x.data);
             } else {
