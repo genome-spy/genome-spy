@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import GenomeSpy from "@genome-spy/core/genomeSpy.js";
 import InlineSource from "@genome-spy/core/data/sources/inlineSource.js";
 import GenomeStore from "@genome-spy/core/genome/genomeStore.js";
 import { createHeadlessEngine } from "@genome-spy/core/genomeSpy/headlessBootstrap.js";
 import { createTestViewContext } from "@genome-spy/core/view/testUtils.js";
 import { findAncestorDataSource } from "@genome-spy/core/data/flowInit.js";
+import { transforms } from "@genome-spy/core/data/transforms/transformFactory.js";
 import { intervalSelection } from "@genome-spy/core/selection/index.js";
 import { createSvg } from "@genome-spy/core/svg/index.js";
 import { INTERNAL_DEFAULT_CONFIG } from "@genome-spy/core/config/defaultConfig.js";
@@ -20,6 +20,7 @@ import {
     getViewSelector,
 } from "@genome-spy/core/view/viewSelectors.js";
 import App from "./app.js";
+import MergeSampleFacets from "./sampleView/mergeFacets.js";
 import { sampleSlice } from "./sampleView/state/sampleSlice.js";
 import { paramProvenanceSlice } from "./state/paramProvenanceSlice.js";
 import { createBookmarkWithCurrentState } from "./bookmark/bookmarkState.js";
@@ -57,6 +58,7 @@ vi.mock("vega-loader", async (importOriginal) => {
 /** @type {App[]} */
 const apps = [];
 let columnar = false;
+transforms.mergeFacets = MergeSampleFacets;
 
 beforeEach(() => {
     columnar = false;
@@ -64,53 +66,6 @@ beforeEach(() => {
         null,
         "",
         window.location.pathname + window.location.search
-    );
-    vi.spyOn(GenomeSpy.prototype, "launch").mockImplementation(
-        async function () {
-            const context = createTestViewContext(
-                {},
-                {
-                    baseConfig: resolveBaseConfig({
-                        defaultConfig: INTERNAL_DEFAULT_CONFIG,
-                        builtInTheme: resolveThemeSelection(DEFAULT_THEME_NAME),
-                    }),
-                    genomeStore: new GenomeStore("."),
-                    isViewConfiguredVisible: (view) =>
-                        this.viewVisibilityPredicate(view),
-                }
-            );
-            // Preserve App's SampleView factory for every recursive construction.
-            context.createOrImportView = (
-                spec,
-                layoutParent,
-                dataParent,
-                name,
-                validator,
-                options
-            ) =>
-                this.viewFactory.createOrImportView(
-                    spec,
-                    context,
-                    layoutParent,
-                    dataParent,
-                    name,
-                    validator,
-                    options
-                );
-            context.isViewSpec = (spec) => this.viewFactory.isViewSpec(spec);
-            this.animator = context.animator;
-            this.genomeStore = context.genomeStore;
-            await createHeadlessEngine(this.spec, {
-                context,
-                columnar,
-                onViewHierarchyCreated: (view) => {
-                    this.viewRoot = view;
-                    this.initializeViewVisibility();
-                },
-            });
-            this.container.append(document.createElement("canvas"));
-            return true;
-        }
     );
 });
 
@@ -161,6 +116,51 @@ async function createApp(params = [], options = {}, specOverrides = {}) {
         },
         { embedMode: "embedded", ...options }
     );
+    vi.spyOn(app.genomeSpy, "launch").mockImplementation(async function () {
+        const context = createTestViewContext(
+            {},
+            {
+                baseConfig: resolveBaseConfig({
+                    defaultConfig: INTERNAL_DEFAULT_CONFIG,
+                    builtInTheme: resolveThemeSelection(DEFAULT_THEME_NAME),
+                }),
+                genomeStore: new GenomeStore("."),
+                isViewConfiguredVisible: (view) =>
+                    this.viewVisibilityPredicate(view),
+            }
+        );
+        // Preserve App's SampleView factory for every recursive construction.
+        context.createOrImportView = (
+            spec,
+            layoutParent,
+            dataParent,
+            name,
+            validator,
+            options
+        ) =>
+            this.viewFactory.createOrImportView(
+                spec,
+                context,
+                layoutParent,
+                dataParent,
+                name,
+                validator,
+                options
+            );
+        context.isViewSpec = (spec) => this.viewFactory.isViewSpec(spec);
+        this.animator = context.animator;
+        this.genomeStore = context.genomeStore;
+        await createHeadlessEngine(this.spec, {
+            context,
+            columnar,
+            onViewHierarchyCreated: (view) => {
+                this.viewRoot = view;
+                this.initializeViewVisibility();
+            },
+        });
+        this.container.append(document.createElement("canvas"));
+        return true;
+    });
     apps.push(app);
     expect(await app.launch()).toBe(true);
     return app;

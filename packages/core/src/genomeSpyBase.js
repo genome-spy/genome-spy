@@ -1,4 +1,5 @@
 import { iterateViewDataDependencies } from "./data/dataReadiness.js";
+import { initializeColumnarViewData } from "./data/columnarViewBinding.js";
 import {
     createContainerUi,
     createMessageBox,
@@ -12,10 +13,7 @@ import EventListenerRegistry from "./genomeSpy/eventListenerRegistry.js";
 import InputBindingManager from "./genomeSpy/inputBindingManager.js";
 
 import { calculateCanvasSize } from "./view/viewUtils.js";
-import {
-    initializeViewData,
-    refreshVisibility,
-} from "./genomeSpy/viewDataInit.js";
+import { refreshVisibility } from "./genomeSpy/viewDataInit.js";
 import UnitView from "./view/unitView.js";
 
 import Animator from "./utils/animator.js";
@@ -414,24 +412,10 @@ export default class GenomeSpy {
         await this.#initializeGenomeStore();
         const context = this.#createViewContext();
         await this.#initializeViewHierarchy(context);
-        await this.initializeData(this.viewRoot, (flow) =>
+        await initializeColumnarViewData(this.viewRoot, (flow) =>
             this.broadcast("dataFlowBuilt", flow)
         );
         this.#finalizeViewInitialization(context);
-    }
-
-    /**
-     * @protected
-     * @param {View} root
-     * @param {(flow: DataFlow) => void} onDataFlowBuilt
-     */
-    async initializeData(root, onDataFlowBuilt) {
-        await initializeViewData(
-            root,
-            root.context.dataFlow,
-            root.context.textMetrics,
-            onDataFlowBuilt
-        );
     }
 
     async #initializeGenomeStore() {

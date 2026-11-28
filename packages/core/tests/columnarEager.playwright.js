@@ -53,7 +53,6 @@ async function runScene(page, origin, columnar) {
 
     await page.evaluate(launchBrowserFixture, {
         spec: browserSpec(),
-        columnar,
     });
     const flow = await page.evaluate(() => {
         const root = globalThis.browserFixture.debug.getViewRoot();

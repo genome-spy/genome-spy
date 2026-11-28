@@ -278,18 +278,23 @@ and indexed FASTA.
    shared boundaries. ChromHMM regrouping and restore and ASCAT gamma replay ran
    through the columnar App binding.
    [App integration](core-dataflow-boundary.md#app-integration-required-for-cutover)
-3. As soon as the App paths work, measure ASCAT and ChromHMM through GPU
-   completion against the pinned row control. Use the results to address costly
-   handoffs before the final parity sweep.
+3. **Complete.** Paired ASCAT and ChromHMM runs measured readiness and draw
+   through WebGL completion. ChromHMM's columnar viewport-domain scan now reads
+   the required columns directly.
    [Paired App benchmarks](verification.md#paired-app-benchmarks)
-4. Validate examples and public APIs with columnar execution as the sole
-   ordinary route. Land the switch and row executor removal together. Record
-   compatibility decisions, user-facing migration notes where needed, and
-   release impact before delivery.
+4. **Default switch.** Core and App instantiate the columnar binding through
+   their ordinary entry points. The Inspector reads columnar topology and
+   publications. The row checkout remains the browser comparison baseline. See
+   the verification list for remaining release acceptance work.
    [Final cutover](verification.md#final-cutover)
 
-Tentative commit
-`refactor(core): replace row execution with the columnar graph`.
+Tentative commit `refactor(core): use columnar dataflow for embedded specs`.
+
+Review and measure the switched tree before retiring the row implementation.
+Some source and view lifecycle code is still shared with the row executor.
+Identify the supported source imports and tests that must survive deletion, then
+remove the unused executor and its internal compatibility code, with package and
+example verification before release.
 
 ## Follow-up work
 

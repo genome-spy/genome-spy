@@ -344,9 +344,9 @@ the current paired runs to identify costly handoffs.
 
 ### Final cutover
 
-Before landing the cutover, verify the restart worktree with columnar execution
-as its sole ordinary route and use a separate pinned worktree for the row
-control. Check that:
+Before merging and releasing the switch, verify the restart worktree with
+columnar execution as its sole ordinary route and use a separate pinned worktree
+for the row control. Check that:
 
 - The full pinned inventory under `examples/` renders identically for
   deterministic inputs on its supported renderers. Compare within the same

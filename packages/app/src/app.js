@@ -19,8 +19,6 @@ import "./components/toolbar/toolbar.js";
 import { debounce } from "@genome-spy/core/utils/debounce.js";
 import Provenance from "./state/provenance.js";
 
-import MergeSampleFacets from "./sampleView/mergeFacets.js";
-import { transforms } from "@genome-spy/core/data/transforms/transformFactory.js";
 import { showMessageDialog } from "./components/generic/messageDialog.js";
 import { compressToUrlHash, decompressFromUrlHash } from "./utils/urlHash.js";
 import {
@@ -62,8 +60,6 @@ import {
     setupAppKeyboardShortcuts,
 } from "./appKeyboardShortcuts.js";
 import AppUiRegistry from "./appUiRegistry.js";
-
-transforms.mergeFacets = MergeSampleFacets;
 
 /**
  * A wrapper for the GenomeSpy core. Provides SampleView, provenance, a toolbar, etc.

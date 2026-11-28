@@ -368,14 +368,13 @@ failure. The proof keeps the lazy decoders' row emissions.
    [App integration inventory](#app-integration-required-for-cutover) ·
    [Headless binding results](journal.md#authored-eager-core-binding) ·
    [Eager browser proof](journal.md#eager-browser-proof)
-3. **Verify and remove the row executor.** Compare the ordinary columnar route
-   on the restart branch against the pinned row worktree. Verify renderer and
-   API parity through the existing
-   [cutover checks](verification.md#core-cutover) before landing the switch and
-   removal together. Decide which reachable `@genome-spy/core/data/*` imports
-   are supported and migrate App's direct imports. Verify Core's packaged entry
-   points from a fresh consumer and document any approved compatibility changes.
-   Tentative commit `refactor(core): switch dataflow execution to columns`.
+3. **Switch ordinary embedding to columns.** Compare the restart branch's
+   ordinary entry points against the pinned row worktree. Verify renderer and
+   API parity through the [cutover checks](verification.md#core-cutover) and
+   exercise Core's packed entry points from a fresh consumer. App no longer
+   registers its row summary transform during embedding. Review legacy imports,
+   source lifetimes, and the remaining row test callers before removing the old
+   executor. Document compatibility changes before release.
    [Core export map](../../packages/core/package.json)
 
 Pin the verified row-only commit in a separate worktree for Core comparisons.

@@ -65,26 +65,27 @@ for (const renderer of ["webgpu", "canvas"]) {
             ],
         });
         try {
-            const row = await runFixture(
-                await browser.newPage(),
-                process.env.GENOMESPY_PINNED_ROW_URL || baseURL,
-                renderer,
-                false
-            );
             const columnar = await runFixture(
                 await browser.newPage(),
                 baseURL,
-                renderer,
-                true
+                renderer
             );
-            expect(columnar).toEqual(row);
+            const pinned = process.env.GENOMESPY_PINNED_ROW_URL;
+            if (pinned) {
+                const row = await runFixture(
+                    await browser.newPage(),
+                    pinned,
+                    renderer
+                );
+                expect(columnar).toEqual(row);
+            }
         } finally {
             await browser.close();
         }
     });
 }
 
-async function runFixture(page, origin, renderer, columnar) {
+async function runFixture(page, origin, renderer) {
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     await page.route("**/facet-renderer-fixture", (route) =>
@@ -94,7 +95,7 @@ async function runFixture(page, origin, renderer, columnar) {
         })
     );
     await page.goto(new URL("/facet-renderer-fixture", origin).href);
-    await page.evaluate(launchBrowserFixture, { spec, columnar, renderer });
+    await page.evaluate(launchBrowserFixture, { spec, renderer });
 
     // The three equal-width cells have no headers, spacing, or axes.
     const pick = () =>

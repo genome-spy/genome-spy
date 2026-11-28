@@ -1,0 +1,10 @@
+---
+"@genome-spy/core": patch
+"@genome-spy/app": patch
+---
+
+<!-- category: improvement -->
+
+Run Core and App visualizations on the columnar dataflow engine. Inline and
+named datasets still accept rows, and existing file format and renderer
+registrations continue to work.

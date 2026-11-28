@@ -2297,3 +2297,17 @@ The Core Chromium suite passed all 33 tests, including the paired WebGL, WebGPU,
 Canvas, and SVG cases. Four WebGPU text checks initially failed because Vite
 denied a font path outside the worktree. Linking each checkout's own renderer
 resolved those failures without source changes.
+
+### Columnar by default
+
+Core and App now use the columnar graph in ordinary embeds. Browser fixtures
+exercise the same entry points, and parity fixtures use the pinned row worktree.
+The App no longer registers the old summary transform at runtime. The remaining
+row machinery still supports headless tests and shared source and view lifecycle
+code. Its retirement is a separate cleanup milestone.
+
+The Core, App, and dataflow benchmark suites passed 5,289 tests. The lean bundle
+check passed. An isolated consumer installed the Core tarball and verified
+named-data replacement and parameter replay through the root, `minimal`, `full`,
+and prebuilt `browser` entries. TypeScript resolved the typed entries and the
+documented format, source, and renderer imports.
