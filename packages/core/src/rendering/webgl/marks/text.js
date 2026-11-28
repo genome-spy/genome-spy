@@ -10,6 +10,12 @@ import VERTEX_SHADER from "./text.vertex.glsl";
 import FRAGMENT_SHADER from "./text.fragment.glsl";
 import COMMON_SHADER from "./text.common.glsl";
 import { TextVertexBuilder } from "../gl/dataToVertices.js";
+import { physicalIndex, rowCount } from "../../../data/columnar/block.js";
+import {
+    bindGeometryText,
+    bindRecord,
+    getGeometrySnapshot,
+} from "../gl/columnarGeometryInput.js";
 
 import WebGLMark from "./webGlMark.js";
 import { isExprRef } from "../../../paramRuntime/paramUtils.js";
@@ -145,7 +151,6 @@ export default class WebGLTextMark extends WebGLMark {
 
     /** @param {import("../../../data/dataReadout.js").DataReadout} readout */
     updateGraphicsData(readout) {
-        const data = readout.getData();
         const encoding = this.encoding;
         const props = /** @type {import("../../../spec/mark.js").TextProps} */ (
             this.properties
@@ -160,15 +165,34 @@ export default class WebGLTextMark extends WebGLMark {
         /** @type {function(any):any} */
         const numberFormat =
             "format" in encoding.text ? format(encoding.text.format) : (d) => d;
-        for (const d of data) {
-            // TODO: Optimization: don't format twice (calculation and actual encoding)
-            const value = numberFormat(accessor(d));
-            const str = isString(value)
-                ? value
+        /** @param {import("../../../spec/channel.js").Scalar} raw */
+        const length = (raw) => {
+            const value = numberFormat(raw);
+            return isString(value)
+                ? value.length
                 : value === null
-                  ? ""
-                  : "" + value;
-            charCount += (str && str.length) || 0;
+                  ? 0
+                  : ("" + value).length;
+        };
+        const snapshot = getGeometrySnapshot(readout);
+        /** @type {Map<import("../../../data/columnar/block.js").Block, import("../gl/dataToVertices.js").BlockText> | undefined} */
+        let textByBlock;
+        if (snapshot) {
+            textByBlock = new Map();
+            for (const { blocks } of snapshot.facets) {
+                for (const block of blocks) {
+                    const count = rowCount(block);
+                    if (!count) continue;
+                    const record = bindRecord(block);
+                    const read = bindGeometryText(block, accessor, record);
+                    textByBlock.set(block, { record, read });
+                    for (let i = 0; i < count; i++) {
+                        charCount += length(read(physicalIndex(block, i)));
+                    }
+                }
+            }
+        } else {
+            for (const d of readout.getData()) charCount += length(accessor(d));
         }
 
         const builder = new TextVertexBuilder({
@@ -183,7 +207,7 @@ export default class WebGLTextMark extends WebGLMark {
             numCharacters: charCount,
         });
 
-        builder.addBatches(readout.getFacetBatches());
+        builder.addReadout(readout, textByBlock);
 
         const vertexData = builder.toArrays();
         this.rangeMap.migrateEntries(vertexData.rangeMap);

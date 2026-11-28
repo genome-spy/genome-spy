@@ -263,15 +263,21 @@ these nested values in storage.
 [GFF3 spec](../../examples/docs/examples/genomic-data/gff3-gene-annotations.json),
 [locus rewrite](../../packages/core/src/view/flowBuilder.js)
 
-Start with the WebGL rules, rects, and text of that spec. Change their shared
-builder input to consume logical facet ranges and the values needed for
-attributes. Text can count characters from the label column and then use the
-same bound label reader for vertex generation. Verify the remaining WebGL mark
-builders through the same interface. Trace WebGPU through `getPackedMarkData()`
-and its existing renderer adapter. Use the renderer's public buffer or mark
-input boundary and identify any fields it still requires Core to gather. Canvas
-and SVG share an occurrence reader. Keep that reader's facet selection and
-placement semantics while evaluating its needed values.
+WebGL's shared geometry builders now consume settled blocks in facet and logical
+row order. Single-field attributes use bound column readers. Text reuses the
+bound label reader for character counting and vertex generation.
+Record-dependent encodings use the ordinary accessor with a record assembled on
+demand. Row batches and column blocks share the same vertex writers and range
+indexing. The GFF3 check compares the prepared attributes from both inputs
+through the actual WebGL delegates. It uses the row lazy source upstream of the
+native column input check.
+[Geometry results](journal.md#native-webgl-preparation)
+
+Trace WebGPU through `getPackedMarkData()` and its existing renderer adapter.
+Use the renderer's public buffer or mark input boundary and identify any fields
+it still requires Core to gather. Canvas and SVG share an occurrence reader.
+Keep that reader's facet selection and placement semantics while evaluating its
+needed values.
 [WebGL batch writer](../../packages/core/src/rendering/webgl/gl/dataToVertices.js),
 [text geometry](../../packages/core/src/rendering/webgl/marks/text.js),
 [WebGPU mark data](../../packages/core/src/rendering/webgpu/webGpuMarkData.js),

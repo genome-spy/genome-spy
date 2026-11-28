@@ -17,6 +17,18 @@ import {
 import { isContinuous } from "vega-scale";
 import { createVertexRangeIndexer } from "./vertexRangeIndex.js";
 import { packCssColor } from "../../color.js";
+import { rowCount } from "../../../data/columnar/block.js";
+import {
+    bindGeometryAccessor,
+    bindGeometryText,
+    bindRecord,
+    getGeometrySnapshot,
+} from "./columnarGeometryInput.js";
+
+/** @typedef {import("./columnarGeometryInput.js").ReadValue} ReadValue */
+/** @typedef {import("../../../data/columnar/block.js").Block} Block */
+/** @typedef {{read: ReadValue, record: import("./columnarGeometryInput.js").ReadRecord}} BlockText */
+/** @typedef {(value: any) => number | number[]} ConvertValue */
 
 /**
  * @typedef {object} RangeEntry Represents a location of a vertex subset
@@ -25,6 +37,9 @@ import { packCssColor } from "../../color.js";
  * @prop {import("../../../utils/binnedIndex.js").Lookup} xIndex
  */
 export class GeometryBuilder {
+    /** @type {{accessor: import("../../../types/encoder.js").Accessor, convert?: ConvertValue, update: (value: any) => void}[]} */
+    #columnAttributes = [];
+
     /**
      * @typedef {import("./arrayBuilder.js").ConverterMetadata} Converter
      * @typedef {import("../../../types/encoder.js").Encoder} Encoder
@@ -98,21 +113,14 @@ export class GeometryBuilder {
                   )
                 : undefined;
 
-            /**
-             * Discrete variables both numeric and strings must be "indexed",
-             * 64 bit floats must be converted to vec2.
-             * 32 bit continuous variables go to GPU as is.
-             *
-             * @type {function(any):(number | number[])}
-             */
-            const f = indexer
-                ? (d) => indexer(accessor(d))
+            /** @type {ConvertValue | undefined} */
+            const convert = indexer
+                ? indexer
                 : largeHp
-                  ? (d) =>
-                        splitLargeHighPrecision(numberAccessor(d), largeHpArray)
+                  ? (value) => splitLargeHighPrecision(value, largeHpArray)
                   : packedColor
-                    ? (d) => packCssColor(accessor(d))
-                    : numberAccessor;
+                    ? packCssColor
+                    : undefined;
 
             const attributeName = makeAttributeName(sharedChannels ?? channel);
             for (const sharedChannel of sharedChannels ?? [channel]) {
@@ -123,12 +131,15 @@ export class GeometryBuilder {
                 continue;
             }
 
-            this.variableBuilder.addConverter(attributeName, {
-                f,
+            const update = this.variableBuilder.addConverter(attributeName, {
+                f: convert
+                    ? (datum) => convert(accessor(datum))
+                    : numberAccessor,
                 numComponents,
                 arrayReference: largeHp ? largeHpArray : undefined,
                 targetArrayType: arrayConstructor,
             });
+            this.#columnAttributes.push({ accessor, convert, update });
         }
 
         const xEncoder = this.variableEncoders.x;
@@ -205,12 +216,74 @@ export class GeometryBuilder {
      * @param {object[]} data
      */
     addBatch(key, data, lo = 0, hi = data.length) {
-        for (let i = lo; i < hi; i++) {
-            const d = data[i];
-            this.variableBuilder.pushFromDatum(d);
+        const text = this.encoders.text;
+        this.writeRange(
+            lo,
+            hi,
+            (i) => this.variableBuilder.updateFromDatum(data[i]),
+            text && ((i) => text(data[i]))
+        );
+        this.registerBatch(key);
+    }
+
+    /**
+     * Consume one settled publication. The builder still owns facet vertex ranges.
+     * @param {import("../../../data/dataReadout.js").DataReadout} readout
+     * @param {ReadonlyMap<Block, BlockText>} [textByBlock]
+     */
+    addReadout(readout, textByBlock) {
+        const snapshot = getGeometrySnapshot(readout);
+        if (!snapshot) {
+            this.addBatches(readout.getFacetBatches());
+            return;
         }
 
-        this.registerBatch(key);
+        for (const { key, blocks } of snapshot.facets) {
+            for (const block of blocks) {
+                const length = rowCount(block);
+                if (!length) continue;
+                const text = textByBlock?.get(block);
+                const record = text?.record ?? bindRecord(block);
+                const readText =
+                    text?.read ??
+                    (this.encoders.text &&
+                        bindGeometryText(block, this.encoders.text, record));
+                const updaters = this.#columnAttributes.map(
+                    ({ accessor, convert, update }) => {
+                        const read = bindGeometryAccessor(
+                            block,
+                            accessor,
+                            record
+                        );
+                        return convert
+                            ? (/** @type {number} */ i) =>
+                                  update(convert(read(i)))
+                            : (/** @type {number} */ i) => update(read(i));
+                    }
+                );
+                const selection = block.selection;
+                this.writeRange(
+                    0,
+                    length,
+                    (i) => {
+                        const row = selection ? selection[i] : i;
+                        for (let j = 0; j < updaters.length; j++)
+                            updaters[j](row);
+                    },
+                    readText &&
+                        (selection ? (i) => readText(selection[i]) : readText)
+                );
+            }
+            this.registerBatch(key ?? undefined);
+        }
+    }
+
+    /** @param {number} lo @param {number} hi @param {(index: number) => void} update @param {ReadValue} [_readText] */
+    writeRange(lo, hi, update, _readText) {
+        for (let i = lo; i < hi; i++) {
+            update(i);
+            this.variableBuilder.pushAll();
+        }
     }
 
     /**
@@ -315,28 +388,16 @@ export class RectVertexBuilder extends GeometryBuilder {
                   };
     }
 
-    /**
-     *
-     * @param {any} key
-     * @param {object[]} data
-     */
-    addBatch(key, data, lo = 0, hi = data.length) {
-        if (hi <= lo) {
-            return;
-        }
-
+    /** @type {GeometryBuilder["writeRange"]} */
+    writeRange(lo, hi, update) {
         for (let i = lo; i < hi; i++) {
-            const d = data[i];
-
             // Start a new segment.
-            this.variableBuilder.updateFromDatum(d);
+            update(i);
 
             // Six vertices per rect. The vertex shader is using gl_VertexID to
             // determine the vertex position within the rect.
             this.pushAllSixTimes();
         }
-
-        this.registerBatch(key);
     }
 }
 
@@ -375,19 +436,13 @@ export class RuleVertexBuilder extends GeometryBuilder {
         this.variableBuilder.configure();
     }
 
-    /**
-     *
-     * @param {any} key
-     * @param {object[]} data
-     */
-    addBatch(key, data, lo = 0, hi = data.length) {
+    /** @type {GeometryBuilder["writeRange"]} */
+    writeRange(lo, hi, update) {
         //const [lower, upper] = this.visibleRange; // TODO
 
         for (let i = lo; i < hi; i++) {
-            const d = data[i];
-
             // Start a new rule. Duplicate the first vertex to produce degenerate triangles
-            this.variableBuilder.updateFromDatum(d);
+            update(i);
             this.updateSide(-0.5);
             this.updatePos(0);
             this.variableBuilder.pushAll();
@@ -408,8 +463,6 @@ export class RuleVertexBuilder extends GeometryBuilder {
             // Duplicate the last vertex to produce a degenerate triangle between the rules
             this.variableBuilder.pushAll();
         }
-
-        this.registerBatch(key);
     }
 }
 
@@ -429,20 +482,6 @@ export class PointVertexBuilder extends GeometryBuilder {
         });
         this.variableBuilder.configure();
     }
-
-    /**
-     *
-     * @param {any} key
-     * @param {object[]} data
-     */
-    addBatch(key, data, lo = 0, hi = data.length) {
-        for (let i = lo; i < hi; i++) {
-            const d = data[i];
-            this.variableBuilder.pushFromDatum(d);
-        }
-
-        this.registerBatch(key);
-    }
 }
 
 export class LinkVertexBuilder extends GeometryBuilder {
@@ -459,20 +498,6 @@ export class LinkVertexBuilder extends GeometryBuilder {
             numVertices: numItems,
         });
         this.variableBuilder.configure();
-    }
-
-    /**
-     *
-     * @param {any} key
-     * @param {object[]} data
-     */
-    addBatch(key, data, lo = 0, hi = data.length) {
-        for (let i = lo; i < hi; i++) {
-            const d = data[i];
-            this.variableBuilder.pushFromDatum(d);
-        }
-
-        this.registerBatch(key);
     }
 
     toArrays() {
@@ -544,12 +569,8 @@ export class TextVertexBuilder extends GeometryBuilder {
         this.variableBuilder.configure();
     }
 
-    /**
-     *
-     * @param {any} key
-     * @param {object[]} data
-     */
-    addBatch(key, data, lo = 0, hi = data.length) {
+    /** @type {GeometryBuilder["writeRange"]} */
+    writeRange(lo, hi, update, readText) {
         const align = this.properties.align || "left";
         const logoLetters = this.properties.logoLetters ?? false;
 
@@ -571,17 +592,13 @@ export class TextVertexBuilder extends GeometryBuilder {
             // alphabetic
         }
 
-        const accessor = this.encoders.text; // accessor or constant value
-
         const vertexCoord = [0, 0];
         this.updateVertexCoord(vertexCoord);
         const textureCoord = [0, 0];
         this.updateTextureCoord(textureCoord);
 
         for (let i = lo; i < hi; i++) {
-            const d = data[i];
-
-            const value = this.numberFormat(accessor(d));
+            const value = this.numberFormat(readText(i));
             const str = isString(value)
                 ? value
                 : value === null
@@ -589,7 +606,7 @@ export class TextVertexBuilder extends GeometryBuilder {
                   : "" + value;
             if (str.length == 0) continue;
 
-            this.variableBuilder.updateFromDatum(d);
+            update(i);
 
             const textWidth = logoLetters
                 ? str.length
@@ -676,7 +693,5 @@ export class TextVertexBuilder extends GeometryBuilder {
                 x += advance;
             }
         }
-
-        this.registerBatch(key);
     }
 }

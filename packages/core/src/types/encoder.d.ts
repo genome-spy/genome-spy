@@ -53,6 +53,13 @@ export interface Accessor<T = Scalar> {
      */
     fields: string[];
 
+    /** Raw, single-field input. Internal native readers apply the same normalization. */
+    fieldBinding?: {
+        field: string;
+        normalize?: (value: Scalar) => Scalar;
+        location?: import("./embedApi.js").SpecLocation;
+    };
+
     /**
      * The channel that the accessor is based on
      */

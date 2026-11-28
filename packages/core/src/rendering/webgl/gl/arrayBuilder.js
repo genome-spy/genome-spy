@@ -61,11 +61,8 @@ export default class ArrayBuilder {
             metadata.arrayReference
         );
         const f = metadata.f;
-        this.dataUpdaters.push(
-            metadata.arrayReference
-                ? (d) => updater(f(d))
-                : (d) => updater(f(d))
-        );
+        this.dataUpdaters.push((d) => updater(f(d)));
+        return updater;
     }
 
     /**
@@ -219,14 +216,5 @@ ${updates}
                 }
             };
         }
-    }
-
-    /**
-     *
-     * @param {object} datum
-     */
-    pushFromDatum(datum) {
-        this.updateFromDatum(datum);
-        this.pushAll();
     }
 }

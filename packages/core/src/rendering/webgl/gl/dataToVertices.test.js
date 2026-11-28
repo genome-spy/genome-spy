@@ -1,5 +1,9 @@
 import { describe, expect, test } from "vitest";
 import createIndexer from "../../../utils/indexer.js";
+import ColumnarReadout from "../../../data/columnarReadout.js";
+import { snapshot } from "../../../data/columnar/collector.js";
+import { packRows } from "../../../data/columnar/fromRows.js";
+import { createAccessor } from "../../../encoder/accessor.js";
 import {
     LinkVertexBuilder,
     PointVertexBuilder,
@@ -37,7 +41,133 @@ function makeEncoder(field, buildIndex = false) {
     });
 }
 
+/** @param {import("../../../data/columnar/block.js").Table} facets */
+function readyReadout(facets) {
+    const readout = new ColumnarReadout();
+    readout.install({ status: "ready", snapshot: snapshot(facets, 1) });
+    return readout;
+}
+
 describe("Vertex builders", () => {
+    test("reads selected column values across blocks without touching unused columns", () => {
+        const encoder = makeEncoder("x");
+        encoder.branches[0].accessor = createAccessor(
+            "x",
+            { field: "x", type: "quantitative" },
+            undefined
+        );
+        const builder = new PointVertexBuilder({
+            encoders: { x: encoder },
+            attributes: ["x"],
+            numItems: 5,
+        });
+
+        // The selected field is sufficient for vertex preparation. Materializing
+        // a whole record would touch the unused column and fail this check.
+        const unused = Array(3);
+        Object.defineProperty(unused, 0, {
+            get() {
+                throw new Error("Unexpected record materialization");
+            },
+        });
+        const readout = readyReadout([
+            {
+                key: ["A"],
+                blocks: [
+                    {
+                        length: 3,
+                        columns: { x: [10, "20", 30], unused },
+                        selection: Uint32Array.of(2, 0, 2, 1),
+                    },
+                    packRows([{ x: 40 }]),
+                ],
+            },
+            { key: ["empty"], blocks: [] },
+        ]);
+
+        builder.addReadout(readout);
+        expect(builder.toArrays().arrays.attr_x.data).toEqual(
+            Float32Array.of(30, 10, 30, NaN, 40)
+        );
+        expect(builder.rangeMap.get(["A"])).toMatchObject({
+            offset: 0,
+            count: 5,
+        });
+        expect(builder.rangeMap.has(["empty"])).toBe(false);
+    });
+
+    test("keeps an accessor's record semantics when it needs multiple fields", () => {
+        const encoder = makeEncoder("x");
+        const accessor = makeAccessor("x");
+        const expression = (/** @type {{x: number, offset: number}} */ row) =>
+            row.x + row.offset;
+        encoder.branches[0].accessor = Object.assign(expression, {
+            ...accessor,
+            asNumberAccessor: () => expression,
+        });
+        const readout = readyReadout([
+            {
+                key: null,
+                blocks: [
+                    {
+                        ...packRows([
+                            { x: 3, offset: 1 },
+                            { x: 5, offset: 2 },
+                        ]),
+                        selection: Uint32Array.of(1, 0),
+                    },
+                ],
+            },
+        ]);
+        const builder = new LinkVertexBuilder({
+            encoders: { x: encoder },
+            attributes: ["x"],
+            numItems: 2,
+        });
+
+        builder.addReadout(readout);
+        expect(builder.toArrays().arrays.attr_x).toMatchObject({
+            data: Float32Array.of(7, 4),
+            divisor: 1,
+        });
+        expect(builder.rangeMap.get(undefined).count).toBe(2);
+    });
+
+    test("reports a missing field in a selected row at the authored encoding", () => {
+        const specLocation = { origin: "track.json", path: ["field"] };
+        const encoder = makeEncoder("x");
+        encoder.branches[0].accessor = createAccessor(
+            "x",
+            { field: "x", type: "quantitative" },
+            {
+                createExpression: () => {
+                    throw new Error("Unexpected expression");
+                },
+                getSpecLocation: () => specLocation,
+            }
+        );
+        const builder = new PointVertexBuilder({
+            encoders: { x: encoder },
+            attributes: ["x"],
+            numItems: 1,
+        });
+        const block = packRows([{ x: 10 }, { label: "second" }]);
+        const readout = readyReadout([
+            {
+                key: null,
+                blocks: [{ ...block, selection: Uint32Array.of(1) }],
+            },
+        ]);
+
+        expect(() => builder.addReadout(readout)).toThrow(
+            expect.objectContaining({
+                message:
+                    'Invalid field "x". Available fields or properties: label',
+                specLocation,
+            })
+        );
+    });
+
     test("direct colors use one RGBA8 word per point", () => {
         const encoder = makeEncoder("paint");
         encoder.scale = { type: "null" };

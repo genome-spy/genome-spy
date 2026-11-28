@@ -1771,3 +1771,51 @@ Native renderer range reads, authored-key lookup, lazy coverage, locus rewrites,
 App consumers, and live insertion and visibility refresh still need cutover
 work.
 [Integration fixture](../../packages/core/src/data/columnarCoreProbe.test.js)
+
+### Native WebGL preparation
+
+WebGL prepares attributes directly from settled column blocks. All mark
+delegates use the shared geometry builders, which preserve logical selection
+order and collect one vertex range per facet across its blocks. Single-field
+encodings use the existing field binder and the same normalization, categorical
+indexing, color packing, and position conversion as row inputs. Text reuses its
+bound field reader for the character count and glyph writer. Accessors that need
+records share a materialized record for the current physical row. The regression
+tests cover repeated selections, an unused column that would fail on
+materialization, record-dependent access, and the authored location of a missing
+field.
+
+The GFF3 check exercised the six authored annotation marks on the same opening
+and replacement 2 Mb windows of cached GENCODE v43 chr5 BGZF/TBI. Each arm used
+Core's ordinary row lazy source. For the native arm, the harness packed each
+mark's settled rows into one block per facet outside the geometry interval. The
+audit compared logical rows, requests, publications, vertex counts, and non-ID
+attribute hashes against the pinned row revision `79098b094`. The current row
+and column arms also produced identical picking ID buffers when fed the same
+publication.
+
+| Window      | Pinned row median | Current row median | Native column median |
+| ----------- | ----------------: | -----------------: | -------------------: |
+| Opening     |    10.99–11.12 ms |      9.63–10.04 ms |       10.73–11.45 ms |
+| Replacement |      5.99–6.14 ms |       6.32–6.37 ms |         7.05–7.19 ms |
+
+The ranges are medians from two rotating-order runs on Apple M5 with Node
+26.8.1, each with 25 measured iterations and eight warmups per arm. Opening
+preparation was comparable to the pinned revision. Native replacement
+preparation was 15–20% slower than the pinned row control. The harness's
+separate row-to-block packing took 14.27–14.31 ms on open and 8.31–9.13 ms on
+replacement. These timings exclude GPU upload and frame presentation.
+
+The V8 CPU profile attributed more native preparation time to typed-array vertex
+writes than to block-bound attribute updates. In two allocation samples taken in
+opposite arm orders, pinned row preparation sampled 0.56 and 1.25 MiB per
+window, and native preparation sampled 0.80 and 0.49 MiB. The order-dependent
+reversal leaves allocation impact unresolved. Use a native end-to-end source
+publication to evaluate whether skipping row construction lowers overall time
+and allocation.
+
+The browser still uses row execution by default. Lazy/locus source binding,
+browser upload and picking checks, WebGPU and immediate rendering, and App
+consumers remain part of the cutover. The Core and benchmark suites passed 4,537
+tests. Core type checking, changed-file lint, and release policy checks passed.
+[WebGL builders](../../packages/core/src/rendering/webgl/gl/dataToVertices.js)

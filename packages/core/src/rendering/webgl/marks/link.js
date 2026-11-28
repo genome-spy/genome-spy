@@ -116,7 +116,7 @@ export default class WebGLLinkMark extends WebGLMark {
             numItems: itemCount,
         });
 
-        builder.addBatches(readout.getFacetBatches());
+        builder.addReadout(readout);
 
         const vertexData = builder.toArrays();
 

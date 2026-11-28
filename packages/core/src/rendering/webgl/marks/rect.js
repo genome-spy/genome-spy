@@ -167,7 +167,7 @@ export default class WebGLRectMark extends WebGLMark {
             numItems,
         });
 
-        builder.addBatches(readout.getFacetBatches());
+        builder.addReadout(readout);
 
         const vertexData = builder.toArrays();
         this.rangeMap.migrateEntries(vertexData.rangeMap);

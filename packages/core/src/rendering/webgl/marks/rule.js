@@ -141,7 +141,7 @@ export default class WebGLRuleMark extends WebGLMark {
             numItems: itemCount,
         });
 
-        builder.addBatches(readout.getFacetBatches());
+        builder.addReadout(readout);
 
         const vertexData = builder.toArrays();
         this.rangeMap.migrateEntries(vertexData.rangeMap);
