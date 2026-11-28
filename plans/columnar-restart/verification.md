@@ -97,10 +97,12 @@ under a controlled clock.
 
 ### Synthetic benchmarks
 
-Run the paired workloads from the restart checkout.
+Run the paired workloads from the restart checkout. Use a separate checkout at
+`d9c18e8fa` with dependencies available as the synthetic row reference.
 
 ```sh
-npm run benchmark:isolated -w @genome-spy/dataflow-bench
+npm run benchmark:isolated -w @genome-spy/dataflow-bench -- \
+  --row-worktree /path/to/synthetic-row-checkout
 ```
 
 Use `--scale 8` to increase signal and parent rows and the number of coverage
@@ -111,8 +113,10 @@ from the other engine. Each run still compares output from both engines before
 timing.
 
 ```sh
-npm run benchmark:isolated -w @genome-spy/dataflow-bench -- --scale 8 --repeats 21
+npm run benchmark:isolated -w @genome-spy/dataflow-bench -- \
+  --row-worktree /path/to/synthetic-row-checkout --scale 8 --repeats 21
 node --cpu-prof --cpu-prof-dir=/tmp packages/dataflow-bench/src/isolatedBenchmark.js \
+  --row-worktree /path/to/synthetic-row-checkout \
   --workload groupedCoverage --scale 8 --arm column --repeats 43
 ```
 

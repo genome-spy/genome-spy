@@ -33,10 +33,6 @@ export async function loadRowReference(core) {
     return (specs, initial = {}) => createRowReference(modules, specs, initial);
 }
 
-export const rowReference = await loadRowReference(
-    new URL("../../core/src/", import.meta.url)
-);
-
 /**
  * Adapted from the paused columnar PoC's dataflow-bench row harness.
  * @param {RowModules} modules

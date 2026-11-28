@@ -21,7 +21,11 @@ import {
 } from "@genome-spy/dataflow";
 import { compileExpression } from "../../core/src/paramRuntime/expressionCompiler.js";
 import { columnPipeline, prepareColumns } from "./columnPipeline.js";
-import { rowReference } from "./rowReference.js";
+import { loadRowReference } from "./rowReference.js";
+
+const rowReference = await loadRowReference(
+    new URL("../../core/src/", import.meta.url)
+);
 
 /**
  * @param {import("./rowReference.js").Spec[]} specs

@@ -21,7 +21,11 @@ import { compileExpression } from "../../core/src/paramRuntime/expressionCompile
 import { columnPipeline } from "./columnPipeline.js";
 import { ready } from "./firstSlice.js";
 import { rowsInput } from "./graphOutputs.js";
-import { rowReference } from "./rowReference.js";
+import { loadRowReference } from "./rowReference.js";
+
+const rowReference = await loadRowReference(
+    new URL("../../core/src/", import.meta.url)
+);
 
 test("regrouped coverage uses facet membership, including members without rows", () => {
     const pipeline = columnPipeline(

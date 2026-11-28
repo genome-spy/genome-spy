@@ -18,10 +18,7 @@ import {
 import { compileExpression as compileHostExpression } from "../../core/src/paramRuntime/expressionCompiler.js";
 import kWayMerge from "../../core/src/utils/kWayMerge.js";
 import { columnPipeline, prepareColumns } from "./columnPipeline.js";
-import {
-    loadRowReference,
-    rowReference as localRowReference,
-} from "./rowReference.js";
+import { loadRowReference } from "./rowReference.js";
 
 /** @typedef {import("./rowReference.js").InputFacet} InputFacet */
 /** @typedef {import("./rowReference.js").Spec} Spec */
@@ -399,9 +396,9 @@ function groupingFixture() {
 }
 
 const candidateRoot = new URL("../../../", import.meta.url);
-const rowRoot = options["row-worktree"]
-    ? pathToFileURL(resolve(options["row-worktree"]) + sep)
-    : candidateRoot;
+const rowWorktree = options["row-worktree"];
+assert(rowWorktree, "Provide the pinned row checkout with --row-worktree.");
+const rowRoot = pathToFileURL(resolve(rowWorktree) + sep);
 /** @param {string[]} args @param {URL} [cwd] */
 const git = (args, cwd = candidateRoot) =>
     execFileSync("git", args, { encoding: "utf8", cwd }).trim();
@@ -413,9 +410,9 @@ assert.equal(
     "",
     "Use --row-worktree with a checkout that matches the pinned Core and App sources."
 );
-const rowReference = options["row-worktree"]
-    ? await loadRowReference(new URL("packages/core/src/", rowRoot))
-    : localRowReference;
+const rowReference = await loadRowReference(
+    new URL("packages/core/src/", rowRoot)
+);
 const workloads = {
     signals: signalFixture,
     groupedCoverage: groupingFixture,
