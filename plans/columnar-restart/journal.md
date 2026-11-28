@@ -1650,3 +1650,22 @@ The test used the existing graph API. The probe owns the fixture topology, the
 batch adapter, and the collector adapter in one test file. A later Core
 implementation still needs to elaborate general view graphs and connect snapshot
 revisions and column readers to actual renderer resources.
+
+## 2026-11-28
+
+### Production boundary review
+
+The subagent review supported one whole-engine cutover. It found that the
+proposed collector contract exposed columnar storage in the row-only milestone.
+The revised boundary starts with Core's read operations and pins the verified
+row refactor as the end-to-end control. The review also traced early replay
+through direct `values` edges. Keeping current values and replay timing distinct
+per consumer lets one graph handle both scoped refs and produced values. The
+same settlement boundary can take completions from future async subgraphs.
+
+The probe's controlled pick succeeded. The production renderers can reuse an
+actual picking buffer across reads, so the mapping needs the buffer's lifetime.
+The cutover checks now cover cached picks, hidden value producers, and package
+imports in a consumer outside the workspace.
+[Boundary design](core-dataflow-boundary.md) ·
+[Cutover checks](verification.md#core-cutover)

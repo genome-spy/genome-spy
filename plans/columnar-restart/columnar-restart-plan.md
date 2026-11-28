@@ -265,13 +265,14 @@ Tentative commit
 
 [Proposed Core–dataflow boundary and cutover sequence](core-dataflow-boundary.md)
 
-On the restart branch, connect the remaining sources, render consumers, and App
-provenance to the columnar graph. Validate the candidate with columnar execution
-as its sole ordinary route and run the row reference from a separate pinned
-worktree. Compare examples, public APIs, and end-to-end performance before
-landing the switch. Fix costly handoffs, then land the columnar execution path
-and row executor removal together. Record compatibility decisions, user-facing
-migration notes where needed, and release impact before delivery.
+First extract Core's read operations while the ordinary route uses the row
+engine and native arrays. Pin that verified revision in a separate worktree. On
+the restart branch, connect sources, Core readout, and App provenance to the
+complete columnar graph. Validate the candidate with columnar execution as its
+sole ordinary route. Compare examples, public APIs, and end-to-end performance
+before landing the switch. Fix costly handoffs, then land the columnar execution
+path and row executor removal together. Record compatibility decisions,
+user-facing migration notes where needed, and release impact before delivery.
 [Core verification](verification.md#core-cutover)
 
 Tentative commit

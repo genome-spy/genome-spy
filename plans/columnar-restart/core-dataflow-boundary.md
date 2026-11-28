@@ -88,8 +88,12 @@ contract when their decoder supplies them. Core submits accepted lazy coverage
 and data together and supplies the current target as an explicit dependency for
 coordinate lookup. Keep viewport readiness distinct from collector readiness.
 Use bound source ownership to discover required loads and readiness watchers.
-This replaces the old walk through execution nodes.
+Start from Core's existing visibility and output-owner traversal. It keeps a
+hidden `values` producer active when a visible consumer uses the output only
+through a scale, encoding, or computed parameter. Follow the required views'
+bound source handles in place of the old walk through execution nodes.
 [Graph updates](../../packages/dataflow/src/graph.js),
+[producer activation](../../packages/core/src/genomeSpy/viewDataInit.js),
 [subtree readiness](../../packages/core/src/view/dataReadiness.js),
 [coordinate lookup](../../packages/dataflow/src/transforms/coordinateLookup.js)
 
@@ -107,25 +111,42 @@ policy without inspecting runtime nodes.
 [domain inputs](../../packages/core/src/scales/domainInputs.js),
 [graph outputs](../../packages/dataflow/src/graph.js)
 
-**Separate current values from deferred replay.** A debounced binding has a
-current value and a delayed replay request. A new upstream result must consume
-that current value before the timer fires. The standalone test covers a
-host-submitted source and parameter together. A separate check through the
-ordinary Graph exercised a derived Formula before a Filter. Submitting the new
-cutoff immediately replayed the Filter. Holding it back while the upstream
-Formula recomputed let the Filter run on the previous cutoff.
+**Separate current values from deferred replay.** Keep each parameter edge
+direct, whether it comes from a scoped Core ref or a `values` producer. Today
+both kinds of edge enter the same cache dependency check. In a standalone
+Formula-to-Filter check, submitting a new cutoff immediately replayed the
+Filter. Holding back the cutoff let a fresh Formula result reach the Filter with
+the old value. A direct `values` edge can cause the same early replay.
 [Debounce semantics](../../docs/grammar/transform/formula.md),
+[graph dependency check](../../packages/dataflow/src/graph.js),
 [isolated replacement test](../../packages/dataflow-bench/src/reactiveInputs.test.js)
 
-Preserve the existing update path for immediate dependencies. For each debounced
-operator binding, let Core submit the latest value without requesting replay. A
-new primary or side input can then trigger evaluation with that value. When
-Core's timer requests replay, the engine compares the current binding revision
-with what the operator last consumed. It can reuse the cached output if the
-pending value was already consumed. Core retains timer ownership and cancels the
-timer when the view is disposed. Scope this engine input extension to debounced
-bindings and validate it with differently timed siblings and a derived input.
-The host can keep one scheduler and one dependency graph.
+Keep immediate consumers on the existing update path. For each debounced
+operator, track the accepted revisions of its bound values and the revisions its
+last evaluation consumed. An initial evaluation or a fresh primary or side
+relation consumes the latest values available in that pass. A value-only change
+keeps the cached result. Settlement reports when the operator has a new pending
+replay revision and when fresh input satisfies it. A `values` producer's equal
+output or failure retains its accepted revision. Producer errors still follow
+the ordinary reporting path.
+
+Core owns one timer per debounced operator. Restart it on a newer unconsumed
+revision and cancel it when the operator consumes that revision on fresh input
+or the view is disposed. Expiry queues a replay through the same settlement job
+for the pending revision. Settlement skips the request when that revision was
+already consumed or a newer revision restarted the delay. A graph-produced value
+is available directly to consumers in the pass that produces it. Core uses the
+settled replay requests to manage timers. `whenPropagated()` covers the
+scheduled replay once it is queued. Waiting for expiry is outside the barrier.
+[Existing replay contract](../../packages/core/docs/architecture/reactivity.md#coherent-synchronous-updates)
+
+A future asynchronous subgraph can submit its completion in a later synchronous
+settlement. Downstream consumers handle fresh relations and accepted `values`
+through the same rules. For an operator that runs asynchronously, record the
+revisions consumed by the invocation and accept its result while that invocation
+is current. A value awaiting its replay timer leaves the invocation eligible.
+Fresh input, an admitted replay, or disposal can supersede it under the
+[async acceptance rules](engine-design.md#future-asynchronous-subgraphs).
 
 **Dispose the binding and the work it owns.** Core owns view-to-handle and
 view-to-subscription lifetimes. Validate removal before changing the view tree,
@@ -143,46 +164,60 @@ settlement.
 
 ## Collector reads
 
-A Core-owned endpoint has two required operations. The spelling is illustrative
-and the interface is internal.
+Define the internal boundary around the reads Core callers make. A view's
+endpoint exposes the current publication status, its revision and row count when
+ready, and a subscription with an unsubscribe operation. Pending is explicit and
+failures carry diagnostics. The view binding tracks load and scale dependencies
+separately. Core callers use these reads.
 
-```ts
-interface CollectorEndpoint {
-  read(): CollectorState;
-  observe(listener: (state: CollectorState) => void): () => void;
-}
-```
+| Caller                              | Read operation                                                                                                                                                                                             |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Scale inputs                        | Scan values for a bound field or expression over the publication or a requested facet range.                                                                                                               |
+| Facet layout and render preparation | Enumerate facets and their logical ranges in presentation order. Prepare the fields and encoding values a builder needs over those ranges. Key prepared data by endpoint, publication revision, and range. |
+| Picking and selection restore       | Resolve an individual logical position, record ID, or authored key in the relevant publication.                                                                                                            |
+| Scoped data API                     | Traverse rows and apply the scope match and limit before copying admitted records.                                                                                                                         |
 
-A ready state carries the engine snapshot. It already supplies the snapshot
-revision, ordered facets and blocks, logical row count, and indexed
-`readRow(index)`. Pending and failed states carry readiness and diagnostics.
-Core's binding tracks load and scale dependencies separately from the endpoint.
-Keep facet membership where the parent grouping produces it, including members
-whose child filter returns no rows. Adapt the single unfaceted key at the
-consumer boundary. Use logical positions in a publication for iteration and
-ranges, then resolve selections back to physical rows in each block.
-[Snapshot](../../packages/dataflow/src/collector.js),
-[block representation](../../packages/dataflow/src/block.js),
-[facet lifecycle](../../packages/core/docs/architecture/views-and-dataflow.md#dataflow-graph)
+Keep facet membership at the parent grouping, including members whose child
+filter returns no rows. Adapt the single unfaceted key at the consumer boundary.
+Use logical positions for iteration and ranges.
+[Facet lifecycle](../../packages/core/docs/architecture/views-and-dataflow.md#dataflow-graph)
+
+The preparatory refactor serves these reads from native row arrays, the
+collector's `dataRevision`, and its existing observers and lookups. The row
+collector resets its facet map in place, so validate the revision on reads that
+outlive preparation. Keep array access inside read preparation and retain the
+existing row loops there. At cutover, use the columnar `Snapshot` and its native
+block and selection readers inside the same read operations. Keep column blocks
+out of the common contract. Deleting the row adapter should leave the callers'
+read requests and ownership intact.
+[Row collector](../../packages/core/src/data/collector.js),
+[columnar snapshot](../../packages/dataflow/src/collector.js),
+[block representation](../../packages/dataflow/src/block.js)
 
 - **Field reads.** Bind the actual encoded fields or expression dependencies
-  once per block, using the shared field and nested-column readers. Retain
-  existing dense-column access, selection order, missing-value behavior, and
-  access to typed storage where the consumer can use it. Core keeps its domain
-  reduction and renderer-specific encoding. Keep encoder input and scale
-  revisions in their cache keys. Use the existing expression semantics for
-  expressions that genuinely observe a record and account for those row reads in
+  once per storage batch. The columnar path uses the shared field and
+  nested-column readers, preserving dense-column access, selection order,
+  missing-value behavior, and typed storage for consumers that can use it. Core
+  keeps its domain reduction and renderer-specific encoding. Keep encoder input
+  and scale revisions in their cache keys. Use the existing expression semantics
+  when an expression observes a record and account for those row reads in
   measurements.
 - **Individual rows.** Build ID and authored-key lookup against logical
   positions in the same snapshot. Make the index lazy or reuse a renderer's
-  resolved positions where the measured caller warrants it. Tie a picking result
-  to its rendered snapshot and placement. Record that mapping when the picking
-  frame is prepared. Retain it until the pixel read resolves or is invalidated.
-  Invalidate outstanding picks when the relevant publication or frame changes.
-  Preserve hover deduplication with mark, facet, snapshot, and ID. For public
-  scoped reads, test membership through bound values when possible, stop after
-  the first extra match, and apply the existing detached copy and ID-removal
-  rules to returned records.
+  resolved positions where the measured caller warrants it. The renderer owns
+  the snapshot and placement mapping for the lifetime of the cached picking
+  framebuffer. Each explicit or hover read captures its frame's mapping. Keep it
+  alive through outstanding pixel reads and invalidate those reads when the
+  relevant publication or frame changes. A new pick before repaint reads the
+  latest completed frame with that frame's own snapshot and placement while the
+  frame is valid. Preserve record IDs used by keyless selections, including
+  programmatic selections on non-pickable marks. Hover deduplication uses mark,
+  facet, snapshot, and ID. For scoped reads, test membership through bound
+  values when possible, stop after the first extra match, and apply the existing
+  detached copy and ID-removal rules.
+  [WebGL picks](../../packages/core/src/rendering/webgl/renderCoordinator.js),
+  [WebGPU picks](../../packages/core/src/rendering/webgpu/webGpuRenderCoordinator.js),
+  [selection identity](../../packages/core/src/selection/selection.js)
 - **Consumer-specific state.** Cache domains and viewport indexes with their
   bound accessors in Core. The renderer owns encoded attributes, placement
   ranges, buffers, and glyphs. App keeps provenance keys and group membership.
@@ -233,46 +268,53 @@ read. [GFF3 measurements](journal.md#sharing-packed-list-selections)
 
 ## Cutover and comparison
 
-1. **Separate Core readout from row execution.** Extract the endpoint and read
-   operations through real scale, renderer, picking, and embedding callers. Keep
-   the row engine's native reads while testing the new seam. Use the headless
-   probe and GFF3 draw preparation to prove the shape. Include an expression
-   encoding and a facet whose child rows filter to empty. Tentative commit
+1. **Separate Core readout from row execution.** Extract the read operations
+   through real scale, renderer, picking, and embedding callers. Serve them from
+   the existing collector and verify the ordinary row route on the headless
+   fixture and GFF3 draw preparation. Compare with Core before the refactor for
+   parity and read-preparation cost. Include an expression encoding and a facet
+   whose child rows filter to empty. Tentative commit
    `refactor(core): separate collector reads from row execution`.
 2. **Bind the complete columnar graph.** Use existing view elaboration and
    source lifetimes to construct one candidate graph. Exercise named side
-   replacement, derived values, scoped scale replay, debounced input arrival,
-   lazy coverage, error reporting, shared source ownership, and subtree removal.
-   Adapt App sample identity, metadata sources, and regrouping to the same host
-   boundary. Verify provenance restore on ChromHMM, parameter-only replay on
-   ASCAT, and GFF3 plus a second renderer path. Tentative commit
+   replacement, hidden value producers, scoped scale replay, debounce from host
+   refs and `values`, lazy coverage, error reporting, shared source ownership,
+   and subtree removal. Adapt App sample identity, metadata sources, and
+   regrouping to the same host boundary. Verify provenance restore on ChromHMM,
+   parameter-only replay on ASCAT, and GFF3 plus a second renderer path. Settle
+   the packaging layout before adding production imports. Tentative commit
    `refactor(core): bind a complete columnar graph`.
 3. **Verify and remove the row executor.** Compare the ordinary columnar route
    on the restart branch against the pinned row worktree. Verify renderer and
    API parity through the existing
    [cutover checks](verification.md#core-cutover) before landing the switch and
    removal together. Decide which reachable `@genome-spy/core/data/*` imports
-   are supported and migrate App's direct imports. Confirm the packaged Core
-   entry points work with the private engine workspace and document any approved
-   compatibility changes. Tentative commit
-   `refactor(core): switch dataflow execution to columns`.
+   are supported and migrate App's direct imports. Verify Core's packaged entry
+   points from a fresh consumer and document any approved compatibility changes.
+   Tentative commit `refactor(core): switch dataflow execution to columns`.
    [Core export map](../../packages/core/package.json)
 
-Use the pinned row worktree as the default comparison. A private selector is
-worth adding if a concrete renderer-level comparison needs same-build controls
-and both engines can bind to the interface with thin adapters. Choose the full
-engine before any graph is built and retire the selector with the row engine. A
-selector alone cannot abstract today's builder, which constructs row operators
-and walks row dependencies. The shared interface should survive deletion of the
-row builder, its adapter, and its replay machinery. Keep snapshot consumers
-unaware of engine selection and keep both comparison arms on their native
-storage.
+Pin the verified row-only commit in a separate worktree for Core comparisons.
+Run the same specs, data, and interactions through each checkout's ordinary
+entry points and native storage. Consider a temporary private selector only if a
+concrete renderer-level comparison needs same-build controls and both engines
+can bind with thin adapters. Such a selector chooses the full engine before
+graph construction and retires with the row engine. The boundary survives
+deletion of the row builder, its adapter, and its replay machinery.
 [PoC execution-boundary findings](poc-reference.md#first-slice-architecture-review)
 
-Before implementation review, agree on the scoped graph update for deferred
-replay. Confirm where each production renderer can associate its picking buffer
-with the snapshots actually rendered. Inventory uses of the exported row-source
-and transform internals before deciding their compatibility treatment. Favor
-documented extensions and concrete supported callers when choosing what to carry
-forward. Representation tuning can continue in the standalone engine once the
-real callers confirm the boundary.
+Ship the engine as internal Core modules with one authoritative source tree and
+an independently executable entry point for Node tests and benchmarks. Core's
+root, `minimal`, and `full` entries are published as modules. The build must
+resolve their runtime and type imports inside the Core tarball or through
+published dependencies. A workspace link to the private engine resolves in the
+monorepo and cannot satisfy that consumer contract. Confirm the source layout
+with Core's existing build and declaration steps before wiring the binding.
+[Engine manifest](../../packages/dataflow/package.json),
+[Core build](../../packages/core/scripts/build.mjs),
+[Core prepack](../../packages/core/scripts/prepack.mjs)
+
+Inventory uses of the exported row-source and transform internals before
+deciding their compatibility treatment. Favor documented extensions and concrete
+supported callers. Representation tuning can continue in isolation once the real
+callers confirm the boundary.

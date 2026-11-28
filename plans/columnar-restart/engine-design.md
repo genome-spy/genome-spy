@@ -50,15 +50,18 @@ results. Explicit dataset and signal boundaries have a precedent in VegaFusion.
   in the same settlement. Pending or failed upstream dependencies propagate
   through the ordinary graph rules. Independent branches can still publish. When
   the required inputs are ready, the host can dispatch work from their accepted
-  column snapshots and scoped values after settlement.
+  column snapshots and scoped values after settlement. For a debounced consumer,
+  a newer value becomes an execution dependency when fresh input triggers work
+  or the timer admits replay. A value awaiting replay leaves the current
+  invocation eligible to publish.
 - **On completion**, submit the outputs together in a later settlement. Apply
   the pass's input updates before accepting a result or error. Check that the
-  subgraph instance and the dependency revisions it consumed are still current.
-  Unrelated settlements can advance independently. Supersession and disposal
-  invalidate the old invocation even if the backend finishes it. Downstream
-  tables use ordinary ready, pending, and failed states. Successful empty tables
-  are ready. `values` retains its last accepted value on failure and suppresses
-  equal values through its usual publication rules.
+  subgraph instance and the invocation using those dependency revisions are
+  still current. Unrelated settlements can advance independently. Supersession
+  and disposal invalidate the old invocation even if the backend finishes it.
+  Downstream tables use ordinary ready, pending, and failed states. Successful
+  empty tables are ready. `values` retains its last accepted value on failure
+  and suppresses equal values through its usual publication rules.
 - **At the storage boundary**, preserve logical row order, facets, required file
   metadata, and field presence. A backend may copy, serialize, or transfer
   buffers it owns. Shared input buffers and previously handed-out snapshots
@@ -70,6 +73,7 @@ For the isolated transform inventory, keep dependencies and publication
 explicit, including `publish` and `values`. Operators use the synchronous path.
 The host interface for dispatch and targeted waiting, transport formats, and
 subgraph selection can be designed with the first asynchronous workload.
+[Deferred replay](core-dataflow-boundary.md#host-inputs-and-graph-ownership)
 [Future verification](verification.md#future-asynchronous-subgraphs)
 
 ## Blocks and publication

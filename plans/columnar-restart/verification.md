@@ -220,13 +220,32 @@ controls separately in the journal.
 Begin once isolated acceptance, the pre-Core performance review, and the
 first-slice user review are complete.
 
-Start with a test-scoped Core probe on CSV and `datasets.set()`. Check parameter
-changes, a derived side relation, replacement and failure, collector-driven
-scale updates, and independent mark identities. Keep source lifecycle and
-publication boundaries explicit. Extend the existing view mutation checks with
-two scoped views sharing an input. Remove one, then verify replay in the
-remaining view and subscription cleanup for the removed view.
+Use the completed [test-scoped Core probe](journal.md#test-scoped-core-probe) as
+the starting fixture. Verify the readout refactor on the ordinary row route.
+Compare scale domains, facet membership including empty child ranges, prepared
+geometry including an expression encoding, picks, and bounded detached data
+reads. Check GFF3 draw preparation time and allocations before and after the
+refactor. Record the verified row commit as the end-to-end comparison baseline.
+
+When binding the columnar graph, reuse the view mutation case with two scoped
+views sharing an input. Remove one, then verify replay in the remaining view and
+subscription cleanup for the removed view. Carry forward the hidden producer
+case where a visible scale depends on a `values` output. Verify that the hidden
+producer stays active across replacement and an unrelated hidden sibling stays
+deferred.
 [View mutation tests](../../packages/core/src/view/viewMutationApi.acid.test.js)
+[Hidden producer test](../../packages/core/src/data/flowOutput.push.test.js)
+
+For deferred replay, reuse the clocked host-parameter cases and add a `values`
+producer with immediate and differently debounced consumers. After a value-only
+change, verify that the immediate consumer runs and each delayed consumer runs
+at its own deadline. Repeat with a fresh derived input before either deadline.
+Both delayed consumers must use the latest value and publish no extra result
+when their timers expire. Cover a value change in the same pass as a fresh
+input, and verify that unchanged or failed `values` production keeps the
+accepted value and leaves the timer unchanged. Include disposal while a replay
+is pending.
+[Row replay tests](../../packages/core/src/data/reactiveReplay.test.js)
 
 Before landing the cutover, verify the restart worktree with columnar execution
 as its sole ordinary route and use a separate pinned worktree for the row
@@ -240,6 +259,12 @@ control. Check that:
 - Representative interactions work through the same graph. Cover ASCAT gamma
   replay, ChromHMM window replacement and regrouping with provenance restore,
   DynSeq, HG002 picking, GFF3, DepMap, and PISA.
+- On WebGL and WebGPU, resolve repeated picks from one cached picking buffer.
+  Interleave a collector publication with an outstanding read and with a new
+  pick before the next frame. Verify that the read is invalidated when its frame
+  becomes obsolete and that each accepted hit uses the snapshot and placement of
+  its buffer. Exercise explicit picks, hover, and keyless programmatic selection
+  on a mark that does not participate in picking.
 - File and native column inputs meet the pinned row baseline in relevant
   end-to-end operations. Measure object-array input for practical
   responsiveness. Compare decode, packing, execution, publication, geometry,
@@ -249,6 +274,12 @@ control. Check that:
   supported compatibility adapter at its boundary and verify that ordinary
   execution uses the column engine. Document any visible compatibility change
   before release.
+- Install the packed Core tarball in a fresh consumer outside the workspace.
+  Exercise the root, `minimal`, `full`, and browser entries in their supported
+  environments, including runtime dataflow and TypeScript resolution for the
+  typed entries. Keep the existing archive and minimal browser bundle checks.
+  [Archive check](../../scripts/verifyPackedPackages.mjs)
+  [Minimal bundle check](../../packages/core/scripts/verifyMinimalBundle.mjs)
 
 See the [pinned evidence](poc-reference.md) for the original fixture inventory,
 known parity exclusions, and performance measurements.
@@ -265,7 +296,9 @@ current job can publish. Also submit an obsolete completion alongside the input
 update that supersedes it. Exercise an obsolete error, a current failure
 followed by recovery to a ready empty result, and completion after branch
 disposal. A change to an unrelated input must leave a current job eligible to
-publish.
+publish. A deferred value change also leaves the current job eligible until
+fresh input or an admitted replay starts new work. Verify both orderings by
+completing a job before and after the newer replay is admitted.
 
 Run one representative backend case to verify row order, facet and file
 metadata, field presence, and any required CPU readback. Hold a previously
