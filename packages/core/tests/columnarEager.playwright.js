@@ -1,8 +1,15 @@
 import process from "node:process";
 import { URL } from "node:url";
 import { expect, test } from "playwright/test";
+import { loadSharedExampleSpec } from "../src/spec/exampleFiles.js";
 import { csv, data, eagerFixture } from "./columnarEagerFixture.js";
 import { launchBrowserFixture } from "./columnarBrowserFixture.js";
+
+test.use({
+    launchOptions: {
+        args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+    },
+});
 
 function browserSpec() {
     const spec = eagerFixture();
@@ -154,5 +161,47 @@ test("eager columnar data reaches the browser frame and picking after replay", a
         if (pinned) await runScene(await browser.newPage(), pinned, false);
     } finally {
         await browser.close();
+    }
+});
+
+test("columnar axis ticks survive layout reflow", async ({ page, baseURL }) => {
+    const url = new URL("/columnar-axis.html", baseURL).href;
+    await page.route(url, (route) =>
+        route.fulfill({
+            contentType: "text/html",
+            body: "<body style='margin:0'><div id='host'></div></body>",
+        })
+    );
+    await page.goto(url);
+    await page.evaluate(launchBrowserFixture, {
+        spec: loadSharedExampleSpec("examples/core/config/config-basic.json"),
+    });
+    const axis = () =>
+        page.evaluate(async () => {
+            const root = globalThis.browserFixture.debug.getViewRoot();
+            const source = root.context.dataFlow.dataSources.find(
+                (source) =>
+                    source.label === "axisTickSource" && source.channel === "x"
+            );
+            const ticks = [...root.getDescendants()].find(
+                (view) =>
+                    view.name === "ticks" &&
+                    view.getScaleResolution("x") === source.scaleResolution
+            );
+            await root.paramRuntime.whenPropagated();
+            return {
+                width: ticks.layoutCoords.width,
+                count: ticks.getDataReadout().getItemCount(),
+            };
+        });
+    try {
+        const before = await axis();
+        await page.setViewportSize({ width: 800, height: 600 });
+        await expect
+            .poll(async () => (await axis()).width)
+            .toBeLessThan(before.width);
+        await expect.poll(async () => (await axis()).count).toBeGreaterThan(0);
+    } finally {
+        await page.evaluate(() => globalThis.browserFixture.finalize());
     }
 });

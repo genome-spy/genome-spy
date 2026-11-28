@@ -172,19 +172,25 @@ function createOperator(spec, compile, view, refs) {
             const input = "\0axisGeometry";
             const resolution = view.getScaleResolution(spec.channel);
             const dimension = spec.channel === "x" ? "width" : "height";
+            const readAxisLength = () =>
+                view.layoutCoords?.[dimension] ?? resolution.getAxisLength();
+            const axisLength = view.paramRuntime.signal(
+                "axis length",
+                readAxisLength()
+            );
+            view.registerDisposer(
+                view._addBroadcastHandler("layoutComputed", () =>
+                    axisLength.set(readAxisLength())
+                )
+            );
             refs.set(
                 input,
                 view.paramRuntime.computed(
                     "axis geometry",
-                    [
-                        resolution.getMappingRef(),
-                        view.paramRuntime.getParamRef(dimension),
-                    ],
+                    [resolution.getMappingRef(), axisLength],
                     () => ({
                         scale: resolution.getScale(),
-                        axisLength:
-                            view.layoutCoords?.[dimension] ??
-                            resolution.getAxisLength(),
+                        axisLength: axisLength.get(),
                     })
                 )
             );

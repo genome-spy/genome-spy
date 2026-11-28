@@ -1939,3 +1939,11 @@ source in Chromium with cached chr7 ranges and no row collectors. Both builds
 requested the same bytes. On opening and on a pan to a new window, the visible
 canvas frames matched byte for byte. The two strands each published 6,998
 matching translation records in both windows.
+
+The browser sweep exposed an axis layout race on the basic point example.
+Tracing the x-axis operator showed the axis length move from 908 px to zero
+during a relayout, although the completed layout had a 903 px axis. The binding
+now captures the length at Core's `layoutComputed` event and keeps scale mapping
+as a separate reactive input. The bottom axis retained all nine ticks in
+Chromium, and the visible frame matched the pinned row build. A regression test
+resizes the viewport and checks that the ticks survive the reflow.
