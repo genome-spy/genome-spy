@@ -2913,3 +2913,54 @@ The change adds a net 90 production JavaScript lines across the source parser
 and the shared source adapter. Core, App, Inspector, and the dataflow benchmark
 passed 5,241 tests. Core TypeScript, lint on changed JavaScript, and release
 checks passed.
+
+### Column-first WebGPU rectangle preparation
+
+Compared two WebGPU adapters on restart `01b8059d0`. Both started from the same
+columnar graph and used the WebGPU package in that checkout. The current adapter
+materializes each facet's records before building ranges and extracting GPU
+series. The scratch adapter walks the ordered blocks and their selections
+directly. It binds field readers per block, builds the existing x index, and
+writes the same typed series in logical row order. The experiment uses the
+existing WebGPU instance ranges and draw path.
+
+Five alternating Chromium pairs after an audit pair used the scaled
+1,056-profile fixture with local ranges and identical fonts. Timings include
+WebGPU queue completion.
+
+| Interaction, median ms | Row preparation | Column preparation |
+| ---------------------- | --------------: | -----------------: |
+| Initial draw           |           3,878 |              2,090 |
+| Covered zoom           |            29.9 |               30.2 |
+| Replacement            |           3,727 |              1,847 |
+
+The paired replacement gain was 1,868 ms, with a range of 1,855–1,903 ms. The
+two rectangle marks published 853,573 detail and 1,764,028 summary records. All
+of their 1,068 input blocks had selections.
+
+| Replacement preparation, median ms | Row preparation | Column preparation |
+| ---------------------------------- | --------------: | -----------------: |
+| Pack mark data and build x index   |           2,112 |                 62 |
+| Translate mark and extract series  |              75 |                211 |
+| CPU draw after data readiness      |           2,208 |                293 |
+
+The audit recorded 56,022,292 bytes of storage-buffer writes in each arm during
+replacement. Both arms gather and convert to the same GPU series. A separate
+Chromium CPU sample attributed 1.78 s to materializing rows inside the current
+adapter's packing stage. The column arm still spends time on dense field reads
+and per-value conversion. This warrants measuring batch writers separately from
+changes to the GPU buffer representation.
+
+Frame hashes and record counts matched at startup, covered zoom, replacement,
+regroup, and provenance restore. The replacement also matched the ordered detail
+digest and summary pick. The unfaceted cCRE example matched ordered records,
+domains, and frames at startup and after a disjoint replacement. The local
+experiment and reports are in the worktree's ignored `tmp/webgpu-column-pilot`
+directory.
+
+The next design task is to make ordered block spans the input to WebGPU series
+preparation, with renderer-owned buffers and retained draw ranges. Keep
+expression evaluation and field diagnostics in Core. Measure bulk writes for
+selected spans before considering GPU-side indirection or a new storage
+contract. Extend parity to other marks before making the column path the general
+WebGPU path.

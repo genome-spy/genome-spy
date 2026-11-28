@@ -257,11 +257,14 @@ Evaluate hyparquet's wide-schema improvement as a separate dependency
 change. Use the smaller 1.31.5 upgrade or test the latest release's nullable
 composites and indexed range behavior against the current loader contract.
 
-Before revisiting direct upload, measure the physical column types and
-selection patterns at the renderer on a workload with appreciable geometry
-cost. A usable storage contract should benefit several marks or graph shapes.
-Keep retiring row-only operators as their distinct tests move to the active
-columnar implementation.
+A scratch WebGPU trial built rectangle series from selected column spans.
+ChromHMM's median replacement through GPU completion fell from 3,727 to
+1,847 ms. The trial kept the existing buffer format and instance ranges.
+Use this result to design column-first WebGPU preparation around ordered
+spans, and benchmark bulk conversion on real selected data. Verify several
+marks and both faceted and unfaceted views. Keep the current WebGL rectangle
+draw path.
+[WebGPU column preparation trial](journal.md#column-first-webgpu-rectangle-preparation)
 
 ## Benchmark and release checks
 
