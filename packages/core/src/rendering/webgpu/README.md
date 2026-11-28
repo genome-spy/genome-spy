@@ -29,9 +29,9 @@ for the backend-neutral lifecycle and the
    `LayoutResult`. Existing Core scale and parameter notifications advance
    small per-mark revisions so unrelated marks bypass slot scanning.
 4. `webGpuMarkData.js` owns collector/topology packing and occurrence ranges.
-   Its cache is independent of renderer configuration and resources. Eligible
-   sorted point and rectangle ranges also retain a binned x index over their
-   packed instance spans.
+   Rectangles carry selected column blocks in packed instance order. Eligible
+   sorted ranges also retain a binned x index. Rectangle indexes use positions
+   bound to fields so the packed index survives parameter-only changes.
 5. `webGpuMarkAdapter.js` translates Core encoders, resolved scales,
    selections, properties, and typed series into a renderer mark definition and
    configuration. The plan caches this shape until packed data or an

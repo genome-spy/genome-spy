@@ -2964,3 +2964,48 @@ expression evaluation and field diagnostics in Core. Measure bulk writes for
 selected spans before considering GPU-side indirection or a new storage
 contract. Extend parity to other marks before making the column path the general
 WebGPU path.
+
+### WebGPU rectangles prepare directly from columns
+
+The experimental Core WebGPU adapter now uses the existing publication and
+placement caches to retain ordered column blocks for rectangle marks.
+`webGpuMarkData.js` packs facet ranges in one traversal and indexes stable field
+positions in logical instance order. A parameter can update an expression
+position without replacing its data, so expression positions use the full facet
+range. `webGpuMarkAdapter.js` still owns channel conversion. Field access binds
+once per block, and expression access reads a record when the accessor needs
+one. The renderer receives the same typed series and instance ranges. Picking
+IDs and nonvisual category inputs share the same logical order as position and
+color.
+
+Five alternating Chromium pairs compared the pre-integration adapter at
+`af8315d7f` with the integrated path over the same 1,056-profile fixture and
+pinned WebGPU renderer. Medians include queue completion where indicated.
+
+| ChromHMM stage, median ms           | Previous adapter | Integrated |
+| ----------------------------------- | ---------------: | ---------: |
+| Startup through GPU completion      |            3,888 |      2,067 |
+| Covered zoom through GPU completion |             30.2 |       30.5 |
+| Replacement through GPU completion  |            3,730 |      1,806 |
+| Replacement mark data and x index   |            2,112 |         63 |
+| Replacement series preparation      |               75 |        187 |
+
+Every replacement improved, with a median paired gain of 1,923 ms and a range of
+1,871–2,010 ms. Column-backed series conversion remains slower than the
+optimized row conversion. The savings come from skipping bulk materialization
+while constructing the packed data and ranges.
+
+The full ChromHMM audit matched output at startup, covered zoom, replacement,
+regrouping, and provenance restore. The replacement matched ordered detail
+records, a nonempty summary pick, and 56,022,292 bytes of storage-buffer writes.
+The ordinary unfaceted cCRE track matched ordered records, domains, and frames
+at startup and replacement. Unit regressions cover nonzero selected facet
+offsets, repeated physical rows, exact picking IDs, high-precision positions,
+null quantitative values, and expression parameter updates without a new
+publication.
+
+The integrated path adds a net 174 lines of production JavaScript. The change
+uses the current WebGPU API and ordinary build-time renderer selection.
+
+Core, App, Inspector, and the dataflow benchmark passed 5,244 tests. Core
+TypeScript, lint on the changed code, and release policy checks passed.

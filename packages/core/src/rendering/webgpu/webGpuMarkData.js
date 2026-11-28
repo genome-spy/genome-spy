@@ -1,11 +1,70 @@
+import ColumnarReadout from "../../data/columnarReadout.js";
+import {
+    bindColumnarAccessor,
+    bindRecord,
+} from "../../data/columnar/accessors.js";
+import {
+    materializeRow,
+    physicalIndex,
+    rowCount,
+} from "../../data/columnar/block.js";
 import { getMarkFacet } from "../immediate/markData.js";
 import { getFacetRowArray } from "../facetRows.js";
 import { countPerformance } from "../../debug/performanceProfiler.js";
 import {
     buildMarkXIndex,
+    createMarkXIndexer,
     createMarkXIndexSpec,
     getMarkXIndexScaleResolution,
 } from "../xIndex/markXIndex.js";
+
+/** @typedef {import("../../data/columnar/block.js").Block} Block */
+/** @typedef {import("../../data/dataReadout.js").Datum} Datum */
+/** @typedef {import("../../data/dataReadout.js").FacetRows} FacetRows */
+/** @typedef {import("../../types/encoder.js").Accessor} Accessor */
+/** @typedef {import("../../spec/channel.js").Scalar} Scalar */
+/** @typedef {Datum[] | ColumnarMarkData} MarkData */
+
+/** Published blocks in packed instance order, including each logical selection. */
+export class ColumnarMarkData {
+    /** @type {Datum | undefined} */
+    #first;
+
+    /** @param {readonly Block[]} blocks Nonempty blocks in draw order. @param {number} length */
+    constructor(blocks, length) {
+        this.blocks = blocks;
+        this.length = length;
+    }
+
+    /** The config sometimes supplies a representative datum to a constant encoder. */
+    firstDatum() {
+        const block = this.blocks[0];
+        if (block)
+            this.#first ??= materializeRow(block, physicalIndex(block, 0));
+        return this.#first;
+    }
+
+    /** @param {Accessor} accessor @param {(value: Scalar, index: number) => void} visit */
+    forEachValue(accessor, visit) {
+        let offset = 0;
+        for (const block of this.blocks) {
+            const read = bindColumnarAccessor(
+                block,
+                accessor,
+                bindRecord(block)
+            );
+            const count = rowCount(block);
+            const selection = block.selection;
+            if (selection) {
+                for (let i = 0; i < count; i++)
+                    visit(read(selection[i]), offset + i);
+            } else {
+                for (let i = 0; i < count; i++) visit(read(i), offset + i);
+            }
+            offset += count;
+        }
+    }
+}
 
 /** @type {WeakMap<import("../../marks/mark.js").default, PackedMarkData>} */
 const PACKED_DATA_CACHE = new WeakMap();
@@ -45,56 +104,76 @@ export function getPackedMarkData(mark, placementSource) {
         return cached;
     }
 
+    const columnar =
+        readout instanceof ColumnarReadout &&
+        readout.isPublicationReady() &&
+        mark.getType() === "rect";
+    const blockBatches = columnar
+        ? new Map(
+              readout.snapshot.facets.map(({ key, blocks }) => [
+                  readout.getFacetRows(key?.slice()),
+                  blocks,
+              ])
+          )
+        : undefined;
+    const indexSpec = createMarkXIndexSpec(mark);
+    // A position expression can change on a config-only revision. The packed
+    // column index can be reused only when its inputs are stable fields.
+    const xIndexSpec =
+        columnar &&
+        (!indexSpec?.xAccessor.fieldBinding ||
+            (indexSpec.x2Accessor && !indexSpec.x2Accessor.fieldBinding))
+            ? undefined
+            : indexSpec;
+
     const unFaceted = readout.getFacetRows(undefined);
-    const xIndexSpec = createMarkXIndexSpec(mark);
-    /** @type {Map<import("../../data/dataReadout.js").FacetRows, PackedMarkRange>} */
+    const batches = unFaceted?.length
+        ? [unFaceted]
+        : topology
+          ? topology.facetIds.map((facetId) =>
+                facetId ? readout.getFacetRows(facetId) : undefined
+            )
+          : Array.from(readout.getFacetBatches(), ([, rows]) => rows);
+    const length = batches.reduce(
+        (total, batch) => total + (batch?.length ?? 0),
+        0
+    );
+    const rows = columnar
+        ? undefined
+        : unFaceted?.length
+          ? getFacetRowArray(unFaceted)
+          : new Array(length);
+    /** @type {Block[]} */
+    const orderedBlocks = [];
+    /** @type {Map<FacetRows, PackedMarkRange>} */
     const ranges = new Map();
     /** @type {PackedMarkRange[] | undefined} */
-    let placementRanges;
-    /** @type {object[]} */
-    let data;
+    const placementRanges = topology && !unFaceted?.length ? [] : undefined;
 
-    if (unFaceted?.length) {
-        data = getFacetRowArray(unFaceted);
-        ranges.set(
-            unFaceted,
-            createPackedRange(xIndexSpec, data, 0, data.length)
-        );
-    } else {
-        const batches = topology
-            ? topology.facetIds.map((facetId) =>
-                  facetId ? readout.getFacetRows(facetId) : undefined
-              )
-            : Array.from(readout.getFacetBatches(), ([, rows]) => rows);
-        data = new Array(
-            batches.reduce((total, batch) => total + (batch?.length ?? 0), 0)
-        );
-        if (topology) {
-            placementRanges = [];
-        }
-        let dataIndex = 0;
-        for (
-            let placementIndex = 0;
-            placementIndex < batches.length;
-            placementIndex++
-        ) {
-            const batch = batches[placementIndex];
-            const firstInstance = dataIndex;
-            if (batch) {
-                for (const datum of batch) {
-                    data[dataIndex++] = datum;
-                }
+    let firstInstance = 0;
+    for (const batch of batches) {
+        const count = batch?.length ?? 0;
+        const blocks = blockBatches?.get(batch);
+        if (blocks) {
+            for (const block of blocks) {
+                if (rowCount(block)) orderedBlocks.push(block);
             }
-            const range = createPackedRange(
-                xIndexSpec,
-                data,
-                firstInstance,
-                dataIndex
-            );
-            if (batch) ranges.set(batch, range);
-            placementRanges?.push(range);
+        } else if (rows && batch && batch !== unFaceted) {
+            let i = firstInstance;
+            for (const datum of batch) rows[i++] = datum;
         }
+        const range = createPackedRange(
+            xIndexSpec,
+            rows,
+            blocks,
+            firstInstance,
+            count
+        );
+        if (batch) ranges.set(batch, range);
+        placementRanges?.push(range);
+        firstInstance += count;
     }
+    const data = rows ?? new ColumnarMarkData(orderedBlocks, length);
 
     const packed = {
         readout,
@@ -114,31 +193,68 @@ export function getPackedMarkData(mark, placementSource) {
     return packed;
 }
 
+/** @typedef {import("../xIndex/markXIndex.js").MarkXIndexSpec} MarkXIndexSpec */
+
 /**
- * @param {import("../xIndex/markXIndex.js").MarkXIndexSpec | undefined} spec
- * @param {object[]} data
+ * @param {MarkXIndexSpec | undefined} spec
+ * @param {Datum[] | undefined} rows
+ * @param {readonly Block[] | undefined} blocks
  * @param {number} firstInstance
- * @param {number} endInstance
+ * @param {number} instanceCount
  * @returns {PackedMarkRange}
  */
-function createPackedRange(spec, data, firstInstance, endInstance) {
+function createPackedRange(spec, rows, blocks, firstInstance, instanceCount) {
     /** @type {PackedMarkRange} */
-    const range = {
-        firstInstance,
-        instanceCount: endInstance - firstInstance,
-    };
-    if (!spec || !range.instanceCount) {
-        return range;
-    }
+    const range = { firstInstance, instanceCount };
+    if (!spec || !instanceCount) return range;
 
     countPerformance("webgpuXIndexBuilds");
-    const xIndex = buildMarkXIndex(spec, data, firstInstance, endInstance);
+    const xIndex = blocks
+        ? buildColumnarXIndex(spec, blocks, firstInstance, instanceCount)
+        : buildMarkXIndex(
+              spec,
+              rows,
+              firstInstance,
+              firstInstance + instanceCount
+          );
     if (!xIndex) {
         countPerformance("webgpuXIndexRejectedBuilds");
         return range;
     }
     range.xIndex = xIndex;
     return range;
+}
+
+/**
+ * @param {MarkXIndexSpec} spec
+ * @param {readonly Block[]} blocks
+ * @param {number} offset
+ * @param {number} count
+ */
+function buildColumnarXIndex(spec, blocks, offset, count) {
+    /** @type {(row: number) => Scalar} */
+    let readX;
+    /** @type {(row: number) => Scalar} */
+    let readX2;
+    const indexer = createMarkXIndexer(
+        count,
+        spec.indexDomain,
+        (/** @type {number} */ row) => /** @type {number} */ (readX(row)),
+        spec.x2Accessor && ((row) => /** @type {number} */ (readX2(row)))
+    );
+    for (const block of blocks) {
+        const length = rowCount(block);
+        if (!length) continue;
+        const record = bindRecord(block);
+        readX = bindColumnarAccessor(block, spec.xAccessor, record);
+        readX2 =
+            spec.x2Accessor &&
+            bindColumnarAccessor(block, spec.x2Accessor, record);
+        for (let i = 0; i < length; i++, offset++) {
+            indexer(physicalIndex(block, i), offset, offset + 1);
+        }
+    }
+    return indexer.getIndex();
 }
 
 /**
@@ -176,8 +292,8 @@ export function getPackedMarkRange(mark, options, packed) {
  * @property {number | undefined} xIndexDomainStart
  * @property {number | undefined} xIndexDomainEnd
  * @property {import("../xIndex/markXIndex.js").MarkXIndexSpec | undefined} xIndexSpec
- * @property {object[]} data
- * @property {Map<import("../../data/dataReadout.js").FacetRows, PackedMarkRange>} ranges
+ * @property {MarkData} data
+ * @property {Map<FacetRows, PackedMarkRange>} ranges
  * @property {PackedMarkRange[] | undefined} placementRanges
  */
 

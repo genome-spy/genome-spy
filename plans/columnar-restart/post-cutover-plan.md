@@ -257,14 +257,35 @@ Evaluate hyparquet's wide-schema improvement as a separate dependency
 change. Use the smaller 1.31.5 upgrade or test the latest release's nullable
 composites and indexed range behavior against the current loader contract.
 
-A scratch WebGPU trial built rectangle series from selected column spans.
-ChromHMM's median replacement through GPU completion fell from 3,727 to
-1,847 ms. The trial kept the existing buffer format and instance ranges.
-Use this result to design column-first WebGPU preparation around ordered
-spans, and benchmark bulk conversion on real selected data. Verify several
-marks and both faceted and unfaceted views. Keep the current WebGL rectangle
-draw path.
-[WebGPU column preparation trial](journal.md#column-first-webgpu-rectangle-preparation)
+### WebGPU rectangle preparation
+
+The experimental Core WebGPU adapter now prepares rectangles directly from
+selected column blocks. On the scaled ChromHMM fixture, the integrated
+adapter reduced median replacement through GPU completion from 3,730 to
+1,806 ms.
+[WebGPU integration and parity](journal.md#webgpu-rectangles-prepare-directly-from-columns)
+
+Keep one cache and one traversal of packed facet membership. For rectangles,
+collect the ordered blocks from the ready columnar snapshot. Existing
+topology determines each facet's logical draw range, including empty ranges
+and repeated selections. The same packed ranges serve normal and picking
+draws. Build the existing binned x index in logical order when position
+accessors bind to stable fields. Expression positions use the full instance
+range so changing a parameter cannot leave a stale culling index. The renderer
+receives typed series and instance ranges and owns GPU resources.
+
+Use the same series conversion and validation for row and column input.
+Ordinary fields bind per block through Core's field reader. An accessor that
+needs a record can materialize it at the point of use. Series cache identity
+continues to include the packed data and accessor. Expression-backed series
+respond to the existing mark configuration revision. Other marks continue to
+use row batches. Keep the WebGL rectangle renderer outside this milestone.
+
+The tests cover selected publications, empty facets, nonzero ranges,
+expression replay, typed series, and picking IDs. ChromHMM and cCRE matched
+the pre-integration WebGPU adapter. Before expanding the path to more marks,
+measure bulk series conversion on selected blocks and preserve the existing
+encoder diagnostics and draw ordering.
 
 ## Benchmark and release checks
 

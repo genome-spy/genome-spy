@@ -1,11 +1,15 @@
-import { describe, expect, test, vi } from "vitest";
+import { assert, describe, expect, test, vi } from "vitest";
 import { InternMap } from "internmap";
 
 import { packRows } from "../../data/columnar/fromRows.js";
 import { snapshot } from "../../data/columnar/collector.js";
 import ColumnarReadout from "../../data/columnarReadout.js";
 import PlacementSource from "../../view/layout/placementSource.js";
-import { getPackedMarkData, getPackedMarkRange } from "./webGpuMarkData.js";
+import {
+    ColumnarMarkData,
+    getPackedMarkData,
+    getPackedMarkRange,
+} from "./webGpuMarkData.js";
 
 /** @param {number} value */
 function constantEncoder(value) {
@@ -28,6 +32,7 @@ function createXEncoder(scale) {
             channelDef: { field: "x" },
             constant: false,
             fields: ["x"],
+            fieldBinding: { field: "x" },
         }
     );
     return Object.assign(
@@ -84,39 +89,69 @@ function createIndexedMark(facetBatches) {
 }
 
 describe("WebGPU mark data", () => {
-    test("indexes nonzero packed facet ranges", () => {
-        const firstFacet = ["first"];
-        const secondFacet = ["second"];
-        const firstData = [{ x: 10 }, { x: 20 }];
-        const secondData = [{ x: 70 }, { x: 80 }];
-        const fixture = createIndexedMark(
-            new InternMap(
-                [
-                    [firstFacet, firstData],
-                    [secondFacet, secondData],
-                ],
-                JSON.stringify
-            )
-        );
-        const source = new PlacementSource();
-        source.replaceTopology([firstFacet, secondFacet], new Float32Array(8));
+    test.each(["row", "columnar"])(
+        "indexes nonzero %s facet ranges",
+        (engine) => {
+            const firstFacet = ["first"];
+            const secondFacet = ["second"];
+            const firstData = [{ x: 10 }, { x: 20 }];
+            const secondData = [{ x: 70 }, { x: 80 }];
+            const fixture = createIndexedMark(
+                new InternMap(
+                    [
+                        [firstFacet, firstData],
+                        [secondFacet, secondData],
+                    ],
+                    JSON.stringify
+                )
+            );
+            if (engine === "columnar") {
+                const readout = new ColumnarReadout();
+                readout.install({
+                    status: "ready",
+                    snapshot: snapshot(
+                        [
+                            { key: firstFacet, blocks: [packRows(firstData)] },
+                            {
+                                key: secondFacet,
+                                blocks: [
+                                    {
+                                        ...packRows([...secondData].reverse()),
+                                        selection: Uint32Array.of(1, 0),
+                                    },
+                                ],
+                            },
+                        ],
+                        1
+                    ),
+                });
+                fixture.mark.unitView.getDataReadout = () => readout;
+                fixture.mark.getType = () => "rect";
+            }
+            const source = new PlacementSource();
+            source.replaceTopology(
+                [firstFacet, secondFacet],
+                new Float32Array(8)
+            );
 
-        const packed = getPackedMarkData(fixture.mark, source);
-        const secondRange = getPackedMarkRange(
-            fixture.mark,
-            { placement: { source, index: 1 } },
-            packed
-        );
-        const target = /** @type {[number, number]} */ ([0, 0]);
+            const packed = getPackedMarkData(fixture.mark, source);
+            const secondRange = getPackedMarkRange(
+                fixture.mark,
+                { placement: { source, index: 1 } },
+                packed
+            );
+            const target = /** @type {[number, number]} */ ([0, 0]);
 
-        expect(secondRange).toMatchObject({
-            firstInstance: 2,
-            instanceCount: 2,
-        });
-        secondRange.xIndex(65, 75, target);
-        expect(target[0]).toBeGreaterThanOrEqual(2);
-        expect(target[1]).toBeLessThanOrEqual(4);
-    });
+            expect(secondRange).toMatchObject({
+                firstInstance: 2,
+                instanceCount: 2,
+            });
+            secondRange.xIndex(65, 75, target);
+            expect(target[0]).toBeGreaterThanOrEqual(2);
+            expect(target[1]).toBeGreaterThan(target[0]);
+            expect(target[1]).toBeLessThanOrEqual(4);
+        }
+    );
 
     test("rebuilds packed x indexes when encoder identity changes", () => {
         const data = [{ x: 10 }, { x: 20 }];
@@ -213,6 +248,7 @@ describe("WebGPU mark data", () => {
                 readout = createReadout(batches, 4);
             }
             const mark = /** @type {any} */ ({
+                getType: () => "rect",
                 unitView: {
                     getDataReadout: () => readout,
                     getPathString: () => "test",
@@ -225,7 +261,15 @@ describe("WebGPU mark data", () => {
             );
 
             const packed = getPackedMarkData(mark, source);
-            expect(packed.data).toEqual([...firstData, ...lastData]);
+            expect(packed.data.length).toBe(3);
+            if (engine === "columnar") {
+                expect(packed.data).toBeInstanceOf(ColumnarMarkData);
+                expect(
+                    /** @type {ColumnarMarkData} */ (packed.data).firstDatum()
+                ).toEqual(firstData[0]);
+            } else {
+                expect(packed.data).toEqual([...firstData, ...lastData]);
+            }
             const facetLookup = vi.spyOn(readout, "getFacetRows");
             facetLookup.mockClear();
             expect(
@@ -265,6 +309,7 @@ describe("WebGPU mark data", () => {
         const packed = getPackedMarkData(mark, source);
 
         expect(packed.data).toHaveLength(batch.length);
+        assert(Array.isArray(packed.data));
         expect(packed.data[0]).toBe(batch[0]);
         expect(packed.data.at(-1)).toBe(batch.at(-1));
         expect(packed.placementRanges).toEqual([

@@ -1,3 +1,6 @@
+import ColumnarReadout from "../../data/columnarReadout.js";
+import { snapshot } from "../../data/columnar/collector.js";
+import { ColumnarMarkData, getPackedMarkData } from "./webGpuMarkData.js";
 import { describe, expect, onTestFinished, test, vi } from "vitest";
 import { rgba8Unorm } from "@genome-spy/webgpu-renderer";
 import { createHeadlessEngine } from "../../genomeSpy/headlessBootstrap.js";
@@ -2022,6 +2025,136 @@ describe("WebGPU mark adapter", () => {
         expect(channels.strokeWidth).toEqual({ value: 0 });
         expect(channels.hatchPattern).toEqual({ value: 0, type: "u32" });
     });
+
+    test.each(["field", "expression"])(
+        "prepares selected rectangle series with %s positions",
+        async (position) => {
+            const start = 2 ** 32 + 17;
+            const { view } = await createHeadlessEngine({
+                name: "selected-rectangles",
+                mark: "rect",
+                data: {
+                    values: [
+                        { start, stop: start + 10, score: 2, state: "A" },
+                        {
+                            start: start + 20,
+                            stop: start + 30,
+                            score: null,
+                            state: "B",
+                        },
+                    ],
+                },
+                params: [{ name: "shift", value: 0 }],
+                encoding: {
+                    x: {
+                        ...(position === "field"
+                            ? { field: "start" }
+                            : { expr: "datum.start + shift" }),
+                        type: "index",
+                        scale: {
+                            domain: [start - 10, start + 40],
+                            ...(position === "expression" && { zoom: false }),
+                        },
+                    },
+                    x2: { field: "stop" },
+                    y: {
+                        field: "score",
+                        type: "quantitative",
+                        scale: { domain: [0, 10] },
+                    },
+                    y2: {
+                        expr: "datum.stop - datum.start - 10 + shift",
+                        type: "quantitative",
+                    },
+                    color: {
+                        field: "state",
+                        type: "nominal",
+                        scale: { domain: ["A", "B"] },
+                    },
+                },
+            });
+            onTestFinished(() => view.disposeSubtree());
+            const unit = /** @type {UnitView} */ (
+                view
+                    .getDescendants()
+                    .find(
+                        (candidate) => candidate.name === "selected-rectangles"
+                    )
+            );
+            const readout = unit.getDataReadout();
+            if (!(readout instanceof ColumnarReadout)) {
+                throw new Error("Expected a columnar rectangle publication.");
+            }
+            const original = readout.snapshot;
+            const [{ blocks }] = original.facets;
+            readout.install({
+                status: "ready",
+                snapshot: snapshot(
+                    [
+                        {
+                            key: null,
+                            blocks: [
+                                {
+                                    ...blocks[0],
+                                    selection: Uint32Array.of(0, 0, 1),
+                                },
+                            ],
+                        },
+                    ],
+                    original.revision + 1
+                ),
+            });
+
+            const packed = getPackedMarkData(unit.mark);
+            expect(packed.data).toBeInstanceOf(ColumnarMarkData);
+            expect(packed.xIndexSpec !== undefined).toBe(position === "field");
+            const { firstInstance, instanceCount, xIndex } = [
+                ...packed.ranges.values(),
+            ][0];
+            expect([firstInstance, instanceCount]).toEqual([0, 3]);
+            expect(xIndex !== undefined).toBe(position === "field");
+            const rows = Array.from(readout.getData());
+
+            /** @param {import("./webGpuMarkData.js").MarkData} data */
+            const channels = (data) =>
+                /** @type {any} */ (
+                    createWebGpuMarkConfig(
+                        unit.mark,
+                        {},
+                        Rectangle.create(0, 0, 100, 100),
+                        data
+                    ).config
+                ).channels;
+            const readFromRecords = channels(rows);
+            const readFromBlocks = channels(packed.data);
+            for (const channel of ["x", "x2", "y", "y2", "fill", "uniqueId"]) {
+                expect(readFromBlocks[channel].data).toEqual(
+                    readFromRecords[channel].data
+                );
+            }
+            expect(readFromBlocks.x.data).toBeInstanceOf(Uint32Array);
+            expect(readFromBlocks.x.data).toHaveLength(6);
+            expect(readFromBlocks.y.data).toEqual(Float32Array.of(2, 2, NaN));
+            expect(readFromBlocks.uniqueId.data).toEqual(
+                Uint32Array.from(rows, (row) => Number(row.__uniqueId))
+            );
+
+            const previousRevision = getWebGpuMarkConfigRevision(unit.mark);
+            unit.paramRuntime.setValue("shift", 4);
+            await unit.paramRuntime.whenPropagated();
+            expect(getWebGpuMarkConfigRevision(unit.mark)).toBeGreaterThan(
+                previousRevision
+            );
+            expect(getPackedMarkData(unit.mark)).toBe(packed);
+            const updated = channels(packed.data);
+            expect(updated.y2.data).toEqual(Float32Array.of(4, 4, 4));
+            if (position === "expression") {
+                expect(updated.x.data).not.toEqual(readFromBlocks.x.data);
+            } else {
+                expect(updated.x.data).toBe(readFromBlocks.x.data);
+            }
+        }
+    );
 
     test("keeps clamping local to the selected axes after resizing", () => {
         for (const clamp of [false, "x", "y", true]) {
