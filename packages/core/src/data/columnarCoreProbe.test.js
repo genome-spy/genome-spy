@@ -1,30 +1,12 @@
 import { expect, onTestFinished, test, vi } from "vitest";
-import {
-    Graph,
-    createFilter,
-    createFormula,
-    createIdentifier,
-    createLookup,
-    createPublish,
-    packRows,
-    physicalIndex,
-    rowCount,
-} from "./columnar/index.js";
-import { bindField, fieldPath } from "./columnar/fields.js";
-import Collector from "./collector.js";
+import ColumnarReadout from "./columnarReadout.js";
 import { isDataReady } from "./dataReadiness.js";
-import FlowNode from "./flowNode.js";
-import { NamedDataBinding } from "./namedDataScope.js";
-import NamedSource from "./sources/namedSource.js";
-import UrlSource from "./sources/urlSource.js";
 import { UNIQUE_ID_KEY } from "./transforms/identifier.js";
 import {
-    createHeadlessViewHierarchy,
-    prepareViewHierarchy,
+    createHeadlessEngine,
+    createHeadlessViewContext,
 } from "../genomeSpy/headlessBootstrap.js";
 import InteractionController from "../genomeSpy/interactionController.js";
-import { compileExpression } from "../paramRuntime/expressionCompiler.js";
-import createDomain from "../utils/domainArray.js";
 import { createTestEmbed } from "../view/embedTestUtils.js";
 import Rectangle from "../view/layout/rectangle.js";
 import ViewRenderingContext from "../view/renderingContext/viewRenderingContext.js";
@@ -35,12 +17,6 @@ import {
 import { createViewMutationApi } from "../view/viewMutationApi.js";
 import UnitView from "../view/unitView.js";
 
-/** @typedef {import("./columnar/graph.js").CollectorState} CollectorState */
-/** @typedef {import("./columnar/graph.js").SourceUpdate} SourceUpdate */
-/** @typedef {import("./columnar/graph.js").Handle} Handle */
-/** @typedef {import("./columnar/graph.js").Values} Values */
-/** @typedef {import("../paramRuntime/types.js").ParamRef<unknown>} ParamRef */
-/** @typedef {import("./flowNode.js").Datum} Datum */
 /** @typedef {import("../types/flowBatch.js").FileBatch} FileBatch */
 /** @typedef {import("../view/view.js").default} View */
 
@@ -142,348 +118,6 @@ function stubCsv() {
     });
 }
 
-/** Taps the ordinary Core loader at its file and completion boundaries. */
-class SourceBatches extends FlowNode {
-    /** @type {{file: FileBatch, rows: Datum[]}[]} */
-    batches = [];
-
-    /** @param {(completed: boolean) => void} publish */
-    constructor(publish) {
-        super();
-        this.publish = publish;
-    }
-
-    reset() {
-        this.batches = [];
-        this.publish(false);
-    }
-
-    /** @param {import("../types/flowBatch.js").FlowBatch} file */
-    beginBatch(file) {
-        if (file.type !== "file") throw new Error("Expected a file batch.");
-        this.batches.push({ file, rows: [] });
-    }
-
-    /** @param {Datum} row */
-    handle(row) {
-        this.batches.at(-1).rows.push(row);
-    }
-
-    complete() {
-        this.publish(true);
-    }
-}
-
-/** A test-owned endpoint for the Core consumers exercised by the probe. */
-class SnapshotCollector extends Collector {
-    /** @type {CollectorState} */
-    state = { status: "pending" };
-
-    /** @type {{ id: number, row: Datum } | undefined} */
-    #picked;
-
-    rowReads = 0;
-
-    /** @param {CollectorState} state */
-    install(state) {
-        this.state = state;
-        this.completed = state.status === "ready";
-        this.dataRevision++;
-        this.#picked = undefined;
-    }
-
-    notify() {
-        for (const observer of this.observers) observer(this);
-    }
-
-    get snapshot() {
-        if (this.state.status !== "ready")
-            throw new Error("Snapshot is not ready.");
-        return this.state.snapshot;
-    }
-
-    /** @param {number} index */
-    readRow(index) {
-        this.rowReads++;
-        return this.snapshot.readRow(index);
-    }
-
-    *getData() {
-        for (let i = 0, length = this.snapshot.rowCount; i < length; i++) {
-            yield this.readRow(i);
-        }
-    }
-
-    getItemCount() {
-        return this.completed ? this.snapshot.rowCount : 0;
-    }
-
-    /** @param {string} _key @param {() => void} listener */
-    subscribeDomainChanges(_key, listener) {
-        return this.observe(() => listener());
-    }
-
-    /** @type {Collector["getDomain"]} */
-    getDomain(_key, type, accessor) {
-        const domain = createDomain(type);
-        if (accessor.constant) {
-            domain.extend(accessor({}));
-        } else if (this.completed) {
-            if (!("field" in accessor.channelDef)) {
-                throw new Error("The probe expects field encodings.");
-            }
-            const path = fieldPath(accessor.channelDef.field);
-            for (const { blocks } of this.snapshot.facets) {
-                for (const block of blocks) {
-                    const read = bindField(block, path);
-                    for (let i = 0, length = rowCount(block); i < length; i++) {
-                        domain.extend(read(physicalIndex(block, i)));
-                    }
-                }
-            }
-        }
-        return domain;
-    }
-
-    /** @param {number} id */
-    findDatumByUniqueId(id) {
-        if (!this.completed) return;
-        if (this.#picked?.id === id) return this.#picked.row;
-        let logical = 0;
-        for (const { blocks } of this.snapshot.facets) {
-            for (const block of blocks) {
-                const ids = block.columns[UNIQUE_ID_KEY];
-                for (
-                    let i = 0, length = rowCount(block);
-                    i < length;
-                    i++, logical++
-                ) {
-                    if (ids[physicalIndex(block, i)] === id) {
-                        const row = this.readRow(logical);
-                        this.#picked = { id, row };
-                        return row;
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
- * @param {View} root
- * @param {() => void} [invalidatePicks]
- */
-function createProbe(root, invalidatePicks) {
-    const graph = new Graph();
-    const runtime = root.paramRuntime;
-    /** @type {Map<Handle, () => SourceUpdate>} */
-    const pendingSources = new Map();
-    /** @type {Map<Handle, ParamRef>} */
-    const pendingParameters = new Map();
-    /** @type {Map<Handle, SnapshotCollector>} */
-    const collectors = new Map();
-
-    function settle() {
-        const sources = new Map(
-            Array.from(pendingSources, ([handle, read]) => [handle, read()])
-        );
-        const parameters = new Map(
-            Array.from(pendingParameters, ([handle, ref]) => [
-                handle,
-                ref.get(),
-            ])
-        );
-        pendingSources.clear();
-        pendingParameters.clear();
-
-        const result = graph.settle({ sources, parameters });
-        for (const [handle, state] of result.collectors) {
-            collectors.get(handle).install(state);
-        }
-        if (result.collectors.size) invalidatePicks?.();
-        for (const handle of result.collectors.keys()) {
-            collectors.get(handle).notify();
-        }
-    }
-
-    /** @param {import("./sources/dataSource.js").default} source @param {Handle[]} owned */
-    function attachSource(source, owned) {
-        const handle = graph.source(source.label);
-        const batches = new SourceBatches((completed) => {
-            pendingSources.set(handle, () => {
-                if (!completed) return { status: "pending" };
-                if (!source.resultSuccessful) {
-                    return {
-                        status: "failed",
-                        error: new Error("Source completion failed."),
-                    };
-                }
-                return {
-                    status: "ready",
-                    table: [
-                        {
-                            key: null,
-                            blocks: batches.batches.map(({ rows, file }) =>
-                                packRows(rows, file)
-                            ),
-                        },
-                    ],
-                };
-            });
-            runtime.requestUpdate(settle);
-            // Named datasets publish synchronously after the enclosing transaction.
-            if (completed && source.replaysSynchronously) {
-                runtime.flushNow({ afterTransaction: true });
-            }
-        });
-        source.addChild(batches);
-        root.context.dataFlow.addDataSource(source);
-        owned.push(handle);
-        root.registerDisposer(() =>
-            root.context.dataFlow.removeDataSource(source)
-        );
-        return handle;
-    }
-
-    /**
-     * @param {View} view
-     * @param {Handle} input
-     * @param {(compile: import("./columnar/expressions/compile.js").ExpressionCompiler) => import("./columnar/graph.js").Operator} make
-     * @param {Handle[]} owned
-     */
-    function attachExpression(view, input, make, owned) {
-        /** @type {Map<string, ParamRef>} */
-        const scaleRefs = new Map();
-        const operator = make((text) => {
-            const helpers = {};
-            const compiled = compileExpression(text, helpers, {
-                resolveScaleResolution: (/** @type {string} */ channel) =>
-                    view.getScaleResolution(
-                        /** @type {import("../spec/channel.js").ChannelWithScale} */ (
-                            channel
-                        )
-                    ),
-            });
-            const dependencies = compiled.scaleDependencies.map((ref) => {
-                const name = "\0scale" + scaleRefs.size;
-                scaleRefs.set(name, ref);
-                return name;
-            });
-            /** @param {Values} values */
-            const globals = (values) => ({ ...helpers, ...values });
-            return {
-                globals: compiled.globals,
-                dependencies,
-                createEvaluator: (values) =>
-                    compiled.createEvaluator(globals(values)),
-                createBlockEvaluator:
-                    compiled.createBlockEvaluator &&
-                    ((kind) => {
-                        const evaluate = compiled.createBlockEvaluator(kind);
-                        return (values, length, selection) =>
-                            evaluate(globals(values), length, selection);
-                    }),
-            };
-        });
-        const parameters = Object.fromEntries(
-            operator.parameters.map((name) => {
-                const ref =
-                    scaleRefs.get(name) ?? view.paramRuntime.getParamRef(name);
-                if (!ref) throw new Error("Missing Core parameter: " + name);
-                const handle = graph.parameter(name, ref.get());
-                owned.push(handle);
-                const unsubscribe = ref.subscribe(() => {
-                    pendingParameters.set(handle, ref);
-                    runtime.requestUpdate(settle);
-                });
-                view.registerDisposer(() => {
-                    unsubscribe();
-                    pendingParameters.delete(handle);
-                });
-                return [name, handle];
-            })
-        );
-        const result = graph.transform(input, operator, { parameters });
-        owned.push(result);
-        return result;
-    }
-
-    /**
-     * @param {string} name
-     * @param {Handle} input
-     * @param {{expr: string, as: string}} formula
-     * @param {Handle[]} [owned]
-     */
-    function attachTrack(name, input, formula, owned = []) {
-        const view = unit(root, name);
-        const selected = attachExpression(
-            view,
-            input,
-            (compile) => createFilter(filter, compile),
-            owned
-        );
-        const projected = attachExpression(
-            view,
-            selected,
-            (compile) => createFormula(formula, compile),
-            owned
-        );
-        const identified = graph.transform(projected, createIdentifier());
-        const handle = graph.collect(identified, name);
-        const collector = new SnapshotCollector();
-        owned.push(identified, handle);
-        collectors.set(handle, collector);
-        view.context.dataFlow.addCollector(collector);
-        view.flowHandle = { collector };
-        view._setDataInitializationState("ready");
-        view.mark.initializeEncoders();
-        view.getScaleResolution("y").bindDomainInputs();
-
-        view.registerDisposer(() => {
-            graph.dispose(owned);
-            collectors.delete(handle);
-        });
-        return collector;
-    }
-
-    /** @type {Handle[]} */
-    const shared = [];
-    root.registerDisposer(() => {
-        runtime.cancelUpdate(settle);
-        graph.dispose(shared);
-    });
-    const binding = root.namedDataScope.getLocalBinding("weights");
-    if (!(binding instanceof NamedDataBinding))
-        throw new Error("Expected named data binding.");
-    const csv = new UrlSource(data, root);
-    const named = new NamedSource({ name: "weights" }, root, binding);
-    const primary = attachSource(csv, shared);
-    const weights = attachSource(named, shared);
-    const summary = graph.transform(
-        attachExpression(
-            root,
-            weights,
-            (compile) => createFormula(summarize, compile),
-            shared
-        ),
-        createPublish(publish)
-    );
-    shared.push(summary);
-
-    const joined = graph.transform(primary, createLookup(lookup), {
-        sides: { lookup: summary },
-    });
-    const scaled = attachTrack("scaled", joined, leftFormula, [joined]);
-    const unscaled = attachTrack("unscaled", primary, rightFormula);
-    return {
-        csv,
-        named,
-        scaled,
-        unscaled,
-        views: createViewMutationApi({ viewRoot: root }),
-    };
-}
-
 /** @param {View} root @param {string} name */
 function unit(root, name) {
     const view = getRequiredView(root, name);
@@ -501,14 +135,26 @@ function arrange(root, width) {
 
 /** @param {() => void} [invalidatePicks] */
 async function openProbe(invalidatePicks) {
-    const { view: root } = await createHeadlessViewHierarchy(fixture());
+    const { view: root } = await createHeadlessEngine(fixture(), {
+        columnar: true,
+    });
     onTestFinished(() => root.disposeSubtree());
-    prepareViewHierarchy(root);
-    const probe = createProbe(root, invalidatePicks);
+    const scaled = unit(root, "scaled").getDataReadout();
+    const unscaled = unit(root, "unscaled").getDataReadout();
+    if (
+        !(scaled instanceof ColumnarReadout) ||
+        !(unscaled instanceof ColumnarReadout)
+    ) {
+        throw new Error("Expected columnar readouts.");
+    }
+    if (invalidatePicks) root.registerDisposer(scaled.observe(invalidatePicks));
     await arrange(root, 100);
-    await Promise.all([probe.csv.load(), probe.named.load()]);
-    await root.paramRuntime.whenPropagated();
-    return { root, ...probe };
+    return {
+        root,
+        scaled,
+        unscaled,
+        views: createViewMutationApi({ viewRoot: root }),
+    };
 }
 
 const all = /** @type {const} */ ({ scope: "all", limit: 10 });
@@ -532,12 +178,10 @@ test("settles real Core sources, scoped params and scale mapping through the col
         )
     ).toEqual(data.url);
     expect(y.getDomain()).toEqual([42, 64]);
-    expect(probe.scaled.rowReads).toBe(0);
     expect(scaled.data.read({ ...all, limit: 1 })).toEqual({
         rows: [{ key: "b", pos: 4, bonus: 2, score: 42 }],
         truncated: true,
     });
-    expect(probe.scaled.rowReads).toBe(2);
     expect(scaled.data.read(all)).toEqual(rowScaled.data.read(all));
     expect(unscaled.data.read(all)).toEqual(rowUnscaled.data.read(all));
 
@@ -587,15 +231,11 @@ test("settles real Core sources, scoped params and scale mapping through the col
 
     const previous = probe.scaled.snapshot;
     const sibling = probe.unscaled.snapshot;
-    probe.views
-        .root()
-        .datasets.set("weights", [replacement[0], replacement[0]]);
-    expect(probe.scaled.state).toMatchObject({
-        status: "failed",
-        error: expect.objectContaining({
-            message: expect.stringMatching(/duplicate lookup key/i),
-        }),
-    });
+    expect(() =>
+        probe.views
+            .root()
+            .datasets.set("weights", [replacement[0], replacement[0]])
+    ).toThrow(/duplicate lookup key/i);
     expect(() => scaled.data.read(all)).toThrow("View data is not ready.");
     expect(probe.unscaled.snapshot).toBe(sibling);
     expect(previous.readRow(0)).toMatchObject({ key: "a", score: 40 });
@@ -670,8 +310,12 @@ test("picks the current snapshot and removes only the disposed view's branch", a
     probe.scaled.observe(removed);
     const siblingRevision = probe.unscaled.snapshot.revision;
     await probe.views.remove(scaled);
-    expect(probe.root.context.dataFlow.collectors).toEqual([probe.unscaled]);
-    expect(probe.root.context.dataFlow.dataSources).toContain(probe.csv);
+    expect(probe.root.context.dataFlow.collectors).toEqual([]);
+    expect(
+        probe.root.context.dataFlow.dataSources.filter(
+            (source) => source.label === "urlSource"
+        )
+    ).toHaveLength(1);
     probe.views.root().datasets.set("weights", [{ key: "b", weight: 999 }]);
     // This ref belongs to the surviving parent. A leaked subscription would
     // submit the removed track's parameter handle on the next settlement.
@@ -684,4 +328,116 @@ test("picks the current snapshot and removes only the disposed view's branch", a
         rows: [{ key: "c", pos: 6, score: 11 }],
         truncated: false,
     });
+});
+
+test("binds a hidden outer value producer and owns independent replay timers", async () => {
+    /** @param {string} name @param {number} [debounce] @returns {import("../spec/view.js").UnitSpec} */
+    const consumer = (name, debounce) => ({
+        name,
+        data: { name: "points" },
+        transform: [
+            { type: "filter", expr: "datum.value >= cutoff[0]", debounce },
+        ],
+        mark: "point",
+    });
+    const { view: root } = await createHeadlessEngine(
+        {
+            params: [{ name: "cutoff" }],
+            datasets: {
+                points: [{ value: 1 }, { value: 3 }, { value: 5 }],
+                limits: [{ value: 1 }],
+            },
+            vconcat: [
+                consumer("immediate"),
+                consumer("fast", 10),
+                consumer("slow", 40),
+                {
+                    name: "producer",
+                    visible: false,
+                    data: { name: "limits" },
+                    transform: [
+                        {
+                            type: "values",
+                            field: "value",
+                            param: { name: "cutoff", push: "outer" },
+                        },
+                    ],
+                    mark: "point",
+                },
+            ],
+        },
+        { columnar: true }
+    );
+    onTestFinished(() => root.disposeSubtree());
+    const views = createViewMutationApi({ viewRoot: root });
+    const immediate = views.get({ scope: [], view: "immediate" });
+    const fast = views.get({ scope: [], view: "fast" });
+    const slow = views.get({ scope: [], view: "slow" });
+    const slowReadout = unit(root, "slow").getDataReadout();
+    const producer = views.get({ scope: [], view: "producer" });
+    /** @param {typeof immediate} view */
+    const values = (view) => view.data.read(all).rows.map(({ value }) => value);
+    expect(unit(root, "producer").isVisible()).toBe(false);
+    expect(root.paramRuntime.getValue("cutoff")).toEqual([1]);
+    expect(values(immediate)).toEqual([1, 3, 5]);
+    expect(values(fast)).toEqual(values(immediate));
+    expect(values(slow)).toEqual(values(immediate));
+    await expect(views.remove(producer)).rejects.toThrow(
+        /producer.*owner survives/i
+    );
+
+    vi.useFakeTimers();
+    try {
+        views.root().datasets.set("limits", [{ value: 3 }]);
+        await root.paramRuntime.whenPropagated();
+        expect(root.paramRuntime.getValue("cutoff")).toEqual([3]);
+        expect(values(immediate)).toEqual([3, 5]);
+        expect(values(fast)).toEqual([1, 3, 5]);
+        expect(values(slow)).toEqual([1, 3, 5]);
+        await vi.advanceTimersByTimeAsync(10);
+        expect(values(fast)).toEqual([3, 5]);
+        expect(values(slow)).toEqual([1, 3, 5]);
+
+        root.paramRuntime.runInTransaction(() => {
+            views.root().datasets.set("limits", [{ value: 4 }]);
+            views.root().datasets.set("points", [{ value: 2 }, { value: 6 }]);
+        });
+        expect(values(fast)).toEqual([6]);
+        expect(values(slow)).toEqual([6]);
+        const freshRevision = slowReadout.dataRevision;
+        await vi.advanceTimersByTimeAsync(40);
+        expect(slowReadout.dataRevision).toBe(freshRevision);
+        expect(unit(root, "slow").getDataReadout()).toBe(slowReadout);
+
+        views.root().datasets.set("limits", [{ value: 7 }]);
+        const removed = vi.fn();
+        unit(root, "fast").getDataReadout().observe(removed);
+        await views.remove(fast);
+        await vi.advanceTimersByTimeAsync(40);
+        expect(removed).not.toHaveBeenCalled();
+        expect(values(immediate)).toEqual([]);
+        expect(values(slow)).toEqual([]);
+        expect(root.context.dataFlow.dataSources).toHaveLength(2);
+    } finally {
+        vi.useRealTimers();
+    }
+});
+
+test("reports an initial loader error and releases the columnar binding", async () => {
+    const error = new Error("Missing sample CSV");
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(error));
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    onTestFinished(() => {
+        vi.unstubAllGlobals();
+        log.mockRestore();
+    });
+    const context = createHeadlessViewContext();
+    await expect(
+        createHeadlessEngine(
+            { data, mark: "point" },
+            { context, columnar: true }
+        )
+    ).rejects.toThrow(/missing sample csv/i);
+    expect(context.dataFlow.dataSources).toEqual([]);
+    expect(context.columnarBinding).toBeUndefined();
 });

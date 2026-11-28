@@ -24,6 +24,7 @@ import {
 } from "./viewHierarchyConfig.js";
 import { initializeViewGuides } from "../view/gridView/guideViewSync.js";
 import { initializeViewData } from "./viewDataInit.js";
+import ColumnarViewBinding from "../data/columnarViewBinding.js";
 
 /**
  * @returns {GenomeStore}
@@ -181,6 +182,7 @@ export function prepareViewHierarchy(viewRoot) {
 /**
  * Creates a real view hierarchy and initializes its dataflow without touching
  * browser-only subsystems such as WebGL or DOM event wiring.
+ * The columnar option selects the internal eager integration path.
  *
  * @param {RootSpec} spec
  * @param {{
@@ -188,12 +190,21 @@ export function prepareViewHierarchy(viewRoot) {
  *   contextOptions?: Parameters<typeof createHeadlessViewContext>[0],
  *   onViewHierarchyCreated?: (view: import("../view/view.js").default) => void,
  *   onDataFlowBuilt?: (dataFlow: DataFlow) => void,
+ *   columnar?: boolean,
  * }} [options]
  * @returns {Promise<{ view: import("../view/view.js").default, context: ViewContext }>}
  */
 export async function createHeadlessEngine(spec, options = {}) {
     const context =
         options.context ?? createHeadlessViewContext(options.contextOptions);
+    if (
+        context.columnarBinding ||
+        (options.columnar &&
+            (context.dataFlow.dataSources.length ||
+                context.dataFlow.collectors.length))
+    ) {
+        throw new Error("The headless context already owns a dataflow.");
+    }
 
     const view = await context.createOrImportView(
         /** @type {import("../spec/view.js").ViewSpec} */ (spec),
@@ -206,12 +217,24 @@ export async function createHeadlessEngine(spec, options = {}) {
     await initializeViewGuides(view);
     prepareViewHierarchy(view);
 
-    await initializeViewData(
-        view,
-        context.dataFlow,
-        context.textMetrics,
-        options.onDataFlowBuilt ?? (() => undefined)
-    );
+    if (options.columnar) {
+        const binding = new ColumnarViewBinding(view);
+        context.columnarBinding = binding;
+        try {
+            await binding.initialize(options.onDataFlowBuilt);
+        } catch (error) {
+            view.disposeSubtree({ checkDependencies: false });
+            context.columnarBinding = undefined;
+            throw error;
+        }
+    } else {
+        await initializeViewData(
+            view,
+            context.dataFlow,
+            context.textMetrics,
+            options.onDataFlowBuilt ?? (() => undefined)
+        );
+    }
 
     return { view, context };
 }

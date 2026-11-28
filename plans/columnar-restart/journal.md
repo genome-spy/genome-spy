@@ -1737,3 +1737,37 @@ and the private workspace still supplies the Node bench entry.
 The final tarball passed runtime and type checks from a second offline consumer
 with no private workspace package installed. The Core and benchmark suites
 passed 4,532 tests, and the Node fixture produced its three expected revisions.
+
+### Authored eager Core binding
+
+The headless integration path now uses Core's authored view hierarchy and a
+single graph. The binder resolves inherited inputs, named declarations,
+published relations, side lookups, scoped expressions, and `values` producers.
+An ingress adapter receives file batches from existing eager loaders. Core's
+scheduler settles accepted sources and values together. Each view keeps its
+readout endpoint across publications. The graph validates surviving dependencies
+before releasing handles on subtree removal. Shared named inputs stay alive
+while another view owns them.
+
+The hidden producer test exposed an initialization ordering bug. Loading the
+first source and settling immediately could let a debounced filter consume the
+producer's initial empty value even though the producer was about to load. The
+binder now submits the initial eager publications together. Later updates flow
+through Core's scheduler in their ordinary transactions. Tests cover separate
+timer deadlines, new input consuming the pending value, cancellation on removal,
+ready empty results, and loader error cleanup.
+
+The authored CSV and named-data fixture matched the pinned row checkout at
+`79098b094` in a separate Node run. Domains and rows agreed on initial load,
+after a width change, after jointly replacing the named table and changing
+parameters, and after removing one view and replaying the sibling. The row
+reference reloads URL data during some replays, so the comparison awaited source
+readiness in addition to the synchronous propagation barrier. The Core and
+benchmark suites passed 4,534 tests. Core type checking, changed-file lint, and
+release policy checks passed.
+
+This stage exercises the eager host binding through a headless entry point.
+Native renderer range reads, authored-key lookup, lazy coverage, locus rewrites,
+App consumers, and live insertion and visibility refresh still need cutover
+work.
+[Integration fixture](../../packages/core/src/data/columnarCoreProbe.test.js)

@@ -254,6 +254,17 @@ export class Graph {
      */
     dispose(handles) {
         const removed = new Set(handles);
+        this.assertCanDispose(removed);
+        for (const handle of removed) {
+            this.#collectors.delete(handle);
+            this.#relations.delete(handle);
+            this.#parameters.delete(handle);
+            this.#outputs.delete(handle);
+        }
+    }
+
+    /** @param {ReadonlySet<Handle>} removed */
+    assertCanDispose(removed) {
         /** @param {Handle} owner @param {Handle} input */
         function check(owner, input) {
             if (removed.has(input)) {
@@ -270,12 +281,6 @@ export class Graph {
         }
         for (const [handle, endpoint] of this.#collectors) {
             if (!removed.has(handle)) check(handle, endpoint.input);
-        }
-        for (const handle of removed) {
-            this.#collectors.delete(handle);
-            this.#relations.delete(handle);
-            this.#parameters.delete(handle);
-            this.#outputs.delete(handle);
         }
     }
 

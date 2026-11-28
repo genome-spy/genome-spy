@@ -1286,7 +1286,9 @@ export default class View {
 
     /** @returns {import("../data/dataReadout.js").DataReadout | undefined} */
     getDataReadout() {
-        return this.flowHandle?.collector;
+        return this.context.columnarBinding
+            ? this.context.columnarBinding.readout(this)
+            : this.flowHandle?.collector;
     }
 
     /** Scale domains that affect data produced for this view. */
@@ -1298,6 +1300,7 @@ export default class View {
      * Release resources owned by this view.
      */
     dispose() {
+        this.context.columnarBinding?.disposeViews([this]);
         for (const disposer of this.#disposers) {
             disposer();
         }
@@ -1364,6 +1367,7 @@ export default class View {
                 }
             }
         }
+        this.context.columnarBinding?.assertCanDispose(subtree);
     }
 
     /**
@@ -1373,6 +1377,7 @@ export default class View {
      */
     disposeSubtree({ checkDependencies = true } = {}) {
         if (checkDependencies) this.assertCanDisposeSubtree();
+        this.context.columnarBinding?.disposeViews(this.getDescendants());
         /** @type {Visitor} */
         const visitor = (view) => {
             // Member removal must not reconfigure scales that are being torn down.

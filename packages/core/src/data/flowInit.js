@@ -23,7 +23,7 @@ const queuedReloads = new WeakMap();
  * @param {{ queueReload?: boolean }} [options]
  * @returns {Promise<void>}
  */
-function loadDataSourceOnce(dataSource, options) {
+export function loadDataSourceOnce(dataSource, options) {
     const existing = inFlightLoads.get(dataSource);
     if (existing) {
         if (!options?.queueReload) {
@@ -153,6 +153,11 @@ export function initializeViewSubtree(
     viewFilter,
     viewInitializationPredicate
 ) {
+    if (subtreeRoot.context.columnarBinding) {
+        throw new Error(
+            "Columnar subtree initialization must use its graph binding."
+        );
+    }
     const shouldInitializeView = viewInitializationPredicate ?? (() => true);
     const subtreeViews = collectSubtreeViews(subtreeRoot, viewFilter);
     const viewsToInitialize = subtreeViews.filter(shouldInitializeView);
@@ -190,6 +195,15 @@ export function initializeViewSubtree(
         dataSource.visit((node) => node.initializeOnce());
     }
 
+    const unitViews = initializeBoundViews(viewsToInitialize);
+    return { dataFlow, unitViews, dataSources };
+}
+
+/**
+ * Initialize Core consumers after all view data endpoints have been bound.
+ * @param {import("../view/view.js").default[]} viewsToInitialize
+ */
+export function initializeBoundViews(viewsToInitialize) {
     /** @type {UnitView[]} */
     const unitViews = viewsToInitialize.filter(
         (view) => view instanceof UnitView
@@ -232,11 +246,7 @@ export function initializeViewSubtree(
     );
     for (const resolution of resolutions) resolution.bindDomainInputs();
 
-    return {
-        dataFlow,
-        unitViews,
-        dataSources,
-    };
+    return unitViews;
 }
 
 /**

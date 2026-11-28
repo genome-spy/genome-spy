@@ -5,6 +5,9 @@ export default class DataSource extends FlowNode {
     /** Whether the current rows came from a successful completion fan-out. */
     resultSuccessful = false;
 
+    /** @type {unknown} */
+    resultError;
+
     /**
      * @type {import("../../view/view.js").default}
      */
@@ -80,12 +83,14 @@ export default class DataSource extends FlowNode {
      * Completes a snapshot and publishes transform outputs on success.
      * Completion that only clears rows or finishes a failed load must pass false.
      * @param {boolean} [successful]
+     * @param {unknown} [error] Loader failure associated with this completion.
      */
-    complete(successful = true) {
+    complete(successful = true, error) {
         const runtime = this.view?.paramRuntime;
         // Standalone dataflow tests can omit a view runtime. A live source's
         // entire completion fan-out publishes in one synchronous boundary.
         this.resultSuccessful = false;
+        this.resultError = error;
         runFlowPublication(
             this,
             () => {
@@ -99,6 +104,7 @@ export default class DataSource extends FlowNode {
 
     reset() {
         this.resultSuccessful = false;
+        this.resultError = undefined;
         super.reset();
     }
 

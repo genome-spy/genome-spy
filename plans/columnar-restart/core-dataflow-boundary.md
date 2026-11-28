@@ -303,7 +303,11 @@ read. [GFF3 measurements](journal.md#sharing-packed-list-selections)
    regrouping to the same host boundary. Verify provenance restore on ChromHMM,
    parameter-only replay on ASCAT, and GFF3 plus a second renderer path. The
    package layout and engine's deferred replay are in place. Tentative commit
-   `refactor(core): bind a complete columnar graph`.
+   `refactor(core): bind a complete columnar graph`. The eager headless route
+   now binds the authored fixture, accepts Core loader publications, and runs
+   Core-owned timers. The browser renderer, lazy sources, App bindings, and live
+   branch insertion still need integration.
+   [Headless binding results](journal.md#authored-eager-core-binding)
 3. **Verify and remove the row executor.** Compare the ordinary columnar route
    on the restart branch against the pinned row worktree. Verify renderer and
    API parity through the existing

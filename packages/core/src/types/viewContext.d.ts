@@ -62,6 +62,9 @@ export type CreateViewOptions = ViewOptions;
  */
 export default interface ViewContext {
     dataFlow: DataFlow;
+
+    /** @internal Whole-graph columnar binding when selected by the host. */
+    columnarBinding?: import("../data/columnarViewBinding.js").default;
     getMarkRenderingDebugState?: (mark: Mark) => MarkRenderingDebugState;
     animator: Animator;
     genomeStore?: GenomeStore;

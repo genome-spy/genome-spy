@@ -298,7 +298,7 @@ export { initializeVisibleViewData as initializeViewDataForViews };
  * @param {View} root
  * @param {(view: View) => boolean} [selected]
  */
-function getInitializationDependencies(root, selected) {
+export function getInitializationDependencies(root, selected) {
     // A mutation may start this traversal below a hidden layout ancestor.
     const visible =
         root.layoutParent && !root.layoutParent.isVisible()

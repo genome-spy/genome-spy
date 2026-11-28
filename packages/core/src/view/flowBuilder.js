@@ -704,7 +704,7 @@ export function linearizeLocusAccess(view) {
  * @param {Record<string, any>} [encoding]
  * @returns {import("../spec/transform.js").CompareParams}
  */
-function getCompareParamsForView(view, encoding) {
+export function getCompareParamsForView(view, encoding) {
     const e = { ...view.getEncoding(), ...encoding }.x;
     const normalizedX = view.mark.encoding.x;
     if (isChannelDefWithScale(e)) {

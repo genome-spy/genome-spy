@@ -1,0 +1,555 @@
+import {
+    Graph,
+    createCollect,
+    createIdentifier,
+    createPublish,
+    packRows,
+} from "./columnar/index.js";
+import ColumnarReadout from "./columnarReadout.js";
+import { bindColumnarOperator } from "./columnarOperators.js";
+import {
+    broadcastSubtreeDataReady,
+    initializeBoundViews,
+    loadDataSourceOnce,
+} from "./flowInit.js";
+import FlowNode from "./flowNode.js";
+import { NamedDataBinding } from "./namedDataScope.js";
+import createDataSource from "./sources/dataSourceFactory.js";
+import NamedSource, { isNamedData } from "./sources/namedSource.js";
+import { getAuxiliaryDataInput } from "./transforms/auxiliaryData.js";
+import { annotateSpecError } from "../utils/specError.js";
+import UnitView from "../view/unitView.js";
+import { getCompareParamsForView } from "../view/flowBuilder.js";
+import { isFacetSpec } from "../view/viewSpecGuards.js";
+import { isChromPosDef } from "../encoder/encoder.js";
+import { getInitializationDependencies } from "../genomeSpy/viewDataInit.js";
+
+/** @typedef {symbol} Handle */
+/** @typedef {import("../view/view.js").default} View */
+/** @typedef {import("./sources/dataSource.js").default} DataSource */
+/** @typedef {import("./columnar/graph.js").SourceUpdate} SourceUpdate */
+/** @typedef {import("../paramRuntime/types.js").ParamRef<unknown>} ParamRef */
+/** @typedef {import("../spec/transform.js").TransformParams} Transform */
+/** @typedef {import("./flowOutput.js").default} FlowOutput */
+/** @typedef {{handle: Handle, source: DataSource, owners: Set<View>}} SourceBinding */
+/** @typedef {{view: View, handles: Set<Handle>, sources: Set<SourceBinding>, subscriptions: (() => void)[], relation?: Handle, readout?: ColumnarReadout, binding: boolean}} BoundView */
+/** @typedef {{delay: number, timer?: ReturnType<typeof setTimeout>}} ReplayTimer */
+
+/** Connects an existing eager loader to the graph's file-block boundary. */
+class SourceBatches extends FlowNode {
+    /** @type {{file: import("../types/flowBatch.js").FileBatch, rows: import("./dataReadout.js").Datum[]}[]} */
+    #files = [];
+
+    /** @param {DataSource} source @param {(read: () => SourceUpdate) => void} submit */
+    constructor(source, submit) {
+        super();
+        this.source = source;
+        this.submit = submit;
+    }
+
+    reset() {
+        this.#files = [];
+        this.submit(() => ({ status: "pending" }));
+    }
+
+    /** @param {import("../types/flowBatch.js").FlowBatch} file */
+    beginBatch(file) {
+        if (file.type !== "file")
+            throw new Error("Expected a source file batch.");
+        this.#files.push({ file, rows: [] });
+    }
+
+    /** @param {import("./dataReadout.js").Datum} datum */
+    handle(datum) {
+        this.#files.at(-1).rows.push(datum);
+    }
+
+    complete() {
+        const files = this.#files;
+        this.#files = [];
+        // The loader records success after its completion fan-out. Read that
+        // result once Core's scheduler accepts the completed publication.
+        this.submit(() =>
+            this.source.resultSuccessful
+                ? {
+                      status: "ready",
+                      table: [
+                          {
+                              key: null,
+                              blocks: files.map(({ file, rows }) =>
+                                  packRows(rows, file)
+                              ),
+                          },
+                      ],
+                  }
+                : {
+                      status: "failed",
+                      error:
+                          this.source.resultError ??
+                          new Error(
+                              `Data source "${this.source.label}" failed.`
+                          ),
+                  }
+        );
+    }
+}
+
+/** Binds authored Core views to one columnar graph and owns its scheduled work. */
+export default class ColumnarViewBinding {
+    #graph = new Graph();
+    /** @type {Map<View, BoundView>} */
+    #views = new Map();
+    /** @type {Map<unknown, SourceBinding>} */
+    #sources = new Map();
+    /** @type {Map<import("./derivedCollector.js").default, Handle>} */
+    #tables = new Map();
+    /** @type {Map<ParamRef, FlowOutput>} */
+    #claimedOutputs = new Map();
+    /** @type {Map<FlowOutput, Handle>} */
+    #produced = new Map();
+    /** @type {Map<Handle, FlowOutput>} */
+    #outputs = new Map();
+    /** @type {Map<Handle, ColumnarReadout>} */
+    #readouts = new Map();
+    /** @type {Map<Handle, import("../types/embedApi.js").SpecLocation>} */
+    #locations = new Map();
+    /** @type {Map<Handle, () => SourceUpdate>} */
+    #pendingSources = new Map();
+    /** @type {Map<Handle, ParamRef>} */
+    #pendingParameters = new Map();
+    /** @type {Map<Handle, number>} */
+    #replayRequests = new Map();
+    /** @type {Map<Handle, ReplayTimer>} */
+    #timers = new Map();
+
+    #initializing = true;
+
+    /** @param {View} root */
+    constructor(root) {
+        this.root = root;
+        this.runtime = root.paramRuntime;
+        for (const view of root.getDescendants()) {
+            for (const output of view.flowOutputs)
+                this.#claimedOutputs.set(output.value, output);
+        }
+    }
+
+    /** @param {(dataFlow: import("./dataFlow.js").default) => void} [onDataFlowBuilt] */
+    async initialize(onDataFlowBuilt) {
+        const { required } = getInitializationDependencies(this.root);
+        for (const view of required) this.#bind(view);
+        initializeBoundViews([...this.#views.keys()]);
+        onDataFlowBuilt?.(this.root.context.dataFlow);
+        await this.root.context.textMetrics.waitUntilReady();
+        this.root.invalidateSizeCache();
+        await Promise.all(
+            [...this.#sources.values()].map(({ source }) =>
+                loadDataSourceOnce(source)
+            )
+        );
+        // Admit the initial eager facts together. In particular, a filter
+        // must see the first accepted value output on its first input.
+        this.#initializing = false;
+        this.#requestSettlement();
+        this.runtime.flushNow();
+        await this.runtime.whenPropagated();
+        broadcastSubtreeDataReady(this.root);
+    }
+
+    /** @param {View} view */
+    readout(view) {
+        return this.#views.get(view)?.readout;
+    }
+
+    /** @param {View} view @returns {Handle | undefined} */
+    #bind(view) {
+        const previous = this.#views.get(view);
+        if (previous) {
+            if (previous.binding)
+                throw new Error(
+                    `Circular columnar data dependency for ${view.getPathString()}.`
+                );
+            return previous.relation;
+        }
+        /** @type {BoundView} */
+        const owner = {
+            view,
+            handles: new Set(),
+            sources: new Set(),
+            subscriptions: [],
+            binding: true,
+        };
+        this.#views.set(view, owner);
+        let relation = view.spec.data
+            ? this.#input(view.spec.data, owner)
+            : view.dataParent && this.#bind(view.dataParent);
+        if (view.spec.transform)
+            relation = this.#bindTransforms(
+                relation,
+                view.spec.transform,
+                owner
+            );
+
+        if (isFacetSpec(view.spec)) {
+            relation = this.#own(
+                owner,
+                this.#graph.transform(
+                    relation,
+                    createCollect({ groupby: view.getFacetFields() })
+                )
+            );
+            this.#collect(owner, relation);
+        } else if (view instanceof UnitView) {
+            if (!relation)
+                throw new Error(
+                    `A unit view (${view.getPathString()}) has no data source.`
+                );
+            if (Object.values(view.mark.encoding).some(isChromPosDef)) {
+                throw new Error(
+                    "Columnar locus encoding rewrites are not bound yet."
+                );
+            }
+            view.mark.initializeRecordIdentity();
+            if (view.mark.requiresRecordIdentity())
+                relation = this.#own(
+                    owner,
+                    this.#graph.transform(relation, createIdentifier())
+                );
+            const groupby = view
+                .getLayoutAncestors()
+                .some((ancestor) => isFacetSpec(ancestor.spec))
+                ? undefined
+                : view.getFacetFields();
+            const sort = getCompareParamsForView(view);
+            if (groupby?.length || sort)
+                relation = this.#own(
+                    owner,
+                    this.#graph.transform(
+                        relation,
+                        createCollect({ groupby, sort })
+                    )
+                );
+            this.#collect(owner, relation);
+        }
+        owner.relation = relation;
+        owner.binding = false;
+        return relation;
+    }
+
+    /** @param {BoundView} owner @param {Handle} relation */
+    #collect(owner, relation) {
+        const handle = this.#own(
+            owner,
+            this.#graph.collect(relation, owner.view.name)
+        );
+        owner.readout = new ColumnarReadout();
+        this.#readouts.set(handle, owner.readout);
+    }
+
+    /** @param {BoundView} owner @param {Handle} handle */
+    #own(owner, handle) {
+        owner.handles.add(handle);
+        return handle;
+    }
+
+    /** @param {import("../spec/data.js").Data} data @param {BoundView} owner */
+    #input(data, owner) {
+        const view = owner.view;
+        if ("lazy" in data)
+            throw new Error("Columnar lazy coverage is not bound yet.");
+        const named = isNamedData(data)
+            ? view.namedDataScope.resolve(data.name)
+            : undefined;
+        if (named && !(named instanceof NamedDataBinding)) {
+            if (
+                !this.#tables.has(named) &&
+                !this.#views.get(named.producerView)?.binding
+            )
+                this.#bind(named.producerView);
+            const relation = this.#tables.get(named);
+            if (!relation)
+                throw annotateSpecError(
+                    new Error(
+                        `Derived dataset "${named.name}" requires an earlier publish transform.`
+                    ),
+                    named.specLocation
+                );
+            return relation;
+        }
+
+        const source =
+            named instanceof NamedDataBinding
+                ? new NamedSource(
+                      /** @type {import("../spec/data.js").NamedData} */ (data),
+                      named.owner ?? this.root,
+                      named
+                  )
+                : createDataSource(data, view);
+        // Share named sources by declaration and literal URLs by the loader's
+        // resolved identity. URL expressions can capture different view scopes.
+        const key =
+            named ??
+            ("url" in data &&
+            (typeof data.url === "string" ||
+                (Array.isArray(data.url) &&
+                    data.url.every((url) => typeof url === "string")))
+                ? source.shareKey
+                : source);
+        let connection = this.#sources.get(key);
+        if (!connection) {
+            const handle = this.#graph.source(source.label);
+            connection = { handle, source, owners: new Set() };
+            this.#sources.set(key, connection);
+            source.addChild(
+                new SourceBatches(source, (read) => {
+                    this.#pendingSources.set(handle, read);
+                    this.#requestSettlement();
+                    if (
+                        !this.#initializing &&
+                        source.replaysSynchronously &&
+                        source.completed
+                    )
+                        this.runtime.flushNow({ afterTransaction: true });
+                })
+            );
+            view.context.dataFlow.addDataSource(source);
+            source.visit((node) => node.initializeOnce());
+        } else {
+            source.disposeSubtree();
+        }
+        connection.owners.add(view);
+        owner.sources.add(connection);
+        return connection.handle;
+    }
+
+    /** @param {Handle} relation @param {Transform[]} transforms @param {BoundView} owner */
+    #bindTransforms(relation, transforms, owner) {
+        const view = owner.view;
+        for (const spec of transforms) {
+            const location = view.paramRuntime.getSpecLocation(spec, []);
+            try {
+                if (!relation)
+                    throw new Error(
+                        `Transform "${spec.type}" requires input data.`
+                    );
+                if (spec.type === "branch") {
+                    if ("data" in spec || !spec.transform.length)
+                        throw new Error(
+                            "A branch requires transforms over its current input."
+                        );
+                    this.#bindTransforms(relation, spec.transform, owner);
+                    continue;
+                }
+                if (spec.type === "publish") {
+                    const published = this.#own(
+                        owner,
+                        this.#graph.transform(relation, createPublish(spec))
+                    );
+                    this.#locations.set(published, location);
+                    this.#tables.set(
+                        view.namedDataScope.getDerivedCollector(spec.dataset),
+                        published
+                    );
+                    continue;
+                }
+
+                const { operator, refs, debounce } = bindColumnarOperator(
+                    spec,
+                    view
+                );
+                const auxiliary = getAuxiliaryDataInput(spec);
+                const sides = auxiliary && {
+                    [spec.type]: this.#bindTransforms(
+                        this.#input(auxiliary.data, owner),
+                        auxiliary.transforms,
+                        owner
+                    ),
+                };
+                const parameters = Object.fromEntries(
+                    [...refs].map(([name, ref]) => [
+                        name,
+                        this.#parameter(name, ref, owner),
+                    ])
+                );
+                relation = this.#own(
+                    owner,
+                    this.#graph.transform(relation, operator, {
+                        parameters,
+                        sides,
+                        deferReplay: debounce !== undefined,
+                    })
+                );
+                this.#locations.set(relation, location);
+                if (debounce !== undefined)
+                    this.#timers.set(relation, { delay: debounce });
+                if (spec.type === "values") {
+                    const output = view.paramRuntime.resolveOutput(spec.param);
+                    this.#produced.set(output, relation);
+                    this.#outputs.set(relation, output);
+                }
+            } catch (error) {
+                throw annotateSpecError(error, location);
+            }
+        }
+        return relation;
+    }
+
+    /** @param {string} name @param {ParamRef} ref @param {BoundView} owner */
+    #parameter(name, ref, owner) {
+        const producer = this.#claimedOutputs.get(ref);
+        if (producer) {
+            if (
+                !this.#produced.has(producer) &&
+                !this.#views.get(producer.producerView)?.binding
+            )
+                this.#bind(producer.producerView);
+            const handle = this.#produced.get(producer);
+            if (!handle)
+                throw new Error(
+                    `Output parameter "${name}" requires an earlier producer.`
+                );
+            return handle;
+        }
+
+        const handle = this.#own(owner, this.#graph.parameter(name, ref.get()));
+        owner.subscriptions.push(
+            ref.subscribe(() => {
+                this.#pendingParameters.set(handle, ref);
+                this.#requestSettlement();
+            })
+        );
+        return handle;
+    }
+
+    #requestSettlement() {
+        if (!this.#initializing) {
+            this.runtime.requestUpdate(this.#settle, 0, this.#clearPending);
+        }
+    }
+
+    #clearPending = () => {
+        this.#pendingSources.clear();
+        this.#pendingParameters.clear();
+        this.#replayRequests.clear();
+    };
+
+    #settle = () => {
+        const sources = new Map(
+            [...this.#pendingSources].map(([handle, read]) => [handle, read()])
+        );
+        const parameters = new Map(
+            [...this.#pendingParameters].map(([handle, ref]) => [
+                handle,
+                ref.get(),
+            ])
+        );
+        const replayRequests = new Map(this.#replayRequests);
+        this.#clearPending();
+        const result = this.#graph.settle({
+            sources,
+            parameters,
+            replayRequests,
+        });
+        for (const [handle, state] of result.collectors)
+            this.#readouts.get(handle).install(state);
+        for (const [handle, state] of result.values) {
+            if (state.status === "ready") {
+                const output = this.#outputs.get(handle);
+                output.value.set(
+                    /** @type {readonly import("../spec/channel.js").Scalar[]} */ (
+                        state.publication.value
+                    )
+                );
+            }
+        }
+        for (const [handle, revision] of result.replays) {
+            const timer = this.#timers.get(handle);
+            clearTimeout(timer.timer);
+            timer.timer =
+                revision === null
+                    ? undefined
+                    : setTimeout(() => {
+                          this.#replayRequests.set(handle, revision);
+                          this.#requestSettlement();
+                          this.runtime.flushNow();
+                      }, timer.delay);
+        }
+        for (const handle of result.collectors.keys())
+            this.#readouts.get(handle).notify();
+        const failure =
+            result.collectors
+                .values()
+                .find((state) => state.status === "failed") ??
+            result.values.values().find((state) => state.status === "failed");
+        if (failure)
+            throw annotateSpecError(
+                failure.error,
+                this.#locations.get(failure.origin)
+            );
+    };
+
+    /** @param {ReadonlySet<View>} views */
+    #handlesForDisposal(views) {
+        const handles = new Set(
+            [...views].flatMap((view) => [
+                ...(this.#views.get(view)?.handles ?? []),
+            ])
+        );
+        for (const { handle, owners } of this.#sources.values()) {
+            if ([...owners].every((owner) => views.has(owner)))
+                handles.add(handle);
+        }
+        return handles;
+    }
+
+    /** @param {ReadonlySet<View>} views */
+    assertCanDispose(views) {
+        this.#graph.assertCanDispose(this.#handlesForDisposal(views));
+    }
+
+    /** @param {Iterable<View>} views */
+    disposeViews(views) {
+        const removed = new Set(
+            [...views].filter((view) => this.#views.has(view))
+        );
+        if (!removed.size) return;
+        const handles = this.#handlesForDisposal(removed);
+        this.#graph.dispose(handles);
+        for (const view of removed) {
+            const owner = this.#views.get(view);
+            if (!owner) continue;
+            this.#views.delete(view);
+            for (const stop of owner.subscriptions) stop();
+            for (const source of owner.sources) source.owners.delete(view);
+        }
+        for (const [key, source] of this.#sources) {
+            if (handles.has(source.handle)) {
+                this.root.context.dataFlow.removeDataSource(source.source);
+                this.#sources.delete(key);
+            }
+        }
+        for (const handle of handles) {
+            this.#pendingSources.delete(handle);
+            this.#pendingParameters.delete(handle);
+            this.#readouts.get(handle)?.dispose();
+            this.#readouts.delete(handle);
+            this.#locations.delete(handle);
+            this.#outputs.delete(handle);
+            this.#replayRequests.delete(handle);
+            clearTimeout(this.#timers.get(handle)?.timer);
+            this.#timers.delete(handle);
+        }
+        for (const [table, handle] of this.#tables)
+            if (handles.has(handle)) this.#tables.delete(table);
+        for (const [output, handle] of this.#produced) {
+            if (handles.has(handle)) {
+                this.#produced.delete(output);
+                this.#claimedOutputs.delete(output.value);
+            }
+        }
+        if (!this.#views.size) {
+            this.runtime.cancelUpdate(this.#settle);
+            this.#clearPending();
+        }
+    }
+}
