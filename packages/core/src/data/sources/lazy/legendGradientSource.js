@@ -84,7 +84,7 @@ class LegendGradientBaseSource extends DataSource {
 
         const publish = () => this.#publishData();
         this.scaleResolution.addEventListener("domain", publish);
-        this.view.registerDisposer(() =>
+        this.registerDisposer(() =>
             this.scaleResolution.removeEventListener("domain", publish)
         );
     }

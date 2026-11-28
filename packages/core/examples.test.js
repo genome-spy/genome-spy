@@ -87,12 +87,32 @@ describe("shared examples", () => {
         );
         expect(unit.getCollector().getItemCount()).toBeGreaterThan(0);
     });
+
+    test.each([
+        "examples/docs/grammar/mark/point/point-mark.json",
+        "examples/core/scales/diverging_test.json",
+    ])("disposes the columnar legend source for %s", async (examplePath) => {
+        const { view } = await initializeExample(examplePath, true);
+        // Reading a mapping can queue a legend publication before teardown.
+        for (const child of view.getDescendants()) {
+            if (child instanceof UnitView) {
+                for (const resolution of Object.values(
+                    child.resolutions.scale
+                )) {
+                    resolution.getScale().domain?.();
+                }
+            }
+        }
+        view.disposeSubtree();
+        await view.paramRuntime.whenPropagated();
+    });
 });
 
 /**
  * @param {string} examplePath
+ * @param {boolean} [columnar]
  */
-async function initializeExample(examplePath) {
+async function initializeExample(examplePath, columnar = false) {
     const spec = loadSharedExampleSpec(examplePath);
     spec.baseUrl ??= curatedBaseUrl;
 
@@ -102,6 +122,7 @@ async function initializeExample(examplePath) {
     await ensureAssembliesForSpec(spec, genomeStore);
 
     const engine = await createHeadlessEngine(spec, {
+        columnar,
         contextOptions: {
             genomeStore,
             viewFactoryOptions: {

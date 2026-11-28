@@ -1892,3 +1892,29 @@ The Core and benchmark suites passed 4,538 tests, and the Chromium suite passed
 all 29 tests with the linked font available. Four focused browser tests passed
 again after the final invalidation guard change. Core type checking,
 changed-file lint, and release policy checks passed.
+
+### Offline example inventory
+
+The shared inventory contains 266 examples. The offline selector from the Core
+example suite evaluated 238 and left 28 external or dynamic URL examples for
+browser validation. The pinned row worktree at `79098b094` initialized all 238.
+The restart initialized 217 before extending the operator registry. Of those,
+196 deterministic cases matched ordered records, facet keys, and resolved scale
+domains. Twenty randomized cases initialized on both paths and one case had
+pending headless data. The comparison excludes runtime picking IDs. Six initial
+facet differences were empty default buckets retained by the row collector.
+Removing that empty placeholder from the comparison preserved all named facet
+keys and counts.
+
+The first paired run exposed 35 teardown failures. Legend entries and gradient
+sources owned scale listeners that were registered on the view's lifetime.
+Closing a bound graph removed source handles before the view released those
+listeners. A transaction around graph disposal still allowed publication from
+later scale teardown. Registering the listeners with their source fixed all 35
+cases. Two authored examples now exercise disposal after reading the scale
+mapping.
+
+The first 21 binding failures were dendrogram (4), two-axis displacement (4),
+selection filters (3), coverage (3), regex fold (2), and one each for sequence
+flattening, one-axis displacement, categorical coverage, scored labels, and set
+intersection. These counts are the first failure per example.

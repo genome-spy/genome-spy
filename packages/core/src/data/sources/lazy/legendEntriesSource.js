@@ -49,14 +49,14 @@ export default class LegendEntriesSource extends DataSource {
                 this.#publishEntries();
             };
             this.scaleResolution.addEventListener("range", publishSizeEntries);
-            this.view.registerDisposer(() =>
+            this.registerDisposer(() =>
                 this.scaleResolution.removeEventListener(
                     "range",
                     publishSizeEntries
                 )
             );
         }
-        this.view.registerDisposer(() =>
+        this.registerDisposer(() =>
             this.scaleResolution.removeEventListener("domain", publish)
         );
     }
