@@ -74,6 +74,21 @@ export class ColumnarMarkData {
         return this.#first;
     }
 
+    /** @param {Accessor} accessor @param {(value: Scalar, index: number) => void} visit */
+    visitValues(accessor, visit) {
+        let offset = 0;
+        for (const block of this.blocks) {
+            const read = bindColumnarAccessor(
+                block,
+                accessor,
+                bindRecord(block)
+            );
+            for (let i = 0, count = rowCount(block); i < count; i++) {
+                visit(read(physicalIndex(block, i)), offset++);
+            }
+        }
+    }
+
     /** @param {Accessor} accessor @param {SeriesArray} target @param {SeriesConversion} convert */
     writeSeries(accessor, target, convert) {
         const binding = accessor.fieldBinding;
@@ -159,9 +174,7 @@ export function getPackedMarkData(mark, placementSource) {
     }
 
     const columnar =
-        readout instanceof ColumnarReadout &&
-        readout.isPublicationReady() &&
-        mark.getType() === "rect";
+        readout instanceof ColumnarReadout && readout.isPublicationReady();
     const blockBatches = columnar
         ? new Map(
               readout.snapshot.facets.map(({ key, blocks }) => [

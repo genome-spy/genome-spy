@@ -289,6 +289,30 @@ and diagnostics. On ChromHMM, the paired replacement gain through GPU
 completion was 106 ms.
 [Bulk series comparison](journal.md#bulk-webgpu-series-conversion)
 
+### Columnar preparation for all WebGPU marks
+
+The retained Core adapter should pack ready collector blocks for every mark.
+Reuse the rectangle path's selected instance order, facet ranges, and x-index
+rules. Convert Point's shape discovery and glyph offsets and Text's string
+extraction through the same block readers. Keep the renderer's existing series
+and resource contracts. Verify ordinary marks, selected and faceted marks, empty
+publications, appearance, and picking. Tentative commit
+`perf(core): prepare all WebGPU marks from columns`.
+
+Bind data-dependent encoding expressions using the Formula and Filter compiler's
+column lowering and the original expression scope. Keep existing mark revisions
+responsible for parameter and scale dependencies. Preserve diagnostics for
+missing fields and retain record semantics for expressions that observe the
+whole datum. Evaluate constants without a representative record. The acceptance
+test checks that field and directly readable expression encodings allocate no
+records during mark preparation, including after parameter changes. Tentative
+commit `perf(core): bind WebGPU encoding expressions to columns`.
+
+Review implementation and downstream rendering, then look for duplicate adapter
+paths that the common input makes deletable. Check rendered and picking output
+and compare preparation and completion timings on the existing browser fixtures.
+Track physical lines in the adapter and packing modules through the cleanup.
+
 ## Benchmark and release checks
 
 Use `79098b094` as the paired row baseline for browser work and a pinned

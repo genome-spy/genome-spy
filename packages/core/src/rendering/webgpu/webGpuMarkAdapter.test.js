@@ -120,7 +120,12 @@ describe("WebGPU mark adapter", () => {
         const [rect, arrow, text, point, rule] = units.map(
             (unit) =>
                 /** @type {any} */ (
-                    createWebGpuMarkConfig(unit.mark, {}, Rectangle.ZERO)
+                    createWebGpuMarkConfig(
+                        unit.mark,
+                        {},
+                        Rectangle.ZERO,
+                        getPackedMarkData(unit.mark).data
+                    )
                 )
         );
         const compilers = units.map((unit) =>

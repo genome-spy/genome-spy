@@ -211,11 +211,6 @@ export function createWebGpuMarkConfig(
     if (markType == "rect") {
         definition = rectMark;
         config = createRectConfig(mark, data, coords);
-    } else if (!Array.isArray(data)) {
-        throw unsupported(
-            mark,
-            "Column preparation applies to rectangle marks."
-        );
     } else if (markType == "point") {
         definition = pointMark;
         config = createPointConfig(mark, data, coords);
@@ -569,7 +564,7 @@ function createRectConfig(mark, data, coords) {
 
 /**
  * @param {import("../../marks/mark.js").default} mark
- * @param {object[]} data
+ * @param {MarkData} data
  * @param {import("../../view/layout/rectangle.js").default} coords
  * @returns {object}
  */
@@ -634,13 +629,13 @@ function createPointConfig(mark, data, coords) {
  * set to renderer-owned SVG paths.
  *
  * @param {import("../../marks/mark.js").default} mark
- * @param {object[]} data
+ * @param {MarkData} data
  */
 function createPointShapeConfig(mark, data) {
     const encoder = mark.encoders.shape;
     if (encoder.constant) {
         return {
-            config: { shape: String(encoder(data[0])) },
+            config: { shape: String(encoder(firstMarkDatum(data))) },
             channel: {},
         };
     }
@@ -661,9 +656,7 @@ function createPointShapeConfig(mark, data) {
                 addShape(value);
             }
         } else {
-            for (const datum of data) {
-                addShape(branch.accessor(datum));
-            }
+            visitValues(data, branch.accessor, addShape);
         }
     }
     const codes = new Map(shapes.map((shape, index) => [shape, index]));
@@ -679,7 +672,7 @@ function createPointShapeConfig(mark, data) {
  * Core.
  *
  * @param {import("../../marks/mark.js").default} mark
- * @param {object[]} data
+ * @param {MarkData} data
  * @returns {object}
  */
 function createPointVisibilityConfig(mark, data) {
@@ -738,7 +731,7 @@ function createPointVisibilitySelections(mark) {
 
 /**
  * @param {import("../../marks/mark.js").default} mark
- * @param {object[]} data
+ * @param {MarkData} data
  * @param {import("../../view/layout/rectangle.js").default} coords
  * @returns {object}
  */
@@ -811,7 +804,7 @@ function createRuleConfig(mark, data, coords) {
 
 /**
  * @param {import("../../marks/mark.js").default} mark
- * @param {object[]} data
+ * @param {MarkData} data
  * @param {import("../../view/layout/rectangle.js").default} coords
  * @returns {object}
  */
@@ -840,7 +833,7 @@ function createTextConfig(mark, data, coords) {
             logoLetters: (value) => !!value,
         }),
     };
-    const size = readNumericEncoder(mark, "size", data[0]);
+    const size = readNumericEncoder(mark, "size", firstMarkDatum(data));
     const encoders = /** @type {Record<string, any>} */ (mark.encoders);
     const textMetrics =
         /** @type {import("./outlineTextMetrics.js").default} */ (
@@ -920,7 +913,7 @@ function createTextConfig(mark, data, coords) {
 
 /**
  * @param {import("../../marks/mark.js").default} mark
- * @param {object[]} data
+ * @param {MarkData} data
  * @param {import("../../view/layout/rectangle.js").default} coords
  * @returns {object}
  */
@@ -969,7 +962,7 @@ function createLinkConfig(mark, data, coords) {
 
 /**
  * @param {import("../../marks/mark.js").default} mark
- * @param {object[]} data
+ * @param {MarkData} data
  * @param {import("../../view/layout/rectangle.js").default} coords
  * @returns {object}
  */
@@ -1597,7 +1590,7 @@ function getInterpolatorDomain(scale) {
 
 /**
  * @param {import("../../marks/mark.js").default} mark
- * @param {object[]} data
+ * @param {MarkData} data
  * @returns {import("@genome-spy/webgpu-renderer").TextStringChannelConfigInput}
  */
 function createTextChannel(mark, data) {
@@ -1608,22 +1601,32 @@ function createTextChannel(mark, data) {
         "format" in channelDef
             ? numberFormat(channelDef.format)
             : (/** @type {any} */ d) => d;
-    /** @param {object} datum */
-    const stringify = (datum) => {
-        const value = formatValue(encoder(datum));
+    const accessor = encoder.branches[0].accessor;
+    /** @param {Scalar} raw */
+    const stringify = (raw) => {
+        const value = formatValue(raw);
         return value == null ? "" : String(value);
     };
-    return encoder.constant
-        ? { value: stringify(data[0]) }
-        : {
-              data: getCachedSeries(
-                  mark,
-                  "text",
-                  data,
-                  encoder.branches[0].accessor,
-                  () => data.map(stringify)
-              ),
-          };
+    if (encoder.constant) {
+        return { value: stringify(encoder(firstMarkDatum(data))) };
+    }
+    return {
+        data: getCachedSeries(mark, "text", data, accessor, () => {
+            if (Array.isArray(data)) {
+                return data.map((datum) => stringify(encoder(datum)));
+            }
+            /** @type {string[]} */
+            const strings = new Array(data.length);
+            visitValues(data, accessor, (value, index) => {
+                strings[index] = stringify(
+                    encoder.scale
+                        ? /** @type {any} */ (encoder.scale)(value)
+                        : value
+                );
+            });
+            return strings;
+        }),
+    };
 }
 
 /**
@@ -1634,7 +1637,7 @@ function createTextChannel(mark, data) {
  *
  * @param {import("../../marks/mark.js").default} mark
  * @param {"x" | "y"} axis
- * @param {object[]} data
+ * @param {MarkData} data
  * @returns {import("@genome-spy/webgpu-renderer").ChannelConfigInput}
  */
 function createGlyphOffsetChannel(mark, axis, data) {
@@ -1645,22 +1648,14 @@ function createGlyphOffsetChannel(mark, axis, data) {
     }
 
     assertUnconditional(mark, channel, encoder);
-    const branchEncoder = createBranchEncoder(
-        mark,
-        encoder,
-        encoder.branches[0]
-    );
-    /** @param {object} datum */
-    const read = (datum) => Number(branchEncoder(datum));
-
-    if (branchEncoder.constant) {
-        return liveValue(() => read(data[0]));
+    const accessor = encoder.branches[0].accessor;
+    if (accessor.constant) {
+        return liveValue(() => Number(accessor(firstMarkDatum(data))));
     }
-    const values = new Float32Array(data.length);
-    forEachInBatch(data, (datum, index) => {
-        values[index] = read(datum);
-    });
-    return { data: values, type: "f32" };
+    return {
+        data: fillSeries(data, accessor, new Float32Array(data.length), Number),
+        type: "f32",
+    };
 }
 
 /**
@@ -1988,6 +1983,15 @@ function toFloat32Array(mark, channel, data, accessor) {
 /** @param {MarkData} data */
 function firstMarkDatum(data) {
     return Array.isArray(data) ? data[0] : data.firstDatum();
+}
+
+/** @param {MarkData} data @param {Accessor} accessor @param {(value: Scalar, index: number) => void} visit */
+function visitValues(data, accessor, visit) {
+    if (Array.isArray(data)) {
+        forEachInBatch(data, (datum, index) => visit(accessor(datum), index));
+    } else {
+        data.visitValues(accessor, visit);
+    }
 }
 
 /**
