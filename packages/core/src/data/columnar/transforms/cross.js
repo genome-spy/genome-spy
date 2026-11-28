@@ -4,12 +4,16 @@ import { markDenseColumn, markPrimitiveRuns } from "../fields.js";
 import { gatherColumn, hasCell, readCell } from "../nestedColumns.js";
 
 /** @typedef {import("../block.js").Table} Table */
+/** @typedef {import("../block.js").Block} Block */
+/** @typedef {import("../block.js").Columns} Columns */
 /** @typedef {unknown[] | Float64Array} ForeignColumn */
 
 /** @param {string} [side] @returns {import("../graph.js").Operator} */
 export function createCross(side = "cross") {
     /** @type {WeakMap<Table, {size: number, fields: Record<string, ForeignColumn>}>} */
     const cache = new WeakMap();
+    /** @type {WeakMap<Block, {copies: number, columns: Columns}>} */
+    const primaryCache = new WeakMap();
     /** @param {Table} table */
     function prepare(table) {
         const rows = Array.from(
@@ -78,7 +82,17 @@ export function createCross(side = "cross") {
                         }
                     }
                 }
-                const columns = repeatPrimaryColumns(block, count, inner.size);
+                // A side replacement can preserve the physical layout of the
+                // primary columns even though the product has a new revision.
+                let primary = primaryCache.get(block);
+                if (primary?.copies !== inner.size) {
+                    primary = {
+                        copies: inner.size,
+                        columns: repeatPrimaryColumns(block, count, inner.size),
+                    };
+                    primaryCache.set(block, primary);
+                }
+                const columns = { ...primary.columns };
                 for (const [name, values] of Object.entries(inner.fields)) {
                     const column = repeatForeignColumn(values, length);
                     markDenseColumn(column);

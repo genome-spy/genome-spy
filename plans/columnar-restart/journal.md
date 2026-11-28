@@ -2185,3 +2185,17 @@ The full Core, App, and benchmark suites passed 5,285 tests. The focused summary
 and graph expression suites also passed after adding the shadowing and
 missing-facet-value checks. Type checking, changed-file lint, release policy
 validation, and the seven Core Chromium tests passed.
+
+### Reusing expanded Cross columns during ASCAT replay
+
+A gamma update changes the segment ratio while leaving the candidate grid and
+segment count fixed. Cross now retains one primary expansion per live input
+block, keyed by the right-hand row count. It creates a fresh column map for each
+publication, preserving the prior snapshots.
+
+Across 24 Chromium updates after warm-up, the implemented primary cache took
+15.5 ms through WebGL completion on S96 and 15.6 ms on S100. The preceding
+browser runs of the unmodified binding measured approximately 30 and 30–32 ms.
+Both heads published the same 9,696 positions and scores at gamma 0.55 and 0.65
+using recorded inputs. The composed Cross regression verifies sharing through a
+same-cardinality replacement and correct values after the side size changes.

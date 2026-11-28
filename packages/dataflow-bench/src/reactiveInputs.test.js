@@ -315,6 +315,17 @@ test("cross scores selected rows with repeated keys across side replacements", (
     });
 
     graph.settle({
+        sources: new Map([
+            [secondary, rowsInput([{ weight: 6 }, { weight: 7 }])],
+        ]),
+    });
+    const sameSize = ready(graph.read(productOutput)).facets[0].blocks[0];
+    expect(sameSize.columns.value).toBe(
+        firstProduct.facets[0].blocks[0].columns.value
+    );
+    expect(ready(graph.read(totals)).readRow(0).total).toBe(52);
+
+    graph.settle({
         sources: new Map([[secondary, rowsInput([{ weight: "7" }])]]),
     });
     expect(ready(graph.read(totals)).readRow(0)).toEqual({
