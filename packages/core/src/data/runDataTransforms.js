@@ -1,82 +1,90 @@
-import FlowNode from "./flowNode.js";
-import Collector from "./collector.js";
-import ViewParamRuntime from "../paramRuntime/viewParamRuntime.js";
-import FormulaTransform from "./transforms/formula.js";
-import FilterTransform from "./transforms/filter.js";
-import SampleTransform from "./transforms/sample.js";
-import AggregateTransform from "./transforms/aggregate.js";
-import WindowTransform from "./transforms/window.js";
+import { compileExpression } from "../paramRuntime/expressionCompiler.js";
+import {
+    Graph,
+    createAggregate,
+    createFilter,
+    createFormula,
+    createJoinAggregate,
+    createSample,
+    createWindow,
+    packRows,
+} from "./columnar/index.js";
 
-/** @type {Record<string, new (params: any, provider: import("./flowNode.js").ParamRuntimeProvider) => FlowNode>} */
-const constructors = {
-    formula: FormulaTransform,
-    filter: FilterTransform,
-    sample: SampleTransform,
-    aggregate: AggregateTransform,
-    window: WindowTransform,
-    joinaggregate: WindowTransform,
-};
+/** @typedef {import("../types/embedApi.js").AnalysisTransformParams} AnalysisTransform */
+
+/** @param {AnalysisTransform} spec */
+function createAnalysisOperator(spec) {
+    const type = spec.type;
+    switch (spec.type) {
+        case "formula":
+            return createFormula(spec, compileExpression);
+        case "filter":
+            if ("expr" in spec) return createFilter(spec, compileExpression);
+            break;
+        case "aggregate":
+            return createAggregate(spec);
+        case "sample":
+            return createSample(spec);
+        case "window":
+            return createWindow(spec);
+        case "joinaggregate":
+            return createJoinAggregate(spec);
+    }
+    throw new Error(`Unsupported analysis transform: ${type}`);
+}
+
+/** @param {number} index @param {unknown} cause */
+function transformError(index, cause) {
+    return new Error(
+        `transform[${index}]: ${cause instanceof Error ? cause.message : String(cause)}`,
+        { cause }
+    );
+}
 
 /**
- * Executes a one-shot pipeline over owned input copies. Transforms may modify
- * those copies. Neither the runtime nor the graph connects to a live view.
- * @param {import("./flowNode.js").Datum[]} rows
- * @param {readonly import("../types/embedApi.js").AnalysisTransformParams[]} pipeline
- * @param {number} limit Output limit, applied only after the full calculation.
+ * Executes a one-shot pipeline over detached input records in a private graph.
+ * @param {import("./dataReadout.js").Datum[]} rows
+ * @param {readonly AnalysisTransform[]} pipeline
+ * @param {number} limit Output limit, applied after the full calculation.
  */
 export default function runDataTransforms(rows, pipeline, limit) {
-    const runtime = new ViewParamRuntime();
-    const provider = { paramRuntime: runtime };
-    const source = new FlowNode(provider);
+    const graph = new Graph();
+    const source = graph.source("analysis input");
+    const indexes = new Map();
     let tail = source;
-    /** @type {FlowNode[]} */
-    const nodes = [];
-    try {
-        for (const [index, params] of pipeline.entries()) {
-            try {
-                if (!Object.hasOwn(constructors, params.type))
-                    throw new Error(
-                        "Unsupported analysis transform: " + params.type
-                    );
-
-                const node = new constructors[params.type](params, provider);
-                tail.addChild(node);
-                tail = node;
-                nodes.push(node);
-            } catch (cause) {
-                throw new Error("transform[" + index + "]: " + cause.message, {
-                    cause,
-                });
-            }
+    for (const [index, spec] of pipeline.entries()) {
+        try {
+            const operator = createAnalysisOperator(spec);
+            const parameter = operator.parameters?.[0];
+            if (parameter !== undefined)
+                throw new Error(`Unknown parameter "${parameter}".`);
+            tail = graph.transform(tail, operator);
+            indexes.set(tail, index);
+        } catch (cause) {
+            throw transformError(index, cause);
         }
-        const collector = new Collector({ type: "collect" }, provider);
-        tail.addChild(collector);
-        source.initializeOnce();
-        for (const [index, node] of nodes.entries()) {
-            try {
-                node.initializeOnce();
-            } catch (cause) {
-                throw new Error("transform[" + index + "]: " + cause.message, {
-                    cause,
-                });
-            }
-        }
-        collector.initializeOnce();
-
-        source.reset();
-        source.beginBatch({ type: "file" });
-        for (const row of rows) source.handle(row);
-        source.complete();
-
-        const output = [];
-        for (const row of collector.getData()) {
-            if (output.length === limit)
-                return { rows: output, truncated: true };
-            output.push(row);
-        }
-        return { rows: output, truncated: false };
-    } finally {
-        source.disposeSubtree();
-        runtime.dispose();
     }
+
+    const collector = graph.collect(tail, "analysis output");
+    graph.settle({
+        sources: new Map([
+            [
+                source,
+                {
+                    status: "ready",
+                    table: [{ key: null, blocks: [packRows(rows)] }],
+                },
+            ],
+        ]),
+    });
+    const result = graph.read(collector);
+    if (result.status === "failed")
+        throw transformError(indexes.get(result.origin), result.error);
+    if (result.status !== "ready") throw new Error("Analysis did not settle.");
+
+    const { snapshot } = result;
+    const output = [];
+    for (let i = 0; i < Math.min(limit, snapshot.rowCount); i++)
+        output.push(snapshot.readRow(i));
+    return { rows: output, truncated: snapshot.rowCount > limit };
 }
