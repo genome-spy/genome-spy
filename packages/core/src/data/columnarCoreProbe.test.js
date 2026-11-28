@@ -301,7 +301,7 @@ test.each(["shared", "independent"])(
 
         expect(() => update(2)).toThrow(
             expect.objectContaining({
-                specLocation: { origin: "child formula", path: [] },
+                specLocation: { origin: "child formula", path: ["expr"] },
             })
         );
         expect(values(healthy)).toEqual([18, 30]);
@@ -309,7 +309,7 @@ test.each(["shared", "independent"])(
 
         expect(() => update(3)).toThrow(
             expect.objectContaining({
-                specLocation: { origin: "shared formula", path: [] },
+                specLocation: { origin: "shared formula", path: ["expr"] },
             })
         );
         expect(() => healthy.data.read(all)).toThrow("View data is not ready.");
@@ -699,23 +699,4 @@ test("binds a hidden outer value producer and owns independent replay timers", a
     } finally {
         vi.useRealTimers();
     }
-});
-
-test("reports an initial loader error and releases the columnar binding", async () => {
-    const error = new Error("Missing sample CSV");
-    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(error));
-    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    onTestFinished(() => {
-        vi.unstubAllGlobals();
-        log.mockRestore();
-    });
-    const context = createHeadlessViewContext();
-    await expect(
-        createHeadlessEngine(
-            { data, mark: "point" },
-            { context, columnar: true }
-        )
-    ).rejects.toThrow(/missing sample csv/i);
-    expect(context.dataFlow.dataSources).toEqual([]);
-    expect(context.columnarBinding).toBeUndefined();
 });

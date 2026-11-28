@@ -21,6 +21,7 @@ import { NamedDataBinding } from "./namedDataScope.js";
 import createDataSource from "./sources/dataSourceFactory.js";
 import SingleAxisLazySource from "./sources/lazy/singleAxisLazySource.js";
 import NamedSource, { isNamedData } from "./sources/namedSource.js";
+import UrlSource from "./sources/urlSource.js";
 import { getAuxiliaryDataInput } from "./transforms/auxiliaryData.js";
 import { getLocusGenome } from "./transforms/linearizeGenomicCoordinate.js";
 import { isFieldDef } from "../encoder/encoder.js";
@@ -526,6 +527,7 @@ export default class ColumnarViewBinding {
                     if (
                         !this.#initializing &&
                         (source.replaysSynchronously ||
+                            source instanceof UrlSource ||
                             source instanceof SingleAxisLazySource) &&
                         source.completed
                     )
@@ -625,7 +627,13 @@ export default class ColumnarViewBinding {
                         deferReplay: debounce !== undefined,
                     })
                 );
-                this.#transformOrigins.set(relation, { location, spec });
+                this.#transformOrigins.set(relation, {
+                    location:
+                        "expr" in spec
+                            ? view.paramRuntime.getSpecLocation(spec, ["expr"])
+                            : location,
+                    spec,
+                });
                 if (spec.type === "identifier")
                     this.#authoredIdentifiers.add(relation);
                 if (
@@ -760,9 +768,18 @@ export default class ColumnarViewBinding {
     };
 
     #settle = () => {
-        const sources = new Map(
-            [...this.#pendingSources].map(([handle, read]) => [handle, read()])
-        );
+        /** @type {Map<Handle, SourceUpdate>} */
+        const sources = new Map();
+        for (const [handle, read] of this.#pendingSources) {
+            try {
+                sources.set(handle, read());
+            } catch (error) {
+                const source = this.#sourceForHandle(handle);
+                if (!(source instanceof UrlSource)) throw error;
+                source.reportProcessingError(error);
+                sources.set(handle, { status: "failed", error });
+            }
+        }
         const parameters = new Map(
             [...this.#pendingParameters].map(([handle, ref]) => [
                 handle,
@@ -810,17 +827,35 @@ export default class ColumnarViewBinding {
         }
         for (const handle of result.collectors.keys())
             this.#readouts.get(handle).notify();
-        const failure =
-            result.collectors
-                .values()
-                .find((state) => state.status === "failed") ??
-            result.values.values().find((state) => state.status === "failed");
-        if (failure)
-            throw annotateSpecError(
-                failure.error,
-                this.#transformOrigins.get(failure.origin)?.location
-            );
+        /** @type {Error | undefined} */
+        let unhandled;
+        for (const outcomes of [result.collectors, result.values]) {
+            for (const state of outcomes.values()) {
+                if (state.status !== "failed") continue;
+                // Request and decode errors already have a source-owned outcome.
+                if (this.#sourceForHandle(state.origin)) continue;
+                const error = annotateSpecError(
+                    state.error,
+                    this.#transformOrigins.get(state.origin)?.location
+                );
+                const load = this.#graph
+                    .sourceDependencies(state.origin)
+                    .filter((handle) => sources.get(handle)?.status === "ready")
+                    .map((handle) => this.#sourceForHandle(handle))
+                    .find((source) => source instanceof UrlSource);
+                if (load) load.reportProcessingError(error);
+                else unhandled ??= /** @type {Error} */ (error);
+            }
+        }
+        if (unhandled) throw unhandled;
     };
+
+    /** @param {Handle} handle */
+    #sourceForHandle(handle) {
+        return this.#sources
+            .values()
+            .find((binding) => binding.handle === handle)?.source;
+    }
 
     /** @param {ReadonlySet<View>} views */
     #handlesForDisposal(views) {

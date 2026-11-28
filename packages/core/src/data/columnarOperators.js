@@ -158,7 +158,9 @@ function createOperator(spec, compile, view, refs, facetBindings) {
         case "sample":
             return createSample(spec);
         case "aggregate":
-            return createAggregate(spec);
+            return createAggregate(spec, (property, index) =>
+                view.paramRuntime.getSpecLocation(spec, [property, index])
+            );
         case "project":
             return createProject(spec);
         case "flatten":

@@ -433,12 +433,12 @@ test("keeps main and lookup outcomes independent and replaces errors after a new
 
 test.each([
     {
-        phase: "row propagation",
+        phase: "formula evaluation",
         transform: [{ type: "formula", expr: "datum.missing", as: "value" }],
         path: ["expr"],
     },
     {
-        phase: "completion",
+        phase: "aggregation",
         transform: [{ type: "aggregate", fields: ["missing"], ops: ["sum"] }],
         path: ["fields", 0],
     },
@@ -851,11 +851,11 @@ test("falls back automatically, picks data, updates live state, and exports", as
     const detail = genomeSpy.viewRoot
         .getDescendants()
         .find((view) => view.name === "initially-hidden");
-    expect(detail.flowHandle).toBeUndefined();
+    expect(detail.getDataReadout()).toBeUndefined();
     const toggle = genomeSpy.getParam("showDetail");
     toggle.setValue(true);
     await vi.waitFor(() =>
-        expect(detail.flowHandle?.collector?.completed).toBe(true)
+        expect(detail.getDataReadout()?.isPublicationReady()).toBe(true)
     );
     flushAnimationFrames(2);
     expect(contexts[0].fillRect.mock.calls).toContainEqual([
@@ -914,7 +914,7 @@ test("falls back automatically, picks data, updates live state, and exports", as
     flushAnimationFrames(2);
     expect(await genomeSpy.pick(detailPoint)).toEqual({ status: "empty" });
     expect(detail.coords).toBeUndefined();
-    expect(detail.flowHandle.collector.getItemCount()).toBe(1);
+    expect(detail.getDataReadout().getItemCount()).toBe(1);
     genomeSpy.destroy();
     warn.mockRestore();
 });

@@ -2259,3 +2259,18 @@ share interval matching and normalize descending viewport domains. Regression
 coverage includes a reversed viewport, both interval modes, a missing interval
 endpoint, and an expression target. Repeating the paired run preserved the same
 counts and all five byte-identical frames.
+
+### Source failures at the cutover boundary
+
+The ordinary Canvas embed tests caught a difference the headless proof had
+accepted. An eager request error aborted the whole embed. Columnar now keeps
+failed endpoints unavailable and lets the loader's existing status entry present
+the error. If settling newly loaded URL data encounters a transform error, the
+loader reports it as a processing outcome with the affected spec property.
+Parameter-only failures still use the reactive error boundary.
+
+An experiment that activated each source as soon as it loaded broke startup for
+a hidden value producer with debounced consumers. Keeping the initial settlement
+batch preserved that behavior. Existing live embed tests cover a shared request,
+independent primary and side requests, retry, disposal, and processing errors in
+Formula and Aggregate.

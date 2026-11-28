@@ -52,9 +52,10 @@ function finishSum(values, total) {
 
 /**
  * @param {{groupby?: readonly string[], fields?: readonly string[], ops?: readonly AggregateOp[], as?: readonly string[]}} spec
+ * @param {(property: "groupby" | "fields", index: number) => import("../../../types/embedApi.js").SpecLocation} [location]
  * @returns {import("../graph.js").Operator}
  */
-export function createAggregate({ groupby = [], fields, ops, as }) {
+export function createAggregate({ groupby = [], fields, ops, as }, location) {
     if (fields && fields.length !== ops?.length) {
         throw new Error("Fields and ops must have the same length.");
     }
@@ -71,12 +72,20 @@ export function createAggregate({ groupby = [], fields, ops, as }) {
         : ["count"];
     /** @type {Map<string, number>} */
     const inputs = new Map();
+    const groupLocations = groupby.map((_, index) =>
+        location?.("groupby", index)
+    );
+    /** @type {import("../../../types/embedApi.js").SpecLocation[]} */
+    const inputLocations = [];
     const reductions = operations.map((op, i) => {
         if (op === "count") return (/** @type {Group} */ group) => group.count;
         if (!Object.hasOwn(reducers, op))
             throw new Error(`Unknown aggregate operation "${op}".`);
         const field = fields[i];
-        if (!inputs.has(field)) inputs.set(field, inputs.size);
+        if (!inputs.has(field)) {
+            inputs.set(field, inputs.size);
+            inputLocations.push(location?.("fields", i));
+        }
         const slot = inputs.get(field);
         return (/** @type {Group} */ group) => {
             const values = group.values?.[slot] ?? emptyValues;
@@ -104,11 +113,11 @@ export function createAggregate({ groupby = [], fields, ops, as }) {
             return table.map((facet) => {
                 const root = newGroup();
                 for (const block of facet.blocks) {
-                    const groupReaders = keys.map((path) =>
-                        bindField(block, path)
+                    const groupReaders = keys.map((path, index) =>
+                        bindField(block, path, groupLocations[index])
                     );
-                    const valueReaders = paths.map((path) =>
-                        bindField(block, path)
+                    const valueReaders = paths.map((path, index) =>
+                        bindField(block, path, inputLocations[index])
                     );
                     const numeric = sumOnly
                         ? paths.map((path) =>

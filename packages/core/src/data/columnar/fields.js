@@ -1,4 +1,5 @@
 import { splitAccessPath } from "vega-util";
+import { annotateSpecError } from "../../utils/specError.js";
 import { physicalIndex, rowCount } from "./block.js";
 import { hasCell, isList, isStruct, readCell } from "./nestedColumns.js";
 
@@ -63,8 +64,26 @@ function missingField(block, name, row) {
     );
 }
 
+/**
+ * @param {Block} block
+ * @param {readonly string[]} path
+ * @param {import("../../types/embedApi.js").SpecLocation} [location]
+ * @returns {(row: number) => any}
+ */
+export function bindField(block, path, location) {
+    const read = resolveField(block, path);
+    if (!location) return read;
+    return (row) => {
+        try {
+            return read(row);
+        } catch (error) {
+            throw annotateSpecError(error, location);
+        }
+    };
+}
+
 /** @param {Block} block @param {readonly string[]} path @returns {(row: number) => any} */
-export function bindField(block, path) {
+function resolveField(block, path) {
     const [name, ...nested] = path;
     const column = getColumn(block, name);
     const direct = nested.length ? findColumnPath(block, path) : undefined;

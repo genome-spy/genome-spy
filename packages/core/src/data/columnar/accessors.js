@@ -1,4 +1,3 @@
-import { annotateSpecError } from "../../utils/specError.js";
 import { materializeRow } from "./block.js";
 import { bindField, fieldPath } from "./fields.js";
 
@@ -30,16 +29,8 @@ export function bindRecord(block) {
 export function bindColumnarAccessor(block, accessor, readRecord) {
     const binding = accessor.fieldBinding;
     if (!binding) return (i) => accessor(readRecord(i));
-    const read = bindField(block, fieldPath(binding.field));
-    const get = binding.normalize
+    const read = bindField(block, fieldPath(binding.field), binding.location);
+    return binding.normalize
         ? (/** @type {number} */ i) => binding.normalize(read(i))
         : read;
-    if (!binding.location) return get;
-    return (i) => {
-        try {
-            return get(i);
-        } catch (error) {
-            throw annotateSpecError(error, binding.location);
-        }
-    };
 }

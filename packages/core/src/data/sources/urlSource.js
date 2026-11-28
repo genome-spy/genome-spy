@@ -194,16 +194,31 @@ export default class UrlSource extends DataSource {
         if (!isCurrent()) return;
 
         if (error) {
-            logError(error);
-            this.setLoadingStatus(
-                "error",
-                error.message,
-                error.errorPhase ?? "processing",
-                getSpecErrorLocation(error)
-            );
-        } else {
+            this.#reportError(error, error.errorPhase ?? "processing");
+        } else if (!this.resultError) {
             this.setLoadingStatus("complete");
         }
+    }
+
+    /** A successful read can still fail during columnar publication. @param {unknown} error */
+    reportProcessingError(error) {
+        if (this.resultError) return;
+        this.resultError = error;
+        this.#reportError(error, "processing");
+    }
+
+    /**
+     * @param {unknown} error
+     * @param {import("../../types/embedApi.js").DataLoadingEntry["errorPhase"]} phase
+     */
+    #reportError(error, phase) {
+        logError(error);
+        this.setLoadingStatus(
+            "error",
+            error instanceof Error ? error.message : String(error),
+            phase,
+            getSpecErrorLocation(error)
+        );
     }
 }
 
