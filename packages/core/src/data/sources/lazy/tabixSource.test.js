@@ -1,7 +1,15 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+    afterEach,
+    beforeEach,
+    describe,
+    expect,
+    it,
+    onTestFinished,
+    vi,
+} from "vitest";
 import Collector from "../../collector.js";
 import ViewParamRuntime from "../../../paramRuntime/viewParamRuntime.js";
-import RegexFoldTransform from "../../transforms/regexFold.js";
+import { createHeadlessEngine } from "../../../genomeSpy/headlessBootstrap.js";
 import TabixTsvSource from "./tabixTsvSource.js";
 
 /** @type {Map<string, string[]>} */
@@ -315,31 +323,46 @@ describe("TabixSource", () => {
         linesByUrl.set("variants/patient1.tsv.gz", ["chr1\t1\t2\t10\t11"]);
         linesByUrl.set("variants/patient2.tsv.gz", ["chr1\t3\t4\t20\t21"]);
 
-        const source = new TabixTsvSource(
-            /** @type {any} */ ({
-                type: "tabix",
-                debounceMode: "domain",
-                url: {
-                    template: "variants/{patient}.tsv.gz",
-                    values: ["patient1", "patient2"],
-                    field: "patient",
+        const { view, context } = await createHeadlessEngine({
+            data: {
+                lazy: {
+                    type: "tabix",
+                    debounceMode: "domain",
+                    url: {
+                        template: "variants/{patient}.tsv.gz",
+                        values: ["patient1", "patient2"],
+                        field: "patient",
+                    },
                 },
-            }),
-            /** @type {any} */ (createViewStub())
-        );
-        const fold = new RegexFoldTransform({
-            type: "regexFold",
-            columnRegex: ["(.+)_ref", "(.+)_alt"],
-            asKey: "sample",
-            asValue: ["ref", "alt"],
+            },
+            transform: [
+                {
+                    type: "regexFold",
+                    columnRegex: ["(.+)_ref", "(.+)_alt"],
+                    asKey: "sample",
+                    asValue: ["ref", "alt"],
+                },
+            ],
+            mark: "point",
+            encoding: {
+                x: {
+                    field: "start",
+                    type: "locus",
+                    axis: null,
+                    scale: {
+                        assembly: { contigs: [{ name: "chr1", size: 1000 }] },
+                        domain: [0, 100],
+                    },
+                },
+            },
         });
-        const collector = new Collector();
-        source.addChild(fold);
-        fold.addChild(collector);
-
+        onTestFinished(() => view.disposeSubtree());
+        const source = context.dataFlow.dataSources.find(
+            (source) => source instanceof TabixTsvSource
+        );
         await source.requestInterval([0, 100]);
 
-        expect([...collector.getData()]).toEqual([
+        expect([...view.getDataReadout().getData()]).toMatchObject([
             {
                 patient: "patient1",
                 chrom: "chr1",

@@ -9,6 +9,9 @@ Run Core and App visualizations on the columnar dataflow engine. Inline and
 named datasets still accept rows, and existing file format and renderer
 registrations continue to work.
 
+Dendrogram edges retain their source file so downstream transforms can fold
+columns using each file's schema.
+
 Embedded Arrow IPC, Parquet, CSV, and TSV visualizations can load directly into
 columns, reducing data load time for large inputs. CSV and TSV inputs use
 compact integer storage where the values fit exactly.

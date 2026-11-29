@@ -1,9 +1,9 @@
 import { expect, onTestFinished, test, vi } from "vitest";
-import DendrogramTransform from "./dendrogram.js";
-import { createDendrogram, packRows } from "../columnar/index.js";
-import { processData } from "../flowTestUtils.js";
-import { createHeadlessEngine } from "../../genomeSpy/headlessBootstrap.js";
-import { createTopLevelDatasetApi } from "../../view/viewMutationApi.js";
+import { createDendrogram } from "./dendrogram.js";
+import { packRows } from "../fromRows.js";
+import { runRows } from "../tests/fixtures.js";
+import { createHeadlessEngine } from "../../../genomeSpy/headlessBootstrap.js";
+import { createTopLevelDatasetApi } from "../../../view/viewMutationApi.js";
 
 const fields = {
     type: /** @type {const} */ ("dendrogram"),
@@ -12,10 +12,10 @@ const fields = {
     height: "height",
     leaf: "label",
 };
-/** @type {import("../../spec/transform.js").SiblingOrderedDendrogramParams} */
+/** @type {import("../../../spec/transform.js").SiblingOrderedDendrogramParams} */
 const params = { ...fields, siblingOrder: "order" };
 
-/** @returns {import("../flowNode.js").Datum[]} */
+/** @returns {import("../../flowNode.js").Datum[]} */
 function tree() {
     // Shuffled rows deliberately differ from structural leaf order.
     return [
@@ -32,7 +32,7 @@ function tree() {
 test("categorical anchors retain child midpoint fractions and structural order", () => {
     const rows = tree();
     const original = structuredClone(rows);
-    const edges = processData(new DendrogramTransform(params), rows);
+    const edges = runRows(createDendrogram(params), rows);
     const edge = edges.find((edge) => edge.targetId === "ABC");
     expect(edge).toMatchObject({
         sourceValue: "C",
@@ -47,7 +47,7 @@ test("categorical anchors retain child midpoint fractions and structural order",
 });
 
 test("supports typed categories, unary and multifurcating trees, and custom fields", () => {
-    /** @type {import("../flowNode.js").Datum[]} */
+    /** @type {import("../../flowNode.js").Datum[]} */
     const rows = [
         { id: "root", parent: null, height: 3 },
         { id: "unary", parent: "root", height: 1, order: 0 },
@@ -55,8 +55,8 @@ test("supports typed categories, unary and multifurcating trees, and custom fiel
         { id: "b", parent: "root", height: 0, order: 1, label: "1" },
         { id: "c", parent: "root", height: 0, order: 2, label: false },
     ];
-    const edges = processData(
-        new DendrogramTransform({
+    const edges = runRows(
+        createDendrogram({
             ...params,
             as: ["s", "t", "sh", "th", "sv", "tv", "sf", "tf"],
         }),
@@ -66,8 +66,8 @@ test("supports typed categories, unary and multifurcating trees, and custom fiel
 });
 
 test("explicit leafOrder reserves extra band slots without treating them as tree leaves", () => {
-    const edges = processData(
-        new DendrogramTransform({
+    const edges = runRows(
+        createDendrogram({
             ...fields,
             leafOrder: ["A", "unused", "B", "C", "D"],
         }),
@@ -79,8 +79,8 @@ test("explicit leafOrder reserves extra band slots without treating them as tree
         targetValue: "A",
     });
     expect(() =>
-        processData(
-            new DendrogramTransform({
+        runRows(
+            createDendrogram({
                 ...fields,
                 leafOrder: ["A", "C", "B", "D"],
             }),
@@ -89,7 +89,7 @@ test("explicit leafOrder reserves extra band slots without treating them as tree
     ).toThrow("Incompatible dendrogram leaf order");
 });
 
-/** @type {[string, (rows: import("../flowNode.js").Datum[]) => void, RegExp][]} */
+/** @type {[string, (rows: import("../../flowNode.js").Datum[]) => void, RegExp][]} */
 const invalidCases = [
     ["duplicate category", (rows) => (rows[0].label = "A"), /categories/],
     ["non-scalar category", (rows) => (rows[0].label = null), /categories/],
@@ -100,9 +100,7 @@ const invalidCases = [
 test.each(invalidCases)("rejects %s", (_name, mutate, message) => {
     const rows = tree();
     mutate(rows);
-    expect(() => processData(new DendrogramTransform(params), rows)).toThrow(
-        message
-    );
+    expect(() => runRows(createDendrogram(params), rows)).toThrow(message);
 });
 
 test("explicit orders must be unique complete scalar arrays", () => {
@@ -112,8 +110,8 @@ test("explicit orders must be unique complete scalar arrays", () => {
         ["A", "B", "C", Infinity],
     ]) {
         expect(() =>
-            processData(
-                new DendrogramTransform({
+            runRows(
+                createDendrogram({
                     ...fields,
                     leafOrder,
                 }),
@@ -121,17 +119,11 @@ test("explicit orders must be unique complete scalar arrays", () => {
             )
         ).toThrow();
     }
-    expect(
-        () =>
-            new DendrogramTransform(
-                /** @type {any} */ ({ ...params, leafOrder: [] })
-            )
+    expect(() =>
+        createDendrogram(/** @type {any} */ ({ ...params, leafOrder: [] }))
     ).toThrow("exactly one");
-    expect(
-        () =>
-            new DendrogramTransform(
-                /** @type {any} */ ({ ...params, leafIndex: "row" })
-            )
+    expect(() =>
+        createDendrogram(/** @type {any} */ ({ ...params, leafIndex: "row" }))
     ).toThrow("without leafIndex");
 });
 
@@ -188,7 +180,7 @@ test("publication, cached replay, failures, and zero-edge trees follow the real 
 });
 
 test("reactive leaf orders replay the tree and publish the new domain", async () => {
-    const spec = /** @type {import("../../spec/root.js").RootSpec} */ ({
+    const spec = /** @type {import("../../../spec/root.js").RootSpec} */ ({
         params: [{ name: "desired", value: ["A", "B", "C", "D"] }],
         data: { values: tree() },
         transform: [

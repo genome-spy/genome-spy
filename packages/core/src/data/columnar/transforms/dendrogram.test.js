@@ -1,13 +1,13 @@
 import { expect, test } from "vitest";
-import DendrogramTransform from "./dendrogram.js";
-import RegexFoldTransform from "./regexFold.js";
-import Collector from "../collector.js";
-import { processData } from "../flowTestUtils.js";
-import { UNIQUE_ID_KEY } from "../columnar/kernels/identifierAllocator.js";
-import { createHeadlessEngine } from "../../genomeSpy/headlessBootstrap.js";
-import UnitView from "../../view/unitView.js";
+import { createDendrogram } from "./dendrogram.js";
+import { createRegexFold } from "./regexFold.js";
+import { packRows } from "../fromRows.js";
+import { readRows, runRows } from "../tests/fixtures.js";
+import { UNIQUE_ID_KEY } from "../kernels/identifierAllocator.js";
+import { createHeadlessEngine } from "../../../genomeSpy/headlessBootstrap.js";
+import UnitView from "../../../view/unitView.js";
 
-/** @type {import("../../spec/transform.js").DendrogramParams} */
+/** @type {import("../../../spec/transform.js").DendrogramParams} */
 const params = {
     type: "dendrogram",
     key: "id",
@@ -16,7 +16,7 @@ const params = {
     leafIndex: "row",
 };
 
-/** @returns {import("../flowNode.js").Datum[]} */
+/** @returns {import("../../flowNode.js").Datum[]} */
 function tree() {
     return [
         { id: "root", parent: null, height: 3 },
@@ -40,7 +40,7 @@ function tree() {
 test("lays out an unbalanced tree with stable identities, heights, and copied metadata", () => {
     const input = tree();
     const original = structuredClone(input);
-    const edges = processData(new DendrogramTransform(params), input);
+    const edges = runRows(createDendrogram(params), input);
     expect(edges).toHaveLength(6);
     const byTarget = new Map(edges.map((edge) => [edge.targetId, edge]));
     expect(byTarget.get("ABC")).toMatchObject({
@@ -70,8 +70,8 @@ test("lays out an unbalanced tree with stable identities, heights, and copied me
 });
 
 test("supports nonbinary trees, gaps in leaf indices, typed keys, and renamed output", () => {
-    const edges = processData(
-        new DendrogramTransform({
+    const edges = runRows(
+        createDendrogram({
             ...params,
             as: ["from", "to", "h1", "h2", "i1", "i2", "f1", "f2"],
         }),
@@ -91,7 +91,7 @@ test("supports nonbinary trees, gaps in leaf indices, typed keys, and renamed ou
     ]);
 });
 
-/** @type {[string, (rows: import("../flowNode.js").Datum[]) => void, string][]} */
+/** @type {[string, (rows: import("../../flowNode.js").Datum[]) => void, string][]} */
 const invalidCases = [
     [
         "duplicate key",
@@ -150,23 +150,17 @@ test.each(invalidCases)(
     (_name, mutate, message) => {
         const rows = tree();
         mutate(rows);
-        expect(() =>
-            processData(new DendrogramTransform(params), rows)
-        ).toThrow(message);
+        expect(() => runRows(createDendrogram(params), rows)).toThrow(message);
     }
 );
 
-test("empty and single-leaf trees emit no edges, and reset clears the previous tree", () => {
-    const transform = new DendrogramTransform(params);
-    expect(processData(transform, tree())).toHaveLength(6);
-    transform.reset();
+test("publishes empty output for empty and single-leaf trees", () => {
+    const operator = createDendrogram(params);
+    expect(runRows(operator, tree())).toHaveLength(6);
     expect(
-        processData(transform, [
-            { id: "only", parent: null, height: 0, row: 0 },
-        ])
+        runRows(operator, [{ id: "only", parent: null, height: 0, row: 0 }])
     ).toEqual([]);
-    transform.reset();
-    expect(processData(transform, [])).toEqual([]);
+    expect(runRows(operator, [])).toEqual([]);
 });
 
 test("a deep comb tree does not depend on the JavaScript call stack", () => {
@@ -183,63 +177,89 @@ test("a deep comb tree does not depend on the JavaScript call stack", () => {
         height: i + 1,
     }));
     expect(
-        processData(new DendrogramTransform(params), [...rows, ...merges])
+        runRows(createDendrogram(params), [...rows, ...merges])
     ).toHaveLength(count * 2 - 2);
 });
 
-test("preserves file shapes within facets and isolates successive trees", () => {
-    const transform = new DendrogramTransform(params);
-    const fold = new RegexFoldTransform({
-        type: "regexFold",
+test("preserves file schemas for one tree spanning a facet", () => {
+    const dendrogram = createDendrogram(params);
+    const fold = createRegexFold({
         columnRegex: "^value_(.*)$",
         asValue: "value",
         asKey: "sample",
     });
-    const output = new Collector();
-    transform.addChild(fold);
-    fold.addChild(output);
-    transform.beginBatch({ type: "facet", facetId: ["first"] });
-    transform.beginBatch({ type: "file", url: "a" });
-    transform.handle({ id: "root", parent: null, height: 1, value_a: 0 });
-    transform.handle({
-        id: "A",
-        parent: "root",
-        height: 0,
-        row: 0,
-        value_a: 10,
-    });
-    transform.beginBatch({ type: "file", url: "b" });
-    transform.handle({
-        id: "B",
-        parent: "root",
-        height: 0,
-        row: 1,
-        value_b: 20,
-    });
-    transform.beginBatch({ type: "facet", facetId: ["second"] });
-    transform.beginBatch({ type: "file", url: "c" });
-    transform.handle({ id: "root", parent: null, height: 2, value_c: 0 });
-    transform.handle({
-        id: "C",
-        parent: "root",
-        height: 0,
-        row: 0,
-        value_c: 30,
-    });
-    transform.complete();
+    const table = [
+        {
+            key: ["tree"],
+            blocks: [
+                packRows(
+                    [
+                        { id: "root", parent: null, height: 1, value_a: 0 },
+                        {
+                            id: "A",
+                            parent: "root",
+                            height: 0,
+                            row: 0,
+                            value_a: 10,
+                        },
+                    ],
+                    "a"
+                ),
+                packRows(
+                    [
+                        {
+                            id: "B",
+                            parent: "root",
+                            height: 0,
+                            row: 1,
+                            value_b: 20,
+                        },
+                    ],
+                    "b"
+                ),
+            ],
+        },
+    ];
+
+    const edges = dendrogram.run(table, {}, {});
+    expect(edges[0].blocks.map(({ file }) => file)).toEqual(["a", "b"]);
     expect(
-        output.facetBatches
-            .get(["first"])
-            .map((edge) => [edge.targetId, edge.sample, edge.value])
+        readRows(fold.run(edges, {}, {})).map(({ targetId, sample, value }) => [
+            targetId,
+            sample,
+            value,
+        ])
     ).toEqual([
         ["A", "a", 10],
         ["B", "b", 20],
     ]);
-    expect(
-        output.facetBatches
-            .get(["second"])
-            .map((edge) => [edge.targetId, edge.sample, edge.value])
-    ).toEqual([["C", "c", 30]]);
+});
+
+test("lays out independent ungrouped file trees even when their keys overlap", () => {
+    const operator = createDendrogram(params);
+    /** @type {{id: string, parent: null, height: number}} */
+    const root = { id: "root", parent: null, height: 1 };
+    const leaf = { id: "leaf", parent: "root", height: 0, row: 0 };
+    /** @type {import("../block.js").Table} */
+    const table = [
+        {
+            key: null,
+            blocks: [
+                packRows([root], "first"),
+                packRows([leaf], "first"),
+                packRows([{ ...root, height: 10 }, leaf], "second"),
+            ],
+        },
+    ];
+
+    const edges = operator.run(table, {}, {});
+    expect(edges[0].blocks.map(({ file }) => file)).toEqual([
+        "first",
+        "second",
+    ]);
+    expect(readRows(edges).map(({ sourceHeight }) => sourceHeight)).toEqual([
+        1, 10,
+    ]);
 });
 
 test("the public dataflow assigns edge identities after upstream node IDs and replays updates", async () => {

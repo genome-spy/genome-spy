@@ -1,18 +1,18 @@
 import { describe, expect, test } from "vitest";
-import { processData } from "../flowTestUtils.js";
-import RegexFoldTransform from "./regexFold.js";
+import { runRows } from "../tests/fixtures.js";
+import { createRegexFold } from "./regexFold.js";
 
 describe("RegexFold", () => {
     test("Throws error if the number of capture groups in columnRegex != 1", () => {
-        /** @type { import("../../spec/transform.js").RegexFoldParams } */
+        /** @type { import("../../../spec/transform.js").RegexFoldParams } */
         const singleGatherConfig = {
             type: "regexFold",
             columnRegex: "^.+_a$",
             asValue: "a",
         };
 
-        expect(() => new RegexFoldTransform(singleGatherConfig)).toThrowError(
-            `Regex /^.+_a$/ must have exactly one capturing group!`
+        expect(() => createRegexFold(singleGatherConfig)).toThrowError(
+            "must have one capturing group"
         );
     });
 
@@ -30,17 +30,14 @@ describe("RegexFold", () => {
             },
         ];
 
-        /** @type { import("../../spec/transform.js").RegexFoldParams } */
+        /** @type { import("../../../spec/transform.js").RegexFoldParams } */
         const singleGatherConfig = {
             type: "regexFold",
             columnRegex: "^(.*)_a$",
             asValue: "a",
         };
 
-        const result = processData(
-            new RegexFoldTransform(singleGatherConfig),
-            sampleData
-        );
+        const result = runRows(createRegexFold(singleGatherConfig), sampleData);
 
         expect(result).toEqual([
             {
@@ -80,7 +77,7 @@ describe("RegexFold", () => {
             },
         ];
 
-        /** @type { import("../../spec/transform.js").RegexFoldParams } */
+        /** @type { import("../../../spec/transform.js").RegexFoldParams } */
         const singleGatherConfig = {
             type: "regexFold",
             columnRegex: "^(.*)_a$",
@@ -88,10 +85,7 @@ describe("RegexFold", () => {
             skipRegex: "^row$",
         };
 
-        const result = processData(
-            new RegexFoldTransform(singleGatherConfig),
-            sampleData
-        );
+        const result = runRows(createRegexFold(singleGatherConfig), sampleData);
 
         expect(result).toEqual([
             {
@@ -131,17 +125,14 @@ describe("RegexFold", () => {
             },
         ];
 
-        /** @type { import("../../spec/transform.js").RegexFoldParams } */
+        /** @type { import("../../../spec/transform.js").RegexFoldParams } */
         const singleGatherConfig = {
             type: "regexFold",
             columnRegex: ["^(.*)_a$", "^(.*)_b$"],
             asValue: ["a", "b"],
         };
 
-        const result = processData(
-            new RegexFoldTransform(singleGatherConfig),
-            sampleData
-        );
+        const result = runRows(createRegexFold(singleGatherConfig), sampleData);
 
         expect(result).toEqual([
             {
@@ -185,7 +176,7 @@ describe("RegexFold", () => {
             },
         ];
 
-        /** @type { import("../../spec/transform.js").RegexFoldParams } */
+        /** @type { import("../../../spec/transform.js").RegexFoldParams } */
         const singleGatherConfig = {
             type: "regexFold",
             columnRegex: "^(.*)_c$",
@@ -193,9 +184,7 @@ describe("RegexFold", () => {
         };
 
         expect(() =>
-            processData(new RegexFoldTransform(singleGatherConfig), sampleData)
-        ).toThrowError(
-            "No columns matching the regex /^(.*)_c$/ found in the data!"
-        );
+            runRows(createRegexFold(singleGatherConfig), sampleData)
+        ).toThrowError(/No columns matching/);
     });
 });
