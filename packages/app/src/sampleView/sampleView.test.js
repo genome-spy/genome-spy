@@ -15,7 +15,7 @@ import {
 import { initializeVisibleViewData } from "@genome-spy/core/genomeSpy/viewDataInit.js";
 import { initializeColumnarViewData } from "@genome-spy/core/data/columnarViewBinding.js";
 import { createTestViewContext } from "@genome-spy/core/view/testUtils.js";
-import Collector from "@genome-spy/core/data/collector.js";
+import { readDataSourceRows } from "@genome-spy/core/data/flowInit.js";
 import UrlSource from "@genome-spy/core/data/sources/urlSource.js";
 import { AUGMENTED_KEY } from "../state/provenanceReducerBuilder.js";
 import { createSampleViewForTest } from "../testUtils/appTestUtils.js";
@@ -638,11 +638,7 @@ describe("sample data and metadata wiring", () => {
                     },
                 })
             );
-            const collector = new Collector();
-            source.addChild(collector);
-            await source.load();
-
-            expect([...collector.getData()]).toEqual([
+            expect(await readDataSourceRows(source)).toEqual([
                 { patient: "P1", sample: "A", value: 1 },
                 { patient: "P1", sample: "B", value: 2 },
                 { patient: "P2", sample: "C", value: 3 },

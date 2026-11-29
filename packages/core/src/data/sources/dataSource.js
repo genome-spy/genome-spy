@@ -45,22 +45,34 @@ export default class DataSource extends FlowNode {
     }
 
     /**
-     * Attach the receiver for a graph-owned source.
+     * Attach the sole receiver of this source's publications.
      * @param {(publication: SourcePublication) => void} submit
+     * @param {{acceptColumns?: boolean}} [options]
      */
-    connectPublication(submit) {
+    connectPublication(submit, { acceptColumns = true } = {}) {
         if (this.#submit || this.children.length || this.disposed)
             throw new Error("Expected an unbound data source.");
         this.#submit = submit;
-        this.acceptColumnBlock = (file, block) =>
-            this.#files.push({ file, block });
+        this.acceptColumnBlock = acceptColumns
+            ? (file, block) => this.#files.push({ file, block })
+            : undefined;
         this._propagate = (/** @type {Datum} */ row) => this.#rows.push(row);
-        this.registerDisposer(() => {
-            this.#submit = undefined;
-            this.acceptColumnBlock = undefined;
-            this.#files = [];
-            this.#rows = undefined;
-        });
+        return () => {
+            if (this.#submit === submit) this.#disconnectPublication();
+        };
+    }
+
+    #disconnectPublication() {
+        this.#submit = undefined;
+        this.acceptColumnBlock = undefined;
+        this.#files = [];
+        this.#rows = undefined;
+        delete this._propagate;
+    }
+
+    dispose() {
+        super.dispose();
+        this.#disconnectPublication();
     }
 
     /** @param {FlowNode} child */

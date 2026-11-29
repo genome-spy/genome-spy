@@ -57,8 +57,7 @@ export default class MetadataIdentitySource extends DataSource {
             }
 
             this.reset();
-            this.beginBatch({ type: "file" });
-            for (const sample of samples) this._propagate(sample);
+            this.publishFileRows({ type: "file" }, [samples]);
             this.complete();
             this.setLoadingStatus("complete");
         } catch (error) {

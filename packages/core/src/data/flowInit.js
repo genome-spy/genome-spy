@@ -2,7 +2,6 @@ import { getEncoderAccessors } from "../encoder/encoder.js";
 import { isScaleAccessor } from "../encoder/accessor.js";
 import UnitView from "../view/unitView.js";
 import { validateTriangleProjection } from "../view/triangleProjection.js";
-import FlowNode from "./flowNode.js";
 
 /** @type {WeakMap<import("./sources/dataSource.js").default, Promise<void>>} */
 const inFlightLoads = new WeakMap();
@@ -33,20 +32,12 @@ export function loadDataSourceOnce(dataSource) {
  * @param {import("./sources/dataSource.js").default} source
  */
 export async function readDataSourceRows(source) {
-    const input = new (class extends FlowNode {
-        /** @type {import("./flowNode.js").Datum[]} */
-        rows = [];
-
-        reset() {
-            this.rows.length = 0;
-        }
-
-        /** @param {import("./flowNode.js").Datum} datum */
-        handle(datum) {
-            this.rows.push(datum);
-        }
-    })();
-    source.addChild(input);
+    /** @type {import("./sources/sourcePublication.js").SourcePublication | undefined} */
+    let publication;
+    const disconnect = source.connectPublication(
+        (next) => (publication = next),
+        { acceptColumns: false }
+    );
     try {
         source.initializeOnce();
         await loadDataSourceOnce(source);
@@ -55,15 +46,16 @@ export async function readDataSourceRows(source) {
                 "The data source was disposed.",
                 "AbortError"
             );
-        if (!source.resultSuccessful)
-            throw (
-                source.resultError ??
-                new Error("The source did not publish data.")
-            );
-        return input.rows;
+        if (publication?.status === "failed") throw publication.error;
+        if (publication?.status !== "ready")
+            throw new Error("The source did not publish data.");
+        return publication.files.flatMap((file) => {
+            if (!("chunks" in file))
+                throw new Error("Expected rows from the eager source.");
+            return file.chunks.flat();
+        });
     } finally {
-        source.removeChild(input);
-        input.dispose();
+        disconnect();
     }
 }
 

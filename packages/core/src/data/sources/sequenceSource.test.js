@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
-import Collector from "../collector.js";
+import { readoutForSource } from "../columnar/tests/sourceFixtures.js";
 import SequenceSource from "./sequenceSource.js";
 import { makeParamRuntimeProvider } from "../flowTestUtils.js";
 
@@ -7,8 +7,7 @@ import { makeParamRuntimeProvider } from "../flowTestUtils.js";
  * @param {SequenceSource} source
  */
 async function collectSource(source) {
-    const collector = new Collector();
-    source.addChild(collector);
+    const collector = readoutForSource(source);
 
     await source.load();
 
@@ -91,8 +90,7 @@ describe("SequenceSource", () => {
             },
             view
         );
-        const collector = new Collector();
-        source.addChild(collector);
+        const collector = readoutForSource(source);
         source.loadSynchronously();
         const load = vi.spyOn(source, "loadSynchronously");
 
@@ -104,7 +102,7 @@ describe("SequenceSource", () => {
         await view.paramRuntime.whenPropagated();
 
         expect(load).toHaveBeenCalledOnce();
-        expect(collector.getData()).toEqual([
+        expect([...collector.getData()]).toEqual([
             { data: 2 },
             { data: 5 },
             { data: 8 },

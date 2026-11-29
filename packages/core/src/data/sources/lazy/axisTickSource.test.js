@@ -2,7 +2,7 @@ import { describe, expect, test, vi } from "vitest";
 import { scaleLinear } from "d3-scale";
 import { createHeadlessEngine } from "../../../view/testUtils.js";
 
-import Collector from "../../collector.js";
+import { readoutForSource } from "../../columnar/tests/sourceFixtures.js";
 import ViewParamRuntime from "../../../paramRuntime/viewParamRuntime.js";
 import AxisTickSource from "./axisTickSource.js";
 
@@ -118,8 +118,7 @@ describe("AxisTickSource", () => {
             },
             /** @type {any} */ (view)
         );
-        const collector = new Collector();
-        source.addChild(collector);
+        const collector = readoutForSource(source);
 
         await source.load();
 
@@ -138,8 +137,7 @@ describe("AxisTickSource", () => {
             },
             /** @type {any} */ (view)
         );
-        const collector = new Collector();
-        source.addChild(collector);
+        const collector = readoutForSource(source);
 
         await source.load();
 
@@ -167,8 +165,7 @@ describe("AxisTickSource", () => {
             },
             /** @type {any} */ (locusView)
         );
-        const locusCollector = new Collector();
-        locusSource.addChild(locusCollector);
+        const locusCollector = readoutForSource(locusSource);
 
         const { view: linearView } = createViewStub({ axisLength: 100 });
         const linearSource = new AxisTickSource(
@@ -179,8 +176,7 @@ describe("AxisTickSource", () => {
             },
             /** @type {any} */ (linearView)
         );
-        const linearCollector = new Collector();
-        linearSource.addChild(linearCollector);
+        const linearCollector = readoutForSource(linearSource);
 
         await locusSource.load();
         await linearSource.load();
@@ -210,8 +206,7 @@ describe("AxisTickSource", () => {
             },
             /** @type {any} */ (view)
         );
-        const collector = new Collector();
-        source.addChild(collector);
+        const collector = readoutForSource(source);
 
         await source.load();
 
@@ -243,8 +238,7 @@ describe("AxisTickSource", () => {
             },
             /** @type {any} */ (view)
         );
-        const collector = new Collector();
-        source.addChild(collector);
+        const collector = readoutForSource(source);
 
         await source.load();
 
@@ -267,8 +261,7 @@ describe("AxisTickSource", () => {
             },
             /** @type {any} */ (view)
         );
-        const collector = new Collector();
-        source.addChild(collector);
+        const collector = readoutForSource(source);
 
         await source.load();
 
@@ -298,8 +291,7 @@ describe("AxisTickSource", () => {
             },
             /** @type {any} */ (view)
         );
-        const collector = new Collector();
-        source.addChild(collector);
+        const collector = readoutForSource(source);
         source.activate();
         await source.load();
 
@@ -334,8 +326,7 @@ describe("AxisTickSource", () => {
             },
             /** @type {any} */ (view)
         );
-        const collector = new Collector();
-        source.addChild(collector);
+        const collector = readoutForSource(source);
         await source.load();
         expect(Array.from(collector.getData()).map((row) => row.value)).toEqual(
             [0, 100]
@@ -361,8 +352,7 @@ describe("AxisTickSource", () => {
             },
             view
         );
-        const collector = new Collector();
-        source.addChild(collector);
+        const collector = readoutForSource(source);
         await source.load();
 
         expect(
@@ -390,8 +380,7 @@ describe("AxisTickSource", () => {
             },
             /** @type {any} */ (view)
         );
-        const collector = new Collector();
-        source.addChild(collector);
+        const collector = readoutForSource(source);
 
         await source.load();
 
@@ -420,14 +409,14 @@ describe("AxisTickSource", () => {
             },
             /** @type {any} */ (view)
         );
-        const collector = new Collector();
-        source.addChild(collector);
+        const collector = readoutForSource(source);
         await source.load();
-        const resetSpy = vi.spyOn(collector, "reset");
+        const published = vi.fn();
+        collector.observe(published);
 
         setZoomExtent([0, 3]);
 
-        expect(resetSpy).toHaveBeenCalledOnce();
+        expect(published).toHaveBeenCalledOnce();
         expect(
             [...collector.getData()].map((datum) => datum.zoomExtent)
         ).toEqual([true, undefined, undefined, true, undefined]);
@@ -444,8 +433,7 @@ describe("AxisTickSource", () => {
             },
             /** @type {any} */ (view)
         );
-        const collector = new Collector();
-        source.addChild(collector);
+        const collector = readoutForSource(source);
 
         await source.load();
         setSpacing(20);
@@ -468,18 +456,18 @@ describe("AxisTickSource", () => {
             },
             /** @type {any} */ (view)
         );
-        const collector = new Collector();
-        source.addChild(collector);
+        const collector = readoutForSource(source);
         const onDomainChangedSpy = vi.spyOn(source, "onDomainChanged");
 
         source.activate();
         await source.load();
         onDomainChangedSpy.mockClear();
-        const resetSpy = vi.spyOn(collector, "reset");
+        const published = vi.fn();
+        collector.observe(published);
         getDomainListener()?.();
 
         expect(onDomainChangedSpy).toHaveBeenCalledOnce();
-        expect(resetSpy).not.toHaveBeenCalled();
+        expect(published).not.toHaveBeenCalled();
     });
 
     test("updates labels when the domain changes but ticks do not", async () => {
@@ -496,27 +484,27 @@ describe("AxisTickSource", () => {
             },
             /** @type {any} */ (view)
         );
-        const collector = new Collector();
-        source.addChild(collector);
+        const collector = readoutForSource(source);
         source.activate();
         await source.load();
         expect([...collector.getData()].map((datum) => datum.label)).toEqual([
             "0.000000",
         ]);
 
-        const resetSpy = vi.spyOn(collector, "reset");
+        const published = vi.fn();
+        collector.observe(published);
         scale.domain([0, 4]);
         getDomainListener()?.();
 
         expect([...collector.getData()].map((datum) => datum.label)).toEqual([
             "0",
         ]);
-        expect(resetSpy).toHaveBeenCalledOnce();
+        expect(published).toHaveBeenCalledOnce();
 
-        resetSpy.mockClear();
+        published.mockClear();
         scale.domain([0, 4.1]);
         getDomainListener()?.();
-        expect(resetSpy).not.toHaveBeenCalled();
+        expect(published).not.toHaveBeenCalled();
     });
 
     test("removes domain listeners on dispose", () => {

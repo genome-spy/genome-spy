@@ -7,7 +7,7 @@ import {
     onTestFinished,
     vi,
 } from "vitest";
-import Collector from "../../collector.js";
+import { readoutForSource } from "../../columnar/tests/sourceFixtures.js";
 import { createHeadlessEngine } from "../../../genomeSpy/headlessBootstrap.js";
 import ViewParamRuntime from "../../../paramRuntime/viewParamRuntime.js";
 import BigBedSource from "./bigBedSource.js";
@@ -339,8 +339,7 @@ describe("BigBedSource", () => {
             },
             /** @type {any} */ (createViewStub())
         );
-        const collector = new Collector();
-        source.addChild(collector);
+        const collector = readoutForSource(source, { acceptColumns: false });
         /**
          * Collector observers must see descriptor readiness at completion time.
          * @type {boolean[]}
@@ -396,8 +395,7 @@ describe("BigBedSource", () => {
             },
             /** @type {any} */ (createViewStub())
         );
-        const collector = new Collector();
-        source.addChild(collector);
+        const collector = readoutForSource(source, { acceptColumns: false });
 
         await source.requestInterval([0, 100]);
 
@@ -442,8 +440,7 @@ describe("BigBedSource", () => {
             { type: "bigbed", debounceMode: "domain", url: "features/A.bb" },
             /** @type {any} */ (view)
         );
-        const collector = new Collector();
-        source.addChild(collector);
+        const collector = readoutForSource(source, { acceptColumns: false });
 
         const first = source.requestInterval([0, 10]);
         await vi.waitFor(() => expect(requestedIntervals).toHaveLength(1));
@@ -486,8 +483,7 @@ describe("BigBedSource", () => {
             },
             /** @type {any} */ (view)
         );
-        const collector = new Collector();
-        source.addChild(collector);
+        const collector = readoutForSource(source, { acceptColumns: false });
 
         await source.requestInterval([0, 100]);
 
@@ -595,8 +591,7 @@ describe("BigBedSource", () => {
             },
             /** @type {any} */ (view)
         );
-        const collector = new Collector();
-        source.addChild(collector);
+        const collector = readoutForSource(source, { acceptColumns: false });
 
         await source.requestInterval([0, 100]);
 

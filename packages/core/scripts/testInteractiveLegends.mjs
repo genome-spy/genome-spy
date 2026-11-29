@@ -232,7 +232,8 @@ await testRenderers(
                 return null;
             }
             const { embed, intervalSelection } = await import("/index.js");
-            const { default: Collector } = await import("/data/collector.js");
+            const { default: ColumnarReadout } =
+                await import("/data/columnarReadout.js");
             const { startPerformanceProfiler } =
                 await import("/debug/performanceProfiler.js");
             const profiler = startPerformanceProfiler();
@@ -309,7 +310,9 @@ await testRenderers(
                     owner[name] = original;
                 });
             };
-            wrap(Collector.prototype, "complete", () => metrics.completions++);
+            wrap(ColumnarReadout.prototype, "install", ([state]) => {
+                if (state.status === "ready") metrics.completions++;
+            });
             if (renderer === "webgl") {
                 for (const name of ["bufferData", "bufferSubData"])
                     wrap(

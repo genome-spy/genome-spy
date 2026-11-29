@@ -1,8 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import Collector from "../../collector.js";
-import { materializeRow } from "../../columnar/block.js";
-import FlowNode from "../../flowNode.js";
-import { isDataReady } from "../../dataReadiness.js";
+import { readoutForSource } from "../../columnar/tests/sourceFixtures.js";
 import ViewParamRuntime from "../../../paramRuntime/viewParamRuntime.js";
 import BigWigSource from "./bigWigSource.js";
 
@@ -133,25 +130,8 @@ function createViewStub(initialVisibleSamples = ["A", "B"]) {
 
 /** @param {BigWigSource} source */
 function captureRows(source) {
-    /** @type {import("../../columnar/block.js").Block | undefined} */
-    let block;
-    source.addChild(
-        new (class extends FlowNode {
-            reset() {
-                super.reset();
-                block = undefined;
-            }
-        })()
-    );
-    source.acceptColumnBlock = (_file, publication) => {
-        block = publication;
-    };
-    return () =>
-        block
-            ? Array.from({ length: block.length }, (_, i) =>
-                  materializeRow(block, i)
-              )
-            : [];
+    const readout = readoutForSource(source);
+    return () => (readout.completed ? [...readout.getData()] : []);
 }
 
 describe("BigWigSource", () => {
@@ -169,12 +149,11 @@ describe("BigWigSource", () => {
             },
             /** @type {any} */ (view)
         );
-        const collector = new Collector();
-        source.addChild(collector);
+        const collector = readoutForSource(source);
         /** @type {boolean[]} */
         const readiness = [];
         collector.observe(() =>
-            readiness.push(isDataReady(collector, { x: [200, 300] }))
+            readiness.push(source.isDataReadyForDomain({ x: [200, 300] }))
         );
         await source.requestInterval([200, 300]);
         expect(Array.from(collector.getData())).toEqual([]);

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import LoadingStatusRegistry from "../genomeSpy/loadingStatusRegistry.js";
-import Collector from "../data/collector.js";
+import { readoutForSource } from "../data/columnar/tests/sourceFixtures.js";
 import { initializeColumnarViewData } from "../data/columnarViewBinding.js";
 import DataSource from "../data/sources/dataSource.js";
 import SingleAxisLazySource from "../data/sources/lazy/singleAxisLazySource.js";
@@ -33,8 +33,7 @@ function createReadySubtree(options = {}) {
         }
     })(/** @type {import("./view.js").default} */ (/** @type {any} */ ({})));
 
-    const collector = new Collector();
-    dataSource.addChild(collector);
+    const collector = readoutForSource(dataSource);
     if (completed) {
         dataSource.complete();
     }
@@ -74,7 +73,6 @@ function createLazySubtree(options = {}) {
     const dataSource = new (class extends SingleAxisLazySource {
         constructor() {
             super(unitView, "x");
-            this.publishData([], [0, 10]);
         }
 
         isDataReadyForDomain() {
@@ -87,9 +85,8 @@ function createLazySubtree(options = {}) {
         }
     })();
 
-    const collector = new Collector();
-    dataSource.addChild(collector);
-    dataSource.complete();
+    const collector = readoutForSource(dataSource);
+    dataSource.publishData([], [0, 10]);
 
     unitView.getDataReadout = () => collector;
     unitView.context.columnarBinding = {
@@ -145,6 +142,8 @@ describe("dataReadiness", () => {
         const { subtreeRoot, collector, dataSource } = createLazySubtree({
             ready: false,
         });
+        const stopped = vi.fn();
+        vi.spyOn(collector, "observeOutcome").mockReturnValue(stopped);
         dataSource.ensureDataForDomain = () => {
             throw new Error("unavailable");
         };
@@ -154,7 +153,7 @@ describe("dataReadiness", () => {
                 x: [0, 10],
             })
         ).rejects.toThrow("unavailable");
-        expect(collector.observers.size).toBe(0);
+        expect(stopped).toHaveBeenCalledOnce();
         expect(context.getListenerCount()).toBe(0);
     });
     it("builds readiness requests from scale domains", () => {
@@ -217,7 +216,7 @@ describe("dataReadiness", () => {
     });
 
     it("awaits lazy readiness after collector completion", async () => {
-        const { subtreeRoot, collector, readyState } = createLazySubtree({
+        const { subtreeRoot, dataSource, readyState } = createLazySubtree({
             ready: false,
         });
         const context = createContextStub();
@@ -231,14 +230,14 @@ describe("dataReadiness", () => {
         );
 
         readyState.value = true;
-        collector.complete();
+        dataSource.complete();
 
         await expect(promise).resolves.toBeUndefined();
         expect(context.getListenerCount()).toBe(0);
     });
 
     it("requests unavailable lazy data when awaiting readiness", async () => {
-        const { subtreeRoot, requests, readyState, collector } =
+        const { subtreeRoot, requests, readyState, dataSource } =
             createLazySubtree({
                 ready: false,
             });
@@ -255,7 +254,7 @@ describe("dataReadiness", () => {
         expect(requests).toEqual([[0, 10]]);
 
         readyState.value = true;
-        collector.complete();
+        dataSource.complete();
 
         await expect(promise).resolves.toBeUndefined();
     });

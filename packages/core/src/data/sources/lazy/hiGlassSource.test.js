@@ -1,6 +1,6 @@
 import { Buffer } from "node:buffer";
 import { afterEach, expect, test, vi } from "vitest";
-import Collector from "../../collector.js";
+import { readoutForSource } from "../../columnar/tests/sourceFixtures.js";
 import ColumnarReadout from "../../columnarReadout.js";
 import GenomeStore from "../../../genome/genomeStore.js";
 import GenomeSpy from "../../../genomeSpyBase.js";
@@ -189,8 +189,7 @@ test.each([undefined, /** @type {const} */ ("triangle")])(
             },
             view
         );
-        const collector = new Collector({ type: "collect" });
-        source.addChild(collector);
+        const collector = readoutForSource(source);
         context.columnarBinding = /** @type {any} */ ({
             readout: () => collector,
             sourceDependencies: () => [source],
