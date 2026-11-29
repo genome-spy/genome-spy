@@ -61,3 +61,23 @@ export default class ReservoirSlots {
             1;
     }
 }
+
+/**
+ * Samples values from an iterable in reservoir slot order.
+ * @template T
+ * @template R
+ * @param {number} size
+ * @param {Iterable<T>} iterable
+ * @param {(item: T) => R} accessor
+ * @returns {R[]}
+ */
+export function sampleIterable(size, iterable, accessor) {
+    const slots = new ReservoirSlots(size || 500);
+    const selected = [];
+    for (const item of iterable) {
+        const value = accessor(item);
+        const slot = slots.take();
+        if (slot >= 0) selected[slot] = value;
+    }
+    return selected;
+}

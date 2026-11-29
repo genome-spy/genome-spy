@@ -2,7 +2,7 @@ import { quantileSorted } from "d3-array";
 import Mark from "./mark.js";
 import { getEncoderDataAccessor, isValueDef } from "../encoder/encoder.js";
 import { isExprRef } from "../paramRuntime/paramUtils.js";
-import { sampleIterable } from "../data/transforms/sample.js";
+import { sampleIterable } from "../data/columnar/kernels/reservoirSlots.js";
 import { fixFill, fixStroke } from "./markUtils.js";
 import { collectAppearanceSelections } from "../selection/selection.js";
 import {
