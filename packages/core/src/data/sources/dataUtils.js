@@ -140,14 +140,6 @@ export function isDsvDataFormat(dataFormat) {
 }
 
 /**
- * @param {import("../../spec/data.js").DataFormat} dataFormat
- * @return {dataFormat is import("../../spec/data.js").JsonDataFormat}
- */
-export function isJsonDataFormat(dataFormat) {
-    return dataFormat.type == "json";
-}
-
-/**
  *
  * @param {import("../../spec/data.js").DataSource} dataSource
  * @return {dataSource is import("../../spec/data.js").UrlData}
