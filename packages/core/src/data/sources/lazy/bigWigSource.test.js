@@ -190,6 +190,7 @@ describe("BigWigSource", () => {
             /** @type {any} */ (view)
         );
         const rows = captureRows(source);
+        const publish = vi.spyOn(source, "acceptColumnBlock");
 
         expect(source.isDataReadyForDomain({ x: [0, 100] })).toBe(false);
 
@@ -199,7 +200,31 @@ describe("BigWigSource", () => {
             { sample: "A", chrom: "chr1", start: 1, end: 2, score: 3 },
             { sample: "B", chrom: "chr1", start: 4, end: 5, score: 6 },
         ]);
+        expect(publish.mock.lastCall?.[1].columns).toMatchObject({
+            start: Uint32Array.of(1, 4),
+            end: Uint32Array.of(2, 5),
+        });
         expect(source.isDataReadyForDomain({ x: [0, 100] })).toBe(true);
+        source.dispose();
+    });
+
+    it("preserves decoded coordinates when a column needs to widen", async () => {
+        const { view } = createViewStub();
+        featuresByUrl.set("signals/A.bw", [
+            { start: 2 ** 31, end: 2 ** 31 + 1, score: 3 },
+            { start: -1, end: 2, score: 4 },
+        ]);
+        const source = new BigWigSource(
+            { type: "bigwig", url: "signals/A.bw" },
+            /** @type {any} */ (view)
+        );
+        const rows = captureRows(source);
+        await source.requestInterval([0, 100]);
+
+        expect(rows().map(({ start, end }) => [start, end])).toEqual([
+            [2 ** 31, 2 ** 31 + 1],
+            [-1, 2],
+        ]);
         source.dispose();
     });
 

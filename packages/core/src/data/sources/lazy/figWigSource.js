@@ -219,8 +219,8 @@ export default class FigWigSource extends IntervalUrlSource {
         if (!length) return { length, columns: {} };
 
         const chrom = new Array(length);
-        const start = new Array(length);
-        const end = new Array(length);
+        const start = new Uint32Array(length);
+        const end = new Uint32Array(length);
         const score = new Array(length);
         const sampleId = new Array(length);
 
@@ -250,7 +250,7 @@ export default class FigWigSource extends IntervalUrlSource {
             }
         }
 
-        /** @type {Record<string, import("../../../spec/channel.js").Scalar[]>} */
+        /** @type {Record<string, import("../../../spec/channel.js").Scalar[] | Uint32Array>} */
         const columns = { chrom, start, end, score, sampleId };
         for (const [key, value] of Object.entries(handle.fields ?? {})) {
             if (key in columns) {

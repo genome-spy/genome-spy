@@ -14,6 +14,22 @@ import {
 } from "../urlDescriptor.js";
 import SingleAxisLazySource from "./singleAxisLazySource.js";
 
+/** @typedef {Uint32Array | Float64Array} CoordinateColumn */
+
+/**
+ * Keep interval coordinates exact when the reader returns a value outside uint32.
+ * @param {CoordinateColumn} column
+ * @param {number} index
+ * @param {number} value
+ */
+export function writeCoordinate(column, index, value) {
+    if (!Object.is(value, value >>> 0) && column instanceof Uint32Array) {
+        column = new Float64Array(column);
+    }
+    column[index] = value;
+    return column;
+}
+
 /**
  * @template T
  * @typedef {(discreteInterval: import("../../../genome/genome.js").DiscreteChromosomeInterval, signal: AbortSignal) => Promise<T>} DiscreteIntervalLoader

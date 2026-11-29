@@ -1,13 +1,14 @@
 import { withoutExprRef } from "../../../paramRuntime/paramUtils.js";
 import { createDescriptorFieldAttacher } from "../urlDescriptor.js";
 import { registerBuiltInLazyDataSource } from "./lazyDataSourceRegistry.js";
-import IntervalUrlSource from "./intervalUrlSource.js";
+import IntervalUrlSource, { writeCoordinate } from "./intervalUrlSource.js";
 import { markDenseColumn } from "../../columnar/fields.js";
 
 /** @typedef {import("./singleAxisLazySource.js").WindowData} WindowData */
 /** @typedef {Pick<import("@gmod/bbi").Feature, "start" | "end" | "rest">} Feature */
 /** @typedef {{chrom: string, features: Feature[]}} FeatureChunk */
 /** @typedef {import("../urlDescriptor.js").UrlDescriptor["fields"]} DescriptorFields */
+/** @typedef {import("./intervalUrlSource.js").CoordinateColumn} CoordinateColumn */
 
 /** @extends {IntervalUrlSource<BigBedHandle, WindowData>} */
 export default class BigBedSource extends IntervalUrlSource {
@@ -339,8 +340,10 @@ function makeFastParser(bed, descriptorFields) {
         if (!length) return { length, columns };
 
         const chroms = new Array(length);
-        const starts = new Float64Array(length);
-        const ends = new Float64Array(length);
+        /** @type {CoordinateColumn} */
+        let starts = new Uint32Array(length);
+        /** @type {CoordinateColumn} */
+        let ends = new Uint32Array(length);
         const buffers = fields.map(({ isNumeric }) =>
             isNumeric ? new Float64Array(length) : new Array(length)
         );
@@ -348,8 +351,8 @@ function makeFastParser(bed, descriptorFields) {
         for (const { chrom, features } of chunks) {
             chroms.fill(chrom, index, index + features.length);
             for (const { start, end, rest } of features) {
-                starts[index] = start;
-                ends[index] = end;
+                starts = writeCoordinate(starts, index, start);
+                ends = writeCoordinate(ends, index, end);
                 setLine(rest);
                 for (const write of writeColumns) write(buffers, index);
                 index++;

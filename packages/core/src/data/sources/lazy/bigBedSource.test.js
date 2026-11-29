@@ -294,7 +294,13 @@ describe("BigBedSource", () => {
         ]);
         expect(publish).toHaveBeenCalledExactlyOnceWith(
             { type: "file" },
-            expect.objectContaining({ length: 2 })
+            expect.objectContaining({
+                length: 2,
+                columns: expect.objectContaining({
+                    chromStart: Uint32Array.of(91, 3),
+                    chromEnd: Uint32Array.of(92, 4),
+                }),
+            })
         );
         expect(source.getLoadedDomain()).toEqual([90, 110]);
 

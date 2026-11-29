@@ -210,9 +210,15 @@ describe("FigWigSource", () => {
 
     it("loads fine views as missing-aware raw bins and preserves finite zeros and signed values", async () => {
         const { create } = createFixture();
-        const { source, rows } = create();
+        const { source, rows, publish } = create();
         await source.requestInterval([0, 100]);
 
+        expect(publish.mock.lastCall?.[1].columns.start).toBeInstanceOf(
+            Uint32Array
+        );
+        expect(publish.mock.lastCall?.[1].columns.end).toBeInstanceOf(
+            Uint32Array
+        );
         expect(new Set(rows().map((d) => d.sampleId))).toEqual(
             new Set(["A", "B"])
         );

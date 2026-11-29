@@ -1,10 +1,11 @@
 import { withoutExprRef } from "../../../paramRuntime/paramUtils.js";
 import { registerBuiltInLazyDataSource } from "./lazyDataSourceRegistry.js";
-import IntervalUrlSource from "./intervalUrlSource.js";
+import IntervalUrlSource, { writeCoordinate } from "./intervalUrlSource.js";
 import { markDenseColumn } from "../../columnar/fields.js";
 
 /** @typedef {import("./singleAxisLazySource.js").WindowData} WindowData */
 /** @typedef {import("../../../spec/channel.js").Scalar} Scalar */
+/** @typedef {import("./intervalUrlSource.js").CoordinateColumn} CoordinateColumn */
 
 /** @extends {IntervalUrlSource<BigWigHandle, WindowData>} */
 export default class BigWigSource extends IntervalUrlSource {
@@ -173,10 +174,12 @@ function writeFeatureBlock(handles, regions, chunksByHandle) {
     if (!length) return { length, columns: {} };
 
     const chrom = new Array(length);
-    const start = new Array(length);
-    const end = new Array(length);
+    /** @type {CoordinateColumn} */
+    let start = new Uint32Array(length);
+    /** @type {CoordinateColumn} */
+    let end = new Uint32Array(length);
     const score = new Array(length);
-    /** @type {Record<string, Scalar[]>} */
+    /** @type {Record<string, Scalar[] | CoordinateColumn>} */
     const coreColumns = { chrom, start, end, score };
     /** @type {Map<string, {values: Scalar[], present: number}>} */
     const extraColumns = new Map();
@@ -187,13 +190,15 @@ function writeFeatureBlock(handles, regions, chunksByHandle) {
             const features = chunksByHandle[handleIndex][regionIndex];
             if (!features.length) continue;
             const first = offset;
+            chrom.fill(region.refName, first, first + features.length);
             for (const feature of features) {
-                chrom[offset] = region.refName;
-                start[offset] = feature.start;
-                end[offset] = feature.end;
+                start = writeCoordinate(start, offset, feature.start);
+                end = writeCoordinate(end, offset, feature.end);
                 score[offset] = feature.score;
                 offset++;
             }
+            coreColumns.start = start;
+            coreColumns.end = end;
 
             for (const [key, value] of handle.fields) {
                 if (key in coreColumns) {
