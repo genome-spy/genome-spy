@@ -585,8 +585,8 @@ export default function createFunction(expr, globalObject = {}, context = {}) {
         const createEvaluator = compileDatumAccessor(
             `try {
                 return (${generatedCode.code});
-            } catch (e) {
-                throw new Error(${errorPrefix} + e.message, e);
+            } catch (cause) {
+                throw new Error(${errorPrefix} + cause.message, { cause });
             }`,
             datumFields,
             context.specLocation,

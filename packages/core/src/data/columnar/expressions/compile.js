@@ -17,7 +17,13 @@ import { hasCell } from "../nestedColumns.js";
 /** @typedef {{path: readonly string[]} | {parameter: string}} ColumnRead */
 /** @typedef {{formula: unknown[] | Float64Array, filter: Uint32Array}} BlockOutput */
 /** @typedef {<K extends keyof BlockOutput>(kind: K) => (globals: Values, length: number, selection: Uint32Array | undefined) => BlockOutput[K]} BlockEvaluatorFactory */
-/** @typedef {(expr: string) => {globals: readonly string[], dependencies?: readonly string[], createEvaluator?: (globals: Values) => (datum: any) => unknown, createBlockEvaluator?: BlockEvaluatorFactory}} ExpressionCompiler */
+/**
+ * @callback ExpressionCompiler
+ * @param {string} expr
+ * @param {Values} [globals]
+ * @param {{diagnosticSource: string}} [context]
+ * @returns {{globals: readonly string[], dependencies?: readonly string[], createEvaluator?: (globals: Values) => (datum: any) => unknown, createBlockEvaluator?: BlockEvaluatorFactory}}
+ */
 
 /** @param {string} name @returns {Identifier} */
 function identifier(name) {
@@ -203,11 +209,12 @@ export function compileColumnExpression(
     function compileEvaluator(source) {
         let evaluator;
         try {
-            evaluator = compile(source);
+            evaluator = compile(source, undefined, { diagnosticSource: expr });
         } catch (cause) {
-            throw new Error(`Invalid expression: ${expr}, ${cause.message}`, {
-                cause,
-            });
+            const prefix = `Invalid expression: ${expr}, `;
+            throw cause.message.startsWith(prefix)
+                ? cause
+                : new Error(prefix + cause.message, { cause });
         }
         if (!evaluator.createEvaluator)
             throw new Error(

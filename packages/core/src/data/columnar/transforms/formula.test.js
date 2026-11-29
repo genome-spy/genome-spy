@@ -271,3 +271,21 @@ test("validates fields after upstream transforms produce them", async () => {
     ]);
     view.disposeSubtree();
 });
+
+test.each([
+    "regexp(datum.pattern)",
+    "isObject(datum) && regexp(datum.pattern)",
+])("reports the authored Formula and direct cause for %s", async (expr) => {
+    await expect(
+        createHeadlessEngine({
+            data: { values: [{ pattern: "[" }] },
+            transform: [{ type: "formula", expr, as: "parsed" }],
+            mark: "point",
+        })
+    ).rejects.toMatchObject({
+        message: expect.stringContaining(
+            `Error evaluating expression: ${expr}, Invalid regular expression`
+        ),
+        cause: expect.any(SyntaxError),
+    });
+});

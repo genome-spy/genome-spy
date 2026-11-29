@@ -85,9 +85,10 @@ export function bindColumnarOperator(spec, view, sideSource, facetBindings) {
     const refs = new Map();
 
     /** @type {import("./columnar/expressions/compile.js").ExpressionCompiler} */
-    const compile = (text) => {
+    const compile = (text, _globals, context) => {
         const helpers = {};
         const compiled = compileExpression(text, helpers, {
+            diagnosticSource: context?.diagnosticSource,
             resolveScaleResolution: (
                 /** @type {import("../spec/channel.js").ChannelWithScale} */ channel
             ) => view.getScaleResolution(channel),
