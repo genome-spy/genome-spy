@@ -4150,3 +4150,79 @@ The workspace functional run passed 5,798 tests with the known failing
 release fixtures excluded. Core, App, and benchmark type checks, lint on
 changed code, Core production build, minimal bundle verification, and
 release policy checks passed.
+
+### Typed genomic linearization and radix sort prototype
+
+The trial used a scratch copy of `ef8c629fe`. The ordinary Core linearization
+bindings passed the resolved contig map and total assembly size. The operator
+validated the adjusted coordinate against its own contig and allowed its
+exclusive end. It wrote Uint32 through a maximum assembly endpoint of
+4,294,967,295 and Float64 for larger assemblies. Numeric strings kept their
+ordinary conversion. Missing and non-integer positions failed with the
+authored field and contig. The graph test switched from a small assembly to
+one with an endpoint over 2^32 and checked the previous snapshot as well.
+
+The stable four-pass radix prototype sorted logical row ordinals for
+ungrouped, single-key numeric Collect with plain Uint32 keys in every block.
+It reused Collect's physical row mapping and output selection. The separate
+ordered-input check returned already ordered facets directly. Descending order,
+repeated selections, duplicate keys, and file provenance matched the
+comparison sort. Mixed and grouped keys continued through the existing path.
+
+Chrome 158.0.8127.37 on Apple M5 used the 28,144-row RefSeq hg38 release
+232 fixture (gzip SHA-256
+`cae440420a7b587c1534d650c2c47a45331f0142ffa7beebdf422b9e239e29ef`).
+The isolated runs used seven warmups and 21 timed batches per arm in rotating
+order. Timings below include the real operators, including Collect's index
+setup and output block formation.
+
+| Linearization | Unchecked Float64 (ms) | Checked Float64 (ms) | Checked Uint32 (ms) |
+| --- | ---: | ---: | ---: |
+| RefSeq | 0.640 | 0.648 | 0.644 |
+| RefSeq ×16 | 10.667 | 10.733 | 10.433 |
+
+The coordinate buffer fell from 225,152 to 112,576 bytes for RefSeq.
+Validation cost was within the measurement spread.
+
+| Collect with a Uint32 key | Comparison sort (ms) | Radix with ordered-input check (ms) |
+| --- | ---: | ---: |
+| RefSeq, native order | 6.017 | 0.242 |
+| RefSeq, shuffled selection | 8.867 | 0.392 |
+| 500,000 shuffled rows, one block | 200.1 | 5.2 |
+| 500,000 nearly sorted rows, one block | 11.8 | 6.6 |
+| 100,000 shuffled rows, four interleaved files | 46.975 | 5.9 |
+
+The four-file stress case still emitted 74,977 blocks. Radix sorting changes
+key ordering cost and preserves the existing provenance representation. The
+native RefSeq input had 12,515 adjacent decreases in the linearized start.
+
+A repeat added a comparison-sort control that gathered the keys once. It
+brought native RefSeq Collect from 6.400 to 4.325 ms, while radix took
+0.242 ms in the same repeat. At 500,000 shuffled rows the gathered comparison
+took 107.7 ms and adaptive radix 5.3 ms. On the nearly sorted 500,000-row
+control the balance changed. The gathered comparison took 5.9 ms and adaptive
+radix 7.1 ms. Key gathering alone helps, and input order still matters when
+choosing a production sort path.
+
+The ordinary RefSeq WebGL spec ran 11 measured rotations after four warmups
+with a locally replayed TSV response. All three arms produced 27,499
+transcript bodies with the same ordered field hash, locus domain and frame
+hash.
+
+| RefSeq WebGL | Previous (ms) | Checked Uint32 (ms) | Checked Uint32 and radix (ms) |
+| --- | ---: | ---: | ---: |
+| Linearization operators | 1.8 | 1.8 | 1.4 |
+| All Collect operators | 21.3 | 22.4 | 13.4 |
+| Graph settlement | 54.1 | 53.0 | 46.0 |
+| Embed through GPU fence | 130.5 | 130.4 | 122.6 |
+
+The median paired savings against the previous arm was 7.1 ms for Collect
+and 9.3 ms through the fence. Collect was faster in all 11 runs and the
+fence in nine. The paired fence difference ranged from 10.8 ms slower to
+15.5 ms faster. Typed storage alone changed size and gave similar latency.
+
+Core and benchmark type checks passed. The functional workspace run passed
+5,809 tests including 11 prototype checks, with the known release fixtures
+excluded. The prototype stayed outside the shipped engine. A production pass
+should review compatibility for authored positions that currently extend
+outside a contig and measure the small-input crossover.
