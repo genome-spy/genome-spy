@@ -67,6 +67,9 @@ the result; layout parameters and coordinates update only during arrangement.
 
 ## Dataflow graph
 
+The [operator guide](../../src/data/columnar/README.md) explains how to implement,
+bind, and test a columnar transform.
+
 - `ColumnarViewBinding` in `src/data/columnarViewBinding.js` binds a configured
   view hierarchy to a single graph. Data inheritance follows the data-parent
   tree. Layout, source lifetime, parameter scope, and renderer resources stay
