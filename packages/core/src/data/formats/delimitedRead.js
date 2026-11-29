@@ -7,6 +7,7 @@ import { packRows } from "../columnar/fromRows.js";
 /** @typedef {import("../../spec/data.js").Parse} Parse */
 /** @typedef {{type?: "csv" | "tsv", parse?: Parse | "auto" | null, header?: string[]}} DelimitedFormat */
 /** @typedef {import("../columnar/block.js").Block} Block */
+/** @typedef {{names: string[], tokens: string[][], length: number}} DelimitedTokens */
 
 const INT32_MIN = -(2 ** 31);
 const INT32_MAX = 2 ** 31 - 1;
@@ -21,12 +22,8 @@ const UINT32_MAX = 2 ** 32 - 1;
  */
 export function readDelimitedColumns(text, format) {
     const readRows = () => packRows(read(text, format));
-    const auto = format.parse === "auto";
-    const parse = auto ? undefined : /** @type {Parse | null} */ (format.parse);
-    const parsedFields = /** @type {string[]} */ (Object.keys(parse ?? {}));
-    if (parsedFields.some((name) => !Object.hasOwn(typeParsers, parse[name]))) {
-        return readRows();
-    }
+    const parse = getDelimitedColumnParse(format);
+    if (parse === undefined) return readRows();
 
     const delimiter = format.type === "tsv" ? "\t" : ",";
     // Match the synthetic header used by the Vega reader.
@@ -61,12 +58,49 @@ export function readDelimitedColumns(text, format) {
         }
     );
 
+    return (
+        readDelimitedTokenColumns({ names, tokens, length }, parse) ??
+        readRows()
+    );
+}
+
+/**
+ * Identify conversion rules that can be applied independently to columns.
+ * @param {DelimitedFormat} format
+ * @returns {Parse | "auto" | null | undefined}
+ */
+export function getDelimitedColumnParse(format) {
+    const parse = format.parse ?? null;
+    if (
+        parse &&
+        parse !== "auto" &&
+        Object.values(parse).some((type) => !Object.hasOwn(typeParsers, type))
+    ) {
+        return undefined;
+    }
+    return parse;
+}
+
+/**
+ * Convert an already tokenized file, using the same interpretation regardless
+ * of how the tokens were found. Undefined requests Vega's row-based handling.
+ * @param {DelimitedTokens} data
+ * @param {Parse | "auto" | null} parse
+ * @returns {Block | undefined}
+ */
+export function readDelimitedTokenColumns({ names, tokens, length }, parse) {
+    const auto = parse === "auto";
+    const directives = auto ? null : /** @type {Parse | null} */ (parse);
+    const parsedFields = /** @type {string[]} */ (
+        Object.keys(directives ?? {})
+    );
+
     if (
         names.includes("__proto__") ||
         (auto && names.includes("")) ||
         parsedFields.some((name) => !names.includes(name))
     ) {
-        return readRows();
+        return undefined;
     }
     if (!length) return { length, columns: {} };
 
@@ -75,7 +109,10 @@ export function readDelimitedColumns(text, format) {
     for (let i = 0; i < names.length; i++) {
         const name = names[i];
         const values = tokens[i];
-        const type = parse && Object.hasOwn(parse, name) ? parse[name] : null;
+        const type =
+            directives && Object.hasOwn(directives, name)
+                ? directives[name]
+                : null;
         let column;
         if (auto) {
             column = inferColumn(values);

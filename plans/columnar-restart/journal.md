@@ -3431,3 +3431,233 @@ Array.map supplied the index as Vega's optional date parser argument.
 Calling each converter with the token alone restored parity. The Core and
 App suites passed 5,224 tests after the fix. The App Agent and release-tool
 failures from the monorepo run reproduced on the parent revision.
+
+### Optional Wasm delimited scanner
+
+The [prototype](../../scripts/experiments/wasm-dsv/README.md) normalizes rectangular CSV and TSV
+directly from UTF-8 bytes. It handles CRLF, quoted line breaks and delimiters,
+doubled quotes, and the file BOM. The caller copies the input once into
+private Wasm memory. One Wasm call writes a packed sequence of fields and
+the column count. JavaScript decodes the sequence once, splits it into
+tokens, and calls the same column writer as the D3 reader. Ragged rows,
+malformed quoting, literal NULs, and unsupported options stay on D3. The
+scanner retains scratch capacity between reads. Output blocks have
+independent storage.
+
+Chrome 158 ran both paths in dedicated workers on preloaded bytes through
+a fresh collector publication. Each path ran twice in separate browser
+sessions, in alternating order, with six warmups and 17 timed replacements
+per session. Row counts and value checksums matched. The speed-optimized
+import-free module was 799 bytes (466 bytes gzip). Instantiation on
+preloaded module bytes took 0.2 to 0.3 ms.
+
+| Input | Rows | D3 warm median (ms) | Wasm warm median (ms) | Peak renderer RSS growth (MiB) |
+| --- | ---: | ---: | ---: | ---: |
+| ASCAT S96 raw TSV | 10,000 | 2.1 | 2.0 | 12.1 → 11.4 |
+| ASCAT S96 raw TSV ×32 | 320,000 | 66.8 | 62.5 | 92.2 → 90.0 |
+| RefSeq hg38 release 232 TSV | 28,144 | 9.7 | 7.3 | 21.1 → 22.0 |
+| Synthetic CSV with quoted Unicode descriptions | 180,000 | 69.4 | 40.7 | 116.0 → 83.4 |
+
+RSS is sampled process growth above the pre-parse baseline of the first
+load. The Wasm module was already instantiated. The timings exclude fetch,
+transfer between threads, and drawing. They also exclude the URL source
+setup used by the preceding benchmark. The smaller 651-byte build gave
+similar timings, including 40.7 ms warm on the text-heavy fixture.
+
+The first text-heavy load went from 72.2–72.5 ms with D3 to 82.2–83.4 ms
+with Wasm using Chrome's default compiler tiers. A diagnostic Chrome run
+with Liftoff disabled brought the Wasm first load to 59.1–60.8 ms. Its
+warm median stayed around 40 ms. This indicates that Wasm tiering explains
+much of the first-load penalty. Keep the prototype opt-in. A future trial
+should measure first use in an ordinary browser, including Worker transfer
+and startup. Moving numeric conversion into the scanner is a separate
+experiment. The local harness and raw results are under tmp/wasm-dsv.
+
+### Delimited scanner across a Worker boundary
+
+Chrome 158 compared the D3 reader on the main thread with three Worker
+paths. D3 and Wasm each returned finished columns by transferring typed
+buffers and structured-cloning the other columns. A third Worker path
+transferred Wasm's entire packed token buffer, then decoded and converted
+it on the main thread. Every run began with an owned, preloaded input
+buffer and ended at the same main-thread collector. Each path ran twice
+in fresh browsers, with six warmups and 15 measured loads per browser.
+Column value hashes, row counts, and storage layouts matched.
+
+| Fixture | D3 on main | D3 in Worker | Wasm columns from Worker | Packed tokens from Worker |
+| --- | ---: | ---: | ---: | ---: |
+| ASCAT S96 ×32, first / warm (ms) | 68.0 / 66.4 | 122.4 / 107.4 | 129.8 / 85.5 | 79.4 / 57.3 |
+| RefSeq, first / warm (ms) | 14.2 / 9.9 | 21.2 / 12.5 | 22.3 / 10.1 | 19.2 / 7.4 |
+| Quoted Unicode CSV, first / warm (ms) | 71.7 / 72.7 | 107.8 / 91.5 | 103.3 / 51.5 | 80.6 / 37.6 |
+
+The first Worker message took roughly 4 ms to enter the handler, including
+Worker setup and script loading on localhost. Fetching and instantiating
+the small Wasm module added about 1 ms in that environment. Returning the
+completed Wasm columns cost 35.9 ms on scaled ASCAT and 10.1 ms on the
+quoted CSV after warmup. About 19.6 and 4.0 ms, respectively, elapsed
+while reading the cloned result on the main thread. Transferring the packed
+buffer came back in about 0.1 ms. It left 50.3 ms of conversion on the main
+thread for scaled ASCAT and 29.4 ms for quoted text. Bulk decode plus split
+accounted for 25.8 and 21.3 ms of that work. Main-thread D3 remained the
+fastest first load for all tested fixtures.
+
+A hybrid trial transposed the normalized UTF-8 fields into column order
+inside Wasm. It converted numeric columns in the Worker and returned
+decisively textual columns as packed bytes. When the first token eliminated
+Boolean, numeric, and date inference, the Worker could leave the text in
+bytes. Numeric, Boolean, and date candidates used the shared Core converter.
+This preserved output on the fixtures but added a second pass to count
+column bytes and a third to scatter them. Warm loads took 92.7 ms on scaled
+ASCAT, 11.8 ms on RefSeq, and 54.2 ms on quoted text, compared with 57.7,
+7.3, and 37.5 ms for the packed buffer control in the same run. The hybrid
+reduced main conversion to 4.8, 2.0, and 10.6 ms. On scaled ASCAT the
+return still took 31.1 ms even though text columns could travel as bytes.
+The remaining JavaScript arrays included nullable numeric values. On the
+quoted text the return took 2.7 ms, but the byte transpose alone took
+18.5 ms. These timings favor the single packed buffer for total throughput
+and show the cost of moving more work away from the main thread.
+
+A transport-only validity bitmap isolated the nullable numeric clone cost.
+The Worker converted number-or-null arrays into Float64 buffers plus one
+validity bit per cell. The main thread restored the usual arrays, preserving
+null, negative zero, NaN, and infinities. The worker transport change
+reduced return latency from 36.9 to 8.6 ms under D3 and from 36.7 to 8.7 ms
+under Wasm in separate paired controls. Packing and unpacking added about
+1.6 and 1.0 ms respectively after warmup.
+
+| Scaled ASCAT path | First load (ms) | Warm load (ms) |
+| --- | ---: | ---: |
+| D3 on main | 68.3 | 67.3 |
+| D3 Worker with ordinary nullable arrays | 125.2 | 108.4 |
+| D3 Worker with transferable validity buffers | 103.4 | 82.2 |
+| Wasm Worker with transferable validity buffers | 106.3 | 61.6 |
+
+The hybrid with the same nullable transport reached 68.7 ms warm. Its byte
+transpose still outweighed the saving from avoiding string clones. The
+transfer format is a separate optimization from scanning, and the warm
+worker does not settle the first-load tradeoff. A general nullable column
+contract could remove the repacking and reconstruction costs if other
+producers and consumers justify it. No parser or graph changes were made
+for these experiments. The handoff harness and raw JSON results are under
+tmp/wasm-dsv in the worktree.
+
+### Direct decimal integers in the Wasm scanner
+
+An optional scratch variant validates integer candidates on normalized UTF-8
+tokens. The first row selects candidates from the eligible authored parse
+directives or auto-inferred fields. Wasm checks each candidate through the
+last row and writes a typed buffer. Only a whole column of exact signed or
+unsigned 32-bit decimal integers takes that path. Blank cells, late text,
+negative zero, nondecimal syntax, and out-of-range values use Core's
+existing conversion on the original tokens. The remaining text is compacted
+before bulk decoding, so accepted integer cells never become strings.
+
+Chrome 158 measured the same scanner with this pass enabled and disabled
+in separate Worker sessions. Both arms published the same values and
+physical types. Each arm ran in two fresh sessions, with six warmups and
+17 measured reads per session. Inputs were preloaded and the collector ran
+in the Worker. ASCAT used a repeated real file and the integer-heavy CSV
+used a synthetic chromosome field and four dense integer fields, including
+a signed score and an offset above the signed 32-bit range.
+
+| Fixture | Direct integer fields | Token-only first / warm (ms) | Integer pass first / warm (ms) |
+| --- | --- | ---: | ---: |
+| Dense integer CSV, 320,000 rows | start, end, quality, offset | 95.4 / 67.5 | 55.5 / 21.7 |
+| ASCAT S96 ×32, 320,000 rows | pos | 81.9 / 66.9 | 95.1 / 60.1 |
+| RefSeq, 28,144 rows | start, length, score | 14.1 / 7.9 | 17.9 / 7.4 |
+| Quoted Unicode CSV, 180,000 rows | start | 83.2 / 42.5 | 98.0 / 40.5 |
+
+The dense fixture reduced UTF-8 bytes sent to TextDecoder from 12.0 to
+1.8 MB. Sampled first-load renderer RSS growth fell from about 96 to 44
+MiB. On ASCAT only pos qualified. A late X kept chr textual, and fractional
+or nullable measurements took the existing path. The candidate check and
+text compaction together cost about 7 ms warm on ASCAT. The integer-heavy
+case recouped those passes by removing most of its string work. The
+mixed cases show much smaller throughput changes and a higher first-load
+cost in the default browser.
+
+Fusing the digit check with token traversal and combining the fallback
+copy with its boundary walk cut the dense fixture's warm compaction from
+4.6 to 2.3 ms. The module grew from 1,366 to 1,395 bytes, with no change in
+gzip size (793 bytes). In a diagnostic ASCAT run with Liftoff disabled,
+the first read was about 73 ms for token-only and 67 ms with the integer
+pass. Chrome's default tiering remains part of the real first-load cost.
+
+The scratch implementation passed 17 targeted and 240 generated parity
+cases, including explicit string directives and signed/unsigned boundaries.
+Keep the detector as an experiment for dense integer workloads. The
+existing scanner remains the opt-in baseline. Source, tests, and raw
+results are under tmp/wasm-dsv/integer in the worktree.
+
+### Real integer-heavy TSV through the URL source
+
+Exported a chr1 window from the local ENCODE methylation beta BigBed as a TSV
+with the stored values and AutoSQL field names. The first 100,000 records
+had 64 columns. All values fit an exact decimal integer in 63 columns,
+including the two coordinates. The methylation fields were declared
+numeric, and the scanner selected their physical width after checking the
+values. This was a test of the text export. The indexed BigBed read path was
+used only to prepare the fixture.
+
+Chrome 158 opened the fixture through the actual Core UrlSource and
+waited for collector publication. D3 used the regular TSV entry point.
+The scratch Wasm variants used a registered reader on the existing
+owned-block URL boundary, with the same parse directives. There were two
+fresh browser sessions per path, four warmup replacements and seven or
+eleven timed replacements per session. The measured interval began with
+response bytes available. It includes reading the response body, first-use
+Wasm module fetch and instantiation on localhost, Worker startup for the
+Worker variants, and publication. Rendering, network delivery of the data
+file, and decompression were outside the measurement. Ordered value
+checksums and physical types agreed in all arms.
+
+| Input | Size | Main D3 first / warm (ms) | Main Wasm first / warm (ms) | Worker Wasm first / warm (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Methylation, 5,000 rows | 1.0 MB | 19.0 / 14.6 | 12.7 / 9.0 | 24.8 / 8.3 |
+| Methylation, 25,000 rows | 5.1 MB | 70.7 / 67.2 | 37.9 / 20.5 | 53.0 / 21.2 |
+| Methylation, 50,000 rows | 10.4 MB | 151.3 / 136.3 | 78.2 / 40.7 | 96.6 / 42.6 |
+| Methylation, 100,000 rows | 21.2 MB | 316.6 / 284.3 | 151.5 / 77.0 | 167.9 / 78.6 |
+| ASCAT S96 raw TSV ×32 | 9.7 MB | 74.7 / 66.1 | 106.1 / 62.9 | 145.4 / 65.0 |
+
+On the 100,000-row export the direct integer path removed about 20.7 MB
+from UTF-8 token decoding. All three paths published 63 Int32 columns.
+Sampled first-load renderer RSS growth was 341 MiB with main-thread D3,
+104 MiB with main-thread Wasm, and 133 MiB with Worker Wasm. This is
+renderer process growth above its pre-load baseline. Chrome reported a
+135.5 ms longest main-thread task on the first main-Wasm load and a 70 ms
+median on warm reloads. The same Wasm parser in the Worker produced no
+observed main-thread long tasks in either phase. Its first publication
+took 16.4 ms longer and the warm median changed by 1.6 ms. Worker D3 also
+avoided observed long tasks, and its times were 326.5 / 281.3 ms. Moving
+work to the Worker and reducing parse cost have separate effects.
+
+At 5.1 MB the main-Wasm path already had no observed long tasks. The
+Worker added first-load delay with similar warm throughput. At 10.4 MB,
+main-thread Wasm had a 63 ms median longest task on the first load and
+no observed long tasks on measured warm reloads. The Worker removed
+that cold task and added 18.4 ms to first publication. At 9.7 MB
+the mixed ASCAT fixture had one direct integer field. Its first load
+still favored D3. Dataset byte size indicates the amount of work. How
+much of the file can skip strings also affects the choice.
+
+The first parity check caught a benchmark configuration difference. The
+synthetic format name did not trigger TSV's automatic inference on the
+ASCAT control. Using the same normalized format in each arm restored
+parity before the recorded runs. The benchmark harness, build, and raw
+Chrome results are under tmp/wasm-dsv/source-trial. The trial stays opt-in.
+
+### uDSV tokenizer comparison
+
+Tested uDSV 0.7.3 through the same Core URL source and collector. Both
+readers used Core's complete-column inference and typed column conversion.
+uDSV supplied string columns only. Warm Chrome medians were 66.5 to 60.6 ms
+on scaled ASCAT, 73.6 to 66.9 ms on the quoted Unicode CSV, 67.3 to 60.5 ms
+on the 25,000-row methylation TSV, and 275.9 to 271.7 ms on the 100,000-row
+methylation TSV. Fixture value and storage checksums matched.
+
+The short-record and mixed-line-ending controls each lost a row in the
+tested uDSV setup. Schema probing also threw on empty and header-only input
+without a trailing newline. Keep D3 as the production tokenizer. The
+measured gains are too small to justify compatibility work for a
+replacement. Preserve delimiter jumps as a potential tokenizer experiment.
+The larger integer-heavy gains came from skipping numeric strings entirely.

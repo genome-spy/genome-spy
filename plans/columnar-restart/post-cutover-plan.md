@@ -174,6 +174,31 @@ profiles establish a baseline for a future byte-oriented parser.
 [Inference and storage experiments](journal.md#delimited-text-inference-and-integer-storage)
 [Core measurements](journal.md#direct-csv-and-tsv-url-publication)
 
+#### Optional byte scanner trial
+
+The [byte scanner prototype](../../scripts/experiments/wasm-dsv/README.md) is loaded explicitly in a
+Worker and shares Core's column writer. The import-free module is under
+1 KiB. Quoted text shows a steady-state throughput and memory gain. ASCAT
+shows a small warm gain, and V8's default tiering delays the speedup on
+the first text-heavy load. Keep the production URL reader on D3 while
+evaluating first-use costs and Worker transfer. The separate handoff trial
+found that transferable validity buffers reduced nullable number transport
+costs with both parsers. Returning one packed token buffer had the fastest
+warm totals, and D3 on the main thread led the first-load measurements.
+[Paired worker measurements](journal.md#optional-wasm-delimited-scanner)
+[Main-thread collector measurements](journal.md#delimited-scanner-across-a-worker-boundary)
+The direct decimal integer trial reduced string creation and load time
+on dense integer input. Mixed inputs spent more of their first load on
+validation and compaction. Keep the detector in the benchmark while
+looking for a representative integer-dominated source.
+[Integer scanner measurements](journal.md#direct-decimal-integers-in-the-wasm-scanner)
+
+A real integer-dense methylation export validated the opt-in reader at the
+Core URL boundary. Main-thread Wasm gave the fastest first publication.
+The Worker removed long tasks on the larger loads with a small warm
+latency cost. Keep the execution choice separate from the parser choice.
+[Real TSV source measurements](journal.md#real-integer-heavy-tsv-through-the-url-source)
+
 ### 5. Pilot direct WebGL upload for one mark
 
 The Point prototype halved vertex construction with matching typed buffers in
@@ -330,6 +355,18 @@ specific hit through the collector readout.
 
 The adapter has one packing path. The renderer retains its series and resource
 contracts. [Implementation and verification](journal.md#columnar-preparation-for-all-webgpu-marks)
+
+## Deferred follow-ups
+
+### Replace Vega loader
+
+Treat this as a separate dependency cleanup. Share a small D3-backed
+reader across Core, App, and Playground. Preserve documented parsing
+semantics and built-in format imports. Custom Vega parser registration is
+undocumented. Account for App's remote bookmark fetch separately. Remove
+the unused TopoJSON converter, which cost about 1.4 kB gzipped in a scratch
+Core bundle comparison. Pin upstream provenance and keep BSD notices for
+any copied parsing code.
 
 ## Benchmark and release checks
 
