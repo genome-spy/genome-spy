@@ -20,5 +20,9 @@ Large faceted genomic views update more quickly when a pan or zoom loads a new
 window. FigWig, BigWig, and eligible BigBed tracks load window data directly
 into columns. Dense BAM alignment windows also load faster.
 
+Linearized genomic coordinates use compact unsigned 32-bit storage when the
+assembly and values fit exactly. Sorting by a single unsigned integer column is
+faster.
+
 Picking reports an invalidated result when data changes before its next frame,
 keeping cached picking pixels associated with the records they were drawn from.

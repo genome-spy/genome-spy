@@ -188,3 +188,53 @@ test("sorts across chromosome resets and still applies regrouping and descending
         ["A"],
     ]);
 });
+
+test.each([
+    {
+        order: /** @type {const} */ ("ascending"),
+        ids: ["b", "b", "e", "c", "a", "d"],
+    },
+    {
+        order: /** @type {const} */ ("descending"),
+        ids: ["a", "d", "c", "b", "b", "e"],
+    },
+])(
+    "sorts unsigned keys in $order order, keeping ties and file provenance",
+    ({ order, ids }) => {
+        const a = {
+            length: 3,
+            file: "A",
+            columns: {
+                key: Uint32Array.of(2 ** 32 - 1, 0, 2 ** 31),
+                id: ["a", "b", "c"],
+            },
+            selection: Uint32Array.of(1, 0, 1, 2),
+        };
+        const b = {
+            length: 2,
+            file: "B",
+            columns: { key: Uint32Array.of(2 ** 32 - 1, 0), id: ["d", "e"] },
+        };
+        const collect = createCollect({ sort: { field: "key", order } });
+        const result = collect.run([{ key: null, blocks: [a, b] }], {}, {});
+        const output = snapshot(result, 1);
+        expect(
+            Array.from(
+                { length: output.rowCount },
+                (_, i) => output.readRow(i).id
+            )
+        ).toEqual(ids);
+        expect(result[0].blocks.map(({ file }) => file)).toEqual([
+            "A",
+            "B",
+            "A",
+            "B",
+        ]);
+        for (const block of result[0].blocks) {
+            expect(block.columns).toBe(
+                block.file === "A" ? a.columns : b.columns
+            );
+        }
+        expect(collect.run(result, {}, {})[0]).toBe(result[0]);
+    }
+);

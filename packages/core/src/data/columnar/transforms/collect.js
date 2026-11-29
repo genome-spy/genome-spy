@@ -1,9 +1,10 @@
 import { accessor, compare } from "vega-util";
 import { physicalIndex, rowCount } from "../block.js";
 import { bindSharedField } from "../blockRows.js";
-import { fieldPath } from "../fields.js";
+import { fieldPath, getDenseFlatColumn } from "../fields.js";
 import partitionRows from "../kernels/partitionRows.js";
 import { hasNumericOrder } from "../ordering.js";
+import { radixSortIntoLookupArray } from "../../../utils/radixSort.js";
 
 /** @typedef {import("../block.js").Block} Block */
 /** @typedef {(row: number) => any} Read */
@@ -15,11 +16,12 @@ import { hasNumericOrder } from "../ordering.js";
  * Give each logical occurrence an ordinal and keep its physical address in
  * typed arrays. Repeated selections still have distinct ordinals.
  * @param {readonly Block[]} blocks
+ * @param {boolean} [includeOrdinals]
  */
-function indexRows(blocks) {
+function indexRows(blocks, includeOrdinals = true) {
     const length = blocks.reduce((sum, block) => sum + rowCount(block), 0);
     /** @type {number[]} */
-    const rows = new Array(length);
+    const rows = includeOrdinals ? new Array(length) : [];
     const blockAt = new Uint32Array(length);
     const indexAt = new Uint32Array(length);
     let offset = 0;
@@ -28,7 +30,7 @@ function indexRows(blocks) {
         const count = rowCount(block);
         blockAt.fill(blockIndex, offset, offset + count);
         for (let index = 0; index < count; index++, offset++) {
-            rows[offset] = offset;
+            if (includeOrdinals) rows[offset] = offset;
             indexAt[offset] = physicalIndex(block, index);
         }
     }
@@ -45,7 +47,7 @@ function indexRows(blocks) {
             const reads = blocks.map(reader);
             return (row) => reads[blockAt[row]](indexAt[row]);
         },
-        /** @param {number[]} ordered */
+        /** @param {ArrayLike<number>} ordered */
         select(ordered) {
             /** @type {Block[]} */
             const output = [];
@@ -67,6 +69,42 @@ function indexRows(blocks) {
             return output;
         },
     };
+}
+
+/**
+ * Gather one key per logical occurrence, preserving selections.
+ * @param {readonly Block[]} blocks
+ * @param {string} name
+ */
+function unsignedKeys(blocks, name) {
+    const columns = blocks.map((block) => getDenseFlatColumn(block, name));
+    if (!columns.every((column) => column instanceof Uint32Array))
+        return undefined;
+    if (blocks.length === 1 && !blocks[0].selection) return columns[0];
+
+    const keys = new Uint32Array(
+        blocks.reduce((sum, block) => sum + rowCount(block), 0)
+    );
+    let offset = 0;
+    for (let i = 0; i < blocks.length; i++) {
+        const { selection } = blocks[i];
+        const column = columns[i];
+        if (selection) {
+            for (const row of selection) keys[offset++] = column[row];
+        } else {
+            keys.set(column, offset);
+            offset += column.length;
+        }
+    }
+    return keys;
+}
+
+/** @param {Uint32Array} keys @param {boolean} descending */
+function orderedKeys(keys, descending) {
+    for (let i = 1; i < keys.length; i++)
+        if (descending ? keys[i - 1] < keys[i] : keys[i - 1] > keys[i])
+            return false;
+    return true;
 }
 
 /**
@@ -150,6 +188,19 @@ export function createCollect({ groupby = [], sort } = {}, locate = fieldPath) {
                     hasNumericOrder(facet, order.numericOrder)
                 )
                     return facet;
+                const numeric = order.numericOrder;
+                const keys =
+                    numeric && unsignedKeys(facet.blocks, numeric.path[0]);
+                if (keys && keys.length >= 2) {
+                    if (orderedKeys(keys, numeric.descending)) return facet;
+                    const input = indexRows(facet.blocks, false);
+                    return {
+                        ...facet,
+                        blocks: input.select(
+                            radixSortIntoLookupArray(keys, numeric.descending)
+                        ),
+                    };
+                }
                 const input = indexRows(facet.blocks);
                 return input.rows.length < 2
                     ? facet
