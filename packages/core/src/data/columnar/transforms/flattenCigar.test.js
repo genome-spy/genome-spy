@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { readRows, runRows } from "../tests/fixtures.js";
 import { packRows } from "../fromRows.js";
+import { isList, listColumn } from "../nestedColumns.js";
 import { createFlattenCigar } from "./flattenCigar.js";
 
 /**
@@ -264,6 +265,31 @@ describe("FlattenCigar transform", () => {
                 cigarType: "aligned",
             },
         ]);
+    });
+
+    test("shares inherited packed qualities and fills missing fields within a file", () => {
+        const file = { type: "file", url: "reads" };
+        const first = packRows([{ start: 0, cigar: "1M1I" }], file);
+        const second = packRows([{ start: 10, cigar: "1M" }], file);
+        const qual = listColumn(Uint32Array.of(0, 2), Uint8Array.of(30, 31));
+        const blocks = [
+            { ...first, columns: { ...first.columns, qual } },
+            second,
+        ];
+        const output = createFlattenCigar({}).run(
+            [{ key: null, blocks }],
+            {},
+            {}
+        );
+        const repeated = output[0].blocks[0].columns.qual;
+        if (!isList(repeated))
+            throw new Error("Expected packed output qualities.");
+        expect(repeated.values).toBe(qual.values);
+        expect(
+            readRows(output).map(
+                (row) => Object.hasOwn(row, "qual") && row.qual
+            )
+        ).toStrictEqual([[30, 31], [30, 31], undefined]);
     });
 
     test("emits no rows for unavailable CIGARs", () => {

@@ -1,5 +1,7 @@
 import { describe, expect, test } from "vitest";
-import { runRows } from "../tests/fixtures.js";
+import { packRows } from "../fromRows.js";
+import { gatherColumn, listColumn } from "../nestedColumns.js";
+import { readRows, runRows } from "../tests/fixtures.js";
 import { createAlignmentMismatches } from "./alignmentMismatches.js";
 
 /**
@@ -15,43 +17,68 @@ function transform(params, data) {
 }
 
 describe("AlignmentMismatches transform", () => {
-    test("emits one cloned row per MD mismatch in an M operation", () => {
-        /** @type {AlignmentMismatchesParams} */
-        const params = { type: "alignmentMismatches" };
-        const data = [
-            {
-                chrom: "chr1",
-                start: 100,
-                end: 110,
-                name: "read1",
-                cigar: "10M",
-                seq: "AAAATAAAAA",
-                qual: [30, 30, 30, 30, 17, 30, 30, 30, 30, 30],
-                md: "4A5",
-                _lane: 2,
-            },
-        ];
+    test.each([false, true])(
+        "emits one row per MD mismatch for packed qualities %s",
+        (packed) => {
+            /** @type {AlignmentMismatchesParams} */
+            const params = { type: "alignmentMismatches" };
+            const data = [
+                {
+                    chrom: "chr1",
+                    start: 100,
+                    end: 110,
+                    name: "read1",
+                    cigar: "10M",
+                    seq: "AAAATAAAAA",
+                    qual: [30, 30, 30, 30, 17, 30, 30, 30, 30, 30],
+                    md: "4A5",
+                    _lane: 2,
+                },
+            ];
 
-        expect(transform(params, data)).toEqual([
-            {
-                chrom: "chr1",
-                start: 100,
-                end: 110,
-                name: "read1",
-                cigar: "10M",
-                seq: "AAAATAAAAA",
-                qual: [30, 30, 30, 30, 17, 30, 30, 30, 30, 30],
-                md: "4A5",
-                _lane: 2,
-                mismatchStart: 104,
-                mismatchEnd: 105,
-                readOffset: 4,
-                base: "T",
-                refBase: "A",
-                baseQuality: 17,
-            },
-        ]);
-    });
+            const input = packRows(data);
+            const qual = packed
+                ? gatherColumn(
+                      listColumn(
+                          Uint32Array.of(0, 0, 10),
+                          Uint8Array.from(data[0].qual)
+                      ),
+                      [1]
+                  )
+                : input.columns.qual;
+            const result = createAlignmentMismatches(params).run(
+                [
+                    {
+                        key: null,
+                        blocks: [
+                            { ...input, columns: { ...input.columns, qual } },
+                        ],
+                    },
+                ],
+                {},
+                {}
+            );
+            expect(readRows(result)).toEqual([
+                {
+                    chrom: "chr1",
+                    start: 100,
+                    end: 110,
+                    name: "read1",
+                    cigar: "10M",
+                    seq: "AAAATAAAAA",
+                    qual: [30, 30, 30, 30, 17, 30, 30, 30, 30, 30],
+                    md: "4A5",
+                    _lane: 2,
+                    mismatchStart: 104,
+                    mismatchEnd: 105,
+                    readOffset: 4,
+                    base: "T",
+                    refBase: "A",
+                    baseQuality: 17,
+                },
+            ]);
+        }
+    );
 
     test("computes offsets across soft clips, insertions, and deletions", () => {
         /** @type {AlignmentMismatchesParams} */

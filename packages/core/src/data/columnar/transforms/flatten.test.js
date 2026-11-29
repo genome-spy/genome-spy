@@ -1,7 +1,15 @@
 import { expect, test } from "vitest";
 import { snapshot } from "../collector.js";
 import { packRows } from "../fromRows.js";
-import { listColumn, rootListBlock, structColumn } from "../nestedColumns.js";
+import {
+    gatherColumn,
+    isList,
+    isStruct,
+    listColumn,
+    readFields,
+    rootListBlock,
+    structColumn,
+} from "../nestedColumns.js";
 import { readRows as rows } from "../tests/fixtures.js";
 import { createFlatten } from "./flatten.js";
 import { createProject } from "./project.js";
@@ -93,6 +101,46 @@ test("root and named flatten preserve shared GFF3-like child occurrences", () =>
     expect(rows(project.run(named, {}, {}))).toEqual([
         { gene: "G1", child: "shared", tag: ["basic"] },
         { gene: "G2", child: "shared", tag: ["basic"] },
+    ]);
+});
+
+test("composes reordered packed lists that share their backing children", () => {
+    /** @type {(true | null | undefined)[]} */
+    const presence = [true, true, undefined, undefined, null, true];
+    // The third parent has no field. The fourth explicitly stores undefined.
+    delete presence[2];
+    const scores = listColumn(
+        Uint32Array.of(0, 2, 2, 2, 2, 2, 4),
+        Uint8Array.of(4, 5, 6, 7),
+        {
+            indices: Uint32Array.of(1, 0, 0, 2),
+            presence,
+        }
+    );
+    const input = structColumn(6, { scores });
+    const first = gatherColumn(input, [5, -1, 0, 1, 2, 3, 4, 0]);
+    const second = gatherColumn(first, [7, 4, 5, 6, 3, 1, 0, 0, 2]);
+    if (!isStruct(second) || !isList(second.fields.scores))
+        throw new Error("Expected a packed list inside the gathered struct.");
+    const output = second.fields.scores;
+    expect(output.offsets).toBe(scores.offsets);
+    expect(output.indices).toBe(scores.indices);
+    expect(output.values).toBe(scores.values);
+    expect(output.selection?.byteLength).toBe(second.length * 4);
+    expect(
+        Array.from({ length: second.length }, (_, row) =>
+            readFields(second.fields, row)
+        )
+    ).toStrictEqual([
+        { scores: [5, 4] },
+        {},
+        { scores: undefined },
+        { scores: null },
+        { scores: [] },
+        { scores: null },
+        { scores: [4, 6] },
+        { scores: [4, 6] },
+        { scores: [5, 4] },
     ]);
 });
 

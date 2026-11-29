@@ -1,7 +1,12 @@
 import { bindField, fieldPath, getColumn } from "../fields.js";
 import { walkCigar } from "../kernels/cigarUtils.js";
 import { parseMdTag } from "../kernels/mdUtils.js";
-import { hasCell, readCell } from "../nestedColumns.js";
+import {
+    hasCell,
+    isList,
+    readCell,
+    readListElement,
+} from "../nestedColumns.js";
 import { expandBlock } from "./expandBlock.js";
 
 /** @param {{start?: string, cigar?: string, sequence?: string, quality?: string, md?: string, copyFields?: string[]}} [spec] @param {import("../fields.js").LocateField} [locate] */
@@ -39,6 +44,10 @@ export function createAlignmentMismatches(
                 bindField(block, path)
             );
             const qualityColumn = getColumn(block, qualityPath[0]);
+            const packedQuality =
+                qualityPath.length === 1 && isList(qualityColumn)
+                    ? qualityColumn
+                    : undefined;
             const readQuality = bindField(block, qualityPath);
             return (row, emit) => {
                 const cigar = readCigar(row);
@@ -61,7 +70,9 @@ export function createAlignmentMismatches(
                     )
                 );
                 const quality =
-                    qualityColumn && hasCell(qualityColumn, row)
+                    !packedQuality &&
+                    qualityColumn &&
+                    hasCell(qualityColumn, row)
                         ? qualityPath.length === 1
                             ? readCell(qualityColumn, row)
                             : readQuality(row)
@@ -85,8 +96,11 @@ export function createAlignmentMismatches(
                         base,
                         reference,
                     ];
-                    if (Array.isArray(quality) && quality[offset] != null)
-                        values.push(quality[offset]);
+                    let score;
+                    if (packedQuality)
+                        score = readListElement(packedQuality, row, offset);
+                    else if (Array.isArray(quality)) score = quality[offset];
+                    if (score != null) values.push(score);
                     emit(...values);
                 };
                 for (const op of walkCigar(cigar, start)) {

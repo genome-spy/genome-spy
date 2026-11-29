@@ -2,7 +2,7 @@
 /** @typedef {import("./block.js").Columns} Columns */
 /** @typedef {ReadonlyArray<true | null | undefined>} Presence */
 /** @typedef {ArrayLike<unknown> & Readonly<{kind: "struct", fields: Columns, presence?: Presence}>} Struct */
-/** @typedef {ArrayLike<unknown> & Readonly<{kind: "list", offsets: Uint32Array, values: Column, indices?: Uint32Array, presence?: Presence}>} List */
+/** @typedef {ArrayLike<unknown> & Readonly<{kind: "list", offsets: Uint32Array, values: Column, indices?: Uint32Array, selection?: Uint32Array, presence?: Presence}>} List */
 
 /**
  * An omitted presence array means every entry is valid. Sparse entries are
@@ -79,15 +79,25 @@ export function hasCell(column, row) {
 
 /** @param {List} list @param {number} row */
 export function listSize(list, row) {
+    const parent = list.selection?.[row] ?? row;
     return !list.presence || list.presence[row] === true
-        ? list.offsets[row + 1] - list.offsets[row]
+        ? list.offsets[parent + 1] - list.offsets[parent]
         : 0;
 }
 
 /** @param {List} list @param {number} row @param {number} position */
 export function listIndex(list, row, position) {
-    const index = list.offsets[row] + position;
+    const index = list.offsets[list.selection?.[row] ?? row] + position;
     return list.indices?.[index] ?? index;
+}
+
+/** @param {List} list @param {number} row @param {number} position */
+export function readListElement(list, row, position) {
+    if (position < 0 || position >= listSize(list, row)) return undefined;
+    const index = listIndex(list, row, position);
+    return hasCell(list.values, index)
+        ? readCell(list.values, index)
+        : undefined;
 }
 
 /** @param {Columns} columns @param {number} row */
@@ -105,11 +115,18 @@ export function readCell(column, row) {
     if (isList(column)) {
         if (column.presence && column.presence[row] !== true)
             return column.presence[row];
-        const result = new Array(listSize(column, row));
+        const parent = column.selection?.[row] ?? row;
+        const start = column.offsets[parent];
+        const result = new Array(column.offsets[parent + 1] - start);
+        const { indices, values } = column;
+        if (!indices && ArrayBuffer.isView(values)) {
+            for (let i = 0; i < result.length; i++)
+                result[i] = values[start + i];
+            return result;
+        }
         for (let i = 0; i < result.length; i++) {
-            const index = listIndex(column, row, i);
-            if (hasCell(column.values, index))
-                result[i] = readCell(column.values, index);
+            const index = indices?.[start + i] ?? start + i;
+            if (hasCell(values, index)) result[i] = readCell(values, index);
         }
         return result;
     }
@@ -123,12 +140,14 @@ export function readCell(column, row) {
 
 /**
  * Gather logical positions and represent the -1 padding marker as null.
- * Selected packed lists share child storage, even for repeated references.
+ * Selected packed lists share the backing offsets and children. The selection
+ * addresses backing rows directly, and presence describes logical output rows.
  * @param {Column} column
  * @param {ArrayLike<number>} order
+ * @param {boolean} [missingAsUndefined] Fill absent cells in the gathered field.
  * @returns {Column}
  */
-export function gatherColumn(column, order) {
+export function gatherColumn(column, order, missingAsUndefined = false) {
     if (isList(column) || isStruct(column)) {
         /** @type {(true | null | undefined)[] | undefined} */
         let presence;
@@ -137,7 +156,7 @@ export function gatherColumn(column, order) {
             if (row < 0 || (column.presence && column.presence[row] !== true)) {
                 presence ??= new Array(order.length).fill(true);
                 if (row < 0) presence[i] = null;
-                else if (hasCell(column, row))
+                else if (missingAsUndefined || hasCell(column, row))
                     presence[i] = column.presence[row];
                 else delete presence[i];
             }
@@ -149,29 +168,19 @@ export function gatherColumn(column, order) {
                 presence
             );
         }
-        const offsets = new Uint32Array(order.length + 1);
-        const indices = [];
-        for (let i = 0; i < order.length; i++) {
-            const row = order[i];
-            for (
-                let j = 0, count = row < 0 ? 0 : listSize(column, row);
-                j < count;
-                j++
-            ) {
-                indices.push(listIndex(column, row, j));
-            }
-            offsets[i + 1] = indices.length;
-        }
-        return listColumn(offsets, column.values, {
-            indices: Uint32Array.from(indices),
-            presence,
-        });
+        const selection = Uint32Array.from(order, (row) =>
+            row < 0 ? 0 : (column.selection?.[row] ?? row)
+        );
+        /** @type {List} */
+        const list = { ...column, length: order.length, selection, presence };
+        return list;
     }
     const values = new Array(order.length);
     for (let i = 0; i < order.length; i++) {
         const row = order[i];
         if (row < 0) values[i] = null;
-        else if (Object.hasOwn(column, row)) values[i] = column[row];
+        else if (missingAsUndefined || Object.hasOwn(column, row))
+            values[i] = column[row];
     }
     return values;
 }

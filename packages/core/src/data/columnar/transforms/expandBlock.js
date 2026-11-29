@@ -1,5 +1,12 @@
 import { mapBlocks, physicalIndex, rowCount } from "../block.js";
-import { gatherFields, hasCell, readCell } from "../nestedColumns.js";
+import {
+    gatherColumn,
+    gatherFields,
+    hasCell,
+    isList,
+    isStruct,
+    readCell,
+} from "../nestedColumns.js";
 
 /** @typedef {import("../block.js").Block} Block */
 
@@ -58,9 +65,9 @@ export function expandBlock(
                             const column = block.columns[name];
                             return [
                                 name,
-                                order.map(
-                                    (row) => column && readCell(column, row)
-                                ),
+                                isList(column) || isStruct(column)
+                                    ? gatherColumn(column, order, true)
+                                    : order.map((row) => column && column[row]),
                             ];
                         })
                     );

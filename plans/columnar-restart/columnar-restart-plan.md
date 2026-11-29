@@ -315,6 +315,35 @@ workload. The restart keeps subgraph inputs and publication explicit to support
 this extension.
 [Asynchronous subgraph design](engine-design.md#future-asynchronous-subgraphs)
 
+### Share inherited packed lists
+
+Use an optional row selection in Core's packed-list storage. A gather maps
+each output row to one original list row and shares immutable offsets and
+child buffers. Compose repeated gathers against the original rows. Arrow's
+[ListView](https://arrow.apache.org/docs/format/Columnar.html#listview-layout)
+likewise shares child storage using per-row ranges. GenomeSpy can reuse its
+row-selection convention with one index per output row.
+
+1. Update the nested-column helpers and expansion's fixed file shape path.
+   Preserve file provenance, order, null padding, and the distinction between
+   absent fields and explicit `undefined`. Bind indexed reads for packed
+   quality scores and keep the existing field reader for other storage.
+   Exercise Flatten, expansion with and without inherited qualities, and
+   repeated gathers. Tentative commit `perf(core): share gathered packed lists`.
+2. Trial BAM qualities as one owned byte buffer per window on the columnar
+   publication path. The row transport still publishes ordinary arrays.
+   Compare the current writer with packed output using HG002 window
+   replacements, ordered mismatch values, all-field expansion, full readback,
+   and peak and retained memory. Use the browser example for rendered parity
+   and repeat the GFF3 check for neighboring list consumers. Keep the packed
+   source change if the measured savings survive downstream execution.
+   Tentative commit `perf(core): store BAM qualities in packed bytes`.
+
+The list storage stays internal to Core. Authored fields and ordinary row
+readbacks retain their values and shape. The BAM writer is the first candidate
+because quality scores already have a byte representation. GFF3's parsed
+nested objects continue through the ordinary path.
+
 ## Reading order
 
 - [Engine design and first synthetic slice](engine-design.md)
