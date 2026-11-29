@@ -4544,3 +4544,37 @@ respect the configured comparator. Keep automatic encoding and expression
 rewrites for separate experiments.
 [Dictionary column design](columnar-restart-plan.md#dictionary-columns-and-expression-binding)
 [CategoricalCoverage controls](#dictionary-codes-and-categorical-grouping)
+
+#### FUSE methylation and grouped Collect
+
+The FUSE methylation BigBed has 61 sample columns. `regexFold` derives the
+sample labels from the field names and emits them in CpG-major order. The
+samples are interleaved, so Collect partitions the filtered rows by `sample`
+before publishing the sample facets. The Chrome navigation profile showed 32.8
+ms on the `Map.groupBy` call in `partitionRows` over the captured interaction.
+
+A scratch comparison in Chrome captured the actual input to that call after
+navigating to the BRCA1 promoter bookmark with WebGPU. Each arm grouped 528,449
+rows into 61 buckets. The arms rotated across 16 measured rounds after four
+warmups. Every arm produced the same groups in first-appearance order with the
+same ordered row ordinals in each group.
+
+| Grouping kernel                           | Median (ms) | Range (ms) |
+| ----------------------------------------- | ----------: | ---------: |
+| `Map.groupBy` with the bound field reader |       10.20 | 9.70–10.80 |
+| `Map.groupBy` with pre-read string keys   |        8.20 |  7.90–9.00 |
+| `Map.groupBy` with `Uint8Array` codes     |        7.65 |  7.20–8.20 |
+| Direct buckets indexed by the same codes  |        6.15 |  5.80–6.60 |
+
+The timer covered grouping and bucket allocation. Key preparation, per-facet
+sorting, publication, and rendering were outside the timer. The key-type change
+alone saved 0.55 ms against the pre-read string control. Direct buckets saved
+4.05 ms against the current kernel, about 40% in this replay.
+
+`regexFold` can use its existing schema-derived sample labels as a dictionary
+and write one-byte codes during the fold. A grouped Collect path can then index
+the buckets directly and resolve the label once per output facet. A filter can
+change the first-appearance order, so derive that order from the selected rows.
+Use compatible dictionaries or remap codes before grouping across blocks with
+different dictionaries. Measure this as part of the dictionary column follow-up,
+including code production and viewport completion.
