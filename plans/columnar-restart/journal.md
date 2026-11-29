@@ -4068,3 +4068,51 @@ The workspace functional suites passed 5,824 tests. The run excluded the
 release fixtures because of their pre-existing failures. Core, App, and
 benchmark type checks, lint on changed files, the Core production build,
 minimal bundle verification, and release policy checks passed.
+
+### Direct loader publication pilot
+
+The graph now subscribes to `DataSource` publications instead of adding
+a `FlowNode` child. A publication carries pending, ready, or failed status.
+Ready files carry row chunks or column blocks, with coverage when the
+source is windowed. Core packs the accepted revision at settlement. Eager
+URL and Tabix loaders pass whole chunks and preserve physical file order.
+The URL test with async parsers completes the second descriptor first and
+verifies declaration order at publication. Tabix tests verify empty covered
+windows and distinct schemas across file boundaries.
+
+Commit `20341cfdc` added 28 net production JavaScript lines in Core.
+`ColumnarViewBinding` shrank by 78 lines. The type and the remaining
+standalone row fan-out live at the source boundary. Other lazy source
+fixtures and App's owner-local metadata load still use that fan-out.
+
+Chromium paired WebGL timings used the recorded file responses and pinned
+row checkout `79098b094`. ASCAT and ChromHMM used one warmup and three
+measured pairs. GFF3 used one warmup and five measured rotations with an
+additional pre-pilot columnar control at `0ef0cd31f`. Timings include the
+GPU fence. A separate Chromium allocation sample per arm used a 64 KiB
+sampling interval and included objects collected by V8. The MiB figures
+estimate JavaScript allocations during the operation.
+
+| Operation | Row median (ms) | Candidate median (ms) | Row sampled MiB | Candidate sampled MiB |
+| --- | ---: | ---: | ---: | ---: |
+| ASCAT S96 gamma replay | 152.6 | 24.6 | 249.8 | 19.0 |
+| ASCAT S100 gamma replay | 168.0 | 26.8 | 271.8 | 18.0 |
+| ChromHMM window replacement | 1,909.6 | 1,759.9 | 1,498.2 | 1,629.9 |
+| ChromHMM regroup | 1,221.6 | 956.8 | 1,676.3 | 873.3 |
+| ChromHMM restore | 1,835.4 | 847.9 | 2,177.2 | 813.2 |
+| GFF3 window replacement | 259.5 | 260.9 | 29.0 | 18.5 |
+
+ASCAT hashes matched before and after both gamma replays, and ChromHMM
+counts and all five pixel captures matched. GFF3 matched the accepted
+window and mark counts in all three arms. The pre-pilot columnar GFF3
+replacement took 261.6 ms and sampled 19.8 MiB. The pre-pilot timing range
+of 260.1–263.3 ms overlapped the candidate's 258.8–262.2 ms. The single
+heap sample per arm cannot establish a pilot allocation gain. The row
+comparisons measure the entire columnar branch.
+
+The first workspace run found two fixtures that still reached into the
+removed row child. `d76e22b69` moved them to a delayed URL response and
+an invalid lazy publication. The rerun passed 5,825 tests with the
+known failing release fixtures excluded. Core and App type checks, lint,
+the Core production build, minimal bundle verification, and release policy
+checks passed.
