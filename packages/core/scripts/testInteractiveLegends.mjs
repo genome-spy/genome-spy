@@ -44,9 +44,9 @@ await testRenderers(
                     .filter((view) => view.name === "entries");
             const find = (label) => {
                 for (const view of entries()) {
-                    const row = Array.from(view.getCollector().getData()).find(
-                        (row) => row.label === label
-                    );
+                    const row = Array.from(
+                        view.getDataReadout().getData()
+                    ).find((row) => row.label === label);
                     if (row) return { view, row };
                 }
                 throw new Error("Missing legend entry: " + label);

@@ -1,4 +1,4 @@
-/* global document, location, requestAnimationFrame, DOMParser, fetch, URL, AbortSignal, createImageBitmap, GPUQueue */
+/* global document, location, requestAnimationFrame, DOMParser, fetch, URL, AbortSignal, createImageBitmap, GPUQueue, console */
 import assert from "node:assert/strict";
 import { testRenderers } from "./testRenderers.mjs";
 
@@ -145,7 +145,7 @@ await testRenderers([{ deviceScaleFactor: 1 }], async (page, renderer) => {
         const context = canvas.getContext("2d");
         context.drawImage(bitmap, 0, 0);
         bitmap.close();
-        const rows = Array.from(unit.getCollector().getData());
+        const rows = Array.from(unit.getDataReadout().getData());
         const points = rows.map((row) =>
             unit.coords.denormalizePoint(
                 unit.mark.encoders.x(row),
@@ -289,7 +289,7 @@ await testRenderers([{ deviceScaleFactor: 1 }], async (page, renderer) => {
             };
         };
         const entries = root.getDescendants().find((v) => v.name === "entries");
-        const row = Array.from(entries.getCollector().getData()).find(
+        const row = Array.from(entries.getDataReadout().getData()).find(
             (row) => row.label === "T cell"
         );
         const canvas = host.querySelector("canvas").getBoundingClientRect();
@@ -329,7 +329,7 @@ await testRenderers([{ deviceScaleFactor: 1 }], async (page, renderer) => {
     );
     const selectedCells = await page.evaluate(() => {
         const { unit } = globalThis.__gradient;
-        return Array.from(unit.getCollector().getData())
+        return Array.from(unit.getDataReadout().getData())
             .filter((row) => unit.mark.encoders.fillOpacity(row) === 1)
             .map((row) => row.id);
     });
@@ -348,7 +348,7 @@ await testRenderers([{ deviceScaleFactor: 1 }], async (page, renderer) => {
             frame,
             unit: previousUnit,
         } = globalThis.__gradient;
-        const rows = Array.from(previousUnit.getCollector().getData());
+        const rows = Array.from(previousUnit.getDataReadout().getData());
         previous.finalize();
         if (renderer === "canvas") return null;
         const { embed, intervalSelection } = await import("/index.js");
@@ -434,8 +434,10 @@ await testRenderers([{ deviceScaleFactor: 1 }], async (page, renderer) => {
                 owner[name] = original;
             });
         };
-        wrap(unit.getCollector(), "complete", () => metrics.chartCompletions++);
-        wrap(ramp.getCollector(), "complete", () => metrics.rampCompletions++);
+        restores.push(
+            unit.getDataReadout().observe(() => metrics.chartCompletions++),
+            ramp.getDataReadout().observe(() => metrics.rampCompletions++)
+        );
         wrap(mark, "initializeData", () => metrics.extraction++);
         if (renderer === "webgl")
             wrap(WebGlMark.prototype, "updateBufferInfo", function () {
@@ -554,7 +556,7 @@ await testRenderers([{ deviceScaleFactor: 1 }], async (page, renderer) => {
             .getViewRoot()
             .getDescendants()
             .find((v) => v.name === "consumer");
-        const row = Array.from(unit.getCollector().getData())[0];
+        const row = Array.from(unit.getDataReadout().getData())[0];
         const point = unit.coords.denormalizePoint(
             unit.mark.encoders.x(row),
             unit.mark.encoders.y(row),
