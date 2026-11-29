@@ -39,7 +39,7 @@ import { getConfiguredViewBackground } from "../config/viewConfig.js";
 import { propagateInteraction } from "./interactionRouting.js";
 import { getLegendAnchorFactor } from "./gridView/legendLayout.js";
 import { markViewAsChrome, markViewAsNonAddressable } from "./viewSelectors.js";
-import { truncateText } from "../data/transforms/truncateText.js";
+import { truncateText } from "../data/columnar/kernels/truncateText.js";
 import { measureText, requestFont } from "../fonts/textMetrics.js";
 import {
     bindGradientLegend,
