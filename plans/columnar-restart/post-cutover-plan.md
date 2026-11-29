@@ -230,14 +230,17 @@ JavaScript lines, including the new native ingress path. Core build, tests,
 PISA output, and the paired synthetic workloads passed.
 [Cleanup verification and counts](journal.md#simplification-after-the-boundary-pilots)
 
-Recount production lines in Core, App, and the data and view integration scope.
-Use the pilot results to remove duplicate transposes, adapters, or renderer
-writers when their remaining callers can share one contract. Check which row
-transport and renderer inputs still serve supported callers before deleting
-them. Preserve source revisions, held snapshots, diagnostics, and pick results.
-Run the focused parity checks and the paired workloads again after simplification.
-Expand to further formats or marks after this pass. Record unsuccessful trials
-and keep their evidence in the journal.
+The release pass removed the duplicate row Window, JoinAggregate,
+FilterScoredLabels and Values implementations. The source adapter still owns
+the handoff from active row and block loaders. The pass also fixed a stale
+cached-pick race shared by WebGL and WebGPU. The net reduction was 824
+production JavaScript lines.
+[Cleanup, benchmarks and release evidence](journal.md#release-cleanup-and-picking-verification)
+
+Keep the remaining renderer inventory work separate from further
+optimization. Remove more row transport only after tracing its loader and
+readout callers. Preserve source revisions, held snapshots and diagnostics
+when simplifying those paths.
 
 ## Next work
 

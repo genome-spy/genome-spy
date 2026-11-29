@@ -384,6 +384,13 @@ for the row control. Check that:
   [Archive check](../../scripts/verifyPackedPackages.mjs)
   [Minimal bundle check](../../packages/core/scripts/verifyMinimalBundle.mjs)
 
+The release cleanup reran the paired workloads, resolved the cached-picking
+race in both GPU backends, and verified a fresh packed consumer. The full
+renderer gate remains open. The offline sweep reproduced a small set of
+pre-cleanup canvas differences, and the external and dynamic inventory still
+needs paired coverage beyond the representative workloads.
+[Release cleanup evidence](journal.md#release-cleanup-and-picking-verification)
+
 See the [pinned evidence](poc-reference.md) for the original fixture inventory,
 known parity exclusions, and performance measurements.
 

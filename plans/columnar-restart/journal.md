@@ -3661,3 +3661,97 @@ without a trailing newline. Keep D3 as the production tokenizer. The
 measured gains are too small to justify compatibility work for a
 replacement. Preserve delimiter jumps as a potential tokenizer experiment.
 The larger integer-heavy gains came from skipping numeric strings entirely.
+
+### Release cleanup and picking verification
+
+The optional scanner now lives under `scripts/experiments/wasm-dsv` alongside
+its build instructions, a runnable Node example, and explicit compatibility
+tests. It shares Core's token conversion. The Core tarball and Core and App
+bundles exclude the experiment. The standalone scanner tests and its D3
+conversion tests passed.
+
+The source adapter audit traced the actual runtime callers. `SourceBatches`
+still accepts row-based loaders and native file blocks, carries file and
+viewport provenance, and submits success or failure through the graph
+scheduler. Public readouts use records for bounded reads, selection and
+picking. The remaining FlowNode and Collector machinery also serves loader
+lifecycle, row-oriented integration fixtures, and derived dataset bindings.
+The deleted row operators had no ordinary execution callers. Window and
+JoinAggregate arithmetic and validation tests now exercise the columnar
+operators. The real Tabix fixture verifies replacement and per-facet ranks
+through the ordinary Core graph.
+
+| Production JavaScript scope | Row master | Before cleanup | After cleanup and picking fix |
+| --- | ---: | ---: | ---: |
+| Core | 74,096 | 77,773 | 76,949 |
+| App | 25,297 | 25,111 | 25,111 |
+| Core data and view integration | 13,591 | 19,449 | 18,609 |
+
+These are parser-token line counts for `ade9bb42c`, `8529e9719`, and
+`f30b6523c`, using the same scope and exclusions as the previous recount.
+Deleting the window family, scored-label filter and values classes removed
+845 production lines. With the picking fix, the pass removed a net 824 lines.
+Core and App together remain 2,667 production lines above row master.
+
+The cached picking test initially returned the new middle-facet record for a
+pixel in the old left facet on both GPU backends. Collector publication had
+advanced while the cached buffer still contained a reused picking identifier.
+Core now compares current publication to the revision drawn in the frame.
+Explicit picks and hover check availability on submission and when resolving
+the pixel. Layout invalidation also closes the previous frame. The test
+checks a pending read, a second read before the replacement frame, repeat
+picks, and hover after that frame. All 34 Core browser tests passed. A local
+workspace link made the WebGPU font available to Vite in this linked worktree.
+
+The pinned row control was `79098b094`. The browser runs used the same
+recorded local responses, viewport, and GPU within each pair. ASCAT used five
+measured pairs per sample after its first pair. ChromHMM used four measured
+pairs after warmup and included provenance restore. PISA used five measured
+rotations with two copies of the row control.
+
+| Operation | Row median (ms) | Columnar median (ms) |
+| --- | ---: | ---: |
+| ASCAT S96 gamma replay | 151.0 | 24.1 |
+| ASCAT S100 gamma replay | 166.4 | 28.1 |
+| ChromHMM WebGL window replacement | 1,853.6 | 1,773.8 |
+| ChromHMM WebGL regroup | 1,217.3 | 939.1 |
+| ChromHMM WebGL restore | 1,666.8 | 860.1 |
+| PISA WebGL first draw | 207.5–207.8 | 180.7 |
+| PISA WebGPU first draw | 350.9–351.1 | 318.9 |
+
+These timings include GPU completion. ASCAT score-grid hashes matched for
+both samples. ChromHMM record counts and the five captures matched. PISA
+matched 541,501 matrix cells, the matrix pixel hash and 1,350 zoomed labels
+within each renderer. The PISA harness now checks the columnar readout
+instead of requiring a particular backing array type. HCC1954, indexed ClinVar,
+DepMap and HG002 matched WebGL canvas pixels and track counts. HG002 resolved
+the same record on repeated picks. DynSeq matched opening, covered zoom,
+allele change and window replacement records.
+
+Core, App, Inspector and the dataflow benchmark workspace passed 5,268
+Vitest tests. The Core, App and benchmark TypeScript checks, production
+builds, minimal bundle check and changeset policy passed. A fresh standalone
+consumer installed the Core tarball, resolved the typed entries and ran
+parameter replay and dataset replacement through root, minimal, full and
+browser entries.
+
+A paired canvas capture compared 212 deterministic offline examples per
+renderer. The initial full-page screenshots included embed chrome and
+produced false discrepancies. Capturing the canvas alone and resolving the
+same public fonts in both arms removed those differences. The animated
+Gapminder annotations matched after the label transition settled. The
+reversed-axes displacement case matched on repeat. The final counts were
+211 of 212 in WebGL and 208 of 212 each in WebGPU and Canvas. The remaining
+comparisons reproduced on the pre-cleanup `c118f938f` source.
+
+- WebGL and WebGPU differ on the dense displacement stress example.
+- WebGPU also differs on the text quality, text baseline and symlog examples.
+- Canvas differs on the displacement stress example, the legend-brush
+  torus and the two sequence logo examples.
+
+The 25 randomized offline cases all rendered. Ten matched pixels in the
+seeded WebGL trial. Exercise the intended behavior of the other randomized
+cases without making an identical random pixel buffer the contract. The
+broader external and dynamic example inventory still needs paired coverage.
+The headless suite covers keyless category selection on a non-picking mark,
+including updating the visible encoding from a programmatic write.
