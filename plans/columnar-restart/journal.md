@@ -4226,3 +4226,25 @@ Core and benchmark type checks passed. The functional workspace run passed
 excluded. The prototype stayed outside the shipped engine. A production pass
 should review compatibility for authored positions that currently extend
 outside a contig and measure the small-input crossover.
+
+#### Reuse Core's existing radix sort
+
+Core already has a stable permutation sorter in
+`packages/core/src/utils/radixSort.js`. A follow-up scratch trial used it
+with the `ArrayLike<number>` input and descending support from PoC commit
+`81f432709`. It kept Collect's exact sortedness check and used the existing
+ordinal selection path. The utility and prototype suites passed 27 tests,
+including repeated keys and stable descending order.
+
+In the same Chrome benchmark, native RefSeq Collect was 6.008 ms with the
+current comparator, 0.233 ms with the new byte-wise kernel, and 0.258 ms
+with the shared sorter. At 500,000 shuffled rows the three medians were
+198.3, 5.0, and 6.8 ms. At 500,000 nearly sorted rows they were 11.7, 6.8,
+and 5.8 ms. These are isolated Collect timings. The WebGL measurements above
+still describe the first prototype.
+
+With the timing switches removed, the shared version adds 74 net
+non-comment production lines across Core, down from 118 for the first
+prototype. The split is 27 for checked typed linearization, 41 for Collect,
+and 6 for the existing utility. That is 101 added and 27 deleted overall.
+Use the shared sorter if the change is promoted into Core.
