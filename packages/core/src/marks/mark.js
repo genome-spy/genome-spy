@@ -14,7 +14,7 @@ import createEncoders, {
 import { getCachedOrCall } from "../utils/propertyCacher.js";
 import { isScalar } from "../utils/variableTools.js";
 import { isExprRef } from "../paramRuntime/paramUtils.js";
-import { UNIQUE_ID_KEY } from "../data/transforms/identifier.js";
+import { UNIQUE_ID_KEY } from "../data/columnar/kernels/identifierAllocator.js";
 import { hasGroupingGaps } from "../genome/indexGapMapping.js";
 import { getConfiguredMarkDefaults } from "../config/markConfig.js";
 import { validatePositionalEndpointCoordinateSpaces } from "./markUtils.js";

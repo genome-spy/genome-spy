@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { createTestEmbed, getPointSelection } from "./embedTestUtils.js";
-import { UNIQUE_ID_KEY } from "../data/transforms/identifier.js";
+import { UNIQUE_ID_KEY } from "../data/columnar/kernels/identifierAllocator.js";
 import { isInChromeSubtree } from "./viewChrome.js";
 import UnitView from "./unitView.js";
 import { initializeVisibleViewData } from "../genomeSpy/viewDataInit.js";

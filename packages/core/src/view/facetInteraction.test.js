@@ -12,7 +12,7 @@ import Rectangle from "./layout/rectangle.js";
 import InteractionDispatcher from "../genomeSpy/interactionDispatcher.js";
 import InteractionController from "../genomeSpy/interactionController.js";
 import DebuggingViewRenderingContext from "./renderingContext/debuggingViewRenderingContext.js";
-import { UNIQUE_ID_KEY } from "../data/transforms/identifier.js";
+import { UNIQUE_ID_KEY } from "../data/columnar/kernels/identifierAllocator.js";
 import Tooltip from "../utils/ui/tooltip.js";
 import { createViewMutationApi } from "./viewMutationApi.js";
 

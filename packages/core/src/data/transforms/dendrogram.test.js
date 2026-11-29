@@ -3,7 +3,7 @@ import DendrogramTransform from "./dendrogram.js";
 import RegexFoldTransform from "./regexFold.js";
 import Collector from "../collector.js";
 import { processData } from "../flowTestUtils.js";
-import { UNIQUE_ID_KEY } from "./identifier.js";
+import { UNIQUE_ID_KEY } from "../columnar/kernels/identifierAllocator.js";
 import { createHeadlessEngine } from "../../genomeSpy/headlessBootstrap.js";
 import UnitView from "../../view/unitView.js";
 

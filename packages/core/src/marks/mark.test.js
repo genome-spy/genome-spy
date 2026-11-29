@@ -2,7 +2,7 @@ import { describe, expect, test, vi } from "vitest";
 
 import UnitView from "../view/unitView.js";
 import { create, createAndInitialize } from "../view/testUtils.js";
-import { UNIQUE_ID_KEY } from "../data/transforms/identifier.js";
+import { UNIQUE_ID_KEY } from "../data/columnar/kernels/identifierAllocator.js";
 import LayerView from "../view/layerView.js";
 import { createMultiPointSelection } from "../selection/selection.js";
 

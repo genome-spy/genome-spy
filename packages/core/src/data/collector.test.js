@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 
 import Collector from "./collector.js";
-import { UNIQUE_ID_KEY } from "./transforms/identifier.js";
+import { UNIQUE_ID_KEY } from "./columnar/kernels/identifierAllocator.js";
 import { toRegularArray } from "../utils/domainArray.js";
 import CloneTransform from "./transforms/clone.js";
 

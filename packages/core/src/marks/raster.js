@@ -5,7 +5,7 @@ import {
     readRasterTile,
     readRasterTileData,
 } from "../data/rasterTile.js";
-import { UNIQUE_ID_KEY } from "../data/transforms/identifier.js";
+import { UNIQUE_ID_KEY } from "../data/columnar/kernels/identifierAllocator.js";
 import { isFieldDef, isValueDef } from "../encoder/encoder.js";
 import { supportsGridCoordinates } from "../scales/scaleRules.js";
 import { getSelectionPredicateParams } from "../selection/selection.js";

@@ -1,7 +1,7 @@
 import { getPackedMarkData } from "../rendering/webgpu/webGpuMarkData.js";
 import { describe, expect, test } from "vitest";
 import endpointBrushes from "../../../../examples/docs/grammar/conditional-encoding/endpoint-brushes.json" with { type: "json" };
-import { UNIQUE_ID_KEY } from "../data/transforms/identifier.js";
+import { UNIQUE_ID_KEY } from "../data/columnar/kernels/identifierAllocator.js";
 import View from "../view/view.js";
 import UnitView from "../view/unitView.js";
 import { createAndInitialize } from "../view/testUtils.js";

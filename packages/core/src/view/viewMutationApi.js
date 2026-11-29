@@ -21,7 +21,7 @@ import { getViewIdentityRegistry } from "./viewIdentityRegistry.js";
 import { getTopLevelSpecView } from "./viewFactory.js";
 import { readBinaryData } from "../data/formats/readBinary.js";
 import { createEmbedParamNamespace } from "../paramRuntime/embedParamApi.js";
-import { UNIQUE_ID_KEY } from "../data/transforms/identifier.js";
+import { UNIQUE_ID_KEY } from "../data/columnar/kernels/identifierAllocator.js";
 import { bindDisposer } from "../utils/bindDisposer.js";
 import { NamedDataBinding } from "../data/namedDataScope.js";
 import { borrowColumns } from "../data/columnar/fromColumns.js";

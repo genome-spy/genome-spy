@@ -1,7 +1,7 @@
 export const UNIQUE_ID_KEY = "__uniqueId";
 export const BLOCK_SIZE = 10000;
 
-// Block zero is reserved for "none". Both execution backends share the namespace.
+// Block zero is reserved for "none".
 let nextBlock = 1;
 
 /**

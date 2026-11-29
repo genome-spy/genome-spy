@@ -4,7 +4,7 @@ import arrow from "./formats/arrow.js";
 import parquet from "./formats/parquet.js";
 import { parquetFixture } from "./formats/parquet.test.fixture.js";
 import ColumnarReadout from "./columnarReadout.js";
-import { UNIQUE_ID_KEY } from "./transforms/identifier.js";
+import { UNIQUE_ID_KEY } from "./columnar/kernels/identifierAllocator.js";
 import {
     createHeadlessEngine,
     createHeadlessViewContext,

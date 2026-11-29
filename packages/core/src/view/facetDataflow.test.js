@@ -2,7 +2,7 @@ import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { createAndInitialize, renderToLayout } from "./testUtils.js";
 import { createHeadlessEngine } from "../genomeSpy/headlessBootstrap.js";
 import FacetView from "./facetView.js";
-import { UNIQUE_ID_KEY } from "../data/transforms/identifier.js";
+import { UNIQUE_ID_KEY } from "../data/columnar/kernels/identifierAllocator.js";
 import { createTopLevelDatasetApi } from "./viewMutationApi.js";
 import { getMarkData } from "../rendering/immediate/markData.js";
 

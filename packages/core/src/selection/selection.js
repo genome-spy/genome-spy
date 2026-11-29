@@ -1,5 +1,5 @@
 import { splitAccessPath } from "vega-util";
-import { UNIQUE_ID_KEY } from "../data/transforms/identifier.js";
+import { UNIQUE_ID_KEY } from "../data/columnar/kernels/identifierAllocator.js";
 import {
     getSecondaryChannel,
     isPrimaryPositionalChannel,

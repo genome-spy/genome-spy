@@ -7,7 +7,7 @@ import FlowNode, { BEHAVIOR_COLLECTS, isFacetBatch } from "./flowNode.js";
 import { field } from "../utils/field.js";
 import { asArray } from "../utils/arrayUtils.js";
 import { radixSortIntoLookupArray } from "../utils/radixSort.js";
-import { UNIQUE_ID_KEY } from "./transforms/identifier.js";
+import { UNIQUE_ID_KEY } from "./columnar/kernels/identifierAllocator.js";
 import KeyIndex from "./keyIndex.js";
 import ViewportDomainManager from "./viewportDomain.js";
 import createDomain from "../utils/domainArray.js";

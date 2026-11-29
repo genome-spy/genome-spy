@@ -1,6 +1,6 @@
 import { isGradientSelectionChannel } from "./selection.js";
 import { validateParameterName } from "../paramRuntime/paramUtils.js";
-import { UNIQUE_ID_KEY } from "../data/transforms/identifier.js";
+import { UNIQUE_ID_KEY } from "../data/columnar/kernels/identifierAllocator.js";
 import { field } from "../utils/field.js";
 import { isSelectionActive } from "./selection.js";
 import {

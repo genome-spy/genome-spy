@@ -3,7 +3,7 @@ import {
     createFileBatchAccessor,
     createFileBatchPropagator,
 } from "../fileBatchUtils.js";
-import { UNIQUE_ID_KEY } from "./identifier.js";
+import { UNIQUE_ID_KEY } from "../columnar/kernels/identifierAllocator.js";
 import Transform from "./transform.js";
 import { isExprRef } from "../../paramRuntime/paramUtils.js";
 
