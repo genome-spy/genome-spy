@@ -118,7 +118,7 @@ export default class LegendEntriesSource extends DataSource {
             this.beginBatch({ type: "file" });
 
             for (const datum of this.#createEntries()) {
-                this._propagate(datum);
+                this.appendRow(datum);
             }
 
             this.complete();

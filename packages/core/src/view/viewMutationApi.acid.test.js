@@ -1176,7 +1176,7 @@ function registerControlledAsyncSource(loadPlans, loadCalls) {
             // Propagate rows through the real dataflow path so the tests cover
             // collector wiring, not just source registration.
             for (const datum of data ?? []) {
-                this._propagate(datum);
+                this.appendRow(datum);
             }
 
             this.complete();
@@ -1259,7 +1259,7 @@ function getAxisDataStates(viewRoot, orient) {
 
 /**
  * @param {import("./view.js").default} view
- * @returns {import("../data/flowNode.js").Datum[]}
+ * @returns {import("../data/dataReadout.js").Datum[]}
  */
 function getCollectorData(view) {
     const collector = view.getDataReadout();

@@ -22,7 +22,7 @@ beforeEach(() =>
 );
 afterEach(() => vi.unstubAllGlobals());
 
-/** @param {string} type @param {UnitView} unit @param {import("../data/flowNode.js").Datum} row @param {MouseEventInit} [options] */
+/** @param {string} type @param {UnitView} unit @param {import("../data/dataReadout.js").Datum} row @param {MouseEventInit} [options] */
 function pickedEvent(type, unit, row, options) {
     const event = new Interaction(
         new Point(0, 0),

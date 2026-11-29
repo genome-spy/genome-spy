@@ -1,4 +1,4 @@
-/** @typedef {import("./flowNode.js").Datum} Datum */
+/** @typedef {import("./dataReadout.js").Datum} Datum */
 
 /**
  * Partition rows by their full key tuple, in order of first occurrence.

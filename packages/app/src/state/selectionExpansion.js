@@ -24,7 +24,7 @@ export function isLogicalNot(op) {
 
 /**
  * @param {import("./selectionExpansionTypes.d.ts").SelectionExpansionPredicate} op
- * @param {import("@genome-spy/core/data/flowNode.js").Datum} originDatum
+ * @param {import("@genome-spy/core/data/dataReadout.js").Datum} originDatum
  * @returns {import("./selectionExpansionTypes.d.ts").ResolvedSelectionExpansionPredicate}
  */
 export function normalizeSelectionExpansionPredicate(op, originDatum) {
@@ -58,7 +58,7 @@ export function normalizeSelectionExpansionPredicate(op, originDatum) {
  * references such as `valueFromField`.
  *
  * @param {import("./selectionExpansionTypes.d.ts").SelectionExpansionMatcher} matcher
- * @param {import("@genome-spy/core/data/flowNode.js").Datum} originDatum
+ * @param {import("@genome-spy/core/data/dataReadout.js").Datum} originDatum
  * @returns {import("./selectionExpansionTypes.d.ts").ResolvedSelectionExpansionPredicate}
  */
 export function normalizeSelectionExpansionMatcher(matcher, originDatum) {
@@ -95,7 +95,7 @@ export function toSelectionExpansionPredicate(matcher) {
  *
  * @param {import("./selectionExpansionTypes.d.ts").ResolvedSelectionExpansionPredicate} predicate
  * @param {string[] | undefined} partitionBy
- * @param {import("@genome-spy/core/data/flowNode.js").Datum} originDatum
+ * @param {import("@genome-spy/core/data/dataReadout.js").Datum} originDatum
  * @returns {import("./selectionExpansionTypes.d.ts").ResolvedSelectionExpansionPredicate}
  */
 export function withPartitionBy(predicate, partitionBy, originDatum) {
@@ -122,7 +122,7 @@ export function withPartitionBy(predicate, partitionBy, originDatum) {
 
 /**
  * @param {import("./selectionExpansionTypes.d.ts").ResolvedSelectionExpansionPredicate} predicate
- * @returns {(datum: import("@genome-spy/core/data/flowNode.js").Datum) => boolean}
+ * @returns {(datum: import("@genome-spy/core/data/dataReadout.js").Datum) => boolean}
  */
 export function createSelectionExpansionPredicateFunction(predicate) {
     if (isLogicalNot(predicate)) {
@@ -154,7 +154,7 @@ export function createSelectionExpansionPredicateFunction(predicate) {
  * expansion for now.
  *
  * @param {string} fieldName
- * @returns {(datum: import("@genome-spy/core/data/flowNode.js").Datum) => unknown}
+ * @returns {(datum: import("@genome-spy/core/data/dataReadout.js").Datum) => unknown}
  */
 export function createSelectionExpansionFieldAccessor(fieldName) {
     return (datum) => datum[fieldName];
@@ -162,7 +162,7 @@ export function createSelectionExpansionFieldAccessor(fieldName) {
 
 /**
  * @param {import("./selectionExpansionTypes.d.ts").SelectionExpansionLeafPredicate} leaf
- * @param {import("@genome-spy/core/data/flowNode.js").Datum} originDatum
+ * @param {import("@genome-spy/core/data/dataReadout.js").Datum} originDatum
  * @returns {import("./selectionExpansionTypes.d.ts").ResolvedSelectionExpansionLeafPredicate}
  */
 function resolveLeafPredicate(leaf, originDatum) {
@@ -224,7 +224,7 @@ function resolveLeafPredicate(leaf, originDatum) {
 
 /**
  * @param {import("./selectionExpansionTypes.d.ts").ResolvedSelectionExpansionLeafPredicate} leaf
- * @returns {(datum: import("@genome-spy/core/data/flowNode.js").Datum) => boolean}
+ * @returns {(datum: import("@genome-spy/core/data/dataReadout.js").Datum) => boolean}
  */
 function createLeafPredicateFunction(leaf) {
     const accessor = createSelectionExpansionFieldAccessor(leaf.field);

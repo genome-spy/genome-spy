@@ -553,7 +553,7 @@ it.each(["value", "missing"])(
         const consoleError = vi
             .spyOn(console, "error")
             .mockImplementation(() => {});
-        /** @extends {IntervalUrlSource<object, import("../data/flowNode.js").Datum[][]>} */
+        /** @extends {IntervalUrlSource<object, import("../data/dataReadout.js").Datum[][]>} */
         class PublishingSource extends IntervalUrlSource {
             /** @param {any} params @param {import("./view.js").default} view */
             constructor(params, view) {

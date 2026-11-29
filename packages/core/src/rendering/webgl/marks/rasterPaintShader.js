@@ -7,7 +7,7 @@ import { emitSelectionPredicateGlsl } from "../gl/glslScaleGenerator.js";
 import SELECTION_HASH from "../gl/includes/selectionHash.glsl";
 
 /**
- * @typedef {import("../../../data/flowNode.js").Datum} Datum
+ * @typedef {import("../../../data/dataReadout.js").Datum} Datum
  * @typedef {import("../../../types/selectionTypes.js").Selection} Selection
  * @typedef {Pick<ReturnType<import("../../../data/rasterTile.js").readRasterTile>, "horizontal" | "vertical">} TileGeometry
  * @typedef {number | boolean | number[] | Float32Array | WebGLTexture} Uniform

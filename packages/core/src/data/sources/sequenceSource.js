@@ -50,7 +50,7 @@ export default class SequenceSource extends DataSource {
         this.beginBatch({ type: "file" });
 
         for (let x = start; x < stop; x += step) {
-            this._propagate({ [as]: x });
+            this.appendRow({ [as]: x });
         }
 
         this.complete();

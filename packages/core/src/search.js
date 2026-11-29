@@ -219,7 +219,7 @@ function describe(value) {
  * Prepare encoding access once per view, not per scanned row. Numeric interval
  * targets require both endpoints; locus points represent one base.
  * @param {import("./view/unitView.js").default} unit
- * @returns {(datum: import("./data/flowNode.js").Datum) => Pick<import("./types/search.js").DatumSearchMatch, "targets" | "targetIssues">}
+ * @returns {(datum: import("./data/dataReadout.js").Datum) => Pick<import("./types/search.js").DatumSearchMatch, "targets" | "targetIssues">}
  */
 function createTargetProjector(unit) {
     /** @type {{channel: "x" | "y", reason: "unsupported-projection" | "invalid-position"}[]} */

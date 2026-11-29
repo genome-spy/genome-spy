@@ -261,8 +261,7 @@ export default class HiGlassTileSource extends DataSource {
             const tiles = this.#readTiles(window.width, positions, response);
             this.#publishedKey = undefined;
             this.reset();
-            this.beginBatch({ type: "file" });
-            for (const tile of tiles) this._propagate(tile);
+            this.publishFileRows({ type: "file" }, [tiles]);
             this.#publishedKey = window.key;
             this.complete();
             this.setLoadingStatus("complete");

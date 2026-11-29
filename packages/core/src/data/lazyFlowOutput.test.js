@@ -4,7 +4,7 @@ import { resolveScopedEmbedParam } from "../paramRuntime/embedParamApi.js";
 import { registerLazyDataSource } from "./sources/dataSourceFactory.js";
 import IntervalUrlSource from "./sources/lazy/intervalUrlSource.js";
 
-/** @typedef {import("./flowNode.js").Datum} Datum */
+/** @typedef {import("./dataReadout.js").Datum} Datum */
 /**
  * Exercise the production request/publication boundary, controlling only the
  * remote read so cancellation and failure remain deterministic and offline.

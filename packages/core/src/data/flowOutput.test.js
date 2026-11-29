@@ -209,7 +209,7 @@ test("custom sources publish successful completion without feature-specific conf
         async load() {
             this.reset();
             this.beginBatch({ type: "file" });
-            this._propagate({ x: 2 });
+            this.appendRow({ x: 2 });
             this.complete();
         }
     }

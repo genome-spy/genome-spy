@@ -317,7 +317,7 @@ function copySelection(selection, runtime, name) {
     };
 }
 
-/** @param {import("../data/flowNode.js").Datum} datum */
+/** @param {import("../data/dataReadout.js").Datum} datum */
 function copyDatum(datum) {
     const copy = { ...datum };
     delete copy.__uniqueId;

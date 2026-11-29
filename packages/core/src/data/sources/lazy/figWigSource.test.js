@@ -233,7 +233,7 @@ describe("FigWigSource", () => {
             requireSummaries: false,
         });
         expect(source.isDataReadyForDomain({ x: [0, 100] })).toBe(true);
-        source.disposeSubtree();
+        source.dispose();
         await source.whenDisposed();
         expect(readers[0].close).toHaveBeenCalledOnce();
     });
@@ -257,7 +257,7 @@ describe("FigWigSource", () => {
         expect(rows().every((datum) => datum.condition === "control")).toBe(
             true
         );
-        source.disposeSubtree();
+        source.dispose();
     });
 
     it("clips chromosome ends, omits unavailable chromosomes, and batches the remaining regions", async () => {
@@ -281,7 +281,7 @@ describe("FigWigSource", () => {
                     d.end <= (d.chrom === "chr1" ? 1500 : 1000)
             )
         ).toBe(true);
-        source.disposeSubtree();
+        source.dispose();
     });
 
     it("reactively selects, empties and restores tracks while retaining the reader", async () => {
@@ -310,7 +310,7 @@ describe("FigWigSource", () => {
         );
         expect(readers).toHaveLength(1);
         expect(readers[0].getHeader).toHaveBeenCalledTimes(1);
-        source.disposeSubtree();
+        source.dispose();
         await source.whenDisposed();
         expect(readers[0].close).toHaveBeenCalledOnce();
     });
@@ -338,7 +338,7 @@ describe("FigWigSource", () => {
         await pending;
         expect(new Set(rows().map((d) => d.sampleId))).toEqual(new Set(["B"]));
         expect(readers).toHaveLength(1);
-        source.disposeSubtree();
+        source.dispose();
         expect(queries.at(-1).options.signal.aborted).toBe(true);
     });
 
@@ -367,7 +367,7 @@ describe("FigWigSource", () => {
         expect(rows().length).toBeGreaterThan(0);
         expect(readers).toHaveLength(2);
         expect(statuses.at(-1).status).toBe("complete");
-        source.disposeSubtree();
+        source.dispose();
         await source.whenDisposed();
         expect(
             readers.every((reader) => reader.close.mock.calls.length === 1)
@@ -382,7 +382,7 @@ describe("FigWigSource", () => {
         const request = source.requestInterval([0, 100]);
         await vi.waitFor(() => expect(readers).toHaveLength(1));
 
-        source.disposeSubtree();
+        source.dispose();
         let settled = false;
         const cleanup = source.whenDisposed().then(() => {
             settled = true;
@@ -409,7 +409,7 @@ describe("FigWigSource", () => {
         const request = source.requestInterval([0, 100]);
         await vi.waitFor(() => expect(queries).toHaveLength(1));
 
-        source.disposeSubtree();
+        source.dispose();
         await source.whenDisposed();
         expect(readers[0].close).toHaveBeenCalledOnce();
         expect(queries[0].options.signal.aborted).toBe(true);
@@ -441,7 +441,7 @@ describe("FigWigSource", () => {
             "signals.fw",
             "other.fw",
         ]);
-        source.disposeSubtree();
+        source.dispose();
         await source.whenDisposed();
         expect(
             readers.every((reader) => reader.close.mock.calls.length === 1)
@@ -467,7 +467,7 @@ describe("FigWigSource", () => {
             await source.requestInterval(shifted);
             expect(queries).toHaveLength(1);
             expect(source.isDataReadyForDomain({ x: shifted })).toBe(true);
-            source.disposeSubtree();
+            source.dispose();
         }
     );
 
@@ -495,7 +495,7 @@ describe("FigWigSource", () => {
         expect(queries[2].options.binSize).toBe(1000);
         expect(source.isDataReadyForDomain({ x: domain })).toBe(true);
         expect(readers).toHaveLength(1);
-        source.disposeSubtree();
+        source.dispose();
     });
 
     it("uses required aligned summaries at coarse fast resolution and clips published bins", async () => {
@@ -527,7 +527,7 @@ describe("FigWigSource", () => {
         expect(
             rows().every((d) => Number.isFinite(d.score) && d.start < d.end)
         ).toBe(true);
-        source.disposeSubtree();
+        source.dispose();
     });
 
     it("does not align an entirely out-of-file chromosome tail back into earlier data", async () => {
@@ -543,7 +543,7 @@ describe("FigWigSource", () => {
             { chrom: "chr2", start: 0, end: 400, score: 0, sampleId: "A" },
             { chrom: "chr2", start: 0, end: 400, score: 0, sampleId: "B" },
         ]);
-        source.disposeSubtree();
+        source.dispose();
     });
 
     it("switches modes and fine/coarse resolutions reactively while retaining the reader", async () => {
@@ -593,7 +593,7 @@ describe("FigWigSource", () => {
         expect(queries.at(-1).options.requireSummaries).toBe(false);
         expect(readers).toHaveLength(1);
         expect(readers[0].getHeader).toHaveBeenCalledTimes(1);
-        source.disposeSubtree();
+        source.dispose();
     });
 
     it("defaults to fast mode and uses the finest summary at two pixels without requesting sub-tile bins", async () => {
@@ -608,7 +608,7 @@ describe("FigWigSource", () => {
             missing: "zero",
             requireSummaries: true,
         });
-        source.disposeSubtree();
+        source.dispose();
     });
 
     it("switches from summaries at the actual four-pixel boundary rather than rounded raw bin width", async () => {
@@ -629,7 +629,7 @@ describe("FigWigSource", () => {
             missing: "omit",
             requireSummaries: false,
         });
-        source.disposeSubtree();
+        source.dispose();
     });
 
     it.each([
@@ -670,7 +670,7 @@ describe("FigWigSource", () => {
                 missing: required ? "zero" : "omit",
                 requireSummaries: required,
             });
-            source.disposeSubtree();
+            source.dispose();
         }
     );
 
@@ -706,7 +706,7 @@ describe("FigWigSource", () => {
         });
         expect(readers).toHaveLength(1);
         expect(readers[0].getHeader).toHaveBeenCalledTimes(1);
-        source.disposeSubtree();
+        source.dispose();
     });
 
     it("reports unavailable required summaries without issuing an exact fallback query", async () => {
@@ -727,7 +727,7 @@ describe("FigWigSource", () => {
             detail: "Required summaries unavailable",
         });
         expect(source.isDataReadyForDomain({ x: [0, 1000] })).toBe(false);
-        source.disposeSubtree();
+        source.dispose();
     });
 
     it.each([
@@ -768,7 +768,7 @@ describe("FigWigSource", () => {
             expect(statuses.at(-1).status).toBe("error");
             expect(statuses.at(-1).detail).toContain(detail);
             expect(source.isDataReadyForDomain({ x: [0, 100] })).toBe(false);
-            source.disposeSubtree();
+            source.dispose();
         }
     );
 });

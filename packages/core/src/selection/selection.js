@@ -17,7 +17,7 @@ import {
 } from "./categorySelection.js";
 
 /**
- * @param {import("../data/flowNode.js").Datum} datum
+ * @param {import("../data/dataReadout.js").Datum} datum
  * @returns {import("../types/selectionTypes.js").SinglePointSelection}
  */
 export function createSinglePointSelection(datum) {
@@ -29,7 +29,7 @@ export function createSinglePointSelection(datum) {
 }
 
 /**
- * @param {import("../data/flowNode.js").Datum[]} [data]
+ * @param {import("../data/dataReadout.js").Datum[]} [data]
  * @returns {import("../types/selectionTypes.js").MultiPointSelection}
  */
 export function createMultiPointSelection(data) {
@@ -54,7 +54,7 @@ export function getPointSelectionKeyTuples(selection, keyFields) {
 
     const accessors = keyFields.map((fieldName) => field(fieldName));
     const toTuple = (
-        /** @type {import("../data/flowNode.js").Datum} */ datum
+        /** @type {import("../data/dataReadout.js").Datum} */ datum
     ) => accessors.map((accessor) => accessor(datum));
 
     if (isSinglePointSelection(selection)) {
@@ -82,7 +82,7 @@ export function getPointSelectionKeyTuples(selection, keyFields) {
  * @param {"single" | "multi"} type
  * @param {string[]} keyFields
  * @param {readonly T[]} keyTuples
- * @param {(keyFields: string[], keyTuple: T) => import("../data/flowNode.js").Datum | undefined} resolveDatum
+ * @param {(keyFields: string[], keyTuple: T) => import("../data/dataReadout.js").Datum | undefined} resolveDatum
  * @returns {{ selection: import("../types/selectionTypes.js").SinglePointSelection | import("../types/selectionTypes.js").MultiPointSelection, unresolved: T[] } | undefined}
  */
 export function resolvePointSelectionFromKeyTuples(
@@ -101,7 +101,7 @@ export function resolvePointSelectionFromKeyTuples(
         );
     }
 
-    /** @type {import("../data/flowNode.js").Datum[]} */
+    /** @type {import("../data/dataReadout.js").Datum[]} */
     const datums = [];
     /** @type {T[]} */
     const unresolved = [];
@@ -142,7 +142,7 @@ export function createIntervalSelection(channels) {
  * A new instance is required to trigger reactivity in parameters.
  *
  * @param {import("../types/selectionTypes.js").MultiPointSelection} selection
- * @param {Partial<Record<"add" | "remove" | "toggle", Iterable<import("../data/flowNode.js").Datum>>>} update
+ * @param {Partial<Record<"add" | "remove" | "toggle", Iterable<import("../data/dataReadout.js").Datum>>>} update
  * @returns {import("../types/selectionTypes.js").MultiPointSelection}
  */
 export function updateMultiPointSelection(selection, { add, remove, toggle }) {

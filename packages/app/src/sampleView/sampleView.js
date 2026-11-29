@@ -992,7 +992,7 @@ export default class SampleView extends ContainerView {
                   this
               );
         this.#identitySource = source;
-        this.registerDisposer(() => source.disposeSubtree());
+        this.registerDisposer(() => source.dispose());
     }
 
     /** @override */

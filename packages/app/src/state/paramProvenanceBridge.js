@@ -965,7 +965,7 @@ export default class ParamProvenanceBridge {
             );
             const test = createSelectionExpansionPredicateFunction(predicate);
 
-            /** @type {import("@genome-spy/core/data/flowNode.js").Datum[]} */
+            /** @type {import("@genome-spy/core/data/dataReadout.js").Datum[]} */
             const matched = [];
             readout.visitData((datum) => {
                 if (test(datum)) {
@@ -985,7 +985,7 @@ export default class ParamProvenanceBridge {
 
     /**
      * @param {ParamValuePointExpand} storedValue
-     * @returns {import("@genome-spy/core/data/flowNode.js").Datum | undefined}
+     * @returns {import("@genome-spy/core/data/dataReadout.js").Datum | undefined}
      */
     #resolveExpansionOriginDatum(storedValue) {
         const origin = storedValue.origin;

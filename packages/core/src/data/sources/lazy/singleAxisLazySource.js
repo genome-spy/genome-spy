@@ -1,6 +1,6 @@
 import DataSource from "../dataSource.js";
 
-/** @typedef {import("../../flowNode.js").Datum[][] | import("../../columnar/block.js").Block} WindowData */
+/** @typedef {import("../../dataReadout.js").Datum[][] | import("../../columnar/block.js").Block} WindowData */
 
 /**
  * @typedef {Partial<Record<import("../../../spec/channel.js").PrimaryPositionalChannel, number[]>>} DataReadinessRequest
@@ -187,14 +187,6 @@ export default class SingleAxisLazySource extends DataSource {
         }
 
         this.complete();
-    }
-
-    /**
-     * Reloads the current domain when downstream transforms repropagate and no
-     * collector is available upstream to replay stored data.
-     */
-    repropagate() {
-        this.requestDataForDomain(this.scaleResolution.getDomain());
     }
 
     /**

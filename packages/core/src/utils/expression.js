@@ -224,12 +224,12 @@ function createExpressionCodegen(scaleCall) {
  * @prop { string[] } fields
  * @prop { string[] } globals
  * @prop { string } code
- * @prop {(globalObject: Record<string, any>) => (datum?: import("../data/flowNode.js").Datum) => any} [createEvaluator] Creates an evaluator over the already compiled expression using an alternate globals object.
+ * @prop {(globalObject: Record<string, any>) => (datum?: import("../data/dataReadout.js").Datum) => any} [createEvaluator] Creates an evaluator over the already compiled expression using an alternate globals object.
  * @prop {<K extends keyof BlockExpressionOutput>(kind: K) => BlockExpressionEvaluator<K>} [createBlockEvaluator] Compiles a loop that returns a Formula column or a Filter selection. The caller binds and validates columns before running it.
  * @prop { import("../paramRuntime/types.js").ParamRef<any>[] } [scaleDependencies]
  * @prop {Map<ScaleHelperKind, Set<import("../scales/scaleResolution.js").default>>} scaleBindings
  *
- * @typedef { ((datum?: import("../data/flowNode.js").Datum) => any) & ExpressionProps } ExpressionFunction
+ * @typedef { ((datum?: import("../data/dataReadout.js").Datum) => any) & ExpressionProps } ExpressionFunction
  *
  * @typedef {object} ExpressionCompileContext
  * @prop {(channel: string) => import("../scales/scaleResolution.js").default | undefined} [resolveScaleResolution]

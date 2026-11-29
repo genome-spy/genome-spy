@@ -41,7 +41,7 @@ export default class NamedSource extends DataSource {
      * Updates the dataset binding and reloads all of its consumers. Omitting
      * data resets the binding to its configured or provider-backed default.
      *
-     * @param {import("../flowNode.js").Datum[]} [data]
+     * @param {import("../dataReadout.js").Datum[]} [data]
      */
     updateDynamicData(data) {
         this.view.context.dataFlow.updateNamedDataBinding(
@@ -63,7 +63,7 @@ export default class NamedSource extends DataSource {
             this.beginBatch(file);
             if (data.rows.length > 0) {
                 const wrap = makeWrapper(data.rows[0]);
-                for (const datum of data.rows) this._propagate(wrap(datum));
+                for (const datum of data.rows) this.appendRow(wrap(datum));
             }
         }
 

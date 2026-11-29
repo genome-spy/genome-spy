@@ -6,7 +6,7 @@ import { asArray } from "@genome-spy/core/utils/arrayUtils.js";
  *
  * @param {import("@genome-spy/core/view/unitView.js").default} view
  * @param {import("@genome-spy/core/data/dataReadout.js").DataReadout} [readout]
- * @returns {(sampleId: import("@genome-spy/core/spec/channel.js").Scalar, x: import("@genome-spy/core/spec/channel.js").Scalar) => import("@genome-spy/core/data/flowNode.js").Datum}
+ * @returns {(sampleId: import("@genome-spy/core/spec/channel.js").Scalar, x: import("@genome-spy/core/spec/channel.js").Scalar) => import("@genome-spy/core/data/dataReadout.js").Datum}
  */
 export function createDatumAtAccessor(view, readout = view.getDataReadout()) {
     const xAccessor = view.getDataAccessor("x");

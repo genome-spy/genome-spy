@@ -53,7 +53,7 @@ import { isInChromeSubtree } from "../view/viewChrome.js";
 /**
  * @typedef {"x" | "y"} TooltipAxis
  * @typedef {object} CellTooltipData
- * @prop {import("../data/flowNode.js").Datum} datum
+ * @prop {import("../data/dataReadout.js").Datum} datum
  * @prop {{column: number, row: number}} cell
  * @prop {{axis: TooltipAxis, start: number, end: number}[]} axes
  * @prop {(axis: TooltipAxis) => TooltipAxis} scaleAxis

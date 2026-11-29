@@ -470,7 +470,7 @@ export default class ColumnarViewBinding {
             view.context.dataFlow.addDataSource(source);
             source.initializeOnce();
         } else {
-            source.disposeSubtree();
+            source.dispose();
         }
         connection.owners.add(view);
         owner.sources.add(connection);

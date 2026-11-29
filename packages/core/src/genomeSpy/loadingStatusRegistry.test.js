@@ -14,7 +14,7 @@ test("reports a later lazy failure and suppresses publication after disposal", a
     const consoleError = vi
         .spyOn(console, "error")
         .mockImplementation(() => {});
-    /** @extends {IntervalUrlSource<object, import("../data/flowNode.js").Datum[][]>} */
+    /** @extends {IntervalUrlSource<object, import("../data/dataReadout.js").Datum[][]>} */
     class FailingSource extends IntervalUrlSource {
         /**
          * @param {any} params

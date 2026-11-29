@@ -17,7 +17,7 @@
 const bandDimension = Object.freeze({ origin: 0, step: 1, count: 1 });
 
 /**
- * @param {import("./flowNode.js").Datum} datum
+ * @param {import("./dataReadout.js").Datum} datum
  * @param {string | undefined} name Dimension name. Omit for a categorical band.
  * @param {boolean} [locus] Require nonnegative whole-base endpoints.
  */
@@ -74,7 +74,7 @@ function readDimension(dimensions, name, locus) {
 }
 
 /**
- * @param {import("./flowNode.js").Datum} datum
+ * @param {import("./dataReadout.js").Datum} datum
  * @param {string | undefined} x
  * @param {string | undefined} y
  * @param {string} field

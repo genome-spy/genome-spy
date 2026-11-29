@@ -1,4 +1,4 @@
-import { Datum } from "../data/flowNode.js";
+import { Datum } from "../data/dataReadout.js";
 import { Scalar } from "../spec/channel.js";
 import { CategorySelectionChannel } from "../spec/parameter.js";
 

@@ -2,7 +2,7 @@ import { withoutExprRef } from "../../../paramRuntime/paramUtils.js";
 import { registerBuiltInLazyDataSource } from "./lazyDataSourceRegistry.js";
 import IntervalUrlSource from "./intervalUrlSource.js";
 
-/** @extends {IntervalUrlSource<BamHandle, import("../../flowNode.js").Datum[][]>} */
+/** @extends {IntervalUrlSource<BamHandle, import("../../dataReadout.js").Datum[][]>} */
 export default class BamSource extends IntervalUrlSource {
     /**
      * @typedef {object} BamHandle
@@ -79,7 +79,7 @@ export default class BamSource extends IntervalUrlSource {
      * @param {number[]} interval linearized domain
      * @param {BamHandle[]} handles
      * @param {AbortSignal} signal
-     * @returns {Promise<{interval: number[], data: import("../../flowNode.js").Datum[][]}>}
+     * @returns {Promise<{interval: number[], data: import("../../dataReadout.js").Datum[][]}>}
      */
     async loadWindow(interval, handles, signal) {
         const handle = handles[0];
@@ -168,7 +168,7 @@ export function createBamReadDatum(chrom, record, tagFields) {
         for (let i = 0; i < qualities.length; i++) qual[i] = qualities[i];
     }
 
-    /** @type {import("../../flowNode.js").Datum} */
+    /** @type {import("../../dataReadout.js").Datum} */
     const datum = {
         chrom,
         start: record.start,

@@ -12,7 +12,7 @@ import {
  */
 export default class MockLazySource extends SingleAxisLazySource {
     /**
-     * @param {{ channel?: import("../../../spec/channel.js").PrimaryPositionalChannel, delay?: number, data?: import("../../flowNode.js").Datum[], url?: any }} params
+     * @param {{ channel?: import("../../../spec/channel.js").PrimaryPositionalChannel, delay?: number, data?: import("../../dataReadout.js").Datum[], url?: any }} params
      * @param {import("../../../view/view.js").default} view
      */
     constructor(params, view) {

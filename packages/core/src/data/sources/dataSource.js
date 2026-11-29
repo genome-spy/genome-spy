@@ -1,11 +1,8 @@
-import { runFlowPublication } from "../flowOutput.js";
-import FlowNode from "../flowNode.js";
-
 /** @typedef {import("../dataReadout.js").Datum} Datum */
 /** @typedef {import("../../types/flowBatch.js").FileBatch} FileBatch */
 /** @typedef {import("./sourcePublication.js").SourcePublication} SourcePublication */
 
-export default class DataSource extends FlowNode {
+export default class DataSource {
     /**
      * Installed by Core when the source can hand immutable blocks to the graph.
      * @type {((file: import("../../types/flowBatch.js").FileBatch, block: import("../columnar/block.js").Block) => void) | undefined}
@@ -21,8 +18,14 @@ export default class DataSource extends FlowNode {
     /** @type {Datum[]} */
     #rows;
 
-    /** Whether the current rows came from a successful completion fan-out. */
-    resultSuccessful = false;
+    #initialized = false;
+
+    #disposed = false;
+
+    /** @type {(() => void)[]} */
+    #disposers = [];
+
+    completed = false;
 
     /** @type {unknown} */
     resultError;
@@ -39,8 +42,6 @@ export default class DataSource extends FlowNode {
      * @param {import("../../view/view.js").default} view
      */
     constructor(view) {
-        super();
-
         this.view = view;
     }
 
@@ -50,13 +51,12 @@ export default class DataSource extends FlowNode {
      * @param {{acceptColumns?: boolean}} [options]
      */
     connectPublication(submit, { acceptColumns = true } = {}) {
-        if (this.#submit || this.children.length || this.disposed)
+        if (this.#submit || this.disposed)
             throw new Error("Expected an unbound data source.");
         this.#submit = submit;
         this.acceptColumnBlock = acceptColumns
             ? (file, block) => this.#files.push({ file, block })
             : undefined;
-        this._propagate = (/** @type {Datum} */ row) => this.#rows.push(row);
         return () => {
             if (this.#submit === submit) this.#disconnectPublication();
         };
@@ -67,43 +67,56 @@ export default class DataSource extends FlowNode {
         this.acceptColumnBlock = undefined;
         this.#files = [];
         this.#rows = undefined;
-        delete this._propagate;
+    }
+
+    get disposed() {
+        return this.#disposed;
+    }
+
+    initialize() {
+        // override
+    }
+
+    initializeOnce() {
+        if (!this.#initialized) {
+            this.initialize();
+            this.#initialized = true;
+        }
+    }
+
+    /** @param {() => void} disposer */
+    registerDisposer(disposer) {
+        if (this.#disposed) {
+            disposer();
+        } else {
+            this.#disposers.push(disposer);
+        }
     }
 
     dispose() {
-        super.dispose();
+        if (this.#disposed) return;
+        this.#disposed = true;
+        for (const disposer of this.#disposers) disposer();
+        this.#disposers.length = 0;
         this.#disconnectPublication();
     }
 
-    /** @param {FlowNode} child */
-    addChild(child) {
-        if (this.#submit)
-            throw new Error("A graph-owned source cannot have row consumers.");
-        return super.addChild(child);
-    }
-
-    /** @param {import("../../types/flowBatch.js").FlowBatch} file */
+    /** @param {FileBatch} file @protected */
     beginBatch(file) {
         if (this.#submit) {
-            if (file.type !== "file")
-                throw new Error("Expected a source file batch.");
             this.#rows = [];
             this.#files.push({ file, chunks: [this.#rows] });
-        } else {
-            super.beginBatch(file);
         }
+    }
+
+    /** @param {Datum} row @protected */
+    appendRow(row) {
+        if (this.#submit) this.#rows.push(row);
     }
 
     /** @param {FileBatch} file @param {readonly (readonly Datum[])[]} chunks @protected */
     publishFileRows(file, chunks) {
-        if (this.#submit) {
-            this.#files.push({ file, chunks });
-        } else {
-            this.beginBatch(file);
-            for (const chunk of chunks) {
-                for (const row of chunk) this._propagate(row);
-            }
-        }
+        if (this.#submit) this.#files.push({ file, chunks });
     }
 
     /** @returns {readonly number[] | null | undefined} Null denotes a lazy source awaiting coverage. */
@@ -157,12 +170,21 @@ export default class DataSource extends FlowNode {
         return this.view.paramRuntime;
     }
 
+    get label() {
+        return `(${this.constructor.name})`;
+    }
+
     /**
-     *
-     * @param {import("../flowNode.js").Datum} datum
+     * Downstream views must avoid contributing to scale domains that affect
+     * the source's own output.
+     * @returns {import("../../spec/channel.js").ChannelWithScale[]}
      */
-    handle(datum) {
-        throw new Error("Source does not handle incoming data!");
+    get domainSensitiveScaleChannels() {
+        return [];
+    }
+
+    isDataReady() {
+        return this.completed && !this.disposed;
     }
 
     async load() {
@@ -170,59 +192,43 @@ export default class DataSource extends FlowNode {
     }
 
     /**
-     * Completes a snapshot and publishes transform outputs on success.
-     * Completion that only clears rows or finishes a failed load must pass false.
+     * Publish the staged files or the loader failure.
      * @param {boolean} [successful]
-     * @param {unknown} [error] Loader failure associated with this completion.
+     * @param {unknown} [error]
      */
     complete(successful = true, error) {
-        const runtime = this.view?.paramRuntime;
-        // Standalone dataflow tests can omit a view runtime. A live source's
-        // entire completion fan-out publishes in one synchronous boundary.
-        this.resultSuccessful = false;
+        this.completed = true;
         this.resultError = error;
-        runFlowPublication(
-            this,
-            () => {
-                super.complete();
-                this.resultSuccessful = successful;
-                if (this.#submit) {
-                    const files = this.#files;
-                    this.#files = [];
-                    this.#rows = undefined;
+        if (!this.#submit) return;
 
-                    const coverage = this.publicationCoverage;
-                    if (coverage !== null) {
-                        this.#submit(
-                            successful
-                                ? {
-                                      status: "ready",
-                                      files,
-                                      loadedDomain: coverage?.slice(),
-                                  }
-                                : {
-                                      status: "failed",
-                                      error:
-                                          error ??
-                                          new Error(
-                                              'Data source "' +
-                                                  this.label +
-                                                  '" failed.'
-                                          ),
-                                  }
-                        );
-                    }
-                }
-            },
-            runtime,
-            successful
-        );
+        const files = this.#files;
+        this.#files = [];
+        this.#rows = undefined;
+
+        const coverage = this.publicationCoverage;
+        if (coverage === null) return;
+
+        /** @type {SourcePublication} */
+        const publication = successful
+            ? { status: "ready", files, loadedDomain: coverage?.slice() }
+            : {
+                  status: "failed",
+                  error:
+                      error ??
+                      new Error('Data source "' + this.label + '" failed.'),
+              };
+        const submit = this.#submit;
+        const runtime = this.view?.paramRuntime;
+        if (runtime) {
+            runtime.runInTransaction(() => submit(publication));
+        } else {
+            submit(publication);
+        }
     }
 
     reset() {
-        this.resultSuccessful = false;
+        this.completed = false;
         this.resultError = undefined;
-        super.reset();
         this.#files = [];
         this.#rows = undefined;
         this.#submit?.({ status: "pending" });
@@ -237,19 +243,5 @@ export default class DataSource extends FlowNode {
 
     get replaysSynchronously() {
         return "loadSynchronously" in this;
-    }
-
-    repropagate() {
-        this.activate();
-        if (
-            "loadSynchronously" in this &&
-            typeof this.loadSynchronously === "function"
-        ) {
-            // Preserve synchronous row errors instead of detaching them in the
-            // promise returned by load(). Async sources retain their own path.
-            this.loadSynchronously();
-        } else {
-            void this.load();
-        }
     }
 }

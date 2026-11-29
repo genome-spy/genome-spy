@@ -242,7 +242,7 @@ describe("TabixSource", () => {
             "ready",
         ]);
         expect(publications.at(-1)).toMatchObject({ loadedDomain: [100, 200] });
-        source.disposeSubtree();
+        source.dispose();
     });
 
     it("can expand URL templates without attaching fields", async () => {

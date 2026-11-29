@@ -1,21 +1,26 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import DataFlow from "./dataFlow.js";
 import DataSource from "./sources/dataSource.js";
-import FlowNode from "./flowNode.js";
 
-test("removes a loader and disposes its publication sink", () => {
+test("removes a loader, releases its resources, and disconnects publication", () => {
     const flow = new DataFlow();
     const source = new DataSource(/** @type {any} */ ({}));
-    const sink = new FlowNode();
+    const observe = vi.fn();
+    const dispose = vi.fn();
     const sibling = new DataSource(/** @type {any} */ ({}));
-    source.addChild(sink);
+    source.connectPublication(observe);
+    source.registerDisposer(dispose);
+    source.complete();
+    expect(observe).toHaveBeenCalledOnce();
     flow.addDataSource(source);
     flow.addDataSource(sibling);
 
     flow.removeDataSource(source);
 
     expect(source.disposed).toBe(true);
-    expect(sink.disposed).toBe(true);
+    expect(dispose).toHaveBeenCalledOnce();
+    source.complete();
+    expect(observe).toHaveBeenCalledOnce();
     expect(sibling.disposed).toBe(false);
     expect(flow.dataSources).toEqual([sibling]);
 });

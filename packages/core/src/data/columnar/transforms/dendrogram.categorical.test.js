@@ -15,7 +15,7 @@ const fields = {
 /** @type {import("../../../spec/transform.js").SiblingOrderedDendrogramParams} */
 const params = { ...fields, siblingOrder: "order" };
 
-/** @returns {import("../../flowNode.js").Datum[]} */
+/** @returns {import("../../dataReadout.js").Datum[]} */
 function tree() {
     // Shuffled rows deliberately differ from structural leaf order.
     return [
@@ -47,7 +47,7 @@ test("categorical anchors retain child midpoint fractions and structural order",
 });
 
 test("supports typed categories, unary and multifurcating trees, and custom fields", () => {
-    /** @type {import("../../flowNode.js").Datum[]} */
+    /** @type {import("../../dataReadout.js").Datum[]} */
     const rows = [
         { id: "root", parent: null, height: 3 },
         { id: "unary", parent: "root", height: 1, order: 0 },
@@ -89,7 +89,7 @@ test("explicit leafOrder reserves extra band slots without treating them as tree
     ).toThrow("Incompatible dendrogram leaf order");
 });
 
-/** @type {[string, (rows: import("../../flowNode.js").Datum[]) => void, RegExp][]} */
+/** @type {[string, (rows: import("../../dataReadout.js").Datum[]) => void, RegExp][]} */
 const invalidCases = [
     ["duplicate category", (rows) => (rows[0].label = "A"), /categories/],
     ["non-scalar category", (rows) => (rows[0].label = null), /categories/],

@@ -29,7 +29,7 @@ export default class SeparatorView {
     /** @type {number} */
     #zindex;
 
-    /** @type {import("../../data/flowNode.js").Datum[]} */
+    /** @type {import("../../data/dataReadout.js").Datum[]} */
     #data = [];
 
     /**

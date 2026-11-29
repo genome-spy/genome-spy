@@ -34,7 +34,7 @@ afterEach(() => {
  * Real lazy publication with test-controlled completion order, without timers
  * or remote data. The inherited startup load still emits its dummy completion.
  */
-/** @extends {IntervalUrlSource<object, import("../data/flowNode.js").Datum[][]>} */
+/** @extends {IntervalUrlSource<object, import("../data/dataReadout.js").Datum[][]>} */
 class ControlledSource extends IntervalUrlSource {
     /**
      * @param {object} params
@@ -54,7 +54,7 @@ class ControlledSource extends IntervalUrlSource {
     }
 
     /**
-     * @param {import("../data/flowNode.js").Datum[]} rows
+     * @param {import("../data/dataReadout.js").Datum[]} rows
      * @param {number[]} interval
      */
     publish(rows, interval) {

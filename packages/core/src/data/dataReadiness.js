@@ -1,9 +1,4 @@
-/** @typedef {import("./flowNode.js").default} FlowNode */
-
-/** @param {FlowNode} output @returns {Generator<FlowNode>} */
-export function* iterateDataDependencies(output) {
-    for (let node = output; node; node = node.parent) yield node;
-}
+/** @typedef {import("./sources/dataSource.js").default} DataSource */
 
 /** @param {import("../view/view.js").default} view */
 export function* iterateViewDataDependencies(view) {
@@ -12,18 +7,9 @@ export function* iterateViewDataDependencies(view) {
 }
 
 /**
- * Initial publication and current viewport coverage are distinct: omitting a
- * request checks publication only. Lazy sources retain their coverage policy.
- *
- * @param {FlowNode} output
- * @param {import("./sources/lazy/singleAxisLazySource.js").DataReadinessRequest} [request]
- */
-export function isDataReady(output, request) {
-    return areDataDependenciesReady(iterateDataDependencies(output), request);
-}
-
-/**
- * @param {Iterable<FlowNode>} nodes
+ * Initial publication and viewport coverage are distinct. Omitting a request
+ * checks publication only.
+ * @param {Iterable<DataSource>} nodes
  * @param {import("./sources/lazy/singleAxisLazySource.js").DataReadinessRequest} [request]
  */
 export function areDataDependenciesReady(nodes, request) {

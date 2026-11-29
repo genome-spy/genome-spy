@@ -2,7 +2,7 @@ import { withoutExprRef } from "../../../paramRuntime/paramUtils.js";
 import { registerBuiltInLazyDataSource } from "./lazyDataSourceRegistry.js";
 import IntervalUrlSource from "./intervalUrlSource.js";
 
-/** @extends {IntervalUrlSource<import("@gmod/indexedfasta").IndexedFasta, import("../../flowNode.js").Datum[][]>} */
+/** @extends {IntervalUrlSource<import("@gmod/indexedfasta").IndexedFasta, import("../../dataReadout.js").Datum[][]>} */
 export default class IndexedFastaSource extends IntervalUrlSource {
     /**
      * @param {import("../../../spec/data.js").IndexedFastaData} params
@@ -49,7 +49,7 @@ export default class IndexedFastaSource extends IntervalUrlSource {
      * @param {number[]} interval linearized domain
      * @param {import("@gmod/indexedfasta").IndexedFasta[]} handles
      * @param {AbortSignal} signal
-     * @returns {Promise<{interval: number[], data: import("../../flowNode.js").Datum[][]}>}
+     * @returns {Promise<{interval: number[], data: import("../../dataReadout.js").Datum[][]}>}
      */
     async loadWindow(interval, handles, signal) {
         const fasta = handles[0];

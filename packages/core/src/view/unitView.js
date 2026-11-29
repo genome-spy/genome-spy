@@ -64,7 +64,7 @@ export default class UnitView extends View {
     /**
      * @typedef {import("../spec/channel.js").Channel} Channel
      * @typedef {import("../spec/view.js").ResolutionTarget} ResolutionTarget
-     * @typedef {((datum: import("../data/flowNode.js").Datum) => import("../spec/channel.js").Scalar) & { fieldDef: import("../spec/channel.js").FieldDef}} FieldAccessor
+     * @typedef {((datum: import("../data/dataReadout.js").Datum) => import("../spec/channel.js").Scalar) & { fieldDef: import("../spec/channel.js").FieldDef}} FieldAccessor
      *
      */
 
@@ -73,7 +73,7 @@ export default class UnitView extends View {
      */
     #searchAccessors = null;
 
-    /** @type {Map<import("../spec/parameter.js").CategorySelectionChannel, (datum: import("../data/flowNode.js").Datum) => any>} */
+    /** @type {Map<import("../spec/parameter.js").CategorySelectionChannel, (datum: import("../data/dataReadout.js").Datum) => any>} */
     #categorySelectionAccessors = new Map();
 
     /** @type {Map<string, (event: import("../utils/interaction.js").default) => boolean>} */

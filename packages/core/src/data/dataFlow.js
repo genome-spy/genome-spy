@@ -35,7 +35,7 @@ export default class DataFlow {
      * @param {import("./sources/dataSource.js").default} dataSource
      */
     removeDataSource(dataSource) {
-        dataSource.disposeSubtree();
+        dataSource.dispose();
         this.#dataSources.delete(dataSource);
     }
 

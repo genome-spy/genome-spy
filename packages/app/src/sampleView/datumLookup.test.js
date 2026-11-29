@@ -6,7 +6,7 @@ const createDatumAtAccessorAny = /** @type {any} */ (createDatumAtAccessor);
 
 describe("createDatumAtAccessor", () => {
     /**
-     * @param {import("@genome-spy/core/data/flowNode.js").Datum[]} data
+     * @param {import("@genome-spy/core/data/dataReadout.js").Datum[]} data
      * @param {object} [options]
      */
     const makeViewStub = (data, options = {}) => ({

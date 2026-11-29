@@ -34,7 +34,7 @@ function createViewStub() {
 }
 
 describe("AxisGenomeSource", () => {
-    test("repropagates by loading static genome data", async () => {
+    test("loads static genome data when requested", async () => {
         const source = new AxisGenomeSource(
             { type: "axisGenome", channel: "x" },
             createViewStub()
@@ -43,7 +43,7 @@ describe("AxisGenomeSource", () => {
 
         expect(source.isDataReadyForDomain({ x: [100, 200] })).toBe(false);
 
-        source.repropagate();
+        source.ensureDataForDomain([100, 200]);
         await Promise.resolve();
 
         expect(source.isDataReadyForDomain({ x: [100, 200] })).toBe(true);

@@ -25,7 +25,7 @@ import { ScaleLocus } from "../genome/scaleLocus.js";
 import { ScaleIndex } from "../genome/scaleIndex.js";
 import { CategoricalGapScale } from "../scales/scaleBand.js";
 import { Scalar } from "../spec/channel.js";
-import { Datum } from "../data/flowNode.js";
+import { Datum } from "../data/dataReadout.js";
 
 export interface Accessor<T = Scalar> {
     (datum: Datum): T;

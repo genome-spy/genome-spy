@@ -454,7 +454,7 @@ export function resolveSelectionPredicateTree(
  *
  * @param {ResolvedSelectionPredicate} tree
  * @param {(name: string) => import("../types/selectionTypes.js").Selection} getSelection
- * @returns {(datum: import("../data/flowNode.js").Datum) => boolean}
+ * @returns {(datum: import("../data/dataReadout.js").Datum) => boolean}
  */
 export function compileSelectionPredicateTree(tree, getSelection) {
     if ("all" in tree || "any" in tree) {

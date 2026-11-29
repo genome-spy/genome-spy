@@ -284,7 +284,7 @@ export default class HicTileSource extends DataSource {
             this.beginBatch({ type: "file" });
             for (const [i, tile] of tiles.entries()) {
                 if (this.#cacheLimit) this.#retain(cacheKeys[i], tile);
-                if (tile) this._propagate(tile);
+                if (tile) this.appendRow(tile);
             }
             this.#publishedKey = window.key;
             this.complete();

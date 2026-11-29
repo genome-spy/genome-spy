@@ -222,7 +222,7 @@ function getOwnedNamedDataBinding(view, name, getRootView) {
  * Publish owner-local data from a generated view, including before activation.
  * @param {import("./view.js").default} view
  * @param {string} name
- * @param {import("../data/flowNode.js").Datum[]} data
+ * @param {import("../data/dataReadout.js").Datum[]} data
  */
 export function updateViewDataset(view, name, data) {
     updateNamedDataBinding(view, getOwnedNamedDataBinding(view, name), {
@@ -1237,7 +1237,7 @@ export function createViewMutationApi(
  * and viewport-derived domains. Indexing is deliberately outside this read path.
  * @param {UnitView} view
  * @param {"all" | "viewport" | {selection: string}} scope
- * @returns {(datum: import("../data/flowNode.js").Datum) => boolean}
+ * @returns {(datum: import("../data/dataReadout.js").Datum) => boolean}
  */
 function createDataReadPredicate(view, scope) {
     if (scope === "all") return () => true;

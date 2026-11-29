@@ -23,7 +23,7 @@ export function pointStrokeAlign(value) {
 export default class PointMark extends Mark {
     #semanticZoomFraction = () => 0;
 
-    /** @type {((datum: import("../data/flowNode.js").Datum) => boolean)[]} */
+    /** @type {((datum: import("../data/dataReadout.js").Datum) => boolean)[]} */
     #samplingSelections = [];
 
     initializeEncoders() {
@@ -37,7 +37,7 @@ export default class PointMark extends Mark {
         );
     }
 
-    /** @param {import("../data/flowNode.js").Datum} datum */
+    /** @param {import("../data/dataReadout.js").Datum} datum */
     isPreservedBySelection(datum) {
         return this.#samplingSelections.some((matches) => matches(datum));
     }

@@ -18,7 +18,7 @@ export function normalizeViewportConstraint(constraint) {
 }
 
 /**
- * @param {import("./flowNode.js").Datum} datum
+ * @param {import("./dataReadout.js").Datum} datum
  * @param {ViewportConstraint} constraint
  */
 export function matchesViewport(datum, constraint) {

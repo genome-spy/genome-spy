@@ -16,7 +16,7 @@ const params = {
     leafIndex: "row",
 };
 
-/** @returns {import("../../flowNode.js").Datum[]} */
+/** @returns {import("../../dataReadout.js").Datum[]} */
 function tree() {
     return [
         { id: "root", parent: null, height: 3 },
@@ -91,7 +91,7 @@ test("supports nonbinary trees, gaps in leaf indices, typed keys, and renamed ou
     ]);
 });
 
-/** @type {[string, (rows: import("../../flowNode.js").Datum[]) => void, string][]} */
+/** @type {[string, (rows: import("../../dataReadout.js").Datum[]) => void, string][]} */
 const invalidCases = [
     [
         "duplicate key",

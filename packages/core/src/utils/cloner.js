@@ -27,14 +27,14 @@ export default function createCloner(template, options = {}) {
  * sources and transforms must keep a stable input object shape within a batch.
  *
  * @param {{ copyFields?: Iterable<string> }} [options]
- * @returns {((datum: import("../data/flowNode.js").Datum) => import("../data/flowNode.js").Datum) & { reset: () => void }}
+ * @returns {((datum: import("../data/dataReadout.js").Datum) => import("../data/dataReadout.js").Datum) & { reset: () => void }}
  */
 export function createCachedCloner(options = {}) {
     const copyFields = options.copyFields
         ? new Set(options.copyFields)
         : undefined;
 
-    /** @type {((datum: import("../data/flowNode.js").Datum) => import("../data/flowNode.js").Datum) | undefined} */
+    /** @type {((datum: import("../data/dataReadout.js").Datum) => import("../data/dataReadout.js").Datum) | undefined} */
     let clone;
 
     const cachedCloner = /** @type {ReturnType<typeof createCachedCloner>} */ (

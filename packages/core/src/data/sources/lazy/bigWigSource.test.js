@@ -200,7 +200,7 @@ describe("BigWigSource", () => {
             { sample: "B", chrom: "chr1", start: 4, end: 5, score: 6 },
         ]);
         expect(source.isDataReadyForDomain({ x: [0, 100] })).toBe(true);
-        source.disposeSubtree();
+        source.dispose();
     });
 
     it("keeps descriptor fields absent from other files and accepts matching overlaps", async () => {
@@ -221,7 +221,7 @@ describe("BigWigSource", () => {
             { chrom: "chr1", start: 4, end: 5, score: 6 },
         ]);
         expect(Object.hasOwn(rows()[1], "sample")).toBe(false);
-        source.disposeSubtree();
+        source.dispose();
     });
 
     it("rejects descriptor fields that conflict with decoded features", async () => {
@@ -241,7 +241,7 @@ describe("BigWigSource", () => {
             detail: 'Descriptor field "start" conflicts with loaded datum.',
         });
         expect(source.isDataReadyForDomain({ x: [0, 100] })).toBe(false);
-        source.disposeSubtree();
+        source.dispose();
     });
 
     it("reloads when layout changes the effective window size", async () => {

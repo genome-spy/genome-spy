@@ -18,7 +18,7 @@ export const MULTIPLE_POINT_SELECTION_PARAMS_REASON =
  * @typedef {import("@genome-spy/core/view/view.js").default} View
  * @typedef {import("@genome-spy/core/view/viewSelectors.js").ParamSelector} ParamSelector
  * @typedef {import("@genome-spy/core/view/viewSelectors.js").ViewSelector} ViewSelector
- * @typedef {import("@genome-spy/core/data/flowNode.js").Datum} Datum
+ * @typedef {import("@genome-spy/core/data/dataReadout.js").Datum} Datum
  * @typedef {import("@genome-spy/core/spec/channel.js").Scalar} Scalar
  * @typedef {import("./paramProvenanceTypes.d.ts").ExpandPointSelectionActionPayload} ExpandPointSelectionActionPayload
  *

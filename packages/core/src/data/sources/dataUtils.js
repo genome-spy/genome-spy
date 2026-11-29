@@ -121,7 +121,7 @@ const scalarWrapper = (
     /** @type {import("../../spec/channel.js").Scalar} */ x
 ) => ({ data: x });
 
-const nopWrapper = (/** @type {import("../flowNode.js").Datum} */ x) => x;
+const nopWrapper = (/** @type {import("../dataReadout.js").Datum} */ x) => x;
 
 /**
  * @param {import("../../spec/data.js").DataFormat} dataFormat
