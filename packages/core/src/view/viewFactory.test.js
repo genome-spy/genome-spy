@@ -5,7 +5,9 @@ import {
     ViewFactory,
     VIEW_ROOT_NAME,
 } from "./viewFactory.js";
-import { createTestViewContext } from "./testUtils.js";
+import { create, createTestViewContext } from "./testUtils.js";
+import { initializeColumnarViewData } from "../data/columnarViewBinding.js";
+import HiGlassTileSource from "../data/sources/lazy/hiGlassTileSource.js";
 import UnitView from "./unitView.js";
 import ConcatView from "./concatView.js";
 import ContainerView from "./containerView.js";
@@ -177,6 +179,50 @@ test("Throws if importing is not allowed", async () => {
     await expect(() =>
         factory.createOrImportView({ import: { url: "" } }, undefined)
     ).rejects.toThrow();
+});
+
+test("prepares the deferred HiGlass source declared by an imported view", async () => {
+    const root = await create(
+        {
+            assembly: "hg19",
+            templates: {
+                contactMap: {
+                    projection: "triangle",
+                    data: {
+                        lazy: {
+                            type: "higlass",
+                            url: "https://example.test/",
+                            tileset: "matrix",
+                        },
+                    },
+                    mark: "raster",
+                    encoding: {
+                        x: { dimension: "column", type: "locus" },
+                        y: { dimension: "row", type: "locus" },
+                        color: { field: "value", type: "quantitative" },
+                    },
+                },
+            },
+            vconcat: [{ import: { template: "contactMap" } }],
+        },
+        ConcatView
+    );
+    const load = vi
+        .spyOn(HiGlassTileSource.prototype, "load")
+        .mockResolvedValue();
+    try {
+        await initializeColumnarViewData(root);
+        expect(
+            Array.from(
+                root.context.dataFlow.dataSources,
+                (source) => source.label
+            )
+        ).toContain("hiGlassSource");
+        expect(load).toHaveBeenCalledOnce();
+    } finally {
+        load.mockRestore();
+        root.disposeSubtree();
+    }
 });
 
 test("inserted import resolves visibility in its own scope on a live shared scale", async () => {

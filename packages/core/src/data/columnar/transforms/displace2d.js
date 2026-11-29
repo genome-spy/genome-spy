@@ -149,8 +149,10 @@ export function createDisplace2D(
                 }
                 const previous = retain ? states.get(id) : undefined;
                 if (readKey) nextStates.set(id, previous);
-                const anchorX = geometry.x(readX(row));
-                const anchorY = geometry.y(readY(row));
+                const x = readX(row);
+                const y = readY(row);
+                const anchorX = geometry.x(x, y);
+                const anchorY = geometry.y(x, y);
                 if (!geometry.contains(anchorX, anchorY)) continue;
 
                 retained ||= !!previous;

@@ -38,6 +38,7 @@ dist/
 .vitest/
 /site/
 /packages/*/stats.html
+/packages/*/storybook-static/
 
 lerna-debug.log
 

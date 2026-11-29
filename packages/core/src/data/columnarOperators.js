@@ -1,3 +1,4 @@
+import { getResolvedTriangleDirection } from "../view/triangleProjection.js";
 import {
     createAggregate,
     createAlignmentMismatches,
@@ -286,6 +287,7 @@ function bindDisplace2D(spec, compile, view, refs, locate) {
     const input = "\0displaceViewport";
     const x = bindAxisGeometry(view, "x");
     const y = bindAxisGeometry(view, "y");
+    const triangle = getResolvedTriangleDirection(view) !== undefined;
     refs.set(
         input,
         view.paramRuntime.computed("displacement viewport", [x, y], () => ({
@@ -293,6 +295,7 @@ function bindDisplace2D(spec, compile, view, refs, locate) {
             yScale: y.get().scale,
             xAxisLength: x.get().axisLength,
             yAxisLength: y.get().axisLength,
+            triangle,
         }))
     );
 

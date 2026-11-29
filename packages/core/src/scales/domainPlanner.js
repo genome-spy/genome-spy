@@ -518,9 +518,12 @@ export function resolveDataDomain(members, getType, getAccessorsForMember) {
         }
 
         const readout = member.view.getDataReadout();
+        const binding =
+            readout && member.view.mark.getDomainBinding?.(member.channel);
+        const boundKey = binding?.getKey();
 
         for (const accessor of accessors) {
-            const domainKey = getAccessorDomainKey(accessor, type);
+            const domainKey = boundKey ?? getAccessorDomainKey(accessor, type);
 
             const readoutKey = readout ?? null;
             let domainsForReadout = domainsByReadout.get(readoutKey);
@@ -535,7 +538,11 @@ export function resolveDataDomain(members, getType, getAccessorsForMember) {
 
             let domain;
             if (readout) {
-                domain = readout.getDomain(domainKey, type, accessor);
+                domain = binding
+                    ? readout.getCachedDomain(domainKey, () =>
+                          binding.read(readout)
+                      )
+                    : readout.getDomain(domainKey, type, accessor);
             } else if (accessor.constant) {
                 domain = createDomain(type);
                 domain.extend(accessor({}));

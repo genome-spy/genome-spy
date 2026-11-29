@@ -3919,3 +3919,34 @@ coverage workload already benefited from the columnar graph, so there was
 insufficient evidence for that broader change. The isolated alignment
 mismatch comparison varied with the benchmark configuration. A real BAM
 track profile would provide a better basis for that follow-up.
+
+### Raster merge and Hi-C publication
+
+Merged master at `ade9bb42c`, including the raster and Hi-C feature at
+`2b9f37ada`. The dry-run merge and raster cherry-pick exposed the same
+11 conflicted files. The resolution kept the columnar graph and ported the
+active readiness, domain, projection, and renderer boundaries.
+
+The headless ingestion probe found that tile cell arrays and strings survive
+column packing with their identity intact. WebGL upload and draw now share the
+existing per-publication facet row cache. WebGPU reads the tile fields and
+dimensions in packed block order and writes master’s raster buffers. Canvas
+and SVG use the ordinary readout path. Raster domains memoize full cell scans
+per publication and scan viewport-clipped cells separately.
+
+The HiGlass and .hic sources keep graph publication pending during metadata
+loading. The first accepted window completes the publication, including an
+empty window. The readiness wait checks window coverage and loading errors.
+Headless fixtures exercise this path and verify stale requests cannot
+replace a newer window.
+
+The first raster browser run passed 32 of 36 checks. Three gradient-brush
+checks still used the retired collector API. One GPU opacity check sampled a
+pick invalidated by a redraw. The migrated test waits one frame before
+retrying an invalidated pick. The combined rerun passed all 41 raster and
+columnar browser checks.
+
+The workspace functional suites passed 5,905 tests. The focused workspace
+type checks, Core build, minimal bundle check, API reference generation, and
+changeset policy passed. The separate release-fixture suite has pre-existing
+failures in this environment.

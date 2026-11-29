@@ -8,6 +8,7 @@ import { getScalePositionAdjustment } from "./scalePosition.js";
  * @prop {DisplaceScale} yScale
  * @prop {number} xAxisLength
  * @prop {number} yAxisLength
+ * @prop {boolean} [triangle]
  */
 
 /** @param {DisplaceViewport} viewport */
@@ -16,14 +17,27 @@ export function createDisplace2DViewport({
     yScale,
     xAxisLength,
     yAxisLength,
+    triangle,
 }) {
-    const xAdjustment = getScalePositionAdjustment(xScale);
+    const xAdjustment = triangle ? 0 : getScalePositionAdjustment(xScale);
     const yAdjustment = getScalePositionAdjustment(yScale);
+    const roundMidpoint = xScale.type === "locus" || xScale.type === "index";
     return {
-        x: (/** @type {any} */ value) =>
-            (xScale(value) + xAdjustment) * xAxisLength,
-        y: (/** @type {any} */ value) =>
-            (1 - yScale(value) - yAdjustment) * yAxisLength,
+        x: (/** @type {any} */ x, /** @type {any} */ y) => {
+            if (triangle) {
+                if (!Number.isFinite(x) || !Number.isFinite(y)) return NaN;
+                x = (x + y) / 2;
+                if (roundMidpoint) x = Math.floor(x);
+            }
+            return (xScale(x) + xAdjustment) * xAxisLength;
+        },
+        y: (/** @type {any} */ x, /** @type {any} */ y) => {
+            if (triangle) {
+                if (!Number.isFinite(x) || !Number.isFinite(y)) return NaN;
+                y -= x;
+            }
+            return (1 - yScale(y) - yAdjustment) * yAxisLength;
+        },
         contains: (/** @type {number} */ x, /** @type {number} */ y) =>
             x >= 0 && x <= xAxisLength && y >= 0 && y <= yAxisLength,
     };

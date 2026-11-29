@@ -31,6 +31,8 @@ export interface DataReadout {
     ): Datum | undefined;
 
     getDomain(key: string, type: Type, accessor: Accessor): DomainArray;
+    /** Memoizes a mark-provided domain for the current publication. */
+    getCachedDomain(key: string, read: () => DomainArray): DomainArray;
     getViewportDomain(
         key: string,
         type: Type,

@@ -318,6 +318,11 @@ export default class Collector extends FlowNode {
         });
     }
 
+    /** @type {DataReadout["getCachedDomain"]} */
+    getCachedDomain(key, read) {
+        return this.completed ? this.#domainCache.getDomain(key, read) : read();
+    }
+
     /**
      * Calculates a target domain from rows that overlap the positional
      * viewport. X-sorted data use a flat block index; other data use the same

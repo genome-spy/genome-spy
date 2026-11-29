@@ -41,6 +41,9 @@ export default class ColumnarReadout {
     /** @type {Set<() => void>} */
     #domainObservers = new Set();
 
+    /** @type {Map<string, import("../utils/domainArray.js").DomainArray> | undefined} */
+    #customDomains;
+
     /** @type {{id: number, row: Datum} | undefined} */
     #lastPick;
 
@@ -81,6 +84,7 @@ export default class ColumnarReadout {
         this.#state = state;
         this.#lastPick = undefined;
         this.#facetBatches = undefined;
+        this.#customDomains?.clear();
         this.#keyIndex.invalidate();
     }
 
@@ -175,6 +179,18 @@ export default class ColumnarReadout {
     /** @type {DataReadout["visitData"]} */
     visitData(visitor) {
         for (const row of this.getData()) visitor(row);
+    }
+
+    /** @type {DataReadout["getCachedDomain"]} */
+    getCachedDomain(key, read) {
+        if (!this.completed) return read();
+        const cache = (this.#customDomains ??= new Map());
+        let domain = cache.get(key);
+        if (!domain) {
+            domain = read();
+            cache.set(key, domain);
+        }
+        return domain;
     }
 
     /** @type {DataReadout["getDomain"]} */

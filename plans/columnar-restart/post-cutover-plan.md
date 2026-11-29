@@ -244,6 +244,29 @@ when simplifying those paths.
 
 ## Next work
 
+### Merge raster marks and Hi-C sources
+
+Merge master at `ade9bb42c` into an integration worktree. Keep the
+columnar graph, source revisions, and readout interfaces. Raster uses one
+row per tile. Its nested cell buffers remain borrowed when a source publishes
+tile rows through the existing packing boundary.
+
+- Adapt the tile sources to graph publication and the viewport-readiness
+  capability. Cover metadata load, an accepted empty window, superseded
+  requests, normalization changes, and failure.
+- Resolve raster domains from tile data through the readout. Port triangle
+  initialization and the displacement projection into the active columnar path.
+- Use the facet row cache for WebGL texture preparation and drawing. Keep
+  Canvas and SVG on the existing readout path. Read raster payload columns
+  alongside other WebGPU mark inputs and retain the upstream renderer API.
+  Keep picking tied to the accepted publication and derive cells from tiles.
+
+Verify with the upstream raster browser suite and source fixtures, Core and
+App dataflow tests, type checks, and the minimal bundle check. Cover shared
+locus axes and a projected raster with vector layers in SVG. The merge
+includes the upstream changesets. Record results in the journal before
+fast-forwarding the columnar branch.
+
 ### Experimental named column input and transform follow-ups
 
 Expose `datasets.setColumns(name, { length, columns })` on the embed and view

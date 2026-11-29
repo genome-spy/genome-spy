@@ -4,6 +4,7 @@ import {
     isExprRef,
 } from "../../paramRuntime/paramUtils.js";
 import Transform from "./transform.js";
+import { getResolvedTriangleDirection } from "../../view/triangleProjection.js";
 import {
     advanceDisplace2DFrame,
     DEFAULT_ANIMATION_HALF_LIFE,
@@ -47,6 +48,9 @@ export default class Displace2DTransform extends Transform {
 
     /** @type {import("../../scales/scaleResolution.js").default} */
     #yScaleResolution;
+
+    /** @type {boolean} */
+    #triangle;
 
     /** @type {import("../flowNode.js").Datum[]} */
     #data = [];
@@ -190,6 +194,7 @@ export default class Displace2DTransform extends Transform {
         if (!this.#xScaleResolution || !this.#yScaleResolution) {
             throw new Error("displace2d requires x and y scales.");
         }
+        this.#triangle = getResolvedTriangleDirection(view) !== undefined;
 
         const scaleChanged = () => this.#scheduleReplay();
         for (const resolution of [
@@ -251,6 +256,7 @@ export default class Displace2DTransform extends Transform {
             yScale,
             xAxisLength,
             yAxisLength,
+            triangle: this.#triangle,
         });
         /** @type {PlacementItem[]} */
         const items = [];
@@ -272,8 +278,10 @@ export default class Displace2DTransform extends Transform {
             if (keyAccessor) {
                 nextStates.set(key, item);
             }
-            const anchorX = geometry.x(this.#xAccessor(datum));
-            const anchorY = geometry.y(this.#yAccessor(datum));
+            const x = this.#xAccessor(datum);
+            const y = this.#yAccessor(datum);
+            const anchorX = geometry.x(x, y);
+            const anchorY = geometry.y(x, y);
 
             // An off-viewport anchor would pull its label back into view.
             if (!geometry.contains(anchorX, anchorY)) {

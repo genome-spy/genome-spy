@@ -1,6 +1,7 @@
 import { getEncoderAccessors } from "../encoder/encoder.js";
 import { isScaleAccessor } from "../encoder/accessor.js";
 import UnitView from "../view/unitView.js";
+import { validateTriangleProjection } from "../view/triangleProjection.js";
 import FlowNode from "./flowNode.js";
 
 /** @type {WeakMap<import("./sources/dataSource.js").default, Promise<void>>} */
@@ -85,6 +86,7 @@ export function initializeBoundViews(viewsToInitialize) {
     }
 
     for (const view of unitViews) {
+        validateTriangleProjection(view);
         const mark = view.mark;
         mark.initializeEncoders();
 
