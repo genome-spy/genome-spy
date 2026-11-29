@@ -387,11 +387,11 @@ deletion of the row builder, its adapter, and its replay machinery.
 [PoC execution-boundary findings](poc-reference.md#first-slice-architecture-review)
 
 Core ships the engine under `src/data/columnar` using the existing build and
-declaration steps. The private `@genome-spy/dataflow` workspace forwards to the
-same source for Node tests and benchmarks. Use package-local relative imports
-from production Core. The [package experiment](journal.md#binding-prerequisites)
-verified a temporary engine import through Core's packed entries from a fresh
-consumer. [Standalone entry](../../packages/dataflow/src/index.js),
+declaration steps. Node tests and benchmarks import the internal engine entry
+directly. Use package-local relative imports from production Core. The
+[package experiment](journal.md#binding-prerequisites) verified a temporary
+engine import through Core's packed entries from a fresh consumer.
+[Internal engine entry](../../packages/core/src/data/columnar/index.js),
 [Core build](../../packages/core/scripts/build.mjs),
 [Core prepack](../../packages/core/scripts/prepack.mjs)
 

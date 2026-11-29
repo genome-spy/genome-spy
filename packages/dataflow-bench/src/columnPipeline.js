@@ -1,4 +1,4 @@
-import { Graph, packRows } from "@genome-spy/dataflow";
+import { Graph, packRows } from "../../core/src/data/columnar/index.js";
 import { ready } from "./firstSlice.js";
 
 /** @param {readonly import("./rowReference.js").InputFacet[]} facets */

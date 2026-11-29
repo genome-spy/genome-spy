@@ -6,7 +6,7 @@ import {
     createValues,
     Graph,
     packRows,
-} from "@genome-spy/dataflow";
+} from "../../core/src/data/columnar/index.js";
 import { compileExpression } from "../../core/src/paramRuntime/expressionCompiler.js";
 
 /**

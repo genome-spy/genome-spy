@@ -10,7 +10,7 @@ import {
     createTruncateText,
     Graph,
     packRows,
-} from "@genome-spy/dataflow";
+} from "../../core/src/data/columnar/index.js";
 import { columnPipeline } from "./columnPipeline.js";
 import { rowsInput } from "./graphOutputs.js";
 import { ready } from "./firstSlice.js";

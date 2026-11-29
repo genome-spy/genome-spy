@@ -14,7 +14,7 @@ import {
     Graph,
     packRows,
     structColumn,
-} from "@genome-spy/dataflow";
+} from "../../core/src/data/columnar/index.js";
 import { createCategorySelection } from "../../core/src/selection/categorySelection.js";
 import { makeSelectionTestExpression } from "../../core/src/selection/selection.js";
 import { compileExpression } from "../../core/src/paramRuntime/expressionCompiler.js";

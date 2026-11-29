@@ -7,11 +7,10 @@ transforms.
 
 ## Package layout
 
-Core packages the engine's source under `src/data/columnar`. The private
-[`@genome-spy/dataflow` entry](../../packages/dataflow/src/index.js) re-exports
-that source for standalone Node execution. Core-relative specification imports
-are type-only. Engine execution depends on the inputs and services supplied by
-its host.
+Core packages the engine's source under `src/data/columnar`. Standalone Node
+tests and benchmarks import [Core's internal engine entry](../../packages/core/src/data/columnar/index.js)
+directly. Core-relative specification imports are type-only. Engine execution
+depends on the inputs and services supplied by its host.
 
 | Area                                                          | Responsibility                                                                                                                                                  |
 | ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |

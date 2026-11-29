@@ -8,7 +8,7 @@ import {
     createProject,
     Graph,
     packRows,
-} from "@genome-spy/dataflow";
+} from "../../core/src/data/columnar/index.js";
 
 export function firstSliceInput() {
     return [

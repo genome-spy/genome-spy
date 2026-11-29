@@ -14,7 +14,7 @@ import {
     createMergeFacets,
     createProject,
     createStack,
-} from "@genome-spy/dataflow";
+} from "../../core/src/data/columnar/index.js";
 import { compileExpression as compileHostExpression } from "../../core/src/paramRuntime/expressionCompiler.js";
 import kWayMerge from "../../core/src/utils/kWayMerge.js";
 import { columnPipeline, prepareColumns } from "./columnPipeline.js";

@@ -12,9 +12,9 @@ Start from row-based `master` at `d9c18e8fa`. Use the paused
 
 ## Ownership
 
-- The private `packages/dataflow` workspace owns column blocks, graph execution,
-  transform modules, replay, and collector snapshots. It runs with Node inputs
-  independently of Core and App runtime classes.
+- Core's internal engine under `packages/core/src/data/columnar` owns column
+  blocks, graph execution, transform modules, replay, and collector snapshots.
+  It runs with Node inputs independently of Core and App runtime classes.
 - The private `packages/dataflow-bench` workspace owns synthetic fixtures,
   differential checks, and performance drivers. It can use the existing Core row
   engine as a reference while the standalone engine is being built.
@@ -82,11 +82,12 @@ Tentative commits by family, ending with
 
 #### Optimize the standard columnar path before Core integration
 
-Keep the work in `packages/dataflow` and `packages/dataflow-bench`. Use the
-current paired results to find costs in the ordinary path. Every improvement
-should apply through the existing block, operator, or settlement contracts
-across supported inputs. Keep one graph, one ordinary implementation per
-transform, and the existing publication and ownership boundaries. The PoC's
+Keep engine work in `packages/core/src/data/columnar` and paired measurements
+in `packages/dataflow-bench`. Use the current paired results to find costs in
+the ordinary path. Every improvement should apply through the existing block,
+operator, or settlement contracts across supported inputs. Keep one graph, one
+ordinary implementation per transform, and the existing publication and
+ownership boundaries. The PoC's
 source and pipeline admission rules made graph behavior depend on the shape of
 individual specs. [Paired results](journal.md#isolated-performance-pass)
 [PoC evidence](poc-reference.md#shared-columnar-performance)

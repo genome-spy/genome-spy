@@ -18,7 +18,7 @@ import {
     createSetIntersection,
     createStack,
     createWindow,
-} from "@genome-spy/dataflow";
+} from "../../core/src/data/columnar/index.js";
 import { compileExpression } from "../../core/src/paramRuntime/expressionCompiler.js";
 import { columnPipeline, prepareColumns } from "./columnPipeline.js";
 
