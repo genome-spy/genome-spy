@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { initializeVisibleViewData } from "@genome-spy/core/genomeSpy/viewDataInit.js";
 import { initializeColumnarViewData } from "@genome-spy/core/data/columnarViewBinding.js";
 import { updateViewDataset } from "@genome-spy/core/view/viewMutationApi.js";
-import { UNIQUE_ID_KEY } from "@genome-spy/core/data/transforms/identifier.js";
+import { UNIQUE_ID_KEY } from "@genome-spy/core/data/columnar/kernels/identifierAllocator.js";
 import { createSampleViewForTest } from "../testUtils/appTestUtils.js";
 import { sampleSlice } from "./state/sampleSlice.js";
 import { AUGMENTED_KEY } from "../state/provenanceReducerBuilder.js";
