@@ -4248,3 +4248,47 @@ non-comment production lines across Core, down from 118 for the first
 prototype. The split is 27 for checked typed linearization, 41 for Collect,
 and 6 for the existing utility. That is 101 added and 27 deleted overall.
 Use the shared sorter if the change is promoted into Core.
+
+#### Production implementation
+
+The first implementation checked every position against its contig. Recorded
+browser inputs exposed a probe beyond hg18 chromosome 14 in the legacy ASCAT
+example and a fractional label midpoint in Sashimi. Changing the ASCAT
+assembly to hg19 did not fit the legacy files. The maintained hg19 recipe
+uses different inputs. The final implementation preserves the existing
+coordinate values and both original example specs.
+
+Core now passes assembly size and the existing chromosome offsets to the
+linearizer. Eligible assemblies start with Uint32 output. A value that would
+lose precision or wrap promotes just its output column to Float64 and
+preserves earlier values in the column. Wider assemblies start with Float64.
+The GenomeSpy v2.0 TODO records the proposed whole-base and contig-bound
+checks. The changeset describes the compatible storage and sorting gains.
+
+Collect uses Core's shared stable radix sorter for ungrouped numeric sorts
+with a single dense Uint32 key. It preserves repeated logical rows and file
+provenance in both directions and reuses an exactly ordered facet. The final
+engine changes add 67 net non-comment Core JavaScript lines against
+`db20ab4ed`, with 90 added and 23 removed.
+
+The functional workspace suites passed 5,804 tests with the known failing
+release fixtures excluded. Core and benchmark type checks, lint on the
+changed code, the production build, minimal bundle verification, and
+changeset policy passed. All 16 genomic examples in the focused Chrome WebGL
+replay completed without source or processing errors.
+
+The production-shaped RefSeq replay used the same fixture and protocol as the
+prototype. The previous, Uint32-only, and Uint32 plus radix arms all matched
+the 27,499 ordered transcript-body rows, locus domain, and WebGL frame hash.
+
+| RefSeq WebGL | Previous (ms) | Uint32 only (ms) | Uint32 and radix (ms) |
+| --- | ---: | ---: | ---: |
+| Linearization operators | 1.8 | 1.9 | 1.8 |
+| All Collect operators | 23.9 | 25.4 | 15.9 |
+| Graph settlement | 55.7 | 58.6 | 49.4 |
+| Embed through GPU fence | 134.9 | 136.9 | 127.6 |
+
+Against the previous arm, the median paired savings was 7.7 ms for Collect
+and 5.3 ms through the fence. Collect was faster in all 11 pairs. The fence
+was faster in nine pairs and the difference ranged from 18.2 ms slower to
+33.8 ms faster.
