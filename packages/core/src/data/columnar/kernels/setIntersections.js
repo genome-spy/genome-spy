@@ -39,8 +39,7 @@ function normalizeMembership(value) {
 }
 
 /**
- * Records exact membership profiles in encounter order. Accessors may read
- * ordinary data objects or the columns at a physical position.
+ * Records exact membership profiles in encounter order.
  * @template Input
  */
 export default class SetIntersections {
@@ -54,16 +53,16 @@ export default class SetIntersections {
     #membershipAccessor;
 
     /** @type {Map<Scalar, any>} */
-    #elementRoot;
+    #elementRoot = new Map();
 
     /** @type {Memberships[]} */
-    #elements;
+    #elements = [];
 
     /** @type {Map<Scalar, number>} */
-    #setIndexes;
+    #setIndexes = new Map();
 
     /** @type {Scalar[]} */
-    #sets;
+    #sets = [];
 
     /**
      * @param {readonly ((input: Input) => unknown)[]} elementAccessors
@@ -74,18 +73,6 @@ export default class SetIntersections {
         this.#elementAccessors = elementAccessors;
         this.#setAccessor = setAccessor;
         this.#membershipAccessor = membershipAccessor;
-        this.reset();
-    }
-
-    reset() {
-        this.#elementRoot = new Map();
-        this.#elements = [];
-        this.#setIndexes = new Map();
-        this.#sets = [];
-    }
-
-    get size() {
-        return this.#elements.length;
     }
 
     /** @param {Input} input */

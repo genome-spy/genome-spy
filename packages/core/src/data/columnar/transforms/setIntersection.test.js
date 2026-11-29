@@ -1,14 +1,14 @@
 import { describe, expect, test } from "vitest";
-import Collector from "../collector.js";
-import { processData } from "../flowTestUtils.js";
-import SetIntersectionTransform from "./setIntersection.js";
+import { packRows } from "../fromRows.js";
+import { readRows, runRows } from "../tests/fixtures.js";
+import { createSetIntersection } from "./setIntersection.js";
 
 /**
- * @param {import("../../spec/transform.js").SetIntersectionParams} params
- * @param {any[]} data
+ * @param {import("../../../spec/transform.js").SetIntersectionParams} params
+ * @param {Record<string, unknown>[]} data
  */
 function transform(params, data) {
-    return processData(new SetIntersectionTransform(params), data);
+    return runRows(createSetIntersection(params), data);
 }
 
 describe("SetIntersection transform", () => {
@@ -267,26 +267,35 @@ describe("SetIntersection transform", () => {
         ).toThrow(/field must contain finite scalar values/);
     });
 
-    test("reset discards buffered memberships", () => {
-        const setIntersection = new SetIntersectionTransform({
+    test("combines memberships across files within each facet", () => {
+        const operator = createSetIntersection({
             type: "setIntersection",
             element: "element",
             set: "set",
         });
-        const collector = new Collector();
-        setIntersection.addChild(collector);
+        const first = packRows([{ element: "x", set: "first" }], "first");
+        const second = packRows([{ element: "x", set: "second" }], "second");
+        const result = operator.run(
+            [
+                { key: ["A"], blocks: [first, second] },
+                { key: ["B"], blocks: [second] },
+            ],
+            {},
+            {}
+        );
 
-        setIntersection.handle({ element: "old", set: "old" });
-        setIntersection.reset();
-        setIntersection.handle({ element: "new", set: "new" });
-        setIntersection.complete();
+        expect(
+            result.map((facet) =>
+                readRows([facet]).map(({ profileKey }) => profileKey)
+            )
+        ).toEqual([["11", "11"], ["1"]]);
 
-        expect(Array.from(collector.getData())).toEqual([
+        expect(runRows(operator, [{ element: "next", set: "third" }])).toEqual([
             {
                 profileKey: "1",
                 profileSize: 1,
                 profileDegree: 1,
-                set: "new",
+                set: "third",
                 setIndex: 0,
                 member: true,
             },

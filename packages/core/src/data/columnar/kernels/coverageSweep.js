@@ -15,12 +15,6 @@ export default class CoverageSweep {
         this.span = span;
     }
 
-    reset() {
-        this.#ends.clear();
-        this.#position = undefined;
-        this.#coverage = 0;
-    }
-
     /** @param {number} start @param {number} end @param {number} weight */
     add(start, end, weight) {
         this.#drainEnds(start);
