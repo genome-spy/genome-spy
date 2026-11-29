@@ -16,6 +16,27 @@ repository root to check the
 [runtime import rules](../../../../../.dependency-cruiser.dataflow.js) that CI
 enforces for Core and App.
 
+## Prior art
+
+- Reactive Vega is the precedent for compiling an interactive spec into a graph
+  that responds to data and parameter changes. VegaFusion's explicit exchange of
+  datasets and signals is also a reference for future subgraphs running in
+  another runtime.
+  [Reactive Vega paper](https://vis.csail.mit.edu/pubs/reactive-vega/) ·
+  [VegaFusion architecture](https://vegafusion.io/about/how_it_works.html)
+- MonetDB/X100 describes vector-at-a-time execution. DuckDB's execution format
+  illustrates how selection vectors refer to existing storage. GenomeSpy uses
+  block-level selection indices so filtering and sorting can share column
+  buffers. [MonetDB/X100 paper](https://ir.cwi.nl/pub/16497/) ·
+  [DuckDB execution format](https://duckdb.org/docs/2.0/internals/vector)
+- Apache Arrow specifies column buffer layouts. GenomeSpy's Arrow IPC loader can
+  publish compatible buffers as columns in its own blocks.
+  [Arrow columnar format](https://arrow.apache.org/docs/format/Columnar.html)
+- Apache DataFusion exposes physical ordering properties on operators.
+  GenomeSpy's ordering guarantees likewise let Collect skip a redundant sort and
+  Stack scan contiguous groups.
+  [DataFusion operator contract](https://docs.rs/datafusion/latest/datafusion/physical_plan/trait.ExecutionPlan.html)
+
 ## Working with tables
 
 - A [table](block.js) holds ordered facets. Each facet contains ordered blocks
