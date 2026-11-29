@@ -1,6 +1,7 @@
 import { withoutExprRef } from "../../../paramRuntime/paramUtils.js";
 import { materializeRow } from "../../columnar/block.js";
 import { markDenseColumn } from "../../columnar/fields.js";
+import { listColumn } from "../../columnar/nestedColumns.js";
 import { registerBuiltInLazyDataSource } from "./lazyDataSourceRegistry.js";
 import IntervalUrlSource from "./intervalUrlSource.js";
 
@@ -104,7 +105,11 @@ export default class BamSource extends IntervalUrlSource {
         );
         signal.throwIfAborted();
 
-        const block = packBamReads(chunks, this.tagFields);
+        const block = packBamReads(
+            chunks,
+            this.tagFields,
+            !!this.acceptColumnBlock
+        );
         if (this.acceptColumnBlock) return { interval, data: block };
 
         let row = 0;
@@ -172,22 +177,47 @@ export function createBamReadDatum(chrom, record, tagFields = []) {
     );
 }
 
-/** @param {BamRecord} record */
-function copyReadQualities(record) {
-    // BAM exposes a view into its read buffer. Keep an owned array for the datum.
-    const qualities = record.qual;
+/** @param {Uint8Array | undefined} qualities */
+function copyReadQualities(qualities) {
     if (!qualities) return undefined;
     const copy = new Array(qualities.length);
     for (let i = 0; i < qualities.length; i++) copy[i] = qualities[i];
     return copy;
 }
 
+/** @param {readonly (Uint8Array | undefined)[]} reads */
+function packReadQualities(reads) {
+    const length = reads.reduce(
+        (total, read) => total + (read?.length ?? 0),
+        0
+    );
+    if (length > 0xffffffff) return reads.map(copyReadQualities);
+
+    const values = new Uint8Array(length);
+    const offsets = new Uint32Array(reads.length + 1);
+    /** @type {(true | undefined)[] | undefined} */
+    let presence;
+    let offset = 0;
+    for (let row = 0; row < reads.length; row++) {
+        const read = reads[row];
+        if (read) {
+            values.set(read, offset);
+            offset += read.length;
+        } else {
+            (presence ??= new Array(reads.length).fill(true))[row] = undefined;
+        }
+        offsets[row + 1] = offset;
+    }
+    return listColumn(offsets, values, { presence });
+}
+
 /**
  * @param {ReadChunk[]} chunks
  * @param {[string, string][]} tagFields
+ * @param {boolean} [packQuality]
  * @returns {import("../../columnar/block.js").Block}
  */
-function packBamReads(chunks, tagFields) {
+function packBamReads(chunks, tagFields, packQuality = false) {
     const length = chunks.reduce(
         (total, { records }) => total + records.length,
         0
@@ -232,7 +262,10 @@ function packBamReads(chunks, tagFields) {
             columns.mapq[row] = record.mq;
             columns.strand[row] = record.strand === 1 ? "+" : "-";
             columns.seq[row] = record.seq;
-            columns.qual[row] = copyReadQualities(record);
+            const quality = record.qual ?? undefined;
+            columns.qual[row] = packQuality
+                ? quality
+                : copyReadQualities(quality);
             columns.md[row] = record.getTag("MD");
             columns.flags[row] = record.flags;
             columns.isPaired[row] = record.isPaired();
@@ -246,6 +279,15 @@ function packBamReads(chunks, tagFields) {
         }
     }
 
-    for (const column of Object.values(columns)) markDenseColumn(column);
-    return { length, columns };
+    // The reader exposes borrowed views. Copy them before publishing the block.
+    const output = packQuality
+        ? {
+              ...columns,
+              qual: packReadQualities(
+                  /** @type {(Uint8Array | undefined)[]} */ (columns.qual)
+              ),
+          }
+        : columns;
+    for (const column of Object.values(output)) markDenseColumn(column);
+    return { length, columns: output };
 }

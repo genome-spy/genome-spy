@@ -4406,3 +4406,48 @@ can currently materialize a packed quality list per output row, and the
 mismatch transform reads a full quality list to access an individual value.
 The direct writer retains ordinary per-read quality arrays. A packed
 representation should be evaluated together with downstream list handling.
+
+### Packed BAM qualities and shared inherited lists
+
+`d029aaca9` gives gathered lists one selection entry per output row and
+shares the backing offsets, child indices, and values. Expansion preserves
+inherited lists and the existing per-file field shape. AlignmentMismatches
+reads individual scores from a packed list. BAM now owns one byte buffer per
+window and uses actual quality lengths to build its offsets. Missing values,
+empty reads, and the BAM byte value 255 survive the same reader contract.
+
+On the 13,520-read HG002 window in Node 26.8.1, the ordinary writer and packed
+writer produced matching ordered output for both the authored field lists
+and default all-field expansion. Each variant ran nine warm measurements in
+a separate process. The all-field outputs include 16,697
+CIGAR segments and 10,865 mismatches.
+
+| All-field Node replay | Ordinary | Packed with shared lists |
+| --- | ---: | ---: |
+| Cached query and column publication | 14.02 ms | 5.99 ms |
+| CIGAR expansion | 5.79 ms | 8.78 ms |
+| Mismatch expansion | 11.82 ms | 11.69 ms |
+| Full row readback of both outputs | 66.37 ms | 80.69 ms |
+| Retained heap and ArrayBuffers after GC | 33.81 MiB | 19.71 MiB |
+
+Packed input with the old expansion behavior retained 52.17 MiB. In the
+authored mismatch branch, packed input with the old score reads took 39.78 ms
+against 10.19 ms for ordinary qualities. Indexed score reads brought that
+phase back to 10.20 ms in the production candidate. A readback-scoped cache
+trial reduced distinct arrays but gave no timing gain once both readback
+variants bound the field list ahead of iteration.
+
+The unmodified HG002 BAM example ran in Chrome with local range responses
+and WebGL. Eight measured alternating replacements per session followed
+four warmups. Session medians were 249–262 ms for ordinary qualities and
+258–259 ms for packed qualities, including the authored debounce. The
+renderer process RSS sampled during four separate replacements peaked at
+610–616 MiB with ordinary qualities and 583–590 MiB with packed qualities.
+After GC, V8 heap plus backing storage was about 70.6 MiB and 66.2 MiB,
+respectively. All sessions agreed on the 2,669 mismatch summary rows at the
+final viewport. The plot pixels below the header matched exactly. Pixels in
+the header band also varied between the two ordinary control captures.
+
+The GFF3 covered-window and empty-replacement browser test and its error
+handling test passed. Core dataflow and view suites passed 1,727 tests.
+Core type checking, formatting, and changed-file lint passed.

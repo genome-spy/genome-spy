@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import ViewParamRuntime from "../../../paramRuntime/viewParamRuntime.js";
+import { isList } from "../../columnar/nestedColumns.js";
 import { readoutForSource } from "../../columnar/tests/sourceFixtures.js";
 import BamSource, { createBamReadDatum, createTagFields } from "./bamSource.js";
 
@@ -302,7 +303,7 @@ describe("BamSource", () => {
     test.each([{ acceptColumns: true }, { acceptColumns: false }])(
         "publishes owned BAM values with acceptColumns=$acceptColumns",
         async ({ acceptColumns }) => {
-            const qualities = Uint8Array.of(30, 31, 32, 33);
+            const qualities = Uint8Array.of(30, 31, 32, 255);
             /** @type {Record<string, string | number>} */
             const tags = { MD: "10A13", HP: 1 };
             /** @type {FakeBamRecord} */
@@ -326,10 +327,15 @@ describe("BamSource", () => {
             };
 
             records = [
-                /** @type {import("@gmod/bam").BamRecord} */ (
-                    /** @type {unknown} */ (record)
-                ),
-            ];
+                record,
+                { ...record, qual: undefined },
+                { ...record, qual: new Uint8Array() },
+            ].map(
+                (read) =>
+                    /** @type {import("@gmod/bam").BamRecord} */ (
+                        /** @type {unknown} */ (read)
+                    )
+            );
             const source = new BamSource(
                 { type: "bam", url: "reads.bam", tags: ["HP", "XX"] },
                 /** @type {any} */ (createViewStub())
@@ -339,32 +345,40 @@ describe("BamSource", () => {
                 ? vi.spyOn(source, "acceptColumnBlock")
                 : undefined;
             await source.requestInterval([90, 150]);
-            if (publish) expect(publish).toHaveBeenCalledOnce();
+            if (publish) {
+                expect(publish).toHaveBeenCalledOnce();
+                const qual = publish.mock.lastCall[1].columns.qual;
+                if (!isList(qual))
+                    throw new Error("Expected packed quality scores.");
+                expect(qual.values).toEqual(Uint8Array.of(30, 31, 32, 255));
+            }
 
             qualities[0] = 0;
-            expect([...readout.getData()]).toStrictEqual([
-                {
-                    chrom: "chr1",
-                    start: 100,
-                    end: 125,
-                    name: "read1",
-                    cigar: "10M2I13M",
-                    mapq: 60,
-                    strand: "+",
-                    seq: "ACGT",
-                    qual: [30, 31, 32, 33],
-                    md: "10A13",
-                    flags: 99,
-                    isPaired: true,
-                    isProperPair: true,
-                    isDuplicate: false,
-                    isQcFail: false,
-                    isSecondary: false,
-                    isSupplementary: false,
-                    tag_HP: 1,
-                    tag_XX: undefined,
-                },
-            ]);
+            const [first, missing, empty] = readout.getData();
+            expect(first).toStrictEqual({
+                chrom: "chr1",
+                start: 100,
+                end: 125,
+                name: "read1",
+                cigar: "10M2I13M",
+                mapq: 60,
+                strand: "+",
+                seq: "ACGT",
+                qual: [30, 31, 32, 255],
+                md: "10A13",
+                flags: 99,
+                isPaired: true,
+                isProperPair: true,
+                isDuplicate: false,
+                isQcFail: false,
+                isSecondary: false,
+                isSupplementary: false,
+                tag_HP: 1,
+                tag_XX: undefined,
+            });
+            expect(Object.hasOwn(missing, "qual")).toBe(true);
+            expect(missing.qual).toBeUndefined();
+            expect(empty.qual).toEqual([]);
             source.dispose();
         }
     );

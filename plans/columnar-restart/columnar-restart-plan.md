@@ -344,6 +344,10 @@ readbacks retain their values and shape. The BAM writer is the first candidate
 because quality scores already have a byte representation. GFF3's parsed
 nested objects continue through the ordinary path.
 
+Both milestones passed. Packed qualities reduced retained and sampled peak
+memory in the BAM example, and direct indexed access preserved mismatch
+results. Full row readback remains the more expensive path. [Measurements](journal.md#packed-bam-qualities-and-shared-inherited-lists)
+
 ## Reading order
 
 - [Engine design and first synthetic slice](engine-design.md)
