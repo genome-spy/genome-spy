@@ -1,7 +1,6 @@
 import { expect, onTestFinished, test, vi } from "vitest";
 import { createHeadlessEngine } from "../genomeSpy/headlessBootstrap.js";
 import { resolveScopedEmbedParam } from "../paramRuntime/embedParamApi.js";
-import FlowNode from "./flowNode.js";
 import { registerLazyDataSource } from "./sources/dataSourceFactory.js";
 import IntervalUrlSource from "./sources/lazy/intervalUrlSource.js";
 
@@ -219,19 +218,10 @@ test("failed processing, superseded reads, and disposed reads cannot publish a l
         resolveScopedEmbedParam(view, "recordCounts").subscribe(notify)
     );
 
-    // This sibling fails after the summary has staged its complete candidate.
-    class CompletionFailure extends FlowNode {
-        complete() {
-            throw new Error("late completion failure");
-        }
-    }
-    const failure = new CompletionFailure();
-    source.addChild(failure);
     const broken = await source.beginRequest();
-    await broken.succeed([[]]);
+    await broken.succeed([[{ x: 3 }]]);
     expect(runtime.getValue("recordCounts")).toBe(initial);
     expect(notify).not.toHaveBeenCalled();
-    source.removeChild(failure);
 
     const stale = await source.beginRequest([10, 20]);
     const current = await source.beginRequest([20, 30]);

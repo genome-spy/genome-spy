@@ -771,11 +771,15 @@ describe("viewDataInit", () => {
     });
 
     test("a branch attached during a load receives all rows after the font wait", async () => {
+        const fetch = vi
+            .spyOn(globalThis, "fetch")
+            .mockResolvedValue(new Response(JSON.stringify([{ x: 0 }])));
+        onTestFinished(() => fetch.mockRestore());
         const context = createTestViewContext();
         const root = /** @type {ConcatView} */ (
             await context.createOrImportView(
                 {
-                    data: { values: [{ x: 1 }, { x: 2 }] },
+                    data: { url: "https://example.test/points.json" },
                     vconcat: [
                         { mark: "point" },
                         { mark: "point", visible: false },
@@ -789,21 +793,15 @@ describe("viewDataInit", () => {
         onTestFinished(() => root.disposeSubtree());
         await initializeColumnarViewData(root);
 
-        // The inserted collector sees only the tail of this interrupted stream.
         const started = Promise.withResolvers();
         const finish = Promise.withResolvers();
         const source = root.getDataSource();
-        const load = vi
-            .spyOn(source, "load")
-            .mockImplementationOnce(async () => {
-                source.reset();
-                source.beginBatch({ type: "file" });
-                for (const child of source.children) child.handle({ x: 1 });
-                started.resolve(undefined);
-                await finish.promise;
-                for (const child of source.children) child.handle({ x: 2 });
-                source.complete();
-            });
+        const load = vi.spyOn(source, "load");
+        fetch.mockImplementationOnce(async () => {
+            started.resolve(undefined);
+            await finish.promise;
+            return new Response(JSON.stringify([{ x: 1 }, { x: 2 }]));
+        });
         const loading = loadDataSourceOnce(source);
         await started.promise;
         vi.spyOn(context.textMetrics, "waitUntilReady").mockImplementationOnce(
