@@ -12,9 +12,10 @@ export function readRows(table) {
 /**
  * @param {import("../graph.js").Operator} operator
  * @param {readonly Record<string, unknown>[]} rows
+ * @param {import("../graph.js").Values} [values]
  */
-export function runRows(operator, rows) {
+export function runRows(operator, rows, values = {}) {
     return readRows(
-        operator.run([{ key: null, blocks: [packRows(rows)] }], {}, {})
+        operator.run([{ key: null, blocks: [packRows(rows)] }], values, {})
     );
 }
