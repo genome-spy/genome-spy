@@ -139,13 +139,12 @@ row baseline and the pre-change columnar branch where possible.
 
 #### Retire row loader transport
 
-Read App's owner-local sample identity from a source publication before
-binding dependent views. Move the remaining source tests to the same
-boundary. Exercise readout behavior with columnar snapshots and keep the
-pinned row benchmark on its historical checkout. Remove the row collector,
-child-node fan-out, and value-publication machinery after their callers move.
-Keep request invalidation, successful empty windows, and source disposal
-with `DataSource`.
+App's owner-local sample identity now reads a source publication. Source
+fixtures settle those publications through the graph and exercise the
+columnar readout. `DataSource` owns request invalidation, ready-empty
+windows, and disposal. The row collector, child-node fan-out, and legacy
+value-publication code are gone. The benchmark still loads the pinned
+historical row engine. [Verification and line counts](journal.md#row-loader-transport-retirement)
 
 ### 4. Pilot native input on one measured format
 

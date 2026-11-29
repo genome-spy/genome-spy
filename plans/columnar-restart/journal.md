@@ -4116,3 +4116,37 @@ an invalid lazy publication. The rerun passed 5,825 tests with the
 known failing release fixtures excluded. Core and App type checks, lint,
 the Core production build, minimal bundle verification, and release policy
 checks passed.
+
+### Row loader transport retirement
+
+App's owner-local sample identity and the remaining loader fixtures switched
+to source publications in `d36dda64a`. The fixture readouts now exercise
+Graph settlement with file boundaries and viewport coverage. `67be74b8a`
+removed the row collector and its viewport index after moving lookup,
+picking, domain, and notification checks to columnar snapshots.
+`c96f7e6e6` removed the row node hierarchy and its value-publication fan-out.
+`DataSource` retains lifecycle hooks and submits completed publications in
+the parameter transaction. A ready file can still contain row chunks for
+formats that decode to records. HiGlass tiles and scale groups can publish
+their existing row arrays directly.
+
+From `876984a1c`, the standard counter found 108 added and 1,098 deleted
+non-comment JavaScript lines under `packages/core/src`. The deletion includes
+23 lines in the test-only `flowTestUtils.js` helper. Excluding that helper,
+Core runtime code fell by 967 lines. From the raster-merge master baseline
+`2b9f37ada`, Core runtime code is 1,758 lines larger with the same policy
+(11,006 added and 9,248 deleted). This round measured size. The isolated
+grouped-coverage run used one repeat to verify output parity and confirm that
+the historical row runner still loads from `d9c18e8fa`.
+
+Type checking caught two test sources that still called the row propagator.
+They now stage records for a source publication. The legend browser scripts
+still used the old collector API. `0e130e3a0` moved them to columnar readouts. Interactive legends, gradient
+legends, and categorical selection passed on Canvas, WebGL, and WebGPU.
+The GPU categorical membership test recorded zero ready publications
+during 12 selection changes, and the filtered control published once.
+
+The workspace functional run passed 5,798 tests with the known failing
+release fixtures excluded. Core, App, and benchmark type checks, lint on
+changed code, Core production build, minimal bundle verification, and
+release policy checks passed.
