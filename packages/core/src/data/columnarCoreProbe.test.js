@@ -188,6 +188,11 @@ test("settles real Core sources, scoped params and scale mapping through the col
             ({ file }) => /** @type {FileBatch} */ (file).url
         )
     ).toEqual(data.url);
+    expect(
+        probe.scaled.snapshot.facets[0].blocks.every(
+            ({ columns }) => columns.pos instanceof Int32Array
+        )
+    ).toBe(true);
     expect(y.getDomain()).toEqual([42, 64]);
     expect(scaled.data.read({ ...all, limit: 1 })).toEqual({
         rows: [{ key: "b", pos: 4, bonus: 2, score: 42 }],

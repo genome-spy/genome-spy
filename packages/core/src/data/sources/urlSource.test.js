@@ -1,4 +1,4 @@
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { tableFromArrays, tableToIPC } from "@uwdata/flechette";
 import { formats as vegaFormats } from "vega-loader";
 import Collector from "../collector.js";
@@ -189,6 +189,19 @@ test.each([
         ]);
     }
 );
+
+test("UrlSource honors a registered CSV reader in a columnar view", async () => {
+    const previous = vegaFormats("csv");
+    vegaFormats("csv", () => [{ value: "custom" }]);
+    onTestFinished(() => vegaFormats("csv", previous));
+    global.fetch = vi.fn(async () => new Response("value\n123"));
+
+    const source = new UrlSource({ url: "example.csv" }, createViewStub());
+    source.acceptColumnBlock = vi.fn();
+
+    expect(await collectSource(source)).toEqual([{ value: "custom" }]);
+    expect(source.acceptColumnBlock).not.toHaveBeenCalled();
+});
 
 test("UrlSource reads gzip-compressed TSV content transparently", async () => {
     const compressed = await gzip("chrom\tstart\nchr1\t10\n");

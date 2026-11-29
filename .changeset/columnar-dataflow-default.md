@@ -9,8 +9,9 @@ Run Core and App visualizations on the columnar dataflow engine. Inline and
 named datasets still accept rows, and existing file format and renderer
 registrations continue to work.
 
-Embedded Arrow IPC and Parquet visualizations can load directly into columns,
-reducing the time to the first draw for large inputs.
+Embedded Arrow IPC, Parquet, CSV, and TSV visualizations can load directly into
+columns, reducing data load time for large inputs. CSV and TSV inputs use
+compact integer storage where the values fit exactly.
 
 Large faceted genomic views update more quickly when a pan or zoom loads a new
 window. FigWig, BigWig, and eligible BigBed tracks load window data directly

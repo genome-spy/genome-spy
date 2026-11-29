@@ -158,6 +158,22 @@ file and viewport semantics. A trace dominated by graph or renderer work should
 move the next optimization to that stage.
 [ChromHMM profiles](journal.md#chromhmm-viewport-domains)
 
+#### Direct eager CSV and TSV input
+
+The built-in URL readers can publish ordinary flat Blocks through
+SourceBatches. Keep D3 tokenization, use Vega's value converters, and validate
+inferred types across every value in a column. Choose dense numeric storage
+from the converted values. Preserve nulls in ordinary arrays and retain the
+registered reader for descriptor fields and parsing options that need Vega's
+row context. The file and source lifetime stay with UrlSource.
+
+Aggregate accepts signed and unsigned 32-bit arrays in its dense sum loop
+since a0be6bd6c. Paired Core measurements through collector publication
+showed lower load times on ASCAT, RefSeq, and a text-heavy CSV. The larger
+profiles establish a baseline for a future byte-oriented parser.
+[Inference and storage experiments](journal.md#delimited-text-inference-and-integer-storage)
+[Core measurements](journal.md#direct-csv-and-tsv-url-publication)
+
 ### 5. Pilot direct WebGL upload for one mark
 
 The Point prototype halved vertex construction with matching typed buffers in

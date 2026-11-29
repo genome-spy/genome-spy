@@ -4,10 +4,12 @@ import { formats, read } from "vega-loader";
 import {
     getFormat,
     hasGzipExtension,
+    isCsvDataFormat,
     responseType,
     toVegaLoaderFormat,
 } from "./dataUtils.js";
 import DataSource from "./dataSource.js";
+import { readDelimitedColumns } from "../formats/delimitedRead.js";
 import {
     activateExprRefProps,
     withoutExprRef,
@@ -26,6 +28,7 @@ import {
 
 const gzipMimeTypes = new Set(["application/gzip", "application/x-gzip"]);
 const textDecoder = new TextDecoder();
+const builtInDelimitedReaders = { csv: formats("csv"), tsv: formats("tsv") };
 
 /**
  * Loads eager data from URLs and transparently decompresses gzip-compatible
@@ -126,15 +129,26 @@ export default class UrlSource extends DataSource {
                 const reader = /** @type {ColumnarFormat | undefined} */ (
                     formats(format.type)
                 );
-                // The ordinary reader still applies authored parse options and
-                // descriptor fields, including the descriptor conflict check.
-                const readColumns =
+                /** @type {((content: string | ArrayBuffer) => Block | Promise<Block>) | undefined} */
+                let readColumns;
+                if (
                     this.acceptColumnBlock &&
-                    type === "arrayBuffer" &&
-                    !format.parse &&
                     descriptors.every((entry) => !entry.fields)
-                        ? reader?.readColumns
-                        : undefined;
+                ) {
+                    if (
+                        type === "text" &&
+                        isCsvDataFormat(format) &&
+                        reader === builtInDelimitedReaders[format.type]
+                    ) {
+                        readColumns = (/** @type {string} */ content) =>
+                            readDelimitedColumns(
+                                content,
+                                toVegaLoaderFormat(format)
+                            );
+                    } else if (type === "arrayBuffer" && !format.parse) {
+                        readColumns = reader?.readColumns;
+                    }
+                }
 
                 /**
                  * @param {any} content

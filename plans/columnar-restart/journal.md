@@ -3333,3 +3333,101 @@ scales with fetched intervals. Generated axis and legend sources already restric
 publication to their ticks, domain entries, or layout groups. BigBed retains
 its measured native path for eligible scalar windows. Revisit the other source
 paths when a profile shows meaningful loader or packing cost.
+
+### Delimited text inference and integer storage
+
+Chrome 158 measured two scratch prototypes with the local ASCAT S96
+raw TSV and RefSeq hg38 release 232 TSV. All comparisons began with bytes
+already available in the browser. The source timings include UTF-8 decoding,
+tokenization, inference where specified, and conversion to columns.
+
+A Vega inference control coerced each candidate numeric token once and
+deferred the date check until Boolean and numeric types were ruled out. On
+ASCAT repeated 32 times (320,000 rows), inference fell from 27.8 to 15.1 ms
+and the decode-through-pack path fell from 119.5 to 106.2 ms. Date checks
+barely changed on this fixture. On a synthetic column of 320,000 four-digit
+years, deferring dates eliminated 320,000 calls to Date.parse and brought
+inference from 20.4 to 3.5 ms. The results matched Vega on the fixtures and
+19,711 short token sequences. The whole-column scan preserved ASCAT's
+numeric-looking chromosome names as text when it encountered a late X.
+
+The integer storage experiment shared the same D3 tokenizer and Vega
+inference across all three writers. The first emitted Float64Array for
+dense numeric columns. The second collected range and integrality during
+conversion and narrowed eligible output at the end. The third started with
+Int32Array and widened when a value required it. Each source-stage median
+below used 18 measured passes after six warmups, with order rotated, in the
+first browser session.
+
+| Fixture | Float64 source (ms) | Narrow at end (ms) | Widen on demand (ms) | Published numeric buffers |
+| --- | ---: | ---: | ---: | ---: |
+| ASCAT S96 ×32, 320,000 rows | 85.9 | 86.2 | 85.8 | 2.56 → 1.28 MB |
+| RefSeq ×8, 225,152 rows | 80.6 | 81.7 | 81.1 | 5.40 → 2.70 MB |
+| Synthetic unsigned offsets, 250,000 rows | 60.3 | 61.9 | 60.2 | 4.00 → 2.00 MB |
+
+ASCAT compacted pos. RefSeq compacted start, length, and score. The synthetic
+position column required Uint32Array. Buffer counts exclude string and
+nullable columns and describe final storage. The repeat session gave similar
+source timings. Timing just numeric conversion showed a final narrowing cost
+of about 0.6–0.8 ms on the larger integer-heavy inputs. Widening on demand
+saved about 0.2–0.4 ms in that phase.
+
+The same inputs went through Filter and grouped sum graphs in 80 alternating
+pairs after warmup. Filter was within 0.1 ms across storage types. With the
+current Aggregate guard, grouped sums rose from 3.7 to 5.1 ms on scaled
+ASCAT, 4.4 to 5.7 ms on scaled RefSeq, and 3.0 to 4.2 ms on synthetic
+unsigned offsets. A scratch build admitted Int32Array and Uint32Array to the
+existing dense sum loop. In that build the Float64 and compact pairs were
+3.7/3.8, 4.6/4.6, and 2.8/2.8 ms, respectively. Filter followed by sum
+showed the same pattern. All writers matched the existing reader's values
+on the fixtures, including 14 numeric cases covering range boundaries,
+late widening, negative zero, and empty cells. Collector selections and
+ordered sums matched in both builds.
+
+Treat integer width as a physical storage choice based on every converted
+value. Preserve Vega's nulls using ordinary arrays until the engine
+supports nullable numeric buffers. For a future parser, measure buffer
+construction and downstream typed readers together. The measured benefits
+here are smaller published buffers and comparable execution once the sum
+loop accepts these arrays. Retain Vega's numeric coercion and date behavior
+as the compatibility reference. Both prototypes ran outside production.
+
+### Direct CSV and TSV URL publication
+
+Compared the existing UrlSource reader at a0be6bd6c with the direct column
+reader in Chrome 158. The benchmark loaded prebuffered responses through
+the actual headless Core URL source and waited for a new collector revision.
+Each reader ran in two fresh browser sessions in alternating order, each
+with six warmup loads and 17 measured replacements. Every fixture published
+the same file URL, row count, and value checksum. The production reader
+preserves declared conversion and whole-column inference. It uses Vega's
+existing paths for custom date patterns, descriptor field attachment,
+separate DSV formats, and other registered readers.
+
+| Input | Rows | Previous median (ms) | Direct median (ms) | Peak renderer RSS increase (MiB) |
+| --- | ---: | ---: | ---: | ---: |
+| ASCAT S96 raw TSV | 10,000 | 4.8 | 2.4 | 12.6 → 9.8 |
+| ASCAT S96 raw TSV ×32 | 320,000 | 129.8 | 72.1 | 150.4 → 96.5 |
+| RefSeq hg38 release 232 TSV | 28,144 | 15.2 | 10.7 | 30.7 → 23.2 |
+| Synthetic CSV with quoted Unicode descriptions | 180,000 | 99.3 | 74.9 | 142.7 → 128.4 |
+
+Peak RSS is the sampled renderer process increase above its pre-open
+baseline during the first load, summarized across both sessions. It
+includes the browser runtime and transient parse data. The timings exclude
+network transfer, decompression, and drawing. The first collector
+publication for scaled ASCAT took 145.6–147.3 ms before and 82.6–85.6 ms
+after.
+
+Chrome CPU profiles of eight further direct loads attributed about 59% of
+ASCAT's sampled parser stacks to D3 tokenization and token-column writes,
+and 24% to numeric conversion and storage. On the text-heavy CSV those
+shares were 73% and 11%. GC was also visible on both. These profiles support
+testing a byte scanner that replaces the tokenizer and reduces temporary
+string and array allocations. Moving numeric conversion alone leaves the
+dominant stage on the text-heavy fixture.
+
+The weather-frequency example exposed a converter call-site error.
+Array.map supplied the index as Vega's optional date parser argument.
+Calling each converter with the token alone restored parity. The Core and
+App suites passed 5,224 tests after the fix. The App Agent and release-tool
+failures from the monorepo run reproduced on the parent revision.

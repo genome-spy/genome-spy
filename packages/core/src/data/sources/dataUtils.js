@@ -38,22 +38,20 @@ export function getFormat(params, urls = []) {
  * Vega's DSV readers support synthetic header rows via `format.header`.
  * GenomeSpy exposes the user-facing option as `format.columns`.
  *
- * @param {import("../../spec/data.js").DataFormat} format
+ * @template {import("../../spec/data.js").DataFormat} Format
+ * @param {Format} format
+ * @returns {Format & {header?: string[]}}
  */
 export function toVegaLoaderFormat(format) {
+    /** @type {Format & {header?: string[]}} */
     const readFormat = { ...format };
-
     if (
         (isCsvDataFormat(readFormat) || isDsvDataFormat(readFormat)) &&
         readFormat.columns &&
         !("header" in readFormat)
     ) {
-        // @ts-ignore Vega loader supports `header`, but the public data format
-        // type intentionally exposes the GenomeSpy-level `columns` property
-        // instead.
         readFormat.header = readFormat.columns;
     }
-
     return readFormat;
 }
 
