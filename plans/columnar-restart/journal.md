@@ -4346,3 +4346,29 @@ independent sweep within its partition. Contiguous start-sorted groups
 could be swept directly, with partitioning and stable sorting as needed.
 The v2.0 contract should specify file boundaries explicitly. Until then,
 keep the existing options and partition behavior.
+
+### BBI signed coordinate decoding
+
+The pinned `@gmod/bbi` 9.3.3 reader interprets coordinates in raw BigBed
+and BigWig blocks with `getInt32`. The file stores unsigned chromosome-local
+coordinates. An endpoint of 2,147,483,650 reaches the reader's overlap
+check as −2,147,483,646, so the reader drops an otherwise matching interval
+before GenomeSpy receives it. The threshold applies to an individual
+reference sequence. Genome-wide coordinate linearization happens later.
+
+We reproduced this with separate BigBed and raw BigWig fixtures, each with
+one reference sequence of length `2^31 + 16`. The query found the control
+interval below `2^31` and dropped both an interval crossing the boundary
+and one wholly above it. Replacing the signed coordinate reads with
+`getUint32` in memory recovered both intervals in both formats. A broad
+query starting below the signed coordinate range also recovered them after
+unsigned reinterpretation and client-side filtering. That workaround can
+read from the start of the chromosome for a small viewport query. The
+decoder fix belongs in `@gmod/bbi`, with the same boundary cases checked in
+its typed-array and WebAssembly paths.
+
+This is a decoder correctness issue. The storage optimization in `01818f876`
+packs the coordinates returned by the reader into `Uint32Array` and
+widens a BigBed or BigWig column if needed to preserve a decoded value.
+That change reduces packing time or coordinate buffer size independently
+of the decoder's ability to return intervals on very long contigs.
