@@ -4292,3 +4292,57 @@ Against the previous arm, the median paired savings was 7.7 ms for Collect
 and 5.3 ms through the fence. Collect was faster in all 11 pairs. The fence
 was faster in nine pairs and the difference ranged from 18.2 ms slower to
 33.8 ms faster.
+
+### Grouped Collect and coverage grouping
+
+The paper spec's G score and LOH summaries run weighted coverage on `chr`,
+`startpos`, and `endpos`. App inserts a grouped Collect and a k-way merge
+before the summary transforms. Core sorts and merges on the detail view's
+internally linearized start. With valid local starts and consistent contig
+names, that order gives coverage contiguous chromosome runs with ascending
+local starts. The authored transforms and locus encodings use local fields
+throughout. See `cnv-segments.json` in `genomespy-paper-2024-spec` at
+`9cba2d4f52f348ec76789c51986a21e1e98c1126`.
+
+We checked all 2,119 rows of `decider-data/segments.tsv` against Core's hg38
+offsets. Each of the 14 samples occupied one contiguous run with zero
+decreases in linearized start. The file jumped backward at all 13 sample
+boundaries. Both summaries were sorting already ordered sample runs, and the
+merge still establishes cohort order across those runs. G score slider
+changes reuse the cached preparation and merge. Membership changes rerun
+the merge over the prepared runs.
+
+Grouped Collect now scans each group's existing numeric sort key in logical
+row order. A group with finite keys in the requested order skips the sort.
+Inversions and keys needing the comparator's existing coercion or missing
+value handling use the stable comparison sort. Group encounter order, ties,
+selections, and file provenance keep their existing behavior.
+
+Isolated Node 26.8.1 timings compare the working tree with `b7c5d3ca2`. The
+measurements include grouping, row indexing, and output selections. Each
+median uses nine timed batches with alternating execution order.
+
+| Grouped Collect input | Previous (ms) | With order check (ms) |
+| --- | ---: | ---: |
+| Paper segments, one block | 0.064 | 0.045 |
+| Paper segments, already faceted | 0.094 | 0.064 |
+| 500,000 sorted rows, one block | 16.0 | 10.4 |
+| 500,000 sorted rows, already faceted | 20.1 | 13.3 |
+
+The initial shuffled-input run suggested a large speedup. It did not
+reproduce with additional warmup and identical module loading. On 500,000
+shuffled rows the follow-up measured 96.8 to 95.2 ms, close to the 1.1%
+variation in the baseline-against-itself control. Outputs matched across
+all benchmark cases. The 36 focused tests, Core type check, and changed-file
+lint passed.
+
+Both coverage transforms accept `chrom` and `asChrom`. The key delimits
+sweeps as well as labeling the output. `coverage` starts a new sweep on
+each change of chromosome and on file changes in an unfaceted stream.
+`categoricalCoverage` requires one contiguous run per chromosome within a
+facet. For GenomeSpy v2.0, consider a shared `groupby` field list with
+grouping fields carried into the output. Each key would define an
+independent sweep within its partition. Contiguous start-sorted groups
+could be swept directly, with partitioning and stable sorting as needed.
+The v2.0 contract should specify file boundaries explicitly. Until then,
+keep the existing options and partition behavior.

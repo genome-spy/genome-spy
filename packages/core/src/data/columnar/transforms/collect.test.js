@@ -8,25 +8,27 @@ import { createCollect } from "./collect.js";
 import { createFilter } from "./filter.js";
 import { createFormula } from "./formula.js";
 
-test("groups in tuple encounter order and sorts across files without copying the source columns", () => {
+test("groups in tuple encounter order and sorts descending across files without copying the source columns", () => {
     const a = packRows(
         [
-            { group: "one", part: "x", rank: 3 },
+            { group: "one", part: "x", rank: 2 },
+            { group: "two", part: "z", rank: 3 },
             { group: "two", part: "z", rank: 2 },
         ],
         "A"
     );
     const b = packRows(
         [
+            { group: "one", part: "x", rank: 3 },
             { group: "one", part: "x", rank: 1 },
-            { group: "one", part: "x", rank: 2 },
             { group: "one", part: "y", rank: 4 },
+            { group: "two", part: "z", rank: 2 },
         ],
         "B"
     );
     const collect = createCollect({
         groupby: ["group", "part"],
-        sort: { field: "rank" },
+        sort: { field: "rank", order: "descending" },
     });
     const result = collect.run([{ key: null, blocks: [a, b] }], {}, {});
     expect(result.map(({ key }) => key)).toEqual([
@@ -40,8 +42,10 @@ test("groups in tuple encounter order and sorts across files without copying the
             { length: output.rowCount },
             (_, i) => output.readRow(i).rank
         )
-    ).toEqual([1, 2, 3, 2, 4]);
-    expect(result[0].blocks.map(({ file }) => file)).toEqual(["B", "A"]);
+    ).toEqual([3, 2, 1, 3, 2, 2, 4]);
+    expect(result[0].blocks.map(({ file }) => file)).toEqual(["B", "A", "B"]);
+    // The already ordered group keeps its tie order across files.
+    expect(result[1].blocks.map(({ file }) => file)).toEqual(["A", "B"]);
     expect(result[0].blocks[0].columns).toBe(b.columns);
 });
 

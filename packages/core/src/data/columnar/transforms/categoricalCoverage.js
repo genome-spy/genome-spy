@@ -8,6 +8,9 @@ import { withOrdering } from "../ordering.js";
 /** @typedef {string | boolean | number} Category */
 /** @typedef {{category: Category, count: number, delta: number, pending: boolean}} CategoryState */
 
+// TODO(GenomeSpy v2.0): Share the groupby contract with coverage. Combine
+// repeated keys within each partition and sweep contiguous, start-sorted
+// groups directly.
 /**
  * Sweep sorted half-open intervals, committing starts and ends at a coordinate
  * together so unchanged count vectors merge into one output span.

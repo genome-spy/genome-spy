@@ -107,6 +107,22 @@ function orderedKeys(keys, descending) {
     return true;
 }
 
+/** @param {number[]} rows @param {Read} read @param {boolean} descending */
+function hasOrderedNumericRows(rows, read, descending) {
+    let previous = descending ? Infinity : -Infinity;
+    for (const row of rows) {
+        const key = read(row);
+        // Leave missing or coercible keys to the existing comparator.
+        if (
+            !Number.isFinite(key) ||
+            (descending ? key > previous : key < previous)
+        )
+            return false;
+        previous = key;
+    }
+    return true;
+}
+
 /**
  * Compare the same keys as Core's Collector. The single top-level field path
  * uses its numeric subtraction rule, including comparisons that produce NaN.
@@ -128,6 +144,7 @@ function compileSort(sort, locate) {
 
     return {
         numericOrder,
+        numericReader: numericOrder && readers[0],
         /** @param {Bind} bind */
         compare(bind) {
             const reads = readers.map(bind);
@@ -163,6 +180,9 @@ export function createCollect({ groupby = [], sort } = {}, locate = fieldPath) {
                 const input = indexRows(table.flatMap(({ blocks }) => blocks));
                 const groupKeys = groupReaders.map(input.bind);
                 const compareRows = order?.compare(input.bind);
+                const readKey =
+                    order?.numericReader && input.bind(order.numericReader);
+                const descending = order?.numericOrder?.descending ?? false;
                 /** @type {Map<string, {key: unknown[], rows: number[]}>} */
                 const groups = new Map();
                 for (const group of partitionRows(input.rows, groupKeys)) {
@@ -174,12 +194,16 @@ export function createCollect({ groupby = [], sort } = {}, locate = fieldPath) {
                         rows: group,
                     });
                 }
-                return Array.from(groups.values(), ({ key, rows }) => ({
-                    key,
-                    blocks: input.select(
-                        compareRows ? rows.sort(compareRows) : rows
-                    ),
-                }));
+                return Array.from(groups.values(), ({ key, rows }) => {
+                    if (
+                        compareRows &&
+                        (!readKey ||
+                            !hasOrderedNumericRows(rows, readKey, descending))
+                    ) {
+                        rows.sort(compareRows);
+                    }
+                    return { key, blocks: input.select(rows) };
+                });
             }
             if (!order) return table;
             return table.map((facet) => {
