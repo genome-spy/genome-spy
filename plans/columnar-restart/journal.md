@@ -3978,3 +3978,30 @@ The workspace functional suites passed 5,888 tests. The run excluded the
 release-fixture suite because of its pre-existing failures. Core type checking,
 lint on the changed tests, the Core production build, and minimal bundle
 verification passed.
+
+### Retiring row text layout, two-axis displacement, and genome transforms
+
+This round deleted 808 production JavaScript lines and added 15 in Core
+for a net reduction of 793 from `5360dc79c`. The net Core increase against
+master `2b9f37ada` fell from 5,281 to 4,488. These counts exclude tests,
+comments, blank lines, and declarations.
+
+| Cleanup | Commit | Net production lines removed |
+| --- | --- | ---: |
+| Text measurement, legend packing, and truncation | `454883d6f` | 235 |
+| Two-axis displacement and solver forwarding module | `77e3c8664` | 379 |
+| Pileup and genomic coordinate linearization | `e7855f5b4` | 179 |
+
+Legend titles share the active truncation kernel. Headless tests cover font
+configuration and reactive text measurement and legend positions. The
+displacement tests now exercise columnar file and facet boundaries, keyed
+and unkeyed replacement, and elapsed-time easing. Pileup tests verify that
+lane state spans files within a facet and resets for the next facet.
+Genome resolution lives at the Core binding boundary, which supplies
+chromosome offsets to the isolated coordinate transform.
+
+The workspace functional suites passed 5,874 tests with the release
+fixtures excluded due to their known failures. Core type checking, lint on
+the changed files, the production build, minimal bundle verification,
+and release policy checks passed. The cleanup has no independent release
+impact.
