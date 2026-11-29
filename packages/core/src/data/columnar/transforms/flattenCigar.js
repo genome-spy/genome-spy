@@ -33,12 +33,17 @@ export function createFlattenCigar(
                     throw new Error(
                         `Malformed CIGAR string: ${JSON.stringify(cigar)}`
                     );
-                for (const op of walkCigar(cigar, start))
+                for (const op of walkCigar(cigar, start)) {
                     emit(
-                        ...names.map(
-                            (name) => op[/** @type {keyof typeof op} */ (name)]
-                        )
+                        op.cigarOp,
+                        op.cigarStart,
+                        op.cigarEnd,
+                        op.cigarLength,
+                        op.readStart,
+                        op.readEnd,
+                        op.cigarType
                     );
+                }
             };
         },
         { copyFields, fixedFileShape: true }

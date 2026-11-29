@@ -3842,3 +3842,14 @@ buffers. Timings include settling the graph and exclude preparation and readout.
 The collector outputs matched in all cases. The ordinary Array column format
 also preserves missing slots, and invalid shapes are rejected before they reach
 the graph.
+
+### CIGAR expansion argument allocation
+
+`flattenCigar` now writes each operation's seven values directly to the
+existing expansion writer. The previous loop built and spread a temporary
+array for every operation.
+
+With 96,000 prepared records and 480,000 output operations, median named-column
+update time fell from 103.62 to 64.56 ms across 17 measured pairs. The middle
+half moved from 102.71–133.21 ms to 63.89–67.58 ms. The paired outputs matched
+and the CIGAR and alignment mismatch suites passed.
