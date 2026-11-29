@@ -4475,3 +4475,33 @@ ordered output matched, including repeated selections and absent fields.
 Reusing the temporary field pairs saved another 2–3 ms on BAM in the
 prototype. The production reader keeps the simpler field loop and shares the
 packed buffers through the existing column representation.
+
+### Grouping guarantees follow-up
+
+The columnar engine delivers the grouping optimization proposed for Stack.
+CategoricalCoverage certifies contiguous span keys within each logical facet
+and records their exclusive row ends. Lookup and Formula can carry the
+guarantee through writes to other fields. A selective Filter preserves key
+contiguity and discards the old positions. File provenance travels with
+blocks, including when a group crosses a file boundary. The row-engine
+proposal to publish individual groups downstream is retired with that engine.
+[ChromHMM verification](#chromhmm-rebaseline-and-coverage-group-ends)
+
+Stack groups one span at a time on certified input, while its output builder
+still accumulates a facet-wide array of row references. The old Epilogos
+prototype reduced row-engine summary time by 21–23% on the 264-profile,
+16 Mb workload. Its largest grouping buffer held about 303,000 rows, and
+each span had at most 15. Use that workload to remeasure peak temporary
+memory and time against today's columnar Stack before changing output
+assembly. Keep stack bounds, row order, and file provenance in the comparison.
+
+Aggregate still groups through maps. Count and dense numeric sums already
+avoid buffering measure values. If a workload with exact quantiles or another
+buffered reducer warrants it, try finalizing one certified primitive key run
+at a time with the existing reducers. Test runs that cross file blocks,
+separate facets, and empty inputs. Compound keys need a proof that preserves
+the current nested output order. For input `(A,x), (B,y), (A,z)`, the full
+tuples each occupy one run and Aggregate emits `A/x, A/z, B/y`. The
+sample-ordered Epilogos background has repeating state keys and is a useful
+fallback control. A sort can establish a grouping guarantee when its
+comparator ties agree with the reducer's key equality.
