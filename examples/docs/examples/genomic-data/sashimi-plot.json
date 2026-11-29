@@ -95,6 +95,12 @@
           "expr": "datum.score >= minUniquelyMappedReads"
         },
         {
+          "type": "linearizeGenomicCoordinate",
+          "chrom": "chrom",
+          "pos": ["chromStart", "chromEnd"],
+          "as": ["junctionStart", "junctionEnd"]
+        },
+        {
           "type": "formula",
           "expr": "datum.chromEnd - datum.chromStart",
           "as": "span"
@@ -117,13 +123,8 @@
           },
 
           "encoding": {
-            "x": {
-              "chrom": "chrom",
-              "pos": "chromStart",
-              "type": "locus",
-              "band": 0
-            },
-            "x2": { "chrom": "chrom", "pos": "chromEnd", "band": 0 },
+            "x": { "field": "junctionStart", "type": "locus", "band": 0 },
+            "x2": { "field": "junctionEnd", "band": 0 },
             "y": {
               "field": "span",
               "type": "quantitative",
@@ -142,13 +143,13 @@
           "transform": [
             {
               "type": "formula",
-              "expr": "(datum.chromEnd + datum.chromStart) / 2",
+              "expr": "(datum.junctionEnd + datum.junctionStart) / 2",
               "as": "center"
             }
           ],
 
           "encoding": {
-            "x": { "chrom": "chrom", "pos": "center", "type": "locus" },
+            "x": { "field": "center", "type": "locus" },
             "y": { "field": "span", "type": "quantitative" },
             "text": { "field": "score", "type": "quantitative" }
           },

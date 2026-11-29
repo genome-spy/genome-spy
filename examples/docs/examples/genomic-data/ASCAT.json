@@ -9,9 +9,19 @@
 
   "assembly": "hg18",
 
+  "params": [{ "name": "chr14Length", "value": 106368585 }],
+
   "data": {
     "url": "https://data.genomespy.app/sample-data/ASCAT/segments_S96.tsv"
   },
+
+  "transform": [
+    {
+      "type": "formula",
+      "expr": "+datum.chr === 14 ? min(datum.endpos, chr14Length + 1) : datum.endpos",
+      "as": "endpos"
+    }
+  ],
 
   "resolve": { "axis": { "x": "shared" } },
 
@@ -101,6 +111,13 @@
             "url": "https://data.genomespy.app/sample-data/ASCAT/raw_S96.tsv"
           },
 
+          "transform": [
+            {
+              "type": "filter",
+              "expr": "+datum.chr !== 14 || datum.pos <= chr14Length"
+            }
+          ],
+
           "title": "Single probe",
 
           "mark": {
@@ -148,7 +165,12 @@
             "url": "https://data.genomespy.app/sample-data/ASCAT/raw_S96.tsv"
           },
 
-          "transform": [{ "type": "filter", "expr": "datum.baf !== null" }],
+          "transform": [
+            {
+              "type": "filter",
+              "expr": "datum.baf !== null && (+datum.chr !== 14 || datum.pos <= chr14Length)"
+            }
+          ],
 
           "title": "Single probe",
 

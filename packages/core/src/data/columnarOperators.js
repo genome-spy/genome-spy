@@ -65,6 +65,11 @@ export function getLocusGenome(view, channel = "x") {
     return genome;
 }
 
+/** @param {ReturnType<typeof getLocusGenome>} genome */
+export function linearizationAssembly(genome) {
+    return { totalSize: genome.totalSize, contigs: genome.chromosomesByName };
+}
+
 /**
  * Binds authored options and the Core expression environment to native operators.
  * @param {import("../spec/transform.js").TransformParams} spec
@@ -184,7 +189,7 @@ function createOperator(spec, compile, view, refs, facetBindings, locate) {
                 input,
                 view.paramRuntime.signal(
                     input,
-                    getLocusGenome(view, spec.channel).cumulativeChromPositions
+                    linearizationAssembly(getLocusGenome(view, spec.channel))
                 )
             );
             return createLinearizeGenomicCoordinate(spec, input, locate);

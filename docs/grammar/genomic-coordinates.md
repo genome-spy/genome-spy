@@ -231,11 +231,15 @@ linearized. The `offset` property is explained [below](#coordinate-counting).
 ## Coordinate counting
 
 The `offset` property allows for aligning and adjusting for different coordinate
-notations: zero or one based, closed or half-open. The offset is added to the
-final coordinate.
+notations: zero or one based, closed or half-open. GenomeSpy subtracts the
+offset from the position. The resulting position must be a whole number between
+zero and the contig length. An interval may end at the contig length.
 
-GenomeSpy's [`"locus"`](scale.md#locus-scale) scale expects
-**half-open**, **zero-based** coordinates.
+GenomeSpy's [`"locus"`](scale.md#locus-scale) scale expects **half-open**,
+**zero-based** coordinates. For fractional display positions such as interval
+midpoints, linearize the endpoints first and compute the midpoint afterward.
+Use an already linearized `field` when a coordinate intentionally extends beyond
+a contig.
 
 Read more about coordinates at the [UCSC Genome Browser
 Blog](https://genome-blog.gi.ucsc.edu/blog/2016/12/12/the-ucsc-genome-browser-coordinate-counting-systems/).

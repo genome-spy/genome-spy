@@ -415,7 +415,15 @@ test("cross repeats sparse and structured primary cells in selected order", () =
     });
 });
 
-test("assembly configuration is a scoped input to coordinate linearization", () => {
+test("linearization chooses coordinate storage from the current assembly", () => {
+    const uint32Max = 2 ** 32 - 1;
+    /** @param {number} totalSize */
+    const assembly = (totalSize) => ({
+        totalSize,
+        contigs: new Map([
+            ["contig", { continuousStart: totalSize - 10, size: 10 }],
+        ]),
+    });
     const pipeline = columnPipeline(
         [
             createLinearizeGenomicCoordinate({
@@ -425,17 +433,25 @@ test("assembly configuration is a scoped input to coordinate linearization", () 
                 offset: 1,
             }),
         ],
-        { chromosomeOffsets: new Map([["contig", 200]]) }
+        { assembly: assembly(uint32Max) }
     );
     pipeline.submit([
         {
             key: null,
-            blocks: [packRows([{ chrom: "contig", start: 1, end: 4 }])],
+            blocks: [packRows([{ chrom: "contig", start: "1", end: 11 }])],
         },
     ]);
-    expect(pipeline.read()[0]).toMatchObject({ left: 200, right: 203 });
-    pipeline.replay({ chromosomeOffsets: new Map([["contig", 240]]) });
-    expect(pipeline.read()[0]).toMatchObject({ left: 240, right: 243 });
+    const before = pipeline.snapshot();
+    expect(before.facets[0].blocks[0].columns.right).toEqual(
+        Uint32Array.of(uint32Max)
+    );
+    expect(before.readRow(0)).toMatchObject({ left: uint32Max - 10 });
+
+    pipeline.replay({ assembly: assembly(uint32Max + 1) });
+    expect(pipeline.snapshot().facets[0].blocks[0].columns.right).toEqual(
+        Float64Array.of(uint32Max + 1)
+    );
+    expect(before.readRow(0).right).toBe(uint32Max);
 });
 
 test("replacement data satisfies a queued debounce using the current parameter", () => {

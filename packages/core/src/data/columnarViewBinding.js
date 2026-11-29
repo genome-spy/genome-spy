@@ -7,7 +7,11 @@ import {
     createPublish,
 } from "./columnar/index.js";
 import ColumnarReadout from "./columnarReadout.js";
-import { bindColumnarOperator, getLocusGenome } from "./columnarOperators.js";
+import {
+    bindColumnarOperator,
+    getLocusGenome,
+    linearizationAssembly,
+} from "./columnarOperators.js";
 import {
     broadcastSubtreeDataReady,
     initializeBoundViews,
@@ -327,11 +331,11 @@ export default class ColumnarViewBinding {
                 this.#encodingRewrites.push(linearize.rewrite);
                 for (const spec of linearize.transforms) {
                     const genome = getLocusGenome(view, spec.channel);
-                    const offsets = this.#own(
+                    const assembly = this.#own(
                         owner,
                         this.#graph.parameter(
-                            "chromosomeOffsets",
-                            genome.cumulativeChromPositions
+                            "assembly",
+                            linearizationAssembly(genome)
                         )
                     );
                     relation = this.#own(
@@ -339,7 +343,7 @@ export default class ColumnarViewBinding {
                         this.#graph.transform(
                             relation,
                             createLinearizeGenomicCoordinate(spec),
-                            { parameters: { chromosomeOffsets: offsets } }
+                            { parameters: { assembly } }
                         )
                     );
                     this.#transformOrigins.set(relation, {
