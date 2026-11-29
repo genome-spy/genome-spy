@@ -1,5 +1,6 @@
 import { mapBlocks, physicalIndex, rowCount } from "../block.js";
-import { hasCell, readCell } from "../nestedColumns.js";
+import { getColumn } from "../fields.js";
+import { hasCell, isList, isStruct, readCell } from "../nestedColumns.js";
 
 /** @param {{columnRegex: string | string[], asValue: string | string[], skipRegex?: string, asKey?: string}} spec @returns {import("../graph.js").Operator} */
 export function createRegexFold({
@@ -66,23 +67,33 @@ export function createRegexFold({
                 const length = count * layout.samples.size;
                 const fields = [...layout.retained, asKey, ...names];
                 const columns = fields.map(() => new Array(length));
+                /** @param {string} field @returns {(row: number) => unknown} */
+                const bind = (field) => {
+                    const column = getColumn(block, field);
+                    if (!column) return () => undefined;
+                    if (isList(column) || isStruct(column))
+                        return (row) => readCell(column, row);
+                    return (row) => column[row];
+                };
+                const retained = layout.retained.map(bind);
+                const samples = Array.from(
+                    layout.samples,
+                    ([sample, sources]) => ({
+                        sample,
+                        reads: names.map((_, i) => bind(sources[i])),
+                    })
+                );
+
                 let out = 0;
-                /** @param {string} field @param {number} row */
-                const read = (field, row) =>
-                    Object.hasOwn(block.columns, field)
-                        ? readCell(block.columns[field], row)
-                        : undefined;
                 for (let i = 0; i < count; i++) {
                     const row = physicalIndex(block, i);
-                    for (const [sample, sources] of layout.samples) {
-                        for (let j = 0; j < layout.retained.length; j++)
-                            columns[j][out] = read(layout.retained[j], row);
-                        columns[layout.retained.length][out] = sample;
-                        for (let j = 0; j < names.length; j++)
-                            columns[layout.retained.length + 1 + j][out] = read(
-                                sources[j],
-                                row
-                            );
+                    for (const { sample, reads } of samples) {
+                        for (let j = 0; j < retained.length; j++)
+                            columns[j][out] = retained[j](row);
+                        columns[retained.length][out] = sample;
+                        for (let j = 0; j < reads.length; j++)
+                            columns[retained.length + 1 + j][out] =
+                                reads[j](row);
                         out++;
                     }
                 }

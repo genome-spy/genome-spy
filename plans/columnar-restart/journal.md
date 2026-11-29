@@ -3867,3 +3867,14 @@ At 96,000 rows, the median prepared-column Formula replay for
 `datum[metric] + 1` fell from 54.62 to 0.15 ms across 15 measured pairs. Full
 replacement fell from 53.95 to 0.18 ms. Ordinary Formula replacement held at
 0.22 ms and Filter at 0.17 ms. All collector outputs matched.
+
+### Regex fold field binding
+
+RegexFold now resolves retained and folded fields before iterating a block.
+Plain columns use direct reads. Packed nested columns still materialize their
+cell values, and missing source fields emit undefined as before. This also
+moves sample-map traversal out of the row loop.
+
+The median for 24,000 prepared rows folded into 96,000 output rows fell from
+4.07 to 1.19 ms across 21 measured pairs. The paired outputs matched and the
+RegexFold suite passed.
