@@ -1,10 +1,13 @@
-import { bindBlockRowField } from "../blockRows.js";
+import { separateRepeatedRows } from "../block.js";
+import { bindBlockRowField, blockRows, selectBlockRuns } from "../blockRows.js";
 import { fieldPath } from "../fields.js";
 import {
     createScoredLabelSelector,
     getScoredLabelChannel,
 } from "../kernels/scoredLabelSelection.js";
-import { layoutRows } from "./layoutRows.js";
+
+/** @typedef {import("../block.js").Block} Block */
+/** @typedef {import("../blockRows.js").BlockRow} BlockRow */
 
 /** @param {import("../../../spec/transform.js").FilterScoredLabelsParams} spec @param {string} [geometryInput] @param {import("../fields.js").LocateField} [locate] @returns {import("../graph.js").Operator} */
 export function createFilterScoredLabels(
@@ -23,6 +26,10 @@ export function createFilterScoredLabels(
         ? bindBlockRowField(locate(spec.lane, "lane"))
         : () => 0;
     const as = spec.asMidpoint;
+    // The published blocks determine the sort order independently of the viewport.
+    /** @type {WeakMap<readonly Block[], BlockRow[]>} */
+    const orders = new WeakMap();
+
     return {
         name: "filterScoredLabels",
         parameters: [geometryInput],
@@ -40,15 +47,43 @@ export function createFilterScoredLabels(
                 { start, end, score, width, lane }
             );
             return table.map((facet) => {
-                const layout = layoutRows(facet.blocks, as ? [as] : []);
-                /** @type {import("../blockRows.js").BlockRow[]} */
+                let order = orders.get(facet.blocks);
+                if (!order) {
+                    order = Array.from(
+                        blockRows(facet.blocks.map(separateRepeatedRows))
+                    );
+                    order.sort((left, right) => start(left) - start(right));
+                    orders.set(facet.blocks, order);
+                }
+
+                /** @type {BlockRow[]} */
                 const selected = [];
-                layout.rows.sort((left, right) => start(left) - start(right));
-                select(layout.rows, (row, midpoint) => {
+                /** @type {Map<Block, {block: Block, column: number[]}> | undefined} */
+                const midpoints = as ? new Map() : undefined;
+                select(order, (row, midpoint) => {
                     selected.push(row);
-                    if (as) layout.write(row, 0, midpoint);
+                    if (midpoints) {
+                        const { block, index } = row;
+                        let output = midpoints.get(block);
+                        if (!output) {
+                            const column = new Array(block.length);
+                            output = {
+                                block: {
+                                    ...block,
+                                    columns: { ...block.columns, [as]: column },
+                                },
+                                column,
+                            };
+                            midpoints.set(block, output);
+                        }
+                        output.column[index] = midpoint;
+                    }
                 });
-                return { ...facet, blocks: layout.select(selected) };
+                const blocks = selectBlockRuns(
+                    selected,
+                    midpoints && ((block) => midpoints.get(block).block)
+                );
+                return { ...facet, blocks };
             });
         },
     };
