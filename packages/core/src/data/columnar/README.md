@@ -11,7 +11,10 @@ covers source ownership, readiness, and view lifetime.
 
 The graph also runs directly over in-memory inputs. Tests and
 [the isolated benchmark workspace](../../../../dataflow-bench) use the same
-operators and settlement path as Core.
+operators and settlement path as Core. Run `npm run check:dataflow` from the
+repository root to check the
+[runtime import rules](../../../../../.dependency-cruiser.dataflow.js) that CI
+enforces for Core and App.
 
 ## Working with tables
 

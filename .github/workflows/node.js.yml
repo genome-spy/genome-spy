@@ -27,6 +27,8 @@ jobs:
                   cache: "npm"
             - run: npm ci
             - run: npm run lint
+            - name: Check dataflow imports
+              run: npm run check:dataflow
             - name: Lint release scripts
               run: >-
                   npx eslint scripts/release.mjs scripts/checkChangesets.mjs

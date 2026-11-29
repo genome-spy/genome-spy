@@ -63,6 +63,7 @@
     "generate:doc-types": "uv run --group docs python scripts/generate-doc-types.py",
     "check:doc-types": "uv run --group docs python scripts/generate-doc-types.py --check",
     "lint": "eslint packages/*/src/",
+    "check:dataflow": "depcruise --config .dependency-cruiser.dataflow.js packages/core/src packages/app/src",
     "test": "vitest run",
     "start": "npm -w @genome-spy/app run dev",
     "smoke:examples": "npm -w @genome-spy/core run smoke:examples",
