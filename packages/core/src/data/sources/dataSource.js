@@ -125,10 +125,6 @@ export default class DataSource extends FlowNode {
         // override
     }
 
-    get replaySource() {
-        return this;
-    }
-
     get replaysSynchronously() {
         return "loadSynchronously" in this;
     }

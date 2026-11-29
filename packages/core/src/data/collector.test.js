@@ -3,7 +3,6 @@ import { describe, expect, test, vi } from "vitest";
 import Collector from "./collector.js";
 import { UNIQUE_ID_KEY } from "./columnar/kernels/identifierAllocator.js";
 import { toRegularArray } from "../utils/domainArray.js";
-import CloneTransform from "./transforms/clone.js";
 
 const data = [1, 5, 2, 4, 3].map((x) => ({ x }));
 
@@ -170,11 +169,9 @@ test("grouping, sorting, and replay preserve physical row shapes", () => {
         groupby: ["g"],
         sort: { field: "v" },
     });
-    const clone = new CloneTransform();
-    const beginBatch = vi.spyOn(clone, "beginBatch");
     const output = new Collector();
-    collector.addChild(clone);
-    clone.addChild(output);
+    const beginBatch = vi.spyOn(output, "beginBatch");
+    collector.addChild(output);
 
     // Sorting interleaves files whose rows have different fields.
     collector.beginBatch({ type: "file", url: "first" });

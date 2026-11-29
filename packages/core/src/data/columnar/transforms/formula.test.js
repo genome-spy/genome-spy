@@ -1,3 +1,4 @@
+import { createHeadlessEngine } from "../../../genomeSpy/headlessBootstrap.js";
 import { expect, test, vi } from "vitest";
 import { compileExpression } from "../../../paramRuntime/expressionCompiler.js";
 import { createFormula } from "./formula.js";
@@ -250,4 +251,23 @@ test("binds replacement columns and reports missing fields in logical row order"
         required: true,
         derived: 4,
     });
+});
+
+test("validates fields after upstream transforms produce them", async () => {
+    const { view } = await createHeadlessEngine({
+        data: { values: [{ label: "abc" }] },
+        transform: [
+            { type: "formula", expr: "length(datum.label)", as: "labelWidth" },
+            {
+                type: "formula",
+                expr: "datum.labelWidth + 10",
+                as: "collisionWidth",
+            },
+        ],
+        mark: "point",
+    });
+    expect(Array.from(view.getDataReadout().getData())).toMatchObject([
+        { labelWidth: 3, collisionWidth: 13 },
+    ]);
+    view.disposeSubtree();
 });

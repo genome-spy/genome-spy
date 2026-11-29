@@ -239,10 +239,6 @@ export default class Collector extends FlowNode {
         }
     }
 
-    get replaySource() {
-        return this;
-    }
-
     get replaysSynchronously() {
         return true;
     }

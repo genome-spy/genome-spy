@@ -1,5 +1,4 @@
 import ViewParamRuntime from "../paramRuntime/viewParamRuntime.js";
-import Collector from "./collector.js";
 import FlowNode from "./flowNode.js";
 
 /**
@@ -11,25 +10,6 @@ export function makeParamRuntimeProvider() {
     return {
         paramRuntime: runtime,
     };
-}
-
-/**
- *
- * @param {import("./flowNode.js").default} flowNode
- * @param {any[]} data
- */
-export function processData(flowNode, data) {
-    const collector = new Collector();
-    flowNode.addChild(collector);
-
-    for (const d of data) {
-        flowNode.handle(d);
-    }
-    flowNode.complete();
-
-    flowNode.removeChild(collector);
-
-    return [...collector.getData()];
 }
 
 /**

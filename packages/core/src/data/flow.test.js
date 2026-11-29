@@ -1,11 +1,6 @@
 import { describe, expect, test } from "vitest";
-import FilterTransform from "./transforms/filter.js";
-import FormulaTransform from "./transforms/formula.js";
 import Collector from "./collector.js";
-import {
-    SynchronousSequenceSource,
-    makeParamRuntimeProvider,
-} from "./flowTestUtils.js";
+import { SynchronousSequenceSource } from "./flowTestUtils.js";
 
 describe("Test flow graphs", () => {
     test("Trivial graph: sequence to collector", () => {
@@ -39,41 +34,6 @@ describe("Test flow graphs", () => {
 
         expect(collector2.getData()).toEqual(
             [0, 1, 2, 3, 4].map((d) => ({
-                data: d,
-            }))
-        );
-    });
-
-    test.skip("Implement stub for ParamRuntime");
-
-    test("Longer chain of nodes", () => {
-        const source = new SynchronousSequenceSource(10);
-        const filter = new FilterTransform(
-            {
-                type: "filter",
-                expr: "datum.data < 5",
-            },
-            makeParamRuntimeProvider()
-        );
-        const formula = new FormulaTransform(
-            {
-                type: "formula",
-                expr: "datum.data * 2",
-                as: "data",
-            },
-            makeParamRuntimeProvider()
-        );
-        const collector = new Collector();
-
-        source.addChild(filter);
-        filter.addChild(formula);
-        formula.addChild(collector);
-
-        source.visit((node) => node.initialize());
-        source.dispatch();
-
-        expect(collector.getData()).toEqual(
-            [0, 2, 4, 6, 8].map((d) => ({
                 data: d,
             }))
         );

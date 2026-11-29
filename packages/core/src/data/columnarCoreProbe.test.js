@@ -74,31 +74,56 @@ async function openProbe(invalidatePicks) {
 
 const all = /** @type {const} */ ({ scope: "all", limit: 10 });
 
-test("replays a columnar interval filter when its brush changes", async () => {
-    const { view } = await createHeadlessEngine({
-        name: "filtered",
-        params: [
-            {
-                name: "brush",
-                select: { type: "interval", encodings: ["x"] },
+test.each([true, false])(
+    "reacts to both interval axes and the empty=%s policy",
+    async (empty) => {
+        const rows = [
+            { id: "x-only", x: 5, y: 50 },
+            { id: "y-only", x: 50, y: 5 },
+            { id: "both", x: 5, y: 5 },
+            { id: "neither", x: 50, y: 50 },
+        ];
+        const { view } = await createHeadlessEngine({
+            params: [
+                {
+                    name: "brush",
+                    select: { type: "interval", encodings: ["x", "y"] },
+                },
+            ],
+            data: { values: rows },
+            transform: [
+                {
+                    type: "filter",
+                    param: "brush",
+                    fields: { x: "x", y: "y" },
+                    empty,
+                },
+            ],
+            mark: "point",
+            encoding: {
+                x: { field: "x", type: "quantitative", axis: null },
+                y: { field: "y", type: "quantitative", axis: null },
             },
-        ],
-        data: { values: [{ pos: 1 }, { pos: 4 }, { pos: 8 }] },
-        transform: [{ type: "filter", param: "brush", fields: { x: "pos" } }],
-        mark: "point",
-        encoding: {
-            x: { field: "pos", type: "quantitative", axis: null },
-        },
-    });
-    onTestFinished(() => view.disposeSubtree());
-    const filtered = unit(view, "filtered");
-    const readout = filtered.getDataReadout();
-    expect([...readout.getData()].map((row) => row.pos)).toEqual([1, 4, 8]);
+        });
+        onTestFinished(() => view.disposeSubtree());
+        const ids = () =>
+            Array.from(view.getDataReadout().getData(), ({ id }) => id);
+        expect(ids()).toEqual(empty ? rows.map(({ id }) => id) : []);
 
-    filtered.paramRuntime.setValue("brush", intervalSelection({ x: [3, 6] }));
-    await view.paramRuntime.whenPropagated();
-    expect([...readout.getData()].map((row) => row.pos)).toEqual([4]);
-});
+        view.paramRuntime.setValue(
+            "brush",
+            intervalSelection({ x: [0, 10], y: [0, 10] })
+        );
+        await view.paramRuntime.whenPropagated();
+        expect(ids()).toEqual(["both"]);
+        view.paramRuntime.setValue(
+            "brush",
+            intervalSelection({ x: [40, 60], y: [0, 10] })
+        );
+        await view.paramRuntime.whenPropagated();
+        expect(ids()).toEqual(["y-only"]);
+    }
+);
 
 test.each([
     {

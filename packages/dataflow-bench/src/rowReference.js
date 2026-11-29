@@ -6,9 +6,9 @@
 /**
  * @typedef {[
  *   typeof import("../../core/src/data/collector.js"),
- *   typeof import("../../core/src/data/flowNode.js"),
+ *   { BEHAVIOR_MODIFIES: number },
  *   { optimizeFlowGraph(root: import("../../core/src/data/flowNode.js").default): void },
- *   typeof import("../../core/src/data/transforms/clone.js"),
+ *   { default: new () => import("../../core/src/data/flowNode.js").default },
  *   { default(spec: Spec, view: import("../../core/src/view/view.js").default): import("../../core/src/data/flowNode.js").default },
  *   typeof import("../../core/src/paramRuntime/viewParamRuntime.js")
  * ]} RowModules
