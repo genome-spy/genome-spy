@@ -67,6 +67,48 @@ test("lets expressions observe the whole record and a computed field", () => {
     expect(output.readRow(1).observed).toEqual([true, true, 5]);
 });
 
+test("rebinds a parameter-selected field and preserves missing computed values", () => {
+    const graph = new Graph();
+    const source = graph.source("input");
+    const key = graph.parameter("key", "first");
+    const formula = createFormula(
+        { expr: "datum[key]", as: "value" },
+        compileExpression
+    );
+    const output = graph.collect(
+        graph.transform(source, formula, { parameters: { key } }),
+        "output"
+    );
+    const block = packRows([{ first: 1, second: 2 }, { first: 3 }]);
+    graph.settle({
+        sources: new Map([
+            [
+                source,
+                {
+                    status: "ready",
+                    table: [{ key: null, blocks: [block] }],
+                },
+            ],
+        ]),
+    });
+
+    const values = () => {
+        const result = graph.read(output);
+        if (result.status !== "ready")
+            throw new Error("Expected Formula output.");
+        return [
+            result.snapshot.readRow(0).value,
+            result.snapshot.readRow(1).value,
+        ];
+    };
+
+    expect(values()).toEqual([1, 3]);
+    graph.settle({ parameters: new Map([[key, "second"]]) });
+    expect(values()).toEqual([2, undefined]);
+    graph.settle({ parameters: new Map([[key, "absent"]]) });
+    expect(values()).toEqual([undefined, undefined]);
+});
+
 test("preserves inherited properties in sparse nested records", () => {
     const ownProperties = new Array(2);
     ownProperties[1] = null;

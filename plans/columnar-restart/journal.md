@@ -3853,3 +3853,17 @@ With 96,000 prepared records and 480,000 output operations, median named-column
 update time fell from 103.62 to 64.56 ms across 17 measured pairs. The middle
 half moved from 102.71–133.21 ms to 63.89–67.58 ms. The paired outputs matched
 and the CIGAR and alignment mismatch suites passed.
+
+### Parameter-selected expression fields
+
+Formula and Filter can bind a computed datum field once per block when the
+key is a string supplied by the expression's parameter scope. The generated
+kernel indexes the chosen column. The authored evaluator still handles
+sparse or absent columns, coercible keys, and expressions that observe the
+record as a value. The authored dependency list keeps dynamic key changes
+reactive even when the generated kernel only reads the bound column.
+
+At 96,000 rows, the median prepared-column Formula replay for
+`datum[metric] + 1` fell from 54.62 to 0.15 ms across 15 measured pairs. Full
+replacement fell from 53.95 to 0.18 ms. Ordinary Formula replacement held at
+0.22 ms and Filter at 0.17 ms. All collector outputs matched.

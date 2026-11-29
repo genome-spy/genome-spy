@@ -14,6 +14,7 @@ import { hasCell } from "../nestedColumns.js";
 /** @typedef {import("../block.js").Block} Block */
 /** @typedef {import("../graph.js").Values} Values */
 /** @typedef {import("../../../types/embedApi.js").SpecLocation} SpecLocation */
+/** @typedef {{path: readonly string[]} | {parameter: string}} ColumnRead */
 /** @typedef {{formula: unknown[] | Float64Array, filter: Uint32Array}} BlockOutput */
 /** @typedef {<K extends keyof BlockOutput>(kind: K) => (globals: Values, length: number, selection: Uint32Array | undefined) => BlockOutput[K]} BlockEvaluatorFactory */
 /** @typedef {(expr: string) => {globals: readonly string[], dependencies?: readonly string[], createEvaluator?: (globals: Values) => (datum: any) => unknown, createBlockEvaluator?: BlockEvaluatorFactory}} ExpressionCompiler */
@@ -115,8 +116,10 @@ export function compileColumnExpression(
         });
     }
 
-    /** @type {Map<MemberExpression, readonly string[]>} */
+    /** @type {Map<MemberExpression, ColumnRead>} */
     const fieldReads = new Map();
+    /** @type {Map<MemberExpression, string>} */
+    const computedReads = new Map();
     /** @type {Identifier[]} */
     const datumIdentifiers = [];
     const syntax = new WeakSet();
@@ -133,7 +136,14 @@ export function compileColumnExpression(
                 if (node.object.type === "MemberExpression")
                     nestedReads.add(node.object);
                 else syntax.add(node.object);
-                fieldReads.set(node, path);
+                fieldReads.set(node, { path });
+            } else if (
+                node.computed &&
+                node.object.type === "Identifier" &&
+                node.object.name === "datum" &&
+                node.property.type === "Identifier"
+            ) {
+                computedReads.set(node, node.property.name);
             }
             if (!node.computed) syntax.add(node.property);
         } else if (node.type === "Property") {
@@ -156,13 +166,29 @@ export function compileColumnExpression(
         return slot;
     }
 
+    // The host distinguishes bound parameters from built-in identifiers.
+    // A parameter's string value chooses a column once per block.
+    let authoredEvaluator = computedReads.size
+        ? compileEvaluator(expr)
+        : undefined;
+    for (const [node, parameter] of computedReads) {
+        if (authoredEvaluator.globals.includes(parameter)) {
+            fieldReads.set(node, { parameter });
+            syntax.add(node.object);
+        }
+    }
+
     const observesRecord = datumIdentifiers.some((node) => !syntax.has(node));
-    /** @type {Map<string, {path: readonly string[], slot: string}>} */
+    /** @type {Set<string>} */
+    const required = new Set();
+    /** @type {Map<string, ColumnRead & {slot: string}>} */
     const columns = new Map();
-    for (const [node, path] of fieldReads) {
+    for (const [node, read] of fieldReads) {
         if (observesRecord || nestedReads.has(node)) continue;
-        const key = JSON.stringify(path);
-        if (!columns.has(key)) columns.set(key, { path, slot: allocateSlot() });
+        if ("path" in read) required.add(read.path[0]);
+        const key = JSON.stringify(read);
+        if (!columns.has(key))
+            columns.set(key, { ...read, slot: allocateSlot() });
         node.object = identifier(columns.get(key).slot);
         node.property = identifier("datum");
         node.computed = true;
@@ -190,12 +216,15 @@ export function compileColumnExpression(
         return evaluator;
     }
 
-    const evaluator = compileEvaluator(
-        observesRecord ? expr : serialize(tree).code
-    );
-    let authoredEvaluator = observesRecord ? evaluator : undefined;
+    if (observesRecord) authoredEvaluator ??= compileEvaluator(expr);
+    const evaluator = observesRecord
+        ? authoredEvaluator
+        : compileEvaluator(serialize(tree).code);
     const internal = new Set(columns.values().map(({ slot }) => slot));
-    const globalsUsed = evaluator.globals.filter((name) => !internal.has(name));
+    const dependencySource = authoredEvaluator ?? evaluator;
+    const globalsUsed = dependencySource.globals.filter(
+        (name) => !internal.has(name)
+    );
     const facetFields = globalsUsed.filter((name) =>
         Object.hasOwn(facetBindings, name)
     );
@@ -204,11 +233,10 @@ export function compileColumnExpression(
             ...globalsUsed.filter(
                 (name) => !Object.hasOwn(facetBindings, name)
             ),
-            ...(evaluator.dependencies ?? []),
+            ...(dependencySource.dependencies ?? []),
         ])
     );
 
-    const required = new Set(columns.values().map(({ path }) => path[0]));
     const evaluateBlock =
         kind && !observesRecord
             ? evaluator.createBlockEvaluator?.(kind)
@@ -249,11 +277,23 @@ export function compileColumnExpression(
             });
         const indexed =
             complete &&
-            columns.values().every(({ path, slot }) => {
-                const column = findColumnPath(block, path);
+            columns.values().every((read) => {
+                let column;
+                if ("path" in read) {
+                    column = findColumnPath(block, read.path);
+                } else {
+                    const name = globals[read.parameter];
+                    if (typeof name !== "string") return false;
+                    column = getColumn(block, name);
+                    if (
+                        !column ||
+                        firstMissingCell(block, column) !== undefined
+                    )
+                        return false;
+                }
                 if (!Array.isArray(column) && !ArrayBuffer.isView(column))
                     return false;
-                globals[slot] = column;
+                globals[read.slot] = column;
                 return true;
             });
         if (indexed) {
@@ -288,9 +328,10 @@ export function compileColumnExpression(
         // errors at the original evaluation point, in logical row order.
         authoredEvaluator ??= compileEvaluator(expr);
         const evaluate = authoredEvaluator.createEvaluator(globals);
-        const readDatum = observesRecord
-            ? (/** @type {number} */ row) => materializeRow(block, row)
-            : bindStaticDatum(block, required, location);
+        const readDatum =
+            observesRecord || computedReads.size
+                ? (/** @type {number} */ row) => materializeRow(block, row)
+                : bindStaticDatum(block, required, location);
         return {
             evaluate: (/** @type {number} */ row) => evaluate(readDatum(row)),
         };
@@ -298,7 +339,7 @@ export function compileColumnExpression(
 
     return {
         parameters,
-        readsDatum: observesRecord || required.size > 0,
+        readsDatum: observesRecord || columns.size > 0,
         /** @param {Block} block @param {Values} values @param {Values} [facet] @param {SpecLocation} [location] */
         bind(block, values, facet = {}, location) {
             return prepare(block, values, facet, false, location).evaluate;
