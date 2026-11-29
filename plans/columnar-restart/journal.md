@@ -4005,3 +4005,31 @@ fixtures excluded due to their known failures. Core type checking, lint on
 the changed files, the production build, minimal bundle verification,
 and release policy checks passed. The cleanup has no independent release
 impact.
+
+### Retiring row coverage, set intersections, sampling, and record IDs
+
+This round deleted 433 production JavaScript lines and added 23 in Core,
+for a net reduction of 410 from `ee793fd32`. The Core delta against master
+`2b9f37ada` is now +4,078. The dedicated columnar directory contains 7,494
+production lines, down by five. The counts exclude tests, comments, blank
+lines, and declarations.
+
+| Cleanup | Commit | Net production lines removed |
+| --- | --- | ---: |
+| Coverage and set intersections | `787ce68ec` | 288 |
+| Reservoir sampling | `2aa88bfe9` | 75 |
+| Record identifier allocation | `42c60263a` | 47 |
+
+Coverage and set-intersection tests now exercise file and facet boundaries
+through columnar blocks. Coverage sweeps and set memberships are allocated
+per facet, so the kernels no longer need public reset methods. Point marks
+share the reservoir kernel with the columnar sample transform. The record-ID
+test verifies block reuse and separation across allocator instances without
+depending on IDs allocated by other tests.
+
+The first workspace run found one App test that still imported the retired
+identifier module. `64c21adb2` updated the import to the shared constant.
+The rerun passed 5,870 tests with the release fixtures excluded due to their
+known failures. Core and App type checking, lint on changed files, the
+Core production build, minimal bundle verification, and release policy
+checks passed.
