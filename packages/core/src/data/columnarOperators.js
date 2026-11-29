@@ -38,7 +38,6 @@ import {
 } from "./columnar/index.js";
 import { compileExpression } from "../paramRuntime/expressionCompiler.js";
 import { requestFont } from "../fonts/textMetrics.js";
-import { getLocusGenome } from "./transforms/linearizeGenomicCoordinate.js";
 import SingleAxisLazySource from "./sources/lazy/singleAxisLazySource.js";
 import { isSelfLookup } from "./transforms/lookup.js";
 import { makeSelectionTestExpression } from "../selection/selection.js";
@@ -47,6 +46,24 @@ import { locatedFieldPath } from "./columnar/fields.js";
 
 /** @typedef {import("../paramRuntime/types.js").ParamRef<unknown>} ParamRef */
 /** @typedef {import("./columnar/graph.js").Values} Values */
+
+/**
+ * @param {import("../view/view.js").default} view
+ * @param {"x" | "y"} channel
+ */
+export function getLocusGenome(view, channel = "x") {
+    if (channel !== "x" && channel !== "y") {
+        throw new Error("Invalid channel: " + channel);
+    }
+    const scale = view.getScaleResolution(channel).getScale();
+    const genome = "genome" in scale ? scale.genome() : undefined;
+    if (!genome) {
+        throw new Error(
+            "LinearizeGenomicCoordinate transform requires a locus scale!"
+        );
+    }
+    return genome;
+}
 
 /**
  * Binds authored options and the Core expression environment to native operators.

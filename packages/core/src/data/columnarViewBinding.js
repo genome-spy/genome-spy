@@ -10,7 +10,7 @@ import {
     rootListBlock,
 } from "./columnar/index.js";
 import ColumnarReadout from "./columnarReadout.js";
-import { bindColumnarOperator } from "./columnarOperators.js";
+import { bindColumnarOperator, getLocusGenome } from "./columnarOperators.js";
 import {
     broadcastSubtreeDataReady,
     initializeBoundViews,
@@ -23,7 +23,6 @@ import SingleAxisLazySource from "./sources/lazy/singleAxisLazySource.js";
 import NamedSource, { isNamedData } from "./sources/namedSource.js";
 import UrlSource from "./sources/urlSource.js";
 import { getAuxiliaryDataInput } from "./transforms/auxiliaryData.js";
-import { getLocusGenome } from "./transforms/linearizeGenomicCoordinate.js";
 import { isFieldDef } from "../encoder/encoder.js";
 import { annotateSpecError } from "../utils/specError.js";
 import UnitView from "../view/unitView.js";
