@@ -4033,3 +4033,38 @@ The rerun passed 5,870 tests with the release fixtures excluded due to their
 known failures. Core and App type checking, lint on changed files, the
 Core production build, minimal bundle verification, and release policy
 checks passed.
+
+### Retiring the remaining row transforms and replay scheduler
+
+The same Core JavaScript count fell by 1,393 lines from `a87f899d8`, with
+1,521 deleted and 128 added. Twelve deleted lines came from the in-tree
+`flowTestUtils.js` helper. The code-only reduction excluding that helper
+is 1,381 lines. The comparable Core delta against master `2b9f37ada` is
+now +2,685.
+
+| Cleanup | Commit | Net lines removed |
+| --- | --- | ---: |
+| Row side-input transforms and their publication tracking | `8e30c2870` | 649 |
+| Row Dendrogram and RegexFold, with file provenance restored | `618e0ab56` | 442 |
+| Derived dataset declarations without a row collector | `f39d7611c` | 36 |
+| Row Formula, Filter, Clone, and replay scheduling | `5a2891700` | 266 |
+
+The active graph tests cover side-table replacement, ready empty input,
+and viewport coverage. Coordinate lookup uses the same authored field
+location helper as the other operators. Dendrogram regression tests
+reproduced two failures before the fix: a faceted tree lost its edge file
+schemas and ungrouped files with identical node keys failed as one tree.
+Tree layout now follows the facet or physical file, and emitted edges
+retain their file for downstream transformations. A headless Tabix test
+also exercises RegexFold against files with different schemas.
+
+Published datasets carry their name, producer, and spec location in the
+lexical declaration. The graph owns the published relation. The remaining
+loader hooks still handle source publication, readiness, and disposal,
+and the loader fixtures still use the row collector. The historical benchmark
+loads the row engine from its pinned checkout.
+
+The workspace functional suites passed 5,824 tests. The run excluded the
+release fixtures because of their pre-existing failures. Core, App, and
+benchmark type checks, lint on changed files, the Core production build,
+minimal bundle verification, and release policy checks passed.
