@@ -75,6 +75,10 @@ function createLazySubtree(options = {}) {
             super(unitView, "x");
         }
 
+        start() {
+            this.publishData([], [0, 10]);
+        }
+
         isDataReadyForDomain() {
             return readyState.value;
         }
@@ -86,7 +90,7 @@ function createLazySubtree(options = {}) {
     })();
 
     const collector = readoutForSource(dataSource);
-    dataSource.publishData([], [0, 10]);
+    dataSource.start();
 
     unitView.getDataReadout = () => collector;
     unitView.context.columnarBinding = {

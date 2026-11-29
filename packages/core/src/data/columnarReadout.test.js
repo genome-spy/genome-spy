@@ -1,0 +1,182 @@
+import { expect, test, vi } from "vitest";
+import { snapshot } from "./columnar/collector.js";
+import { packRows } from "./columnar/fromRows.js";
+import { UNIQUE_ID_KEY } from "./columnar/kernels/identifierAllocator.js";
+import ColumnarReadout from "./columnarReadout.js";
+import { toRegularArray } from "../utils/domainArray.js";
+
+/** @param {ColumnarReadout} readout @param {Record<string, unknown>[]} rows @param {number} [revision] */
+function publish(readout, rows, revision = 1) {
+    readout.install({
+        status: "ready",
+        snapshot: snapshot([{ key: null, blocks: [packRows(rows)] }], revision),
+    });
+    readout.notify();
+}
+
+/** @param {string} field */
+function accessor(field) {
+    return /** @type {import("../types/encoder.js").Accessor<number>} */ (
+        (/** @type {Record<string, number>} */ row) => row[field]
+    );
+}
+
+test("finds composite keys and invalidates the index after a new publication", () => {
+    const readout = new ColumnarReadout();
+    publish(readout, [
+        { id: "a", chrom: "chr1", pos: 10 },
+        { id: "a", chrom: "chr2", pos: 20 },
+    ]);
+    const key = ["id", "chrom"];
+    expect(readout.findDatumByKey(key, ["a", "chr2"])).toEqual({
+        id: "a",
+        chrom: "chr2",
+        pos: 20,
+    });
+    expect(readout.findDatumByKey(key, ["a", "chr3"])).toBeUndefined();
+
+    publish(readout, [{ id: "a", chrom: "chr2", pos: 30 }], 2);
+    expect(readout.findDatumByKey(key, ["a", "chr1"])).toBeUndefined();
+    expect(readout.findDatumByKey(key, ["a", "chr2"])).toMatchObject({
+        pos: 30,
+    });
+});
+
+test("rejects duplicate and nullish keys in the accepted publication", () => {
+    const readout = new ColumnarReadout();
+    publish(readout, [
+        { id: "a", chrom: "chr1" },
+        { id: "a", chrom: "chr1" },
+    ]);
+    expect(() =>
+        readout.findDatumByKey(["id", "chrom"], ["a", "chr1"])
+    ).toThrow(/Duplicate key/);
+
+    publish(readout, [{ id: undefined }], 2);
+    expect(() => readout.findDatumByKey(["id"], ["a"])).toThrow(/undefined/);
+});
+
+test("finds only selected picking IDs and invalidates the last hit on replacement", () => {
+    const readout = new ColumnarReadout();
+    const first = { id: "visible", [UNIQUE_ID_KEY]: 10 };
+    const second = { id: "excluded", [UNIQUE_ID_KEY]: 20 };
+    readout.install({
+        status: "ready",
+        snapshot: snapshot(
+            [
+                {
+                    key: ["facet"],
+                    blocks: [
+                        {
+                            ...packRows([first, second]),
+                            selection: Uint32Array.of(0),
+                        },
+                    ],
+                },
+            ],
+            1
+        ),
+    });
+
+    expect(readout.findDatumByUniqueId(10)).toEqual(first);
+    expect(readout.findDatumByUniqueId(20)).toBeUndefined();
+    publish(readout, [{ ...second, [UNIQUE_ID_KEY]: 10 }], 2);
+    expect(readout.findDatumByUniqueId(10)).toMatchObject({ id: "excluded" });
+});
+
+test.each([
+    { mode: /** @type {const} */ ("intersect"), expected: [20, 30] },
+    { mode: /** @type {const} */ ("contain"), expected: [25, 30] },
+])(
+    "uses exact point and interval boundaries with a reversed viewport in $mode mode",
+    ({ mode, expected }) => {
+        const readout = new ColumnarReadout();
+        publish(readout, [
+            { x: 0, x2: 2, y: 10 },
+            { x: 2, x2: 4, y: 20 },
+            { x: 3, x2: 3, y: 30 },
+            { x: 3, x2: 2, y: 25 },
+            { x: 4, x2: 5, y: 40 },
+        ]);
+        const domain = readout.getViewportDomain(
+            "y",
+            "quantitative",
+            accessor("y"),
+            [
+                {
+                    channel: "x",
+                    domain: [3, 2],
+                    accessor: accessor("x"),
+                    accessor2: accessor("x2"),
+                    mode,
+                },
+            ]
+        );
+        expect(toRegularArray(domain)).toEqual(expected);
+    }
+);
+
+test("combines viewport constraints across facets", () => {
+    const readout = new ColumnarReadout();
+    readout.install({
+        status: "ready",
+        snapshot: snapshot(
+            [
+                {
+                    key: ["a"],
+                    blocks: [
+                        packRows([
+                            { x: 1, y: 10, size: 100 },
+                            { x: 2, y: 20, size: 200 },
+                        ]),
+                    ],
+                },
+                {
+                    key: ["b"],
+                    blocks: [
+                        packRows([
+                            { x: 5, y: 12, size: 500 },
+                            { x: 10, y: 12, size: 1000 },
+                        ]),
+                    ],
+                },
+            ],
+            1
+        ),
+    });
+    const domain = readout.getViewportDomain(
+        "size",
+        "quantitative",
+        accessor("size"),
+        [
+            { channel: "x", domain: [0, 6], accessor: accessor("x") },
+            { channel: "y", domain: [0, 15], accessor: accessor("y") },
+        ]
+    );
+    expect(toRegularArray(domain)).toEqual([100, 500]);
+});
+
+test("caches domains per publication and notifies domain subscribers before data observers", () => {
+    const readout = new ColumnarReadout();
+    /** @type {string[]} */
+    const seen = [];
+    readout.subscribeDomainChanges("x", () => seen.push("domain"));
+    readout.observe(() => seen.push("data"));
+
+    const domain = vi.fn(() =>
+        readout.getDomain("x", "quantitative", accessor("x"))
+    );
+    publish(readout, [{ x: 1 }, { x: 3 }]);
+    expect(toRegularArray(readout.getCachedDomain("x", domain))).toEqual([
+        1, 3,
+    ]);
+    readout.getCachedDomain("x", domain);
+    expect(domain).toHaveBeenCalledOnce();
+
+    publish(readout, [{ x: 10 }, { x: 20 }], 2);
+    expect(toRegularArray(readout.getCachedDomain("x", domain))).toEqual([
+        10, 20,
+    ]);
+    expect(domain).toHaveBeenCalledTimes(2);
+    expect(seen).toEqual(["domain", "data", "domain", "data"]);
+});

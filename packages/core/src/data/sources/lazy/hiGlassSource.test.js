@@ -146,7 +146,7 @@ test("keeps the columnar publication pending until the HiGlass window arrives", 
 
         expect(unit.getDataSource()).toBeInstanceOf(HiGlassTileSource);
         const [tile] =
-            /** @type {Iterable<import("../../rasterTile.js").RasterTile>} */ (
+            /** @type {Iterable<import("../../rasterTile.js").RasterTile & {binSize: number}>} */ (
                 readout.getData()
             );
         expect(tile.fields.value).toBeInstanceOf(Float32Array);
@@ -265,10 +265,13 @@ test.each([undefined, /** @type {const} */ ("triangle")])(
             );
             await visibleData;
             expect(source.isDataReadyForDomain({})).toBe(true);
-            const [fineTile] = collector.getData();
+            const [fineTile] =
+                /** @type {Iterable<import("../../rasterTile.js").RasterTile & {binSize: number}>} */ (
+                    collector.getData()
+                );
             expect(fineTile.dimensions.column.step).toBe(1);
             expect(fineTile.binSize).toBe(1);
-            expect(Array.from(fineTile.fields.value)).toEqual([1, 2, 2, 3]);
+            expect([...fineTile.fields.value]).toEqual([1, 2, 2, 3]);
 
             // A stale response can arrive after a newer request publishes the same window.
             domain = [0, 8];
@@ -313,9 +316,9 @@ test.each([undefined, /** @type {const} */ ("triangle")])(
                 expect(collector.dataRevision).toBe(revision);
                 runFrame();
                 expect(source.isDataReadyForDomain({})).toBe(true);
-                expect(
-                    Array.from(collector.getData())[0].dimensions.column.step
-                ).toBe(1);
+                expect(Array.from(collector.getData())[0]).toMatchObject({
+                    dimensions: { column: { step: 1 } },
+                });
                 await vi.runOnlyPendingTimersAsync();
                 expect(fetch).toHaveBeenCalledTimes(4);
             } finally {

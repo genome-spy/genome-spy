@@ -1,15 +1,29 @@
 /** @typedef {import("../../core/src/spec/transform.js").TransformParams} Spec */
-/** @typedef {import("../../core/src/data/flowNode.js").Datum} Datum */
+/** @typedef {import("../../core/src/data/dataReadout.js").Datum} Datum */
 /** @typedef {import("../../core/src/spec/channel.js").Scalar} Scalar */
 /** @typedef {{key: Scalar[] | null, files: readonly {file?: string, rows: readonly Datum[]}[]}} InputFacet */
 
+/** @typedef {import("../../core/src/types/flowBatch.js").FlowBatch} FlowBatch */
+/** @typedef {{behavior: number, addChild: (child: RowNode) => void, initializeOnce: () => void}} RowNode */
+/**
+ * @typedef {RowNode & {
+ *   reset: () => void,
+ *   beginBatch: (batch: FlowBatch) => void,
+ *   handle: (row: Datum) => void,
+ *   complete: () => void,
+ *   visit: (visitor: (node: RowNode) => void) => void,
+ *   getData: () => Iterable<Datum>,
+ *   disposeSubtree: () => void,
+ * }} RowCollector
+ */
+
 /**
  * @typedef {[
- *   typeof import("../../core/src/data/collector.js"),
+ *   { default: new (params: undefined, view: import("../../core/src/view/view.js").default) => RowCollector },
  *   { BEHAVIOR_MODIFIES: number },
- *   { optimizeFlowGraph(root: import("../../core/src/data/flowNode.js").default): void },
- *   { default: new () => import("../../core/src/data/flowNode.js").default },
- *   { default(spec: Spec, view: import("../../core/src/view/view.js").default): import("../../core/src/data/flowNode.js").default },
+ *   { optimizeFlowGraph(root: RowNode): void },
+ *   { default: new () => RowNode },
+ *   { default(spec: Spec, view: import("../../core/src/view/view.js").default): RowNode },
  *   typeof import("../../core/src/paramRuntime/viewParamRuntime.js")
  * ]} RowModules
  */
@@ -59,7 +73,7 @@ function createRowReference(modules, specs, initial) {
         ])
     );
     const source = new Collector(undefined, view);
-    /** @type {import("../../core/src/data/flowNode.js").default} */
+    /** @type {RowNode} */
     let previous = source;
     for (const spec of specs) {
         const transform = createTransform(spec, view);
