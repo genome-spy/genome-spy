@@ -420,9 +420,7 @@ test("linearization chooses coordinate storage from the current assembly", () =>
     /** @param {number} totalSize */
     const assembly = (totalSize) => ({
         totalSize,
-        contigs: new Map([
-            ["contig", { continuousStart: totalSize - 10, size: 10 }],
-        ]),
+        chromosomeOffsets: new Map([["contig", totalSize - 10]]),
     });
     const pipeline = columnPipeline(
         [

@@ -20,8 +20,7 @@ EXAMPLE examples/docs/examples/genomic-data/ASCAT.json height=500 spechidden
 
     The example shows simulated example data for sample `S96` from
     [Allele-specific copy number analysis of tumors](https://www.pnas.org/content/107/39/16910)
-    by Loo et al. The view omits one probe outside hg18 chromosome 14 and
-    clips the displayed segment endpoint to the chromosome boundary.
+    by Loo et al.
 
 ## What to notice
 

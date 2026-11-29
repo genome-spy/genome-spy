@@ -1,11 +1,10 @@
 import { mapBlocks, physicalIndex, rowCount } from "../block.js";
 import { bindField, fieldPath } from "../fields.js";
-import { annotateSpecError } from "../../../utils/specError.js";
 
 /**
  * @typedef {{
  *     totalSize: number,
- *     contigs: ReadonlyMap<string | number, {continuousStart: number, size: number}>
+ *     chromosomeOffsets: ReadonlyMap<string | number, number>
  * }} LinearizationAssembly
  */
 
@@ -31,17 +30,14 @@ export function createLinearizeGenomicCoordinate(
     ) {
         throw new Error("Invalid coordinate input, output, or offset arity.");
     }
-    if (!offsets.every(Number.isSafeInteger)) {
-        throw new Error("Genomic coordinate offsets must be safe integers.");
-    }
     return {
         name: "linearizeGenomicCoordinate",
         parameters: [assembly],
         run(table, values) {
-            const { totalSize, contigs } =
+            const { totalSize, chromosomeOffsets } =
                 /** @type {LinearizationAssembly} */ (values[assembly]);
-            const Storage =
-                totalSize <= 0xffffffff ? Uint32Array : Float64Array;
+            const narrow = totalSize <= 0xffffffff;
+            const Storage = narrow ? Uint32Array : Float64Array;
             return mapBlocks(table, (block) => {
                 const readChromosome = bindField(block, chromPath);
                 const reads = positions.map((path) => bindField(block, path));
@@ -49,32 +45,28 @@ export function createLinearizeGenomicCoordinate(
                 for (let i = 0, count = rowCount(block); i < count; i++) {
                     const row = physicalIndex(block, i);
                     const chromosome = readChromosome(row);
-                    const contig = contigs.get(chromosome);
-                    if (!contig)
+                    const offset = chromosomeOffsets.get(chromosome);
+                    if (offset === undefined)
                         throw new Error(
                             `Unknown chromosome/contig "${chromosome}".`
                         );
                     for (let j = 0; j < reads.length; j++) {
-                        const value = reads[j](row);
-                        const base = offsets[offsets.length === 1 ? 0 : j];
-                        const position =
-                            typeof value === "number" ||
-                            (typeof value === "string" && value.trim())
-                                ? +value - base
-                                : NaN;
+                        const coordinate =
+                            offset +
+                            +reads[j](row) -
+                            offsets[offsets.length === 1 ? 0 : j];
+                        let column = output[j];
+                        // TODO(GenomeSpy v2.0): Consider requiring whole-base positions
+                        // within each contig, allowing exclusive ends at its length.
+                        // Preserve values that would be truncated or wrapped by Uint32.
                         if (
-                            !Number.isSafeInteger(position) ||
-                            position < 0 ||
-                            position > contig.size
+                            narrow &&
+                            coordinate !== coordinate >>> 0 &&
+                            column instanceof Uint32Array
                         ) {
-                            throw annotateSpecError(
-                                new Error(
-                                    `Invalid genomic coordinate "${value}" in field "${positions[j].join(".")}" for contig "${chromosome}". Expected a whole base in [0, ${contig.size}] after applying offset ${base}.`
-                                ),
-                                positions[j].location
-                            );
+                            column = output[j] = new Float64Array(column);
                         }
-                        output[j][row] = contig.continuousStart + position;
+                        column[row] = coordinate;
                     }
                 }
                 return {

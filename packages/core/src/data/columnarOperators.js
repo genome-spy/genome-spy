@@ -67,7 +67,10 @@ export function getLocusGenome(view, channel = "x") {
 
 /** @param {ReturnType<typeof getLocusGenome>} genome */
 export function linearizationAssembly(genome) {
-    return { totalSize: genome.totalSize, contigs: genome.chromosomesByName };
+    return {
+        totalSize: genome.totalSize,
+        chromosomeOffsets: genome.cumulativeChromPositions,
+    };
 }
 
 /**
