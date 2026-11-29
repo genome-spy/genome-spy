@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import ViewParamRuntime from "../../../paramRuntime/viewParamRuntime.js";
+import { readoutForSource } from "../../columnar/tests/sourceFixtures.js";
 import BamSource, { createBamReadDatum, createTagFields } from "./bamSource.js";
 
 /** @type {{ chrom: string, start: number, end: number }[]} */
 const requestedIntervals = [];
 /** @type {{ bam: string, bai: string }[]} */
 const openedFiles = [];
+/** @type {import("@gmod/bam").BamRecord[]} */
+let records;
 
 vi.mock("generic-filehandle2", () => ({
     RemoteFile: class RemoteFile {
@@ -40,7 +43,7 @@ vi.mock("@gmod/bam", () => ({
          */
         async getRecordsForRange(chrom, start, end) {
             requestedIntervals.push({ chrom, start, end });
-            return [];
+            return records;
         }
     },
 }));
@@ -56,7 +59,7 @@ vi.mock("@gmod/bam", () => ({
  * @prop {string} seq
  * @prop {Uint8Array | undefined} qual
  * @prop {number} flags
- * @prop {(tag: string) => string | undefined} getTag
+ * @prop {(tag: string) => string | number | undefined} getTag
  * @prop {() => boolean} isPaired
  * @prop {() => boolean} isProperlyPaired
  * @prop {() => boolean} isDuplicate
@@ -147,6 +150,7 @@ describe("BamSource", () => {
     beforeEach(() => {
         requestedIntervals.length = 0;
         openedFiles.length = 0;
+        records = [];
     });
 
     afterEach(() => {
@@ -295,50 +299,75 @@ describe("BamSource", () => {
         ]);
     });
 
-    test("maps a BAM record to a read-level datum with owned quality scores", () => {
-        const qualities = Uint8Array.of(30, 31, 32, 33);
-        /** @type {FakeBamRecord} */
-        const record = {
-            start: 100,
-            end: 125,
-            name: "read1",
-            CIGAR: "10M2I13M",
-            mq: 60,
-            strand: 1,
-            seq: "ACGT",
-            qual: qualities,
-            flags: 99,
-            getTag: (tag) => (tag == "MD" ? "10A13" : undefined),
-            isPaired: () => true,
-            isProperlyPaired: () => true,
-            isDuplicate: () => false,
-            isFailedQc: () => false,
-            isSecondary: () => false,
-            isSupplementary: () => false,
-        };
+    test.each([{ acceptColumns: true }, { acceptColumns: false }])(
+        "publishes owned BAM values with acceptColumns=$acceptColumns",
+        async ({ acceptColumns }) => {
+            const qualities = Uint8Array.of(30, 31, 32, 33);
+            /** @type {Record<string, string | number>} */
+            const tags = { MD: "10A13", HP: 1 };
+            /** @type {FakeBamRecord} */
+            const record = {
+                start: 100,
+                end: 125,
+                name: "read1",
+                CIGAR: "10M2I13M",
+                mq: 60,
+                strand: 1,
+                seq: "ACGT",
+                qual: qualities,
+                flags: 99,
+                getTag: (tag) => tags[tag],
+                isPaired: () => true,
+                isProperlyPaired: () => true,
+                isDuplicate: () => false,
+                isFailedQc: () => false,
+                isSecondary: () => false,
+                isSupplementary: () => false,
+            };
 
-        const datum = createDatum("chr1", record);
-        qualities[0] = 0;
-        expect(datum).toEqual({
-            chrom: "chr1",
-            start: 100,
-            end: 125,
-            name: "read1",
-            cigar: "10M2I13M",
-            mapq: 60,
-            strand: "+",
-            seq: "ACGT",
-            qual: [30, 31, 32, 33],
-            md: "10A13",
-            flags: 99,
-            isPaired: true,
-            isProperPair: true,
-            isDuplicate: false,
-            isQcFail: false,
-            isSecondary: false,
-            isSupplementary: false,
-        });
-    });
+            records = [
+                /** @type {import("@gmod/bam").BamRecord} */ (
+                    /** @type {unknown} */ (record)
+                ),
+            ];
+            const source = new BamSource(
+                { type: "bam", url: "reads.bam", tags: ["HP", "XX"] },
+                /** @type {any} */ (createViewStub())
+            );
+            const readout = readoutForSource(source, { acceptColumns });
+            const publish = acceptColumns
+                ? vi.spyOn(source, "acceptColumnBlock")
+                : undefined;
+            await source.requestInterval([90, 150]);
+            if (publish) expect(publish).toHaveBeenCalledOnce();
+
+            qualities[0] = 0;
+            expect([...readout.getData()]).toStrictEqual([
+                {
+                    chrom: "chr1",
+                    start: 100,
+                    end: 125,
+                    name: "read1",
+                    cigar: "10M2I13M",
+                    mapq: 60,
+                    strand: "+",
+                    seq: "ACGT",
+                    qual: [30, 31, 32, 33],
+                    md: "10A13",
+                    flags: 99,
+                    isPaired: true,
+                    isProperPair: true,
+                    isDuplicate: false,
+                    isQcFail: false,
+                    isSecondary: false,
+                    isSupplementary: false,
+                    tag_HP: 1,
+                    tag_XX: undefined,
+                },
+            ]);
+            source.dispose();
+        }
+    );
 
     test("maps reverse strand and missing mapping quality", () => {
         /** @type {FakeBamRecord} */

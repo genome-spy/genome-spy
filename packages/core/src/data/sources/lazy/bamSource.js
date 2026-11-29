@@ -1,8 +1,14 @@
 import { withoutExprRef } from "../../../paramRuntime/paramUtils.js";
+import { materializeRow } from "../../columnar/block.js";
+import { markDenseColumn } from "../../columnar/fields.js";
 import { registerBuiltInLazyDataSource } from "./lazyDataSourceRegistry.js";
 import IntervalUrlSource from "./intervalUrlSource.js";
 
-/** @extends {IntervalUrlSource<BamHandle, import("../../dataReadout.js").Datum[][]>} */
+/** @typedef {import("./singleAxisLazySource.js").WindowData} WindowData */
+/** @typedef {import("@gmod/bam").BamRecord} BamRecord */
+/** @typedef {{chrom: string, records: BamRecord[]}} ReadChunk */
+
+/** @extends {IntervalUrlSource<BamHandle, WindowData>} */
 export default class BamSource extends IntervalUrlSource {
     /**
      * @typedef {object} BamHandle
@@ -79,32 +85,33 @@ export default class BamSource extends IntervalUrlSource {
      * @param {number[]} interval linearized domain
      * @param {BamHandle[]} handles
      * @param {AbortSignal} signal
-     * @returns {Promise<{interval: number[], data: import("../../dataReadout.js").Datum[][]}>}
+     * @returns {Promise<{interval: number[], data: WindowData}>}
      */
     async loadWindow(interval, handles, signal) {
         const handle = handles[0];
+        const chunks = await this.discretizeAndLoad(
+            interval,
+            async (d, signal) => ({
+                chrom: d.chrom,
+                records: await handle.bam.getRecordsForRange(
+                    handle.fixChrPrefix(d.chrom),
+                    d.startPos,
+                    d.endPos,
+                    { signal }
+                ),
+            }),
+            signal
+        );
+        signal.throwIfAborted();
+
+        const block = packBamReads(chunks, this.tagFields);
+        if (this.acceptColumnBlock) return { interval, data: block };
+
+        let row = 0;
         return {
             interval,
-            data: await this.discretizeAndLoad(
-                interval,
-                async (d, signal) =>
-                    handle.bam
-                        .getRecordsForRange(
-                            handle.fixChrPrefix(d.chrom),
-                            d.startPos,
-                            d.endPos,
-                            { signal }
-                        )
-                        .then((records) =>
-                            records.map((record) =>
-                                createBamReadDatum(
-                                    d.chrom,
-                                    record,
-                                    this.tagFields
-                                )
-                            )
-                        ),
-                signal
+            data: chunks.map(({ records }) =>
+                records.map(() => materializeRow(block, row++))
             ),
         };
     }
@@ -154,48 +161,91 @@ export function createTagFields(tags) {
 
 /**
  * @param {string} chrom
- * @param {import("@gmod/bam").BamRecord} record
+ * @param {BamRecord} record
  * @param {[string, string][]} [tagFields] `[fieldName, tag]` pairs from
  *   `createTagFields`, copied onto the datum
  */
-export function createBamReadDatum(chrom, record, tagFields) {
+export function createBamReadDatum(chrom, record, tagFields = []) {
+    return materializeRow(
+        packBamReads([{ chrom, records: [record] }], tagFields),
+        0
+    );
+}
+
+/** @param {BamRecord} record */
+function copyReadQualities(record) {
     // BAM exposes a view into its read buffer. Keep an owned array for the datum.
     const qualities = record.qual;
-    /** @type {number[] | undefined} */
-    let qual;
-    if (qualities) {
-        qual = new Array(qualities.length);
-        for (let i = 0; i < qualities.length; i++) qual[i] = qualities[i];
-    }
+    if (!qualities) return undefined;
+    const copy = new Array(qualities.length);
+    for (let i = 0; i < qualities.length; i++) copy[i] = qualities[i];
+    return copy;
+}
 
-    /** @type {import("../../dataReadout.js").Datum} */
-    const datum = {
-        chrom,
-        start: record.start,
-        end: record.end,
-        name: record.name,
-        cigar: record.CIGAR || "*",
-        mapq: record.mq,
-        strand: record.strand === 1 ? "+" : "-",
-        seq: record.seq,
-        qual,
-        md: record.getTag("MD"),
-        flags: record.flags,
-        isPaired: record.isPaired(),
-        isProperPair: record.isProperlyPaired(),
-        isDuplicate: record.isDuplicate(),
-        isQcFail: record.isFailedQc(),
-        isSecondary: record.isSecondary(),
-        isSupplementary: record.isSupplementary(),
-    };
+/**
+ * @param {ReadChunk[]} chunks
+ * @param {[string, string][]} tagFields
+ * @returns {import("../../columnar/block.js").Block}
+ */
+function packBamReads(chunks, tagFields) {
+    const length = chunks.reduce(
+        (total, { records }) => total + records.length,
+        0
+    );
+    if (!length) return { length, columns: {} };
 
-    if (tagFields) {
-        // Always set the field, even when the tag is missing, so that every
-        // row has the same shape.
-        for (const [field, tag] of tagFields) {
-            datum[field] = record.getTag(tag);
+    /** @type {Record<string, unknown[]>} */
+    const columns = Object.fromEntries(
+        [
+            "chrom",
+            "start",
+            "end",
+            "name",
+            "cigar",
+            "mapq",
+            "strand",
+            "seq",
+            "qual",
+            "md",
+            "flags",
+            "isPaired",
+            "isProperPair",
+            "isDuplicate",
+            "isQcFail",
+            "isSecondary",
+            "isSupplementary",
+            ...tagFields.map(([field]) => field),
+        ].map((name) => [name, new Array(length)])
+    );
+    const tags = tagFields.map(
+        ([field, tag]) => /** @type {const} */ ([columns[field], tag])
+    );
+
+    let row = 0;
+    for (const { chrom, records } of chunks) {
+        columns.chrom.fill(chrom, row, row + records.length);
+        for (const record of records) {
+            columns.start[row] = record.start;
+            columns.end[row] = record.end;
+            columns.name[row] = record.name;
+            columns.cigar[row] = record.CIGAR || "*";
+            columns.mapq[row] = record.mq;
+            columns.strand[row] = record.strand === 1 ? "+" : "-";
+            columns.seq[row] = record.seq;
+            columns.qual[row] = copyReadQualities(record);
+            columns.md[row] = record.getTag("MD");
+            columns.flags[row] = record.flags;
+            columns.isPaired[row] = record.isPaired();
+            columns.isProperPair[row] = record.isProperlyPaired();
+            columns.isDuplicate[row] = record.isDuplicate();
+            columns.isQcFail[row] = record.isFailedQc();
+            columns.isSecondary[row] = record.isSecondary();
+            columns.isSupplementary[row] = record.isSupplementary();
+            for (const [column, tag] of tags) column[row] = record.getTag(tag);
+            row++;
         }
     }
 
-    return datum;
+    for (const column of Object.values(columns)) markDenseColumn(column);
+    return { length, columns };
 }

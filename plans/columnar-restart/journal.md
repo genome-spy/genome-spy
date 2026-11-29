@@ -4372,3 +4372,37 @@ packs the coordinates returned by the reader into `Uint32Array` and
 widens a BigBed or BigWig column if needed to preserve a decoded value.
 That change reduces packing time or coordinate buffer size independently
 of the decoder's ability to return intervals on very long contigs.
+
+### Native BAM window publication
+
+The local HG002 alignment example provided two chr20 windows for profiling.
+With decoded reads already available, converting 13,520 reads into records
+took about 7 ms and packing them into columns took about 10 ms. At 101,865
+reads, the corresponding medians were about 86 ms and 47 ms. Cached range
+queries took about 1–4 ms in the initial profile. Getter work, quality
+copies, and the generic record packer account for the remaining source work.
+
+BamSource now fills one block directly from decoded reads. Both publication
+paths share the same field mapping, including always-present missing tags
+and owned quality arrays. The row adapter can materialize the block in the
+original chunk order. The normal graph path skips intermediate source
+records and per-field descriptor checks in the generic packer.
+
+Node 26.8.1 measurements used the actual window loader and publication
+conversion with the same warmed local BAM reader. Each median uses 13
+alternating pairs after four warmup pairs. Every ordered field matched,
+including qualities and tags.
+
+| Window | Reads | Previous (ms) | Direct columns (ms) |
+| --- | ---: | ---: | ---: |
+| 20 kb, default fields | 13,520 | 15.67 | 14.73 |
+| 150 kb, HP and PS tags | 101,865 | 139.49 | 120.44 |
+
+Separate prototypes tried column-by-column getters, dense row transposition,
+and packing qualities into a single byte buffer with list offsets. Packed
+qualities reduced isolated detail conversion to 5.8 ms from 16.3 ms, so
+they remain a promising allocation target. Expansion with inherited fields
+can currently materialize a packed quality list per output row, and the
+mismatch transform reads a full quality list to access an individual value.
+The direct writer retains ordinary per-read quality arrays. A packed
+representation should be evaluated together with downstream list handling.
