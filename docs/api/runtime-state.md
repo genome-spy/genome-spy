@@ -78,6 +78,28 @@ For practical examples of host-driven updates, see the
 [embed-examples](https://github.com/genome-spy/genome-spy/tree/master/packages/embed-examples)
 package.
 
+#### Publishing columns
+
+`datasets.setColumns()` is experimental. The method and its input format may
+change. Use it when the host already has equal-length columns in memory.
+
+```js
+api.datasets.setColumns("myResults", {
+  length: 2,
+  columns: {
+    x: Uint32Array.of(1, 2),
+    y: Float64Array.of(2.5, 3.5),
+    label: ["A", "B"],
+  },
+});
+```
+
+Each column is an ordinary array or a numeric typed array. The dataset borrows
+the arrays and their values without copying them. Treat the arrays, nested
+values, backing buffers, and aliases as immutable after publication. Publish new
+arrays for a subsequent update. A hole in an ordinary array represents a missing
+field.
+
 #### Loading binary data
 
 Use `datasets.load()` to replace a declared dataset directly from Arrow IPC or
@@ -109,10 +131,10 @@ It does not wait for the next animation frame. The existing visualization,
 canvas, parameters, and event listeners remain live; scales, selections, and
 other state derived from the replaced rows may react to the new data.
 
-Dataset operations use latest-operation-wins ordering. If loads overlap, only
-the most recently started `load()`, `set()`, or `reset()` can update the
-dataset. A decoding failure from the current operation rejects the promise and
-leaves the previous rows unchanged.
+Dataset operations use latest-operation-wins ordering. A later `load()`,
+`set()`, valid `setColumns()`, or `reset()` supersedes a pending load. A
+decoding failure from the current operation rejects the promise and preserves
+the previous data.
 
 The default and full entry points register both binary readers. With the
 [minimal entry point](embedding.md#entry-points), import each reader that the

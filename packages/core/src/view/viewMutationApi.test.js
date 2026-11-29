@@ -340,8 +340,44 @@ describe("ViewMutationApi", () => {
         owner.datasets.set("results", [{ value: 2 }, { value: 3 }]);
         expect(getCollectorValues(consumerView)).toEqual([2, 3]);
 
+        const data = { length: 2, columns: { value: new Int32Array([4, 5]) } };
+        owner.datasets.setColumns("results", data);
+        data.columns.value = new Int32Array([6, 7]);
+        expect(getCollectorValues(consumerView)).toEqual([4, 5]);
+
+        owner.datasets.setColumns("results", data);
+        expect(getCollectorValues(consumerView)).toEqual([6, 7]);
+
         owner.datasets.reset("results");
         expect(getCollectorValues(consumerView)).toEqual([1]);
+    });
+
+    test("publishes columns through a transform and can replace them with rows", async () => {
+        const { view } = await createHeadlessEngine({
+            datasets: { results: [{ value: 1, label: "initial" }] },
+            data: { name: "results" },
+            transform: [
+                {
+                    type: "formula",
+                    expr: "datum.value * 2",
+                    as: "value",
+                },
+            ],
+            mark: "point",
+            encoding: { x: { field: "value", type: "quantitative" } },
+        });
+        const datasets = createTopLevelDatasetApi({ viewRoot: view });
+        datasets.setColumns("results", {
+            length: 2,
+            columns: { value: Uint32Array.of(3, 4), label: ["A", "B"] },
+        });
+        expect(getCollectorValues(view)).toEqual([6, 8]);
+
+        datasets.setColumns("results", { length: 0, columns: {} });
+        expect(getCollectorValues(view)).toEqual([]);
+
+        datasets.set("results", [{ value: 5, label: "row" }]);
+        expect(getCollectorValues(view)).toEqual([10]);
     });
 
     test.each([
@@ -487,33 +523,84 @@ describe("ViewMutationApi", () => {
         });
     });
 
-    test("set and reset supersede pending loads", async () => {
+    test.each(["set", "setColumns"])(
+        "%s and reset supersede pending loads",
+        async (method) => {
+            const { view } = await createNamedDatasetEngine([{ value: 1 }]);
+            const datasets = createTopLevelDatasetApi({ viewRoot: view });
+            const first = deferred();
+            const second = deferred();
+            const reader = vi
+                .fn()
+                .mockReturnValueOnce(first.promise)
+                .mockReturnValueOnce(second.promise);
+
+            await withArrowReader(reader, async () => {
+                const beforeSet = datasets.load("results", new ArrayBuffer(0), {
+                    type: "arrow",
+                });
+                if (method === "setColumns") {
+                    datasets.setColumns("results", {
+                        length: 1,
+                        columns: { value: Int32Array.of(7) },
+                    });
+                } else {
+                    datasets.set("results", [{ value: 7 }]);
+                }
+                first.resolve([{ value: 2 }]);
+                await beforeSet;
+                expect(getCollectorValues(view)).toEqual([7]);
+
+                const beforeReset = datasets.load(
+                    "results",
+                    new ArrayBuffer(0),
+                    {
+                        type: "arrow",
+                    }
+                );
+                datasets.reset("results");
+                second.resolve([{ value: 3 }]);
+                await beforeReset;
+                expect(getCollectorValues(view)).toEqual([1]);
+            });
+        }
+    );
+
+    test("rejects invalid column input without superseding a pending load", async () => {
         const { view } = await createNamedDatasetEngine([{ value: 1 }]);
         const datasets = createTopLevelDatasetApi({ viewRoot: view });
-        const first = deferred();
-        const second = deferred();
-        const reader = vi
-            .fn()
-            .mockReturnValueOnce(first.promise)
-            .mockReturnValueOnce(second.promise);
+        const pending = deferred();
 
-        await withArrowReader(reader, async () => {
-            const beforeSet = datasets.load("results", new ArrayBuffer(0), {
-                type: "arrow",
-            });
-            datasets.set("results", [{ value: 7 }]);
-            first.resolve([{ value: 2 }]);
-            await beforeSet;
-            expect(getCollectorValues(view)).toEqual([7]);
+        await withArrowReader(
+            () => pending.promise,
+            async () => {
+                const load = datasets.load("results", new ArrayBuffer(0), {
+                    type: "arrow",
+                });
 
-            const beforeReset = datasets.load("results", new ArrayBuffer(0), {
-                type: "arrow",
-            });
-            datasets.reset("results");
-            second.resolve([{ value: 3 }]);
-            await beforeReset;
-            expect(getCollectorValues(view)).toEqual([1]);
-        });
+                expect(() =>
+                    datasets.setColumns("results", {
+                        length: 2,
+                        columns: { value: [7] },
+                    })
+                ).toThrow('Column "value" must have length 2.');
+                expect(() =>
+                    datasets.setColumns("results", {
+                        length: 0,
+                        columns: {
+                            value: /** @type {any} */ (new BigInt64Array(0)),
+                        },
+                    })
+                ).toThrow(
+                    'Column "value" must be an array or numeric typed array.'
+                );
+                expect(getCollectorValues(view)).toEqual([1]);
+
+                pending.resolve([{ value: 2 }]);
+                await load;
+                expect(getCollectorValues(view)).toEqual([2]);
+            }
+        );
     });
 
     test("rejects a load whose owner is removed while decoding", async () => {

@@ -24,6 +24,7 @@ import { createEmbedParamNamespace } from "../paramRuntime/embedParamApi.js";
 import { UNIQUE_ID_KEY } from "../data/transforms/identifier.js";
 import { bindDisposer } from "../utils/bindDisposer.js";
 import { NamedDataBinding } from "../data/namedDataScope.js";
+import { borrowColumns } from "../data/columnar/fromColumns.js";
 import { applyVisibilityUpdate } from "../genomeSpy/viewDataInit.js";
 
 /**
@@ -79,7 +80,19 @@ function createViewDatasetApi(
             ensureDatasetApiIsActive(isActive);
             const owner = getOwnerView();
             const binding = getOwnedNamedDataBinding(owner, name, getRootView);
-            updateNamedDataBinding(owner, binding, data);
+            updateNamedDataBinding(
+                owner,
+                binding,
+                data === undefined ? undefined : { rows: data }
+            );
+        },
+
+        setColumns(name, data) {
+            ensureDatasetApiIsActive(isActive);
+            const owner = getOwnerView();
+            const binding = getOwnedNamedDataBinding(owner, name, getRootView);
+            const block = borrowColumns(data);
+            updateNamedDataBinding(owner, binding, { block });
         },
 
         async load(name, data, format) {
@@ -119,7 +132,7 @@ function createViewDatasetApi(
                 return;
             }
 
-            updateNamedDataBinding(owner, binding, rows);
+            updateNamedDataBinding(owner, binding, { rows });
         },
 
         reset(name) {
@@ -212,13 +225,15 @@ function getOwnedNamedDataBinding(view, name, getRootView) {
  * @param {import("../data/flowNode.js").Datum[]} data
  */
 export function updateViewDataset(view, name, data) {
-    updateNamedDataBinding(view, getOwnedNamedDataBinding(view, name), data);
+    updateNamedDataBinding(view, getOwnedNamedDataBinding(view, name), {
+        rows: data,
+    });
 }
 
 /**
  * @param {import("./view.js").default} view
  * @param {import("../data/namedDataScope.js").NamedDataBinding} binding
- * @param {import("../data/flowNode.js").Datum[]} [data]
+ * @param {import("../data/namedDataScope.js").NamedDatasetInput} [data]
  */
 function updateNamedDataBinding(view, binding, data) {
     view.context.dataFlow.updateNamedDataBinding(binding, data);

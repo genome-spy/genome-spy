@@ -3817,3 +3817,28 @@ revealed identical bases after zoom and loaded identical replacement
 bases in a new window. Changing the empty-region example from Empty
 to Signal changed the BigWig count from zero to 2,842 and hid the
 message. Returning to Empty restored the message in both engines.
+
+### Experimental named column input
+
+The public named-data API now publishes borrowed columns through the same source
+boundary as native loaders. The named binding owns one override and one update
+generation. Validation runs before the generation changes, so malformed columns
+leave a valid pending load eligible to publish. The field mapping is snapshotted
+and backing storage remains read-only after publication.
+
+A headless Core benchmark on Apple M5 with Node 26.8.1 alternated 15 measured
+pairs after 10 warmups. The comparison used the pre-change columnar engine
+(`b8e27c93e`) with fresh records and the new `setColumns()` with prepared typed
+buffers. Timings include settling the graph and exclude preparation and readout.
+
+| Pipeline              | Records (ms) | Prepared columns (ms) |
+| --------------------- | -----------: | --------------------: |
+| Identity, 24,000 rows |        4.778 |                 0.049 |
+| Filter                |        2.624 |                 0.084 |
+| Formula               |        3.869 |                 0.093 |
+| Branch and Publish    |        4.005 |                 0.075 |
+| Foreign Lookup        |        2.776 |                 0.290 |
+
+The collector outputs matched in all cases. The ordinary Array column format
+also preserves missing slots, and invalid shapes are rejected before they reach
+the graph.

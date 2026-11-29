@@ -27,6 +27,7 @@ Public TypeScript API for `@genome-spy/core`.
 - [ViewLayoutBounds](interfaces/ViewLayoutBounds.md)
 - [MoveViewOptions](interfaces/MoveViewOptions.md)
 - [BinaryDatasetFormat](interfaces/BinaryDatasetFormat.md)
+- [ColumnarDataset](interfaces/ColumnarDataset.md)
 - [DatasetApi](interfaces/DatasetApi.md)
 - [ViewDataApi](interfaces/ViewDataApi.md)
 - [ViewHandle](interfaces/ViewHandle.md)

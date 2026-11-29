@@ -634,6 +634,29 @@ export interface BinaryDatasetFormat {
     type: "arrow" | "parquet";
 }
 
+/** Experimental, unstable input format for `DatasetApi.setColumns()`. */
+export interface ColumnarDataset {
+    /** Number of rows. Every column must have this length. */
+    readonly length: number;
+
+    /** Field names mapped to ordinary arrays or numeric typed arrays. */
+    readonly columns: Readonly<
+        Record<
+            string,
+            | readonly unknown[]
+            | Int8Array
+            | Uint8Array
+            | Uint8ClampedArray
+            | Int16Array
+            | Uint16Array
+            | Int32Array
+            | Uint32Array
+            | Float32Array
+            | Float64Array
+        >
+    >;
+}
+
 export interface DatasetApi {
     /**
      * Replaces a named dataset declared by the associated owner.
@@ -641,6 +664,18 @@ export interface DatasetApi {
      * Descendant views that resolve the declaration receive the updated data.
      */
     set: <T = unknown>(name: string, data: T[]) => void;
+
+    /**
+     * Replaces a named dataset declared by the associated owner using columns.
+     * The column arrays and their values are borrowed without copying. Treat
+     * them and any aliases as immutable after publication, including the
+     * backing buffers.
+     *
+     * This method and its input format are unstable and may change.
+     *
+     * @experimental
+     */
+    setColumns: (name: string, data: ColumnarDataset) => void;
 
     /**
      * Decodes an in-memory binary payload and replaces a named dataset declared

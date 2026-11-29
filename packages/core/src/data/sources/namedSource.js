@@ -44,27 +44,27 @@ export default class NamedSource extends DataSource {
      * @param {import("../flowNode.js").Datum[]} [data]
      */
     updateDynamicData(data) {
-        this.view.context.dataFlow.updateNamedDataBinding(this.binding, data);
+        this.view.context.dataFlow.updateNamedDataBinding(
+            this.binding,
+            data === undefined ? undefined : { rows: data }
+        );
     }
 
     loadSynchronously() {
         const data = this.binding.getData();
 
-        /** @type {(x: any) => import("../flowNode.js").Datum} */
-        let wrap = (x) => x;
-
-        if (Array.isArray(data)) {
-            if (data.length > 0) {
-                // TODO: Should check the whole array and abort if types are heterogeneous
-                wrap = makeWrapper(data[0]);
-            }
-        }
-
+        /** @type {import("../../types/flowBatch.js").FileBatch} */
+        const file = { type: "file" };
         this.reset();
-        this.beginBatch({ type: "file" });
 
-        for (const d of data) {
-            this._propagate(wrap(d));
+        if ("block" in data) {
+            this.acceptColumnBlock(file, data.block);
+        } else {
+            this.beginBatch(file);
+            if (data.rows.length > 0) {
+                const wrap = makeWrapper(data.rows[0]);
+                for (const datum of data.rows) this._propagate(wrap(datum));
+            }
         }
 
         this.complete();

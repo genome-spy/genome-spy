@@ -2,6 +2,7 @@ import DerivedCollector from "./derivedCollector.js";
 import { annotateSpecError } from "../utils/specError.js";
 
 /** @typedef {NamedDataBinding | DerivedCollector} NamedDatasetBinding */
+/** @typedef {{rows: any[]} | {block: import("./columnar/block.js").Block}} NamedDatasetInput */
 
 /**
  * A named dataset declaration or a compatibility binding for an undeclared
@@ -17,10 +18,9 @@ export class NamedDataBinding {
     /** @type {() => any[] | undefined} */
     getDefaultData;
 
-    /** @type {any[] | undefined} */
+    /** @type {NamedDatasetInput | undefined} */
     #override;
 
-    #hasOverride = false;
     #updateGeneration = 0;
     #disposed = false;
 
@@ -59,43 +59,36 @@ export class NamedDataBinding {
     /**
      * Returns the runtime override or the declared/provider-backed default.
      *
-     * @returns {any[]}
+     * @returns {NamedDatasetInput}
      */
     getData() {
         if (this.#disposed) {
             throw new Error(`Named dataset "${this.name}" has been disposed.`);
         }
 
-        const data = this.#hasOverride ? this.#override : this.getDefaultData();
+        if (this.#override) return this.#override;
 
-        if (data === undefined) {
-            return [];
-        } else if (!Array.isArray(data)) {
+        const rows = this.getDefaultData();
+        if (rows === undefined) return { rows: [] };
+        if (!Array.isArray(rows)) {
             throw new Error(`Named data "${this.name}" is not an array!`);
         }
 
-        return data;
+        return { rows };
     }
 
     /**
-     * @param {any[]} data
+     * @param {NamedDatasetInput} [data]
      */
     setData(data) {
-        if (!Array.isArray(data)) {
+        if (data && "rows" in data && !Array.isArray(data.rows)) {
             throw new Error(`Named data "${this.name}" is not an array!`);
         }
         this.#override = data;
-        this.#hasOverride = true;
-    }
-
-    resetData() {
-        this.#override = undefined;
-        this.#hasOverride = false;
     }
 
     dispose() {
         this.#override = undefined;
-        this.#hasOverride = false;
         this.#updateGeneration++;
         this.#disposed = true;
     }

@@ -31,6 +31,32 @@ Descendant views that resolve the declaration receive the updated data.
 
 ***
 
+### setColumns
+
+> **setColumns**: (`name`, `data`) => `void`
+
+**`Experimental`**
+
+Replaces a named dataset declared by the associated owner using columns.
+The column arrays and their values are borrowed without copying. Treat
+them and any aliases as immutable after publication, including the
+backing buffers.
+
+This method and its input format are unstable and may change.
+
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `name` | `string` |
+| `data` | [`ColumnarDataset`](ColumnarDataset.md) |
+
+#### Returns
+
+`void`
+
+***
+
 ### load
 
 > **load**: (`name`, `data`, `format`) => `Promise`<`void`\>

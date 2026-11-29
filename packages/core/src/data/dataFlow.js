@@ -72,16 +72,12 @@ export default class DataFlow {
      * default.
      *
      * @param {import("./namedDataScope.js").NamedDataBinding} binding
-     * @param {import("./flowNode.js").Datum[]} [data]
+     * @param {import("./namedDataScope.js").NamedDatasetInput} [data]
      */
     updateNamedDataBinding(binding, data) {
         binding.beginUpdate();
 
-        if (data === undefined) {
-            binding.resetData();
-        } else {
-            binding.setData(data);
-        }
+        binding.setData(data);
 
         for (const dataSource of this.#dataSources.values()) {
             if (

@@ -244,6 +244,32 @@ when simplifying those paths.
 
 ## Next work
 
+### Experimental named column input and transform follow-ups
+
+Expose `datasets.setColumns(name, { length, columns })` on the embed and view
+handles. The owning named dataset binding keeps one override and one update
+generation. Core validates the column shape and publishes the buffers via the
+existing source block hook. The API borrows ordinary arrays and numeric typed
+arrays under a read-only contract. Snapshot the column names and references at
+the boundary. Keep the input format independent of internal selection, nesting,
+and file provenance. Existing row and binary operations use the same binding and
+may replace a column override.
+
+Exercise a named dataset through an ordinary transform and collector. Check
+scope, shape rejection, reset, and ordering against an in-flight binary load.
+Measure record and column replacement through the public API, including an
+identity pipeline. Mark the API experimental in types, embedding docs, and
+release notes. Tentative commit `feat(core): accept experimental named columns`.
+
+The transform sweep identified whole-record materialization in Formula, CIGAR
+expansion allocations, repeated field resolution in RegexFold, and additional
+costs in Collect and facet merge. Start with local changes at those hot paths.
+Lower computed datum reads only when their key is resolved from existing
+expression inputs and the authored result and error behavior can be preserved.
+Avoid spec-specific plans. Keep focused changes with repeatable gains and record
+inconclusive attempts in the journal. Use prepared input and compare each change
+with its columnar parent and the pinned row control.
+
 Arrow IPC now uses the same owned URL block contract as Parquet. The binary
 update API still uses the row reader because its caller can retain the input
 buffer. Multi-batch Arrow values and file provenance were verified through
