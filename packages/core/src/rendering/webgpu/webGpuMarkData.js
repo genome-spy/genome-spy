@@ -340,6 +340,24 @@ function createPackedRange(spec, blocks, firstInstance, instanceCount) {
  * @param {number} count
  */
 function buildColumnarXIndex(spec, blocks, offset, count) {
+    const x = spec.xAccessor.fieldBinding;
+    const x2 = spec.x2Accessor?.fieldBinding;
+    if (
+        blocks.length === 1 &&
+        (!x2 || (x.field === x2.field && x.normalize === x2.normalize))
+    ) {
+        const scale = spec.scaleResolution.getScale();
+        // Values outside the query can be mapped into view by a clamped scale.
+        if (!("clamp" in scale && scale.clamp())) {
+            return buildSortedPointXIndex(
+                blocks[0],
+                spec.xAccessor,
+                offset,
+                count
+            );
+        }
+    }
+
     /** @type {(row: number) => Scalar} */
     let readX;
     /** @type {(row: number) => Scalar} */
@@ -363,6 +381,46 @@ function buildColumnarXIndex(spec, blocks, offset, count) {
         }
     }
     return indexer.getIndex();
+}
+
+/**
+ * Search the published selection in draw order without building a bin table.
+ * @param {Block} block
+ * @param {Accessor} accessor
+ * @param {number} offset
+ * @param {number} count
+ * @returns {import("../../utils/binnedIndex.js").Lookup | undefined}
+ */
+function buildSortedPointXIndex(block, accessor, offset, count) {
+    const read = bindColumnarAccessor(block, accessor, bindRecord(block));
+    const { selection } = block;
+    const valueAt = selection
+        ? (/** @type {number} */ i) => read(selection[i])
+        : read;
+    let previous = -Infinity;
+    for (let i = 0; i < count; i++) {
+        const value = /** @type {number} */ (valueAt(i));
+        if (!Number.isFinite(value) || value < previous) return undefined;
+        previous = value;
+    }
+
+    /** @param {number} value @param {number} low */
+    function lowerBound(value, low) {
+        let high = count;
+        while (low < high) {
+            const mid = Math.floor((low + high) / 2);
+            if (/** @type {number} */ (valueAt(mid)) < value) low = mid + 1;
+            else high = mid;
+        }
+        return low;
+    }
+
+    return (start, end, out = [0, 0]) => {
+        const first = lowerBound(start, 0);
+        out[0] = offset + first;
+        out[1] = offset + lowerBound(end, first);
+        return out;
+    };
 }
 
 /**

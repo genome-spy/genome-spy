@@ -15,26 +15,26 @@ function constantEncoder(value) {
     });
 }
 
-/** @param {any} scale */
-function createXEncoder(scale) {
+/** @param {any} scale @param {string} [field] */
+function createXEncoder(scale, field = "x") {
     const accessor = Object.assign(
-        (/** @type {{x: number}} */ datum) => datum.x,
+        (/** @type {Record<string, number>} */ datum) => datum[field],
         {
             asNumberAccessor() {
                 return accessor;
             },
             channel: "x",
-            channelDef: { field: "x" },
+            channelDef: { field },
             constant: false,
-            fields: ["x"],
-            fieldBinding: { field: "x" },
+            fields: [field],
+            fieldBinding: { field },
         }
     );
     return Object.assign(
-        (/** @type {{x: number}} */ datum) => scale(accessor(datum)),
+        (/** @type {Record<string, number>} */ datum) => scale(accessor(datum)),
         {
             branches: [{ accessor, predicate: () => true }],
-            channelDef: { field: "x", buildIndex: true },
+            channelDef: { field, buildIndex: true },
             constant: false,
             scale,
         }
@@ -89,10 +89,12 @@ function createIndexedMark(facetBatches) {
 }
 
 describe("WebGPU mark data", () => {
-    test("indexes nonzero facet ranges in logical selection order", () => {
+    test("indexes matching endpoints in logical facet order", () => {
         const firstFacet = ["first"];
         const secondFacet = ["second"];
         const fixture = createIndexedMark(new Map());
+        fixture.mark.getType = () => "rect";
+        fixture.mark.encoders.x2 = createXEncoder(fixture.scale);
         fixture.collector.install({
             status: "ready",
             snapshot: snapshot(
@@ -106,7 +108,7 @@ describe("WebGPU mark data", () => {
                         blocks: [
                             {
                                 ...packRows([{ x: 80 }, { x: 70 }]),
-                                selection: Uint32Array.of(1, 0),
+                                selection: Uint32Array.of(1, 1, 0),
                             },
                         ],
                     },
@@ -124,12 +126,39 @@ describe("WebGPU mark data", () => {
         const target = /** @type {[number, number]} */ ([0, 0]);
         expect(secondRange).toMatchObject({
             firstInstance: 2,
-            instanceCount: 2,
+            instanceCount: 3,
         });
-        secondRange.xIndex(65, 75, target);
-        expect(target[0]).toBeGreaterThanOrEqual(2);
-        expect(target[1]).toBeGreaterThan(target[0]);
-        expect(target[1]).toBeLessThanOrEqual(4);
+        secondRange.xIndex(70, 80, target);
+        expect(target).toEqual([2, 4]);
+        expect(secondRange.xIndex(85, 90)).toEqual([5, 5]);
+    });
+
+    test.each([NaN, 5])("disables a point index with a final x of %s", (x) => {
+        const { mark } = createIndexedMark(
+            new Map([[undefined, [{ x: 10 }, { x }]]])
+        );
+        expect(
+            getPackedMarkData(mark).ranges.get(undefined)?.xIndex
+        ).toBeUndefined();
+    });
+
+    test("indexes an interval that overlaps the query from the left", () => {
+        const { mark, scale } = createIndexedMark(
+            new Map([[undefined, [{ x: 10, end: 80 }]]])
+        );
+        mark.getType = () => "rect";
+        mark.encoders.x2 = createXEncoder(scale, "end");
+        const range = getPackedMarkData(mark).ranges.get(undefined);
+        expect(range.xIndex(60, 75)).toEqual([0, 1]);
+    });
+
+    test("keeps the binned range for a clamped scale", () => {
+        const { mark, scale } = createIndexedMark(
+            new Map([[undefined, [{ x: 10 }, { x: 20 }]]])
+        );
+        Object.assign(scale, { clamp: () => true });
+        const range = getPackedMarkData(mark).ranges.get(undefined);
+        expect(range.xIndex(30, 40)).toEqual([0, 2]);
     });
 
     test("rebuilds packed x indexes when encoder identity changes", () => {
