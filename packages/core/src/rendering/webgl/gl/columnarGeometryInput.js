@@ -3,7 +3,9 @@ import { bindColumnarAccessor } from "../../../data/columnar/accessors.js";
 
 /** @param {import("../../../data/dataReadout.js").DataReadout} readout */
 export function getGeometrySnapshot(readout) {
-    return readout instanceof ColumnarReadout ? readout.snapshot : undefined;
+    if (!(readout instanceof ColumnarReadout))
+        throw new Error("WebGL geometry requires a columnar readout.");
+    return readout.snapshot;
 }
 
 /**

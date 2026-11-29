@@ -517,15 +517,15 @@ test("shared quantitative color/secondary-position fields retain missing values 
     const unit = /** @type {import("./unitView.js").default} */ (
         root.getDescendants().find((view) => view.name === "cells")
     );
-    const rows = Array.from(unit.getDataReadout().getData());
+    const readout = unit.getDataReadout();
     const { RectVertexBuilder } =
         await import("../rendering/webgl/gl/dataToVertices.js");
     const builder = new RectVertexBuilder({
         encoders: unit.mark.encoders,
         attributes: ["x", "x2", "fill"],
-        numItems: rows.length,
+        numItems: readout.getItemCount(),
     });
-    builder.addBatch(null, rows);
+    builder.addReadout(readout);
     const arrays = builder.toArrays().arrays;
     expect(Object.keys(arrays).filter((key) => key.includes("fill"))).toEqual([
         "attr_fill_x2",

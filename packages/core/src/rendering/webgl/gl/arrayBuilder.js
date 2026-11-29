@@ -6,15 +6,6 @@ import { isNumber } from "vega-util";
  */
 const UNROLL_LIMIT = 10000;
 
-/**
- * @typedef {Object} ConverterMetadata
- *      A function that extracts a raw attribute from a datum (optionally) converts
- *      it to floats or float vectors that can be stored in GPU buffers.
- * @prop {function(object):any} f The converter
- * @prop {number[]} [arrayReference] An optimization for fp64 mainly
- * @prop {number} [numComponents]
- * @prop {typeof Uint16Array | typeof Int16Array | typeof Uint32Array | typeof Int32Array | typeof Float32Array} [targetArrayType] Defaults to Float32Array
- */
 export default class ArrayBuilder {
     // TODO: Support strided layout. May yield better performance or not. No consensus in literature.
 
@@ -33,9 +24,6 @@ export default class ArrayBuilder {
         /** @type {(function():void)[]} */
         this.pushers = [];
 
-        /** @type {(function(any):void)[]} */
-        this.dataUpdaters = [];
-
         this.vertexCount = 0;
     }
 
@@ -45,25 +33,7 @@ export default class ArrayBuilder {
             throw new Error("Already configured!");
         }
         this.#configurePushAll(verticesPerPush);
-        this.#configureUpdateFromDatum();
         this.#configured = true;
-    }
-
-    /**
-     *
-     * @param {string} attribute
-     * @param {ConverterMetadata} metadata
-     */
-    addConverter(attribute, metadata) {
-        const updater = this.createUpdater(
-            attribute,
-            metadata.numComponents || 1,
-            metadata.targetArrayType ?? Float32Array,
-            metadata.arrayReference
-        );
-        const f = metadata.f;
-        this.dataUpdaters.push((d) => updater(f(d)));
-        return updater;
     }
 
     /**
@@ -161,13 +131,6 @@ export default class ArrayBuilder {
         throw new Error("Call configure() first!");
     }
 
-    /**
-     * @param {object} datum
-     */
-    updateFromDatum(datum) {
-        throw new Error("Call configure() first!");
-    }
-
     /** @param {number} verticesPerPush */
     #configurePushAll(verticesPerPush) {
         if (this.size > UNROLL_LIMIT) {
@@ -199,32 +162,6 @@ ${writes}
                     for (let i = 0; i < verticesPerPush; i++) push();
                 }
                 this.vertexCount += verticesPerPush;
-            };
-        }
-    }
-
-    #configureUpdateFromDatum() {
-        if (this.size > UNROLL_LIMIT) {
-            const preps = this.dataUpdaters
-                .map((_v, i) => `const u${i} = that.dataUpdaters[${i}];`)
-                .join("\n");
-            const updates = this.dataUpdaters
-                .map((_v, i) => `  u${i}(datum);`)
-                .join("\n");
-
-            this.updateFromDatum = new Function(
-                "that",
-                "datum",
-                `${preps}
-return function unrolledUpdateFromDatum(datum) {
-${updates}
-};`
-            )(this);
-        } else {
-            this.updateFromDatum = (/** @type {object} */ datum) => {
-                for (let i = 0; i < this.dataUpdaters.length; i++) {
-                    this.dataUpdaters[i](datum);
-                }
             };
         }
     }

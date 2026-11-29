@@ -17,7 +17,6 @@ import {
 import { isContinuous } from "vega-scale";
 import { createVertexRangeIndexer } from "./vertexRangeIndex.js";
 import { packCssColor } from "../../color.js";
-import { getFacetRowArray } from "../../facetRows.js";
 import { rowCount } from "../../../data/columnar/block.js";
 import {
     bindColumnarAccessor,
@@ -43,10 +42,7 @@ export class GeometryBuilder {
     /** @type {{accessor: import("../../../types/encoder.js").Accessor, convert?: ConvertValue, update: (value: any) => void}[]} */
     #columnAttributes = [];
 
-    /**
-     * @typedef {import("./arrayBuilder.js").ConverterMetadata} Converter
-     * @typedef {import("../../../types/encoder.js").Encoder} Encoder
-     */
+    /** @typedef {import("../../../types/encoder.js").Encoder} Encoder */
 
     /**
      * @param {object} object
@@ -96,7 +92,6 @@ export class GeometryBuilder {
                 channels.find((c) => c == channel)
             );
 
-            const numberAccessor = accessor.asNumberAccessor();
             const scale = ce.scale;
 
             const {
@@ -134,14 +129,12 @@ export class GeometryBuilder {
                 continue;
             }
 
-            const update = this.variableBuilder.addConverter(attributeName, {
-                f: convert
-                    ? (datum) => convert(accessor(datum))
-                    : numberAccessor,
+            const update = this.variableBuilder.createUpdater(
+                attributeName,
                 numComponents,
-                arrayReference: largeHp ? largeHpArray : undefined,
-                targetArrayType: arrayConstructor,
-            });
+                arrayConstructor,
+                largeHp ? largeHpArray : undefined
+            );
             this.#columnAttributes.push({ accessor, convert, update });
         }
 
@@ -187,7 +180,7 @@ export class GeometryBuilder {
     }
 
     /**
-     * Must be called at the end of `addBatch`
+     * Register the vertices written for one facet.
      *
      * @param {any} key
      */
@@ -206,40 +199,12 @@ export class GeometryBuilder {
     }
 
     /**
-     * @param {Iterable<[any, import("../../../data/dataReadout.js").FacetRows]>} batches
-     */
-    addBatches(batches) {
-        for (const [key, data] of batches) {
-            this.addBatch(key, getFacetRowArray(data));
-        }
-    }
-
-    /**
-     * @param {any} key The facet id, for example
-     * @param {object[]} data
-     */
-    addBatch(key, data, lo = 0, hi = data.length) {
-        const text = this.encoders.text;
-        this.writeRange(
-            lo,
-            hi,
-            (i) => this.variableBuilder.updateFromDatum(data[i]),
-            text && ((i) => text(data[i]))
-        );
-        this.registerBatch(key);
-    }
-
-    /**
      * Consume one settled publication. The builder still owns facet vertex ranges.
      * @param {import("../../../data/dataReadout.js").DataReadout} readout
      * @param {ReadonlyMap<Block, BlockText>} [textByBlock]
      */
     addReadout(readout, textByBlock) {
         const snapshot = getGeometrySnapshot(readout);
-        if (!snapshot) {
-            this.addBatches(readout.getFacetBatches());
-            return;
-        }
 
         for (const { key, blocks } of snapshot.facets) {
             for (const block of blocks) {

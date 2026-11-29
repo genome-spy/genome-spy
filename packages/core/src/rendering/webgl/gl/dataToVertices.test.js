@@ -24,7 +24,6 @@ function makeAccessor(field) {
     /** @param {Record<string, any>} datum */
     const accessor = (datum) => datum[field];
     accessor.constant = false;
-    accessor.asNumberAccessor = () => accessor;
     return accessor;
 }
 
@@ -46,6 +45,14 @@ function readyReadout(facets) {
     const readout = new ColumnarReadout();
     readout.install({ status: "ready", snapshot: snapshot(facets, 1) });
     return readout;
+}
+
+/**
+ * @param {Parameters<typeof packRows>[0]} rows
+ * @param {readonly unknown[] | null} [key]
+ */
+function readoutForRows(rows, key = null) {
+    return readyReadout([{ key, blocks: [packRows(rows)] }]);
 }
 
 describe("Vertex builders", () => {
@@ -176,7 +183,7 @@ describe("Vertex builders", () => {
             attributes: ["fill"],
             numItems: 2,
         });
-        builder.addBatch(null, [{ paint: "#11336680" }, {}]);
+        builder.addReadout(readoutForRows([{ paint: "#11336680" }, {}]));
 
         const attribute = builder.toArrays().arrays.attr_fill;
         expect(attribute.numComponents).toBe(1);
@@ -194,10 +201,12 @@ describe("Vertex builders", () => {
             attributes: ["x"],
             numItems: 2,
         });
-        builder.addBatch(null, [
-            { category: "category0" },
-            { category: "category65536" },
-        ]);
+        builder.addReadout(
+            readoutForRows([
+                { category: "category0" },
+                { category: "category65536" },
+            ])
+        );
 
         expect(Array.from(builder.toArrays().arrays.attr_x.data)).toEqual([
             0, 65536,
@@ -216,10 +225,15 @@ describe("Vertex builders", () => {
                 numItems,
             });
 
-            builder.addBatch("facet", [
-                { x: 10, x2: 12 },
-                { x: 20, x2: 22 },
-            ]);
+            builder.addReadout(
+                readoutForRows(
+                    [
+                        { x: 10, x2: 12 },
+                        { x: 20, x2: 22 },
+                    ],
+                    ["facet"]
+                )
+            );
 
             const { arrays } = builder.toArrays();
             expect([...arrays.attr_x.data.slice(0, 12)]).toEqual([
@@ -228,7 +242,7 @@ describe("Vertex builders", () => {
             expect([...arrays.attr_x2.data.slice(0, 12)]).toEqual([
                 12, 12, 12, 12, 12, 12, 22, 22, 22, 22, 22, 22,
             ]);
-            const rangeEntry = builder.rangeMap.get("facet");
+            const rangeEntry = builder.rangeMap.get(["facet"]);
 
             // Rects emit six vertices per datum, so the x-index should cover each run.
             expect(rangeEntry.count).toBe(12);
@@ -247,9 +261,11 @@ describe("Vertex builders", () => {
             numItems: 3,
         });
 
-        builder.addBatch("facet", [{ x: 0 }, { x: 20 }, { x: 40 }]);
+        builder.addReadout(
+            readoutForRows([{ x: 0 }, { x: 20 }, { x: 40 }], ["facet"])
+        );
 
-        const rangeEntry = builder.rangeMap.get("facet");
+        const rangeEntry = builder.rangeMap.get(["facet"]);
 
         expect(rangeEntry.count).toBe(3);
         expect(rangeEntry.xIndex).toBeTypeOf("function");
@@ -266,9 +282,9 @@ describe("Vertex builders", () => {
             numItems: 2,
         });
 
-        builder.addBatch("facet", [{ x: 5 }, { x: 15 }]);
+        builder.addReadout(readoutForRows([{ x: 5 }, { x: 15 }], ["facet"]));
 
-        const rangeEntry = builder.rangeMap.get("facet");
+        const rangeEntry = builder.rangeMap.get(["facet"]);
 
         expect(rangeEntry.count).toBe(2);
         expect(rangeEntry.xIndex).toBeTypeOf("function");

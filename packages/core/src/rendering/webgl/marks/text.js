@@ -175,24 +175,19 @@ export default class WebGLTextMark extends WebGLMark {
                   : ("" + value).length;
         };
         const snapshot = getGeometrySnapshot(readout);
-        /** @type {Map<import("../../../data/columnar/block.js").Block, import("../gl/dataToVertices.js").BlockText> | undefined} */
-        let textByBlock;
-        if (snapshot) {
-            textByBlock = new Map();
-            for (const { blocks } of snapshot.facets) {
-                for (const block of blocks) {
-                    const count = rowCount(block);
-                    if (!count) continue;
-                    const record = bindRecord(block);
-                    const read = bindGeometryText(block, accessor, record);
-                    textByBlock.set(block, { record, read });
-                    for (let i = 0; i < count; i++) {
-                        charCount += length(read(physicalIndex(block, i)));
-                    }
+        /** @type {Map<import("../../../data/columnar/block.js").Block, import("../gl/dataToVertices.js").BlockText>} */
+        const textByBlock = new Map();
+        for (const { blocks } of snapshot.facets) {
+            for (const block of blocks) {
+                const count = rowCount(block);
+                if (!count) continue;
+                const record = bindRecord(block);
+                const read = bindGeometryText(block, accessor, record);
+                textByBlock.set(block, { record, read });
+                for (let i = 0; i < count; i++) {
+                    charCount += length(read(physicalIndex(block, i)));
                 }
             }
-        } else {
-            for (const d of readout.getData()) charCount += length(accessor(d));
         }
 
         const builder = new TextVertexBuilder({
