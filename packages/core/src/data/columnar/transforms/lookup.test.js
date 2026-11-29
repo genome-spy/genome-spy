@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import { snapshot } from "../collector.js";
 import { bindField } from "../fields.js";
 import { packRows } from "../fromRows.js";
+import { readRows } from "../tests/fixtures.js";
 import { createLookup } from "./lookup.js";
 
 test("scopes self lookup by file and supports forward references", () => {
@@ -137,4 +138,305 @@ test("indexes physical positions in a selected foreign block", () => {
             (_, i) => output.readRow(i).score
         )
     ).toEqual([10, 30, 99]);
+});
+
+/** @param {Record<string, unknown>[]} rows @returns {import("../block.js").Table} */
+function relation(rows) {
+    return [{ key: null, blocks: [packRows(rows)] }];
+}
+
+/** @param {Parameters<typeof createLookup>[0]} spec @param {import("../block.js").Table} [foreign] */
+function prepareLookup(spec, foreign) {
+    const operator = createLookup(spec, { self: !foreign });
+    return (/** @type {Record<string, unknown>[]} */ rows) =>
+        readRows(
+            operator.run(relation(rows), {}, foreign ? { lookup: foreign } : {})
+        );
+}
+
+test("copies matching lookup values and applies defaults", () => {
+    const lookup = prepareLookup(
+        {
+            key: "codon",
+            fields: ["codon"],
+            values: ["aminoAcid"],
+            as: ["aminoAcid"],
+            default: "?",
+        },
+        relation([
+            { codon: "ATG", aminoAcid: "M" },
+            { codon: "TGG", aminoAcid: "W" },
+        ])
+    );
+
+    expect(lookup([{ codon: "ATG" }, { codon: "NNN" }])).toEqual([
+        { codon: "ATG", aminoAcid: "M" },
+        { codon: "NNN", aminoAcid: "?" },
+    ]);
+});
+
+test("matches composite keys without conflating key value types", () => {
+    const lookup = prepareLookup(
+        {
+            key: ["sample", "codon"],
+            fields: ["sample", "codon"],
+            values: ["label"],
+            as: ["label"],
+        },
+        relation([
+            { sample: 1, codon: "2", label: "number-string" },
+            { sample: "1", codon: 2, label: "string-number" },
+        ])
+    );
+
+    expect(
+        lookup([
+            { sample: 1, codon: "2" },
+            { sample: "1", codon: 2 },
+        ])
+    ).toEqual([
+        { sample: 1, codon: "2", label: "number-string" },
+        { sample: "1", codon: 2, label: "string-number" },
+    ]);
+});
+
+test("defaults fields to the foreign key and copies non-key table fields", () => {
+    const lookup = prepareLookup(
+        {
+            key: "codon",
+        },
+        relation([{ codon: "ATG", aminoAcid: "M", category: "start" }])
+    );
+
+    expect(lookup([{ codon: "ATG" }])).toEqual([
+        { codon: "ATG", aminoAcid: "M", category: "start" },
+    ]);
+});
+
+test("matches differently named single key fields", () => {
+    const lookup = prepareLookup(
+        {
+            key: "id",
+            fields: "codon",
+            values: ["aminoAcid"],
+        },
+        relation([{ id: "ATG", aminoAcid: "M" }])
+    );
+
+    expect(lookup([{ codon: "ATG" }])).toEqual([
+        { codon: "ATG", aminoAcid: "M" },
+    ]);
+});
+
+test("matches forward and backward references within the same input batch", () => {
+    const lookup = prepareLookup({
+        key: "ID[0]",
+        fields: "INFO.MATE_ID[0]",
+        values: ["CHROM", "POS"],
+        as: ["mateChrom", "matePos"],
+    });
+    const input = [
+        {
+            ID: ["bnd-a"],
+            CHROM: "chr1",
+            POS: 101,
+            INFO: { MATE_ID: ["bnd-b"] },
+        },
+        {
+            ID: ["bnd-b"],
+            CHROM: "chr2",
+            POS: 202,
+            INFO: { MATE_ID: ["bnd-a"] },
+        },
+    ];
+
+    const output = lookup(input);
+
+    expect(output).toEqual([
+        { ...input[0], mateChrom: "chr2", matePos: 202 },
+        { ...input[1], mateChrom: "chr1", matePos: 101 },
+    ]);
+});
+
+test("applies explicit defaults to missing self-input keys", () => {
+    const lookup = prepareLookup({
+        key: "id",
+        fields: "mate",
+        values: ["label"],
+        as: ["mateLabel"],
+        default: "missing",
+    });
+
+    expect(
+        lookup([
+            { id: "a", mate: "b", label: "Alpha" },
+            { id: "b", mate: "outside", label: "Beta" },
+        ])
+    ).toEqual([
+        { id: "a", mate: "b", label: "Alpha", mateLabel: "Beta" },
+        { id: "b", mate: "outside", label: "Beta", mateLabel: "missing" },
+    ]);
+});
+
+test("supports implicit values in a self-input lookup", () => {
+    const lookup = prepareLookup({
+        key: "id",
+        fields: "mate",
+    });
+
+    expect(
+        lookup([
+            { id: "a", mate: "b", label: "Alpha" },
+            { id: "b", mate: "a", label: "Beta" },
+        ])
+    ).toEqual([
+        { id: "a", mate: "a", label: "Beta" },
+        { id: "b", mate: "b", label: "Alpha" },
+    ]);
+});
+
+test("matches composite self-input keys", () => {
+    const lookup = prepareLookup({
+        key: ["sample", "id"],
+        fields: ["sample", "mate"],
+        values: ["label"],
+        as: ["mateLabel"],
+    });
+
+    expect(
+        lookup([
+            { sample: "s1", id: 1, mate: 2, label: "first" },
+            { sample: "s1", id: 2, mate: 1, label: "second" },
+        ])
+    ).toEqual([
+        {
+            sample: "s1",
+            id: 1,
+            mate: 2,
+            label: "first",
+            mateLabel: "second",
+        },
+        {
+            sample: "s1",
+            id: 2,
+            mate: 1,
+            label: "second",
+            mateLabel: "first",
+        },
+    ]);
+});
+
+test("rejects duplicate self-input keys within a batch", () => {
+    const lookup = prepareLookup({
+        key: "id",
+        fields: "mate",
+        values: ["label"],
+        as: ["mateLabel"],
+    });
+
+    expect(() =>
+        lookup([
+            { id: "duplicate", mate: "duplicate", label: "first" },
+            { id: "duplicate", mate: "duplicate", label: "second" },
+        ])
+    ).toThrow(/Duplicate lookup key/);
+});
+
+test("requires aligned primary and foreign key fields", () => {
+    expect(() =>
+        prepareLookup(
+            {
+                key: ["sample", "codon"],
+                fields: "sample",
+                values: ["aminoAcid"],
+            },
+            relation([])
+        )
+    ).toThrow(/same nonzero number of fields/);
+});
+
+test("requires explicit values when using as", () => {
+    expect(() =>
+        prepareLookup(
+            {
+                key: "codon",
+                as: ["aminoAcid"],
+            },
+            relation([])
+        )
+    ).toThrow(/explicit, nonempty "values"/);
+});
+
+test("rejects empty explicit lookup values", () => {
+    expect(() =>
+        prepareLookup(
+            {
+                key: "codon",
+                values: [],
+            },
+            relation([])
+        )
+    ).toThrow(/nonempty "values"/);
+});
+
+test("requires top-level lookup keys when values are implicit", () => {
+    const lookup = prepareLookup(
+        {
+            key: "sample.id",
+            fields: "sampleId",
+        },
+        relation([{ sample: { id: "A" }, label: "Sample A" }])
+    );
+
+    expect(() => lookup([{ sampleId: "A" }])).toThrow(
+        /requires top-level lookup key fields/
+    );
+});
+
+test("rejects lookup output fields that collide with primary data", () => {
+    const lookup = prepareLookup(
+        {
+            key: "codon",
+        },
+        relation([{ codon: "ATG", aminoAcid: "M" }])
+    );
+
+    expect(() => lookup([{ codon: "ATG", aminoAcid: "unknown" }])).toThrow(
+        /already exists in primary data/
+    );
+});
+
+test("uses as to avoid lookup output field collisions", () => {
+    const lookup = prepareLookup(
+        {
+            key: "codon",
+            values: ["aminoAcid"],
+            as: ["translatedAminoAcid"],
+        },
+        relation([{ codon: "ATG", aminoAcid: "M" }])
+    );
+
+    expect(lookup([{ codon: "ATG", aminoAcid: "unknown" }])).toEqual([
+        {
+            codon: "ATG",
+            aminoAcid: "unknown",
+            translatedAminoAcid: "M",
+        },
+    ]);
+});
+
+test("rejects duplicate foreign keys", () => {
+    const lookup = prepareLookup(
+        {
+            key: "codon",
+            fields: ["codon"],
+            values: ["aminoAcid"],
+        },
+        relation([
+            { codon: "ATG", aminoAcid: "M" },
+            { codon: "ATG", aminoAcid: "Start" },
+        ])
+    );
+
+    expect(() => lookup([{ codon: "ATG" }])).toThrow(/Duplicate lookup key/);
 });

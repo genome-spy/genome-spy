@@ -1,132 +1,14 @@
 import { afterEach, expect, test, vi } from "vitest";
-import Collector from "../collector.js";
-import { isDataReady } from "../dataReadiness.js";
-import { processData } from "../flowTestUtils.js";
 import { registerLazyDataSource } from "../sources/dataSourceFactory.js";
 import MockLazySource from "../sources/lazy/mockLazySource.js";
-import SingleAxisLazySource from "../sources/lazy/singleAxisLazySource.js";
 import { createHeadlessEngine } from "../../view/testUtils.js";
-import ViewParamRuntime from "../../paramRuntime/viewParamRuntime.js";
-import CoordinateLookupTransform from "./coordinateLookup.js";
 
 /** @type {(() => void)[]} */
 const unregisters = [];
 
-test.each([true, false])(
-    "synchronous side publication processes the primary with batch boundary %s",
-    (withBoundary) => {
-        const view = { getScaleResolution: () => resolution };
-        const resolution = { getDomain: () => [0, 1], getScale: () => ({}) };
-        const source = new TestLazySource(view);
-        source.requestDataForDomain = () =>
-            source.publish([{ pos: 0, score: 8 }]);
-        const foreign = new Collector();
-        source.addChild(foreign);
-        const lookup = new CoordinateLookupTransform(
-            {
-                type: "coordinateLookup",
-                from: {
-                    data: { lazy: /** @type {any} */ ({ type: "mockLazy" }) },
-                },
-                key: "pos",
-                values: ["score"],
-            },
-            foreign,
-            source,
-            /** @type {any} */ (view)
-        );
-        const output = new Collector();
-        lookup.addChild(output);
-        lookup.initializeOnce();
-        lookup.reset();
-        if (withBoundary) {
-            lookup.beginBatch({ type: "file" });
-        }
-        lookup.handle({ pos: 0 });
-        lookup.complete();
-        expect(Array.from(output.getData())).toEqual([{ pos: 0, score: 8 }]);
-        expect(isDataReady(output)).toBe(true);
-        lookup.dispose();
-    }
-);
-
 afterEach(() => {
     for (const unregister of unregisters.splice(0)) {
         unregister();
-    }
-});
-
-test("omits primary rows outside loaded side-input coverage", () => {
-    const domain = [0, 1];
-    const scaleResolution = {
-        getDomain: () => domain,
-        getScale: () => ({}),
-    };
-    const view = {
-        getScaleResolution: () => scaleResolution,
-    };
-    const source = new TestLazySource(view);
-    const foreign = new Collector({ type: "collect" });
-    source.addChild(foreign);
-    source.publish([{ pos: 0, score: 0.2 }]);
-
-    const lookup = new CoordinateLookupTransform(
-        {
-            type: "coordinateLookup",
-            from: { data: { lazy: /** @type {any} */ ({ type: "mockLazy" }) } },
-            key: "pos",
-            values: ["score"],
-        },
-        foreign,
-        source,
-        /** @type {any} */ (view)
-    );
-
-    expect(processData(lookup, [{ pos: 0 }, { pos: 1 }, { pos: 2 }])).toEqual([
-        { pos: 0, score: 0.2 },
-        { pos: 1, score: null },
-    ]);
-});
-
-test("locates a missing primary coordinate before the coverage filter", () => {
-    const params = {
-        type: /** @type {const} */ ("coordinateLookup"),
-        from: { data: { lazy: /** @type {any} */ ({ type: "mockLazy" }) } },
-        key: "pos",
-        fields: "missing",
-        values: ["score"],
-    };
-    const runtime = new ViewParamRuntime(undefined, undefined, undefined, {
-        getSpecOrigin: (fragment) =>
-            fragment === params ? "/transform/0" : undefined,
-    });
-    const resolution = { getDomain: () => [0, 1], getScale: () => ({}) };
-    const view = {
-        paramRuntime: runtime,
-        getScaleResolution: () => resolution,
-    };
-    const source = new TestLazySource(view);
-    const foreign = new Collector();
-    source.addChild(foreign);
-    source.publish([{ pos: 0, score: 0.2 }]);
-    const lookup = new CoordinateLookupTransform(
-        params,
-        foreign,
-        source,
-        /** @type {any} */ (view)
-    );
-
-    try {
-        expect(() => processData(lookup, [{ pos: 0 }])).toThrowError(
-            expect.objectContaining({
-                message: expect.stringContaining('Invalid field "missing"'),
-                specLocation: { origin: "/transform/0", path: ["fields"] },
-            })
-        );
-    } finally {
-        lookup.dispose();
-        source.dispose();
-        runtime.dispose();
     }
 });
 
@@ -287,50 +169,3 @@ test("uses fields for primary coordinates and replays eager data", async () => {
         ]);
     });
 });
-
-test("requires a continuous field or chrom/pos fields", () => {
-    const scaleResolution = {
-        getDomain: () => [0, 1],
-        getScale: () => ({}),
-    };
-    const view = {
-        getScaleResolution: () => scaleResolution,
-    };
-    const source = new TestLazySource(view);
-
-    expect(
-        () =>
-            new CoordinateLookupTransform(
-                {
-                    type: "coordinateLookup",
-                    from: {
-                        data: {
-                            lazy: /** @type {any} */ ({ type: "mockLazy" }),
-                        },
-                    },
-                    key: /** @type {any} */ (["chrom", "pos", "strand"]),
-                    values: ["score"],
-                },
-                new Collector({ type: "collect" }),
-                source,
-                /** @type {any} */ (view)
-            )
-    ).toThrow(
-        "Coordinate lookup requires one continuous field or chrom/pos fields."
-    );
-});
-
-class TestLazySource extends SingleAxisLazySource {
-    /** @param {any} view */
-    constructor(view) {
-        super(view, "x");
-    }
-
-    /** @param {number[]} _domain */
-    onDomainChanged(_domain) {}
-
-    /** @param {import("../flowNode.js").Datum[]} data */
-    publish(data) {
-        this.publishData([data]);
-    }
-}

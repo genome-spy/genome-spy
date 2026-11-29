@@ -1,28 +1,8 @@
 /** @typedef {import("./flowNode.js").default} FlowNode */
 
-/**
- * Walks the actual optimized primary path and side inputs, not view ownership.
- * Shared inputs are visited once. This runs at batch boundaries, never per row.
- *
- * @param {FlowNode} output
- * @returns {Generator<FlowNode>}
- */
+/** @param {FlowNode} output @returns {Generator<FlowNode>} */
 export function* iterateDataDependencies(output) {
-    const pending = [output];
-    /** @type {Set<FlowNode>} */
-    const visited = new Set();
-    while (pending.length) {
-        const node = pending.pop();
-        if (visited.has(node)) {
-            continue;
-        }
-        visited.add(node);
-        yield node;
-        if (node.parent) {
-            pending.push(node.parent);
-        }
-        pending.push(...node.dataDependencies);
-    }
+    for (let node = output; node; node = node.parent) yield node;
 }
 
 /** @param {import("../view/view.js").default} view */

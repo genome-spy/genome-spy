@@ -9,6 +9,7 @@ import { createLookup } from "./lookup.js";
  * current target domain. The assembly mapping is only needed for chrom/pos.
  * @param {Parameters<typeof createLookup>[0]} spec
  * @param {{side?: string, coverage?: string, coverageSide?: string, target?: string, assembly?: string}} [binding]
+ * @param {import("../fields.js").LocateField} [locate]
  * @returns {import("../graph.js").Operator}
  */
 export function createCoordinateLookup(
@@ -19,14 +20,25 @@ export function createCoordinateLookup(
         coverageSide,
         target = "targetDomain",
         assembly = "chromosomeOffsets",
-    } = {}
+    } = {},
+    locate = fieldPath
 ) {
-    const lookup = createLookup(spec, { side });
-    const paths = [spec.fields ?? spec.key].flat().map(fieldPath);
+    const coordinates = spec.fields ?? spec.key;
+    const property = spec.fields === undefined ? "key" : "fields";
+    const paths = [coordinates]
+        .flat()
+        .map((field, index) =>
+            locate(
+                field,
+                property,
+                Array.isArray(coordinates) ? index : undefined
+            )
+        );
     if (paths.length < 1 || paths.length > 2)
         throw new Error(
             "Coordinate lookup requires continuous or chrom/pos fields."
         );
+    const lookup = createLookup(spec, { side }, locate);
     const positions = [
         ...(coverageSide ? [] : [coverage]),
         target,

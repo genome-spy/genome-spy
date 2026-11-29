@@ -39,7 +39,7 @@ import {
 import { compileExpression } from "../paramRuntime/expressionCompiler.js";
 import { requestFont } from "../fonts/textMetrics.js";
 import SingleAxisLazySource from "./sources/lazy/singleAxisLazySource.js";
-import { isSelfLookup } from "./transforms/lookup.js";
+import { isSelfLookup } from "./transforms/auxiliaryData.js";
 import { makeSelectionTestExpression } from "../selection/selection.js";
 import { getScoredLabelChannel } from "./columnar/kernels/scoredLabelSelection.js";
 import { locatedFieldPath } from "./columnar/fields.js";
@@ -106,10 +106,24 @@ export function bindColumnarOperator(spec, view, sideSource, facetBindings) {
         };
     };
 
+    /** @type {import("./columnar/fields.js").LocateField} */
+    const locate = (field, property, index, declaration = spec) => {
+        const value = /** @type {Record<string, unknown>} */ (declaration)[
+            property
+        ];
+        /** @type {(string | number)[]} */
+        const path = value == null ? [] : [property];
+        if (Array.isArray(value) && index !== undefined) path.push(index);
+        return locatedFieldPath(
+            field,
+            view.paramRuntime.getSpecLocation(declaration, path)
+        );
+    };
+
     const operator =
         spec.type === "coordinateLookup"
-            ? bindCoordinateLookup(spec, view, sideSource, refs)
-            : createOperator(spec, compile, view, refs, facetBindings);
+            ? bindCoordinateLookup(spec, view, sideSource, refs, locate)
+            : createOperator(spec, compile, view, refs, facetBindings, locate);
     for (const name of operator.parameters ?? []) {
         if (refs.has(name)) continue;
         const ref = view.paramRuntime.getParamRef(name);
@@ -134,21 +148,9 @@ export function bindColumnarOperator(spec, view, sideSource, facetBindings) {
  * @param {import("../view/view.js").default} view
  * @param {Map<string, ParamRef>} refs
  * @param {Readonly<Record<string, string>>} facetBindings
+ * @param {import("./columnar/fields.js").LocateField} locate
  */
-function createOperator(spec, compile, view, refs, facetBindings) {
-    /** @type {import("./columnar/fields.js").LocateField} */
-    const locate = (field, property, index, declaration = spec) => {
-        const value = /** @type {Record<string, unknown>} */ (declaration)[
-            property
-        ];
-        /** @type {(string | number)[]} */
-        const path = value == null ? [] : [property];
-        if (Array.isArray(value) && index !== undefined) path.push(index);
-        return locatedFieldPath(
-            field,
-            view.paramRuntime.getSpecLocation(declaration, path)
-        );
-    };
+function createOperator(spec, compile, view, refs, facetBindings, locate) {
     switch (spec.type) {
         case "filter": {
             if ("expr" in spec)
@@ -361,8 +363,9 @@ function bindDisplace2D(spec, compile, view, refs, locate) {
  * @param {import("../view/view.js").default} view
  * @param {import("./sources/dataSource.js").default | undefined} source
  * @param {Map<string, ParamRef>} refs
+ * @param {import("./columnar/fields.js").LocateField} locate
  */
-function bindCoordinateLookup(spec, view, source, refs) {
+function bindCoordinateLookup(spec, view, source, refs, locate) {
     const channel = spec.channel ?? "x";
     if (!(source instanceof SingleAxisLazySource))
         throw new Error(
@@ -377,7 +380,7 @@ function bindCoordinateLookup(spec, view, source, refs) {
     const target = "\0targetDomain";
     const assembly = "\0assembly";
     refs.set(target, resolution.getDomainRef());
-    if (Array.isArray(spec.fields ?? spec.key)) {
+    if ([spec.fields ?? spec.key].flat().length === 2) {
         refs.set(
             assembly,
             view.paramRuntime.signal(
@@ -386,10 +389,9 @@ function bindCoordinateLookup(spec, view, source, refs) {
             )
         );
     }
-    return createCoordinateLookup(spec, {
-        side: spec.type,
-        coverageSide: "coverage",
-        target,
-        assembly,
-    });
+    return createCoordinateLookup(
+        spec,
+        { side: spec.type, coverageSide: "coverage", target, assembly },
+        locate
+    );
 }

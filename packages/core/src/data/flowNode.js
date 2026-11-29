@@ -1,4 +1,3 @@
-import SideInputBinding from "./sideInputBinding.js";
 import { range } from "d3-array";
 
 /**
@@ -47,9 +46,6 @@ export default class FlowNode {
     /** @type {(() => void) | undefined} */
     #queuedReplay;
 
-    /** @type {SideInputBinding | undefined} */
-    #sideInputs;
-
     /**
      * An object that provides a paramRuntime. (Most likely a View)
      *
@@ -77,36 +73,9 @@ export default class FlowNode {
         return [];
     }
 
-    /**
-     * Side inputs consumed by this node, separate from its primary parent.
-     * @returns {import("./collector.js").default[]}
-     */
-    get dataDependencies() {
-        return [];
-    }
-
-    /**
-     * Whether completed output represents available input, including empty data.
-     * Side-input transforms additionally check which input revision they used.
-     */
+    /** Whether completed output represents available input, including empty data. */
     isDataReady() {
-        return (
-            this.completed &&
-            !this.disposed &&
-            (!this.#sideInputs || this.#sideInputs.isReady())
-        );
-    }
-
-    /** Availability policy; coordinate lookup also checks viewport coverage. */
-    areDataDependenciesAvailable() {
-        return this.dataDependencies.every(
-            (collector) => collector.completed && !collector.disposed
-        );
-    }
-
-    /** Record inputs at batch preparation, outside the per-row fast path. */
-    consumeDataDependencies() {
-        this.#sideInputs?.consume();
+        return this.completed && !this.disposed;
     }
 
     /**
@@ -143,7 +112,6 @@ export default class FlowNode {
      * for a new batch of data.
      */
     reset() {
-        this.#sideInputs?.reset();
         this.completed = false;
 
         for (const child of this.children) {
@@ -170,8 +138,6 @@ export default class FlowNode {
         if (this.#initialized) {
             return;
         }
-        if (this.dataDependencies.length)
-            this.#sideInputs = new SideInputBinding(this);
         this.initialize();
         this.#initialized = true;
     }
@@ -275,7 +241,6 @@ export default class FlowNode {
     }
 
     complete() {
-        this.#sideInputs?.complete();
         this.completed = true;
 
         for (const child of this.children) {
@@ -305,7 +270,6 @@ export default class FlowNode {
         }
 
         this.#disposed = true;
-        this.#sideInputs?.dispose();
 
         for (const disposer of this.#disposers) {
             disposer();
@@ -394,29 +358,7 @@ export default class FlowNode {
         for (let ancestor = root.parent; ancestor; ancestor = ancestor.parent) {
             depth++;
         }
-        runtime.requestUpdate(root.#queuedReplay, depth, undefined, () =>
-            root.#replayPrerequisites()
-        );
-    }
-
-    /** Pending publishers of side collectors must precede this primary replay.
-     * @returns {Iterable<() => void>}
-     */
-    #replayPrerequisites() {
-        const prerequisites = new Set();
-        this.visit((node) => {
-            for (const side of node.dataDependencies) {
-                for (
-                    let producer = side.parent;
-                    producer;
-                    producer = producer.parent
-                ) {
-                    if (producer !== this && producer.#queuedReplay)
-                        prerequisites.add(producer.#queuedReplay);
-                }
-            }
-        });
-        return prerequisites;
+        runtime.requestUpdate(root.#queuedReplay, depth);
     }
 
     /**

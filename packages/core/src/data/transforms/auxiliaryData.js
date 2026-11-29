@@ -1,10 +1,17 @@
-import { isSelfLookup } from "./lookup.js";
-
 /**
  * @typedef {object} AuxiliaryDataInput
  * @prop {import("../../spec/data.js").Data} data
  * @prop {import("../../spec/transform.js").TransformParams[]} transforms
  */
+
+/**
+ * Tests whether a lookup uses its current input batch as the lookup table.
+ *
+ * @param {import("../../spec/transform.js").LookupParams} params
+ */
+export function isSelfLookup(params) {
+    return "source" in params.from && params.from.source == "input";
+}
 
 /**
  * @param {import("../../spec/transform.js").TransformParamsBase} params
