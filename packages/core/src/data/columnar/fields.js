@@ -67,6 +67,14 @@ export function getColumn(block, name) {
     return Object.hasOwn(block.columns, name) ? block.columns[name] : undefined;
 }
 
+/** @param {import("./block.js").Column} column @param {number} length */
+function isDenseColumn(column, length) {
+    return (
+        column.length === length &&
+        (denseColumns.has(column) || ArrayBuffer.isView(column))
+    );
+}
+
 /**
  * Return one entire flat column when storage guarantees every physical slot.
  * Typed arrays guarantee presence by length. Plain arrays need certification.
@@ -76,10 +84,9 @@ export function getColumn(block, name) {
 export function getDenseFlatColumn(block, name) {
     const column = getColumn(block, name);
     return column &&
-        column.length === block.length &&
         !isList(column) &&
         !isStruct(column) &&
-        (ArrayBuffer.isView(column) || denseColumns.has(column))
+        isDenseColumn(column, block.length)
         ? column
         : undefined;
 }
@@ -121,8 +128,7 @@ function resolveField(block, path) {
     if (direct) return (row) => readCell(direct, row);
 
     const ordinary = column && !isList(column) && !isStruct(column);
-    const dense =
-        ordinary && denseColumns.has(column) && block.length === column.length;
+    const dense = ordinary && isDenseColumn(column, block.length);
     if (ordinary && !nested.length) {
         if (dense) return (row) => column[row];
         return (row) => {
@@ -155,7 +161,7 @@ function resolveField(block, path) {
  * @param {import("./block.js").Column} column
  */
 export function firstMissingCell(block, column) {
-    if (denseColumns.has(column) && block.length === column.length) return;
+    if (isDenseColumn(column, block.length)) return;
 
     const presence =
         isList(column) || isStruct(column) ? column.presence : column;
