@@ -261,14 +261,13 @@ Measure record and column replacement through the public API, including an
 identity pipeline. Mark the API experimental in types, embedding docs, and
 release notes. Tentative commit `feat(core): accept experimental named columns`.
 
-The transform sweep identified whole-record materialization in Formula, CIGAR
-expansion allocations, repeated field resolution in RegexFold, and additional
-costs in Collect and facet merge. Start with local changes at those hot paths.
-Lower computed datum reads only when their key is resolved from existing
-expression inputs and the authored result and error behavior can be preserved.
-Avoid spec-specific plans. Keep focused changes with repeatable gains and record
-inconclusive attempts in the journal. Use prepared input and compare each change
-with its columnar parent and the pinned row control.
+The experimental API is implemented. The transform sweep led to measured fixes
+in parameter-selected expression binding, CIGAR expansion, RegexFold, Collect,
+and one-axis displacement. Collect still has some overhead on unsorted inputs.
+Interleaved facet merges with distinct files can publish one block per row.
+Revisit that representation when a representative pipeline shows significant
+cost from fine-grained file provenance.
+[Measurements](journal.md#experimental-named-column-input)
 
 Arrow IPC now uses the same owned URL block contract as Parquet. The binary
 update API still uses the row reader because its caller can retain the input

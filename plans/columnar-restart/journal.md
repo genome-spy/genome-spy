@@ -3890,3 +3890,32 @@ At 96,000 prepared rows across 21 measured pairs, the unsorted numeric case
 fell from 17.12 to 13.15 ms and grouped sorting fell from 11.53 to 9.24 ms.
 The sorted case fell from 1.37 to 1.14 ms. Output order matched and the
 Collect and collector suites passed.
+
+### One-axis displacement reads columns by block
+
+One-axis displacement now gathers positions and lengths through block-bound
+readers, solves the same ordered relation, and scatters results through each
+input selection. Dense blocks can publish a view of the solver output directly.
+The solver still spans all blocks in a facet.
+
+At 96,000 prepared rows across 21 measured pairs, the dense case fell from
+6.36 to 0.99 ms. The pipeline with a reverse-sorted input, a Collect sort,
+and per-row lengths fell from 14.20 to 5.39 ms against the immediate parent.
+All output values matched.
+
+### Remaining costs after the transform pass
+
+A final headless comparison used named records on row baseline `79098b094`
+and the new named-column API on the candidate. At 96,000 input rows,
+unsorted Collect still cost 13.61 ms against the row engine's 10.90 ms.
+FlattenCigar ran in 67.48 ms against 70.34 ms and one-axis displacement ran
+in 1.04 ms against 2.98 ms. RegexFold at 24,000 input rows ran in 1.55 ms
+against 1.73 ms. These are propagation medians and exclude preparation.
+
+Interleaved MergeFacets with distinct files produced one block per row in
+the earlier synthetic stress test. Combining those blocks would require a
+representation that preserves per-row file provenance. The measured grouped
+coverage workload already benefited from the columnar graph, so there was
+insufficient evidence for that broader change. The isolated alignment
+mismatch comparison varied with the benchmark configuration. A real BAM
+track profile would provide a better basis for that follow-up.
