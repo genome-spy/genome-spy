@@ -1,9 +1,9 @@
 import { describe, expect, test } from "vitest";
-import { processData } from "../flowTestUtils.js";
-import AlignmentMismatchesTransform from "./alignmentMismatches.js";
+import { runRows } from "../tests/fixtures.js";
+import { createAlignmentMismatches } from "./alignmentMismatches.js";
 
 /**
- * @typedef {import("../../spec/transform.js").AlignmentMismatchesParams} AlignmentMismatchesParams
+ * @typedef {import("../../../spec/transform.js").AlignmentMismatchesParams} AlignmentMismatchesParams
  */
 
 /**
@@ -11,7 +11,7 @@ import AlignmentMismatchesTransform from "./alignmentMismatches.js";
  * @param {any[]} data
  */
 function transform(params, data) {
-    return processData(new AlignmentMismatchesTransform(params), data);
+    return runRows(createAlignmentMismatches(params), data);
 }
 
 describe("AlignmentMismatches transform", () => {

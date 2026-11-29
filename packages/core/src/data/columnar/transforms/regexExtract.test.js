@@ -1,19 +1,19 @@
 import { describe, expect, test } from "vitest";
-import { processData } from "../flowTestUtils.js";
+import { runRows } from "../tests/fixtures.js";
 
-import RegexExtractTransform from "./regexExtract.js";
+import { createRegexExtract } from "./regexExtract.js";
 
 /**
- * @param {import("../../spec/transform.js").RegexExtractParams} params
+ * @param {import("../../../spec/transform.js").RegexExtractParams} params
  * @param {any[]} data
  */
 function transform(params, data) {
-    return processData(new RegexExtractTransform(params), data);
+    return runRows(createRegexExtract(params), data);
 }
 
 describe("RegexExtractTransform", () => {
     /**
-     * @typedef {import("../../spec/transform.js").RegexExtractParams} RegexExtractParams
+     * @typedef {import("../../../spec/transform.js").RegexExtractParams} RegexExtractParams
      */
     const rows = [{ a: "12-34" }, { a: "23-45" }];
 

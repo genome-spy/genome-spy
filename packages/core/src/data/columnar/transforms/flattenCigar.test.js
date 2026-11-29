@@ -1,10 +1,10 @@
 import { describe, expect, test } from "vitest";
-import Collector from "../collector.js";
-import { processData } from "../flowTestUtils.js";
-import FlattenCigarTransform from "./flattenCigar.js";
+import { readRows, runRows } from "../tests/fixtures.js";
+import { packRows } from "../fromRows.js";
+import { createFlattenCigar } from "./flattenCigar.js";
 
 /**
- * @typedef {import("../../spec/transform.js").FlattenCigarParams} FlattenCigarParams
+ * @typedef {import("../../../spec/transform.js").FlattenCigarParams} FlattenCigarParams
  */
 
 /**
@@ -12,7 +12,7 @@ import FlattenCigarTransform from "./flattenCigar.js";
  * @param {any[]} data
  */
 function transform(params, data) {
-    return processData(new FlattenCigarTransform(params), data);
+    return runRows(createFlattenCigar(params), data);
 }
 
 describe("FlattenCigar transform", () => {
@@ -227,17 +227,19 @@ describe("FlattenCigar transform", () => {
     });
 
     test("refreshes cloned source fields between batches", () => {
-        const transform = new FlattenCigarTransform({ type: "flattenCigar" });
-        const collector = new Collector();
-        transform.addChild(collector);
+        const flatten = createFlattenCigar({});
+        const blocks = [
+            packRows([{ start: 0, cigar: "1M" }], {
+                type: "file",
+                url: "first",
+            }),
+            packRows([{ start: 10, end: 11, cigar: "1M" }], {
+                type: "file",
+                url: "second",
+            }),
+        ];
 
-        transform.beginBatch({ type: "file" });
-        transform.handle({ start: 0, cigar: "1M" });
-        transform.beginBatch({ type: "file" });
-        transform.handle({ start: 10, end: 11, cigar: "1M" });
-        transform.complete();
-
-        expect([...collector.getData()]).toEqual([
+        expect(readRows(flatten.run([{ key: null, blocks }], {}, {}))).toEqual([
             {
                 start: 0,
                 cigar: "1M",

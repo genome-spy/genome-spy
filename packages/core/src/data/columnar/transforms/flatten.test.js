@@ -2,14 +2,13 @@ import { expect, test } from "vitest";
 import { snapshot } from "../collector.js";
 import { packRows } from "../fromRows.js";
 import { listColumn, rootListBlock, structColumn } from "../nestedColumns.js";
+import { readRows as rows } from "../tests/fixtures.js";
 import { createFlatten } from "./flatten.js";
 import { createProject } from "./project.js";
 
-/** @param {import("../block.js").Table} table */
-function rows(table) {
-    const output = snapshot(table, 1);
-    return Array.from({ length: output.rowCount }, (_, i) => output.readRow(i));
-}
+test("rejects mismatched field and output names", () => {
+    expect(() => createFlatten({ fields: ["a", "b"], as: ["x"] })).toThrow();
+});
 
 test("expands packed lists and ordinary arrays in selected parent order with null padding", () => {
     const raw = packRows([

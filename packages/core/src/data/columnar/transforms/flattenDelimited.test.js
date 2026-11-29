@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { processData } from "../flowTestUtils.js";
-import FlattenDelimitedTransform from "./flattenDelimited.js";
+import { runRows } from "../tests/fixtures.js";
+import { createFlattenDelimited } from "./flattenDelimited.js";
 
 const sampleData = [
     { id: 1, a: "q, w, e", b: "a-s-d" },
@@ -9,16 +9,16 @@ const sampleData = [
 ];
 
 /**
- * @param {import("../../spec/transform.js").FlattenDelimitedParams} params
+ * @param {import("../../../spec/transform.js").FlattenDelimitedParams} params
  * @param {any[]} data
  */
 function transform(params, data) {
-    return processData(new FlattenDelimitedTransform(params), data);
+    return runRows(createFlattenDelimited(params), data);
 }
 
 describe("FlattenDelimited transform", () => {
     /**
-     * @typedef {import("../../spec/transform.js").FlattenDelimitedParams} FlattenDelimitedParams
+     * @typedef {import("../../../spec/transform.js").FlattenDelimitedParams} FlattenDelimitedParams
      */
     test("With a single field", () => {
         /** @type {FlattenDelimitedParams} */

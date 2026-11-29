@@ -1,16 +1,16 @@
 import { expect, test } from "vitest";
-import { processData } from "../flowTestUtils.js";
-import FlattenSequenceTransform from "./flattenSequence.js";
+import { runRows } from "../tests/fixtures.js";
+import { createFlattenSequence } from "./flattenSequence.js";
 
 /**
- * @param {import("../../spec/transform.js").FlattenSequenceParams} params
+ * @param {import("../../../spec/transform.js").FlattenSequenceParams} params
  * @param {any[]} data
  */
 function transform(params, data) {
-    return processData(new FlattenSequenceTransform(params), data);
+    return runRows(createFlattenSequence(params), data);
 }
 
-test("FlattenSequenece", () => {
+test("expands each sequence in input order", () => {
     expect(
         transform(
             {
