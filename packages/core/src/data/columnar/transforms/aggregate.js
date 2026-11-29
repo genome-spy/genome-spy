@@ -128,11 +128,15 @@ export function createAggregate({ groupby = [], fields, ops, as }, location) {
                         : undefined;
                     const numericColumns = numeric?.every(
                         (column) =>
-                            column instanceof Float64Array &&
+                            (column instanceof Float64Array ||
+                                column instanceof Int32Array ||
+                                column instanceof Uint32Array) &&
                             ArrayBuffer.isView(column) &&
                             column.length === block.length
                     )
-                        ? /** @type {Float64Array[]} */ (numeric)
+                        ? /** @type {(Float64Array | Int32Array | Uint32Array)[]} */ (
+                              numeric
+                          )
                         : undefined;
                     const width = commonPrimitiveRunWidth(block, keys);
                     for (

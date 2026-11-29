@@ -117,6 +117,29 @@ test("groups repeated Cross keys across runs and respects a later selection", ()
     expect(selected.readRow(1)).toEqual({ group: "B", total: 1, count: 1 });
 });
 
+test("sums compact signed and unsigned columns as JavaScript numbers", () => {
+    const block = {
+        length: 2,
+        columns: {
+            signed: Int32Array.of(-2147483648, -5),
+            unsigned: Uint32Array.of(4294967295, 10),
+        },
+    };
+    const aggregate = createAggregate({
+        fields: ["signed", "unsigned"],
+        ops: ["sum", "sum"],
+    });
+
+    const output = snapshot(
+        aggregate.run([{ key: null, blocks: [block] }], {}, {}),
+        1
+    );
+    expect(output.readRow(0)).toEqual({
+        sum_signed: -2147483653,
+        sum_unsigned: 4294967305,
+    });
+});
+
 test("continues typed sums in visit order through a coercible suffix", () => {
     const first = {
         length: 5,
