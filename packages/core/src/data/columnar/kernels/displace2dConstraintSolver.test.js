@@ -9,7 +9,6 @@ import { Displace2DConstraintSolver } from "./displace2dConstraintSolver.js";
  */
 function item(priority, x = 0, y = 0) {
     return {
-        datum: { priority },
         anchorX: 0,
         anchorY: 0,
         x,
