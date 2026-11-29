@@ -3950,3 +3950,31 @@ The workspace functional suites passed 5,905 tests. The focused workspace
 type checks, Core build, minimal bundle check, API reference generation, and
 changeset policy passed. The separate release-fixture suite has pre-existing
 failures in this environment.
+
+### Retiring test-only row operators after the raster merge
+
+The columnar path already owns the expansion, axis layout, and one-axis
+displacement operators. Their row equivalents survived through test imports.
+The three cleanup commits deleted 13 production modules and 1,284 non-comment
+JavaScript lines from Core without adding production code. The Core delta
+against master `ade9bb42c` fell from +6,565 to +5,281 under the same count,
+excluding tests and declarations.
+
+| Cleanup | Commit | Production lines removed |
+| --- | --- | ---: |
+| Expansion, extraction, and alignment helpers | `1e1791399` | 525 |
+| Axis layout and label overlap | `04d7f2178` | 510 |
+| One-axis displacement and its solver | `1de572a66` | 249 |
+
+The tests now exercise the active columnar operators and kernels. The
+displacement suite uses a headless view to check that parameter updates
+recompute placement, and the guide tests cover axis layout across geometry
+changes. The retired row scheduler's replay and listener disposal assertions
+were specific to the deleted implementations. The remaining row fixture chains
+for file-partitioned trees and side inputs still need equivalent graph
+coverage before those operators can be removed.
+
+The workspace functional suites passed 5,888 tests. The run excluded the
+release-fixture suite because of its pre-existing failures. Core type checking,
+lint on the changed tests, the Core production build, and minimal bundle
+verification passed.
