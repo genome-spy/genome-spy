@@ -3755,3 +3755,65 @@ cases without making an identical random pixel buffer the contract. The
 broader external and dynamic example inventory still needs paired coverage.
 The headless suite covers keyless category selection on a non-picking mark,
 including updating the visible encoding from a programmatic write.
+
+### Renderer difference triage and example inventory
+
+The dense displacement example publishes the same 150 label anchors,
+measured widths, and plot bounds. The real-clock WebGL captures differed
+while the solver was running. The maximum offset difference fell from
+about 20 pixels during early frames to below 0.000001 pixel at rest, when
+the canvases matched. Canvas could settle at a different placement under
+real frame contention. The test stepped the browser clock in both engines
+and gave the shared solver the same frame intervals and work budget. The
+Canvas offsets then matched exactly at each sampled frame. Both Canvas
+and WebGPU produced identical final pixels with the controlled clock.
+This check leaves the progressive frame budget in place.
+
+The remaining offline WebGPU text and symlog captures had matching
+published records, domains and canvas sizes. Their differing pixels were
+29 for text quality, 85 for text baseline, and 19 for symlog, each by
+one 8-bit color value. Each Canvas sequence-logo capture differed in 14
+pixels by one color value. For the Canvas torus, full ordered hashes of
+the million plotted records matched. Native Canvas readbacks also varied
+between two row runs and between two columnar runs with those same
+records. These comparisons are accepted as raster differences. The
+original 212 deterministic offline cases match exactly in WebGL and
+209 match exactly in each of Canvas and WebGPU.
+
+The audit ran the 28 remaining external, dynamic, and App cases and the
+pending faceted BigWig example on all three renderers. The existing
+representative checks cover the seven other externally loaded cases.
+Browser cases shared 124 recorded responses keyed by URL and Range,
+with verified SHA-256 hashes. All 29 added pairs had matching publication
+counts. They rendered in WebGL and Canvas. The only WebGPU runtime error
+was shared by both engines. The lambda gene map sets a negative index
+domain minimum for its label lane axis. WebGPU's high-precision scale
+rejects that domain. The faceted BigWig example matched pixels in all
+three renderers. MSA differed in the initial `zoomExtent` flag in two
+generated readouts. Its scale domains, data extent and programmatic
+zoom behavior matched.
+
+After forcing a settled Canvas redraw, the ASCAT and PISA squid
+captures matched exactly, along with their complete ordered mark-record
+hashes. Five of the new WebGPU comparisons differed in only three to
+nine pixels by one color value, with matching sampled records and
+domains. The expression z-score summary was the sole WebGL difference,
+covering four pixels. It reports the same six keyed means within
+floating-point precision. Columnar App orders the categorical merge
+input by the field and the pinned row flow emits the means in the
+original group encounter order. A diagnostic with both group order
+and rounding aligned produced identical pixels. The example's explicit
+scale domain still determines the displayed category order.
+
+All 25 randomized cases rendered in each engine on WebGL, Canvas and
+WebGPU. The authored marks checked value ranges, finite coordinates,
+interval direction, and non-overlapping pileup lanes as applicable.
+Generated axes can change with the independent random samples. A
+Shift-drag in the three brush examples matched selection membership
+to mark colors and, in the linked example, to the downstream filter
+count. Zoom probes exercised geometric and semantic zoom, multiscale
+levels, viewport autoscaling and reactive padding. Indexed FASTA
+revealed identical bases after zoom and loaded identical replacement
+bases in a new window. Changing the empty-region example from Empty
+to Signal changed the BigWig count from zero to 2,842 and hid the
+message. Returning to Empty restored the message in both engines.

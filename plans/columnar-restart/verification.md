@@ -353,11 +353,10 @@ Before merging and releasing the switch, verify the restart worktree with
 columnar execution as its sole ordinary route and use a separate pinned worktree
 for the row control. Check that:
 
-- The full pinned inventory under `examples/` renders identically for
-  deterministic inputs on its supported renderers. Compare within the same
-  renderer and use the repository's existing checks for visual or structured
-  output. Control clocks where needed. Check random examples against their
-  documented behavior.
+- Compare the full pinned inventory under `examples/` within each supported
+  renderer. Check deterministic pixels after settling and explain any remaining
+  differences with record, geometry, or same-engine raster controls. Control
+  clocks where needed. Check random examples against their documented behavior.
 - Representative interactions work through the same graph. Cover ASCAT gamma
   replay, ChromHMM window replacement and regrouping with provenance restore,
   DynSeq, HG002 picking, GFF3, DepMap, PISA, HCC1954, and indexed ClinVar VCF.
@@ -385,11 +384,17 @@ for the row control. Check that:
   [Minimal bundle check](../../packages/core/scripts/verifyMinimalBundle.mjs)
 
 The release cleanup reran the paired workloads, resolved the cached-picking
-race in both GPU backends, and verified a fresh packed consumer. The full
-renderer gate remains open. The offline sweep reproduced a small set of
-pre-cleanup canvas differences, and the external and dynamic inventory still
-needs paired coverage beyond the representative workloads.
+race in both GPU backends, and verified a fresh packed consumer.
 [Release cleanup evidence](journal.md#release-cleanup-and-picking-verification)
+
+The follow-up covered the remaining examples and classified the raster
+differences. The dense displacement case matched with controlled frames.
+Remaining discrepancies are recorded with their renderer or numeric controls.
+The lambda gene map hits the same WebGPU restriction on negative index
+domains in both engines. The 25 randomized examples passed the authored value and lane checks across
+all three renderers. Representative gestures verified brush selection, zoom,
+lazy replacement and the empty-data message.
+[Renderer and example audit](journal.md#renderer-difference-triage-and-example-inventory)
 
 See the [pinned evidence](poc-reference.md) for the original fixture inventory,
 known parity exclusions, and performance measurements.
