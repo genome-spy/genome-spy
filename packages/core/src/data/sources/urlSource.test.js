@@ -1,7 +1,10 @@
 import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { tableFromArrays, tableToIPC } from "@uwdata/flechette";
 import { formats as vegaFormats } from "vega-loader";
-import Collector from "../collector.js";
+import {
+    captureSource,
+    readSourceRows,
+} from "../columnar/tests/sourceFixtures.js";
 import { makeParamRuntimeProvider } from "../flowTestUtils.js";
 import "../formats/arrow.js";
 import bed from "../formats/bed.js";
@@ -72,12 +75,11 @@ function createViewStub() {
  * @param {UrlSource} source
  */
 async function collectSource(source) {
-    const collector = new Collector();
-    source.addChild(collector);
+    const publications = captureSource(source);
 
     await source.load();
 
-    return [...collector.getData()];
+    return readSourceRows(publications);
 }
 
 test("UrlSource reads BED using format.type bed", async () => {
@@ -197,10 +199,14 @@ test("UrlSource honors a registered CSV reader in a columnar view", async () => 
     global.fetch = vi.fn(async () => new Response("value\n123"));
 
     const source = new UrlSource({ url: "example.csv" }, createViewStub());
-    source.acceptColumnBlock = vi.fn();
+    const publications = captureSource(source);
+    await source.load();
 
-    expect(await collectSource(source)).toEqual([{ value: "custom" }]);
-    expect(source.acceptColumnBlock).not.toHaveBeenCalled();
+    expect(readSourceRows(publications)).toEqual([{ value: "custom" }]);
+    expect(publications.at(-1)).toMatchObject({
+        status: "ready",
+        files: [{ chunks: [[{ value: "custom" }]] }],
+    });
 });
 
 test("UrlSource reads gzip-compressed TSV content transparently", async () => {
@@ -574,8 +580,7 @@ test("an older request cannot republish after its replacement completes", async 
         url === "a.json" ? older.promise : new Response('[{"value":"B"}]')
     );
     const source = new UrlSource({ url: "a.json" }, createViewStub());
-    const collector = new Collector();
-    source.addChild(collector);
+    const publications = captureSource(source);
 
     const a = source.load();
     await vi.waitFor(() => expect(global.fetch).toHaveBeenCalledOnce());
@@ -585,9 +590,13 @@ test("an older request cannot republish after its replacement completes", async 
     older.resolve(new Response('[{"value":"A"}]'));
     await a;
 
-    expect(Array.from(collector.getData())).toEqual([{ value: "B" }]);
+    expect(readSourceRows(publications)).toEqual([{ value: "B" }]);
     // Stale completion can publish another revision even when rows still look correct.
-    expect(collector.dataRevision).toBe(1);
+    expect(publications.map(({ status }) => status)).toEqual([
+        "pending",
+        "pending",
+        "ready",
+    ]);
 });
 
 test.each([false, true])(
@@ -611,8 +620,7 @@ test.each([false, true])(
             },
             view
         );
-        const collector = new Collector();
-        source.addChild(collector);
+        const publications = captureSource(source);
 
         const first = source.load();
         await vi.waitFor(() => expect(global.fetch).toHaveBeenCalledOnce());
@@ -631,12 +639,15 @@ test.each([false, true])(
         }
         await first;
         expect(warn).not.toHaveBeenCalled();
-        expect(collector.completed).toBe(false);
+        expect(publications.map(({ status }) => status)).toEqual([
+            "pending",
+            "pending",
+        ]);
         expect(/** @type {any} */ (view).loadingStatus.status).toBe("loading");
         b.resolve(new Response('[{"value":"B"}]'));
         await second;
 
-        expect(Array.from(collector.getData())).toEqual([{ value: "B" }]);
+        expect(readSourceRows(publications)).toEqual([{ value: "B" }]);
     }
 );
 
@@ -649,8 +660,7 @@ test("replacing a pending URL list skips the superseded manifest entries", async
         { url: { urlsFromFile: "parts.tsv" } },
         createViewStub()
     );
-    const collector = new Collector();
-    source.addChild(collector);
+    const publications = captureSource(source);
 
     const pending = source.load();
     await vi.waitFor(() => expect(global.fetch).toHaveBeenCalledOnce());
@@ -664,7 +674,7 @@ test("replacing a pending URL list skips the superseded manifest entries", async
         signal: expect.objectContaining({ aborted: true }),
     });
     expect(global.fetch).toHaveBeenCalledTimes(2);
-    expect(Array.from(collector.getData())).toEqual([{ value: "B" }]);
+    expect(readSourceRows(publications)).toEqual([{ value: "B" }]);
 });
 
 test("disposal aborts a pending URL list and prevents future loading", async () => {
@@ -672,8 +682,7 @@ test("disposal aborts a pending URL list and prevents future loading", async () 
     global.fetch = vi.fn(async () => response.promise);
     const view = createViewStub();
     const source = new UrlSource({ url: { urlsFromFile: "parts.tsv" } }, view);
-    const collector = new Collector();
-    source.addChild(collector);
+    const publications = captureSource(source);
 
     const pending = source.load();
     await vi.waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(1));
@@ -685,7 +694,7 @@ test("disposal aborts a pending URL list and prevents future loading", async () 
     await pending;
     await source.load();
 
-    expect(collector.dataRevision).toBe(0);
+    expect(publications.map(({ status }) => status)).toEqual(["pending"]);
     expect(global.fetch).toHaveBeenCalledTimes(1);
 });
 
@@ -710,8 +719,7 @@ test("a superseded asynchronous format reader cannot emit a file batch", async (
         },
         createViewStub()
     );
-    const collector = new Collector();
-    source.addChild(collector);
+    const publications = captureSource(source);
 
     const first = source.load();
     await started.promise;
@@ -721,8 +729,12 @@ test("a superseded asynchronous format reader cannot emit a file batch", async (
     parsed.resolve([{ value: "A" }]);
     await first;
 
-    expect(Array.from(collector.getData())).toEqual([{ value: "B" }]);
-    expect(collector.dataRevision).toBe(1);
+    expect(readSourceRows(publications)).toEqual([{ value: "B" }]);
+    expect(publications.map(({ status }) => status)).toEqual([
+        "pending",
+        "pending",
+        "ready",
+    ]);
 });
 
 test("superseded fetched content never invokes its format reader", async () => {
@@ -739,8 +751,7 @@ test("superseded fetched content never invokes its format reader", async () => {
         },
         createViewStub()
     );
-    const collector = new Collector();
-    source.addChild(collector);
+    const publications = captureSource(source);
     const first = source.load();
     await vi.waitFor(() => expect(global.fetch).toHaveBeenCalledOnce());
     source.params.url = "b.data";
@@ -750,5 +761,41 @@ test("superseded fetched content never invokes its format reader", async () => {
 
     expect(reader).toHaveBeenCalledTimes(1);
     expect(reader.mock.calls[0][0]).toBe("B");
-    expect(Array.from(collector.getData())).toEqual([{ value: "B" }]);
+    expect(readSourceRows(publications)).toEqual([{ value: "B" }]);
+});
+
+test("publishes files in declaration order after asynchronous readers finish", async () => {
+    const first = Promise.withResolvers();
+    const secondRead = Promise.withResolvers();
+    vegaFormats("url-ordered-reader-fixture", (/** @type {string} */ text) => {
+        if (text === "first") return first.promise;
+        secondRead.resolve(undefined);
+        return [{ value: text }];
+    });
+    global.fetch = vi.fn(
+        async (url) => new Response(url === "a.data" ? "first" : "second")
+    );
+
+    const source = new UrlSource(
+        {
+            url: ["a.data", "b.data"],
+            format: { type: /** @type {any} */ ("url-ordered-reader-fixture") },
+        },
+        createViewStub()
+    );
+    const publications = captureSource(source);
+    const load = source.load();
+    await secondRead.promise;
+    expect(publications).toEqual([{ status: "pending" }]);
+    first.resolve([{ value: "first" }]);
+    await load;
+
+    expect(readSourceRows(publications)).toEqual([
+        { value: "first" },
+        { value: "second" },
+    ]);
+    expect(publications.at(-1)).toMatchObject({
+        status: "ready",
+        files: [{ file: { url: "a.data" } }, { file: { url: "b.data" } }],
+    });
 });

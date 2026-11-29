@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { createHeadlessEngine } from "../genomeSpy/headlessBootstrap.js";
-import FlowNode from "./flowNode.js";
 import DataSource from "./sources/dataSource.js";
 import { registerLazyDataSource } from "./sources/dataSourceFactory.js";
 import { createTopLevelDatasetApi } from "../view/viewMutationApi.js";
@@ -312,14 +311,7 @@ test("failed URL revisions retain the previous output and disposed loads cannot 
     expect(view.paramRuntime.getValue("cuts")).toBe(initial);
     expect(notify).not.toHaveBeenCalled();
 
-    // A later sibling fails after this producer stages a complete candidate.
-    class CompletionFailure extends FlowNode {
-        complete() {
-            throw new Error("late completion failure");
-        }
-    }
-    source.addChild(new CompletionFailure());
-    fetch.mockResolvedValue(new Response(JSON.stringify([{ x: 3 }])));
+    fetch.mockResolvedValue(new Response("{"));
     await source.load();
     expect(view.paramRuntime.getValue("cuts")).toBe(initial);
     expect(notify).not.toHaveBeenCalled();

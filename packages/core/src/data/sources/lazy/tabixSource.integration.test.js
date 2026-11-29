@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import ViewParamRuntime from "../../../paramRuntime/viewParamRuntime.js";
-import Collector from "../../collector.js";
+import { captureSource } from "../../columnar/tests/sourceFixtures.js";
 import Gff3Source from "./gff3Source.js";
 import TabixTsvSource from "./tabixTsvSource.js";
 import VcfSource from "./vcfSource.js";
@@ -117,12 +117,21 @@ function createSource(Source, params, chromosome = "chr1") {
         /** @type {any} */ (view)
     );
     sources.push(source);
-    const collector = new Collector();
-    source.addChild(collector);
+    const publications = captureSource(source);
+    const rows = () => {
+        const publication = publications.at(-1);
+        if (publication?.status !== "ready")
+            throw new Error("Expected a ready Tabix publication.");
+        return publication.files.flatMap((file) => {
+            if (!("chunks" in file))
+                throw new Error("Expected Tabix row chunks.");
+            return file.chunks.flat();
+        });
+    };
 
     return {
         source,
-        collector,
+        rows,
         paramRuntime,
         setPrefix,
         setChromosome: (/** @type {string} */ name) => {
@@ -229,7 +238,7 @@ it.each([
 ])(
     "loads real VCF with $label prefixing and preserves record names",
     async ({ prefix, chromosome, raw, id }) => {
-        const { source, collector, statuses } = createSource(
+        const { source, rows, statuses } = createSource(
             VcfSource,
             {
                 type: "vcf",
@@ -245,7 +254,7 @@ it.each([
             status: "complete",
             detail: undefined,
         });
-        expect(Array.from(collector.getData())).toMatchObject([
+        expect(rows()).toMatchObject([
             {
                 CHROM: raw,
                 POS: 101,
@@ -257,12 +266,12 @@ it.each([
 );
 
 it("preserves VCF overlap and half-open query boundaries", async () => {
-    const { source, collector, statuses } = createSource(VcfSource, {
+    const { source, rows, statuses } = createSource(VcfSource, {
         type: "vcf",
         url: "variants.vcf.gz",
         addChrPrefix: true,
     });
-    const ids = () => Array.from(collector.getData(), (datum) => datum.ID[0]);
+    const ids = () => rows().map((datum) => datum.ID[0]);
 
     await source.requestInterval([101, 104]);
     expect(ids()).toEqual([]);
@@ -276,7 +285,7 @@ it("preserves VCF overlap and half-open query boundaries", async () => {
 });
 
 it("preserves GFF3 hierarchy and original feature chromosome names", async () => {
-    const { source, collector, statuses } = createSource(Gff3Source, {
+    const { source, rows, statuses } = createSource(Gff3Source, {
         type: "gff3",
         url: "genes.gff3.gz",
         addChrPrefix: true,
@@ -285,7 +294,7 @@ it("preserves GFF3 hierarchy and original feature chromosome names", async () =>
     await source.requestInterval([100, 120]);
 
     expect(statuses.at(-1).status).toBe("complete");
-    expect(Array.from(collector.getData())).toMatchObject([
+    expect(rows()).toMatchObject([
         [
             {
                 seq_id: "1",
@@ -307,7 +316,7 @@ it("preserves GFF3 hierarchy and original feature chromosome names", async () =>
 });
 
 it("keeps prefix maps separate for files with different reference names", async () => {
-    const { source, collector, setChromosome, statuses } = createSource(
+    const { source, rows, setChromosome, statuses } = createSource(
         TabixTsvSource,
         {
             type: "tabix",
@@ -317,33 +326,29 @@ it("keeps prefix maps separate for files with different reference names", async 
     );
 
     await source.requestInterval([100, 101]);
-    expect(Array.from(collector.getData())).toEqual([
+    expect(rows()).toEqual([
         { chrom: "1", start: 100, end: 110, value: "alpha" },
     ]);
     setChromosome("chrchr1");
     await source.requestInterval([100, 101]);
-    expect(Array.from(collector.getData())).toEqual([
+    expect(rows()).toEqual([
         { chrom: "chr1", start: 100, end: 110, value: "beta" },
     ]);
     setChromosome("1");
     await source.requestInterval([100, 101]);
-    expect(Array.from(collector.getData())).toEqual([]);
+    expect(rows()).toEqual([]);
     expect(statuses.at(-1).status).toBe("complete");
     expect(source.isDataReadyForDomain({ x: [100, 101] })).toBe(true);
 });
 
 it("preserves mappings across reactive prefix changes and handle reuse", async () => {
     vi.useFakeTimers();
-    const { source, collector, setPrefix, paramRuntime } = createSource(
-        VcfSource,
-        {
-            type: "vcf",
-            url: "variants.vcf.gz",
-            addChrPrefix: /** @type {any} */ ({ expr: "prefix" }),
-        }
-    );
-    const chromosome = () =>
-        Array.from(collector.getData(), (datum) => datum.CHROM);
+    const { source, rows, setPrefix, paramRuntime } = createSource(VcfSource, {
+        type: "vcf",
+        url: "variants.vcf.gz",
+        addChrPrefix: /** @type {any} */ ({ expr: "prefix" }),
+    });
+    const chromosome = () => rows().map((datum) => datum.CHROM);
 
     await source.requestInterval([100, 101]);
     expect(chromosome()).toEqual(["chr1"]);

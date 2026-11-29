@@ -21,13 +21,13 @@ decoders and renderers consume columns.
 
 The source boundary accepts record batches and owned column blocks. Eligible
 eager Parquet and Arrow sources and lazy BigBed, BigWig, and FigWig sources
-publish blocks. Other loaders emit record callbacks into `SourceBatches`,
-which fills row arrays and packs column blocks at settlement. `DataFlow` tracks
+publish blocks. Other loaders publish row chunks, which the binding packs into
+column blocks at settlement. `DataFlow` tracks
 sources for named datasets, loading status, and disposal. The public
 `ViewHandle.data.transform()`
 uses a standalone columnar graph. App still loads sample identity before its
 dependent views can bind to the visualization graph.
-[Loader-to-graph adapter](../../packages/core/src/data/columnarViewBinding.js#L79)
+[Loader publication](../../packages/core/src/data/sources/sourcePublication.js)
 [DataFlow responsibilities](../../packages/core/src/data/dataFlow.js)
 [One-shot executor](../../packages/core/src/data/runDataTransforms.js)
 [App sample identity](../../packages/app/src/sampleView/sampleView.js)
@@ -120,6 +120,23 @@ branches and tests that cover retired wiring alone. Keep tests of supported
 behavior and shared loader lifecycle. Verify the affected subsystem and record
 the production line change before either pilot.
 
+#### Loader publication pilot
+
+`DataSource` owns each pending, ready, or failed publication. A ready
+publication includes ordered file batches and any accepted viewport coverage.
+Each file may carry row chunks or a column block. The Core binding packs only
+the publication it accepts and continues to own source sharing, graph
+settlement, and error attribution. The loader continues to own requests,
+staleness checks, and disposal.
+
+Replace the graph's `FlowNode` child with the publication receiver. Start bulk
+file handoff with eager URL and Tabix loaders. Existing streaming loaders and
+standalone row fixtures still have callers. Preserve their publication through
+the source methods while migrating fixtures that exercise URL and Tabix.
+Verify descriptor order with async readers, abort and disposal, ready-empty
+coverage, and differing file schemas. Compare real workloads with the pinned
+row baseline and the pre-change columnar branch where possible.
+
 ### 4. Pilot native input on one measured format
 
 Shipped native Parquet input for eligible eager URL sources in `e0e9f789c`.
@@ -160,8 +177,8 @@ move the next optimization to that stage.
 
 #### Direct eager CSV and TSV input
 
-The built-in URL readers can publish ordinary flat Blocks through
-SourceBatches. Keep D3 tokenization, use Vega's value converters, and validate
+The built-in URL readers can publish ordinary flat blocks. Keep D3
+tokenization, use Vega's value converters, and validate
 inferred types across every value in a column. Choose dense numeric storage
 from the converted values. Preserve nulls in ordinary arrays and retain the
 registered reader for descriptor fields and parsing options that need Vega's

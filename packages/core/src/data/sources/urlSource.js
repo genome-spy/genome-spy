@@ -153,10 +153,16 @@ export default class UrlSource extends DataSource {
                 /**
                  * @param {any} content
                  * @param {import("./urlDescriptor.js").UrlDescriptor} descriptor
+                 * @returns {Promise<import("./sourcePublication.js").SourceFile | undefined>}
                  */
                 const readAndParse = async (content, descriptor) => {
                     try {
-                        if (readColumns) return await readColumns(content);
+                        const file = {
+                            type: /** @type {const} */ ("file"),
+                            url: descriptor.url,
+                        };
+                        if (readColumns)
+                            return { file, block: await readColumns(content) };
 
                         /** @type {any[] | Promise<any[]>} */
                         const dataOrPromise = read(
@@ -169,13 +175,13 @@ export default class UrlSource extends DataSource {
                                 : dataOrPromise;
                         if (!isCurrent()) return;
 
-                        this.beginBatch({ type: "file", url: descriptor.url });
-                        const attachFields = createDescriptorFieldAttacher(
-                            descriptor.fields
-                        );
-                        for (const d of data) {
-                            this._propagate(attachFields(d));
+                        if (descriptor.fields) {
+                            const attach = createDescriptorFieldAttacher(
+                                descriptor.fields
+                            );
+                            for (const row of data) attach(row);
                         }
+                        return { file, chunks: [data] };
                     } catch (e) {
                         if (!isCurrent()) return;
                         throw new Error(
@@ -206,25 +212,19 @@ export default class UrlSource extends DataSource {
 
                 if (!isCurrent()) return;
 
-                const blocks = await Promise.all(
+                const files = await Promise.all(
                     loaded.map((entry) =>
                         entry
                             ? readAndParse(entry.content, entry.descriptor)
                             : undefined
                     )
                 );
-                if (readColumns && isCurrent()) {
-                    for (const [index, block] of blocks.entries()) {
-                        if (block) {
-                            this.acceptColumnBlock(
-                                {
-                                    type: "file",
-                                    url: loaded[index].descriptor.url,
-                                },
-                                block
-                            );
-                        }
-                    }
+                if (!isCurrent()) return;
+                for (const batch of files) {
+                    if (!batch) continue;
+                    if ("block" in batch)
+                        this.acceptColumnBlock(batch.file, batch.block);
+                    else this.publishFileRows(batch.file, batch.chunks);
                 }
             }
         } catch (cause) {

@@ -5,9 +5,6 @@ import {
     createLinearizeGenomicCoordinate,
     createMergeFacets,
     createPublish,
-    listColumn,
-    packRows,
-    rootListBlock,
 } from "./columnar/index.js";
 import ColumnarReadout from "./columnarReadout.js";
 import { bindColumnarOperator, getLocusGenome } from "./columnarOperators.js";
@@ -16,7 +13,7 @@ import {
     initializeBoundViews,
     loadDataSourceOnce,
 } from "./flowInit.js";
-import FlowNode from "./flowNode.js";
+import { toSourceUpdate } from "./sources/sourcePublication.js";
 import { NamedDataBinding } from "./namedDataScope.js";
 import createDataSource from "./sources/dataSourceFactory.js";
 import SingleAxisLazySource from "./sources/lazy/singleAxisLazySource.js";
@@ -50,101 +47,6 @@ import {
 /** @typedef {{handle: Handle, source: DataSource, owners: Set<View>, initialLoad?: Promise<void>}} SourceBinding */
 /** @typedef {{view: View, handles: Set<Handle>, sources: Set<SourceBinding>, subscriptions: (() => void)[], relation?: Handle, linearizedX?: import("../spec/channel.js").Encoding["x"], dataSource?: DataSource, readout?: ColumnarReadout, binding: boolean}} BoundView */
 /** @typedef {{delay: number, timer?: ReturnType<typeof setTimeout>}} ReplayTimer */
-
-/**
- * @param {import("./dataReadout.js").Datum[]} rows
- * @param {import("../types/flowBatch.js").FileBatch} file
- */
-function packSourceRows(rows, file) {
-    if (!Array.isArray(rows[0])) return packRows(rows, file);
-    const offsets = new Uint32Array(rows.length + 1);
-    const values = [];
-    for (let i = 0; i < rows.length; i++) {
-        const list = rows[i];
-        if (!Array.isArray(list)) {
-            throw new Error("Expected list rows throughout the file batch.");
-        }
-        for (const item of list) values.push(item);
-        offsets[i + 1] = values.length;
-    }
-    return rootListBlock(listColumn(offsets, values), file);
-}
-
-/** @typedef {{file: import("../types/flowBatch.js").FileBatch, rows: import("./dataReadout.js").Datum[]}} RowFile */
-
-/** Connects an existing loader to the graph's file-block boundary. */
-class SourceBatches extends FlowNode {
-    /** @type {(RowFile | import("./columnar/block.js").Block)[]} */
-    #files = [];
-
-    /** @param {DataSource} source @param {(read: () => SourceUpdate) => void} submit */
-    constructor(source, submit) {
-        super();
-        this.source = source;
-        this.submit = submit;
-        source.acceptColumnBlock = (file, block) => {
-            this.#files.push({ ...block, file });
-        };
-    }
-
-    reset() {
-        this.#files = [];
-        this.submit(() => ({ status: "pending" }));
-    }
-
-    /** @param {import("../types/flowBatch.js").FlowBatch} file */
-    beginBatch(file) {
-        if (file.type !== "file")
-            throw new Error("Expected a source file batch.");
-        this.#files.push({ file, rows: [] });
-    }
-
-    /** @param {import("./dataReadout.js").Datum} datum */
-    handle(datum) {
-        const file = /** @type {RowFile} */ (this.#files.at(-1));
-        file.rows.push(datum);
-    }
-
-    complete() {
-        const files = this.#files;
-        this.#files = [];
-        // A lazy startup or invalidation completes without a published window.
-        const lazy =
-            this.source instanceof SingleAxisLazySource
-                ? this.source
-                : undefined;
-        const loadedDomain = lazy?.getLoadedDomain()?.slice();
-        if (lazy && !loadedDomain) return;
-
-        // The loader records success after its completion fan-out. Read that
-        // result once Core's scheduler accepts the completed publication.
-        this.submit(() =>
-            this.source.resultSuccessful
-                ? {
-                      status: "ready",
-                      table: [
-                          {
-                              key: null,
-                              metadata: loadedDomain && { loadedDomain },
-                              blocks: files.map((file) =>
-                                  "rows" in file
-                                      ? packSourceRows(file.rows, file.file)
-                                      : file
-                              ),
-                          },
-                      ],
-                  }
-                : {
-                      status: "failed",
-                      error:
-                          this.source.resultError ??
-                          new Error(
-                              `Data source "${this.source.label}" failed.`
-                          ),
-                  }
-        );
-    }
-}
 
 /**
  * Attach the columnar graph before initializing its Core consumers.
@@ -191,7 +93,7 @@ export default class ColumnarViewBinding {
     #facetScopes = new Map();
     /** @type {Map<Handle, readonly ChannelWithScale[]>} */
     #domainSensitiveChannels = new Map();
-    /** @type {Map<Handle, () => SourceUpdate>} */
+    /** @type {Map<Handle, import("./sources/sourcePublication.js").SourcePublication>} */
     #pendingSources = new Map();
     /** @type {Map<Handle, ParamRef>} */
     #pendingParameters = new Map();
@@ -553,22 +455,20 @@ export default class ColumnarViewBinding {
                 );
             connection = { handle, source, owners: new Set() };
             this.#sources.set(key, connection);
-            source.addChild(
-                new SourceBatches(source, (read) => {
-                    this.#pendingSources.set(handle, read);
-                    this.#requestSettlement();
-                    if (
-                        !this.#initializing &&
-                        (source.replaysSynchronously ||
-                            source instanceof UrlSource ||
-                            source instanceof SingleAxisLazySource) &&
-                        source.completed
-                    )
-                        this.runtime.flushNow({ afterTransaction: true });
-                })
-            );
+            source.connectPublication((publication) => {
+                this.#pendingSources.set(handle, publication);
+                this.#requestSettlement();
+                if (
+                    !this.#initializing &&
+                    publication.status !== "pending" &&
+                    (source.replaysSynchronously ||
+                        source instanceof UrlSource ||
+                        source instanceof SingleAxisLazySource)
+                )
+                    this.runtime.flushNow({ afterTransaction: true });
+            });
             view.context.dataFlow.addDataSource(source);
-            source.visit((node) => node.initializeOnce());
+            source.initializeOnce();
         } else {
             source.disposeSubtree();
         }
@@ -800,9 +700,9 @@ export default class ColumnarViewBinding {
     #settle = () => {
         /** @type {Map<Handle, SourceUpdate>} */
         const sources = new Map();
-        for (const [handle, read] of this.#pendingSources) {
+        for (const [handle, publication] of this.#pendingSources) {
             try {
-                sources.set(handle, read());
+                sources.set(handle, toSourceUpdate(publication));
             } catch (error) {
                 const source = this.#sourceForHandle(handle);
                 if (!(source instanceof UrlSource)) throw error;

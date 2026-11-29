@@ -181,10 +181,7 @@ export default class SingleAxisLazySource extends DataSource {
         /** @type {import("../../../types/flowBatch.js").FileBatch} */
         const file = { type: "file" };
         if (Array.isArray(data)) {
-            this.beginBatch(file);
-            for (const chunk of data) {
-                for (const datum of chunk) this._propagate(datum);
-            }
+            this.publishFileRows(file, data);
         } else {
             this.acceptColumnBlock(file, data);
         }
@@ -237,6 +234,10 @@ export default class SingleAxisLazySource extends DataSource {
      *
      * @returns {number[] | undefined}
      */
+    get publicationCoverage() {
+        return this._lastLoadedDomain ?? null;
+    }
+
     getLoadedDomain() {
         return this._lastLoadedDomain;
     }

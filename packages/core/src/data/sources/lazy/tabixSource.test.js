@@ -7,7 +7,10 @@ import {
     onTestFinished,
     vi,
 } from "vitest";
-import Collector from "../../collector.js";
+import {
+    captureSource,
+    readSourceRows,
+} from "../../columnar/tests/sourceFixtures.js";
 import ViewParamRuntime from "../../../paramRuntime/viewParamRuntime.js";
 import { createHeadlessEngine } from "../../../genomeSpy/headlessBootstrap.js";
 import TabixTsvSource from "./tabixTsvSource.js";
@@ -172,8 +175,7 @@ describe("TabixSource", () => {
             }),
             /** @type {any} */ (createViewStub())
         );
-        const collector = new Collector();
-        source.addChild(collector);
+        const publications = captureSource(source);
 
         await source.requestInterval([0, 100]);
 
@@ -183,7 +185,7 @@ describe("TabixSource", () => {
                 ["variants/breast.vcf.gz", "variants/breast.vcf.gz.tbi"],
             ])
         );
-        expect([...collector.getData()]).toEqual([
+        expect(readSourceRows(publications)).toEqual([
             {
                 cancer: "ovarian",
                 chrom: "chr1",
@@ -214,19 +216,32 @@ describe("TabixSource", () => {
             },
             /** @type {any} */ (view)
         );
-        const collector = new Collector();
-        source.addChild(collector);
-        const published = vi.fn();
-        collector.observe(published);
+        const publications = captureSource(source);
 
         await source.requestInterval([0, 100]);
-        expect(Array.from(collector.getData())).toHaveLength(4);
-        expect(published).toHaveBeenCalledOnce();
+        expect(readSourceRows(publications)).toHaveLength(4);
+        expect(publications.map(({ status }) => status)).toEqual([
+            "pending",
+            "ready",
+        ]);
+        expect(publications.at(-1)).toMatchObject({
+            loadedDomain: [0, 100],
+            files: [
+                { file: { url: "variants/ovarian.vcf.gz" } },
+                { file: { url: "variants/breast.vcf.gz" } },
+            ],
+        });
 
         linesByUrl.clear();
         await source.requestInterval([100, 200]);
-        expect(Array.from(collector.getData())).toEqual([]);
-        expect(published).toHaveBeenCalledTimes(2);
+        expect(readSourceRows(publications)).toEqual([]);
+        expect(publications.map(({ status }) => status)).toEqual([
+            "pending",
+            "ready",
+            "pending",
+            "ready",
+        ]);
+        expect(publications.at(-1)).toMatchObject({ loadedDomain: [100, 200] });
         source.disposeSubtree();
     });
 
@@ -246,12 +261,11 @@ describe("TabixSource", () => {
             }),
             /** @type {any} */ (createViewStub())
         );
-        const collector = new Collector();
-        source.addChild(collector);
+        const publications = captureSource(source);
 
         await source.requestInterval([0, 100]);
 
-        expect([...collector.getData()]).toEqual([
+        expect(readSourceRows(publications)).toEqual([
             {
                 chrom: "chr1",
                 start: 5,
@@ -283,8 +297,7 @@ describe("TabixSource", () => {
             }),
             /** @type {any} */ (createViewStub())
         );
-        const collector = new Collector();
-        source.addChild(collector);
+        const publications = captureSource(source);
 
         await source.requestInterval([0, 100]);
 
@@ -294,7 +307,7 @@ describe("TabixSource", () => {
                 ["variants/missing.vcf.gz", "variants/missing.vcf.gz.tbi"],
             ])
         );
-        expect([...collector.getData()]).toEqual([
+        expect(readSourceRows(publications)).toEqual([
             {
                 cancer: "ovarian",
                 chrom: "chr1",
@@ -404,8 +417,6 @@ describe("TabixSource", () => {
             }),
             /** @type {any} */ (view)
         );
-        const collector = new Collector();
-        source.addChild(collector);
 
         await source.requestInterval([0, 100]);
 
@@ -441,13 +452,12 @@ describe("TabixSource", () => {
             }),
             /** @type {any} */ (view)
         );
-        const collector = new Collector();
-        source.addChild(collector);
+        const publications = captureSource(source);
 
         await source.requestInterval([0, 100]);
 
         expect(openedUrls).toEqual([]);
         expect(view.loadingStatuses.at(-1)).toEqual({ status: "complete" });
-        expect([...collector.getData()]).toEqual([]);
+        expect(readSourceRows(publications)).toEqual([]);
     });
 });

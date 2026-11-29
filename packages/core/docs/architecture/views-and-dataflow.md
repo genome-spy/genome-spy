@@ -75,11 +75,12 @@ the result; layout parameters and coordinates update only during arrangement.
   transform dependencies, and collector and value outcomes. Native operators
   live under `src/data/columnar/transforms/`. The bounded
   `ViewHandle.data.transform()` API uses its own graph and reads a scoped copy.
-- Most loaders under `src/data/sources/` still publish record batches.
-  `SourceBatches` packs the records into immutable column blocks at the binding
-  boundary. Named sources share a declaration. Other loaders can share a source
-  by identity when their data and dependencies are equivalent. Authored URL
-  expressions retain their own parameter scope.
+- Loaders publish pending, ready, or failed outcomes. A ready publication
+  contains ordered files with row chunks or immutable column blocks and, for
+  windowed sources, viewport coverage. The binding packs rows when it accepts
+  the publication. Named sources share a declaration. Other loaders can share
+  a source by identity when their data and dependencies are equivalent.
+  Authored URL expressions retain their own parameter scope.
 - Explicit facet views group their input after outer transforms. Facets delimit
   logical reductions and partition-local state. A file batch denotes a physical
   input partition within a facet and retains its provenance across grouping,
@@ -240,7 +241,8 @@ sessions across child and gap surfaces.
 - Native input from formats such as Arrow and Parquet can remove work at the
   existing loader boundary. File and facet provenance must survive decoding and
   direct rendering.
-- Loaders still use the source publication and disposal hooks inherited from
-  `FlowNode`. The columnar graph owns downstream computation and replay.
+- Loaders use `FlowNode` for lifecycle and standalone row consumers. The
+  columnar graph receives the source publication directly and owns downstream
+  computation and replay.
 - Categorical domains, indexers, and encodings are order-sensitive when domains
   change during the lifecycle.
