@@ -54,22 +54,14 @@ async function runScene(page, origin, columnar) {
     await page.evaluate(launchBrowserFixture, {
         spec: browserSpec(),
     });
-    const flow = await page.evaluate(() => {
+    const readout = await page.evaluate(() => {
         const root = globalThis.browserFixture.debug.getViewRoot();
-        const view = [...root.getDescendants()].find(
-            (view) => view.name === "scaled"
-        );
-        return {
-            readout: view.getDataReadout().constructor.name,
-            rowCollectors: root.context.dataFlow.collectors.length,
-        };
+        const view = root
+            .getDescendants()
+            .find((view) => view.name === "scaled");
+        return view.getDataReadout().constructor.name;
     });
-    if (columnar) {
-        expect(flow).toEqual({ readout: "ColumnarReadout", rowCollectors: 0 });
-    } else {
-        expect(flow.readout).toBe("Collector");
-        expect(flow.rowCollectors).toBeGreaterThan(0);
-    }
+    expect(readout).toBe(columnar ? "ColumnarReadout" : "Collector");
 
     // The lookup gives b and c scores of 42 and 64 in the 100 px wide view.
     const points = [

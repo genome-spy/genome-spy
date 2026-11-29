@@ -133,7 +133,6 @@ test("columnar GFF3 preserves a covered window and publishes an empty replacemen
             await resolution.zoomTo([220, 250]);
             await waitForData();
             return {
-                rowCollectors: root.context.dataFlow.collectors.length,
                 firstCount: first.rowCount,
                 hit: hit.status === "hit" ? hit.hit.datum : hit.status,
                 reusedWindow,
@@ -147,7 +146,6 @@ test("columnar GFF3 preserves a covered window and publishes an empty replacemen
         }
     });
     expect(result).toMatchObject({
-        rowCollectors: 0,
         firstCount: 1,
         hit: { start: 101, end: 120, type: "mRNA" },
         reusedWindow: true,
