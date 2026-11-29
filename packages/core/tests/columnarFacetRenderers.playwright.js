@@ -36,7 +36,7 @@ const spec = {
     },
 };
 
-for (const renderer of ["webgpu", "canvas"]) {
+for (const renderer of ["webgl", "webgpu", "canvas"]) {
     test(`columnar facets render, pick, and refresh in ${renderer}`, async ({
         playwright,
         baseURL,
@@ -68,7 +68,8 @@ for (const renderer of ["webgpu", "canvas"]) {
             const columnar = await runFixture(
                 await browser.newPage(),
                 baseURL,
-                renderer
+                renderer,
+                true
             );
             const pinned = process.env.GENOMESPY_PINNED_ROW_URL;
             if (pinned) {
@@ -85,7 +86,7 @@ for (const renderer of ["webgpu", "canvas"]) {
     });
 }
 
-async function runFixture(page, origin, renderer) {
+async function runFixture(page, origin, renderer, checkInterleaving = false) {
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     await page.route("**/facet-renderer-fixture", (route) =>
@@ -126,22 +127,73 @@ async function runFixture(page, origin, renderer) {
             );
         });
 
-    const capture = async () =>
-        (await page.locator("#host canvas").screenshot()).toString("base64");
+    const canvas = page.locator("#host canvas");
+    const capture = async () => (await canvas.screenshot()).toString("base64");
 
+    const interleave = checkInterleaving && renderer !== "canvas";
+    const hoveredId = () => page.evaluate(() => globalThis.hoveredId);
     try {
         await expect.poll(pick).toEqual(["a", null, "c"]);
+        if (interleave) {
+            await page.evaluate(() =>
+                globalThis.browserFixture.views
+                    .get({ scope: [], view: "points" })
+                    .marks.observeHover((hit) => {
+                        globalThis.hoveredId = hit?.datum.id;
+                    })
+            );
+            await canvas.hover({ position: { x: 40, y: 30 } });
+            await expect.poll(hoveredId).toBe("a");
+        }
         const beforeFrame = await capture();
         const before = await svgPoints();
         expect(before).toEqual([40, 200]);
 
-        await page.evaluate((rows) => {
-            globalThis.browserFixture.views
-                .get({ scope: [], view: "facets" })
-                .datasets.set("points", rows);
-        }, replacement);
+        const interleaved = await page.evaluate(
+            async ({ rows, interleave }) => {
+                const { views, debug } = globalThis.browserFixture;
+                const dataset = views.get({
+                    scope: [],
+                    view: "facets",
+                }).datasets;
+                if (!interleave) {
+                    dataset.set("points", rows);
+                    return;
+                }
+
+                const root = debug.getViewRoot();
+                const readout = root
+                    .getDescendants()
+                    .find((view) => view.name === "points")
+                    .getDataReadout();
+                const mark = views.get({ scope: [], view: "points" }).marks;
+                const pickLeft = () => mark.pick({ x: 40, y: 30 });
+                const revision = readout.dataRevision;
+                const outstanding = pickLeft();
+                dataset.set("points", rows);
+                const published = readout.dataRevision > revision;
+                const beforeFrame = pickLeft();
+                const picks = await Promise.all([outstanding, beforeFrame]);
+                return {
+                    published,
+                    hits: picks.map((pick) =>
+                        pick.status === "hit" ? pick.hit.datum.id : pick.status
+                    ),
+                };
+            },
+            { rows: replacement, interleave }
+        );
+        if (interleaved) {
+            expect(interleaved.published).toBe(true);
+            expect(interleaved.hits).toEqual(["invalidated", "invalidated"]);
+        }
 
         await expect.poll(pick).toEqual([null, "new b", "new c"]);
+        if (interleave) {
+            await canvas.hover({ position: { x: 120, y: 30 } });
+            await expect.poll(hoveredId).toBe("new b");
+            await page.mouse.move(0, 100);
+        }
         const after = await svgPoints();
         const afterFrame = await capture();
         expect(after).toEqual([120, 200]);

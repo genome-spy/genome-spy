@@ -16,3 +16,6 @@ compact integer storage where the values fit exactly.
 Large faceted genomic views update more quickly when a pan or zoom loads a new
 window. FigWig, BigWig, and eligible BigBed tracks load window data directly
 into columns. Dense BAM alignment windows also load faster.
+
+Picking reports an invalidated result when data changes before its next frame,
+keeping cached picking pixels associated with the records they were drawn from.

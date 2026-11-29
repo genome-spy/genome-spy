@@ -167,6 +167,7 @@ export async function initializeColumnarViewData(root, onDataFlowBuilt) {
 /** Binds authored Core views to one columnar graph and owns its scheduled work. */
 export default class ColumnarViewBinding {
     #graph = new Graph();
+    #publicationRevision = 0;
     /** @type {Map<View, BoundView>} */
     #views = new Map();
     /** @type {Map<unknown, SourceBinding>} */
@@ -211,6 +212,11 @@ export default class ColumnarViewBinding {
     constructor(root) {
         this.root = root;
         this.runtime = root.paramRuntime;
+    }
+
+    /** Changes when any endpoint publishes or loses its accepted snapshot. */
+    get publicationRevision() {
+        return this.#publicationRevision;
     }
 
     *debugNodes() {
@@ -830,6 +836,7 @@ export default class ColumnarViewBinding {
             )
                 (loads ??= new Set()).add(handle);
         }
+        if (result.collectors.size) this.#publicationRevision++;
         for (const [handle, state] of result.collectors) {
             const readout = this.#readouts.get(handle);
             if (loads && state.status === "ready")

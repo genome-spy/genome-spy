@@ -90,6 +90,10 @@ export default class GenomeSpy {
 
     #destroyed = false;
     #launchPending = false;
+
+    /** @type {number | undefined} */
+    #renderedPublicationRevision;
+
     #layoutReflowRequested = false;
     /** @type {unknown} */
     #launchRuntimeError;
@@ -619,7 +623,10 @@ export default class GenomeSpy {
                 : undefined,
             readPickingId: this.#renderingBackend.readPickingId,
             reportError: this.#reportRuntimeError.bind(this),
-            canPick: () => Boolean(this.viewRoot?.hasRendered()),
+            canPick: () =>
+                Boolean(this.viewRoot?.hasRendered()) &&
+                this.#renderedPublicationRevision ===
+                    this.viewRoot.context.columnarBinding?.publicationRevision,
         });
     }
 
@@ -947,6 +954,7 @@ export default class GenomeSpy {
 
     computeLayout() {
         this.#layoutReflowRequested = false;
+        this.#renderedPublicationRevision = undefined;
         this.#canvasWrapper.style.flexGrow =
             this.viewRoot.getSize().height.grow > 0 ? "1" : "0";
         this.#renderCoordinator.computeLayout();
@@ -974,7 +982,12 @@ export default class GenomeSpy {
         }
 
         this.#interactionController?.invalidatePendingPicks();
+        // Capture the publication used to draw this frame before any observer
+        // can schedule another update.
+        const revision =
+            this.viewRoot.context.columnarBinding?.publicationRevision;
         this.#renderCoordinator.renderAll();
+        this.#renderedPublicationRevision = revision;
     }
 
     renderPickingFramebuffer() {
