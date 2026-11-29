@@ -4505,3 +4505,42 @@ tuples each occupy one run and Aggregate emits `A/x, A/z, B/y`. The
 sample-ordered Epilogos background has repeating state keys and is a useful
 fallback control. A sort can establish a grouping guarantee when its
 comparator ties agree with the reducer's key equality.
+
+### End-to-end dictionary encoding after the columnar merge
+
+The t-SNE fixture has 1,500,131 points and 29 `sample` labels. Parquet uses
+dictionary encoding for that column in all three row groups. Every group uses
+all 29 labels and the later groups assign different codes. The current
+Parquet decoder expands those codes before the columnar reader receives the
+chunks. In the Core-only Chrome initialization profile, discovering the
+nominal domain took about 21 ms on either renderer. WebGPU spent another
+24 ms building the per-point color ID series. The WebGL profile likewise
+showed a per-point categorical index lookup in vertex preparation.
+
+Keep source-provided integer codes and immutable dictionaries through the
+columnar graph. Preserve missing-field and null semantics, and return logical
+labels through ordinary field reads, expressions, picking, and row readback.
+Filter and Project can share the original code buffers. Derive the domain
+from used levels in logical first-use order. A producer can record that
+order during decode. A filter or reorder can require scanning the selected
+codes to recover it. Map each dictionary to the scale's stable GPU IDs once,
+then translate the row codes numerically through the existing renderer API.
+Preserve explicit domain order and stable color assignments across updates.
+
+After merging the engine, compare the complete source-to-renderer path
+against the merged baseline on t-SNE. Measure initialization through GPU
+resource preparation and peak memory. Verify legend order, color assignment,
+and picking with multiple dictionaries and a filtered input. The installed
+Parquet reader's chunk callback receives expanded values. An equivalent
+Arrow IPC fixture can isolate the Core and renderer gains because its
+decoder exposes dictionary batches.
+
+Evaluate transform consumers independently after that comparison. Aggregate
+and CategoricalCoverage can use direct group slots or counters for small
+compatible dictionaries. Reuse the existing grouping and output order
+contracts. Stack already skips hash grouping on certified contiguous input.
+Measure unordered grouping or category sorting there, with sort ranks that
+respect the configured comparator. Keep automatic encoding and expression
+rewrites for separate experiments.
+[Dictionary column design](columnar-restart-plan.md#dictionary-columns-and-expression-binding)
+[CategoricalCoverage controls](#dictionary-codes-and-categorical-grouping)
