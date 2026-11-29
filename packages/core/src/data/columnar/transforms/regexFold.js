@@ -1,5 +1,5 @@
 import { mapBlocks, physicalIndex, rowCount } from "../block.js";
-import { getColumn } from "../fields.js";
+import { getColumn, markDenseColumn } from "../fields.js";
 import { hasCell, isList, isStruct, readCell } from "../nestedColumns.js";
 
 /** @param {{columnRegex: string | string[], asValue: string | string[], skipRegex?: string, asKey?: string}} spec @returns {import("../graph.js").Operator} */
@@ -97,6 +97,7 @@ export function createRegexFold({
                         out++;
                     }
                 }
+                for (const column of columns) markDenseColumn(column);
                 return {
                     length,
                     columns: Object.fromEntries(

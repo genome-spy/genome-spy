@@ -1,5 +1,7 @@
 import { describe, expect, test } from "vitest";
-import { runRows } from "../tests/fixtures.js";
+import { getDenseFlatColumn } from "../fields.js";
+import { packRows } from "../fromRows.js";
+import { readRows, runRows } from "../tests/fixtures.js";
 import { createRegexFold } from "./regexFold.js";
 
 describe("RegexFold", () => {
@@ -16,7 +18,7 @@ describe("RegexFold", () => {
         );
     });
 
-    test("Transform single variable", () => {
+    test("Folds a single variable into dense columns", () => {
         const sampleData = [
             {
                 row: 1,
@@ -37,9 +39,17 @@ describe("RegexFold", () => {
             asValue: "a",
         };
 
-        const result = runRows(createRegexFold(singleGatherConfig), sampleData);
+        const table = createRegexFold(singleGatherConfig).run(
+            [{ key: null, blocks: [packRows(sampleData)] }],
+            {},
+            {}
+        );
+        const [block] = table[0].blocks;
+        for (const field of ["row", "sample", "a"]) {
+            expect(getDenseFlatColumn(block, field)).toBe(block.columns[field]);
+        }
 
-        expect(result).toEqual([
+        expect(readRows(table)).toEqual([
             {
                 row: 1,
                 sample: "sample1",
