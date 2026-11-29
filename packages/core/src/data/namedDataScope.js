@@ -1,7 +1,7 @@
-import DerivedCollector from "./derivedCollector.js";
 import { annotateSpecError } from "../utils/specError.js";
 
-/** @typedef {NamedDataBinding | DerivedCollector} NamedDatasetBinding */
+/** @typedef {{name: string, producerView: import("../view/view.js").default, specLocation: import("../types/embedApi.js").SpecLocation}} DerivedDatasetBinding */
+/** @typedef {NamedDataBinding | DerivedDatasetBinding} NamedDatasetBinding */
 /** @typedef {{rows: any[]} | {block: import("./columnar/block.js").Block}} NamedDatasetInput */
 
 /**
@@ -123,24 +123,30 @@ export class NamedDataScope {
     declareDerived(params) {
         const view = this.view;
         const name = params.dataset;
+        const specLocation = view.paramRuntime.getSpecLocation(params, [
+            "dataset",
+        ]);
         const error = (/** @type {string} */ message) =>
-            annotateSpecError(
-                new Error(message),
-                view.paramRuntime.getSpecLocation(params, ["dataset"])
-            );
+            annotateSpecError(new Error(message), specLocation);
         if (typeof name !== "string" || !name.trim()) {
             throw error("publish.dataset must be a non-empty string.");
         }
         if (this.#localBindings.has(name)) {
             throw error(`Duplicate named dataset "${name}" in this view.`);
         }
-        this.#localBindings.set(name, new DerivedCollector(params, view));
+        this.#localBindings.set(name, {
+            name,
+            producerView: view,
+            specLocation,
+        });
     }
 
     /** @param {string} name */
-    getDerivedCollector(name) {
-        // The factory declared this binding before flow construction.
-        return /** @type {DerivedCollector} */ (this.getLocalBinding(name));
+    getDerivedBinding(name) {
+        // The factory declared this binding before graph construction.
+        return /** @type {DerivedDatasetBinding} */ (
+            this.getLocalBinding(name)
+        );
     }
 
     /**

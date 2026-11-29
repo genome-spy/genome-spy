@@ -171,7 +171,7 @@ export default class ColumnarViewBinding {
     #views = new Map();
     /** @type {Map<unknown, SourceBinding>} */
     #sources = new Map();
-    /** @type {Map<import("./derivedCollector.js").default, Handle>} */
+    /** @type {Map<import("./namedDataScope.js").DerivedDatasetBinding, Handle>} */
     #tables = new Map();
     /** @type {Map<ParamRef, FlowOutput>} */
     #claimedOutputs = new Map();
@@ -619,7 +619,7 @@ export default class ColumnarViewBinding {
                     );
                     this.#transformOrigins.set(published, { location, spec });
                     this.#tables.set(
-                        view.namedDataScope.getDerivedCollector(spec.dataset),
+                        view.namedDataScope.getDerivedBinding(spec.dataset),
                         published
                     );
                     continue;
