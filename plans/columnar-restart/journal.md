@@ -4451,3 +4451,27 @@ the header band also varied between the two ordinary control captures.
 The GFF3 covered-window and empty-replacement browser test and its error
 handling test passed. Core dataflow and view suites passed 1,727 tests.
 Core type checking, formatting, and changed-file lint passed.
+
+### Bulk row readback
+
+Tracing the authored HG002 spec in Chrome/WebGL showed 10–76 records
+materialized per startup or zoom check, mostly for labels. Setting the
+base-quality threshold materialized four records. These records carried no
+packed qualities. Eight pointer moves over the alignments materialized eight
+quality-bearing picks. Bulk scans remain possible through search, App selection
+summaries, and callers that explicitly iterate rows.
+
+Bulk iteration now enumerates the columns of each block once. It keeps
+reconstructing plain rows and packed list values on demand. A Node 26.8.1
+replay alternated the previous per-row enumeration loop and the production
+readout. Each median uses 15 measurements after four warmup pairs. The
+ordered output matched, including repeated selections and absent fields.
+
+| Full readback | Per-row enumeration (ms) | Per-block enumeration (ms) |
+| --- | ---: | ---: |
+| HG002 CIGAR and mismatch outputs, 27,562 rows | 80.73 | 44.15 |
+| Scalar control, 150,000 rows | 49.04 | 43.67 |
+
+Reusing the temporary field pairs saved another 2–3 ms on BAM in the
+prototype. The production reader keeps the simpler field loop and shares the
+packed buffers through the existing column representation.

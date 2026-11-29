@@ -100,11 +100,11 @@ export function readListElement(list, row, position) {
         : undefined;
 }
 
-/** @param {Columns} columns @param {number} row */
-export function readFields(columns, row) {
+/** @param {readonly [string, Column][]} entries @param {number} row */
+export function readFields(entries, row) {
     /** @type {[string, unknown][]} */
     const fields = [];
-    for (const [name, column] of Object.entries(columns)) {
+    for (const [name, column] of entries) {
         if (hasCell(column, row)) fields.push([name, readCell(column, row)]);
     }
     return Object.fromEntries(fields);
@@ -133,7 +133,7 @@ export function readCell(column, row) {
     if (isStruct(column)) {
         return column.presence && column.presence[row] !== true
             ? column.presence[row]
-            : readFields(column.fields, row);
+            : readFields(Object.entries(column.fields), row);
     }
     return column[row];
 }

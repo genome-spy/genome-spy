@@ -127,9 +127,10 @@ test("composes reordered packed lists that share their backing children", () => 
     expect(output.indices).toBe(scores.indices);
     expect(output.values).toBe(scores.values);
     expect(output.selection?.byteLength).toBe(second.length * 4);
+    const entries = Object.entries(second.fields);
     expect(
         Array.from({ length: second.length }, (_, row) =>
-            readFields(second.fields, row)
+            readFields(entries, row)
         )
     ).toStrictEqual([
         { scores: [5, 4] },

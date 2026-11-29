@@ -3,7 +3,12 @@ import createDomain from "../utils/domainArray.js";
 import { annotateSpecError } from "../utils/specError.js";
 import { isFieldDef } from "../encoder/encoder.js";
 import { bindColumnarAccessor, bindRecord } from "./columnar/accessors.js";
-import { materializeRow, physicalIndex, rowCount } from "./columnar/block.js";
+import {
+    materializeRow,
+    materializeRows,
+    physicalIndex,
+    rowCount,
+} from "./columnar/block.js";
 import { bindField, fieldPath } from "./columnar/fields.js";
 import { UNIQUE_ID_KEY } from "./columnar/kernels/identifierAllocator.js";
 import KeyIndex from "./keyIndex.js";
@@ -17,15 +22,6 @@ import {
 /** @typedef {import("./dataReadout.js").Datum} Datum */
 /** @typedef {import("./dataReadout.js").FacetId} FacetId */
 /** @typedef {import("./dataReadout.js").FacetRows} FacetRows */
-
-/** @param {readonly import("./columnar/block.js").Block[]} blocks */
-function* readRows(blocks) {
-    for (const block of blocks) {
-        for (let i = 0, length = rowCount(block); i < length; i++) {
-            yield materializeRow(block, physicalIndex(block, i));
-        }
-    }
-}
 
 /** @implements {DataReadout} */
 export default class ColumnarReadout {
@@ -161,7 +157,7 @@ export default class ColumnarReadout {
                             (total, block) => total + rowCount(block),
                             0
                         ),
-                        [Symbol.iterator]: () => readRows(blocks),
+                        [Symbol.iterator]: () => materializeRows(blocks),
                     });
                 }
             }
@@ -172,7 +168,7 @@ export default class ColumnarReadout {
 
     *getData() {
         for (const { blocks } of this.snapshot.facets) {
-            yield* readRows(blocks);
+            yield* materializeRows(blocks);
         }
     }
 

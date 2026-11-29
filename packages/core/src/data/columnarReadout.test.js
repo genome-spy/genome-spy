@@ -21,6 +21,29 @@ function accessor(field) {
     );
 }
 
+test("enumerates repeated selections in order and preserves absent fields", () => {
+    /** @type {Record<string, unknown>} */
+    const first = { id: "a", value: undefined };
+    const second = { id: "b" };
+    const third = { id: "c", ["__proto__"]: 3 };
+    const block = {
+        ...packRows([first, second, third]),
+        selection: Uint32Array.of(1, 2, 0, 1),
+    };
+    const readout = new ColumnarReadout();
+    readout.install({
+        status: "ready",
+        snapshot: snapshot([{ key: null, blocks: [block] }], 1),
+    });
+
+    expect(Array.from(readout.getData())).toStrictEqual([
+        second,
+        third,
+        first,
+        second,
+    ]);
+});
+
 test("finds composite keys and invalidates the index after a new publication", () => {
     const readout = new ColumnarReadout();
     publish(readout, [

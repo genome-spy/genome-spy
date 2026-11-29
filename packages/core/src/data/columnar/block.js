@@ -20,11 +20,28 @@ export function physicalIndex(block, index) {
     return block.selection?.[index] ?? index;
 }
 
-/** @param {Block} block @param {number} row Physical row index. */
-export function materializeRow(block, row) {
+/** @param {Block} block */
+function recordColumnEntries(block) {
     if (block.root)
         throw new Error("Flatten a root list before reading record rows.");
-    return readFields(block.columns, row);
+    return Object.entries(block.columns);
+}
+
+/** @param {Block} block @param {number} row Physical row index. */
+export function materializeRow(block, row) {
+    return readFields(recordColumnEntries(block), row);
+}
+
+/** @param {readonly Block[]} blocks */
+export function* materializeRows(blocks) {
+    for (const block of blocks) {
+        const length = rowCount(block);
+        if (!length) continue;
+        const entries = recordColumnEntries(block);
+        for (let i = 0; i < length; i++) {
+            yield readFields(entries, physicalIndex(block, i));
+        }
+    }
 }
 
 /** @param {Table} table @param {(block: Block, facet: Facet) => Block} run */
