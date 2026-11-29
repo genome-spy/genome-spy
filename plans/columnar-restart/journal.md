@@ -3878,3 +3878,15 @@ moves sample-map traversal out of the row loop.
 The median for 24,000 prepared rows folded into 96,000 output rows fell from
 4.07 to 1.19 ms across 21 measured pairs. The paired outputs matched and the
 RegexFold suite passed.
+
+### Collect reads within one block
+
+Collect now binds its existing field reader directly when the indexed relation
+has one block. If that block has a selection, the comparator translates the
+ordinal through that selection. Multi-block order still uses the full
+physical-address mapping.
+
+At 96,000 prepared rows across 21 measured pairs, the unsorted numeric case
+fell from 17.12 to 13.15 ms and grouped sorting fell from 11.53 to 9.24 ms.
+The sorted case fell from 1.37 to 1.14 ms. Output order matched and the
+Collect and collector suites passed.

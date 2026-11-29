@@ -37,6 +37,11 @@ function indexRows(blocks) {
         rows,
         /** @type {Bind} */
         bind(reader) {
+            if (blocks.length === 1) {
+                const read = reader(blocks[0]);
+                const { selection } = blocks[0];
+                return selection ? (row) => read(selection[row]) : read;
+            }
             const reads = blocks.map(reader);
             return (row) => reads[blockAt[row]](indexAt[row]);
         },
