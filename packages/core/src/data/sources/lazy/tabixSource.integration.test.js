@@ -1,12 +1,11 @@
 import { readFileSync } from "node:fs";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import ViewParamRuntime from "../../../paramRuntime/viewParamRuntime.js";
 import Collector from "../../collector.js";
 import Gff3Source from "./gff3Source.js";
 import TabixTsvSource from "./tabixTsvSource.js";
 import VcfSource from "./vcfSource.js";
-import WindowTransform from "../../transforms/window.js";
-import CloneTransform from "../../transforms/clone.js";
+import { createHeadlessEngine } from "../../../genomeSpy/headlessBootstrap.js";
 
 const fixtureDirectory = new URL(
     "../../../../testFixtures/tabix/",
@@ -62,9 +61,8 @@ afterEach(() => {
  * @param {typeof Gff3Source | typeof TabixTsvSource | typeof VcfSource} Source
  * @param {import("../../../spec/data.js").Gff3Data | import("../../../spec/data.js").TabixTsvData | import("../../../spec/data.js").VcfData} params
  * @param {string} [chromosome]
- * @param {import("../../../spec/transform.js").CollectParams} [collectParams]
  */
-function createSource(Source, params, chromosome = "chr1", collectParams) {
+function createSource(Source, params, chromosome = "chr1") {
     /** @type {any} */
     let scaleResolution;
     const paramRuntime = new ViewParamRuntime(
@@ -119,7 +117,7 @@ function createSource(Source, params, chromosome = "chr1", collectParams) {
         /** @type {any} */ (view)
     );
     sources.push(source);
-    const collector = new Collector(collectParams);
+    const collector = new Collector();
     source.addChild(collector);
 
     return {
@@ -135,45 +133,63 @@ function createSource(Source, params, chromosome = "chr1", collectParams) {
 }
 
 it("replays a facet-local window across lazy files and replacement intervals", async () => {
-    const { source, collector } = createSource(
-        TabixTsvSource,
-        {
-            type: "tabix",
-            // Query aliases serve the fixture as distinct physical files.
-            url: {
-                template: "intervals.tsv.gz?part={part}",
-                values: [1, 2],
-                field: "part",
+    const { view, context } = await createHeadlessEngine({
+        name: "intervals",
+        baseUrl: "https://tabix.test/",
+        data: {
+            lazy: {
+                type: "tabix",
+                // Query aliases serve the fixture as distinct physical files.
+                url: {
+                    template: "intervals.tsv.gz?part={part}",
+                    values: [1, 2],
+                    field: "part",
+                },
+                indexUrl: "intervals.tsv.gz.tbi",
+                windowSize: 1,
+                debounce: 0,
             },
-            indexUrl: "intervals.tsv.gz.tbi",
         },
-        "1",
-        { type: "collect", groupby: ["value"] }
-    );
-    const window = new WindowTransform({
-        type: "window",
-        ops: ["row_number"],
-        as: ["rank"],
+        transform: [
+            { type: "collect", groupby: ["value"] },
+            { type: "window", ops: ["row_number"], as: ["rank"] },
+        ],
+        mark: "point",
+        encoding: {
+            x: {
+                field: "start",
+                type: "locus",
+                axis: null,
+                scale: {
+                    assembly: { contigs: [{ name: "1", size: 10000 }] },
+                    domain: [100, 101],
+                },
+            },
+        },
     });
-    const clone = new CloneTransform();
-    const output = new Collector();
-    collector.addChild(window);
-    window.addChild(clone);
-    clone.addChild(output);
+    onTestFinished(() => view.disposeSubtree());
+    const source = context.dataFlow.dataSources.find(
+        (source) => source instanceof TabixTsvSource
+    );
+    const readout = view
+        .getDescendants()
+        .find((child) => child.name === "intervals")
+        .getDataReadout();
+    const rows = () => Array.from(readout.getData());
 
     await source.requestInterval([100, 101]);
-    expect(output.facetBatches.get(["alpha"])).toMatchObject([
+    expect(source.resultError).toBeUndefined();
+    expect(rows()).toMatchObject([
         { part: 1, rank: 1 },
         { part: 2, rank: 2 },
     ]);
-    collector.repropagate();
-    expect(output.facetBatches.get(["alpha"])).toHaveLength(2);
 
     await source.requestInterval([200, 201]);
-    expect(Array.from(output.getData())).toEqual([]);
+    expect(rows()).toEqual([]);
     expect(source.isDataReadyForDomain({ x: [200, 201] })).toBe(true);
+
     await source.requestInterval([100, 101]);
-    expect(output.facetBatches.get(["alpha"])).toMatchObject([
+    expect(rows()).toMatchObject([
         { part: 1, rank: 1 },
         { part: 2, rank: 2 },
     ]);
