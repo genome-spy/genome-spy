@@ -4658,3 +4658,23 @@ strings are sort keys and can be identical for distinct members. Interval
 metadata scans also spent about 18–20 ms materializing rows before checking
 overlap. That readback work is tracked in
 [#781](https://github.com/genome-spy/genome-spy/issues/781).
+
+### Merge closeout
+
+Core and App now use one columnar engine. The [closeout](columnar-restart-plan.md#closeout-for-pr-766)
+records the disposition of the working plans and links the remaining work.
+The public docs cover the experimental column input, transform hierarchy,
+row compatibility, and keyed displacement. The release notes are consolidated
+into one fragment for this PR.
+
+The paired audit measured 212 deterministic examples per renderer, checked
+25 randomized examples for expected behavior, and covered 29 additional
+external, dynamic, or App cases. Manual checks also covered private specs.
+The MCCA tour exposed a readiness regression and a larger shared metadata
+rebuild cost. The columnar readiness improvement shipped separately from
+the metadata follow-ups.
+
+At `c54d72549`, 5,820 tests passed in the development checkout. Release-tool
+fixtures could not enumerate the ignored local `packages/private` directory
+without a manifest. All 28 release-tool tests passed from a clean tracked
+snapshot. The PR's final CI run is recorded on GitHub.

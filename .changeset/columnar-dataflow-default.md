@@ -1,41 +1,33 @@
 ---
-"@genome-spy/core": patch
+"@genome-spy/core": minor
 "@genome-spy/app": patch
+"@genome-spy/inspector": patch
 ---
 
 <!-- category: improvement -->
 
-Run Core and App visualizations on the columnar dataflow engine. Inline and
-named datasets still accept rows, and existing file format and renderer
-registrations continue to work. Bulk operations such as search reconstruct
-records faster when reading from columnar data.
+GenomeSpy Core and App now use a columnar dataflow engine. The change spans data
+loading, transforms, and rendering. Arrow IPC, Parquet, CSV, and TSV sources can
+supply columns directly. Transforms can share those buffers, and renderers can
+read columns when preparing marks. This reduces allocations and speeds up
+interactions such as regrouping samples and loading new windows in large genomic
+tracks. Dense BAM views also use less memory.
 
-For JavaScript row inputs, publish plain records with own enumerable data
-properties. Convert class instances and getter-backed fields to plain data
-before publishing them.
+The new architecture lays the groundwork for running parts of a visualization
+pipeline in Web Workers, WebAssembly, on GPUs, or on remote servers. Typed
+buffers give those integrations a way to avoid repeatedly serializing and
+rebuilding JavaScript records. Arrow IPC provides a standard way to exchange
+columnar batches with external processes.
 
-Formula and Filter errors show the expression written in the specification.
+The engine supports existing specifications and documented embedding APIs,
+including row-based inputs. When supplying rows from JavaScript, convert class
+instances and getter-backed fields to plain records. Set a stable `key` on
+`displace2d` to retain progressive label placement across data updates. Keyless
+placement starts fresh when upstream data changes. Integrations that imported
+internal row-engine modules should migrate to the documented embedding or
+readback APIs.
 
-Dendrogram edges retain their source file so downstream transforms can fold
-columns using each file's schema.
-
-Embedded Arrow IPC, Parquet, CSV, and TSV visualizations can load directly into
-columns, reducing data load time for large inputs. CSV and TSV inputs use
-compact integer storage where the values fit exactly.
-
-Large faceted genomic views update more quickly when a pan or zoom loads a new
-window. FigWig, BigWig, and eligible BigBed tracks load window data directly
-into columns. Dense BAM alignment windows also load faster and use less memory.
-
-Bookmark transitions that rebuild metadata views spend less time checking which
-data sources are ready.
-
-Linearized genomic coordinates use compact unsigned 32-bit storage when the
-assembly and values fit exactly. Sorting by a single unsigned integer column is
-faster.
-
-Picking reports an invalidated result when data changes before its next frame,
-keeping cached picking pixels associated with the records they were drawn from.
-
-Set a stable `key` on `displace2d` to retain progressive label placement across
-data updates. Keyless placement starts fresh when upstream publishes new data.
+Applications that already have data in columns can update named datasets with
+the experimental `datasets.setColumns()` API. GenomeSpy borrows the supplied
+arrays and buffers, so treat them as read-only after publication. The Dataflow
+inspector highlights unfinished nodes.

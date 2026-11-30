@@ -21,8 +21,9 @@ summary encoding.
 
 ## `sampleCount` { #sample-count }
 
-Aggregate tracks receive the `sampleCount` parameter. It contains the number of
-samples in the current group and can normalize summary values.
+Use `sampleCount` in Formula and Filter expressions on aggregate tracks. It
+counts all samples in the current group, including samples with no records in
+the current window. Use it to normalize summary values.
 
 ```json title="Normalizing an aggregate"
 {

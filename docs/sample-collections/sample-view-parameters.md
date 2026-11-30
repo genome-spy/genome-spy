@@ -77,5 +77,6 @@ These parameters are useful with
 the per-sample, per-patient, or per-cohort-partition files relevant to the
 current sample set.
 
-Aggregate tracks also receive a `sampleCount` parameter. See
-[Aggregating Samples](aggregating-samples.md#sample-count).
+Formula and Filter transforms on aggregate tracks can use
+[`sampleCount`](aggregating-samples.md#sample-count) to read the size of the
+current group.

@@ -356,3 +356,51 @@ results. Full row readback remains the more expensive path. [Measurements](journ
 - [Pinned PoC evidence and candidate code](poc-reference.md)
 - [Current Core graph and lifecycle](../../packages/core/docs/architecture/views-and-dataflow.md#dataflow-graph)
 - [Current Core reactivity](../../packages/core/docs/architecture/reactivity.md#coherent-synchronous-updates)
+
+## Closeout for PR #766
+
+| Working scope | Disposition |
+| --- | --- |
+| Isolated engine and first-slice review | Complete. The operator inventory, field binding, typed storage, and ordering guarantees run through one graph. The isolated checks and benchmark workspace import the internal Core engine. |
+| Core boundary, App integration, and row executor retirement | Complete. Core and App use the columnar binding through the ordinary entry points. The old executor and row loader fan-out have been removed. Row and column sources use the same publication contract. `sampleCount` is bound for Formula and Filter on aggregate data. A scalar or layout binding is outside this cutover. |
+| ASCAT and private block streaming | Generated expression loops, typed Cross and Formula output, and dense numeric reductions shipped. The compact product and private streaming experiments did not justify another execution path in this PR. Further streaming work requires peak-memory evidence in [#776](https://github.com/genome-spy/genome-spy/issues/776). |
+| Source, renderer, and cleanup pilots | Native URL and genomic-window publication, shared packed lists, BAM qualities, and columnar mark preparation shipped where measured. Hi-C raster sources use the columnar publication boundary. The production delimited reader uses D3 and the Wasm scanner remains a repository experiment. |
+| Verification and compatibility | The paired example audit, representative App and Core interactions, and packed-consumer checks completed. The [verification record](verification.md#final-cutover) describes the checked scope and accepted differences. The consolidated changeset and public docs describe column input and compatibility. |
+
+Deferred work is tracked separately:
+
+- **GenomeSpy v2.0.** Whole-base genomic coordinates and contig bounds
+  [#767](https://github.com/genome-spy/genome-spy/issues/767), and a common
+  coverage grouping contract
+  [#768](https://github.com/genome-spy/genome-spy/issues/768).
+- **Storage and operators.** End-to-end dictionaries and their consumers
+  [#769](https://github.com/genome-spy/genome-spy/issues/769), packed BAM CIGAR
+  [#770](https://github.com/genome-spy/genome-spy/issues/770), Stack temporary
+  memory [#771](https://github.com/genome-spy/genome-spy/issues/771), buffered
+  Aggregate [#772](https://github.com/genome-spy/genome-spy/issues/772),
+  single-use formulas [#775](https://github.com/genome-spy/genome-spy/issues/775),
+  and interleaved file provenance
+  [#777](https://github.com/genome-spy/genome-spy/issues/777).
+- **Inputs and rendering.** Wasm integer parsing
+  [#773](https://github.com/genome-spy/genome-spy/issues/773), wide Parquet
+  schemas [#774](https://github.com/genome-spy/genome-spy/issues/774), BBI
+  decoding [#778](https://github.com/genome-spy/genome-spy/issues/778),
+  WebGL point attributes [#779](https://github.com/genome-spy/genome-spy/issues/779),
+  and Vega Loader replacement
+  [#783](https://github.com/genome-spy/genome-spy/issues/783).
+- **App metadata.** Scale member sorting
+  [#780](https://github.com/genome-spy/genome-spy/issues/780) and column
+  reads for interval scans [#781](https://github.com/genome-spy/genome-spy/issues/781).
+- **Execution backends.** The first async subgraph and its revision checks
+  [#782](https://github.com/genome-spy/genome-spy/issues/782).
+
+The default tokenizer replacement, a runtime switch between engines,
+spec-specific optimizer rules, and a separate engine package were discarded
+for this PR. The experimental WebGPU adapter keeps the renderer package's
+existing API. The BBI long-contig decode bug is archived as an upstream
+correctness finding in the [journal](journal.md#bbi-signed-coordinate-decoding).
+
+The durable [Core architecture](../../packages/core/docs/architecture/views-and-dataflow.md#dataflow-graph)
+and [operator guide](../../packages/core/src/data/columnar/README.md) describe
+the shipped boundaries. The working documents and the journal remain in
+branch history at this closeout revision.
