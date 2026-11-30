@@ -4,7 +4,7 @@ import ColumnarReadout from "./columnarReadout.js";
 import { createViewMutationApi } from "../view/viewMutationApi.js";
 import { isDictionaryColumn } from "./columnar/dictionaryColumn.js";
 
-test("encodes source fields reached through a scale alias and a grouped count", async () => {
+test("shares a category domain across encoded aliases and plain fields while encoding a count key", async () => {
     const rows = Array.from({ length: 256 }, (_, i) =>
         [i, i % 2 ? "b" : "a", i % 2 ? "case" : "control", "unused"].join("\t")
     );
@@ -22,6 +22,7 @@ test("encodes source fields reached through a scale alias and a grouped count", 
     });
 
     const { view } = await createHeadlessEngine({
+        resolve: { scale: { color: "shared" } },
         data: {
             url: "https://example.org/data.tsv",
             format: { type: "tsv", parse: { position: "number" } },
@@ -46,6 +47,14 @@ test("encodes source fields reached through a scale alias and a grouped count", 
                 mark: "point",
                 encoding: { x: { field: "count", type: "quantitative" } },
             },
+            {
+                name: "reference",
+                data: {
+                    values: [{ category: "a" }, { category: "reference" }],
+                },
+                mark: "point",
+                encoding: { color: { field: "category", type: "nominal" } },
+            },
         ],
     });
     onTestFinished(() => view.disposeSubtree());
@@ -59,7 +68,17 @@ test("encodes source fields reached through a scale alias and a grouped count", 
     expect(isDictionaryColumn(columns.category)).toBe(true);
     expect(isDictionaryColumn(columns.group)).toBe(true);
     expect(isDictionaryColumn(columns.note)).toBe(false);
-    expect(points.getScaleResolution("color").getDomain()).toEqual(["b", "a"]);
+    const reference = view
+        .getDescendants()
+        .find((child) => child.name === "reference");
+    const referenceReadout = reference.getDataReadout();
+    assert(referenceReadout instanceof ColumnarReadout);
+    expect(
+        referenceReadout.snapshot.facets[0].blocks[0].columns.category
+    ).toEqual(["a", "reference"]);
+    const colors = points.getScaleResolution("color");
+    expect(reference.getScaleResolution("color")).toBe(colors);
+    expect(colors.getDomain()).toEqual(["b", "a", "reference"]);
     expect(readout.snapshot.readRow(0)).toMatchObject({
         category: "b",
         group: "case",

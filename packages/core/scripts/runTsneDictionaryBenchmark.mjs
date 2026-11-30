@@ -500,7 +500,8 @@ async function run(browser, arm, renderer, round) {
             assert.equal(startup.firstPoint.rowId, "point-0");
             assert.deepEqual(
                 startup.tsv.encoded,
-                arm === "baseline" ? [] : ["sample"]
+                arm === "baseline" ? [] : ["sample"],
+                JSON.stringify(startup.tsv)
             );
             assert.deepEqual(
                 startup.tsv.rejected,
@@ -511,10 +512,8 @@ async function run(browser, arm, renderer, round) {
                 arm === "baseline"
                     ? {}
                     : {
-                          sample: ["count", "scale"],
-                          ...(arm === "rejected-id"
-                              ? { rowId: ["diagnostic"] }
-                              : {}),
+                          sample: arm === "preserved" ? 2 : 3,
+                          ...(arm === "rejected-id" ? { rowId: 4 } : {}),
                       }
             );
             assert.equal(

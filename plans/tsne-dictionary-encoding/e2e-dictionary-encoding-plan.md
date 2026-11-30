@@ -244,6 +244,68 @@ authored beta filter, and exclude BigBed I/O and drawing.
 | Codes and ordinary Collect        |          1.23 |        2.20 |            3.53 |
 | Codes and slot-based Collect      |          1.25 |        0.56 |            1.96 |
 
+### Production TSV replay
+
+The 1,500,131-row t-SNE fixture is a 79.9 MB TSV with 29 samples and one unique
+ID per row. The runner measures the real publication path. It uses three
+controls on the same spec and data: ordinary storage, encoded storage with
+ordinary aggregation, and encoded storage with the production count kernel.
+Chrome 158 on Apple M5 ran seven interleaved trials per arm and renderer after
+warm-up. The wide rectangle had 28 measured updates per arm.
+
+| Renderer and arm           | Startup, ms | Encode, ms | Nominal domain, ms | Point preparation, ms | Wide count, ms | Wide frame median / p95, ms |
+| -------------------------- | ----------: | ---------: | -----------------: | --------------------: | -------------: | --------------------------: |
+| WebGPU, ordinary           |       766.9 |            |               20.8 |                  21.6 |           28.1 |                 53.3 / 64.1 |
+| WebGPU, encoded            |       749.9 |       16.2 |                0.5 |                   4.6 |           35.2 |                 60.9 / 69.5 |
+| WebGPU, encoded with count |       746.7 |       16.4 |                0.5 |                   4.6 |            4.1 |                 48.1 / 65.0 |
+| WebGL, ordinary            |       661.8 |            |               20.5 |                  76.6 |           25.3 |                 30.7 / 36.7 |
+| WebGL, encoded             |       637.2 |       16.3 |                0.4 |                  56.2 |           30.9 |                 36.6 / 40.8 |
+| WebGL, encoded with count  |       635.7 |       16.2 |                0.4 |                  56.2 |            4.2 |                 15.9 / 51.9 |
+
+Hint discovery took 0.2 ms. Parsing still took about 340–347 ms. Encoding earned
+back its startup cost in domain extraction and point preparation. The brush gain
+came from the count kernel, and the wide-brush p95 on this run was slightly
+higher on WebGPU and 15.2 ms higher on WebGL despite better medians. The
+rejected-ID arm exercised the cardinality cap before encoding the sample lane,
+then confirmed a late view could read the ordinary ID without refetching or
+recoding the TSV. All arms checked first-use domain order, representative
+logical row readback, exact counts, and clearing the brush. The count arm also
+exercised a pointer brush.
+
+Separate memory runs sampled JS heap plus backing storage through CDP. The
+medians over three runs per arm compare ordinary storage with production
+encoding and slot counting. Retained memory was measured after a forced GC.
+These figures exclude memory owned solely by the GPU.
+
+| Renderer | Startup peak, MiB | Brush peak, MiB | Retained, MiB |
+| -------- | ----------------: | --------------: | ------------: |
+| WebGPU   |     248.5 → 271.3 |   323.0 → 342.3 | 225.3 → 219.4 |
+| WebGL    |     357.9 → 359.0 |   366.9 → 378.0 | 197.8 → 191.8 |
+
+Chrome CPU profiles still put TSV tokenization and numeric conversion at the top
+of startup work. The plain startup profiles sampled category indexing and domain
+extension. The encoded profiles spent about 16–21 ms in the builder and reduced
+those reads. Samples attributed to aggregate code during the brush series fell
+from about 162 to 34 ms on WebGPU and 180 to 34 ms on WebGL. The remaining
+filter and frame work limits the improvement users see.
+
+### Lazy window replay
+
+Headless Chrome with WebGL alternated between two overlapping windows. Each arm
+had 12 recorded updates after warm-up. Timing covers the window request through
+the next frame and WebGL fence. Both arms agreed on coverage, row counts, and
+ordered state labels for each window.
+
+| Track                  | Rows per window | Labels | Ordinary median, ms | Encoded median, ms |
+| ---------------------- | --------------: | -----: | ------------------: | -----------------: |
+| ChromHMM BigBed, chr14 |   50,695–51,359 |     15 |                24.1 |               22.3 |
+| Synthetic Tabix TSV    |   10,000–10,001 |      6 |                15.6 |               16.1 |
+
+The local replay does not establish a general lazy loading latency gain. The
+budget keeps the conversion bounded, and new windows can release their
+predecessors' dictionaries independently. Specialized ChromHMM coverage and
+lookup kernels remain outside this change.
+
 ## Simplify after correctness is established
 
 1. Remove benchmark-only hint discovery and conversion injection once the
@@ -266,3 +328,10 @@ publication builder hook. The Arrow reader and storage-agnostic consumers
 continue to work with both existing dictionaries and ordinary columns. New
 transform fast paths stay local so they can be dropped independently when
 measurements fail to justify them.
+
+The integration kept the existing domain merge and shared renderer ID binding.
+They already handle ordinary and dictionary fields at the same boundary. The
+mixed-source test checks shared domain order when a small plain source adds a
+label to the encoded source's categories. The t-SNE runner now instruments the
+production builder and hint discovery, and the prototype implementations have
+been removed.
