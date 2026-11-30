@@ -9,6 +9,7 @@ import { createHeadlessEngine } from "../../genomeSpy/headlessBootstrap.js";
 import scaleNull from "../../utils/scaleNull.js";
 import Rectangle from "../../view/layout/rectangle.js";
 import UnitView from "../../view/unitView.js";
+import { createViewMutationApi } from "../../view/viewMutationApi.js";
 import { bandScaleDefinition } from "@genome-spy/webgpu-renderer/scales/band";
 import { indexScaleDefinition } from "@genome-spy/webgpu-renderer/scales/index";
 import { linearScaleDefinition } from "@genome-spy/webgpu-renderer/scales/linear";
@@ -1413,6 +1414,37 @@ describe("WebGPU mark adapter", () => {
         const x = /** @type {any} */ (translated).config.channels.x;
 
         expect(x.data).toEqual(new Uint32Array([4, 9]));
+    });
+
+    test("shares rectangle endpoint index series across data replacements", async () => {
+        const { view } = await createHeadlessEngine({
+            config: { mark: { color: "black" } },
+            mark: "rect",
+            datasets: { positions: [{ x: 4 }, { x: 9 }] },
+            data: { name: "positions" },
+            encoding: {
+                x: { field: "x", type: "index", band: 0 },
+                x2: { field: "x", band: 1 },
+                y: { value: 0 },
+                y2: { value: 1 },
+            },
+        });
+        onTestFinished(() => view.disposeSubtree());
+        const unit = /** @type {UnitView} */ (view);
+        const bounds = Rectangle.create(0, 0, 100, 100);
+        const translate = () =>
+            /** @type {any} */ (createWebGpuMarkConfig(unit.mark, bounds))
+                .config.channels;
+        const first = translate();
+        expect(first.x.data).toBe(first.x2.data);
+
+        createViewMutationApi({ viewRoot: view })
+            .root()
+            .datasets.set("positions", [{ x: 5 }]);
+        const updated = translate();
+        expect(updated.x.data).toBe(updated.x2.data);
+        expect(updated.x.data).toEqual(Uint32Array.of(5));
+        expect(first.x.data).toEqual(Uint32Array.of(4, 9));
     });
 
     test("maps large index positions to packed high-precision series", () => {

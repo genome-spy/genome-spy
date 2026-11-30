@@ -2314,18 +2314,25 @@ function toUint32Array(data, accessor, convert) {
  * @param {boolean} large
  */
 function toIndexArray(mark, channel, data, accessor, large) {
-    const cacheChannel = `${channel}:${large ? "large" : "regular"}`;
-    return getCachedSeries(mark, cacheChannel, data, accessor, () => {
-        const convert = (/** @type {Scalar} */ value) =>
-            readIndexValue(mark, channel, value);
-        if (!large) return toUint32Array(data, accessor, convert);
-        const values = data.writeSeries(
-            accessor,
-            new Float64Array(data.length),
-            convert
-        );
-        return packHighPrecisionU32Array(values);
-    });
+    const indexFormat = large ? "large" : "regular";
+    return getCachedSeries(
+        mark,
+        `${channel}:${indexFormat}`,
+        data,
+        accessor,
+        () => {
+            const convert = (/** @type {Scalar} */ value) =>
+                readIndexValue(mark, channel, value);
+            if (!large) return toUint32Array(data, accessor, convert);
+            const values = data.writeSeries(
+                accessor,
+                new Float64Array(data.length),
+                convert
+            );
+            return packHighPrecisionU32Array(values);
+        },
+        indexFormat
+    );
 }
 
 /**
@@ -2434,9 +2441,10 @@ function getCategoricalMapping(mark, channel, scale) {
  * @param {MarkData} data
  * @param {import("../../types/encoder.js").Accessor} accessor
  * @param {() => T} create
+ * @param {"large" | "regular"} [indexFormat]
  * @returns {T}
  */
-function getCachedSeries(mark, channel, data, accessor, create) {
+function getCachedSeries(mark, channel, data, accessor, create, indexFormat) {
     if (!("field" in accessor.channelDef)) {
         return measurePerformance("seriesExtraction." + channel, create);
     }
@@ -2452,9 +2460,24 @@ function getCachedSeries(mark, channel, data, accessor, create) {
         return /** @type {T} */ (cached.series);
     }
 
-    const series = measurePerformance("seriesExtraction." + channel, create);
-    cache.channels.set(channel, { accessor, series });
-    return series;
+    // Raw index values can be shared even when channels use different bands.
+    const binding = accessor.fieldBinding;
+    const shared =
+        indexFormat &&
+        binding &&
+        cache.channels.values().find((entry) => {
+            const peer = entry.accessor.fieldBinding;
+            return (
+                entry.indexFormat === indexFormat &&
+                peer?.field === binding.field &&
+                peer.normalize === binding.normalize
+            );
+        });
+    const series =
+        shared?.series ??
+        measurePerformance("seriesExtraction." + channel, create);
+    cache.channels.set(channel, { accessor, series, indexFormat });
+    return /** @type {T} */ (series);
 }
 
 /**
@@ -2742,5 +2765,5 @@ function unsupported(mark, message, cause) {
 /**
  * @typedef {object} SeriesCache
  * @prop {MarkData} data
- * @prop {Map<string, {accessor: import("../../types/encoder.js").Accessor, series: import("@genome-spy/webgpu-renderer").SeriesData}>} channels
+ * @prop {Map<string, {accessor: import("../../types/encoder.js").Accessor, series: import("@genome-spy/webgpu-renderer").SeriesData, indexFormat?: "large" | "regular"}>} channels
  */
