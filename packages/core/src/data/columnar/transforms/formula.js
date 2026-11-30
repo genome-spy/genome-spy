@@ -1,4 +1,5 @@
 import { mapBlocks, rowCount, separateRepeatedRows } from "../block.js";
+import { dictionaryBudget, encodeStringColumn } from "../dictionaryColumn.js";
 import { compileColumnExpression } from "../expressions/compile.js";
 import { markDenseColumn } from "../fields.js";
 import { preserveOrdering } from "../ordering.js";
@@ -7,9 +8,15 @@ import { preserveOrdering } from "../ordering.js";
  * @param {{expr: string, as: string}} spec
  * @param {import("../expressions/compile.js").ExpressionCompiler} compile
  * @param {Readonly<Record<string, string>>} [facetBindings]
+ * @param {() => boolean} [encodeOutput] Demand for a dictionary on the next execution.
  * @returns {import("../graph.js").Operator}
  */
-export function createFormula({ expr, as }, compile, facetBindings) {
+export function createFormula(
+    { expr, as },
+    compile,
+    facetBindings,
+    encodeOutput
+) {
     const expression = compileColumnExpression(
         expr,
         compile,
@@ -21,7 +28,9 @@ export function createFormula({ expr, as }, compile, facetBindings) {
         name: "formula",
         parameters: expression.parameters,
         indexedExpressionFields: expression.indexedFields,
+        dictionaryOutput: as,
         run(input, values) {
+            const budget = encodeOutput?.() && dictionaryBudget(true);
             const output = mapBlocks(input, (source, facet) => {
                 const block = separateRepeatedRows(source);
                 const count = rowCount(block);
@@ -46,6 +55,9 @@ export function createFormula({ expr, as }, compile, facetBindings) {
                     }
                 }
                 if (!block.selection) markDenseColumn(column);
+                if (budget && count === block.length) {
+                    column = encodeStringColumn(column, budget) ?? column;
+                }
                 return {
                     ...block,
                     columns: { ...block.columns, [as]: column },

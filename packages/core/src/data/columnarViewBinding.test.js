@@ -153,3 +153,109 @@ test("keeps a sibling filter's indexed input ordinary when a scale nominates it"
     ).toBe(false);
     expect(filtered.getItemCount()).toBe(128);
 });
+
+test("encodes a shared Formula result and restores ordinary storage on a numeric replay", async () => {
+    const { view } = await createHeadlessEngine({
+        params: [{ name: "labels", value: true }],
+        data: {
+            values: Array.from({ length: 256 }, (_, i) => ({ code: i % 2 })),
+        },
+        transform: [
+            {
+                type: "formula",
+                as: "category",
+                expr: "labels ? (datum.code ? 'b' : 'a') : datum.code",
+            },
+        ],
+        vconcat: [
+            {
+                name: "points",
+                mark: "point",
+                encoding: { color: { field: "category", type: "nominal" } },
+            },
+            {
+                name: "counts",
+                mark: "point",
+                transform: [{ type: "aggregate", groupby: ["category"] }],
+                encoding: { x: { field: "count", type: "quantitative" } },
+            },
+        ],
+    });
+    onTestFinished(() => view.disposeSubtree());
+    const points = view
+        .getDescendants()
+        .find((child) => child.name === "points");
+    const counts = view
+        .getDescendants()
+        .find((child) => child.name === "counts")
+        .getDataReadout();
+    const readout = points.getDataReadout();
+    assert(readout instanceof ColumnarReadout);
+    const column = () => readout.snapshot.facets[0].blocks[0].columns.category;
+    expect(isDictionaryColumn(column())).toBe(true);
+    expect([...counts.getData()]).toMatchObject([
+        { category: "a", count: 128 },
+        { category: "b", count: 128 },
+    ]);
+    expect(points.getScaleResolution("color").getDomain()).toEqual(["a", "b"]);
+
+    view.paramRuntime.setValue("labels", false);
+    view.paramRuntime.flushNow();
+    await view.paramRuntime.whenPropagated();
+    expect(isDictionaryColumn(column())).toBe(false);
+    expect([...counts.getData()]).toMatchObject([
+        { category: 0, count: 128 },
+        { category: 1, count: 128 },
+    ]);
+    expect(points.getScaleResolution("color").getDomain()).toEqual([0, 1]);
+});
+
+test("a late count hint takes effect on the next Formula execution", async () => {
+    const { view } = await createHeadlessEngine({
+        params: [{ name: "suffix", value: "1" }],
+        data: {
+            values: Array.from({ length: 256 }, (_, i) => ({ code: i % 2 })),
+        },
+        transform: [
+            {
+                type: "formula",
+                as: "category",
+                expr: "(datum.code ? 'b' : 'a') + suffix",
+            },
+        ],
+        vconcat: [
+            {
+                name: "points",
+                mark: "point",
+                encoding: {
+                    color: {
+                        field: "category",
+                        type: "nominal",
+                        scale: { domain: ["a1", "b1", "a2", "b2"] },
+                    },
+                },
+            },
+        ],
+    });
+    onTestFinished(() => view.disposeSubtree());
+    const points = view
+        .getDescendants()
+        .find((child) => child.name === "points");
+    const readout = points.getDataReadout();
+    assert(readout instanceof ColumnarReadout);
+    const column = () => readout.snapshot.facets[0].blocks[0].columns.category;
+    const first = column();
+    expect(isDictionaryColumn(first)).toBe(false);
+    await createViewMutationApi({ viewRoot: view }).insert("root", {
+        mark: "point",
+        transform: [{ type: "aggregate", groupby: ["category"] }],
+        encoding: { x: { field: "count", type: "quantitative" } },
+    });
+    expect(column()).toBe(first);
+
+    view.paramRuntime.setValue("suffix", "2");
+    view.paramRuntime.flushNow();
+    await view.paramRuntime.whenPropagated();
+    expect(isDictionaryColumn(column())).toBe(true);
+    expect(readout.snapshot.readRow(0)).toMatchObject({ category: "a2" });
+});

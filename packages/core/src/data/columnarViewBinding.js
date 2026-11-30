@@ -95,6 +95,8 @@ export default class ColumnarViewBinding {
     #transformOrigins = new Map();
     /** @type {Map<Handle, Map<string, number>>} */
     #dictionaryHints = new Map();
+    /** @type {Set<Handle>} RegexFold producers whose key needs indexed label reads. */
+    #plainFoldOutputs = new Set();
     /** @type {Set<Handle>} */
     #authoredIdentifiers = new Set();
     /** @type {Map<Handle, View>} */
@@ -552,11 +554,23 @@ export default class ColumnarViewBinding {
                               .find((binding) => binding.handle === input)
                               ?.source
                         : undefined;
+                /** @type {Handle} */
+                let output;
+                const encodeOutput =
+                    spec.type === "formula"
+                        ? () =>
+                              (this.#dictionaryHints
+                                  .get(output)
+                                  ?.get(spec.as) ?? 0) >= 2
+                        : spec.type === "regexFold"
+                          ? () => !this.#plainFoldOutputs.has(output)
+                          : undefined;
                 const { operator, refs, debounce } = bindColumnarOperator(
                     spec,
                     view,
                     sideSource,
-                    this.#facetBindings(relation, view)
+                    this.#facetBindings(relation, view),
+                    encodeOutput
                 );
                 const sides = auxiliary && {
                     [spec.type]: this.#bindTransforms(
@@ -572,7 +586,7 @@ export default class ColumnarViewBinding {
                         this.#parameter(name, ref, owner),
                     ])
                 );
-                relation = this.#own(
+                output = this.#own(
                     owner,
                     this.#graph.transform(relation, operator, {
                         parameters,
@@ -580,6 +594,7 @@ export default class ColumnarViewBinding {
                         deferReplay: debounce !== undefined,
                     })
                 );
+                relation = output;
                 this.#transformOrigins.set(relation, { location, spec });
                 if (spec.type === "identifier")
                     this.#authoredIdentifiers.add(relation);
@@ -861,6 +876,7 @@ export default class ColumnarViewBinding {
 
     #refreshDictionaryHints() {
         this.#dictionaryHints.clear();
+        this.#plainFoldOutputs.clear();
         for (const { view, relation } of this.#views.values()) {
             if (!(view instanceof UnitView) || !view.mark.encoders) continue;
             for (const encoder of Object.values(view.mark.encoders)) {
@@ -914,10 +930,17 @@ export default class ColumnarViewBinding {
             for (const field of this.#graph.getOperator(handle)
                 .indexedExpressionFields ?? []) {
                 const input = this.#dictionaryOrigin(handle, field, true);
-                if (input)
+                if (input) {
                     this.#dictionaryHints
                         .get(input.handle)
                         ?.delete(input.field);
+                    if (
+                        this.#graph.getOperator(input.handle)?.name ===
+                        "regexFold"
+                    ) {
+                        this.#plainFoldOutputs.add(input.handle);
+                    }
+                }
             }
         }
     }
@@ -937,7 +960,8 @@ export default class ColumnarViewBinding {
         if (fromInput) relations.next();
         for (const handle of relations) {
             const operator = this.#graph.getOperator(handle);
-            if (!operator) return { handle, field };
+            if (!operator || operator.dictionaryOutput === field)
+                return { handle, field };
 
             switch (operator.name) {
                 case "filter":
@@ -955,11 +979,8 @@ export default class ColumnarViewBinding {
                         return;
                     break;
                 }
-                case "formula": {
-                    const spec = this.#transformOrigins.get(handle)?.spec;
-                    if (spec?.type !== "formula" || spec.as === field) return;
+                case "formula":
                     break;
-                }
                 case "project": {
                     const input = operator.traceDictionaryInput(field);
                     if (input === undefined) return;

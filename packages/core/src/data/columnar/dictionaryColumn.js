@@ -4,10 +4,21 @@
 /** @typedef {{ remaining: number }} DictionaryBudget */
 
 // Keep the additional synchronous work bounded across the columns of one
-// publication. Lazy updates have a smaller budget because they run while panning.
-/** @param {boolean} [lazy] @returns {DictionaryBudget} */
-export function dictionaryBudget(lazy = false) {
-    return { remaining: lazy ? 262_144 : 2_000_000 };
+// publication or transform execution. Interactive replays have a smaller budget.
+/** @param {boolean} [interactive] @returns {DictionaryBudget} */
+export function dictionaryBudget(interactive = false) {
+    return { remaining: interactive ? 262_144 : 2_000_000 };
+}
+
+/** @param {number} length @param {number} levels */
+export function allocateDictionaryCodes(length, levels) {
+    const Codes =
+        levels <= 256
+            ? Uint8Array
+            : levels <= 65_536
+              ? Uint16Array
+              : Uint32Array;
+    return new Codes(length);
 }
 
 /**

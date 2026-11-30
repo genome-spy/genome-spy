@@ -4,7 +4,12 @@ import {
     bindSharedField,
     gatherInterleavedDictionaryRows,
 } from "../blockRows.js";
-import { fieldPath, getDenseFlatColumn } from "../fields.js";
+import {
+    fieldPath,
+    getDenseFlatColumn,
+    getDictionaryColumn,
+} from "../fields.js";
+import { isDictionaryColumn, isValidCode } from "../dictionaryColumn.js";
 import partitionRows from "../kernels/partitionRows.js";
 import { hasNumericOrder } from "../ordering.js";
 import { radixSortIntoLookupArray } from "../../../utils/radixSort.js";
@@ -56,6 +61,9 @@ function indexRows(blocks, includeOrdinals = true) {
 
     const blockAt = new Uint32Array(length);
     const indexAt = new Uint32Array(length);
+    const hasDictionaryCandidate = blocks.some((block) =>
+        Object.values(block.columns).some(isDictionaryColumn)
+    );
     let offset = 0;
     for (let blockIndex = 0; blockIndex < blocks.length; blockIndex++) {
         const block = blocks[blockIndex];
@@ -79,7 +87,8 @@ function indexRows(blocks, includeOrdinals = true) {
             const gathered = gatherInterleavedDictionaryRows(
                 ordered.length,
                 (i) => blocks[blockAt[ordered[i]]],
-                (i) => indexAt[ordered[i]]
+                (i) => indexAt[ordered[i]],
+                hasDictionaryCandidate
             );
             if (gathered) return [gathered];
 
@@ -103,6 +112,36 @@ function indexRows(blocks, includeOrdinals = true) {
             return output;
         },
     };
+}
+
+/**
+ * Group a small dictionary over one physical block. Resolve labels when a code
+ * is first used so duplicate labels and nulls still share a logical group.
+ * @param {Block} block
+ * @param {import("../dictionaryColumn.js").DictionaryColumn} column
+ */
+function collectDictionaryGroups(block, { codes, dictionary, validity }) {
+    /** @type {number[][]} */
+    const slots = new Array(dictionary.length);
+    /** @type {Map<string | null, number[]>} */
+    const groups = new Map();
+    const selection = block.selection;
+    for (let i = 0, length = rowCount(block); i < length; i++) {
+        const row = selection ? selection[i] : i;
+        const code = !validity || isValidCode(validity, row) ? codes[row] : -1;
+        let rows = slots[code];
+        if (!rows) {
+            const label = code === -1 ? null : dictionary[code];
+            rows = groups.get(label);
+            if (!rows) groups.set(label, (rows = []));
+            slots[code] = rows;
+        }
+        rows.push(row);
+    }
+    return Array.from(groups, ([label, rows]) => ({
+        key: [label],
+        blocks: [{ ...block, selection: Uint32Array.from(rows) }],
+    }));
 }
 
 /**
@@ -203,15 +242,26 @@ function compileSort(sort, locate) {
  */
 export function createCollect({ groupby = [], sort } = {}, locate = fieldPath) {
     const order = sort && compileSort(sort, locate);
-    const groupReaders = groupby.map((name, i) =>
-        bindSharedField(locate(name, "groupby", i))
-    );
+    const groupPaths = groupby.map((name, i) => locate(name, "groupby", i));
+    const groupReaders = groupPaths.map(bindSharedField);
+    const dictionaryKey =
+        !order && groupPaths.length === 1 && groupPaths[0].length === 1
+            ? groupPaths[0][0]
+            : undefined;
 
     return {
         name: "collect",
         run(table) {
             if (groupReaders.length) {
-                const input = indexRows(table.flatMap(({ blocks }) => blocks));
+                const blocks = table.flatMap(({ blocks }) => blocks);
+                if (dictionaryKey !== undefined && blocks.length === 1) {
+                    const block = blocks[0];
+                    const column = getDictionaryColumn(block, dictionaryKey);
+                    if (column && column.dictionary.length <= 256) {
+                        return collectDictionaryGroups(block, column);
+                    }
+                }
+                const input = indexRows(blocks);
                 const groupKeys = groupReaders.map(input.bind);
                 const compareRows = order?.compare(input.bind);
                 const readKey =

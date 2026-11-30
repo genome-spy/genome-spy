@@ -3,7 +3,7 @@ import { compileExpression } from "../../../paramRuntime/expressionCompiler.js";
 import { snapshot } from "../collector.js";
 import { packRows } from "../fromRows.js";
 import { materializeRows } from "../block.js";
-import { dictionaryColumn } from "../dictionaryColumn.js";
+import { dictionaryColumn, isDictionaryColumn } from "../dictionaryColumn.js";
 import { getContiguousGroups, withOrdering } from "../ordering.js";
 import { createCategoricalCoverage } from "./categoricalCoverage.js";
 import { createFilter } from "./filter.js";
@@ -13,14 +13,17 @@ import { createStack } from "./stack.js";
 
 test("gathers interleaved dictionary batches with their computed stack coordinates", () => {
     const file = {};
+    const dictionary = ["even", "odd"];
     const blocks = Array.from({ length: 2 }, (_, offset) => ({
         file,
         length: 32,
         columns: {
             order: Uint32Array.from({ length: 32 }, (_, i) => 2 * i + offset),
-            label: dictionaryColumn(new Uint8Array(32), [
-                offset ? "odd" : "even",
-            ]),
+            label: dictionaryColumn(
+                new Uint8Array(32).fill(offset),
+                dictionary,
+                offset ? Uint8Array.of(254, 255, 255, 255) : undefined
+            ),
         },
     }));
     const stack = createStack({
@@ -31,10 +34,14 @@ test("gathers interleaved dictionary batches with their computed stack coordinat
     const [result] = stack.run([{ key: null, blocks }], {}, {});
     expect(result.blocks).toHaveLength(1);
     expect(result.blocks[0].file).toBe(file);
+    const label = result.blocks[0].columns.label;
+    if (!isDictionaryColumn(label))
+        throw new Error("Expected a shared dictionary.");
+    expect(label.dictionary).toBe(dictionary);
     expect(Array.from(materializeRows(result.blocks))).toEqual(
         Array.from({ length: 64 }, (_, order) => ({
             order,
-            label: order % 2 ? "odd" : "even",
+            label: order === 1 ? null : dictionary[order % 2],
             y0: order,
             y1: order + 1,
         }))

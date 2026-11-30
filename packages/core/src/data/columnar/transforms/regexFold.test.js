@@ -1,11 +1,34 @@
 import { describe, expect, test } from "vitest";
 import { getDenseFlatColumn } from "../fields.js";
+import { isDictionaryColumn } from "../dictionaryColumn.js";
 import { packRows } from "../fromRows.js";
 import { listColumn } from "../nestedColumns.js";
 import { readRows, runRows } from "../tests/fixtures.js";
 import { createRegexFold } from "./regexFold.js";
 
 describe("RegexFold", () => {
+    test("emits repeated schema labels as codes and shares the file vocabulary", () => {
+        const file = {};
+        const rows = Array.from({ length: 120 }, (_, i) => ({
+            b_a: i,
+            a_a: i + 1,
+        }));
+        /** @type {import("../block.js").Table} */
+        const input = [
+            { key: null, blocks: [packRows(rows, file), packRows(rows, file)] },
+        ];
+        const spec = { columnRegex: "^(.*)_a$", asValue: "a" };
+        const encoded = createRegexFold(spec).run(input, {}, {});
+        const plain = createRegexFold(spec, () => false).run(input, {}, {});
+        const [first, second] = encoded[0].blocks.map(
+            (block) => block.columns.sample
+        );
+        if (!isDictionaryColumn(first) || !isDictionaryColumn(second))
+            throw new Error("Expected dictionaries.");
+        expect(first.dictionary).toEqual(["b", "a"]);
+        expect(second.dictionary).toBe(first.dictionary);
+        expect(readRows(encoded)).toEqual(readRows(plain));
+    });
     test("Throws error if the number of capture groups in columnRegex != 1", () => {
         /** @type { import("../../../spec/transform.js").RegexFoldParams } */
         const singleGatherConfig = {

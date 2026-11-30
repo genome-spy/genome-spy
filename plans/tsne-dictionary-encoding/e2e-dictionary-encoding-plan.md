@@ -66,11 +66,11 @@ add a specialized coverage or lookup implementation.
 
 The source implementation uses byte codes and caps attempted rows across the
 publication. The initial budgets are two million rows for eager publications and
-262,144 for lazy windows. High-cardinality columns can reject before a full code
-buffer is allocated. Direct fields used by an indexed Filter or Formula keep
-their ordinary representation when the encoder would otherwise move that
-expression to its record fallback. Recheck the budgets with the production
-replay.
+262,144 for a lazy window or Formula execution. High-cardinality columns can
+reject before a full code buffer is allocated. Direct fields used by an indexed
+Filter or Formula keep their ordinary representation when the encoder would
+otherwise move that expression to its record fallback. Recheck the budgets with
+the production replay.
 
 Apache Arrow's
 [dictionary layout](https://arrow.apache.org/docs/format/Columnar.html#dictionary-encoded-layout)
@@ -131,13 +131,14 @@ owns its accumulators.
 
 For RegexFold, use one vocabulary per resolved layout in a run and size codes
 for that vocabulary. A direct emission path avoids first building the label
-array. Compare that output in FUSE, including the cost of preparing it. Grouped
-Collect slot indexing remains a measured, independent decision. For Formula,
-evaluate the existing compiled expression as-is and attempt conversion only on
-the authored output field. A parameter update can change vocabulary or return
-ordinary values. Prove the derived path with a Formula output reused by a
-categorical view and grouped count. An arbitrary expression or a projected alias
-can use the normal logical readers throughout.
+array. The FUSE replay supports using slots for unordered single-field Collect
+over a single block with a small dictionary. Ordered and mixed-input grouping
+still uses the ordinary reducer. For Formula, evaluate the existing compiled
+expression as-is and attempt conversion only on the authored output field. A
+parameter update can change vocabulary or return ordinary values. Prove the
+derived path with a Formula output reused by a categorical view and grouped
+count. An arbitrary expression or a projected alias can use the normal logical
+readers throughout.
 
 ## Scale domain and rendering work
 
@@ -228,6 +229,20 @@ the behavior of existing specs or sources.
   readouts, and scale domains. Run relevant Core browser specs, Core TypeScript,
   lint, and `npm run check:dataflow` when shared ownership changes. Review the
   release note for the final production diff.
+
+### Derived categories in FUSE
+
+The local FUSE BigBed replay read `chr1:1000000–1020000`, folded 1,736 input
+records into 105,896 rows, and produced 61 sample groups. Node 26.8.1 ran three
+processes with 17 measured trials per arm after warm-up. All arms produced the
+same rows and group order. Timings start with the parsed block, include the
+authored beta filter, and exclude BigBed I/O and drawing.
+
+| Representation and grouping       | RegexFold, ms | Collect, ms | Full replay, ms |
+| --------------------------------- | ------------: | ----------: | --------------: |
+| Plain labels and ordinary Collect |          1.29 |        2.04 |            3.52 |
+| Codes and ordinary Collect        |          1.23 |        2.20 |            3.53 |
+| Codes and slot-based Collect      |          1.25 |        0.56 |            1.96 |
 
 ## Simplify after correctness is established
 

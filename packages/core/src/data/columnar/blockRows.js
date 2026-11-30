@@ -1,6 +1,11 @@
 import { physicalIndex, rowCount } from "./block.js";
 import { bindField, markDenseColumn } from "./fields.js";
-import { isDictionaryColumn } from "./dictionaryColumn.js";
+import {
+    allocateDictionaryCodes,
+    dictionaryColumn,
+    isDictionaryColumn,
+    isValidCode,
+} from "./dictionaryColumn.js";
 import { hasCell, isList, isStruct, readCell } from "./nestedColumns.js";
 
 /** @typedef {import("./block.js").Block} Block */
@@ -59,14 +64,23 @@ export function bindBlockRowField(path) {
  * @param {number} length
  * @param {(index: number) => Block} blockAt
  * @param {(index: number) => number} rowAt
+ * @param {boolean} [hasDictionaryCandidate] Whether any available block contains a dictionary.
  * @returns {Block | undefined}
  */
-export function gatherInterleavedDictionaryRows(length, blockAt, rowAt) {
+export function gatherInterleavedDictionaryRows(
+    length,
+    blockAt,
+    rowAt,
+    hasDictionaryCandidate
+) {
     if (length < 32) return;
     const first = blockAt(0);
     if (
         first.file === undefined ||
-        !Object.values(first.columns).some(isDictionaryColumn)
+        !(
+            hasDictionaryCandidate ??
+            Object.values(first.columns).some(isDictionaryColumn)
+        )
     )
         return;
 
@@ -81,7 +95,16 @@ export function gatherInterleavedDictionaryRows(length, blockAt, rowAt) {
         previous = block;
         runs++;
     }
-    if (runs < 32 || runs * 32 < length) return;
+    if (
+        runs < 32 ||
+        runs * 32 < length ||
+        !blocks
+            .values()
+            .some((block) =>
+                Object.values(block.columns).some(isDictionaryColumn)
+            )
+    )
+        return;
 
     const names = Object.keys(first.columns);
     for (const block of blocks) {
@@ -97,12 +120,30 @@ export function gatherInterleavedDictionaryRows(length, blockAt, rowAt) {
             return;
     }
 
-    const lanes = names.map(() => new Array(length));
+    const dictionaries = names.map((name) => {
+        const column = first.columns[name];
+        if (
+            isDictionaryColumn(column) &&
+            blocks.values().every((block) => {
+                const lane = block.columns[name];
+                return (
+                    isDictionaryColumn(lane) &&
+                    lane.dictionary === column.dictionary &&
+                    lane.length === block.length
+                );
+            })
+        )
+            return column.dictionary;
+    });
+    const lanes = dictionaries.map((dictionary) =>
+        dictionary ? undefined : new Array(length)
+    );
     const dense = names.map(() => true);
     for (let i = 0; i < length; i++) {
         const { columns } = blockAt(i);
         const row = rowAt(i);
         for (let j = 0; j < names.length; j++) {
+            if (!lanes[j]) continue;
             const column = columns[names[j]];
             if (hasCell(column, row)) lanes[j][i] = readCell(column, row);
             else dense[j] = false;
@@ -110,6 +151,20 @@ export function gatherInterleavedDictionaryRows(length, blockAt, rowAt) {
     }
     const columns = Object.fromEntries(
         names.map((name, i) => {
+            if (dictionaries[i]) {
+                return [
+                    name,
+                    gatherSharedDictionary(
+                        length,
+                        (index) =>
+                            /** @type {import("./dictionaryColumn.js").DictionaryColumn} */ (
+                                blockAt(index).columns[name]
+                            ),
+                        rowAt,
+                        dictionaries[i]
+                    ),
+                ];
+            }
             if (dense[i]) markDenseColumn(lanes[i]);
             return [name, lanes[i]];
         })
@@ -118,17 +173,42 @@ export function gatherInterleavedDictionaryRows(length, blockAt, rowAt) {
 }
 
 /**
+ * @param {number} length
+ * @param {(index: number) => import("./dictionaryColumn.js").DictionaryColumn} columnAt
+ * @param {(index: number) => number} rowAt
+ * @param {import("./dictionaryColumn.js").Dictionary} dictionary
+ */
+function gatherSharedDictionary(length, columnAt, rowAt, dictionary) {
+    const codes = allocateDictionaryCodes(length, dictionary.length);
+    /** @type {Uint8Array | undefined} */
+    let validity;
+    for (let i = 0; i < length; i++) {
+        const column = columnAt(i);
+        const row = rowAt(i);
+        if (!column.validity || isValidCode(column.validity, row)) {
+            codes[i] = column.codes[row];
+        } else {
+            validity ??= new Uint8Array(Math.ceil(length / 8)).fill(255);
+            validity[i >>> 3] &= ~(1 << (i & 7));
+        }
+    }
+    return dictionaryColumn(codes, dictionary, validity);
+}
+
+/**
  * Publish ordered runs as selections over existing columns. Runs remember
  * their physical file, even when a logical ordering interleaves several files.
  * @param {readonly BlockRow[]} rows
  * @param {(block: Block) => Block} [outputBlock] Replaces the columns for a sorted run.
+ * @param {boolean} [hasDictionaryCandidate] Whether any available block contains a dictionary.
  * @returns {Block[]}
  */
-export function selectBlockRuns(rows, outputBlock) {
+export function selectBlockRuns(rows, outputBlock, hasDictionaryCandidate) {
     const gathered = gatherInterleavedDictionaryRows(
         rows.length,
         (i) => (outputBlock ? outputBlock(rows[i].block) : rows[i].block),
-        (i) => rows[i].index
+        (i) => rows[i].index,
+        hasDictionaryCandidate
     );
     if (gathered) return [gathered];
 

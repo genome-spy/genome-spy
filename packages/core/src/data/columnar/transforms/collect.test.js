@@ -10,31 +10,67 @@ import { createCollect } from "./collect.js";
 import { createFilter } from "./filter.js";
 import { createFormula } from "./formula.js";
 
-test("bounds the output block count when sorted Arrow batches interleave", () => {
-    const file = {};
-    const blocks = Array.from({ length: 2 }, (_, offset) => ({
-        file,
-        length: 64,
-        columns: {
-            position: Uint32Array.from(
-                { length: 64 },
-                (_, i) => 2 * i + offset
-            ),
-            label: dictionaryColumn(new Uint8Array(64), [
-                offset ? "odd" : "even",
-            ]),
-        },
-    }));
-    const collect = createCollect({ sort: { field: "position" } });
-    const [result] = collect.run([{ key: null, blocks }], {}, {});
-    expect(result.blocks).toHaveLength(1);
-    expect(result.blocks[0].file).toBe(file);
-    expect(Array.from(materializeRows(result.blocks))).toEqual(
-        Array.from({ length: 128 }, (_, position) => ({
-            position,
-            label: position % 2 ? "odd" : "even",
-        }))
+test.each([false, true])(
+    "bounds the output block count when sorted batches interleave (plain first %s)",
+    (plainFirst) => {
+        const file = {};
+        const blocks = Array.from({ length: 2 }, (_, offset) => ({
+            file,
+            length: 64,
+            columns: {
+                position: Uint32Array.from(
+                    { length: 64 },
+                    (_, i) => 2 * i + offset
+                ),
+                label:
+                    plainFirst && !offset
+                        ? new Array(64).fill("even")
+                        : dictionaryColumn(new Uint8Array(64), [
+                              offset ? "odd" : "even",
+                          ]),
+            },
+        }));
+        const collect = createCollect({ sort: { field: "position" } });
+        const [result] = collect.run([{ key: null, blocks }], {}, {});
+        expect(result.blocks).toHaveLength(1);
+        expect(result.blocks[0].file).toBe(file);
+        expect(Array.from(materializeRows(result.blocks))).toEqual(
+            Array.from({ length: 128 }, (_, position) => ({
+                position,
+                label: position % 2 ? "odd" : "even",
+            }))
+        );
+    }
+);
+
+test("groups dictionary codes by logical label, including nullable and repeated selections", () => {
+    const columns = {
+        label: dictionaryColumn(
+            Uint8Array.of(0, 2, 1, 3),
+            ["a", null, "a", "b"],
+            Uint8Array.of(7)
+        ),
+    };
+    const [nulls, letters] = createCollect({ groupby: ["label"] }).run(
+        [
+            {
+                key: null,
+                blocks: [
+                    {
+                        length: 4,
+                        columns,
+                        selection: Uint32Array.of(3, 1, 0, 2, 3),
+                    },
+                ],
+            },
+        ],
+        {},
+        {}
     );
+    expect([nulls.key, letters.key]).toEqual([[null], ["a"]]);
+    expect(nulls.blocks[0].selection).toEqual(Uint32Array.of(3, 2, 3));
+    expect(letters.blocks[0].selection).toEqual(Uint32Array.of(1, 0));
+    expect(letters.blocks[0].columns).toBe(columns);
 });
 
 test("groups in tuple encounter order and sorts descending across files without copying the source columns", () => {
