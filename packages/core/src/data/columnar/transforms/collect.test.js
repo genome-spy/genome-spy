@@ -43,35 +43,42 @@ test.each([false, true])(
     }
 );
 
-test("groups dictionary codes by logical label, including nullable and repeated selections", () => {
-    const columns = {
-        label: dictionaryColumn(
-            Uint8Array.of(0, 2, 1, 3),
-            ["a", null, "a", "b"],
-            Uint8Array.of(7)
-        ),
-    };
-    const [nulls, letters] = createCollect({ groupby: ["label"] }).run(
-        [
-            {
-                key: null,
-                blocks: [
-                    {
-                        length: 4,
-                        columns,
-                        selection: Uint32Array.of(3, 1, 0, 2, 3),
-                    },
-                ],
-            },
-        ],
-        {},
-        {}
-    );
-    expect([nulls.key, letters.key]).toEqual([[null], ["a"]]);
-    expect(nulls.blocks[0].selection).toEqual(Uint32Array.of(3, 2, 3));
-    expect(letters.blocks[0].selection).toEqual(Uint32Array.of(1, 0));
-    expect(letters.blocks[0].columns).toBe(columns);
-});
+test.each(
+    /** @type {const} */ ([
+        { order: undefined, nullRows: [3, 2, 3], letterRows: [1, 0, 4, 0] },
+        { order: "ascending", nullRows: [2, 3, 3], letterRows: [4, 1, 0, 0] },
+        { order: "descending", nullRows: [3, 3, 2], letterRows: [1, 0, 0, 4] },
+    ])
+)(
+    "groups nullable dictionary labels in encounter order and sorts rows within each group ($order)",
+    ({ order, nullRows, letterRows }) => {
+        const columns = {
+            label: dictionaryColumn(
+                Uint8Array.of(0, 2, 1, 3, 0),
+                ["a", null, "a", "b"],
+                Uint8Array.of(23)
+            ),
+            position: Uint32Array.of(10, 10, 1, 2, 3),
+        };
+        // A selected row can repeat, and distinct rows can have the same position.
+        const selection = Uint32Array.of(3, 1, 0, 2, 3, 4, 0);
+        const collect = createCollect({
+            groupby: ["label"],
+            sort: order && { field: "position", order },
+        });
+        const [nulls, letters] = collect.run(
+            [{ key: null, blocks: [{ length: 5, columns, selection }] }],
+            {},
+            {}
+        );
+        expect([nulls.key, letters.key]).toEqual([[null], ["a"]]);
+        expect(nulls.blocks[0].selection).toEqual(Uint32Array.from(nullRows));
+        expect(letters.blocks[0].selection).toEqual(
+            Uint32Array.from(letterRows)
+        );
+        expect(letters.blocks[0].columns).toBe(columns);
+    }
+);
 
 test("groups in tuple encounter order and sorts descending across files without copying the source columns", () => {
     const a = packRows(

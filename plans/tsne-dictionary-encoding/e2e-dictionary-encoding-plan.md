@@ -131,14 +131,15 @@ owns its accumulators.
 
 For RegexFold, use one vocabulary per resolved layout in a run and size codes
 for that vocabulary. A direct emission path avoids first building the label
-array. The FUSE replay supports using slots for unordered single-field Collect
-over a single block with a small dictionary. Ordered and mixed-input grouping
-still uses the ordinary reducer. For Formula, evaluate the existing compiled
-expression as-is and attempt conversion only on the authored output field. A
-parameter update can change vocabulary or return ordinary values. Prove the
-derived path with a Formula output reused by a categorical view and grouped
-count. An arbitrary expression or a projected alias can use the normal logical
-readers throughout.
+array. The FUSE replay supports using slots for single-field Collect over a
+single block with a small dictionary. The same code buckets support sorting
+within a group and retain the existing check for already ordered numeric rows.
+Mixed-input grouping uses the ordinary reducer. For Formula, evaluate the
+existing compiled expression as-is and attempt conversion only on the authored
+output field. A parameter update can change vocabulary or return ordinary
+values. Prove the derived path with a Formula output reused by a categorical
+view and grouped count. An arbitrary expression or a projected alias can use the
+normal logical readers throughout.
 
 ## Scale domain and rendering work
 
@@ -243,6 +244,14 @@ authored beta filter, and exclude BigBed I/O and drawing.
 | Plain labels and ordinary Collect |          1.29 |        2.04 |            3.52 |
 | Codes and ordinary Collect        |          1.23 |        2.20 |            3.53 |
 | Codes and slot-based Collect      |          1.25 |        0.56 |            1.96 |
+
+The FUSE bookmark replay also exercised the implicit Collect that groups by
+`sample` and orders each group by `_start`. The 260 kb window produced 685,818
+filtered rows across 61 sample groups. Across three Node 26.8.1 processes with
+11 measured pairs each, the median of the process medians fell from 22.70 to
+6.26 ms. Reversing the input selection forced sorting and reduced the median
+from 31.64 to 13.61 ms. Both controls compared exact groups and physical row
+selections. These timings cover Collect on the prepared input.
 
 ### Production TSV replay
 
