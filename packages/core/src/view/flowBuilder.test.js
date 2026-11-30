@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
-import { buildDataFlow, linearizeLocusAccess } from "./flowBuilder.js";
-import { create } from "./testUtils.js";
+import { linearizeLocusAccess } from "./flowBuilder.js";
+import { createAndInitialize, create } from "./testUtils.js";
 import { createHeadlessEngine } from "../genomeSpy/headlessBootstrap.js";
 import LayerView from "./layerView.js";
 import UnitView from "./unitView.js";
@@ -17,15 +17,14 @@ const mark = {
  * @param {{new (...args: any[]): V}} ViewClass
  */
 async function getUnitCollector(spec, ViewClass) {
-    const root = await create(spec, ViewClass);
-    buildDataFlow(root);
+    const root = await createAndInitialize(spec, ViewClass);
     const unit = root.getDescendants().find((view) => view instanceof UnitView);
-    return unit.getCollector();
+    return unit.getDataReadout();
 }
 
 test.each([
-    ["default", undefined, { field: "x" }],
-    ["explicit false", false, null],
+    ["default", undefined, [1, 2]],
+    ["explicit false", false, [2, 1]],
 ])("Collector x sorting honors %s buildIndex", async (_name, value, sort) => {
     const x = {
         field: "x",
@@ -42,13 +41,18 @@ test.each([
         UnitView
     );
 
-    expect(collector.params.sort).toEqual(sort);
+    expect(Array.from(collector.getData(), (row) => row.x)).toEqual(sort);
 });
 
 test("Collector sorting uses normalized inherited locus encoding", async () => {
     const collector = await getUnitCollector(
         {
-            data: { values: [{ chrom: "chr1", pos: 2 }] },
+            data: {
+                values: [
+                    { chrom: "chr1", pos: 2 },
+                    { chrom: "chr1", pos: 1 },
+                ],
+            },
             encoding: {
                 x: {
                     chrom: "chrom",
@@ -61,9 +65,7 @@ test("Collector sorting uses normalized inherited locus encoding", async () => {
         LayerView
     );
 
-    expect(collector.params.sort).toEqual({
-        field: "_linearized_chrom_pos",
-    });
+    expect(Array.from(collector.getData(), (row) => row.pos)).toEqual([1, 2]);
 });
 
 test("a unit receives transformed rows", async () => {
@@ -73,7 +75,7 @@ test("a unit receives transformed rows", async () => {
         mark,
     });
 
-    expect(Array.from(view.flowHandle.collector.getData())).toEqual([
+    expect(Array.from(view.getDataReadout().getData())).toEqual([
         { data: 3.141, x: 6.282 },
     ]);
 });
@@ -86,7 +88,7 @@ test("a branch requires input and cannot define its own source", async () => {
             transform: [{ type: "branch", transform }],
             mark,
         })
-    ).rejects.toThrow("A branch requires input data.");
+    ).rejects.toThrow('Transform "branch" requires input data.');
 
     await expect(
         createHeadlessEngine({
@@ -100,7 +102,7 @@ test("a branch requires input and cannot define its own source", async () => {
             ],
             mark,
         })
-    ).rejects.toThrow("A branch does not accept data");
+    ).rejects.toThrow("A branch requires transforms over its current input");
 });
 
 test("a modifying branch does not change sibling rows", async () => {
@@ -124,7 +126,7 @@ test("a modifying branch does not change sibling rows", async () => {
         (child) => child instanceof UnitView
     );
     expect(
-        units.map((unit) => Array.from(unit.flowHandle.collector.getData()))
+        units.map((unit) => Array.from(unit.getDataReadout().getData()))
     ).toEqual([
         [
             { data: 3, x: 6 },
@@ -151,10 +153,10 @@ test("a nested source overrides inherited data without changing its sibling", as
     const units = Array.from(view.getDescendants()).filter(
         (child) => child instanceof UnitView
     );
-    expect(Array.from(units[0].flowHandle.collector.getData())).toEqual(
+    expect(Array.from(units[0].getDataReadout().getData())).toEqual(
         Array.from({ length: 5 }, (_, data) => ({ data, foo: 3 }))
     );
-    expect(Array.from(units[1].flowHandle.collector.getData())).toEqual([
+    expect(Array.from(units[1].getDataReadout().getData())).toEqual([
         { data: 1 },
     ]);
 });

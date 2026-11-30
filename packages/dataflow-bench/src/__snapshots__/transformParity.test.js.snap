@@ -1,0 +1,509 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`CIGAR expansion and pileup agree with Core on split alignment coordinates 1`] = `
+[
+  {
+    "cigar": "2S4M1I3M2D",
+    "cigarEnd": 100,
+    "cigarLength": 2,
+    "cigarOp": "S",
+    "cigarStart": 100,
+    "cigarType": "softClip",
+    "id": "a",
+    "lane": 0,
+    "readEnd": 2,
+    "readStart": 0,
+    "start": 100,
+  },
+  {
+    "cigar": "2S4M1I3M2D",
+    "cigarEnd": 104,
+    "cigarLength": 4,
+    "cigarOp": "M",
+    "cigarStart": 100,
+    "cigarType": "aligned",
+    "id": "a",
+    "lane": 0,
+    "readEnd": 6,
+    "readStart": 2,
+    "start": 100,
+  },
+  {
+    "cigar": "2S4M1I3M2D",
+    "cigarEnd": 104,
+    "cigarLength": 1,
+    "cigarOp": "I",
+    "cigarStart": 104,
+    "cigarType": "insertion",
+    "id": "a",
+    "lane": 0,
+    "readEnd": 7,
+    "readStart": 6,
+    "start": 100,
+  },
+  {
+    "cigar": "2S4M1I3M2D",
+    "cigarEnd": 107,
+    "cigarLength": 3,
+    "cigarOp": "M",
+    "cigarStart": 104,
+    "cigarType": "aligned",
+    "id": "a",
+    "lane": 0,
+    "readEnd": 10,
+    "readStart": 7,
+    "start": 100,
+  },
+  {
+    "cigar": "2S4M1I3M2D",
+    "cigarEnd": 109,
+    "cigarLength": 2,
+    "cigarOp": "D",
+    "cigarStart": 107,
+    "cigarType": "deletion",
+    "id": "a",
+    "lane": 0,
+    "readEnd": 10,
+    "readStart": 10,
+    "start": 100,
+  },
+  {
+    "cigar": "3M",
+    "cigarEnd": 123,
+    "cigarLength": 3,
+    "cigarOp": "M",
+    "cigarStart": 120,
+    "cigarType": "aligned",
+    "id": "b",
+    "lane": 0,
+    "readEnd": 3,
+    "readStart": 0,
+    "start": 120,
+  },
+]
+`;
+
+exports[`applies window frame boundaries with ignorePeers=false 1`] = `
+[
+  {
+    "total": 2,
+    "value": 1,
+  },
+  {
+    "total": 2,
+    "value": 1,
+  },
+  {
+    "total": 2,
+    "value": 2,
+  },
+]
+`;
+
+exports[`applies window frame boundaries with ignorePeers=true 1`] = `
+[
+  {
+    "total": 1,
+    "value": 1,
+  },
+  {
+    "total": 1,
+    "value": 1,
+  },
+  {
+    "total": 2,
+    "value": 2,
+  },
+]
+`;
+
+exports[`categorical coverage and stack preserve half-open category counts and divergence 1`] = `
+[
+  {
+    "category": "A",
+    "count": 1,
+    "end": 1,
+    "start": 0,
+    "total": 1,
+    "y0": 0,
+    "y1": 1,
+  },
+  {
+    "category": "A",
+    "count": 1,
+    "end": 4,
+    "start": 1,
+    "total": 2,
+    "y0": 0,
+    "y1": 1,
+  },
+  {
+    "category": "B",
+    "count": 1,
+    "end": 4,
+    "start": 1,
+    "total": 2,
+    "y0": 1,
+    "y1": 2,
+  },
+  {
+    "category": "A",
+    "count": 1,
+    "end": 6,
+    "start": 4,
+    "total": 1,
+    "y0": 0,
+    "y1": 1,
+  },
+]
+`;
+
+exports[`categorical coverage combines files and resets at chromosome and facet boundaries 1`] = `
+[
+  {
+    "category": "active",
+    "chrom": "chr1",
+    "count": 1,
+    "end": 1,
+    "start": 0,
+    "total": 1,
+  },
+  {
+    "category": "active",
+    "chrom": "chr1",
+    "count": 2,
+    "end": 2,
+    "start": 1,
+    "total": 2,
+  },
+  {
+    "category": "active",
+    "chrom": "chr2",
+    "count": 1,
+    "end": 1,
+    "start": 0,
+    "total": 1,
+  },
+  {
+    "category": "quiescent",
+    "chrom": "chr1",
+    "count": 1,
+    "end": 2,
+    "start": 0,
+    "total": 1,
+  },
+]
+`;
+
+exports[`collect, window and joinaggregate preserve window order and multi-file facets 1`] = `
+[
+  {
+    "group": "b",
+    "groupMean": 5,
+    "next": 4,
+    "rank": 0,
+    "rankNumber": 1,
+    "rolling": 6,
+    "value": 6,
+  },
+  {
+    "group": "b",
+    "groupMean": 5,
+    "next": 2,
+    "rank": 1,
+    "rankNumber": 2,
+    "rolling": 10,
+    "value": 4,
+  },
+  {
+    "group": "a",
+    "groupMean": 1.5,
+    "next": 1,
+    "rank": 2,
+    "rankNumber": 3,
+    "rolling": 7,
+    "value": 2,
+  },
+  {
+    "group": "a",
+    "groupMean": 1.5,
+    "next": null,
+    "rank": 2,
+    "rankNumber": 3,
+    "rolling": 3,
+    "value": 1,
+  },
+  {
+    "group": "a",
+    "groupMean": 2,
+    "next": null,
+    "rank": 2,
+    "rankNumber": 1,
+    "rolling": 2,
+    "value": 2,
+  },
+]
+`;
+
+exports[`fold, extract and delimited expansion preserve the first-seen output order 1`] = `
+[
+  {
+    "entry": "x",
+    "id": 1,
+    "prefix": "B",
+    "sample": "B-1",
+    "score": "x,y",
+  },
+  {
+    "entry": "y",
+    "id": 1,
+    "prefix": "B",
+    "sample": "B-1",
+    "score": "x,y",
+  },
+  {
+    "entry": "z",
+    "id": 1,
+    "prefix": "A",
+    "sample": "A-2",
+    "score": "z",
+  },
+  {
+    "entry": "w",
+    "id": 2,
+    "prefix": "B",
+    "sample": "B-1",
+    "score": "w",
+  },
+  {
+    "entry": "v",
+    "id": 2,
+    "prefix": "A",
+    "sample": "A-2",
+    "score": "v,u",
+  },
+  {
+    "entry": "u",
+    "id": 2,
+    "prefix": "A",
+    "sample": "A-2",
+    "score": "v,u",
+  },
+]
+`;
+
+exports[`mismatch expansion preserves optional quality and read offsets 1`] = `
+[
+  {
+    "base": "G",
+    "baseQuality": 35,
+    "cigar": "1S3M",
+    "id": "a",
+    "md": "1C1",
+    "mismatchEnd": 102,
+    "mismatchStart": 101,
+    "qual": [
+      33,
+      34,
+      35,
+      36,
+    ],
+    "readOffset": 2,
+    "refBase": "C",
+    "seq": "AAGT",
+    "start": 100,
+  },
+  {
+    "base": "G",
+    "cigar": "1X",
+    "id": "b",
+    "md": "0A0",
+    "mismatchEnd": 104,
+    "mismatchStart": 103,
+    "qual": undefined,
+    "readOffset": 0,
+    "refBase": "A",
+    "seq": "G",
+    "start": 103,
+  },
+]
+`;
+
+exports[`nested Flatten and Project preserve logical rows and padding 1`] = `
+[
+  {
+    "i": 0,
+    "tags": "label",
+    "values.name": "a",
+  },
+  {
+    "i": 1,
+    "tags": null,
+    "values.name": "b",
+  },
+]
+`;
+
+exports[`preserves group semantics through Window and a subsequent Stack (filter) 1`] = `
+[
+  {
+    "category": "A",
+    "count": 1,
+    "end": 3,
+    "rank": 2,
+    "start": 0,
+    "total": 2,
+    "y0": 0,
+    "y1": 1,
+  },
+  {
+    "category": "C",
+    "count": 1,
+    "end": 8,
+    "rank": 1,
+    "start": 6,
+    "total": 1,
+    "y0": 0,
+    "y1": 1,
+  },
+]
+`;
+
+exports[`preserves group semantics through Window and a subsequent Stack (write) 1`] = `
+[
+  {
+    "category": "A",
+    "count": 1,
+    "end": 3,
+    "rank": 2,
+    "start": 2,
+    "total": 2,
+    "y0": 0,
+    "y1": 1,
+  },
+  {
+    "category": "B",
+    "count": 1,
+    "end": 3,
+    "rank": 1,
+    "start": 1,
+    "total": 2,
+    "y0": 0,
+    "y1": 1,
+  },
+  {
+    "category": "B",
+    "count": 1,
+    "end": 5,
+    "rank": 1,
+    "start": 1,
+    "total": 1,
+    "y0": 0,
+    "y1": 1,
+  },
+  {
+    "category": "C",
+    "count": 1,
+    "end": 8,
+    "rank": 1,
+    "start": 1,
+    "total": 1,
+    "y0": 0,
+    "y1": 1,
+  },
+]
+`;
+
+exports[`sequence and exon expansion emit UTF-16 positions and half-open exons 1`] = `
+[
+  {
+    "pos": 0,
+    "sequence": "A",
+  },
+  {
+    "pos": 1,
+    "sequence": "C",
+  },
+  {
+    "pos": 2,
+    "sequence": "G",
+  },
+]
+`;
+
+exports[`sequence and exon expansion emit UTF-16 positions and half-open exons 2`] = `
+[
+  {
+    "exonEnd": 65,
+    "exonStart": 62,
+    "exons": "2,3,4,2",
+    "start": 60,
+  },
+  {
+    "exonEnd": 71,
+    "exonStart": 69,
+    "exons": "2,3,4,2",
+    "start": 60,
+  },
+]
+`;
+
+exports[`set intersections keep profile and set order 1`] = `
+[
+  {
+    "member": true,
+    "profileDegree": 2,
+    "profileKey": "11",
+    "profileSize": 1,
+    "set": "x",
+    "setIndex": 0,
+  },
+  {
+    "member": true,
+    "profileDegree": 2,
+    "profileKey": "11",
+    "profileSize": 1,
+    "set": "y",
+    "setIndex": 1,
+  },
+  {
+    "member": false,
+    "profileDegree": 1,
+    "profileKey": "01",
+    "profileSize": 1,
+    "set": "x",
+    "setIndex": 0,
+  },
+  {
+    "member": true,
+    "profileDegree": 1,
+    "profileKey": "01",
+    "profileSize": 1,
+    "set": "y",
+    "setIndex": 1,
+  },
+]
+`;
+
+exports[`weights coverage in selected order across files within a facet 1`] = `
+[
+  {
+    "chrom": "chr1",
+    "coverage": 0.1,
+    "end": 1,
+    "start": 0,
+  },
+  {
+    "chrom": "chr1",
+    "coverage": 0.30000000000000004,
+    "end": 4,
+    "start": 1,
+  },
+  {
+    "chrom": "chr1",
+    "coverage": -0.3,
+    "end": 8,
+    "start": 5,
+  },
+]
+`;

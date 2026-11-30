@@ -747,7 +747,9 @@ describe("Canvas2DViewRenderingContext", () => {
 
         const unitView =
             /** @type {import("../../view/unitView.js").default} */ (view);
-        const datum = unitView.getCollector().facetBatches.get(undefined)[0];
+        const datum = Array.from(
+            unitView.getDataReadout().getFacetRows(undefined)
+        )[0];
         view.paramRuntime.setValue(
             "selected",
             createSinglePointSelection(datum)
@@ -791,7 +793,9 @@ describe("Canvas2DViewRenderingContext", () => {
         });
         const unitView =
             /** @type {import("../../view/unitView.js").default} */ (view);
-        const datum = unitView.getCollector().facetBatches.get(undefined)[0];
+        const datum = Array.from(
+            unitView.getDataReadout().getFacetRows(undefined)
+        )[0];
         const fill = Object.assign(
             vi.fn(unitView.mark.encoders.fill),
             unitView.mark.encoders.fill
@@ -1224,7 +1228,9 @@ describe("Canvas2DViewRenderingContext", () => {
 
         const unitView =
             /** @type {import("../../view/unitView.js").default} */ (view);
-        const datum = unitView.getCollector().facetBatches.get(undefined)[0];
+        const datum = Array.from(
+            unitView.getDataReadout().getFacetRows(undefined)
+        )[0];
         view.paramRuntime.setValue(
             "selected",
             createSinglePointSelection(datum)

@@ -13,4 +13,10 @@ export default async function arrow(data) {
 
 arrow.responseType = "arrayBuffer";
 
+/** @param {ArrayBuffer} buffer */
+arrow.readColumns = async (buffer) => {
+    const { readArrowColumns } = await import("./arrowRead.js");
+    return readArrowColumns(buffer);
+};
+
 vegaFormats("arrow", arrow);

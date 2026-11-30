@@ -62,7 +62,7 @@ function createFixture(data) {
         getType: () => "point",
         properties: { minPickingSize: 0 },
         unitView: {
-            getCollector: () => collector,
+            getDataReadout: () => collector,
             getScaleResolution: () => resolution,
             paramRuntime: { evaluateAndGet: vi.fn() },
         },
@@ -165,5 +165,4 @@ describe("CanvasXIndexManager", () => {
         expect(manager.query(data, range)).toBe(true);
         expect(range).toEqual(firstRange);
     });
-
 });

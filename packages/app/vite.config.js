@@ -29,6 +29,9 @@ export default defineConfig(({ command }) => ({
     test: {
         root: packageDir,
         setupFiles: ["src/testSetup.js"],
+        // Keep Core's source registrations and runtime identities in the same
+        // module graph as App tests, including in linked worktrees.
+        server: { deps: { inline: [/@genome-spy\/core/] } },
     },
     plugins: [
         createAppDevServerPlugin(),

@@ -17,13 +17,26 @@
 const bandDimension = Object.freeze({ origin: 0, step: 1, count: 1 });
 
 /**
- * @param {import("./flowNode.js").Datum} datum
+ * @param {import("./dataReadout.js").Datum} datum
  * @param {string | undefined} name Dimension name. Omit for a categorical band.
  * @param {boolean} [locus] Require nonnegative whole-base endpoints.
  */
 export function readRasterDimension(datum, name, locus = false) {
+    return readDimension(
+        /** @type {RasterTile} */ (datum).dimensions,
+        name,
+        locus
+    );
+}
+
+/**
+ * @param {RasterTile["dimensions"] | undefined} dimensions
+ * @param {string | undefined} name
+ * @param {boolean} locus
+ */
+function readDimension(dimensions, name, locus) {
     if (name === undefined) return bandDimension;
-    const dimension = /** @type {RasterTile} */ (datum).dimensions?.[name];
+    const dimension = dimensions?.[name];
     if (
         !dimension ||
         !Number.isSafeInteger(dimension.count) ||
@@ -61,18 +74,43 @@ export function readRasterDimension(datum, name, locus = false) {
 }
 
 /**
- * @param {import("./flowNode.js").Datum} datum
+ * @param {import("./dataReadout.js").Datum} datum
  * @param {string | undefined} x
  * @param {string | undefined} y
  * @param {string} field
  * @param {{direct: boolean, locus: boolean}} options
  */
 export function readRasterTile(datum, x, y, field, options) {
-    const { direct, locus } = options;
     const tile = /** @type {RasterTile} */ (datum);
-    const horizontal = readRasterDimension(datum, x, locus);
-    const vertical = readRasterDimension(datum, y, locus);
-    const values = tile.fields?.[field];
+    return readRasterTileData(
+        tile.dimensions,
+        tile.fields,
+        x,
+        y,
+        field,
+        options
+    );
+}
+
+/**
+ * @param {RasterTile["dimensions"] | undefined} dimensions
+ * @param {RasterTile["fields"] | undefined} fields
+ * @param {string | undefined} x
+ * @param {string | undefined} y
+ * @param {string} field
+ * @param {{direct: boolean, locus: boolean}} options
+ */
+export function readRasterTileData(
+    dimensions,
+    fields,
+    x,
+    y,
+    field,
+    { direct, locus }
+) {
+    const horizontal = readDimension(dimensions, x, locus);
+    const vertical = readDimension(dimensions, y, locus);
+    const values = fields?.[field];
     const supported =
         Array.isArray(values) ||
         (direct

@@ -2,7 +2,7 @@ import { quantileSorted } from "d3-array";
 import Mark from "./mark.js";
 import { getEncoderDataAccessor, isValueDef } from "../encoder/encoder.js";
 import { isExprRef } from "../paramRuntime/paramUtils.js";
-import { sampleIterable } from "../data/transforms/sample.js";
+import { sampleIterable } from "../data/columnar/kernels/reservoirSlots.js";
 import { fixFill, fixStroke } from "./markUtils.js";
 import { collectAppearanceSelections } from "../selection/selection.js";
 import {
@@ -23,7 +23,7 @@ export function pointStrokeAlign(value) {
 export default class PointMark extends Mark {
     #semanticZoomFraction = () => 0;
 
-    /** @type {((datum: import("../data/flowNode.js").Datum) => boolean)[]} */
+    /** @type {((datum: import("../data/dataReadout.js").Datum) => boolean)[]} */
     #samplingSelections = [];
 
     initializeEncoders() {
@@ -37,7 +37,7 @@ export default class PointMark extends Mark {
         );
     }
 
-    /** @param {import("../data/flowNode.js").Datum} datum */
+    /** @param {import("../data/dataReadout.js").Datum} datum */
     isPreservedBySelection(datum) {
         return this.#samplingSelections.some((matches) => matches(datum));
     }
@@ -146,7 +146,7 @@ export default class PointMark extends Mark {
             this.sampledSemanticScores = Float32Array.from(
                 sampleIterable(
                     10000,
-                    this.unitView.getCollector().getData(),
+                    this.unitView.getDataReadout().getData(),
                     semanticScoreAccessor
                 )
             );

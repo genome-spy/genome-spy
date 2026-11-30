@@ -5,6 +5,7 @@ import { resolveRootGenomeConfig } from "./src/genome/rootGenomeConfig.js";
 import { createHeadlessEngine } from "./src/genomeSpy/headlessBootstrap.js";
 import UrlSource from "./src/data/sources/urlSource.js";
 import UnitView from "./src/view/unitView.js";
+import { getTopLevelSpecView } from "./src/view/viewFactory.js";
 import {
     collectSharedExamplePaths,
     loadSharedExampleSpec,
@@ -62,7 +63,7 @@ describe("shared examples", () => {
         })) {
             const track = tracks.find((child) => child.name === name);
             expect(
-                Array.from(track.getCollector().getData(), (datum) =>
+                Array.from(track.getDataReadout().getData(), (datum) =>
                     track.mark.encoders.fill(datum)
                 )
             ).toEqual(colors);
@@ -85,7 +86,45 @@ describe("shared examples", () => {
         const unit = /** @type {UnitView} */ (
             view.getDescendants().find((child) => child instanceof UnitView)
         );
-        expect(unit.getCollector().getItemCount()).toBeGreaterThan(0);
+        expect(unit.getDataReadout().getItemCount()).toBeGreaterThan(0);
+    });
+
+    test.each([
+        "examples/docs/grammar/mark/point/point-mark.json",
+        "examples/core/scales/diverging_test.json",
+    ])("disposes the columnar legend source for %s", async (examplePath) => {
+        const { view } = await initializeExample(examplePath);
+        // Reading a mapping can queue a legend publication before teardown.
+        for (const child of view.getDescendants()) {
+            if (child instanceof UnitView) {
+                for (const resolution of Object.values(
+                    child.resolutions.scale
+                )) {
+                    resolution.getScale().domain?.();
+                }
+            }
+        }
+        view.disposeSubtree();
+        await view.paramRuntime.whenPropagated();
+    });
+
+    test("publishes dendrogram orders from the columnar graph", async () => {
+        const path =
+            "examples/docs/grammar/transform/dendrogram/clustered-heatmap-band.json";
+        const { view } = await initializeExample(path);
+        const runtime = getTopLevelSpecView(view).paramRuntime;
+        expect(runtime.getValue("geneOrder")).toEqual([
+            "TP53",
+            "MYC",
+            "EGFR",
+            "BRCA1",
+        ]);
+        expect(runtime.getValue("sampleOrder")).toEqual([
+            "Sample C",
+            "Sample A",
+            "Sample D",
+            "Sample B",
+        ]);
     });
 });
 

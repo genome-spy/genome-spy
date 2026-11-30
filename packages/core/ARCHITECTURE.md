@@ -22,6 +22,7 @@ It coordinates four major systems:
 
 - Views, layout, dataflow, readiness, and dynamic lifecycle:
   `docs/architecture/views-and-dataflow.md`
+- [Implementing and testing columnar operators](src/data/columnar/README.md)
 - Rendering pipeline, shader management, CPU/GPU resources, picking, and WebGPU
   implications: `docs/architecture/rendering.md`
 - Scoped parameters, expression binding, and propagation:
@@ -50,10 +51,10 @@ It coordinates four major systems:
   precision.
 - **GPU selections:** interval selections use uniforms and multi-point
   selections use textures.
-- **Columnar-compatible grammar:** the current dataflow processes object-valued
-  rows, but its long-term direction may use columnar data from ingestion through
-  transforms to GPU buffers. Grammar and public data contracts should avoid
-  assumptions that require row objects or per-row mutation.
+- Sources publish column blocks or row chunks that Core packs at ingress.
+  Operators work on ordered column blocks and publish snapshots. Renderers
+  can consume the columns directly, and readouts can materialize records for
+  consumers that need them.
 
 ## Quick pointers
 

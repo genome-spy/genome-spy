@@ -164,8 +164,7 @@ export default class ScaleGroupsSource extends DataSource {
         } else rows = [];
 
         this.reset();
-        this.beginBatch({ type: "file" });
-        for (const row of rows) this._propagate(row);
+        this.publishFileRows({ type: "file" }, [rows]);
         this.complete();
         this.view.context.animator.requestRender();
     }

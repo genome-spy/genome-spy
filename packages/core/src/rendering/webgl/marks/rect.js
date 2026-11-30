@@ -157,9 +157,9 @@ export default class WebGLRectMark extends WebGLMark {
         );
     }
 
-    /** @param {import("../../../data/collector.js").default} collector */
-    updateGraphicsData(collector) {
-        const numItems = collector.getItemCount();
+    /** @param {import("../../../data/dataReadout.js").DataReadout} readout */
+    updateGraphicsData(readout) {
+        const numItems = readout.getItemCount();
 
         const builder = new RectVertexBuilder({
             encoders: this.encoders,
@@ -167,7 +167,7 @@ export default class WebGLRectMark extends WebGLMark {
             numItems,
         });
 
-        builder.addBatches(collector.facetBatches);
+        builder.addReadout(readout);
 
         const vertexData = builder.toArrays();
         this.rangeMap.migrateEntries(vertexData.rangeMap);

@@ -52,7 +52,7 @@ test.each([false, true])(
                 view.getDescendants().find((child) => child.name === name)
             );
         const matrix = find("matrix");
-        const cells = Array.from(matrix.getCollector().getData());
+        const cells = Array.from(matrix.getDataReadout().getData());
         for (const replacement of [false, true]) {
             if (replacement) {
                 for (const row of rows)
@@ -91,7 +91,7 @@ test.each([false, true])(
                     expect(tree.getScaleResolution(axis)).toBe(
                         matrix.getScaleResolution(axis)
                     );
-                    const edges = Array.from(tree.getCollector().getData());
+                    const edges = Array.from(tree.getDataReadout().getData());
                     const paths = Array.from(
                         svg.querySelectorAll('[data-name="' + name + '"] path')
                     );
@@ -191,8 +191,8 @@ test.each([false, true])(
         const scale = resolution.getScale();
         expect(scale.props.reverse).toBe(reverse);
         expect(scale.props.gapWidth).toBe(14);
-        const edges = Array.from(treeView.getCollector().getData());
-        const cells = Array.from(heatmapView.getCollector().getData());
+        const edges = Array.from(treeView.getDataReadout().getData());
+        const cells = Array.from(heatmapView.getDataReadout().getData());
         expect(edges.some((edge) => edge.sourceOffset == 0.125)).toBe(true);
 
         let previousCellHeight = 0;
@@ -256,12 +256,12 @@ test.each([false, true])(
                 if (height == 320)
                     expect(cellHeight).toBeGreaterThan(previousCellHeight);
                 previousCellHeight = cellHeight;
-                expect(Array.from(treeView.getCollector().getData())).toEqual(
+                expect(Array.from(treeView.getDataReadout().getData())).toEqual(
                     edges
                 );
-                expect(Array.from(treeView.getCollector().getData())[0]).toBe(
-                    edges[0]
-                );
+                expect(
+                    Array.from(treeView.getDataReadout().getData())[0]
+                ).toEqual(edges[0]);
                 expect(scale(0.9)).toBe(scale(0));
             }
         }

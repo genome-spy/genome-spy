@@ -3,7 +3,7 @@ import IntervalUrlSource from "./intervalUrlSource.js";
 import { annotateSpecError } from "../../../utils/specError.js";
 import { makeParamRuntimeProvider } from "../../flowTestUtils.js";
 
-/** @extends {IntervalUrlSource<object, import("../../flowNode.js").Datum[][]>} */
+/** @extends {IntervalUrlSource<object, import("../../dataReadout.js").Datum[][]>} */
 class TestSource extends IntervalUrlSource {
     /**
      * @param {"domain" | "window"} debounceMode
@@ -31,7 +31,7 @@ class TestSource extends IntervalUrlSource {
      * @param {number[]} interval
      * @param {object[]} _handles
      * @param {AbortSignal} _signal
-     * @returns {Promise<{interval: number[], data: import("../../flowNode.js").Datum[][]}>}
+     * @returns {Promise<{interval: number[], data: import("../../dataReadout.js").Datum[][]}>}
      */
     async loadWindow(interval, _handles, _signal) {
         this.calls.loads(interval);

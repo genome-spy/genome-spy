@@ -278,7 +278,7 @@ test("cooperative input gates point wheel selection while Ctrl preserves filtere
             }),
         ],
     });
-    const datum = Array.from(plot.getCollector().getData())[0];
+    const datum = Array.from(plot.getDataReadout().getData())[0];
     root.context.getCurrentHover = () => ({ mark: plot.mark, datum });
     const before = plot.paramRuntime.getValue("picked");
     expect(wheel({ deltaY: -30 }).defaultPrevented).toBe(false);
@@ -322,7 +322,7 @@ test.each(["point", "interval"])(
             ],
         });
         if (type === "point") {
-            const datum = Array.from(plot.getCollector().getData())[0];
+            const datum = Array.from(plot.getDataReadout().getData())[0];
             plot.paramRuntime.setValue(
                 "selection",
                 createMultiPointSelection([datum])

@@ -42,9 +42,9 @@ export function collectIntervalFeatureFieldValues(
     intervalReference,
     field
 ) {
-    const collector = view.getCollector();
+    const readout = view.getDataReadout();
     const xAccessor = view.getDataAccessor("x");
-    if (!collector || !xAccessor) {
+    if (!readout || !xAccessor) {
         return;
     }
 
@@ -62,7 +62,7 @@ export function collectIntervalFeatureFieldValues(
 
     /** @type {unknown[]} */
     const values = [];
-    for (const data of collector.facetBatches.values()) {
+    for (const [, data] of readout.getFacetBatches()) {
         visitIntervalFeatures(
             data,
             xAccessor,

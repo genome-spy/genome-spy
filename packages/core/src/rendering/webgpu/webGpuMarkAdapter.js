@@ -1,4 +1,9 @@
 import { pointStrokeAlign } from "../../marks/point.js";
+import RasterMark from "../../marks/raster.js";
+import { readNumericRasterCell } from "../../data/rasterTile.js";
+import { physicalIndex, rowCount } from "../../data/columnar/block.js";
+import { bindField } from "../../data/columnar/fields.js";
+import { getResolvedTriangleDirection } from "../../view/triangleProjection.js";
 import { collectAppearanceSelections } from "../../selection/selection.js";
 import { resolveCategoryInput } from "../../selection/categorySelection.js";
 import { collectSamplingSelections } from "../../selection/selectionPredicateTree.js";
@@ -33,7 +38,6 @@ import { sqrtScale } from "@genome-spy/webgpu-renderer/scales/sqrt";
 import { symlogScale } from "@genome-spy/webgpu-renderer/scales/symlog";
 import { thresholdScale } from "@genome-spy/webgpu-renderer/scales/threshold";
 
-import { getMarkData } from "../immediate/markData.js";
 import { isLargeIndexDomain } from "../../scales/indexLikeDomainUtils.js";
 import { isExprRef } from "../../paramRuntime/paramUtils.js";
 import {
@@ -43,10 +47,10 @@ import {
     isValueDef,
 } from "../../encoder/encoder.js";
 import { measurePerformance } from "../../debug/performanceProfiler.js";
-import forEachInBatch from "../../utils/forEachInBatch.js";
-import { readNumericRasterCell } from "../../data/rasterTile.js";
-import RasterMark from "../../marks/raster.js";
-import { getResolvedTriangleDirection } from "../../view/triangleProjection.js";
+
+/** @typedef {import("./webGpuMarkData.js").ColumnarMarkData} MarkData */
+/** @typedef {import("../../types/encoder.js").Accessor} Accessor */
+/** @typedef {import("../../spec/channel.js").Scalar} Scalar */
 
 /** @type {WeakMap<import("../../marks/mark.js").default, Map<string, {param: string, input: string, membership: boolean}>>} */
 const CATEGORY_SELECTION_BINDINGS = new WeakMap();
@@ -176,7 +180,7 @@ const TEXT_EDGE_FADE_DISTANCE_PROPERTIES = [
 ];
 
 /**
- * Materialized collector batch identity acts as the data revision. Only field
+ * Packed mark data identity acts as the data revision. Only field
  * accessors are cached because expression accessors may depend on parameters
  * that change without replacing the batch.
  *
@@ -190,21 +194,13 @@ const SERIES_CACHE = new WeakMap();
  * error rather than being silently dropped.
  *
  * @param {import("../../marks/mark.js").default} mark
- * @param {import("../../types/rendering.js").RenderingOptions} options
  * @param {import("../../view/layout/rectangle.js").default} coords
- * @param {object[]} [dataOverride]
+ * @param {MarkData} data
  * @param {import("@genome-spy/webgpu-renderer").MarkConfig["placementIndex"]} [placementIndex]
  * @returns {{definition: import("@genome-spy/webgpu-renderer").MarkDefinition<any, any>, config: object, properties: Record<string, {value: any, dynamic?: boolean}>} | undefined}
  */
-export function createWebGpuMarkConfig(
-    mark,
-    options,
-    coords,
-    dataOverride,
-    placementIndex
-) {
+export function createWebGpuMarkConfig(mark, coords, data, placementIndex) {
     mark.initializeRenderingRevisions([]);
-    const data = dataOverride ?? getMarkData(mark, options);
     if (data.length == 0) {
         return undefined;
     }
@@ -216,10 +212,7 @@ export function createWebGpuMarkConfig(
     /** @type {Record<string, any>} */
     let config;
 
-    if (markType == "point") {
-        definition = pointMark;
-        config = createPointConfig(mark, data, coords);
-    } else if (mark instanceof RasterMark) {
+    if (mark instanceof RasterMark) {
         return {
             definition: rasterMark,
             config: createRasterConfig(mark, data, coords, placementIndex),
@@ -228,6 +221,9 @@ export function createWebGpuMarkConfig(
     } else if (markType == "rect") {
         definition = rectMark;
         config = createRectConfig(mark, data, coords);
+    } else if (markType == "point") {
+        definition = pointMark;
+        config = createPointConfig(mark, data, coords);
     } else if (markType == "rule" || markType == "tick") {
         definition = ruleMark;
         config = createRuleConfig(mark, data, coords);
@@ -512,7 +508,26 @@ function createSelectionCondition(mark, predicate, cellPositions = false) {
 
 /**
  * @param {import("../../marks/mark.js").default} mark
- * @param {object[]} data
+ * @param {MarkData} data
+ * @param {import("../../view/layout/rectangle.js").default} coords
+ */
+function createSpanChannels(mark, data, coords) {
+    return {
+        ...createUniqueIdChannel(mark, data),
+        x: createPositionChannel(mark, "x", data, coords),
+        x2: createPositionChannel(mark, "x2", data, coords),
+        y: createPositionChannel(mark, "y", data, coords),
+        y2: createPositionChannel(mark, "y2", data, coords),
+        xOffset: createNumericChannel(mark, "xOffset", data),
+        x2Offset: createNumericChannel(mark, "x2Offset", data),
+        yOffset: createNumericChannel(mark, "yOffset", data),
+        y2Offset: createNumericChannel(mark, "y2Offset", data),
+    };
+}
+
+/**
+ * @param {import("../../marks/mark.js").default} mark
+ * @param {MarkData} data
  * @param {import("../../view/layout/rectangle.js").default} coords
  * @returns {object}
  */
@@ -536,15 +551,7 @@ function createRectConfig(mark, data, coords) {
     return {
         count: data.length,
         channels: {
-            ...createUniqueIdChannel(mark, data),
-            x: createPositionChannel(mark, "x", data, coords),
-            x2: createPositionChannel(mark, "x2", data, coords),
-            y: createPositionChannel(mark, "y", data, coords),
-            y2: createPositionChannel(mark, "y2", data, coords),
-            xOffset: createNumericChannel(mark, "xOffset", data),
-            x2Offset: createNumericChannel(mark, "x2Offset", data),
-            yOffset: createNumericChannel(mark, "yOffset", data),
-            y2Offset: createNumericChannel(mark, "y2Offset", data),
+            ...createSpanChannels(mark, data, coords),
             fill: createColorChannel(mark, "fill", data),
             stroke: createColorChannel(mark, "stroke", data),
             fillOpacity: createNumericChannel(mark, "fillOpacity", data),
@@ -588,12 +595,12 @@ function createRectConfig(mark, data, coords) {
  * @typedef {import("@genome-spy/webgpu-renderer/marks/raster").RasterConfig} RasterConfig
  */
 
-/** @type {WeakMap<RasterMark, {data: object[], palette: import("../../types/encoder.js").VegaScale | undefined, packed: ReturnType<typeof packRasterTiles>, snapshot?: RasterData}>} */
+/** @type {WeakMap<RasterMark, {data: MarkData, palette: import("../../types/encoder.js").VegaScale | undefined, packed: ReturnType<typeof packRasterTiles>, snapshot?: RasterData}>} */
 const rasterDataCache = new WeakMap();
 
 /**
  * @param {RasterMark} mark
- * @param {object[]} data
+ * @param {MarkData} data
  * @param {import("../../view/layout/rectangle.js").default} coords
  * @param {import("@genome-spy/webgpu-renderer").MarkConfig["placementIndex"]} placementIndex
  * @returns {RasterConfig}
@@ -759,13 +766,22 @@ function createRasterConfig(mark, data, coords, placementIndex) {
 
 /**
  * @param {RasterMark} mark
- * @param {object[]} data
+ * @param {MarkData} data
  * @param {((value: import("../../spec/channel.js").Scalar) => number) | undefined} intern
  * @param {Record<string, Uint32Array>} cellInputs
  */
 function packRasterTiles(mark, data, intern, cellInputs) {
-    const { channel, direct, readTile, bandAxis } = mark.getCellBinding();
-    const tiles = data.map(readTile);
+    const { channel, direct, readTileData, bandAxis } = mark.getCellBinding();
+    /** @type {ReturnType<typeof readTileData>[]} */
+    const tiles = [];
+    for (const block of data.blocks) {
+        const dimensions = bindField(block, ["dimensions"]);
+        const fields = bindField(block, ["fields"]);
+        for (let i = 0, count = rowCount(block); i < count; i++) {
+            const row = physicalIndex(block, i);
+            tiles.push(readTileData(dimensions(row), fields(row)));
+        }
+    }
     const columns = new Uint32Array(tiles.length);
     const rows = new Uint32Array(tiles.length);
     const offsets = new Uint32Array(tiles.length);
@@ -838,12 +854,10 @@ function packRasterTiles(mark, data, intern, cellInputs) {
             rows,
             offsets,
             pickingIds: mark.isPickingParticipant()
-                ? toUint32Array(data, (datum) =>
-                      readUnsignedInteger(
-                          mark,
-                          "uniqueId",
-                          mark.encoders.uniqueId(datum)
-                      )
+                ? toUint32Array(
+                      data,
+                      mark.encoders.uniqueId.branches[0].accessor,
+                      (value) => readUnsignedInteger(mark, "uniqueId", value)
                   )
                 : undefined,
         },
@@ -852,7 +866,7 @@ function packRasterTiles(mark, data, intern, cellInputs) {
 
 /**
  * @param {import("../../marks/mark.js").default} mark
- * @param {object[]} data
+ * @param {MarkData} data
  * @param {import("../../view/layout/rectangle.js").default} coords
  * @returns {object}
  */
@@ -917,13 +931,13 @@ function createPointConfig(mark, data, coords) {
  * set to renderer-owned SVG paths.
  *
  * @param {import("../../marks/mark.js").default} mark
- * @param {object[]} data
+ * @param {MarkData} data
  */
 function createPointShapeConfig(mark, data) {
     const encoder = mark.encoders.shape;
     if (encoder.constant) {
         return {
-            config: { shape: String(encoder(data[0])) },
+            config: { shape: String(readFirstEncoded(data, encoder)) },
             channel: {},
         };
     }
@@ -944,9 +958,7 @@ function createPointShapeConfig(mark, data) {
                 addShape(value);
             }
         } else {
-            for (const datum of data) {
-                addShape(branch.accessor(datum));
-            }
+            data.visitValues(branch.accessor, addShape);
         }
     }
     const codes = new Map(shapes.map((shape, index) => [shape, index]));
@@ -962,7 +974,7 @@ function createPointShapeConfig(mark, data) {
  * Core.
  *
  * @param {import("../../marks/mark.js").default} mark
- * @param {object[]} data
+ * @param {MarkData} data
  * @returns {object}
  */
 function createPointVisibilityConfig(mark, data) {
@@ -1021,7 +1033,7 @@ function createPointVisibilitySelections(mark) {
 
 /**
  * @param {import("../../marks/mark.js").default} mark
- * @param {object[]} data
+ * @param {MarkData} data
  * @param {import("../../view/layout/rectangle.js").default} coords
  * @returns {object}
  */
@@ -1037,15 +1049,7 @@ function createRuleConfig(mark, data, coords) {
     return {
         count: data.length,
         channels: {
-            ...createUniqueIdChannel(mark, data),
-            x: createPositionChannel(mark, "x", data, coords),
-            x2: createPositionChannel(mark, "x2", data, coords),
-            y: createPositionChannel(mark, "y", data, coords),
-            y2: createPositionChannel(mark, "y2", data, coords),
-            xOffset: createNumericChannel(mark, "xOffset", data),
-            x2Offset: createNumericChannel(mark, "x2Offset", data),
-            yOffset: createNumericChannel(mark, "yOffset", data),
-            y2Offset: createNumericChannel(mark, "y2Offset", data),
+            ...createSpanChannels(mark, data, coords),
             size: createNumericChannel(mark, "size", data),
             fill: createColorChannel(mark, "fill", data),
             ...(mark.getType() === "rule"
@@ -1094,7 +1098,7 @@ function createRuleConfig(mark, data, coords) {
 
 /**
  * @param {import("../../marks/mark.js").default} mark
- * @param {object[]} data
+ * @param {MarkData} data
  * @param {import("../../view/layout/rectangle.js").default} coords
  * @returns {object}
  */
@@ -1123,7 +1127,6 @@ function createTextConfig(mark, data, coords) {
             logoLetters: (value) => !!value,
         }),
     };
-    const size = readNumericEncoder(mark, "size", data[0]);
     const encoders = /** @type {Record<string, any>} */ (mark.encoders);
     const textMetrics =
         /** @type {import("./outlineTextMetrics.js").default} */ (
@@ -1177,9 +1180,6 @@ function createTextConfig(mark, data, coords) {
             fillOpacity: createNumericChannel(mark, "fillOpacity", data),
         },
         font: outlineFont,
-        fontStyle: readProperty(mark, "fontStyle"),
-        fontWeight: readProperty(mark, "fontWeight"),
-        fontSize: size,
         viewport,
         viewportEdgeFadeWidth: readNumericPropertyVector(
             mark,
@@ -1203,7 +1203,7 @@ function createTextConfig(mark, data, coords) {
 
 /**
  * @param {import("../../marks/mark.js").default} mark
- * @param {object[]} data
+ * @param {MarkData} data
  * @param {import("../../view/layout/rectangle.js").default} coords
  * @returns {object}
  */
@@ -1223,15 +1223,7 @@ function createLinkConfig(mark, data, coords) {
     return {
         count: data.length,
         channels: {
-            ...createUniqueIdChannel(mark, data),
-            x: createPositionChannel(mark, "x", data, coords),
-            x2: createPositionChannel(mark, "x2", data, coords),
-            y: createPositionChannel(mark, "y", data, coords),
-            y2: createPositionChannel(mark, "y2", data, coords),
-            xOffset: createNumericChannel(mark, "xOffset", data),
-            x2Offset: createNumericChannel(mark, "x2Offset", data),
-            yOffset: createNumericChannel(mark, "yOffset", data),
-            y2Offset: createNumericChannel(mark, "y2Offset", data),
+            ...createSpanChannels(mark, data, coords),
             size: createNumericChannel(mark, "size", data),
             color: createColorChannel(mark, "color", data),
             opacity: createNumericChannel(mark, "opacity", data),
@@ -1253,7 +1245,7 @@ function createLinkConfig(mark, data, coords) {
 
 /**
  * @param {import("../../marks/mark.js").default} mark
- * @param {object[]} data
+ * @param {MarkData} data
  * @param {import("../../view/layout/rectangle.js").default} coords
  * @returns {object}
  */
@@ -1275,15 +1267,7 @@ function createArrowConfig(mark, data, coords) {
     return {
         count: data.length,
         channels: {
-            ...createUniqueIdChannel(mark, data),
-            x: createPositionChannel(mark, "x", data, coords),
-            x2: createPositionChannel(mark, "x2", data, coords),
-            y: createPositionChannel(mark, "y", data, coords),
-            y2: createPositionChannel(mark, "y2", data, coords),
-            xOffset: createNumericChannel(mark, "xOffset", data),
-            x2Offset: createNumericChannel(mark, "x2Offset", data),
-            yOffset: createNumericChannel(mark, "yOffset", data),
-            y2Offset: createNumericChannel(mark, "y2Offset", data),
+            ...createSpanChannels(mark, data, coords),
             fill: createColorChannel(mark, "fill", data),
             stroke: createColorChannel(mark, "stroke", data),
             fillOpacity: createNumericChannel(mark, "fillOpacity", data),
@@ -1314,7 +1298,7 @@ function createArrowConfig(mark, data, coords) {
 /**
  * @param {import("../../marks/mark.js").default} mark
  * @param {"x" | "x2" | "y" | "y2"} channel
- * @param {object[]} data
+ * @param {MarkData} data
  * @param {import("../../view/layout/rectangle.js").default} coords
  * @param {number} [bandOverride]
  * @param {boolean} [packedIndex]
@@ -1326,7 +1310,7 @@ function createPositionChannel(
     data,
     coords,
     bandOverride,
-    packedIndex = false
+    packedIndex
 ) {
     return createConditionalChannel(mark, channel, (encoder) =>
         createPositionBranch(
@@ -1344,7 +1328,7 @@ function createPositionChannel(
 /**
  * @param {import("../../marks/mark.js").default} mark
  * @param {string} channel
- * @param {object[]} data
+ * @param {MarkData} data
  * @param {import("../../view/layout/rectangle.js").default} coords
  * @param {import("../../types/encoder.js").Encoder} encoder
  * @param {number} [bandOverride]
@@ -1384,10 +1368,10 @@ function createPositionBranch(
             scale
         );
         const input = encoder.constant
-            ? liveValue(() => intern(accessor(data[0])), "u32")
+            ? liveValue(() => intern(data.readFirst(accessor)), "u32")
             : {
                   data: getCachedSeries(mark, channel, data, accessor, () =>
-                      toUint32Array(data, (datum) => intern(accessor(datum)))
+                      toUint32Array(data, accessor, intern)
                   ),
                   type: /** @type {const} */ ("u32"),
               };
@@ -1422,7 +1406,12 @@ function createPositionBranch(
         const large =
             packedIndex || isLargeIndexDomain(scale.domain().map(Number));
         const input = encoder.constant
-            ? createIndexValue(mark, channel, () => accessor(data[0]), large)
+            ? createIndexValue(
+                  mark,
+                  channel,
+                  () => data.readFirst(accessor),
+                  large
+              )
             : {
                   data: toIndexArray(mark, channel, data, accessor, large),
                   type: /** @type {const} */ ("u32"),
@@ -1441,7 +1430,7 @@ function createPositionBranch(
 
     const input = encoder.constant
         ? liveValue(() => {
-              const value = Number(accessor(data[0]));
+              const value = Number(data.readFirst(accessor));
               if (!Number.isFinite(value)) {
                   throw unsupported(
                       mark,
@@ -1580,12 +1569,16 @@ function retainBandScaleProperties(target, scale, channel, peer) {
 /**
  * @param {import("../../marks/mark.js").default} mark
  * @param {string} channel
- * @param {object[]} data
+ * @param {MarkData} data
  * @returns {import("@genome-spy/webgpu-renderer").ChannelConfigInput}
  */
 function createNumericChannel(mark, channel, data) {
     return createConditionalChannel(mark, channel, (encoder) =>
-        createNumericBranch(mark, channel, data, encoder)
+        isStaticConstantEncoder(encoder)
+            ? {
+                  value: Number(data.readFirst(encoder.branches[0].accessor)),
+              }
+            : createNumericBranch(mark, channel, data, encoder)
     );
 }
 
@@ -1603,15 +1596,15 @@ function isStaticConstantEncoder(encoder) {
 /**
  * @param {import("../../marks/mark.js").default} mark
  * @param {string} channel
- * @param {object[]} data
+ * @param {MarkData} data
  * @param {import("../../types/encoder.js").Encoder} encoder
  * @returns {import("@genome-spy/webgpu-renderer").ChannelConfigInput}
  */
 function createNumericBranch(mark, channel, data, encoder) {
     if (encoder.constant) {
-        return isStaticConstantEncoder(encoder)
-            ? { value: Number(encoder(data[0])) }
-            : liveValue(() => Number(encoder(data[0])));
+        return liveValue(() =>
+            Number(data.readFirst(encoder.branches[0].accessor))
+        );
     }
 
     const accessor = encoder.branches[0].accessor;
@@ -1661,7 +1654,7 @@ function createNumericBranch(mark, channel, data, encoder) {
 /**
  * @param {import("../../marks/mark.js").default} mark
  * @param {string} channel
- * @param {object[]} data
+ * @param {MarkData} data
  * @param {Map<string, number>} values
  * @returns {import("@genome-spy/webgpu-renderer").ChannelConfigInput}
  */
@@ -1674,7 +1667,7 @@ function createEnumChannel(mark, channel, data, values) {
 /**
  * @param {import("../../marks/mark.js").default} mark
  * @param {string} channel
- * @param {object[]} data
+ * @param {MarkData} data
  * @param {Map<string, number>} values
  * @param {import("../../types/encoder.js").Encoder} encoder
  * @returns {import("@genome-spy/webgpu-renderer").ChannelConfigInput}
@@ -1682,7 +1675,13 @@ function createEnumChannel(mark, channel, data, values) {
 function createEnumBranch(mark, channel, data, values, encoder) {
     if (encoder.constant) {
         return liveValue(
-            () => getEnumValue(mark, channel, values, encoder(data[0])),
+            () =>
+                getEnumValue(
+                    mark,
+                    channel,
+                    values,
+                    data.readFirst(encoder.branches[0].accessor)
+                ),
             "u32"
         );
     }
@@ -1747,8 +1746,8 @@ function createEnumBranch(mark, channel, data, values, encoder) {
 
     return {
         data: getCachedSeries(mark, channel, data, accessor, () =>
-            toUint32Array(data, (datum) =>
-                getEnumValue(mark, channel, values, accessor(datum))
+            toUint32Array(data, accessor, (value) =>
+                getEnumValue(mark, channel, values, value)
             )
         ),
         type: "u32",
@@ -1758,7 +1757,7 @@ function createEnumBranch(mark, channel, data, values, encoder) {
 /**
  * @param {import("../../marks/mark.js").default} mark
  * @param {string} channel
- * @param {object[]} data
+ * @param {MarkData} data
  * @returns {import("@genome-spy/webgpu-renderer").ChannelConfigInput}
  */
 function createColorChannel(mark, channel, data) {
@@ -1770,16 +1769,20 @@ function createColorChannel(mark, channel, data) {
 /**
  * @param {import("../../marks/mark.js").default} mark
  * @param {string} channel
- * @param {object[]} data
+ * @param {MarkData} data
  * @param {import("../../types/encoder.js").Encoder} encoder
  * @returns {import("@genome-spy/webgpu-renderer").ChannelConfigInput}
  */
 function createColorBranch(mark, channel, data, encoder) {
     if (isStaticConstantEncoder(encoder)) {
-        return { value: toRgba(mark, encoder(data[0])) };
+        return {
+            value: toRgba(mark, data.readFirst(encoder.branches[0].accessor)),
+        };
     }
     if (encoder.constant) {
-        return liveValue(() => toRgba(mark, encoder(data[0])));
+        return liveValue(() =>
+            toRgba(mark, data.readFirst(encoder.branches[0].accessor))
+        );
     }
 
     const accessor = encoder.branches[0].accessor;
@@ -1788,9 +1791,7 @@ function createColorBranch(mark, channel, data, encoder) {
         return {
             data: getCachedSeries(mark, channel, data, accessor, () => {
                 try {
-                    return toUint32Array(data, (datum) =>
-                        packCssColor(accessor(datum))
-                    );
+                    return toUint32Array(data, accessor, packCssColor);
                 } catch (error) {
                     throw unsupported(mark, error.message, error);
                 }
@@ -1910,7 +1911,7 @@ function getInterpolatorDomain(scale) {
 
 /**
  * @param {import("../../marks/mark.js").default} mark
- * @param {object[]} data
+ * @param {MarkData} data
  * @returns {import("@genome-spy/webgpu-renderer").TextStringChannelConfigInput}
  */
 function createTextChannel(mark, data) {
@@ -1921,22 +1922,29 @@ function createTextChannel(mark, data) {
         "format" in channelDef
             ? numberFormat(channelDef.format)
             : (/** @type {any} */ d) => d;
-    /** @param {object} datum */
-    const stringify = (datum) => {
-        const value = formatValue(encoder(datum));
+    const accessor = encoder.branches[0].accessor;
+    /** @param {Scalar} raw */
+    const stringify = (raw) => {
+        const value = formatValue(raw);
         return value == null ? "" : String(value);
     };
-    return encoder.constant
-        ? { value: stringify(data[0]) }
-        : {
-              data: getCachedSeries(
-                  mark,
-                  "text",
-                  data,
-                  encoder.branches[0].accessor,
-                  () => data.map(stringify)
-              ),
-          };
+    if (encoder.constant) {
+        return { value: stringify(readFirstEncoded(data, encoder)) };
+    }
+    return {
+        data: getCachedSeries(mark, "text", data, accessor, () => {
+            /** @type {string[]} */
+            const strings = new Array(data.length);
+            data.visitValues(accessor, (value, index) => {
+                strings[index] = stringify(
+                    encoder.scale
+                        ? /** @type {any} */ (encoder.scale)(value)
+                        : value
+                );
+            });
+            return strings;
+        }),
+    };
 }
 
 /**
@@ -1947,7 +1955,7 @@ function createTextChannel(mark, data) {
  *
  * @param {import("../../marks/mark.js").default} mark
  * @param {"x" | "y"} axis
- * @param {object[]} data
+ * @param {MarkData} data
  * @returns {import("@genome-spy/webgpu-renderer").ChannelConfigInput}
  */
 function createGlyphOffsetChannel(mark, axis, data) {
@@ -1958,36 +1966,14 @@ function createGlyphOffsetChannel(mark, axis, data) {
     }
 
     assertUnconditional(mark, channel, encoder);
-    const branchEncoder = createBranchEncoder(
-        mark,
-        encoder,
-        encoder.branches[0]
-    );
-    /** @param {object} datum */
-    const read = (datum) => Number(branchEncoder(datum));
-
-    if (branchEncoder.constant) {
-        return liveValue(() => read(data[0]));
+    const accessor = encoder.branches[0].accessor;
+    if (accessor.constant) {
+        return liveValue(() => Number(data.readFirst(accessor)));
     }
-    const values = new Float32Array(data.length);
-    forEachInBatch(data, (datum, index) => {
-        values[index] = read(datum);
-    });
-    return { data: values, type: "f32" };
-}
-
-/**
- * @param {import("../../marks/mark.js").default} mark
- * @param {string} channel
- * @param {object} datum
- */
-function readNumericEncoder(mark, channel, datum) {
-    const encoder = requireEncoder(mark, channel);
-    const value = Number(encoder(datum));
-    if (!Number.isFinite(value)) {
-        throw unsupported(mark, `Channel "${channel}" is not finite.`);
-    }
-    return value;
+    return {
+        data: data.writeSeries(accessor, new Float32Array(data.length), Number),
+        type: "f32",
+    };
 }
 
 /**
@@ -2194,7 +2180,7 @@ function createEnumThresholdRange(mark, channel, values, scale) {
 
 /**
  * @param {import("../../marks/mark.js").default} mark
- * @param {object[]} data
+ * @param {MarkData} data
  * @returns {Record<string, import("@genome-spy/webgpu-renderer").ChannelConfigInput>}
  */
 function createUniqueIdChannel(mark, data) {
@@ -2206,7 +2192,12 @@ function createUniqueIdChannel(mark, data) {
     if (encoder.constant) {
         return {
             uniqueId: liveValue(
-                () => readUnsignedInteger(mark, "uniqueId", encoder(data[0])),
+                () =>
+                    readUnsignedInteger(
+                        mark,
+                        "uniqueId",
+                        readFirstEncoded(data, encoder)
+                    ),
                 "u32"
             ),
         };
@@ -2216,8 +2207,8 @@ function createUniqueIdChannel(mark, data) {
     return {
         uniqueId: {
             data: getCachedSeries(mark, "uniqueId", data, accessor, () =>
-                toUint32Array(data, (datum) =>
-                    readUnsignedInteger(mark, "uniqueId", accessor(datum))
+                toUint32Array(data, accessor, (value) =>
+                    readUnsignedInteger(mark, "uniqueId", value)
                 )
             ),
             type: "u32",
@@ -2274,39 +2265,41 @@ function assertUnconditional(mark, channel, encoder) {
 /**
  * @param {import("../../marks/mark.js").default} mark
  * @param {string} channel
- * @param {object[]} data
+ * @param {MarkData} data
  * @param {import("../../types/encoder.js").Accessor} accessor
  */
 function toFloat32Array(mark, channel, data, accessor) {
-    return getCachedSeries(mark, channel, data, accessor, () => {
-        const values = new Float32Array(data.length);
-        forEachInBatch(data, (datum, index) => {
-            const value = Number(accessor(datum));
-            if (!Number.isFinite(value) && !Number.isNaN(value)) {
-                throw unsupported(
-                    mark,
-                    `Channel "${channel}" contains an infinite value.`
-                );
+    return getCachedSeries(mark, channel, data, accessor, () =>
+        data.writeSeries(
+            accessor,
+            new Float32Array(data.length),
+            (rawValue) => {
+                const value = Number(rawValue);
+                if (!Number.isFinite(value) && !Number.isNaN(value)) {
+                    throw unsupported(
+                        mark,
+                        `Channel "${channel}" contains an infinite value.`
+                    );
+                }
+                return value;
             }
-            values[index] = value;
-        });
-        return values;
-    });
+        )
+    );
+}
+
+/** @param {MarkData} data @param {import("../../types/encoder.js").Encoder} encoder */
+function readFirstEncoded(data, encoder) {
+    const value = data.readFirst(encoder.branches[0].accessor);
+    return encoder.scale ? /** @type {any} */ (encoder.scale)(value) : value;
 }
 
 /**
- * TypedArray.from with a mapping callback first materializes a temporary JS
- * array. Indexed filling avoids that allocation and lets the JIT inline reads.
- *
- * @param {object[]} data
- * @param {(datum: object) => number} read
+ * @param {MarkData} data
+ * @param {Accessor} accessor
+ * @param {(value: Scalar) => number} convert
  */
-function toUint32Array(data, read) {
-    const values = new Uint32Array(data.length);
-    forEachInBatch(data, (datum, index) => {
-        values[index] = read(datum);
-    });
-    return values;
+function toUint32Array(data, accessor, convert) {
+    return data.writeSeries(accessor, new Uint32Array(data.length), convert);
 }
 
 /**
@@ -2316,24 +2309,30 @@ function toUint32Array(data, read) {
  *
  * @param {import("../../marks/mark.js").default} mark
  * @param {string} channel
- * @param {object[]} data
+ * @param {MarkData} data
  * @param {import("../../types/encoder.js").Accessor} accessor
  * @param {boolean} large
  */
 function toIndexArray(mark, channel, data, accessor, large) {
-    const cacheChannel = `${channel}:${large ? "large" : "regular"}`;
-    return getCachedSeries(mark, cacheChannel, data, accessor, () => {
-        if (!large) {
-            return toUint32Array(data, (datum) =>
-                readIndexValue(mark, channel, accessor(datum))
+    const indexFormat = large ? "large" : "regular";
+    return getCachedSeries(
+        mark,
+        `${channel}:${indexFormat}`,
+        data,
+        accessor,
+        () => {
+            const convert = (/** @type {Scalar} */ value) =>
+                readIndexValue(mark, channel, value);
+            if (!large) return toUint32Array(data, accessor, convert);
+            const values = data.writeSeries(
+                accessor,
+                new Float64Array(data.length),
+                convert
             );
-        }
-        const values = new Float64Array(data.length);
-        forEachInBatch(data, (datum, index) => {
-            values[index] = readIndexValue(mark, channel, accessor(datum));
-        });
-        return packHighPrecisionU32Array(values);
-    });
+            return packHighPrecisionU32Array(values);
+        },
+        indexFormat
+    );
 }
 
 /**
@@ -2376,7 +2375,7 @@ function createIndexValue(mark, channel, read, large) {
 /**
  * @param {import("../../marks/mark.js").default} mark
  * @param {string} channel
- * @param {object[]} data
+ * @param {MarkData} data
  * @param {import("../../types/encoder.js").Accessor} accessor
  * @param {import("../../types/encoder.js").VegaScale} scale
  */
@@ -2387,7 +2386,7 @@ function toCategoricalArray(mark, channel, data, accessor, scale) {
         scale
     );
     const values = getCachedSeries(mark, channel, data, accessor, () =>
-        toUint32Array(data, (datum) => intern(accessor(datum)))
+        toUint32Array(data, accessor, intern)
     );
     return { values, readDomain, readViewport };
 }
@@ -2439,12 +2438,13 @@ function getCategoricalMapping(mark, channel, scale) {
  * @template {import("@genome-spy/webgpu-renderer").SeriesData} T
  * @param {import("../../marks/mark.js").default} mark
  * @param {string} channel
- * @param {object[]} data
+ * @param {MarkData} data
  * @param {import("../../types/encoder.js").Accessor} accessor
  * @param {() => T} create
+ * @param {"large" | "regular"} [indexFormat]
  * @returns {T}
  */
-function getCachedSeries(mark, channel, data, accessor, create) {
+function getCachedSeries(mark, channel, data, accessor, create, indexFormat) {
     if (!("field" in accessor.channelDef)) {
         return measurePerformance("seriesExtraction." + channel, create);
     }
@@ -2460,9 +2460,24 @@ function getCachedSeries(mark, channel, data, accessor, create) {
         return /** @type {T} */ (cached.series);
     }
 
-    const series = measurePerformance("seriesExtraction." + channel, create);
-    cache.channels.set(channel, { accessor, series });
-    return series;
+    // Raw index values can be shared even when channels use different bands.
+    const binding = accessor.fieldBinding;
+    const shared =
+        indexFormat &&
+        binding &&
+        cache.channels.values().find((entry) => {
+            const peer = entry.accessor.fieldBinding;
+            return (
+                entry.indexFormat === indexFormat &&
+                peer?.field === binding.field &&
+                peer.normalize === binding.normalize
+            );
+        });
+    const series =
+        shared?.series ??
+        measurePerformance("seriesExtraction." + channel, create);
+    cache.channels.set(channel, { accessor, series, indexFormat });
+    return /** @type {T} */ (series);
 }
 
 /**
@@ -2749,6 +2764,6 @@ function unsupported(mark, message, cause) {
 
 /**
  * @typedef {object} SeriesCache
- * @prop {object[]} data
- * @prop {Map<string, {accessor: import("../../types/encoder.js").Accessor, series: import("@genome-spy/webgpu-renderer").SeriesData}>} channels
+ * @prop {MarkData} data
+ * @prop {Map<string, {accessor: import("../../types/encoder.js").Accessor, series: import("@genome-spy/webgpu-renderer").SeriesData, indexFormat?: "large" | "regular"}>} channels
  */

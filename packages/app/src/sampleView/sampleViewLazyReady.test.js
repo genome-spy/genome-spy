@@ -1,6 +1,5 @@
-// @ts-check
+import { initializeColumnarViewData } from "@genome-spy/core/data/columnarViewBinding.js";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
-import { initializeViewData } from "@genome-spy/core/genomeSpy/viewDataInit.js";
 import { finalizeViewConfiguration } from "@genome-spy/core/genomeSpy/viewHierarchyConfig.js";
 import {
     buildReadinessRequest,
@@ -76,12 +75,7 @@ describe("SampleView lazy readiness", () => {
                 ] ?? child.isVisibleInSpec();
             const root = view.getLayoutAncestors().at(-1);
             finalizeViewConfiguration(root);
-            await initializeViewData(
-                root,
-                context.dataFlow,
-                context.textMetrics,
-                () => undefined
-            );
+            await initializeColumnarViewData(root);
             view.registerDisposer(
                 subscribeTo(
                     store,
@@ -91,7 +85,7 @@ describe("SampleView lazy readiness", () => {
             );
 
             const trackView = view.findDescendantByName("beta-values");
-            expect(trackView.flowHandle).toBeUndefined();
+            expect(trackView.getDataReadout()).toBeUndefined();
 
             // This asserts the integration between SampleView's ensure step
             // (view visibility + zoom) and the lazy source readiness wait.
@@ -117,7 +111,7 @@ describe("SampleView lazy readiness", () => {
 
             // After readiness resolves, the collector has completed and the
             // subtree is ready for the current x-domain.
-            const collector = /** @type {any} */ (trackView).getCollector();
+            const collector = /** @type {any} */ (trackView).getDataReadout();
             expect(collector).toBeDefined();
             expect(collector.completed).toBe(true);
             expect(isSubtreeLazyReady(trackView, readinessRequest)).toBe(true);
@@ -178,15 +172,14 @@ describe("SampleView lazy readiness", () => {
                 },
             };
 
-            const { view } = await createSampleViewForTest({ spec });
-            view.provenance.store.dispatch(
-                view.actions.setSamples({
-                    samples: [
-                        { id: "A", displayName: "A", indexNumber: 0 },
-                        { id: "B", displayName: "B", indexNumber: 1 },
-                    ],
-                })
-            );
+            const { view } = await createSampleViewForTest({
+                samples: [
+                    { id: "A", displayName: "A", indexNumber: 0 },
+                    { id: "B", displayName: "B", indexNumber: 1 },
+                ],
+                spec,
+            });
+
             await Promise.resolve();
 
             const trackView = view.findDescendantByName("beta-values");
@@ -200,7 +193,7 @@ describe("SampleView lazy readiness", () => {
             await vi.advanceTimersByTimeAsync(10);
             await expect(ensurePromise).resolves.toBeUndefined();
 
-            const collector = /** @type {any} */ (trackView).getCollector();
+            const collector = /** @type {any} */ (trackView).getDataReadout();
             expect(
                 [...collector.getData()].map(({ sample, x, beta }) => ({
                     sample,

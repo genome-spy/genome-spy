@@ -1,6 +1,6 @@
 import { html, nothing, render } from "lit";
 import { styleMap } from "lit/directives/style-map.js";
-import { iterateDataDependencies } from "../data/dataReadiness.js";
+import { iterateViewDataDependencies } from "../data/dataReadiness.js";
 import DataSource from "../data/sources/dataSource.js";
 import UnitView from "../view/unitView.js";
 import { formatSpecLocation } from "../utils/errorPresentation.js";
@@ -45,12 +45,9 @@ export default class LoadingIndicatorManager {
         const statuses = Array.from(this.#registry.entries());
         this.#getRoot()?.visit((view) => {
             if (!(view instanceof UnitView) || !view.isVisible()) return;
-            const collector = view.flowHandle?.collector;
-            if (!collector) return;
-
             /** @type {import("./loadingStatusRegistry.js").LoadingStatus | undefined} */
             let status;
-            for (const node of iterateDataDependencies(collector)) {
+            for (const node of iterateViewDataDependencies(view)) {
                 if (!(node instanceof DataSource)) continue;
                 const entry = this.#registry.getSource(node);
                 if (

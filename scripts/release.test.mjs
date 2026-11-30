@@ -187,6 +187,9 @@ describe("fixed post-1.0 releases", () => {
             expect(
                 new Set(plan.releases.map((release) => release.newVersion))
             ).toEqual(new Set([version]));
+            const releasedPackages = new Set(
+                plan.releases.map((release) => release.name)
+            );
 
             await prepareRelease(cwd);
 
@@ -196,8 +199,9 @@ describe("fixed post-1.0 releases", () => {
                 const manifest = await readJson(
                     path.join(cwd, "packages", directory, "package.json")
                 );
-                const expected =
-                    directory === "webgpu-renderer" ? "1.0.0" : version;
+                const expected = releasedPackages.has(manifest.name)
+                    ? version
+                    : "1.0.0";
                 expect(manifest.version).toBe(expected);
                 expect(lock.packages[`packages/${directory}`].version).toBe(
                     expected

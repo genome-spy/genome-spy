@@ -49,7 +49,7 @@ export default class InlineSource extends DataSource {
     /**
      * Programmatically updates the inline-provided data with new data.
      *
-     * @param {import("../flowNode.js").Datum[]} data
+     * @param {import("../dataReadout.js").Datum[]} data
      */
     updateDynamicData(data) {
         this.#loadValuesSynchronously(data);
@@ -66,7 +66,7 @@ export default class InlineSource extends DataSource {
     #loadValuesSynchronously(values) {
         let data = [];
 
-        /** @type {(x: any) => import("../flowNode.js").Datum} */
+        /** @type {(x: any) => import("../dataReadout.js").Datum} */
         let wrap = (x) => x;
 
         if (Array.isArray(values)) {
@@ -90,7 +90,7 @@ export default class InlineSource extends DataSource {
         this.beginBatch({ type: "file" });
 
         for (const d of data) {
-            this._propagate(wrap(d));
+            this.appendRow(wrap(d));
         }
 
         this.complete();

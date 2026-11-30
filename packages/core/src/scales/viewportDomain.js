@@ -126,18 +126,18 @@ export function resolveVisibleDataDomain(
         }
 
         const constraints = getViewportConstraints(member);
-        const collector = member.view.getCollector();
+        const readout = member.view.getDataReadout();
         const binding =
-            collector && member.view.mark.getDomainBinding?.(member.channel);
+            readout && member.view.mark.getDomainBinding?.(member.channel);
         if (binding) {
-            domain.extendAll(binding.read(collector, constraints));
+            domain.extendAll(binding.read(readout, constraints));
             hasContributors = true;
             continue;
         }
         for (const accessor of accessors) {
-            if (collector) {
+            if (readout) {
                 domain.extendAll(
-                    collector.getViewportDomain(
+                    readout.getViewportDomain(
                         getAccessorDomainKey(accessor, type),
                         type,
                         accessor,
@@ -248,8 +248,8 @@ export function getViewportDependencies(members, targetResolution) {
  */
 export function isViewportDataReady(members, getConstraints) {
     for (const member of members) {
-        const collector = member.view.getCollector();
-        if (!collector?.completed) {
+        const readout = member.view.getDataReadout();
+        if (!readout?.completed) {
             return false;
         }
 

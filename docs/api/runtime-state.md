@@ -31,6 +31,10 @@ top-level specification.
 [Derived datasets](../grammar/transform/publish.md) receive their rows from a
 transform pipeline and are read-only.
 
+When supplying rows from JavaScript, pass plain records with own enumerable
+data properties. Convert class instances and fields backed by getters to plain
+data before publishing them.
+
 ```js
 const api = await embed("#container", spec);
 
@@ -78,6 +82,36 @@ For practical examples of host-driven updates, see the
 [embed-examples](https://github.com/genome-spy/genome-spy/tree/master/packages/embed-examples)
 package.
 
+#### Publishing columns
+
+`datasets.setColumns()` is experimental. The method and its input format may
+change. Use it when the host already has columns in memory. The same
+exact-owner rule applies to column updates.
+
+```js
+api.datasets.setColumns("myResults", {
+  length: 2,
+  columns: {
+    x: Uint32Array.of(1, 2),
+    y: Float64Array.of(2.5, 3.5),
+    label: ["A", "B"],
+  },
+});
+```
+
+Set `length` to the number of rows and map each field name to an ordinary
+array or a numeric typed array of that length. Each array index corresponds to
+one row. A hole in an ordinary array represents an absent field. An explicit
+`undefined` or `null` is a cell value. Use
+`{ length: 0, columns: {} }` to publish an empty dataset.
+
+GenomeSpy snapshots the field mapping and borrows the arrays. Treat the arrays,
+nested values, backing buffers, and aliases as immutable after publication.
+Publish new arrays for columns whose values change. Use `datasets.set()` to
+replace columns with rows, or `datasets.reset()` to restore the declaration.
+Invalid column input throws before changing the dataset or superseding a
+pending load. See the [API reference](reference/interfaces/DatasetApi.md#setcolumns).
+
 #### Loading binary data
 
 Use `datasets.load()` to replace a declared dataset directly from Arrow IPC or
@@ -109,10 +143,10 @@ It does not wait for the next animation frame. The existing visualization,
 canvas, parameters, and event listeners remain live; scales, selections, and
 other state derived from the replaced rows may react to the new data.
 
-Dataset operations use latest-operation-wins ordering. If loads overlap, only
-the most recently started `load()`, `set()`, or `reset()` can update the
-dataset. A decoding failure from the current operation rejects the promise and
-leaves the previous rows unchanged.
+Dataset operations use latest-operation-wins ordering. A later `load()`,
+`set()`, valid `setColumns()`, or `reset()` supersedes a pending load. A
+decoding failure from the current operation rejects the promise and preserves
+the previous data.
 
 The default and full entry points register both binary readers. With the
 [minimal entry point](embedding.md#entry-points), import each reader that the

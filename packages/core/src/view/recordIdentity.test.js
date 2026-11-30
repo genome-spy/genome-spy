@@ -1,8 +1,6 @@
 import { expect, test } from "vitest";
 import { createTestEmbed, getPointSelection } from "./embedTestUtils.js";
-import IdentifierTransform, {
-    UNIQUE_ID_KEY,
-} from "../data/transforms/identifier.js";
+import { UNIQUE_ID_KEY } from "../data/columnar/kernels/identifierAllocator.js";
 import { isInChromeSubtree } from "./viewChrome.js";
 import UnitView from "./unitView.js";
 import { initializeVisibleViewData } from "../genomeSpy/viewDataInit.js";
@@ -47,7 +45,7 @@ test.each([false, true])(
 );
 
 test.each([false, true])(
-    "non-picking selection consumers infer IDs regardless of source order (source first: %s)",
+    "shared identifiers reach non-picking consumers (source first: %s)",
     async (sourceFirst) => {
         /** @type {import("../spec/view.js").UnitSpec} */
         const source = {
@@ -91,6 +89,13 @@ test.each([false, true])(
                 },
             },
             {
+                name: "filtered",
+                mark: "point",
+                transform: [
+                    { type: "filter", param: "selected", empty: false },
+                ],
+            },
+            {
                 name: "inertOrder",
                 mark: { type: "rule", tooltip: null },
                 encoding: {
@@ -119,9 +124,9 @@ test.each([false, true])(
                 ? [source, ...consumers]
                 : [...consumers, source],
         });
-        const [colored, ordered, inertOrder] = Array.from(units(root)).filter(
-            (v) => v.name !== "source"
-        );
+        const [colored, ordered, filtered, inertOrder] = Array.from(
+            units(root)
+        ).filter((v) => v.name !== "source");
         for (const unit of [colored, ordered]) {
             expect(unit.mark.isPickingParticipant()).toBe(false);
             expect(unit.mark.encoders.uniqueId).toBeDefined();
@@ -131,7 +136,11 @@ test.each([false, true])(
         getPointSelection(views.get({ scope: [], view: "source" })).setValue([
             ["A"],
         ]);
-        const [picked, other] = colored.getCollector().getData();
+        await root.paramRuntime.whenPropagated();
+        const [picked, other] = colored.getDataReadout().getData();
+        expect(
+            Array.from(filtered.getDataReadout().getData(), ({ id }) => id)
+        ).toEqual(["A"]);
         expect(colored.mark.encoders.fill(picked)).toBe("red");
         expect(colored.mark.encoders.fill(other)).toBe("gray");
         expect(ordered.mark.getOrder().predicate(picked)).toBe(true);
@@ -140,7 +149,7 @@ test.each([false, true])(
 );
 
 test("inserted and newly visible consumers infer IDs while preserving explicit ID channels", async () => {
-    const { root, views, context } = await createTestEmbed({
+    const { root, views } = await createTestEmbed({
         params: [{ name: "selected", value: null }],
         layer: [
             {
@@ -170,14 +179,10 @@ test("inserted and newly visible consumers infer IDs while preserving explicit I
     };
     await views.insert(views.root(), spec);
     const consumer = units(root).find((v) => v.name === "consumer");
-    expect(consumer.getCollector()).toBeUndefined();
+    expect(consumer.getDataReadout()).toBeUndefined();
     consumer.spec.visible = true;
-    await initializeVisibleViewData(
-        root,
-        context.dataFlow,
-        context.textMetrics
-    );
-    const [row] = consumer.getCollector().getData();
+    await initializeVisibleViewData(root);
+    const [row] = consumer.getDataReadout().getData();
     expect(Number.isSafeInteger(row[UNIQUE_ID_KEY])).toBe(true);
     expect(consumer.mark.encoders.uniqueId(row)).toBe(row[UNIQUE_ID_KEY]);
 
@@ -190,7 +195,7 @@ test("inserted and newly visible consumers infer IDs while preserving explicit I
     const explicit = units(root).find((v) => v.name === "explicit");
     expect(
         explicit.mark.encoders.uniqueId(
-            Array.from(explicit.getCollector().getData())[0]
+            Array.from(explicit.getDataReadout().getData())[0]
         )
     ).toBe(42);
 });
@@ -212,7 +217,7 @@ test("interval-only conditions do not allocate record identity", async () => {
     });
     const [unit] = units(root);
     expect(unit.mark.encoders.uniqueId).toBeUndefined();
-    expect(Array.from(unit.getCollector().getData())[0]).not.toHaveProperty(
+    expect(Array.from(unit.getDataReadout().getData())[0]).not.toHaveProperty(
         UNIQUE_ID_KEY
     );
 });
@@ -249,9 +254,9 @@ test("inherited point selection does not assign identities to generated axes and
     );
     const guides = units(view).filter(isInChromeSubtree);
     expect(guides.length).toBeGreaterThan(4);
-    expect(guides.some((unit) => unit.getCollector().getItemCount() > 0)).toBe(
-        true
-    );
+    expect(
+        guides.some((unit) => unit.getDataReadout().getItemCount() > 0)
+    ).toBe(true);
     for (const guide of guides) {
         expect(guide.mark.isPickingParticipant()).toBe(false);
         expect(
@@ -259,7 +264,7 @@ test("inherited point selection does not assign identities to generated axes and
             guide.getPathString()
         ).toBeUndefined();
         expect(
-            Array.from(guide.getCollector().getData()).some(
+            Array.from(guide.getDataReadout().getData()).some(
                 (row) => UNIQUE_ID_KEY in row
             )
         ).toBe(false);
@@ -330,7 +335,7 @@ test.each([
         const unit = units(view)[0];
         // An interval declaration does not override tooltip:null for picking.
         expect(unit.mark.isPickingParticipant()).toBe(false);
-        const data = Array.from(unit.getCollector().getData());
+        const data = Array.from(unit.getDataReadout().getData());
         expect(data.every((row) => UNIQUE_ID_KEY in row)).toBe(needsIdentity);
         expect(Boolean(unit.mark.encoding.uniqueId)).toBe(needsIdentity);
         const handle = api.get({ scope: [], view: "records" });
@@ -362,6 +367,11 @@ test("selection identity preserves independent branches and existing identifiers
                 transform: [
                     { type: "aggregate", groupby: ["id"] },
                     { type: "identifier" },
+                    {
+                        type: "formula",
+                        expr: `datum.${UNIQUE_ID_KEY}`,
+                        as: "authoredId",
+                    },
                 ],
                 mark: { type: "point", tooltip: null },
                 encoding: { key: { field: "id" } },
@@ -376,26 +386,16 @@ test("selection identity preserves independent branches and existing identifiers
     const handle = api.get({ scope: [], view: "selectedRows" });
     const selection = getPointSelection(handle);
     const check = () => {
-        const data = Array.from(source.getCollector().getData());
+        const data = Array.from(source.getDataReadout().getData());
         const ids = data.map((row) => row[UNIQUE_ID_KEY]);
         expect(ids.every((id) => Number.isSafeInteger(id) && id > 0)).toBe(
             true
         );
         expect(new Set(ids).size).toBe(data.length);
-        let identifierCount = 0;
-        for (
-            let node = /** @type {import("../data/flowNode.js").default} */ (
-                source.getCollector()
-            );
-            node;
-            node = node.parent
-        ) {
-            if (node instanceof IdentifierTransform) identifierCount++;
-        }
-        expect(identifierCount).toBe(1);
+        expect(ids).toEqual(data.map((row) => row.authoredId));
         selection.setValue(data.map((row) => [row.id]));
         expect(selection.getValue().data).toHaveLength(data.length);
-        expect(Array.from(sibling.getCollector().getData())).toEqual(rows);
+        expect(Array.from(sibling.getDataReadout().getData())).toEqual(rows);
     };
     check();
     selection.clear();
@@ -438,7 +438,7 @@ test("selection-only IDs span facets and survive source replay", async () => {
     ]);
     selection.setValue([["C"], ["D"]]);
     expect(selection.getValue().data.map((row) => row.id)).toEqual(["C", "D"]);
-    const data = Array.from(source.getCollector().getData());
+    const data = Array.from(source.getDataReadout().getData());
     expect(new Set(data.map((row) => row[UNIQUE_ID_KEY])).size).toBe(2);
 });
 
@@ -462,15 +462,21 @@ test("removing and reinserting a selection source leaves no stale identity branc
     const previous = getPointSelection(old);
     previous.setValue([["A"]]);
     previous.clear();
-    const count = context.dataFlow.collectors.length;
+    const readoutCount = () =>
+        Array.from(
+            context.columnarBinding
+                .debugNodes()
+                .filter((node) => node.kind === "collector")
+        ).length;
+    const count = readoutCount();
     await api.remove(old);
     const replacement = await api.insert(api.root(), spec);
     const selected = getPointSelection(replacement);
     selected.setValue([["A"]]);
     expect(selected.getValue().data.map((row) => row.id)).toEqual(["A"]);
     expect(() => previous.setValue([["A"]])).toThrow();
-    expect(context.dataFlow.collectors).toHaveLength(count);
+    expect(readoutCount()).toBe(count);
     finalize();
-    expect(context.dataFlow.collectors).toEqual([]);
+    expect(readoutCount()).toBe(0);
     expect(context.dataFlow.dataSources).toEqual([]);
 });

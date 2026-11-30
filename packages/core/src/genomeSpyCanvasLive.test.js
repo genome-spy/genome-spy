@@ -433,21 +433,28 @@ test("keeps main and lookup outcomes independent and replaces errors after a new
 
 test.each([
     {
-        phase: "row propagation",
+        phase: "formula evaluation",
         transform: [{ type: "formula", expr: "datum.missing", as: "value" }],
         path: ["expr"],
     },
     {
-        phase: "completion",
+        phase: "aggregation",
         transform: [{ type: "aggregate", fields: ["missing"], ops: ["sum"] }],
         path: ["fields", 0],
     },
 ])(
     "reports $phase failures as processing errors",
     async ({ transform, path }) => {
+        const data = { url: "valid.csv" };
+        const side = { url: "side.csv" };
         vi.stubGlobal(
             "fetch",
-            vi.fn(async () => new Response("value\n1"))
+            vi.fn(
+                async (url) =>
+                    new Response(
+                        url === side.url ? "value,label\n1,A" : "value\n1"
+                    )
+            )
         );
         const consoleError = vi
             .spyOn(console, "error")
@@ -459,40 +466,62 @@ test.each([
             {
                 width: 200,
                 height: 100,
-                data: { url: "valid.csv" },
-                transform:
-                    /** @type {import("./spec/transform.js").TransformParams[]} */ (
+                data,
+                transform: [
+                    {
+                        type: "lookup",
+                        from: side,
+                        key: "value",
+                        fields: ["value"],
+                        values: ["label"],
+                    },
+                    .../** @type {import("./spec/transform.js").TransformParams[]} */ (
                         transform
                     ),
+                ],
                 mark: "point",
             },
             {
                 renderer: "canvas",
                 onError,
-                getSpecOrigin: (fragment) =>
-                    fragment === transform[0] ? "/transform/0" : undefined,
+                getSpecOrigin: (fragment) => {
+                    if (fragment === data) return "/data";
+                    if (fragment === side) return "/transform/0/from";
+                    if (fragment === transform[0]) return "/transform/1";
+                },
             }
         );
         try {
-            expect(api.dataLoading.getSnapshot()[0]).toMatchObject({
-                status: "error",
-                errorPhase: "processing",
-                errorLocation: { origin: "/transform/0", path },
-            });
+            expect(api.dataLoading.getSnapshot()).toEqual(
+                expect.arrayContaining([
+                    expect.objectContaining({
+                        origin: "/data",
+                        status: "error",
+                        errorPhase: "processing",
+                        errorLocation: { origin: "/transform/1", path },
+                    }),
+                    expect.objectContaining({
+                        origin: "/transform/0/from",
+                        status: "complete",
+                    }),
+                ])
+            );
             expect(onError).not.toHaveBeenCalled();
             expect(container.querySelector(".message-box")).toBeNull();
             expect(
                 container.querySelector(".loading-indicators .error")
                     .textContent
-            ).toContain('Specification: "/transform/0"');
+            ).toContain('Specification: "/transform/1"');
             expect(consoleError).toHaveBeenCalledExactlyOnceWith(
-                expect.stringContaining('Specification: "/transform/0"'),
+                expect.stringContaining('Specification: "/transform/1"'),
                 expect.any(Error)
             );
             const root = /** @type {import("./view/view.js").default} */ (
                 api.debug.getViewRoot()
             );
-            const [source] = root.context.dataFlow.dataSources;
+            const source = root.context.dataFlow.dataSources.find(
+                (source) => source.origin === "/data"
+            );
             const outcomes = vi.fn();
             api.dataLoading.subscribe(outcomes);
             await source.load();
@@ -851,11 +880,11 @@ test("falls back automatically, picks data, updates live state, and exports", as
     const detail = genomeSpy.viewRoot
         .getDescendants()
         .find((view) => view.name === "initially-hidden");
-    expect(detail.flowHandle).toBeUndefined();
+    expect(detail.getDataReadout()).toBeUndefined();
     const toggle = genomeSpy.getParam("showDetail");
     toggle.setValue(true);
     await vi.waitFor(() =>
-        expect(detail.flowHandle?.collector?.completed).toBe(true)
+        expect(detail.getDataReadout()?.isPublicationReady()).toBe(true)
     );
     flushAnimationFrames(2);
     expect(contexts[0].fillRect.mock.calls).toContainEqual([
@@ -914,7 +943,7 @@ test("falls back automatically, picks data, updates live state, and exports", as
     flushAnimationFrames(2);
     expect(await genomeSpy.pick(detailPoint)).toEqual({ status: "empty" });
     expect(detail.coords).toBeUndefined();
-    expect(detail.flowHandle.collector.getItemCount()).toBe(1);
+    expect(detail.getDataReadout().getItemCount()).toBe(1);
     genomeSpy.destroy();
     warn.mockRestore();
 });

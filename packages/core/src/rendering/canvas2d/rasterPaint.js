@@ -10,7 +10,7 @@ import { getCachedOrCall } from "../../utils/propertyCacher.js";
 import { packCssColor } from "../color.js";
 
 /** @typedef {import("../../marks/raster.js").default} RasterMark */
-/** @typedef {import("../../data/flowNode.js").Datum} Datum */
+/** @typedef {import("../../data/dataReadout.js").Datum} Datum */
 /** @typedef {ReturnType<import("../../data/rasterTile.js").readRasterTile>} Tile */
 /** @typedef {(datum: Datum, tile: Tile, paint: (start: number, end: number, alpha?: number, color?: number) => void) => void} PaintSpans */
 /** @typedef {NonNullable<ReturnType<RasterMark["getCellPaintPlan"]>>} PaintPlan */
@@ -87,7 +87,7 @@ function createPaintSpans(
             }
         }
         paintSpans = (datum, { horizontal: x, vertical: y, values }, paint) => {
-            /** @type {import("../../data/flowNode.js").Datum} */
+            /** @type {import("../../data/dataReadout.js").Datum} */
             const cell = {
                 x: 0,
                 x2: 0,

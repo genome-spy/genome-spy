@@ -205,11 +205,10 @@ async function checkRasterLens(playwright, baseURL, renderer) {
                     const before = await read();
                     const pick = async () => {
                         const marks = api.views.root().marks;
-                        const point = { x: 34, y: 34 };
-                        let result = await marks.pick(point);
-                        // A pending redraw can invalidate the GPU readback.
-                        if (result.status === "invalidated")
-                            result = await marks.pick(point);
+                        const result = await globalThis.pickRasterCell(marks, {
+                            x: 34,
+                            y: 34,
+                        });
                         return result.status === "hit"
                             ? result.hit.datum.sample
                             : result.status;
@@ -992,7 +991,7 @@ async function checkRasterBrush(playwright, baseURL, renderer) {
                 setBounds(null);
                 const reset = await alpha();
 
-                const rows = Array.from(ramp.getCollector().getData());
+                const rows = Array.from(ramp.getDataReadout().getData());
                 const enc = ramp.mark.encoders;
                 const edges = [rows[0], rows.at(-1)].flatMap((row) => [
                     ramp.coords.denormalizePoint(enc.x(row), enc.y(row), true),
@@ -1364,7 +1363,14 @@ async function checkRasterOpacity(playwright, baseURL, renderer) {
                         const marks = api.views.root().marks;
                         const picked = [];
                         for (const [x, y] of points)
-                            picked.push((await marks.pick({ x, y })).status);
+                            picked.push(
+                                (
+                                    await globalThis.pickRasterCell(marks, {
+                                        x,
+                                        y,
+                                    })
+                                ).status
+                            );
                         results.push({
                             before,
                             after,
@@ -2029,6 +2035,15 @@ async function withRasterPage(
         );
         await page.goto(new URL("/raster-test", baseURL).href);
         await page.evaluate(() => {
+            globalThis.pickRasterCell = async (marks, point) => {
+                const first = await marks.pick(point);
+                if (first.status !== "invalidated") return first;
+                // Wait for the redraw that superseded the GPU readback.
+                await new Promise((resolve) =>
+                    globalThis.requestAnimationFrame(resolve)
+                );
+                return marks.pick(point);
+            };
             globalThis.readImagePixels = async (blob, points) => {
                 const bitmap = await globalThis.createImageBitmap(blob);
                 const context = new globalThis.OffscreenCanvas(

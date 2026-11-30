@@ -288,10 +288,12 @@ async function openContextMenu(sourceEvent, point) {
 ```
 
 `pick()` returns `hit`, `empty`, or `invalidated`. A query is invalidated when
-the scene changes or the embed is finalized while it is pending. `MarkHit.view`
-identifies the unit view that owns the mark, `uniqueId` identifies the mark in
-the rendered scene, and `datum` is a detached shallow copy without the internal
-ID. Nested datum values are not deep-cloned.
+the scene changes or the embed is finalized while it is pending. Replacing a
+dataset can invalidate a pick from its previous rendered frame. `MarkHit.view`
+identifies the unit view that owns the mark, and `uniqueId` identifies the mark
+in the rendered scene. The `datum` is a detached shallow copy without the
+internal ID. Nested values can share storage with the underlying data. Use a
+stable field value from the datum to match records across dataset updates.
 
 ## Parameters and selections
 

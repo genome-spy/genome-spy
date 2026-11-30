@@ -1,17 +1,10 @@
 import LoadingStatusRegistry from "../genomeSpy/loadingStatusRegistry.js";
-import DataSource from "./sources/dataSource.js";
 import NamedSource from "./sources/namedSource.js";
-import Collector from "./collector.js";
 
-/**
- * DataFlow holds data sources and collectors for optimization and initialization.
- */
+/** Owns the active loader registry and scoped named-data updates. */
 export default class DataFlow {
     /** @type {Set<import("./sources/dataSource.js").default>} */
     #dataSources;
-
-    /** @type {Set<import("./collector.js").default>} */
-    #collectors;
 
     /**
      * Registry for source outcomes and root initialization status. The host may replace this.
@@ -24,25 +17,11 @@ export default class DataFlow {
         /** @type {Set<import("./sources/dataSource.js").default>} */
         this.#dataSources = new Set();
 
-        /** @type {Set<import("./collector.js").default>} */
-        this.#collectors = new Set();
-
         this.loadingStatusRegistry = new LoadingStatusRegistry();
     }
 
     get dataSources() {
         return [...this.#dataSources];
-    }
-
-    get collectors() {
-        return [...this.#collectors];
-    }
-
-    /**
-     * @param {Iterable<import("./sources/dataSource.js").default>} dataSources
-     */
-    replaceDataSources(dataSources) {
-        this.#dataSources = new Set(dataSources);
     }
 
     /**
@@ -56,57 +35,8 @@ export default class DataFlow {
      * @param {import("./sources/dataSource.js").default} dataSource
      */
     removeDataSource(dataSource) {
-        dataSource.disposeSubtree();
+        dataSource.dispose();
         this.#dataSources.delete(dataSource);
-    }
-
-    /**
-     * @param {import("./collector.js").default} collector
-     */
-    addCollector(collector) {
-        this.#collectors.add(collector);
-    }
-
-    /**
-     * @param {import("./collector.js").default} collector
-     */
-    removeCollector(collector) {
-        if (collector.parent) {
-            collector.parent.removeChild(collector);
-        }
-        collector.disposeSubtree();
-        collector.observers.clear();
-        this.#collectors.delete(collector);
-    }
-
-    /**
-     * Remove an owned endpoint and orphaned ancestors, preserving shared inputs.
-     * @param {import("./flowNode.js").default} endpoint
-     * @param {(node: import("./flowNode.js").default) => boolean} [retained]
-     */
-    pruneBranch(endpoint, retained) {
-        let node = endpoint;
-        while (!retained?.(node)) {
-            const parent = node.parent;
-            if (node instanceof DataSource && (node === endpoint || !parent)) {
-                this.removeDataSource(node);
-                return;
-            }
-
-            if (node === endpoint && node instanceof Collector) {
-                this.removeCollector(node);
-            } else {
-                parent?.removeChild(node);
-                node.disposeSubtree();
-            }
-
-            if (!parent || parent.children.length) return;
-            // Registered collectors belong to their view, even without readers.
-            if (parent instanceof Collector && this.#collectors.has(parent)) {
-                return;
-            }
-            node = parent;
-        }
     }
 
     /**
@@ -142,16 +72,12 @@ export default class DataFlow {
      * default.
      *
      * @param {import("./namedDataScope.js").NamedDataBinding} binding
-     * @param {import("./flowNode.js").Datum[]} [data]
+     * @param {import("./namedDataScope.js").NamedDatasetInput} [data]
      */
     updateNamedDataBinding(binding, data) {
         binding.beginUpdate();
 
-        if (data === undefined) {
-            binding.resetData();
-        } else {
-            binding.setData(data);
-        }
+        binding.setData(data);
 
         for (const dataSource of this.#dataSources.values()) {
             if (
@@ -162,6 +88,4 @@ export default class DataFlow {
             }
         }
     }
-
-    // Initialization is handled by subtree helpers to avoid global init order.
 }

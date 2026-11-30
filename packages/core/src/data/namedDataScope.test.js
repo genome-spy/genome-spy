@@ -3,14 +3,13 @@ import { describe, expect, onTestFinished, test, vi } from "vitest";
 import { createHeadlessEngine } from "../genomeSpy/headlessBootstrap.js";
 import { initializeVisibleViewData } from "../genomeSpy/viewDataInit.js";
 import { createViewMutationApi } from "../view/viewMutationApi.js";
-import { isDataReady } from "./dataReadiness.js";
 import NamedSource from "./sources/namedSource.js";
 
 /**
  * @param {import("../view/view.js").default} view
  */
 function getRows(view) {
-    return Array.from(view.flowHandle.collector.getData());
+    return Array.from(view.getDataReadout().getData());
 }
 
 /**
@@ -85,11 +84,11 @@ describe("named dataset scopes", () => {
             "local",
         ]);
 
-        expect(localConsumerA.flowHandle.dataSource).toBe(
-            localConsumerB.flowHandle.dataSource
+        expect(localConsumerA.getDataSource()).toBe(
+            localConsumerB.getDataSource()
         );
-        expect(rootConsumer.flowHandle.dataSource).not.toBe(
-            localConsumerA.flowHandle.dataSource
+        expect(rootConsumer.getDataSource()).not.toBe(
+            localConsumerA.getDataSource()
         );
         expect(
             context.dataFlow.dataSources.filter(
@@ -138,11 +137,9 @@ describe("named dataset scopes", () => {
         expect(getRows(second).map((datum) => datum.value)).toEqual([
             "imported",
         ]);
-        expect(first.flowHandle.dataSource).not.toBe(
-            second.flowHandle.dataSource
-        );
-        expect(first.flowHandle.dataSource.identifier).toBe("values");
-        expect(second.flowHandle.dataSource.identifier).toBe("values");
+        expect(first.getDataSource()).not.toBe(second.getDataSource());
+        expect(first.getDataSource().identifier).toBe("values");
+        expect(second.getDataSource().identifier).toBe("values");
 
         const api = createViewMutationApi({ viewRoot: view });
         api.get({ scope: ["first"], view: "first" }).datasets.set("values", [
@@ -328,7 +325,7 @@ describe("derived named datasets", () => {
             getRows(lanes).map(({ lane, laneWidth }) => [lane, laneWidth]);
 
         // Startup has already streamed the primary rows while building the side table.
-        expect(isDataReady(genes.flowHandle.collector)).toBe(true);
+        expect(genes.getDataReadout().isPublicationReady()).toBe(true);
         expect(offsets()).toEqual([
             ["A", 4],
             ["B", 4],
@@ -336,11 +333,7 @@ describe("derived named datasets", () => {
         ]);
         expect(lanes.getDataInitializationState()).toBe("none");
         context.isViewConfiguredVisible = () => true;
-        await initializeVisibleViewData(
-            view,
-            context.dataFlow,
-            context.textMetrics
-        );
+        await initializeVisibleViewData(view);
         expect(widths()).toEqual([
             [0, 4],
             [1, 7],
@@ -378,17 +371,17 @@ describe("derived named datasets", () => {
         dataSource.reset();
         dataSource.complete(false);
         await view.paramRuntime.whenPropagated();
-        expect(isDataReady(genes.flowHandle.collector)).toBe(false);
+        expect(genes.getDataReadout().isPublicationReady()).toBe(false);
 
         datasets.set("labels", []);
         await view.paramRuntime.whenPropagated();
         expect(offsets()).toEqual([]);
-        expect(isDataReady(genes.flowHandle.collector)).toBe(true);
+        expect(genes.getDataReadout().isPublicationReady()).toBe(true);
         expect(sourceLoads).toBe(3);
 
         view.disposeSubtree();
         expect(context.dataFlow.dataSources).toHaveLength(0);
-        expect(context.dataFlow.collectors).toHaveLength(0);
+        expect(Array.from(context.columnarBinding.debugNodes())).toEqual([]);
     });
 
     test("publishes at its position and resolves derived names in descendants", async () => {
@@ -473,7 +466,7 @@ describe("derived named datasets", () => {
         })) {
             const reader = getView(view, name);
             expect(getRows(reader).map((row) => row.value)).toEqual([value]);
-            expect(isDataReady(reader.flowHandle.collector)).toBe(true);
+            expect(reader.getDataReadout().isPublicationReady()).toBe(true);
         }
     });
 

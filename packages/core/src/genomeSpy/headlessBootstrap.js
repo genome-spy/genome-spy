@@ -23,7 +23,7 @@ import {
     finalizeViewConfiguration,
 } from "./viewHierarchyConfig.js";
 import { initializeViewGuides } from "../view/gridView/guideViewSync.js";
-import { initializeViewData } from "./viewDataInit.js";
+import { initializeColumnarViewData } from "../data/columnarViewBinding.js";
 
 /**
  * @returns {GenomeStore}
@@ -194,6 +194,9 @@ export function prepareViewHierarchy(viewRoot) {
 export async function createHeadlessEngine(spec, options = {}) {
     const context =
         options.context ?? createHeadlessViewContext(options.contextOptions);
+    if (context.columnarBinding || context.dataFlow.dataSources.length) {
+        throw new Error("The headless context already owns a dataflow.");
+    }
 
     const view = await context.createOrImportView(
         /** @type {import("../spec/view.js").ViewSpec} */ (spec),
@@ -206,12 +209,7 @@ export async function createHeadlessEngine(spec, options = {}) {
     await initializeViewGuides(view);
     prepareViewHierarchy(view);
 
-    await initializeViewData(
-        view,
-        context.dataFlow,
-        context.textMetrics,
-        options.onDataFlowBuilt ?? (() => undefined)
-    );
+    await initializeColumnarViewData(view, options.onDataFlowBuilt);
 
     return { view, context };
 }

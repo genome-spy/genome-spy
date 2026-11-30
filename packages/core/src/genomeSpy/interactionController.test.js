@@ -133,7 +133,7 @@ function createPickingHarness({
         [undefined, { containsPoint: () => true }],
     ]);
     pickerUnitView.getLayoutAncestors = () => [scope];
-    pickerUnitView.getCollector = () => ({
+    pickerUnitView.getDataReadout = () => ({
         findDatumByUniqueId: (/** @type {number} */ uniqueId) =>
             uniqueId === 1 ? datum : undefined,
     });
@@ -398,7 +398,7 @@ describe("InteractionController", () => {
                 }),
             ],
         ]);
-        pickerUnitView.getCollector = () => ({
+        pickerUnitView.getDataReadout = () => ({
             findDatumByUniqueId: (/** @type {number} */ uniqueId) =>
                 uniqueId === 1 ? { id: "datum-1" } : undefined,
         });
@@ -543,7 +543,7 @@ describe("InteractionController", () => {
         pickerUnitView.facetCoords = new Map([
             [undefined, { containsPoint: () => true }],
         ]);
-        pickerUnitView.getCollector = () => ({
+        pickerUnitView.getDataReadout = () => ({
             findDatumByUniqueId: (/** @type {number} */ uniqueId) =>
                 [1, 2].includes(uniqueId)
                     ? { id: "datum-" + uniqueId }
@@ -950,7 +950,7 @@ describe("InteractionController", () => {
                 }),
             ],
         ]);
-        pickerUnitView.getCollector = () => ({
+        pickerUnitView.getDataReadout = () => ({
             findDatumByUniqueId: (/** @type {number} */ uniqueId) =>
                 uniqueId === 1 ? { id: "datum-1" } : undefined,
         });
@@ -1363,7 +1363,7 @@ describe("InteractionController", () => {
                 }),
             ],
         ]);
-        pickerUnitView.getCollector = () => ({
+        pickerUnitView.getDataReadout = () => ({
             findDatumByUniqueId: (/** @type {number} */ uniqueId) =>
                 uniqueId === 1 ? { id: "datum-1" } : undefined,
         });
@@ -1595,7 +1595,7 @@ describe("InteractionController", () => {
         pickerUnitView.facetCoords = new Map([
             [undefined, { containsPoint: () => true }],
         ]);
-        pickerUnitView.getCollector = () => ({
+        pickerUnitView.getDataReadout = () => ({
             findDatumByUniqueId: (/** @type {number} */ uniqueId) =>
                 uniqueId === 1 ? { label: "one" } : undefined,
         });
@@ -1709,7 +1709,7 @@ describe("InteractionController", () => {
         pickerUnitView.facetCoords = new Map([
             [undefined, { containsPoint: () => true }],
         ]);
-        pickerUnitView.getCollector = () => ({
+        pickerUnitView.getDataReadout = () => ({
             findDatumByUniqueId: (/** @type {number} */ uniqueId) =>
                 uniqueId === 1 ? datum : undefined,
         });
@@ -1796,7 +1796,7 @@ describe("InteractionController", () => {
         pickerUnitView.facetCoords = new Map([
             [undefined, { containsPoint: () => true }],
         ]);
-        pickerUnitView.getCollector = () => ({
+        pickerUnitView.getDataReadout = () => ({
             findDatumByUniqueId: (/** @type {number} */ uniqueId) =>
                 uniqueId === 1 ? { label: "one" } : undefined,
         });
@@ -1897,7 +1897,7 @@ describe("InteractionController", () => {
         pickerUnitView.facetCoords = new Map([
             [undefined, { containsPoint: () => true }],
         ]);
-        pickerUnitView.getCollector = () => ({
+        pickerUnitView.getDataReadout = () => ({
             findDatumByUniqueId: (/** @type {number} */ uniqueId) =>
                 uniqueId === 1 ? { label: "one" } : undefined,
         });
@@ -2024,7 +2024,7 @@ describe("InteractionController", () => {
             const other = Object.create(UnitView.prototype);
             other.mark = { ...pickerUnitView.mark, unitView: other };
             other.getLayoutAncestors = pickerUnitView.getLayoutAncestors;
-            other.getCollector = pickerUnitView.getCollector;
+            other.getDataReadout = pickerUnitView.getDataReadout;
             other.facetCoords = new Map([
                 [undefined, { containsPoint: () => false }],
             ]);

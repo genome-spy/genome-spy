@@ -1,21 +1,17 @@
 import { describe, expect, test } from "vitest";
-import View from "../view/view.js";
-import { createAndInitialize } from "../view/testUtils.js";
+import { createTestEmbed } from "../view/embedTestUtils.js";
 import { createDataflowDebugSnapshot } from "./dataflowDebugSnapshot.js";
 
 describe("createDataflowDebugSnapshot", () => {
-    test("summarizes dataflow nodes and propagation stats", async () => {
-        const view = await createAndInitialize(
-            {
-                data: { values: [{ x: 1 }, { x: 2 }] },
-                transform: [{ type: "filter", expr: "datum.x > 1" }],
-                mark: "point",
-                encoding: {
-                    x: { field: "x", type: "quantitative" },
-                },
+    test("summarizes columnar dataflow nodes and publications", async () => {
+        const { root: view } = await createTestEmbed({
+            data: { values: [{ x: 1 }, { x: 2 }] },
+            transform: [{ type: "filter", expr: "datum.x > 1" }],
+            mark: "point",
+            encoding: {
+                x: { field: "x", type: "quantitative" },
             },
-            View
-        );
+        });
 
         const ids = new WeakMap();
         let nextId = 0;
@@ -30,20 +26,25 @@ describe("createDataflowDebugSnapshot", () => {
             rootView: view,
         });
 
-        expect(snapshot.sourceIds.length).toBeGreaterThan(0);
-        expect(snapshot.collectorCount).toBeGreaterThan(0);
-        expect(snapshot.nodes.map((node) => node.label)).toContain("filter");
-        expect(snapshot.nodes.some((node) => node.count > 0)).toBe(true);
-        expect(
-            snapshot.nodes.find((node) => node.label === "filter")
-        ).toMatchObject({
+        const source = snapshot.nodes.find(
+            (node) => node.id === snapshot.sourceIds[0]
+        );
+        const filter = snapshot.nodes.find((node) => node.label === "filter");
+        const collector = snapshot.nodes.find(
+            (node) => node.label === "collect"
+        );
+        expect(snapshot.collectorCount).toBe(1);
+        expect(filter).toMatchObject({
+            parentId: source.id,
             viewPath: "viewRoot",
+            params: { expr: "datum.x > 1" },
+            count: 1,
+            first: { x: 2 },
+            completed: true,
         });
-        expect(
-            snapshot.nodes.find((node) => node.label === "collect")
-        ).toMatchObject({
+        expect(collector).toMatchObject({
             viewPath: "viewRoot",
+            completed: true,
         });
-        expect(view.flowHandle.collector.paramRuntimeProvider).toBeUndefined();
     });
 });

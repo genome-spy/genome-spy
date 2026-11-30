@@ -206,12 +206,7 @@ export default class ContainerMutationHelper {
 
         configureViewsAfterScaleResolution(viewsToInitialize);
 
-        return initializeVisibleViewData(
-            root,
-            container.context.dataFlow,
-            container.context.textMetrics,
-            viewsToInitialize
-        );
+        return initializeVisibleViewData(root, viewsToInitialize);
     }
 }
 

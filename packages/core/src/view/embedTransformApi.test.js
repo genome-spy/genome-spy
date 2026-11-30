@@ -1,7 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { intervalSelection } from "../selection/index.js";
-import ViewParamRuntime from "../paramRuntime/viewParamRuntime.js";
-import FormulaTransform from "../data/transforms/formula.js";
 import { createTestEmbed } from "./embedTestUtils.js";
 
 const viewport = {
@@ -60,7 +58,7 @@ test("captures brushed transformed records before analysis and limits only compl
     const { root, handle, unit } = await setup();
     handle.params.get("brush").setValue(intervalSelection({ x: [2, 7] }));
     await root.paramRuntime.whenPropagated();
-    const collector = unit.getCollector();
+    const collector = unit.getDataReadout();
     const before = structuredClone(Array.from(collector.getData()));
     const revision = collector.dataRevision;
     const markRevision = unit.mark.getEncodedDataRevision();
@@ -143,17 +141,15 @@ test("preserves selection keys through chained transforms and sampling", async (
 
 test("rejects input overflow before executing transforms and follows viewport navigation", async () => {
     const { handle, unit } = await setup();
-    const initialize = vi.spyOn(FormulaTransform.prototype, "initialize");
     expect(() =>
         handle.data.transform({
             ...viewport,
             inputLimit: 3,
             transform: [
-                { type: "formula", expr: "datum.value * 2", as: "score" },
+                { type: "formula", expr: "datum.value +", as: "score" },
             ],
         })
     ).toThrow("inputLimit");
-    expect(initialize).not.toHaveBeenCalled();
     await unit.getScaleResolution("x").zoomTo([2, 3], 0);
     expect(
         handle.data.transform({
@@ -202,10 +198,8 @@ test("empty global aggregates produce a summary, grouped aggregates stay empty, 
     ).toEqual({ note: "original" });
 });
 
-test("disposes the private runtime on success, expression failures and unsupported transforms", async () => {
+test("reports the failing analysis step and keeps subsequent calculations usable", async () => {
     const { handle } = await setup();
-    const dispose = vi.spyOn(ViewParamRuntime.prototype, "dispose");
-    handle.data.transform({ ...viewport, scope: "viewport", transform: [] });
     for (const expr of [
         "datum.value +",
         "datum.value + threshold",
@@ -214,18 +208,22 @@ test("disposes the private runtime on success, expression failures and unsupport
         expect(() =>
             handle.data.transform({
                 ...viewport,
-                transform: [{ type: "formula", expr, as: "score" }],
+                transform: [
+                    { type: "filter", expr: "datum.value > 0" },
+                    { type: "formula", expr, as: "score" },
+                ],
             })
-        ).toThrow();
+        ).toThrow(/transform\[1\]/);
     }
-    expect(dispose).toHaveBeenCalledTimes(4);
     expect(() =>
         handle.data.transform({
             ...viewport,
             transform: /** @type {any} */ ([{ type: "lookup" }]),
         })
     ).toThrow("Unsupported analysis transform");
-    expect(dispose).toHaveBeenCalledTimes(5);
+    expect(
+        handle.data.transform({ ...viewport, transform: [] }).rows
+    ).toHaveLength(4);
     for (const invalid of [-1, 0.5, Infinity, undefined]) {
         expect(() =>
             handle.data.transform({
@@ -253,7 +251,9 @@ test("rejects unready, container, removed and finalized view handles", async () 
         ...viewport,
         transform: [],
     };
-    unit.getCollector().reset();
+    vi.spyOn(unit.getDataReadout(), "isPublicationReady").mockReturnValue(
+        false
+    );
     expect(() => handle.data.transform(request)).toThrow("not ready");
     finalize();
     expect(() => handle.data.transform(request)).toThrow();

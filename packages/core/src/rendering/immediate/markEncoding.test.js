@@ -15,7 +15,7 @@ import {
 } from "./markEncoding.js";
 
 /**
- * @param {(datum: import("../../data/flowNode.js").Datum) => import("../../spec/channel.js").Scalar} value
+ * @param {(datum: import("../../data/dataReadout.js").Datum) => import("../../spec/channel.js").Scalar} value
  * @param {{constant?: boolean, scale?: object, band?: number}} [options]
  * @returns {import("../../types/encoder.js").Encoder}
  */
@@ -93,7 +93,7 @@ describe("prepareRangeProjection", () => {
                     accessor: createAccessor("x", { value: 0.75 }, runtime),
                     predicate: Object.assign(
                         (
-                            /** @type {import("../../data/flowNode.js").Datum} */ datum
+                            /** @type {import("../../data/dataReadout.js").Datum} */ datum
                         ) => datum.selected,
                         { constant: false }
                     ),

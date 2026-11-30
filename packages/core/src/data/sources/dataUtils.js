@@ -38,22 +38,20 @@ export function getFormat(params, urls = []) {
  * Vega's DSV readers support synthetic header rows via `format.header`.
  * GenomeSpy exposes the user-facing option as `format.columns`.
  *
- * @param {import("../../spec/data.js").DataFormat} format
+ * @template {import("../../spec/data.js").DataFormat} Format
+ * @param {Format} format
+ * @returns {Format & {header?: string[]}}
  */
 export function toVegaLoaderFormat(format) {
+    /** @type {Format & {header?: string[]}} */
     const readFormat = { ...format };
-
     if (
         (isCsvDataFormat(readFormat) || isDsvDataFormat(readFormat)) &&
         readFormat.columns &&
         !("header" in readFormat)
     ) {
-        // @ts-ignore Vega loader supports `header`, but the public data format
-        // type intentionally exposes the GenomeSpy-level `columns` property
-        // instead.
         readFormat.header = readFormat.columns;
     }
-
     return readFormat;
 }
 
@@ -123,7 +121,7 @@ const scalarWrapper = (
     /** @type {import("../../spec/channel.js").Scalar} */ x
 ) => ({ data: x });
 
-const nopWrapper = (/** @type {import("../flowNode.js").Datum} */ x) => x;
+const nopWrapper = (/** @type {import("../dataReadout.js").Datum} */ x) => x;
 
 /**
  * @param {import("../../spec/data.js").DataFormat} dataFormat
@@ -139,14 +137,6 @@ export function isCsvDataFormat(dataFormat) {
  */
 export function isDsvDataFormat(dataFormat) {
     return dataFormat.type == "dsv";
-}
-
-/**
- * @param {import("../../spec/data.js").DataFormat} dataFormat
- * @return {dataFormat is import("../../spec/data.js").JsonDataFormat}
- */
-export function isJsonDataFormat(dataFormat) {
-    return dataFormat.type == "json";
 }
 
 /**

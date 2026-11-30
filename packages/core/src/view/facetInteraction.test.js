@@ -12,7 +12,7 @@ import Rectangle from "./layout/rectangle.js";
 import InteractionDispatcher from "../genomeSpy/interactionDispatcher.js";
 import InteractionController from "../genomeSpy/interactionController.js";
 import DebuggingViewRenderingContext from "./renderingContext/debuggingViewRenderingContext.js";
-import { UNIQUE_ID_KEY } from "../data/transforms/identifier.js";
+import { UNIQUE_ID_KEY } from "../data/columnar/kernels/identifierAllocator.js";
 import Tooltip from "../utils/ui/tooltip.js";
 import { createViewMutationApi } from "./viewMutationApi.js";
 
@@ -104,7 +104,7 @@ test("explicit domains keep initially empty and replaced windows navigable", asy
     );
     const source =
         /** @type {import("../data/sources/inlineSource.js").default} */ (
-            facet.flowHandle.dataSource
+            facet.getDataSource()
         );
     const size = facet.getSize();
     const resolution = child.getScaleResolution("x");
@@ -187,7 +187,7 @@ test.each([false, true])(
             viewRoot: root,
             pick: controller.pick.bind(controller),
         });
-        const rows = Array.from(unit.getCollector().getData());
+        const rows = Array.from(unit.getDataReadout().getData());
         for (const g of ["A", "B"]) {
             const datum = ownData ? rows[0] : rows.find((d) => d.g === g);
             pickedId = datum[UNIQUE_ID_KEY];
@@ -310,7 +310,7 @@ test.each(/** @type {const} */ (["click", "mouseover"]))(
         });
         const unit = /** @type {UnitView} */ (child);
         const hover = vi.spyOn(child.context, "getCurrentHover");
-        for (const datum of Array.from(unit.getCollector().getData()).slice(
+        for (const datum of Array.from(unit.getDataReadout().getData()).slice(
             0,
             2
         )) {
@@ -439,7 +439,7 @@ test("layered shared-scale wheel, touch and pan use cell coordinates once and ca
     );
     vi.spyOn(child.context, "getCurrentHover").mockReturnValue({
         mark: unit.mark,
-        datum: Array.from(unit.getCollector().getData())[0],
+        datum: Array.from(unit.getDataReadout().getData())[0],
         facetId: ["A"],
     });
     expect(

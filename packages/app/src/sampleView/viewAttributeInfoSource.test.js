@@ -45,7 +45,7 @@ function createViewStub() {
                 getScaleResolution: () => ({
                     getScale: () => ({ type: "linear" }),
                 }),
-                getCollector: () => ({ facetBatches: new Map() }),
+                getDataReadout: () => ({ getFacetRows: () => undefined }),
                 getDataAccessor: () => () => undefined,
                 getDataAncestors() {
                     /** @type {any[]} */

@@ -11,13 +11,12 @@ import MetadataIdentitySource from "./metadata/metadataIdentitySource.js";
 import Padding from "@genome-spy/core/view/layout/padding.js";
 import clamp from "@genome-spy/core/utils/clamp.js";
 import createDataSource from "@genome-spy/core/data/sources/dataSourceFactory.js";
-import FlowNode from "@genome-spy/core/data/flowNode.js";
-import { createChain } from "@genome-spy/core/view/flowBuilder.js";
-import { findAncestorDataSource } from "@genome-spy/core/data/flowInit.js";
+import { readDataSourceRows } from "@genome-spy/core/data/flowInit.js";
 import UnitView from "@genome-spy/core/view/unitView.js";
 import SampleGroupView from "./sampleGroupView.js";
 import {
     getFlattenedGroupHierarchy,
+    getNonemptyGroupPaths,
     SAMPLE_SLICE_NAME,
     sampleSlice,
     augmentAttributeAction,
@@ -140,8 +139,14 @@ export default class SampleView extends ContainerView {
     /** @type {View[]} Children owned before the grid wrapper can be constructed. */
     #initializingChildren = [];
 
-    /** @type {import("@genome-spy/core/data/collector.js").default | undefined} */
-    #identityCollector;
+    /** @type {import("@genome-spy/core/data/sources/dataSource.js").default | undefined} */
+    #identitySource;
+
+    /** @type {Promise<void> | undefined} */
+    #identityLoad;
+
+    /** @type {import("@genome-spy/core/paramRuntime/types.js").WritableParamRef<readonly import("@genome-spy/core/data/columnar/transforms/mergeFacets.js").MergeGroup[]> | undefined} */
+    #summaryMembership;
 
     /** @type {ConcatView} */
     #sidebarView;
@@ -244,7 +249,7 @@ export default class SampleView extends ContainerView {
             this.getSamples = () => sampleSelector(this.sampleHierarchy);
 
             if (this.spec.samples.identity) {
-                this.#loadSampleIdentity();
+                this.#configureSampleIdentity();
             } else {
                 // TODO: schedule: extractSamplesFromData()
             }
@@ -640,6 +645,7 @@ export default class SampleView extends ContainerView {
                 withMicrotask(() => {
                     if (this.disposed) return;
                     this.locationManager.reset();
+                    this.#summaryMembership?.set(this.#getSummaryGroups());
                     this.invalidateSizeCache();
                     this.sampleGroupView?.updateGroups();
                     this.#updateVisibleSamplesParam();
@@ -976,52 +982,57 @@ export default class SampleView extends ContainerView {
         }
     }
 
-    #loadSampleIdentity() {
+    #configureSampleIdentity() {
         const identity = this.spec.samples.identity;
-        if (!identity) {
-            throw new Error("Sample identity definition is missing.");
-        }
-
         const dataIdentity = typeof identity === "object" && "data" in identity;
-        const { dataSource, collector } = createChain(
-            dataIdentity
-                ? createDataSource(identity.data, this)
-                : new MetadataIdentitySource(
-                      identity === "metadata" ? {} : identity,
-                      this
-                  ),
-            dataIdentity
-                ? new ProcessSampleIdentity(
-                      identity.idField ?? "sample",
-                      identity.displayNameField
-                  )
-                : new ProcessSampleIdentity("id", "displayName")
-        );
-
-        const stop = collector.observe(() => {
-            if (this.sampleHierarchy.sampleData) return;
-            const samples = /** @type {Sample[]} */ (collector.getData());
-            this.provenance.store.dispatch(
-                this.actions.setSamples({ samples })
-            );
-            resetProvenanceHistory(this.provenance.store, SAMPLE_SLICE_NAME);
-        });
-        this.#identityCollector = collector;
-        this.registerDisposer(stop);
-        this.registerDisposer(() =>
-            this.context.dataFlow.pruneBranch(collector)
-        );
-
-        this.context.dataFlow.addDataSource(dataSource);
+        const source = dataIdentity
+            ? createDataSource(identity.data, this)
+            : new MetadataIdentitySource(
+                  identity === "metadata" ? {} : identity,
+                  this
+              );
+        this.#identitySource = source;
+        this.registerDisposer(() => source.dispose());
     }
 
-    /** Loads the owner-local identity chain omitted by Core's view-handle traversal. */
+    /** @override */
+    prepareData() {
+        if (this.#identitySource) return this.ensureSampleIdentity();
+    }
+
+    /** Loads the fixed sample universe before any dependent loader or metadata action. */
     async ensureSampleIdentity() {
-        if (!this.#identityCollector || this.sampleHierarchy.sampleData) return;
-        const source = findAncestorDataSource(this.#identityCollector);
-        source.visit((node) => node.initializeOnce());
-        source.activate();
-        await source.load();
+        if (!this.#identitySource || this.sampleHierarchy.sampleData) return;
+        await (this.#identityLoad ??= this.#loadSampleIdentity());
+    }
+
+    async #loadSampleIdentity() {
+        const identity = this.spec.samples.identity;
+        const dataIdentity = typeof identity === "object" && "data" in identity;
+        const idField = dataIdentity ? (identity.idField ?? "sample") : "id";
+        const displayNameField = dataIdentity
+            ? identity.displayNameField
+            : "displayName";
+
+        const rows = await readDataSourceRows(this.#identitySource);
+        if (this.disposed)
+            throw new DOMException(
+                "The sample view was disposed.",
+                "AbortError"
+            );
+        const samples = rows.map((datum, indexNumber) => {
+            const id = String(datum[idField]);
+            return {
+                id,
+                displayName: String(
+                    (displayNameField ? datum[displayNameField] : undefined) ??
+                        id
+                ),
+                indexNumber,
+            };
+        });
+        this.provenance.store.dispatch(this.actions.setSamples({ samples }));
+        resetProvenanceHistory(this.provenance.store, SAMPLE_SLICE_NAME);
     }
 
     /**
@@ -2052,6 +2063,23 @@ export default class SampleView extends ContainerView {
         return true;
     }
 
+    #getSummaryGroups() {
+        return getNonemptyGroupPaths(this.sampleHierarchy).map((path, i) => ({
+            key: [i],
+            members:
+                /** @type {import("./state/sampleState.js").SampleGroup} */ (
+                    path.at(-1)
+                ).samples.map((id) => [id]),
+        }));
+    }
+
+    #getSummaryMembership() {
+        return (this.#summaryMembership ??= this.paramRuntime.signal(
+            "sample group membership",
+            this.#getSummaryGroups()
+        ));
+    }
+
     async #createSummaryViews() {
         /** @type {View[]} */
         const summaryViews = [];
@@ -2082,6 +2110,10 @@ export default class SampleView extends ContainerView {
                         {
                             axisLabelClipPolicy: { y: "anchor" },
                             inheritEncoding: true,
+                            facetMerge: {
+                                groupby: view.getFacetFields(),
+                                membership: () => this.#getSummaryMembership(),
+                            },
                         }
                     )
                 );
@@ -2145,48 +2177,6 @@ export default class SampleView extends ContainerView {
         if (this.disposed) return;
         this.disposed = true;
         super.dispose();
-    }
-}
-
-class ProcessSampleIdentity extends FlowNode {
-    #idField;
-
-    #displayNameField;
-
-    #index = 0;
-
-    /**
-     * @param {string} idField
-     * @param {string | undefined} displayNameField
-     */
-    constructor(idField, displayNameField) {
-        super();
-        this.#idField = idField;
-        this.#displayNameField = displayNameField;
-    }
-
-    reset() {
-        this.#index = 0;
-    }
-
-    /**
-     * @param {import("@genome-spy/core/data/flowNode.js").Datum} datum
-     */
-    handle(datum) {
-        const sampleId = String(datum[this.#idField]);
-        const displayNameValue = this.#displayNameField
-            ? datum[this.#displayNameField]
-            : undefined;
-        const displayName =
-            displayNameValue === undefined || displayNameValue === null
-                ? sampleId
-                : String(displayNameValue);
-
-        this._propagate({
-            id: sampleId,
-            displayName,
-            indexNumber: this.#index++,
-        });
     }
 }
 

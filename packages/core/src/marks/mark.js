@@ -14,7 +14,7 @@ import createEncoders, {
 import { getCachedOrCall } from "../utils/propertyCacher.js";
 import { isScalar } from "../utils/variableTools.js";
 import { isExprRef } from "../paramRuntime/paramUtils.js";
-import { UNIQUE_ID_KEY } from "../data/transforms/identifier.js";
+import { UNIQUE_ID_KEY } from "../data/columnar/kernels/identifierAllocator.js";
 import { hasGroupingGaps } from "../genome/indexGapMapping.js";
 import { getConfiguredMarkDefaults } from "../config/markConfig.js";
 import { validatePositionalEndpointCoordinateSpaces } from "./markUtils.js";
@@ -46,14 +46,14 @@ import { isInChromeSubtree } from "../view/viewChrome.js";
 /**
  * @typedef {object} MarkDomainBinding
  * @prop {() => string} getKey Identity of the current domain read on the collector.
- * @prop {(collector: import("../data/collector.js").default, constraints?: import("../data/viewportDomain.js").ViewportConstraint[]) => import("../utils/domainArray.js").DomainArray} read
+ * @prop {(readout: import("../data/dataReadout.js").DataReadout, constraints?: import("../data/viewportDomain.js").ViewportConstraint[]) => import("../utils/domainArray.js").DomainArray} read
  * @prop {string} [viewportError]
  */
 
 /**
  * @typedef {"x" | "y"} TooltipAxis
  * @typedef {object} CellTooltipData
- * @prop {import("../data/flowNode.js").Datum} datum
+ * @prop {import("../data/dataReadout.js").Datum} datum
  * @prop {{column: number, row: number}} cell
  * @prop {{axis: TooltipAxis, start: number, end: number}[]} axes
  * @prop {(axis: TooltipAxis) => TooltipAxis} scaleAxis
@@ -277,8 +277,8 @@ export default class Mark {
             }
 
             this.unitView.paramRuntime.watchExpression(prop, () => {
-                const collector = this.unitView.getCollector();
-                if (!collector?.completed) {
+                const readout = this.unitView.getDataReadout();
+                if (!readout?.completed) {
                     return;
                 }
 

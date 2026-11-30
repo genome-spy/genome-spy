@@ -1,10 +1,18 @@
 import { Buffer } from "node:buffer";
 import { afterEach, expect, test, vi } from "vitest";
-import Collector from "../../collector.js";
+import { readoutForSource } from "../../columnar/tests/sourceFixtures.js";
+import ColumnarReadout from "../../columnarReadout.js";
+import GenomeStore from "../../../genome/genomeStore.js";
 import GenomeSpy from "../../../genomeSpyBase.js";
 import UnitView from "../../../view/unitView.js";
 import Rectangle from "../../../view/layout/rectangle.js";
-import { createBroadcastingTestViewContext } from "../../../view/testUtils.js";
+import { awaitSubtreeLazyReady } from "../../../view/dataReadiness.js";
+import {
+    createBroadcastingTestViewContext,
+    createHeadlessEngine,
+    renderToLayout,
+} from "../../../view/testUtils.js";
+import "./hiGlassSource.js";
 import HiGlassTileSource from "./hiGlassTileSource.js";
 import {
     decodeTile,
@@ -65,6 +73,88 @@ test("decodes float16 cells and mirrors the stored triangle", () => {
     expect(Array.from(values)).toEqual([-1, NaN, NaN, 2 ** -24]);
 });
 
+test("keeps the columnar publication pending until the HiGlass window arrives", async () => {
+    const genomeStore = new GenomeStore(".");
+    await genomeStore.initialize({
+        name: "higlassTest",
+        contigs: [{ name: "chr1", size: 8 }],
+    });
+    const requestedTiles = Promise.withResolvers();
+    const tiles = Promise.withResolvers();
+    vi.stubGlobal("fetch", (/** @type {URL} */ url) => {
+        if (url.pathname.endsWith("tileset_info/")) {
+            return Promise.resolve(Response.json({ test: smallTileset }));
+        }
+        requestedTiles.resolve(url.searchParams.getAll("d"));
+        return tiles.promise;
+    });
+    const { view } = await createHeadlessEngine(
+        {
+            assembly: "higlassTest",
+            width: 40,
+            height: 40,
+            data: {
+                lazy: {
+                    type: "higlass",
+                    url: "https://tiles.example/",
+                    tileset: "test",
+                    debounce: 0,
+                },
+            },
+            mark: "raster",
+            encoding: {
+                x: { dimension: "column", type: "locus" },
+                y: { dimension: "row", type: "locus" },
+                color: { field: "value", type: "quantitative" },
+            },
+        },
+        { contextOptions: { genomeStore } }
+    );
+    try {
+        const unit = view
+            .getDescendants()
+            .find((child) => child instanceof UnitView);
+        const readout = unit.getDataReadout();
+        if (!(readout instanceof ColumnarReadout))
+            throw new Error("Expected a columnar raster view.");
+        expect(readout.completed).toBe(false);
+        expect(readout.failure).toBeUndefined();
+
+        renderToLayout(view, Rectangle.create(0, 0, 40, 40));
+        const ready = awaitSubtreeLazyReady(
+            view.context,
+            view,
+            undefined,
+            AbortSignal.timeout(1500)
+        );
+        const ids = await requestedTiles.promise;
+        expect(readout.completed).toBe(false);
+        const dense = Buffer.from(
+            new Float32Array([1, 2, 3, 4]).buffer
+        ).toString("base64");
+        tiles.resolve(
+            Response.json(
+                Object.fromEntries(
+                    ids.map((/** @type {string} */ id) => [
+                        id,
+                        { dense, dtype: "float32" },
+                    ])
+                )
+            )
+        );
+        await ready;
+
+        expect(unit.getDataSource()).toBeInstanceOf(HiGlassTileSource);
+        const [tile] =
+            /** @type {Iterable<import("../../rasterTile.js").RasterTile & {binSize: number}>} */ (
+                readout.getData()
+            );
+        expect(tile.fields.value).toBeInstanceOf(Float32Array);
+    } finally {
+        view.disposeSubtree();
+    }
+});
+
 test.each([undefined, /** @type {const} */ ("triangle")])(
     "publishes only the latest tile window after cancellation (projection %s)",
     async (projection) => {
@@ -99,9 +189,11 @@ test.each([undefined, /** @type {const} */ ("triangle")])(
             },
             view
         );
-        const collector = new Collector({ type: "collect" });
-        source.addChild(collector);
-        view.flowHandle = { collector, dataSource: source };
+        const collector = readoutForSource(source);
+        context.columnarBinding = /** @type {any} */ ({
+            readout: () => collector,
+            sourceDependencies: () => [source],
+        });
         const engine = Object.assign(Object.create(GenomeSpy.prototype), {
             viewRoot: view,
         });
@@ -173,10 +265,13 @@ test.each([undefined, /** @type {const} */ ("triangle")])(
             );
             await visibleData;
             expect(source.isDataReadyForDomain({})).toBe(true);
-            const [fineTile] = collector.getData();
+            const [fineTile] =
+                /** @type {Iterable<import("../../rasterTile.js").RasterTile & {binSize: number}>} */ (
+                    collector.getData()
+                );
             expect(fineTile.dimensions.column.step).toBe(1);
             expect(fineTile.binSize).toBe(1);
-            expect(Array.from(fineTile.fields.value)).toEqual([1, 2, 2, 3]);
+            expect([...fineTile.fields.value]).toEqual([1, 2, 2, 3]);
 
             // A stale response can arrive after a newer request publishes the same window.
             domain = [0, 8];
@@ -221,9 +316,9 @@ test.each([undefined, /** @type {const} */ ("triangle")])(
                 expect(collector.dataRevision).toBe(revision);
                 runFrame();
                 expect(source.isDataReadyForDomain({})).toBe(true);
-                expect(
-                    Array.from(collector.getData())[0].dimensions.column.step
-                ).toBe(1);
+                expect(Array.from(collector.getData())[0]).toMatchObject({
+                    dimensions: { column: { step: 1 } },
+                });
                 await vi.runOnlyPendingTimersAsync();
                 expect(fetch).toHaveBeenCalledTimes(4);
             } finally {

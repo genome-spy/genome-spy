@@ -73,9 +73,9 @@ export default class WebGLPointMark extends WebGLMark {
         this.registerMarkUniformValue("uMinPickingSize", props.minPickingSize);
     }
 
-    /** @param {import("../../../data/collector.js").default} collector */
-    updateGraphicsData(collector) {
-        const itemCount = collector.getItemCount();
+    /** @param {import("../../../data/dataReadout.js").DataReadout} readout */
+    updateGraphicsData(readout) {
+        const itemCount = readout.getItemCount();
 
         const builder = new PointVertexBuilder({
             encoders: this.encoders,
@@ -83,7 +83,7 @@ export default class WebGLPointMark extends WebGLMark {
             numItems: itemCount,
         });
 
-        builder.addBatches(collector.facetBatches);
+        builder.addReadout(readout);
 
         const vertexData = builder.toArrays();
         this.rangeMap.migrateEntries(vertexData.rangeMap);

@@ -1,11 +1,10 @@
 import { expect, onTestFinished, test, vi } from "vitest";
 import { createHeadlessEngine } from "../genomeSpy/headlessBootstrap.js";
 import { resolveScopedEmbedParam } from "../paramRuntime/embedParamApi.js";
-import FlowNode from "./flowNode.js";
 import { registerLazyDataSource } from "./sources/dataSourceFactory.js";
 import IntervalUrlSource from "./sources/lazy/intervalUrlSource.js";
 
-/** @typedef {import("./flowNode.js").Datum} Datum */
+/** @typedef {import("./dataReadout.js").Datum} Datum */
 /**
  * Exercise the production request/publication boundary, controlling only the
  * remote read so cancellation and failure remain deterministic and offline.
@@ -180,7 +179,7 @@ test("lazy aggregation distinguishes initial unknown from first empty success an
     const signal = view
         .getDescendants()
         .find((child) => child.name === "signal");
-    expect(Array.from(signal.flowHandle.collector.getData())).toMatchObject([
+    expect(Array.from(signal.getDataReadout().getData())).toMatchObject([
         { x: 1, score: 0 },
         { x: 2, score: 2 },
     ]);
@@ -219,19 +218,10 @@ test("failed processing, superseded reads, and disposed reads cannot publish a l
         resolveScopedEmbedParam(view, "recordCounts").subscribe(notify)
     );
 
-    // This sibling fails after the summary has staged its complete candidate.
-    class CompletionFailure extends FlowNode {
-        complete() {
-            throw new Error("late completion failure");
-        }
-    }
-    const failure = new CompletionFailure();
-    source.addChild(failure);
     const broken = await source.beginRequest();
-    await broken.succeed([[]]);
+    await broken.succeed([[{ x: 3 }]]);
     expect(runtime.getValue("recordCounts")).toBe(initial);
     expect(notify).not.toHaveBeenCalled();
-    source.removeChild(failure);
 
     const stale = await source.beginRequest([10, 20]);
     const current = await source.beginRequest([20, 30]);
@@ -309,7 +299,7 @@ test("a lazy side-input revision publishes only after the primary rows consume i
     const signal = view
         .getDescendants()
         .find((child) => child.name === "signal");
-    expect(Array.from(signal.flowHandle.collector.getData())).toMatchObject([
+    expect(Array.from(signal.getDataReadout().getData())).toMatchObject([
         { x: 1, score: 3 },
         { x: 2, score: 4 },
     ]);

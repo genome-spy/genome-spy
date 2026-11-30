@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 
-import { loadViewSubtreeData } from "../../flowInit.js";
+import { loadDataSourceOnce } from "../../flowInit.js";
 import SingleAxisLazySource from "./singleAxisLazySource.js";
 
 class TestLazySource extends SingleAxisLazySource {
@@ -73,23 +73,13 @@ describe("SingleAxisLazySource", () => {
         const source = new TestLazySource(view);
 
         // Layout can be computed while view initialization is still waiting for
-        // fonts. Lazy loading must not start before loadViewSubtreeData starts
+        // fonts. Lazy loading must not start before loadDataSourceOnce starts
         // the source-loading lifecycle.
         broadcastListeners.get("layoutComputed")?.();
         scaleListeners.get("domain")?.();
         expect(source.calls).toEqual([]);
 
-        await loadViewSubtreeData(
-            /** @type {any} */ ({
-                /**
-                 * @returns {void}
-                 */
-                visit: () => undefined,
-                /** @returns {any[]} */
-                getDescendants: () => [],
-            }),
-            new Set([source])
-        );
+        await loadDataSourceOnce(source);
         expect(source.calls).toEqual([]);
 
         broadcastListeners.get("layoutComputed")?.();

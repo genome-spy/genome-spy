@@ -1,7 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import Collector from "../../collector.js";
-import AggregateTransform from "../../transforms/aggregate.js";
-import ValuesTransform from "../../transforms/values.js";
+import { materializeRow } from "../../columnar/block.js";
 import ViewParamRuntime from "../../../paramRuntime/viewParamRuntime.js";
 import FigWigSource from "./figWigSource.js";
 
@@ -152,12 +150,24 @@ function createFixture() {
             { type: "figwig", url: "signals.fw", debounce: 0, ...params },
             /** @type {any} */ (view)
         );
-        const collector = new Collector();
-        source.addChild(collector);
+        const publish = vi.fn(
+            (
+                /** @type {import("../../../types/flowBatch.js").FileBatch} */ _file,
+                /** @type {import("../../columnar/block.js").Block} */ _block
+            ) => {}
+        );
+        source.acceptColumnBlock = publish;
         return {
             source,
-            collector,
-            rows: () => Array.from(collector.getData()),
+            publish,
+            rows: () => {
+                const block = publish.mock.lastCall?.[1];
+                return block
+                    ? Array.from({ length: block.length }, (_, i) =>
+                          materializeRow(block, i)
+                      )
+                    : [];
+            },
         };
     }
     return {
@@ -200,9 +210,15 @@ describe("FigWigSource", () => {
 
     it("loads fine views as missing-aware raw bins and preserves finite zeros and signed values", async () => {
         const { create } = createFixture();
-        const { source, rows } = create();
+        const { source, rows, publish } = create();
         await source.requestInterval([0, 100]);
 
+        expect(publish.mock.lastCall?.[1].columns.start).toBeInstanceOf(
+            Uint32Array
+        );
+        expect(publish.mock.lastCall?.[1].columns.end).toBeInstanceOf(
+            Uint32Array
+        );
         expect(new Set(rows().map((d) => d.sampleId))).toEqual(
             new Set(["A", "B"])
         );
@@ -223,9 +239,31 @@ describe("FigWigSource", () => {
             requireSummaries: false,
         });
         expect(source.isDataReadyForDomain({ x: [0, 100] })).toBe(true);
-        source.disposeSubtree();
+        source.dispose();
         await source.whenDisposed();
         expect(readers[0].close).toHaveBeenCalledOnce();
+    });
+
+    it("attaches URL descriptor fields to the published block", async () => {
+        const { create } = createFixture();
+        const { source, rows, publish } = create({
+            url: {
+                template: "{condition}.fw",
+                field: "condition",
+                values: ["control"],
+            },
+        });
+        await source.requestInterval([0, 100]);
+
+        expect(publish).toHaveBeenCalledOnce();
+        expect(rows()[0]).toMatchObject({
+            sampleId: "A",
+            condition: "control",
+        });
+        expect(rows().every((datum) => datum.condition === "control")).toBe(
+            true
+        );
+        source.dispose();
     });
 
     it("clips chromosome ends, omits unavailable chromosomes, and batches the remaining regions", async () => {
@@ -243,23 +281,18 @@ describe("FigWigSource", () => {
             new Set(["chr1", "chr2"])
         );
         expect(
-            rows().every((d) => d.end <= (d.chrom === "chr1" ? 1500 : 1000))
+            rows().every(
+                (d) =>
+                    typeof d.end === "number" &&
+                    d.end <= (d.chrom === "chr1" ? 1500 : 1000)
+            )
         ).toBe(true);
-        source.disposeSubtree();
+        source.dispose();
     });
 
-    it("reactively selects, empties and restores tracks while retaining the reader and publishing downstream output", async () => {
-        const { create, view, setTracks, paramRuntime } = createFixture();
+    it("reactively selects, empties and restores tracks while retaining the reader", async () => {
+        const { create, setTracks, paramRuntime } = createFixture();
         const { source, rows } = create({ tracks: { expr: "visibleSamples" } });
-        const output = paramRuntime.registerOutput("counts");
-        const aggregate = new AggregateTransform({ type: "aggregate" });
-        const values = new ValuesTransform(
-            { type: "values", field: "count", param: "counts" },
-            /** @type {any} */ (view)
-        );
-        source.addChild(aggregate);
-        aggregate.addChild(values);
-        values.initializeOnce();
         await source.requestInterval([0, 100]);
 
         setTracks(["B"]);
@@ -274,7 +307,6 @@ describe("FigWigSource", () => {
         await vi.runAllTimersAsync();
         expect(rows()).toEqual([]);
         expect(queries).toHaveLength(queryCount);
-        expect(output.value.get()).toEqual([0]);
         expect(source.isDataReadyForDomain({ x: [0, 100] })).toBe(true);
 
         setTracks(["B", "A"]);
@@ -284,8 +316,7 @@ describe("FigWigSource", () => {
         );
         expect(readers).toHaveLength(1);
         expect(readers[0].getHeader).toHaveBeenCalledTimes(1);
-        expect(output.value.get()).toEqual([rows().length]);
-        source.disposeSubtree();
+        source.dispose();
         await source.whenDisposed();
         expect(readers[0].close).toHaveBeenCalledOnce();
     });
@@ -313,7 +344,7 @@ describe("FigWigSource", () => {
         await pending;
         expect(new Set(rows().map((d) => d.sampleId))).toEqual(new Set(["B"]));
         expect(readers).toHaveLength(1);
-        source.disposeSubtree();
+        source.dispose();
         expect(queries.at(-1).options.signal.aborted).toBe(true);
     });
 
@@ -342,7 +373,7 @@ describe("FigWigSource", () => {
         expect(rows().length).toBeGreaterThan(0);
         expect(readers).toHaveLength(2);
         expect(statuses.at(-1).status).toBe("complete");
-        source.disposeSubtree();
+        source.dispose();
         await source.whenDisposed();
         expect(
             readers.every((reader) => reader.close.mock.calls.length === 1)
@@ -357,7 +388,7 @@ describe("FigWigSource", () => {
         const request = source.requestInterval([0, 100]);
         await vi.waitFor(() => expect(readers).toHaveLength(1));
 
-        source.disposeSubtree();
+        source.dispose();
         let settled = false;
         const cleanup = source.whenDisposed().then(() => {
             settled = true;
@@ -380,18 +411,18 @@ describe("FigWigSource", () => {
             return result;
         };
         const { create, statuses } = createFixture();
-        const { source, collector } = create();
+        const { source, publish } = create();
         const request = source.requestInterval([0, 100]);
         await vi.waitFor(() => expect(queries).toHaveLength(1));
 
-        source.disposeSubtree();
+        source.dispose();
         await source.whenDisposed();
         expect(readers[0].close).toHaveBeenCalledOnce();
         expect(queries[0].options.signal.aborted).toBe(true);
 
         gate.resolve(undefined);
         await request;
-        expect(collector.completed).toBe(false);
+        expect(publish).not.toHaveBeenCalled();
         expect(statuses).toEqual([{ status: "loading", detail: undefined }]);
     });
 
@@ -416,7 +447,7 @@ describe("FigWigSource", () => {
             "signals.fw",
             "other.fw",
         ]);
-        source.disposeSubtree();
+        source.dispose();
         await source.whenDisposed();
         expect(
             readers.every((reader) => reader.close.mock.calls.length === 1)
@@ -442,7 +473,7 @@ describe("FigWigSource", () => {
             await source.requestInterval(shifted);
             expect(queries).toHaveLength(1);
             expect(source.isDataReadyForDomain({ x: shifted })).toBe(true);
-            source.disposeSubtree();
+            source.dispose();
         }
     );
 
@@ -470,7 +501,7 @@ describe("FigWigSource", () => {
         expect(queries[2].options.binSize).toBe(1000);
         expect(source.isDataReadyForDomain({ x: domain })).toBe(true);
         expect(readers).toHaveLength(1);
-        source.disposeSubtree();
+        source.dispose();
     });
 
     it("uses required aligned summaries at coarse fast resolution and clips published bins", async () => {
@@ -502,7 +533,7 @@ describe("FigWigSource", () => {
         expect(
             rows().every((d) => Number.isFinite(d.score) && d.start < d.end)
         ).toBe(true);
-        source.disposeSubtree();
+        source.dispose();
     });
 
     it("does not align an entirely out-of-file chromosome tail back into earlier data", async () => {
@@ -518,7 +549,7 @@ describe("FigWigSource", () => {
             { chrom: "chr2", start: 0, end: 400, score: 0, sampleId: "A" },
             { chrom: "chr2", start: 0, end: 400, score: 0, sampleId: "B" },
         ]);
-        source.disposeSubtree();
+        source.dispose();
     });
 
     it("switches modes and fine/coarse resolutions reactively while retaining the reader", async () => {
@@ -568,7 +599,7 @@ describe("FigWigSource", () => {
         expect(queries.at(-1).options.requireSummaries).toBe(false);
         expect(readers).toHaveLength(1);
         expect(readers[0].getHeader).toHaveBeenCalledTimes(1);
-        source.disposeSubtree();
+        source.dispose();
     });
 
     it("defaults to fast mode and uses the finest summary at two pixels without requesting sub-tile bins", async () => {
@@ -583,7 +614,7 @@ describe("FigWigSource", () => {
             missing: "zero",
             requireSummaries: true,
         });
-        source.disposeSubtree();
+        source.dispose();
     });
 
     it("switches from summaries at the actual four-pixel boundary rather than rounded raw bin width", async () => {
@@ -604,7 +635,7 @@ describe("FigWigSource", () => {
             missing: "omit",
             requireSummaries: false,
         });
-        source.disposeSubtree();
+        source.dispose();
     });
 
     it.each([
@@ -645,7 +676,7 @@ describe("FigWigSource", () => {
                 missing: required ? "zero" : "omit",
                 requireSummaries: required,
             });
-            source.disposeSubtree();
+            source.dispose();
         }
     );
 
@@ -681,7 +712,7 @@ describe("FigWigSource", () => {
         });
         expect(readers).toHaveLength(1);
         expect(readers[0].getHeader).toHaveBeenCalledTimes(1);
-        source.disposeSubtree();
+        source.dispose();
     });
 
     it("reports unavailable required summaries without issuing an exact fallback query", async () => {
@@ -702,7 +733,7 @@ describe("FigWigSource", () => {
             detail: "Required summaries unavailable",
         });
         expect(source.isDataReadyForDomain({ x: [0, 1000] })).toBe(false);
-        source.disposeSubtree();
+        source.dispose();
     });
 
     it.each([
@@ -743,7 +774,7 @@ describe("FigWigSource", () => {
             expect(statuses.at(-1).status).toBe("error");
             expect(statuses.at(-1).detail).toContain(detail);
             expect(source.isDataReadyForDomain({ x: [0, 100] })).toBe(false);
-            source.disposeSubtree();
+            source.dispose();
         }
     );
 });

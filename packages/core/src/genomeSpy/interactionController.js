@@ -205,7 +205,7 @@ export default class InteractionController {
         this.#renderPickingFramebuffer();
         const result = this.#readPickingId(point.x, point.y);
         const uniqueId = await result;
-        if (requestId !== this.#pickingRequestId) {
+        if (requestId !== this.#pickingRequestId || !this.#canPick()) {
             return { status: "invalidated" };
         }
 
@@ -1062,13 +1062,21 @@ export default class InteractionController {
      * @returns {Promise<boolean> | undefined}
      */
     #handlePicking(x, y, shouldApply = () => true, onApplied, after) {
+        if (!this.#canPick()) {
+            onApplied?.(undefined);
+            return;
+        }
         const requestId = this.#pickingRequestId;
         this.#renderPickingFramebuffer();
         const result = this.#readPickingId?.(x, y) ?? 0;
 
         /** @param {number | null} uniqueId */
         const applyResult = (uniqueId) => {
-            if (requestId !== this.#pickingRequestId || !shouldApply()) {
+            if (
+                requestId !== this.#pickingRequestId ||
+                !this.#canPick() ||
+                !shouldApply()
+            ) {
                 return false;
             }
 
@@ -1184,7 +1192,7 @@ export default class InteractionController {
                         continue;
                     }
                     const datum = view
-                        .getCollector()
+                        .getDataReadout()
                         ?.findDatumByUniqueId(uniqueId);
                     if (datum) {
                         const cellIndex = this.#resolveCellIndex?.(

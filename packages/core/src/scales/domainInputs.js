@@ -18,9 +18,8 @@ import {
     getIntervalSelection,
     normalizeIntervalForSelection,
 } from "./selectionDomainUtils.js";
+import { getAccessorDomainKey } from "../encoder/accessor.js";
 import { getPrimaryChannel } from "../encoder/encoder.js";
-import { collectDomainSensitiveScaleChannels } from "../data/flowNode.js";
-import { isDataReady } from "../data/dataReadiness.js";
 import deepEqual from "../utils/deepEqual.js";
 import { DOMAIN_UPDATE_PRIORITY } from "./domainRuntime.js";
 
@@ -242,8 +241,9 @@ export default function createDomainInputs({
                 }
                 if (!member.view.mark.encoders?.[member.channel]) return false;
                 if (accessors.get(member).every((a) => a.constant)) return true;
-                const collector = member.view.getCollector();
-                return !!collector && isDataReady(collector);
+                return (
+                    member.view.getDataReadout()?.isPublicationReady() ?? false
+                );
             });
 
         /** @param {import("../utils/domainArray.js").DomainArray | undefined} data */
@@ -374,13 +374,13 @@ export default function createDomainInputs({
             },
         });
 
-        const viewportChanged = () => {
-            if (owner.state.phase === "ready") scheduler.schedule(false);
-            else request("viewport");
-        };
         for (const resolution of viewportDependencies) {
             disposers.push(
-                resolution.getDomainRef().subscribe(viewportChanged)
+                resolution.getDomainRef().subscribe(() => {
+                    if (owner.state.phase === "ready")
+                        scheduler.schedule(false);
+                    else request("viewport");
+                })
             );
         }
         disposers.push(() => scheduler.clear());
@@ -436,33 +436,42 @@ export default function createDomainInputs({
             runtime.flushNow({ afterTransaction: true });
         };
 
+        // The same bound accessors drive domain extraction and invalidation.
         // A domain-sensitive flow must not invalidate its own inferred domain.
-        /** @type {Set<import("../data/collector.js").default>} */
-        const subscribed = new Set();
+        /** @type {Map<import("../data/dataReadout.js").DataReadout, {keys: Set<string>, sensitive: Set<import("../spec/channel.js").ChannelWithScale>}>} */
+        const subscriptions = new Map();
         for (const member of dataMembers) {
-            const collector = member.view.getCollector();
-            if (!collector || subscribed.has(collector)) continue;
+            const readout = member.view.getDataReadout();
+            if (!readout) continue;
 
-            const bound = accessors.get(member);
-            if (!bound.length) continue;
+            let subscription = subscriptions.get(readout);
+            if (!subscription) {
+                subscription = {
+                    keys: new Set(),
+                    sensitive: member.view.getDomainSensitiveScaleChannels(),
+                };
+                subscriptions.set(readout, subscription);
+            }
 
-            if (!explicit) {
-                const sensitive =
-                    collectDomainSensitiveScaleChannels(collector);
+            for (const accessor of accessors.get(member)) {
                 if (
-                    bound.every((accessor) =>
-                        sensitive.has(
-                            /** @type {import("../spec/channel.js").ChannelWithScale} */ (
-                                getPrimaryChannel(accessor.scaleChannel)
-                            )
+                    !explicit &&
+                    subscription.sensitive.has(
+                        /** @type {import("../spec/channel.js").ChannelWithScale} */ (
+                            getPrimaryChannel(accessor.scaleChannel)
                         )
                     )
                 )
                     continue;
+                subscription.keys.add(getAccessorDomainKey(accessor, type));
             }
+        }
 
-            subscribed.add(collector);
-            disposers.push(collector.subscribeDomainChanges(dataChanged));
+        for (const [readout, { keys }] of subscriptions) {
+            for (const key of keys)
+                disposers.push(
+                    readout.subscribeDomainChanges(key, dataChanged)
+                );
         }
 
         return {

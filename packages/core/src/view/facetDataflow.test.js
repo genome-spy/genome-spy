@@ -2,8 +2,9 @@ import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { createAndInitialize, renderToLayout } from "./testUtils.js";
 import { createHeadlessEngine } from "../genomeSpy/headlessBootstrap.js";
 import FacetView from "./facetView.js";
-import { UNIQUE_ID_KEY } from "../data/transforms/identifier.js";
+import { UNIQUE_ID_KEY } from "../data/columnar/kernels/identifierAllocator.js";
 import { createTopLevelDatasetApi } from "./viewMutationApi.js";
+import { getMarkData } from "../rendering/immediate/markData.js";
 
 const data = [
     { g: "A", v: 1 },
@@ -29,7 +30,7 @@ async function initialize(overrides) {
 function output(view, name = "points") {
     return /** @type {import("./unitView.js").default} */ (
         view.getDescendants().find((v) => v.name === name)
-    ).getCollector();
+    ).getDataReadout();
 }
 
 /** @param {object[][]} files */
@@ -73,13 +74,20 @@ test("tuple facets isolate layered transforms and leave child-owned data ungroup
                     name: "ranks",
                     mark: "point",
                     transform: [
-                        { type: "filter", expr: "datum.v > 1" },
+                        { type: "filter", expr: "datum.v > 5" },
                         {
                             type: "collect",
                             sort: { field: "v", order: "descending" },
                         },
                         { type: "window", ops: ["row_number"], as: ["rank"] },
                     ],
+                    encoding: {
+                        y: {
+                            expr: "datum.v * 2",
+                            type: "quantitative",
+                            scale: { nice: false, zero: false },
+                        },
+                    },
                 },
                 {
                     name: "constant",
@@ -90,21 +98,22 @@ test("tuple facets isolate layered transforms and leave child-owned data ungroup
             ],
         },
     });
-    expect(output(view, "means").facetBatches.get(["R", "A"])).toMatchObject([
-        { mean: 2, y0: 0, y1: 2 },
-    ]);
-    expect(output(view, "means").facetBatches.get(["R", "B"])).toMatchObject([
-        { mean: 15, y0: 0, y1: 15 },
-    ]);
     expect(
-        output(view, "ranks")
-            .facetBatches.get(["R", "B"])
-            .map((d) => [d.v, d.rank])
-    ).toEqual([
-        [20, 1],
-        [10, 2],
+        Array.from(output(view, "means").getFacetRows(["R", "A"]))
+    ).toMatchObject([{ mean: 2, y0: 0, y1: 2 }]);
+    expect(
+        Array.from(output(view, "means").getFacetRows(["R", "B"]))
+    ).toMatchObject([{ mean: 15, y0: 0, y1: 15 }]);
+    const ranks = /** @type {import("./unitView.js").default} */ (
+        view.getDescendants().find((child) => child.name === "ranks")
+    );
+    expect(getMarkData(ranks.mark, { facetId: ["R", "A"] })).toEqual([]);
+    expect(getMarkData(ranks.mark, { facetId: ["R", "B"] })).toMatchObject([
+        { v: 20, rank: 1 },
+        { v: 10, rank: 2 },
     ]);
-    expect(Array.from(output(view, "constant").facetBatches.keys())).toEqual([
+    expect(ranks.getScaleResolution("y").getDomain()).toEqual([20, 40]);
+    expect(Array.from(output(view, "constant").getFacetIds())).toEqual([
         undefined,
     ]);
     expect(Array.from(output(view, "constant").getData())).toMatchObject([
@@ -127,9 +136,13 @@ test("outer transforms determine membership before child field edits", async () 
             ],
         },
     });
-    expect(output(view).facetBatches.get(["A"])).toMatchObject([{ v: 2 }]);
-    expect(output(view).facetBatches.get(["B"])).toMatchObject([{ v: 15 }]);
-    expect(Array.from(view.flowHandle.collector.getData())).toEqual([
+    expect(Array.from(output(view).getFacetRows(["A"]))).toMatchObject([
+        { v: 2 },
+    ]);
+    expect(Array.from(output(view).getFacetRows(["B"]))).toMatchObject([
+        { v: 15 },
+    ]);
+    expect(Array.from(view.getDataReadout().getData())).toEqual([
         { g: "A", v: 2 },
         { g: "B", v: 15 },
     ]);
@@ -154,37 +167,30 @@ test("replay retains empty cells, unique identifiers and a static graph; disposa
     const result = output(view);
     view.paramRuntime.setValue("lower", 5);
     view.paramRuntime.flushNow();
-    expect(result.facetBatches.get(["A"])[0].count).toBe(0);
-    expect(result.facetBatches.get(["B"])[0].count).toBe(2);
+    expect(Array.from(result.getFacetRows(["A"]))[0].count).toBe(0);
+    expect(Array.from(result.getFacetRows(["B"]))[0].count).toBe(2);
     expect(view.getSize()).toEqual(size);
     expect(
         new Set(Array.from(result.getData(), (d) => d[UNIQUE_ID_KEY])).size
     ).toBe(2);
     const flow = view.context.dataFlow;
-    const nodeCount = () => {
-        const nodes = new Set();
-        flow.dataSources.forEach((s) => s.visit((n) => nodes.add(n)));
-        return nodes.size;
-    };
+    const nodeCount = () =>
+        Array.from(view.context.columnarBinding.debugNodes()).length;
     const initial = nodeCount();
     const source =
         /** @type {import("../data/sources/inlineSource.js").default} */ (
-            view.flowHandle.dataSource
+            view.getDataSource()
         );
     source.updateDynamicData(
         Array.from({ length: 50 }, (_, g) => ({ g, v: 10 }))
     );
-    expect(Array.from(result.facetBatches.keys()).filter(Boolean)).toHaveLength(
-        50
-    );
+    expect(Array.from(result.getFacetIds()).filter(Boolean)).toHaveLength(50);
     expect(view.getSize().width.px).toBeGreaterThan(size.width.px);
     expect(nodeCount()).toBe(initial);
     source.updateDynamicData([{ g: "C", v: 6 }]);
-    expect(Array.from(result.facetBatches.keys()).filter(Boolean)).toEqual([
-        ["C"],
-    ]);
+    expect(Array.from(result.getFacetIds()).filter(Boolean)).toEqual([["C"]]);
     view.disposeSubtree();
-    expect(flow.collectors).toEqual([]);
+    expect(nodeCount()).toBe(0);
     expect(flow.dataSources).toEqual([]);
 });
 
@@ -221,8 +227,8 @@ test("shared foreign relation updates replay every facet", async () => {
     await vi.waitFor(() =>
         expect(Array.from(result.getData(), (d) => d.value)).toEqual([9, 9])
     );
-    expect(result.facetBatches.get(["A"])[0].value).toBe(9);
-    expect(result.facetBatches.get(["B"])[0].value).toBe(9);
+    expect(Array.from(result.getFacetRows(["A"]))[0].value).toBe(9);
+    expect(Array.from(result.getFacetRows(["B"]))[0].value).toBe(9);
 });
 
 test("multi-file lookup retains forward references and physical row shapes through replay", async () => {
@@ -257,36 +263,40 @@ test("multi-file lookup retains forward references and physical row shapes throu
             ],
         },
     });
-    expect(output(view).facetBatches.get(["A"])).toMatchObject([
+    expect(Array.from(output(view).getFacetRows(["A"]))).toMatchObject([
         { other: 3, scaled: 3, rank: 1 },
         { other: 1, scaled: 1, rank: 2, extra: 9 },
     ]);
     view.paramRuntime.setValue("factor", 2);
     view.paramRuntime.flushNow();
-    expect(output(view).facetBatches.get(["B"])).toMatchObject([
+    expect(Array.from(output(view).getFacetRows(["B"]))).toMatchObject([
         { other: 20, scaled: 40, rank: 1 },
         { other: 10, scaled: 20, rank: 2, extra: 8 },
     ]);
     expect(fetch).toHaveBeenCalledTimes(2);
 });
 
-test.each([
-    "displace1d",
-    "filterScoredLabels",
-    "packLegendLabels",
-    "axisLabelLayout",
-    "collect",
-])("rejects unsupported %s on inherited facet data", async (type) => {
-    await expect(
-        initialize({
-            spec: {
-                mark: "point",
-                transform: [/** @type {any} */ ({ type, groupby: ["v"] })],
-            },
-        })
-    ).rejects.toThrow(
-        type === "collect"
-            ? /cannot repartition/
-            : /does not support inherited facet/
-    );
+test("rejects unsupported transforms on inherited facet data", async () => {
+    for (const type of [
+        "displace1d",
+        "filterScoredLabels",
+        "packLegendLabels",
+        "axisLabelLayout",
+        "collect",
+    ]) {
+        await expect(
+            createHeadlessEngine({
+                data: { values: data },
+                facet: { field: "g" },
+                spec: {
+                    mark: "point",
+                    transform: [/** @type {any} */ ({ type, groupby: ["v"] })],
+                },
+            })
+        ).rejects.toThrow(
+            type === "collect"
+                ? /cannot repartition/
+                : /does not support inherited facet/
+        );
+    }
 });

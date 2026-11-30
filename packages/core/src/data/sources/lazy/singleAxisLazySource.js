@@ -1,5 +1,7 @@
 import DataSource from "../dataSource.js";
 
+/** @typedef {import("../../dataReadout.js").Datum[][] | import("../../columnar/block.js").Block} WindowData */
+
 /**
  * @typedef {Partial<Record<import("../../../spec/channel.js").PrimaryPositionalChannel, number[]>>} DataReadinessRequest
  */
@@ -167,35 +169,24 @@ export default class SingleAxisLazySource extends DataSource {
     }
 
     /**
-     * Resets the data flow and propagates the data, which should be an array of data chunks.
-     * A chunk is an ordinary array of data objects. Typically all data objects are stored
-     * in a single chunk, but sometimes they may be split into multiple chunks, e.g., one per
-     * chromosome.
-     *
-     * @param {import("../../flowNode.js").Datum[][]} chunks An array of data chunks.
+     * Publish one file batch as row chunks or an owned column block.
+     * @param {WindowData} data
      * @param {number[]} [loadedDomain] Continuous interval covered by the batch.
      * @protected
      */
-    publishData(chunks, loadedDomain = this.scaleResolution.getDomain()) {
+    publishData(data, loadedDomain = this.scaleResolution.getDomain()) {
         this._lastLoadedDomain = Array.from(loadedDomain);
         this.reset();
-        this.beginBatch({ type: "file" });
 
-        for (const data of chunks) {
-            for (const d of data) {
-                this._propagate(d);
-            }
+        /** @type {import("../../../types/flowBatch.js").FileBatch} */
+        const file = { type: "file" };
+        if (Array.isArray(data)) {
+            this.publishFileRows(file, data);
+        } else {
+            this.acceptColumnBlock(file, data);
         }
 
         this.complete();
-    }
-
-    /**
-     * Reloads the current domain when downstream transforms repropagate and no
-     * collector is available upstream to replay stored data.
-     */
-    repropagate() {
-        this.requestDataForDomain(this.scaleResolution.getDomain());
     }
 
     /**
@@ -235,6 +226,10 @@ export default class SingleAxisLazySource extends DataSource {
      *
      * @returns {number[] | undefined}
      */
+    get publicationCoverage() {
+        return this._lastLoadedDomain ?? null;
+    }
+
     getLoadedDomain() {
         return this._lastLoadedDomain;
     }

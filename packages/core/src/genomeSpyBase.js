@@ -1,4 +1,5 @@
-import { iterateDataDependencies } from "./data/dataReadiness.js";
+import { iterateViewDataDependencies } from "./data/dataReadiness.js";
+import { initializeColumnarViewData } from "./data/columnarViewBinding.js";
 import DataSource from "./data/sources/dataSource.js";
 import {
     createContainerUi,
@@ -13,10 +14,7 @@ import EventListenerRegistry from "./genomeSpy/eventListenerRegistry.js";
 import InputBindingManager from "./genomeSpy/inputBindingManager.js";
 
 import { calculateCanvasSize } from "./view/viewUtils.js";
-import {
-    initializeViewData,
-    refreshVisibility,
-} from "./genomeSpy/viewDataInit.js";
+import { refreshVisibility } from "./genomeSpy/viewDataInit.js";
 import UnitView from "./view/unitView.js";
 
 import Animator from "./utils/animator.js";
@@ -96,6 +94,10 @@ export default class GenomeSpy {
 
     #destroyed = false;
     #launchPending = false;
+
+    /** @type {number | undefined} */
+    #renderedPublicationRevision;
+
     #layoutReflowRequested = false;
     /** @type {unknown} */
     #launchRuntimeError;
@@ -419,11 +421,8 @@ export default class GenomeSpy {
         await this.#initializeGenomeStore();
         const context = this.#createViewContext();
         await this.#initializeViewHierarchy(context);
-        await initializeViewData(
-            this.viewRoot,
-            context.dataFlow,
-            context.textMetrics,
-            (flow) => this.broadcast("dataFlowBuilt", flow)
+        await initializeColumnarViewData(this.viewRoot, (flow) =>
+            this.broadcast("dataFlowBuilt", flow)
         );
         this.#finalizeViewInitialization(context);
     }
@@ -635,7 +634,10 @@ export default class GenomeSpy {
             readPickingId: this.#renderingBackend.readPickingId,
             resolveCellIndex: (...args) => this.#resolveCellIndex?.(...args),
             reportError: this.#reportRuntimeError.bind(this),
-            canPick: () => Boolean(this.viewRoot?.hasRendered()),
+            canPick: () =>
+                Boolean(this.viewRoot?.hasRendered()) &&
+                this.#renderedPublicationRevision ===
+                    this.viewRoot.context.columnarBinding?.publicationRevision,
         });
     }
 
@@ -963,6 +965,7 @@ export default class GenomeSpy {
 
     computeLayout() {
         this.#layoutReflowRequested = false;
+        this.#renderedPublicationRevision = undefined;
         this.#canvasWrapper.style.flexGrow =
             this.viewRoot.getSize().height.grow > 0 ? "1" : "0";
         this.#renderCoordinator.computeLayout();
@@ -990,7 +993,12 @@ export default class GenomeSpy {
         }
 
         this.#interactionController?.invalidatePendingPicks();
+        // Capture the publication used to draw this frame before any observer
+        // can schedule another update.
+        const revision =
+            this.viewRoot.context.columnarBinding?.publicationRevision;
         this.#renderCoordinator.renderAll();
+        this.#renderedPublicationRevision = revision;
     }
 
     renderPickingFramebuffer() {
@@ -1044,11 +1052,7 @@ async function loadSvgRenderer() {
  * @param {View} view
  */
 function hasRemoteLazyDataSource(view) {
-    const collector = view.flowHandle?.collector;
-    return (
-        !!collector &&
-        iterateDataDependencies(collector).some(
-            (node) => node instanceof DataSource && node.isRemoteLazy
-        )
+    return iterateViewDataDependencies(view).some(
+        (node) => node instanceof DataSource && node.isRemoteLazy
     );
 }

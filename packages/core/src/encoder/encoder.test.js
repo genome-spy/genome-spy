@@ -12,7 +12,7 @@ import {
     getEncoderDataAccessor,
     isNonMarkPropertyChannel,
 } from "./encoder.js";
-import { UNIQUE_ID_KEY } from "../data/transforms/identifier.js";
+import { UNIQUE_ID_KEY } from "../data/columnar/kernels/identifierAllocator.js";
 import {
     createIntervalSelection,
     createSinglePointSelection,

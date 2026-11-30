@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 
 import DataSource from "../data/sources/dataSource.js";
-import { loadViewSubtreeData } from "../data/flowInit.js";
+import { loadDataSourceOnce } from "../data/flowInit.js";
 import { registerLazyDataSource } from "../data/sources/lazy/lazyDataSourceRegistry.js";
 import {
     captureMutationAcidIdentities,
@@ -458,7 +458,6 @@ describe("View mutation acid scenarios", () => {
         const loadPlans = [
             Promise.resolve([{ pos: 1, value: 2, group: "a" }]),
             secondLoad.promise,
-            Promise.resolve([{ pos: 3, value: 4, group: "b" }]),
         ];
         /** @type {DataSource[]} */
         const loadCalls = [];
@@ -468,13 +467,12 @@ describe("View mutation acid scenarios", () => {
         try {
             const { view, api } =
                 await createViewMutationAcidHarness(makeAsyncAcidSpec());
-            const source = getRequiredView(view, "trackA").flowHandle
-                ?.dataSource;
+            const source = getRequiredView(view, "trackA").getDataSource();
             if (!source) {
                 throw new Error("Expected trackA to have a data source.");
             }
 
-            const inFlightLoad = loadViewSubtreeData(view, new Set([source]));
+            const inFlightLoad = loadDataSourceOnce(source);
             const insertPromise = api.insert(
                 "root",
                 makeAsyncTrackSpec("trackB", "Track B", "shared"),
@@ -490,8 +488,8 @@ describe("View mutation acid scenarios", () => {
             await inFlightLoad;
 
             const insertedView = getRequiredView(view, "trackB");
-            expect(loadCalls).toHaveLength(3);
-            expect(insertedView.flowHandle?.dataSource).toBe(source);
+            expect(loadCalls).toHaveLength(2);
+            expect(insertedView.getDataSource()).toBe(source);
             expect(countCollectorRows(insertedView)).toBeGreaterThan(0);
         } finally {
             unregister();
@@ -516,7 +514,7 @@ describe("View mutation acid scenarios", () => {
             const baselineIdentity = captureMutationAcidIdentities(view);
             const baselineSnapshot = createMutationAcidSnapshot(view);
             const baselineDataSourceCount = context.dataFlow.dataSources.length;
-            const baselineCollectorCount = context.dataFlow.collectors.length;
+            const baselineCollectorCount = countReadouts(context);
 
             await api.transaction(async (views) => {
                 const trackA = views.get({ scope: [], view: "trackA" });
@@ -539,9 +537,7 @@ describe("View mutation acid scenarios", () => {
             expect(context.dataFlow.dataSources).toHaveLength(
                 baselineDataSourceCount
             );
-            expect(context.dataFlow.collectors).toHaveLength(
-                baselineCollectorCount
-            );
+            expect(countReadouts(context)).toBe(baselineCollectorCount);
 
             const restoredIdentity = captureMutationAcidIdentities(view);
             expect(restoredIdentity.views).toHaveLength(
@@ -633,7 +629,7 @@ describe("View mutation acid scenarios", () => {
         const baselineSnapshot = createMutationAcidSnapshot(view);
         const baselineIdentity = captureMutationAcidIdentities(view);
         const baselineDataSourceCount = context.dataFlow.dataSources.length;
-        const baselineCollectorCount = context.dataFlow.collectors.length;
+        const baselineCollectorCount = countReadouts(context);
         const tracksView = getRequiredView(view, "tracks");
 
         // The inserted child has no local data declaration. It must inherit the
@@ -648,7 +644,7 @@ describe("View mutation acid scenarios", () => {
             const insertedView = getRequiredView(view, "summary");
 
             expect(insertedView.dataParent).toBe(tracksView);
-            expect(insertedView.flowHandle?.dataSource).toBeUndefined();
+            expect(insertedView.getDataSource()).toBeUndefined();
             expect(
                 getCollectorData(insertedView).map((datum) => datum.scaledValue)
             ).toEqual([4, 8]);
@@ -660,9 +656,7 @@ describe("View mutation acid scenarios", () => {
         expect(context.dataFlow.dataSources).toHaveLength(
             baselineDataSourceCount
         );
-        expect(context.dataFlow.collectors).toHaveLength(
-            baselineCollectorCount
-        );
+        expect(countReadouts(context)).toBe(baselineCollectorCount);
 
         const restoredIdentity = captureMutationAcidIdentities(view);
         expect(restoredIdentity.views).toHaveLength(
@@ -769,7 +763,7 @@ describe("View mutation acid scenarios", () => {
         );
         const baselineSnapshot = createMutationAcidSnapshot(view);
         const baselineDataSourceCount = context.dataFlow.dataSources.length;
-        const baselineCollectorCount = context.dataFlow.collectors.length;
+        const baselineCollectorCount = countReadouts(context);
         const reusableSpec = makeTrackSpec("reusedTrack", "Reusable");
         const originalReusableSpec = structuredClone(reusableSpec);
 
@@ -816,9 +810,7 @@ describe("View mutation acid scenarios", () => {
         expect(context.dataFlow.dataSources).toHaveLength(
             baselineDataSourceCount
         );
-        expect(context.dataFlow.collectors).toHaveLength(
-            baselineCollectorCount
-        );
+        expect(countReadouts(context)).toBe(baselineCollectorCount);
     });
 
     test("restores nested container mutations without disturbing sibling branches", async () => {
@@ -828,7 +820,7 @@ describe("View mutation acid scenarios", () => {
         const baselineSnapshot = createMutationAcidSnapshot(view);
         const overviewView = getRequiredView(view, "overview");
         const overviewTrackView = getRequiredView(view, "overviewTrack");
-        const overviewTrackCollector = overviewTrackView.flowHandle?.collector;
+        const overviewTrackCollector = overviewTrackView.getDataReadout();
 
         // Mutating an inner concat should use that concat's child list and
         // guide/data lifecycle without touching sibling branches.
@@ -847,9 +839,7 @@ describe("View mutation acid scenarios", () => {
 
         expect(getRequiredView(view, "overview")).toBe(overviewView);
         expect(getRequiredView(view, "overviewTrack")).toBe(overviewTrackView);
-        expect(overviewTrackView.flowHandle?.collector).toBe(
-            overviewTrackCollector
-        );
+        expect(overviewTrackView.getDataReadout()).toBe(overviewTrackCollector);
         expect(createMutationAcidSnapshot(view)).toEqual(baselineSnapshot);
     });
 
@@ -864,7 +854,7 @@ describe("View mutation acid scenarios", () => {
 
         /** @type {import("../data/sources/dataSource.js").default | undefined} */
         let removedDataSource;
-        /** @type {import("../data/collector.js").default | undefined} */
+        /** @type {import("../data/dataReadout.js").DataReadout | undefined} */
         let removedCollector;
         /** @type {import("../types/embedApi.js").ViewHandle | undefined} */
         let removedHandle;
@@ -883,8 +873,8 @@ describe("View mutation acid scenarios", () => {
                 makeTrackSpec("trackC", "Track C")
             );
             const removedView = getRequiredView(view, "trackB");
-            removedDataSource = removedView.flowHandle?.dataSource;
-            removedCollector = removedView.flowHandle?.collector;
+            removedDataSource = removedView.getDataSource();
+            removedCollector = removedView.getDataReadout();
 
             await views.move(trackC, { index: 0 });
             await views.remove(removedHandle);
@@ -895,7 +885,9 @@ describe("View mutation acid scenarios", () => {
         expect(requestLayoutReflow).toHaveBeenCalledTimes(1);
         expect(removedHandle?.isAlive()).toBe(false);
         expect(context.dataFlow.dataSources).not.toContain(removedDataSource);
-        expect(context.dataFlow.collectors).not.toContain(removedCollector);
+        expect(
+            view.getDescendants().map((child) => child.getDataReadout())
+        ).not.toContain(removedCollector);
         expect(
             api
                 .root()
@@ -914,7 +906,7 @@ describe("View mutation acid scenarios", () => {
         );
         const baselineSnapshot = createMutationAcidSnapshot(view);
         const baselineDataSourceCount = context.dataFlow.dataSources.length;
-        const baselineCollectorCount = context.dataFlow.collectors.length;
+        const baselineCollectorCount = countReadouts(context);
 
         requestLayoutReflow.mockClear();
 
@@ -937,9 +929,7 @@ describe("View mutation acid scenarios", () => {
         expect(context.dataFlow.dataSources).toHaveLength(
             baselineDataSourceCount
         );
-        expect(context.dataFlow.collectors).toHaveLength(
-            baselineCollectorCount
-        );
+        expect(countReadouts(context)).toBe(baselineCollectorCount);
         expect(createMutationAcidSnapshot(view)).toEqual(baselineSnapshot);
     });
 
@@ -1011,7 +1001,7 @@ describe("View mutation acid scenarios", () => {
             { contextOptions: { viewFactoryOptions: { wrapRoot: true } } }
         );
         const baselineDataSourceCount = context.dataFlow.dataSources.length;
-        const baselineCollectorCount = context.dataFlow.collectors.length;
+        const baselineCollectorCount = countReadouts(context);
         const root = api.root();
         const authored = api.get({ scope: [], view: "authoredTrack" });
 
@@ -1039,9 +1029,7 @@ describe("View mutation acid scenarios", () => {
         expect(context.dataFlow.dataSources).toHaveLength(
             baselineDataSourceCount
         );
-        expect(context.dataFlow.collectors).toHaveLength(
-            baselineCollectorCount
-        );
+        expect(countReadouts(context)).toBe(baselineCollectorCount);
     });
 
     test("fails fast for duplicate names outside explicit scopes", async () => {
@@ -1101,7 +1089,7 @@ describe("View mutation acid scenarios", () => {
             { scope: "trackB" }
         );
         const trackBView = getRequiredView(view, "trackB");
-        const trackBCollector = trackBView.flowHandle?.collector;
+        const trackBCollector = trackBView.getDataReadout();
 
         // Both tracks share one named data source. Removing the inserted track
         // must dispose only its collector branch, leaving later named-data
@@ -1121,7 +1109,9 @@ describe("View mutation acid scenarios", () => {
         ]);
 
         expect(countCollectorRows(trackAView)).toBe(1);
-        expect(context.dataFlow.collectors).not.toContain(trackBCollector);
+        expect(
+            view.getDescendants().map((child) => child.getDataReadout())
+        ).not.toContain(trackBCollector);
         expect(
             api.resolve({ scope: ["trackB"], view: "trackB" })
         ).toBeUndefined();
@@ -1186,7 +1176,7 @@ function registerControlledAsyncSource(loadPlans, loadCalls) {
             // Propagate rows through the real dataflow path so the tests cover
             // collector wiring, not just source registration.
             for (const datum of data ?? []) {
-                this._propagate(datum);
+                this.appendRow(datum);
             }
 
             this.complete();
@@ -1269,13 +1259,22 @@ function getAxisDataStates(viewRoot, orient) {
 
 /**
  * @param {import("./view.js").default} view
- * @returns {import("../data/flowNode.js").Datum[]}
+ * @returns {import("../data/dataReadout.js").Datum[]}
  */
 function getCollectorData(view) {
-    const collector = view.flowHandle?.collector;
+    const collector = view.getDataReadout();
     if (!collector) {
         throw new Error("Expected view to have a collector.");
     }
 
     return Array.from(collector.getData());
+}
+
+/** @param {import("../types/viewContext.js").default} context */
+function countReadouts(context) {
+    return Array.from(
+        context.columnarBinding
+            .debugNodes()
+            .filter((node) => node.kind === "collector")
+    ).length;
 }

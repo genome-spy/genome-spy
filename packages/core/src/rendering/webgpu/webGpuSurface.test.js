@@ -98,7 +98,13 @@ vi.mock("../canvasSizeHelper.js", () => ({
 
 import WebGpuSurface from "./webGpuSurface.js";
 import WebGpuViewRenderingContext from "./webGpuViewRenderingContext.js";
-import { createWebGpuMarkConfig } from "./webGpuMarkAdapter.js";
+import { createWebGpuMarkConfig as translateMark } from "./webGpuMarkAdapter.js";
+import { getPackedMarkData } from "./webGpuMarkData.js";
+
+/** @param {Parameters<typeof translateMark>[0]} mark @param {Parameters<typeof translateMark>[1]} coords */
+function createWebGpuMarkConfig(mark, coords) {
+    return translateMark(mark, coords, getPackedMarkData(mark).data);
+}
 import { createHeadlessEngine } from "../../genomeSpy/headlessBootstrap.js";
 import Rectangle from "../../view/layout/rectangle.js";
 import UnitView from "../../view/unitView.js";
@@ -405,7 +411,6 @@ describe("WebGpuSurface", () => {
                 const { definition, config, properties } =
                     createWebGpuMarkConfig(
                         mark,
-                        {},
                         Rectangle.create(0, 0, 100, 50)
                     );
                 surface.updateMark(mark, definition, config, properties);
@@ -883,7 +888,6 @@ describe("WebGpuSurface", () => {
         mark.initializeData();
         const translated = createWebGpuMarkConfig(
             mark,
-            {},
             Rectangle.create(0, 0, 100, 50)
         );
         const surface = new WebGpuSurface(
@@ -1134,7 +1138,7 @@ describe("WebGpuSurface", () => {
             .filter((child) => child instanceof UnitView)
             .map((unit) => ({
                 mark: unit.mark,
-                ...createWebGpuMarkConfig(unit.mark, {}, Rectangle.ZERO),
+                ...createWebGpuMarkConfig(unit.mark, Rectangle.ZERO),
             }));
         const synchronize = () => {
             for (const { mark, definition, config, properties } of translations)
@@ -1192,7 +1196,7 @@ describe("WebGpuSurface", () => {
         );
         point.mark.initializeData();
         const coords = Rectangle.create(0, 0, 100, 50);
-        const translated = createWebGpuMarkConfig(point.mark, {}, coords);
+        const translated = createWebGpuMarkConfig(point.mark, coords);
         const config = /** @type {any} */ (translated.config);
         const thresholdSet = vi.fn();
         const ySet = vi.fn();
@@ -1247,7 +1251,7 @@ describe("WebGpuSurface", () => {
         expect(readSize).toHaveBeenCalled();
         expect(mocks.handle.values.size.default.set).toHaveBeenCalledWith(8);
 
-        const replacement = createWebGpuMarkConfig(point.mark, {}, coords);
+        const replacement = createWebGpuMarkConfig(point.mark, coords);
         const readReplacementSize = vi.spyOn(
             /** @type {any} */ (replacement.config).channels.size,
             "value",
@@ -1289,7 +1293,6 @@ describe("WebGpuSurface", () => {
         );
         const translated = createWebGpuMarkConfig(
             point.mark,
-            {},
             Rectangle.create(0, 0, 100, 50)
         );
         const config = /** @type {any} */ (translated.config);

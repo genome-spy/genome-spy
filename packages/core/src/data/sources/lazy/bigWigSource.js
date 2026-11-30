@@ -1,17 +1,18 @@
 import { withoutExprRef } from "../../../paramRuntime/paramUtils.js";
 import { registerBuiltInLazyDataSource } from "./lazyDataSourceRegistry.js";
-import IntervalUrlSource from "./intervalUrlSource.js";
-import { createDescriptorFieldAttacher } from "../urlDescriptor.js";
+import IntervalUrlSource, { writeCoordinate } from "./intervalUrlSource.js";
+import { markDenseColumn } from "../../columnar/fields.js";
 
-/**
- *
- */
-/** @extends {IntervalUrlSource<BigWigHandle, import("../../flowNode.js").Datum[][]>} */
+/** @typedef {import("./singleAxisLazySource.js").WindowData} WindowData */
+/** @typedef {import("../../../spec/channel.js").Scalar} Scalar */
+/** @typedef {import("./intervalUrlSource.js").CoordinateColumn} CoordinateColumn */
+
+/** @extends {IntervalUrlSource<BigWigHandle, WindowData>} */
 export default class BigWigSource extends IntervalUrlSource {
     /**
      * @typedef {object} BigWigHandle
      * @prop {import("@gmod/bbi").BigWig} bbi
-     * @prop {(datum: Record<string, any>) => Record<string, any>} attachFields
+     * @prop {[string, Scalar][]} fields
      * @prop {number[]} reductionLevels
      * @prop {string} url
      */
@@ -75,7 +76,7 @@ export default class BigWigSource extends IntervalUrlSource {
 
         const handle = {
             bbi,
-            attachFields: createDescriptorFieldAttacher(descriptor.fields),
+            fields: Object.entries(descriptor.fields ?? {}),
             reductionLevels,
             url: descriptor.url,
         };
@@ -95,7 +96,7 @@ export default class BigWigSource extends IntervalUrlSource {
      * @param {number[]} domain
      * @param {BigWigHandle[]} handles
      * @param {AbortSignal} signal
-     * @returns {Promise<{interval: number[], data: import("../../flowNode.js").Datum[][], windowSize: number} | undefined>}
+     * @returns {Promise<{interval: number[], data: WindowData, windowSize: number} | undefined>}
      */
     async loadWindow(domain, handles, signal) {
         // TODO: Postpone the initial load until layout is computed and remove 700.
@@ -116,112 +117,28 @@ export default class BigWigSource extends IntervalUrlSource {
 
         const interval = this.getChangedWindow(domain, windowSize);
         if (!interval) return;
-        return {
-            interval,
-            windowSize,
-            data: await this.discretizeAndLoad(
-                interval,
-                {
-                    load: (d, signal) =>
-                        this.#loadFeatures(
-                            d,
-                            handles,
-                            selectedReductionLevels,
-                            signal
-                        ),
-                    loadBatch: (intervals, signal) =>
-                        this.#loadFeatureBatches(
-                            intervals,
-                            handles,
-                            selectedReductionLevels,
-                            signal
-                        ),
-                },
-                signal
-            ),
-        };
-    }
-
-    /**
-     * @param {import("@genome-spy/core/genome/genome.js").DiscreteChromosomeInterval} interval
-     * @param {BigWigHandle[]} handles
-     * @param {number[]} selectedReductionLevels
-     * @param {AbortSignal} signal
-     */
-    async #loadFeatures(interval, handles, selectedReductionLevels, signal) {
-        const featuresByHandle = await Promise.all(
-            handles.map((handle, i) => {
-                const scale = bigWigScale(
-                    selectedReductionLevels[i],
-                    withoutExprRef(this.params.pixelsPerBin)
-                );
-
-                return handle.bbi
-                    .getFeatures(
-                        interval.chrom,
-                        interval.startPos,
-                        interval.endPos,
-                        {
-                            scale,
-                            signal,
-                        }
-                    )
-                    .then((features) =>
-                        mapFeatures(
-                            interval.chrom,
-                            features,
-                            handle.attachFields
-                        )
-                    );
-            })
-        );
-
-        return featuresByHandle.flat();
-    }
-
-    /**
-     * @param {import("@genome-spy/core/genome/genome.js").DiscreteChromosomeInterval[]} intervals
-     * @param {BigWigHandle[]} handles
-     * @param {number[]} selectedReductionLevels
-     * @param {AbortSignal} signal
-     */
-    async #loadFeatureBatches(
-        intervals,
-        handles,
-        selectedReductionLevels,
-        signal
-    ) {
+        const intervals =
+            this.genome.continuousToDiscreteChromosomeIntervals(interval);
+        const regions = intervals.map((d) => ({
+            refName: d.chrom,
+            start: d.startPos,
+            end: d.endPos,
+        }));
+        const pixelsPerBin = withoutExprRef(this.params.pixelsPerBin);
         const chunksByHandle = await Promise.all(
-            handles.map((handle, handleIndex) => {
-                const scale = bigWigScale(
-                    selectedReductionLevels[handleIndex],
-                    withoutExprRef(this.params.pixelsPerBin)
-                );
-
-                return handle.bbi
-                    .getFeaturesMulti(
-                        intervals.map((d) => ({
-                            refName: d.chrom,
-                            start: d.startPos,
-                            end: d.endPos,
-                        })),
-                        { scale, signal }
-                    )
-                    .then((chunks) =>
-                        chunks.map((features, intervalIndex) =>
-                            mapFeatures(
-                                intervals[intervalIndex].chrom,
-                                features,
-                                handle.attachFields
-                            )
-                        )
-                    );
-            })
+            handles.map((handle, i) =>
+                handle.bbi.getFeaturesMulti(regions, {
+                    scale: bigWigScale(
+                        selectedReductionLevels[i],
+                        pixelsPerBin
+                    ),
+                    signal,
+                })
+            )
         );
-
-        return intervals.map((_, intervalIndex) =>
-            chunksByHandle.flatMap((chunks) => chunks[intervalIndex])
-        );
+        signal.throwIfAborted();
+        const data = writeFeatureBlock(handles, regions, chunksByHandle);
+        return { interval, windowSize, data };
     }
 }
 
@@ -244,18 +161,79 @@ async function loadBigWigModules() {
 }
 
 /**
- * @param {string} chrom
- * @param {import("@gmod/bbi").Feature[]} features
- * @param {(datum: Record<string, any>) => Record<string, any>} attachFields
+ * @param {BigWigHandle[]} handles
+ * @param {{refName: string}[]} regions
+ * @param {import("@gmod/bbi").Feature[][][]} chunksByHandle
+ * @returns {import("../../columnar/block.js").Block}
  */
-function mapFeatures(chrom, features, attachFields) {
-    return features.map((f) =>
-        attachFields({
-            chrom,
-            start: f.start,
-            end: f.end,
-            score: f.score,
-        })
+function writeFeatureBlock(handles, regions, chunksByHandle) {
+    let length = 0;
+    for (const chunks of chunksByHandle) {
+        for (const features of chunks) length += features.length;
+    }
+    if (!length) return { length, columns: {} };
+
+    const chrom = new Array(length);
+    /** @type {CoordinateColumn} */
+    let start = new Uint32Array(length);
+    /** @type {CoordinateColumn} */
+    let end = new Uint32Array(length);
+    const score = new Array(length);
+    /** @type {Record<string, Scalar[] | CoordinateColumn>} */
+    const coreColumns = { chrom, start, end, score };
+    /** @type {Map<string, {values: Scalar[], present: number}>} */
+    const extraColumns = new Map();
+
+    let offset = 0;
+    for (const [regionIndex, region] of regions.entries()) {
+        for (const [handleIndex, handle] of handles.entries()) {
+            const features = chunksByHandle[handleIndex][regionIndex];
+            if (!features.length) continue;
+            const first = offset;
+            chrom.fill(region.refName, first, first + features.length);
+            for (const feature of features) {
+                start = writeCoordinate(start, offset, feature.start);
+                end = writeCoordinate(end, offset, feature.end);
+                score[offset] = feature.score;
+                offset++;
+            }
+            coreColumns.start = start;
+            coreColumns.end = end;
+
+            for (const [key, value] of handle.fields) {
+                if (key in coreColumns) {
+                    if (!Object.hasOwn(coreColumns, key)) {
+                        throw descriptorConflict(key);
+                    }
+                    const column = coreColumns[key];
+                    for (let i = first; i < offset; i++) {
+                        if (column[i] !== value) throw descriptorConflict(key);
+                    }
+                } else {
+                    let column = extraColumns.get(key);
+                    if (!column) {
+                        column = { values: new Array(length), present: 0 };
+                        extraColumns.set(key, column);
+                    }
+                    column.values.fill(value, first, offset);
+                    column.present += features.length;
+                }
+            }
+        }
+    }
+
+    for (const column of Object.values(coreColumns)) markDenseColumn(column);
+    for (const [name, { values, present }] of extraColumns) {
+        coreColumns[name] = values;
+        if (present === length) markDenseColumn(values);
+    }
+    return { length, columns: coreColumns };
+}
+
+/** @param {string} key */
+function descriptorConflict(key) {
+    return new Error(
+        'Descriptor field "' + key + '" conflicts with loaded datum.'
     );
 }
 

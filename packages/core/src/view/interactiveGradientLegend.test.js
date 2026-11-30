@@ -86,7 +86,7 @@ test.each([false, true])(
             unit.getScaleResolution("color")
         );
         expect(
-            Array.from(unit.getCollector().getData(), (row) =>
+            Array.from(unit.getDataReadout().getData(), (row) =>
                 unit.mark.encoders.fillOpacity(row)
             )
         ).toEqual([0.15, 1, 1, 1, 0.15, 0.15, 0.15, 0.15, 0.15]);
@@ -94,7 +94,7 @@ test.each([false, true])(
             .get("scores")
             .setValue(intervalSelection({ color: [30, Infinity] }));
         expect(
-            Array.from(unit.getCollector().getData(), (row) =>
+            Array.from(unit.getDataReadout().getData(), (row) =>
                 unit.mark.encoders.fillOpacity(row)
             )
         ).toEqual([0.15, 0.15, 0.15, 1, 1, 1, 0.15, 0.15, 0.15]);
@@ -198,7 +198,7 @@ test("numeric filters, consumer mapping, and sampling use the same range", async
     const other = /** @type {import("./unitView.js").default} */ (
         root.getDescendants().find((v) => v.name === "other")
     );
-    const rows = Array.from(other.getCollector().getData());
+    const rows = Array.from(other.getDataReadout().getData());
     expect(rows.map((row) => row.metrics.activation)).toEqual([3]);
     expect(other.mark.encoders.fillOpacity(rows[0])).toBe(1);
     expect(
@@ -213,7 +213,7 @@ test("numeric filters, consumer mapping, and sampling use the same range", async
     await root.paramRuntime.whenPropagated();
     expect(
         Array.from(
-            other.getCollector().getData(),
+            other.getDataReadout().getData(),
             (row) => row.metrics.activation
         )
     ).toEqual([100, 120]);
@@ -402,7 +402,7 @@ test("compatible outer hosts project independently, retain open bounds across do
             );
         expect(
             brush.mark.encoders.fillOpacity(
-                Array.from(brush.getCollector().getData())[0]
+                Array.from(brush.getDataReadout().getData())[0]
             )
         ).toBe(opacity);
     }
@@ -517,15 +517,15 @@ test("shared quantitative color/secondary-position fields retain missing values 
     const unit = /** @type {import("./unitView.js").default} */ (
         root.getDescendants().find((view) => view.name === "cells")
     );
-    const rows = Array.from(unit.getCollector().getData());
+    const readout = unit.getDataReadout();
     const { RectVertexBuilder } =
         await import("../rendering/webgl/gl/dataToVertices.js");
     const builder = new RectVertexBuilder({
         encoders: unit.mark.encoders,
         attributes: ["x", "x2", "fill"],
-        numItems: rows.length,
+        numItems: readout.getItemCount(),
     });
-    builder.addBatch(null, rows);
+    builder.addReadout(readout);
     const arrays = builder.toArrays().arrays;
     expect(Object.keys(arrays).filter((key) => key.includes("fill"))).toEqual([
         "attr_fill_x2",
@@ -535,7 +535,13 @@ test("shared quantitative color/secondary-position fields retain missing values 
     ).toBe(true);
     const { createWebGpuMarkConfig } =
         await import("../rendering/webgpu/webGpuMarkAdapter.js");
-    const { config } = createWebGpuMarkConfig(unit.mark, {}, unit.coords);
+    const { getPackedMarkData } =
+        await import("../rendering/webgpu/webGpuMarkData.js");
+    const { config } = createWebGpuMarkConfig(
+        unit.mark,
+        unit.coords,
+        getPackedMarkData(unit.mark).data
+    );
     const channels = /** @type {any} */ (config).channels;
     expect(channels.fill.data).toEqual(channels.x2.data);
     expect(Array.from(channels.fill.data).slice(-3).every(Number.isNaN)).toBe(
@@ -638,7 +644,7 @@ test("rect appearance overrides update reactively and cleared feedback keeps its
             brush.mark.properties
         ).shadowOpacity
     ).toBe(0);
-    const row = Array.from(brush.getCollector().getData())[0];
+    const row = Array.from(brush.getDataReadout().getData())[0];
     expect(brush.mark.encoders.stroke(row)).toBe("#663399");
     expect(brush.mark.encoders.fillOpacity(row)).toBe(0.25);
     expect(

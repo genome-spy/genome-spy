@@ -29,7 +29,7 @@ export function prepareCanvasRasterTiles(mark, resolution) {
     const { channel, readTile, type } = mark.getCellBinding();
     const signature = [
         resolution?.getMappingRef().get(),
-        mark.unitView.getCollector().dataRevision,
+        mark.unitView.getDataReadout().dataRevision,
         paintSpans,
         pickable,
     ];

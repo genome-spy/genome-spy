@@ -1,13 +1,15 @@
 import { getSpecErrorLocation } from "../../utils/specError.js";
 import { logError } from "../../utils/errorPresentation.js";
-import { read } from "vega-loader";
+import { formats, read } from "vega-loader";
 import {
     getFormat,
     hasGzipExtension,
+    isCsvDataFormat,
     responseType,
     toVegaLoaderFormat,
 } from "./dataUtils.js";
 import DataSource from "./dataSource.js";
+import { readDelimitedColumns } from "../formats/delimitedRead.js";
 import {
     activateExprRefProps,
     withoutExprRef,
@@ -21,8 +23,12 @@ import {
     UrlLimitExceededError,
 } from "./urlDescriptor.js";
 
+/** @typedef {import("../columnar/block.js").Block} Block */
+/** @typedef {{readColumns?: (content: ArrayBuffer) => Promise<Block>}} ColumnarFormat */
+
 const gzipMimeTypes = new Set(["application/gzip", "application/x-gzip"]);
 const textDecoder = new TextDecoder();
+const builtInDelimitedReaders = { csv: formats("csv"), tsv: formats("tsv") };
 
 /**
  * Loads eager data from URLs and transparently decompresses gzip-compatible
@@ -30,6 +36,7 @@ const textDecoder = new TextDecoder();
  */
 export default class UrlSource extends DataSource {
     #abortController = new AbortController();
+    #downstreamProcessingError = false;
 
     /**
      * @param {import("../../spec/data.js").UrlData} params
@@ -93,6 +100,7 @@ export default class UrlSource extends DataSource {
         const signal = this.#abortController.signal;
         const isCurrent = () => !this.disposed && !signal.aborted;
 
+        this.#downstreamProcessingError = false;
         this.setLoadingStatus("loading");
         this.reset();
 
@@ -118,12 +126,44 @@ export default class UrlSource extends DataSource {
                 const format = getFormat(this.params, firstUrl);
                 const type = responseType(format.type);
 
+                const reader = /** @type {ColumnarFormat | undefined} */ (
+                    formats(format.type)
+                );
+                /** @type {((content: string | ArrayBuffer) => Block | Promise<Block>) | undefined} */
+                let readColumns;
+                if (
+                    this.acceptColumnBlock &&
+                    descriptors.every((entry) => !entry.fields)
+                ) {
+                    if (
+                        type === "text" &&
+                        isCsvDataFormat(format) &&
+                        reader === builtInDelimitedReaders[format.type]
+                    ) {
+                        readColumns = (/** @type {string} */ content) =>
+                            readDelimitedColumns(
+                                content,
+                                toVegaLoaderFormat(format)
+                            );
+                    } else if (type === "arrayBuffer" && !format.parse) {
+                        readColumns = reader?.readColumns;
+                    }
+                }
+
                 /**
                  * @param {any} content
                  * @param {import("./urlDescriptor.js").UrlDescriptor} descriptor
+                 * @returns {Promise<import("./sourcePublication.js").SourceFile | undefined>}
                  */
                 const readAndParse = async (content, descriptor) => {
                     try {
+                        const file = {
+                            type: /** @type {const} */ ("file"),
+                            url: descriptor.url,
+                        };
+                        if (readColumns)
+                            return { file, block: await readColumns(content) };
+
                         /** @type {any[] | Promise<any[]>} */
                         const dataOrPromise = read(
                             content,
@@ -135,13 +175,13 @@ export default class UrlSource extends DataSource {
                                 : dataOrPromise;
                         if (!isCurrent()) return;
 
-                        this.beginBatch({ type: "file", url: descriptor.url });
-                        const attachFields = createDescriptorFieldAttacher(
-                            descriptor.fields
-                        );
-                        for (const d of data) {
-                            this._propagate(attachFields(d));
+                        if (descriptor.fields) {
+                            const attach = createDescriptorFieldAttacher(
+                                descriptor.fields
+                            );
+                            for (const row of data) attach(row);
                         }
+                        return { file, chunks: [data] };
                     } catch (e) {
                         if (!isCurrent()) return;
                         throw new Error(
@@ -172,13 +212,20 @@ export default class UrlSource extends DataSource {
 
                 if (!isCurrent()) return;
 
-                await Promise.all(
+                const files = await Promise.all(
                     loaded.map((entry) =>
                         entry
                             ? readAndParse(entry.content, entry.descriptor)
                             : undefined
                     )
                 );
+                if (!isCurrent()) return;
+                for (const batch of files) {
+                    if (!batch) continue;
+                    if ("block" in batch)
+                        this.acceptColumnBlock(batch.file, batch.block);
+                    else this.publishFileRows(batch.file, batch.chunks);
+                }
             }
         } catch (cause) {
             if (!(cause instanceof UrlLimitExceededError)) error = cause;
@@ -187,23 +234,47 @@ export default class UrlSource extends DataSource {
 
         // Finish failed/empty streams too, but never retry completion if it throws.
         try {
-            this.complete(!error);
+            this.complete(!error, error);
         } catch (cause) {
             error ??= cause;
         }
         if (!isCurrent()) return;
 
         if (error) {
-            logError(error);
-            this.setLoadingStatus(
-                "error",
-                error.message,
-                error.errorPhase ?? "processing",
-                getSpecErrorLocation(error)
-            );
-        } else {
+            this.#reportError(error, error.errorPhase ?? "processing");
+        } else if (!this.resultError) {
             this.setLoadingStatus("complete");
         }
+    }
+
+    get hasDownstreamProcessingError() {
+        return this.#downstreamProcessingError;
+    }
+
+    /**
+     * A load can report a downstream processing error for diagnostics.
+     * @param {unknown} error
+     * @param {{downstream?: boolean}} [options]
+     */
+    reportProcessingError(error, { downstream = false } = {}) {
+        if (this.resultError) return;
+        this.#downstreamProcessingError = downstream;
+        this.resultError = error;
+        this.#reportError(error, "processing");
+    }
+
+    /**
+     * @param {unknown} error
+     * @param {import("../../types/embedApi.js").DataLoadingEntry["errorPhase"]} phase
+     */
+    #reportError(error, phase) {
+        logError(error);
+        this.setLoadingStatus(
+            "error",
+            error instanceof Error ? error.message : String(error),
+            phase,
+            getSpecErrorLocation(error)
+        );
     }
 }
 

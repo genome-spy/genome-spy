@@ -283,7 +283,9 @@ describe("SvgViewRenderingContext", () => {
         });
         const unitView =
             /** @type {import("../../view/unitView.js").default} */ (view);
-        const datum = unitView.getCollector().facetBatches.get(undefined)[0];
+        const datum = Array.from(
+            unitView.getDataReadout().getFacetRows(undefined)
+        )[0];
         const order = unitView.mark.getOrder();
         const predicate = vi.spyOn(order, "predicate");
         const initialContext = new SvgViewRenderingContext(

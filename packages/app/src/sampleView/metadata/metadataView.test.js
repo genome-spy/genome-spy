@@ -1,3 +1,4 @@
+import { initializeColumnarViewData } from "@genome-spy/core/data/columnarViewBinding.js";
 // @vitest-environment jsdom
 // @ts-check
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -60,27 +61,15 @@ vi.mock("../../utils/ui/contextMenu.js", async (importOriginal) => {
 function assertFlowMatchesSubtree(metadataView, dataFlow) {
     const descendants = metadataView.getDescendants();
     const unitViews = descendants.filter((view) => view instanceof UnitView);
-    const collectingUnitViews = unitViews.filter(
-        (view) => view.flowHandle?.collector
-    );
+    const readouts = unitViews.filter((view) => view.getDataReadout());
     const dataSources = new Set(
-        descendants
-            .map((view) => view.flowHandle?.dataSource)
-            .filter((dataSource) => dataSource)
+        descendants.map((view) => view.getDataSource()).filter(Boolean)
     );
-    const collectors = new Set(
-        unitViews
-            .map((view) => view.flowHandle?.collector)
-            .filter((collector) => collector)
-    );
-    const observerCount = [...collectors].reduce(
-        (sum, collector) => sum + collector.observers.size,
-        0
-    );
-
+    const endpoints = metadataView.context.columnarBinding
+        .debugNodes()
+        .filter((node) => node.kind === "collector");
     expect(dataFlow.dataSources.length).toBe(dataSources.size);
-    expect(dataFlow.collectors.length).toBe(collectors.size);
-    expect(observerCount).toBe(collectingUnitViews.length);
+    expect(Array.from(endpoints)).toHaveLength(readouts.length);
 }
 
 /**
@@ -184,6 +173,8 @@ async function createMetadataViewTestHarness(options = {}) {
         /** @type {any} */ (sampleView),
         /** @type {any} */ (sampleView)
     );
+    sampleView.setChildren([metadataView]);
+    await initializeColumnarViewData(sampleView);
 
     sampleView.sampleHierarchy.sampleMetadata = sampleMetadata;
     await store.setState({
@@ -325,7 +316,7 @@ describe("MetadataView", () => {
 
             expect(releaseResource).toHaveBeenCalledOnce();
             expect(metadataView.children).toHaveLength(0);
-            expect(context.dataFlow.collectors).toHaveLength(0);
+            expect(context.dataFlow.dataSources).toHaveLength(0);
             expect(store.getListenerCount()).toBe(0);
             const creations = createSpy.mock.calls.length;
             store.setState({
@@ -419,7 +410,7 @@ describe("MetadataView", () => {
             /** @type {import("@genome-spy/core/scales/scaleBand.js").CategoricalGapScale} */ (
                 y.getScale()
             );
-        const collectors = values.map((view) => view.getCollector());
+        const collectors = values.map((view) => view.getDataReadout());
         const revisions = collectors.map((collector) => collector.dataRevision);
         const positions = [scale("s1"), scale("s2")];
 
@@ -443,7 +434,7 @@ describe("MetadataView", () => {
             revisions
         );
 
-        metadataView.dispose();
+        metadataView.disposeSubtree();
     });
 
     it("publishes metadata color domains before an async rebuild becomes ready", async () => {
@@ -527,7 +518,7 @@ describe("MetadataView", () => {
         } finally {
             publicationGate.resolve();
             syncSpy.mockRestore();
-            metadataView.dispose();
+            metadataView.disposeSubtree();
         }
     });
 
@@ -752,6 +743,8 @@ describe("MetadataView", () => {
             /** @type {any} */ (sampleView),
             /** @type {any} */ (sampleView)
         );
+        sampleView.setChildren([metadataView]);
+        await initializeColumnarViewData(sampleView);
         expect(store.getListenerCount()).toBe(1);
         expect(
             sampleView.compositeAttributeInfoSource.attributeInfoSourcesByType
@@ -764,23 +757,13 @@ describe("MetadataView", () => {
                 .filter((view) => view instanceof UnitView);
             const firstUnitView = unitViews.find(isMetadataValueUnitView);
 
-            const hasCollector =
-                !!firstUnitView &&
-                !!firstUnitView.flowHandle &&
-                !!firstUnitView.flowHandle.collector;
-
-            const hasDataSource =
-                !!metadataView.flowHandle &&
-                !!metadataView.flowHandle.dataSource;
+            const hasCollector = !!firstUnitView?.getDataReadout();
+            const hasDataSource = !!metadataView.getDataSource();
 
             return {
                 dataSources: dataFlow.dataSources.length,
-                collectors: dataFlow.collectors.length,
-                observers: unitViews.reduce(
-                    (sum, view) =>
-                        sum + (view.flowHandle?.collector?.observers.size ?? 0),
-                    0
-                ),
+                readouts: unitViews.filter((view) => view.getDataReadout())
+                    .length,
                 unitViews: unitViews.filter(isMetadataValueUnitView).length,
                 hasCollector,
                 hasDataSource,
@@ -818,7 +801,7 @@ describe("MetadataView", () => {
                     .filter(isMetadataValueUnitView);
                 return (
                     valueViews.length > 0 &&
-                    valueViews.every((view) => view.flowHandle?.collector)
+                    valueViews.every((view) => view.getDataReadout())
                 );
             });
         };
@@ -864,7 +847,7 @@ describe("MetadataView", () => {
         assertFlowMatchesSubtree(metadataView, context.dataFlow);
         expect(restoredSnapshot).toEqual(initialSnapshot);
 
-        metadataView.dispose();
+        metadataView.disposeSubtree();
         expect(store.getListenerCount()).toBe(0);
         expect(
             sampleView.compositeAttributeInfoSource.attributeInfoSourcesByType
@@ -926,6 +909,8 @@ describe("MetadataView", () => {
             /** @type {any} */ (sampleView),
             /** @type {any} */ (sampleView)
         );
+        sampleView.setChildren([metadataView]);
+        await initializeColumnarViewData(sampleView);
 
         const sampleMetadata = {
             attributeNames: ["group1.foo", "plain"],
@@ -957,7 +942,7 @@ describe("MetadataView", () => {
                 .filter(isMetadataValueUnitView);
             return (
                 valueViews.length > 0 &&
-                valueViews.every((view) => view.flowHandle?.collector)
+                valueViews.every((view) => view.getDataReadout())
             );
         });
 
@@ -979,7 +964,7 @@ describe("MetadataView", () => {
         });
         expect(plainView).toBeDefined();
 
-        metadataView.dispose();
+        metadataView.disposeSubtree();
     });
 
     it("uses the configured global metadata missing-value color", async () => {
@@ -998,7 +983,7 @@ describe("MetadataView", () => {
         expect(backgroundLayer?.encoding.fillOpacity).toEqual({ value: 1 });
         expect(backgroundLayer?.encoding.stroke).toEqual({ value: null });
 
-        metadataView.dispose();
+        metadataView.disposeSubtree();
     });
 
     it("lets an attribute override the global missing-value color", async () => {
@@ -1018,7 +1003,7 @@ describe("MetadataView", () => {
 
         expect(backgroundLayer?.encoding.fill).toEqual({ value: "#cccccc" });
 
-        metadataView.dispose();
+        metadataView.disposeSubtree();
     });
 
     it("uses an opaque default missing-value color", async () => {
@@ -1033,7 +1018,7 @@ describe("MetadataView", () => {
         expect(backgroundLayer?.encoding.fill).toEqual({ value: "#f0f0f0" });
         expect(backgroundLayer?.encoding.fillOpacity).toEqual({ value: 1 });
 
-        metadataView.dispose();
+        metadataView.disposeSubtree();
     });
 
     it("omits the missing-value background layer when configured as null", async () => {
@@ -1052,7 +1037,7 @@ describe("MetadataView", () => {
             getAttributeLayerSpec(metadataView, "status").layer
         ).toHaveLength(1);
 
-        metadataView.dispose();
+        metadataView.disposeSubtree();
     });
 
     it("lets an attribute disable a configured global missing-value color", async () => {
@@ -1074,7 +1059,7 @@ describe("MetadataView", () => {
             getAttributeLayerSpec(metadataView, "status").layer
         ).toHaveLength(1);
 
-        metadataView.dispose();
+        metadataView.disposeSubtree();
     });
 
     it("omits the default missing-value background layer for bar-scale attributes", async () => {
@@ -1093,7 +1078,7 @@ describe("MetadataView", () => {
             1
         );
 
-        metadataView.dispose();
+        metadataView.disposeSubtree();
     });
 
     it("renders hierarchy for uploaded metadata converted with a separator", async () => {
@@ -1150,6 +1135,8 @@ describe("MetadataView", () => {
             /** @type {any} */ (sampleView),
             /** @type {any} */ (sampleView)
         );
+        sampleView.setChildren([metadataView]);
+        await initializeColumnarViewData(sampleView);
 
         // Simulates uploaded metadata where delimiter "." was converted to "/".
         const sampleMetadata = {
@@ -1188,7 +1175,7 @@ describe("MetadataView", () => {
         expect(clinicalGroupView).toBeDefined();
         expect(clinicalGroupView?.explicitName).toBe("attributeGroup-clinical");
 
-        metadataView.dispose();
+        metadataView.disposeSubtree();
     });
 
     it("switches highlighted attributes without restarting the dimming transition", async () => {
@@ -1232,7 +1219,7 @@ describe("MetadataView", () => {
         expect(transition).toHaveBeenCalledTimes(1);
         expect(requestRender).toHaveBeenCalledTimes(2);
 
-        metadataView.dispose();
+        metadataView.disposeSubtree();
     });
 
     it("keeps the current highlight when the pointer moves over gaps between attributes", async () => {
@@ -1264,7 +1251,7 @@ describe("MetadataView", () => {
         expect(transition).not.toHaveBeenCalled();
         expect(requestRender).not.toHaveBeenCalled();
 
-        metadataView.dispose();
+        metadataView.disposeSubtree();
     });
 
     it("does not update tooltip while a mouse button is pressed", async () => {
@@ -1286,7 +1273,7 @@ describe("MetadataView", () => {
 
         expect(updateTooltip).not.toHaveBeenCalled();
 
-        metadataView.dispose();
+        metadataView.disposeSubtree();
     });
 
     it("keeps the hovered metadata tooltip row visible", async () => {
@@ -1348,7 +1335,7 @@ describe("MetadataView", () => {
             expect(scrollIntoView).toHaveBeenCalledTimes(2);
         } finally {
             HTMLElement.prototype.scrollIntoView = originalScrollIntoView;
-            metadataView.dispose();
+            metadataView.disposeSubtree();
         }
     });
 
@@ -1390,6 +1377,6 @@ describe("MetadataView", () => {
         });
         expect(requestRender).toHaveBeenCalledTimes(1);
 
-        metadataView.dispose();
+        metadataView.disposeSubtree();
     });
 });

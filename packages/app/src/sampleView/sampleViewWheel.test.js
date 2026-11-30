@@ -1,7 +1,7 @@
+import { initializeColumnarViewData } from "@genome-spy/core/data/columnarViewBinding.js";
 // @ts-check
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import InteractionController from "@genome-spy/core/genomeSpy/interactionController.js";
-import { initializeViewData } from "@genome-spy/core/genomeSpy/viewDataInit.js";
 import Rectangle from "@genome-spy/core/view/layout/rectangle.js";
 import ViewRenderingContext from "@genome-spy/core/view/renderingContext/viewRenderingContext.js";
 import { createSampleViewForTest } from "../testUtils/appTestUtils.js";
@@ -85,12 +85,7 @@ async function createWheelHarness(
         /** @type {import("@genome-spy/core/view/view.js").default} */ (
             /** @type {unknown} */ (view)
         );
-    await initializeViewData(
-        viewRoot,
-        context.dataFlow,
-        context.textMetrics,
-        () => undefined
-    );
+    await initializeColumnarViewData(viewRoot);
 
     /** @type {Set<(timestamp: number) => void>} */
     const transitions = new Set();
@@ -361,7 +356,9 @@ describe("sample wheel ownership", () => {
             ]);
             try {
                 h.openCloseup();
-                const datum = Array.from(h.signal.getCollector().getData())[0];
+                const datum = Array.from(
+                    h.signal.getDataReadout().getData()
+                )[0];
                 h.signal.context.getCurrentHover = () => ({
                     mark: h.signal.mark,
                     datum,

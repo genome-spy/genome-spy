@@ -17,6 +17,7 @@ import {
     visitRasterTiles,
 } from "../../immediate/marks/raster.js";
 import { RASTER_COORDINATE_OFFSET } from "../../renderingConstants.js";
+import { getFacetRowArray } from "../../facetRows.js";
 import {
     DOMAIN_PREFIX,
     getRangeForGlsl,
@@ -131,17 +132,18 @@ export default class WebGLRasterMark {
         )?.domainIndexer;
     }
 
-    /** @param {import("../../../data/collector.js").default} collector */
-    updateGraphicsData(collector) {
-        // Publication can reuse a datum or array with edited cells.
-        // Rebuild textures even when the payload identity is the same.
+    /** @param {import("../../../data/dataReadout.js").DataReadout} readout */
+    updateGraphicsData(readout) {
         this.deleteGraphicsData();
         const gl = this.gl;
         const { readTile } = this.mark.getCellBinding();
         const indexer = this.#getPaletteIndexer();
         const size = gl.getParameter(gl.MAX_TEXTURE_SIZE);
         try {
-            for (const datum of collector.getData()) {
+            const tiles = Iterator.from(readout.getFacetBatches()).flatMap(
+                ([, facet]) => getFacetRowArray(facet)
+            );
+            for (const datum of tiles) {
                 if (this.#tiles.has(datum)) continue;
                 const { horizontal, vertical, values } = readTile(datum);
                 const width = horizontal.count;
@@ -292,7 +294,7 @@ export default class WebGLRasterMark {
     /** @param {MarkRenderingOptions} options */
     render(options) {
         return () => {
-            if (this.mark.unitView.getCollector()?.completed) {
+            if (this.mark.unitView.getDataReadout()?.completed) {
                 visitMarkOccurrences(
                     this.mark,
                     options,

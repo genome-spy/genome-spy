@@ -57,7 +57,7 @@ export function createWebGLMark(mark, glHelper, rendererResources) {
  * @prop {import("./types.js").WebGLMark} graphics
  * @prop {"compiling" | "ready" | "failed" | "disposed"} state
  * @prop {boolean} ownerDisposed Whether the view lifetime has ended, not just its GPU allocation.
- * @prop {import("../../data/collector.js").default | undefined} collector
+ * @prop {import("../../data/dataReadout.js").DataReadout | undefined} readout
  * @prop {number} dataRevision
  * @prop {number} configurationRevision
  * @prop {number} gapKey
@@ -299,7 +299,7 @@ export default class WebGLRendererResources {
             graphics,
             state: "compiling",
             ownerDisposed: false,
-            collector: undefined,
+            readout: undefined,
             dataRevision: -1,
             configurationRevision: -1,
             encodedDataRevision: -1,
@@ -443,7 +443,11 @@ export default class WebGLRendererResources {
 
     /** @param {WebGLMarkEntry} entry */
     isEntryDrawable(entry) {
-        return this.isEntryActive(entry) && entry.graphics.isReady();
+        return (
+            this.isEntryActive(entry) &&
+            entry.readout?.dataRevision !== -1 &&
+            entry.graphics.isReady()
+        );
     }
 
     /** @param {Iterable<WebGLMarkEntry>} entries */
@@ -457,18 +461,18 @@ export default class WebGLRendererResources {
             }
             const mark = entry.mark;
             mark.initializeRenderingRevisions([], { trackResources: false });
-            const collector = mark.unitView.getCollector();
-            if (!collector?.completed) {
+            const readout = mark.unitView.getDataReadout();
+            if (!readout?.completed) {
                 continue;
             }
             if (
-                entry.collector !== collector ||
-                entry.dataRevision != collector.dataRevision ||
+                entry.readout !== readout ||
+                entry.dataRevision != readout.dataRevision ||
                 entry.configurationRevision !=
                     mark.getRenderingRevision("configuration") ||
                 entry.encodedDataRevision != mark.getEncodedDataRevision()
             ) {
-                entry.graphics.updateGraphicsData(collector);
+                entry.graphics.updateGraphicsData(readout);
                 this.#recordRevisions(entry);
             }
         }
@@ -556,9 +560,9 @@ export default class WebGLRendererResources {
     #recordRevisions(entry) {
         const mark = entry.mark;
         mark.initializeRenderingRevisions([], { trackResources: false });
-        const collector = mark.unitView.getCollector();
-        entry.collector = collector;
-        entry.dataRevision = collector?.dataRevision ?? -1;
+        const readout = mark.unitView.getDataReadout();
+        entry.readout = readout;
+        entry.dataRevision = readout?.dataRevision ?? -1;
         entry.configurationRevision =
             mark.getRenderingRevision("configuration") ?? -1;
         entry.encodedDataRevision = mark.getEncodedDataRevision();

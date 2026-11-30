@@ -4,12 +4,14 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { toRegularArray as r } from "../utils/domainArray.js";
 import GenomeStore from "../genome/genomeStore.js";
-import { initializeViewSubtree } from "../data/flowInit.js";
+import InlineSource from "../data/sources/inlineSource.js";
+import { initializeColumnarViewData } from "../data/columnarViewBinding.js";
 import { registerLazyDataSource } from "../data/sources/dataSourceFactory.js";
 import MockLazySource from "../data/sources/lazy/mockLazySource.js";
 import LayerView from "../view/layerView.js";
 import UnitView from "../view/unitView.js";
 import { createHeadlessEngine } from "../genomeSpy/headlessBootstrap.js";
+import { createTestEmbed } from "../view/embedTestUtils.js";
 import { create } from "../view/testUtils.js";
 import { createTopLevelDatasetApi } from "../view/viewMutationApi.js";
 import {
@@ -140,7 +142,7 @@ describe("Scale resolution domain handling", () => {
         );
         // Initialize encoders and collectors, but leave their data unloaded so
         // the shared scale still has only a partial initial domain.
-        initializeViewSubtree(view, view.context.dataFlow);
+        await initializeColumnarViewData(view);
 
         const resolution = getRequiredScaleResolution(view, "x");
         const notify = vi.fn();
@@ -820,20 +822,13 @@ describe("Scale resolution domain handling", () => {
 
         const view = await initView(spec, LayerView);
         const [left, right] = view.children;
-        const collector = left.getCollector();
+        const collector = left.getDataReadout();
         if (!collector) {
             throw new Error("Missing collector for shared collector test.");
         }
 
-        if (collector !== right.getCollector()) {
-            if (!right.flowHandle) {
-                throw new Error(
-                    "Missing flow handle for shared collector test."
-                );
-            }
-            // Non-obvious: simulate a shared collector for merged dataflow.
-            right.flowHandle.collector = collector;
-        }
+        // Use one readout for both contributors to verify extraction deduplication.
+        vi.spyOn(right, "getDataReadout").mockReturnValue(collector);
 
         const resolution = getRequiredScaleResolution(left, "x");
 
@@ -882,8 +877,10 @@ describe("Scale resolution domain handling", () => {
             LayerView
         );
         const [points, raster] = view.children;
-        // A picking ID transform can give the point layer its own collector.
-        points.flowHandle.collector = raster.getCollector();
+        // Exercise domain-key isolation on one shared publication.
+        vi.spyOn(points, "getDataReadout").mockReturnValue(
+            raster.getDataReadout()
+        );
         const resolution = getRequiredScaleResolution(points, "color");
         resolution.reconfigureDomain();
         expect(resolution.getDomain()).toEqual([2, 100]);
@@ -1130,9 +1127,9 @@ describe("Scale resolution domain handling", () => {
         );
         try {
             const [log, linear] = view.children;
-            const collector = log.getCollector();
-            // Exercise cache identity with both marks reading the same collector.
-            linear.flowHandle.collector = collector;
+            // Exercise cache identity with both marks reading the same publication.
+            const readout = log.getDataReadout();
+            vi.spyOn(linear, "getDataReadout").mockReturnValue(readout);
             expect(getScaleDomain(log, "color")).toEqual([2, 8]);
             expect(getScaleDomain(linear, "color")).toEqual([0, 8]);
 
@@ -1142,7 +1139,7 @@ describe("Scale resolution domain handling", () => {
                 "color"
             );
             expect(r(linearResolution.getDataDomain())).toEqual([0, 8]);
-            const readTiles = vi.spyOn(collector, "getData");
+            const readTiles = vi.spyOn(readout, "getData");
             expect(r(logResolution.getDataDomain())).toEqual([2, 8]);
             expect(r(linearResolution.getDataDomain())).toEqual([0, 8]);
             expect(readTiles).not.toHaveBeenCalled();
@@ -1182,31 +1179,28 @@ describe("Scale resolution domain handling", () => {
     });
 
     test("visible y domains use the current x viewport", async () => {
-        const view = await initView(
-            {
-                data: {
-                    values: [
-                        { x: 0, y: 2 },
-                        { x: 1, y: 3 },
-                        { x: 2, y: 100 },
-                    ],
+        const { root: view } = await createTestEmbed({
+            data: {
+                values: [
+                    { x: 0, y: 2 },
+                    { x: 1, y: 3 },
+                    { x: 2, y: 100 },
+                ],
+            },
+            mark: "point",
+            encoding: {
+                x: {
+                    field: "x",
+                    type: "quantitative",
+                    scale: { zoom: true },
                 },
-                mark: "point",
-                encoding: {
-                    x: {
-                        field: "x",
-                        type: "quantitative",
-                        scale: { zoom: true },
-                    },
-                    y: {
-                        field: "y",
-                        type: "quantitative",
-                        scale: { domain: { source: "viewport" } },
-                    },
+                y: {
+                    field: "y",
+                    type: "quantitative",
+                    scale: { domain: { source: "viewport" } },
                 },
             },
-            UnitView
-        );
+        });
 
         getRequiredScaleResolution(view, "x").getScale().domain([1.5, -0.5]);
         const yResolution = getRequiredScaleResolution(view, "y");
@@ -1245,7 +1239,7 @@ describe("Scale resolution domain handling", () => {
             UnitView
         );
 
-        const collector = view.getCollector();
+        const collector = view.getDataReadout();
         const xResolution = getRequiredScaleResolution(view, "x");
         const yResolution = getRequiredScaleResolution(view, "y");
         const query = vi.spyOn(collector, "getViewportDomain");
@@ -1354,18 +1348,16 @@ describe("Scale resolution domain handling", () => {
                 },
                 UnitView
             );
-            initializeViewSubtree(view, view.context.dataFlow);
+            await initializeColumnarViewData(view);
 
-            const source = /** @type {MockLazySource} */ (
-                view.flowHandle.dataSource
-            );
+            const source = /** @type {MockLazySource} */ (view.getDataSource());
             source.requestDataForDomain([0, 1]);
             const yResolution = getRequiredScaleResolution(view, "y");
             await vi.waitFor(() =>
                 expect(r(yResolution.getDomain())).toEqual([2, 3])
             );
 
-            const collector = view.getCollector();
+            const collector = view.getDataReadout();
             const query = vi.spyOn(collector, "getViewportDomain");
             source.delay = 250;
             source.params.data = [
@@ -1480,44 +1472,42 @@ describe("Scale resolution domain handling", () => {
     ])(
         "implicit members inherit shared viewport mode $mode",
         async ({ mode, maximum }) => {
-            const view = await initView(
-                {
-                    resolve: { scale: { y: "shared" } },
-                    scales: { x: { domain: [0, 2] } },
-                    layer: [
-                        {
-                            data: { values: [{ x: 0, x2: 1, y: 2 }] },
-                            mark: "rule",
-                            encoding: {
-                                x: { field: "x", type: "quantitative" },
-                                x2: { field: "x2" },
-                                y: {
-                                    field: "y",
-                                    type: "quantitative",
-                                    scale: {
-                                        domain: { source: "viewport", mode },
-                                    },
+            const { root: view } = await createTestEmbed({
+                resolve: { scale: { y: "shared" } },
+                scales: { x: { domain: [0, 2] } },
+                layer: [
+                    {
+                        data: { values: [{ x: 0, x2: 1, y: 2 }] },
+                        mark: "rule",
+                        encoding: {
+                            x: { field: "x", type: "quantitative" },
+                            x2: { field: "x2" },
+                            y: {
+                                field: "y",
+                                type: "quantitative",
+                                scale: {
+                                    domain: { source: "viewport", mode },
                                 },
                             },
                         },
-                        {
-                            data: {
-                                values: [
-                                    { x: 1, x2: 2, y: 5 },
-                                    { x: -1, x2: 3, y: 100 },
-                                ],
-                            },
-                            mark: "rule",
-                            encoding: {
-                                x: { field: "x", type: "quantitative" },
-                                x2: { field: "x2" },
-                                y: { field: "y", type: "quantitative" },
-                            },
+                    },
+                    {
+                        data: {
+                            values: [
+                                { x: 1, x2: 2, y: 5 },
+                                { x: -1, x2: 3, y: 100 },
+                                { x: 1, x2: null, y: 200 },
+                            ],
                         },
-                    ],
-                },
-                LayerView
-            );
+                        mark: "rule",
+                        encoding: {
+                            x: { field: "x", type: "quantitative" },
+                            x2: { field: "x2" },
+                            y: { expr: "datum.y", type: "quantitative" },
+                        },
+                    },
+                ],
+            });
 
             expect(getScaleDomain(view, "y")).toEqual([0, maximum]);
         }
@@ -1759,35 +1749,46 @@ describe("Scale resolution domain handling", () => {
                 },
                 LayerView
             );
-            initializeViewSubtree(view, view.context.dataFlow);
+            await initializeColumnarViewData(view);
 
             const resolution = getRequiredScaleResolution(view, "y");
             const zoomTo = vi.spyOn(view.context.animator, "transition");
             const rootSource = /** @type {MockLazySource} */ (
-                view.flowHandle.dataSource
+                view.getDataSource()
             );
-            const [firstSideSource] = /** @type {MockLazySource[]} */ (
-                view.context.dataFlow.dataSources.filter(
-                    (source) => source !== rootSource
-                )
-            );
+            const [firstSideSource, secondSideSource] =
+                /** @type {MockLazySource[]} */ (
+                    view.context.dataFlow.dataSources.filter(
+                        (source) => source !== rootSource
+                    )
+                );
 
             for (const child of view.children) {
                 child.onBeforeRender();
             }
 
             rootSource.requestDataForDomain([0, 1]);
+            secondSideSource.requestDataForDomain([0, 1]);
             await vi.waitFor(() =>
                 expect(r(resolution.scale.domain())).toEqual([0, 5])
             );
             expect(zoomTo).not.toHaveBeenCalled();
+            expect(view.children[0].getDataReadout().completed).toBe(false);
 
             firstSideSource.params.data = [
                 { x: 0, score: 6 },
                 { x: 1, score: 7 },
             ];
             firstSideSource.requestDataForDomain([0, 1]);
-            await vi.waitFor(() => expect(zoomTo).toHaveBeenCalled());
+            await vi.waitFor(() => {
+                expect(
+                    view.children.every(
+                        (child) => child.getDataReadout().completed
+                    )
+                ).toBe(true);
+                expect(r(resolution.getDataDomain())).toEqual([0, 7]);
+            });
+
             zoomTo.mockRestore();
         } finally {
             unregister();
@@ -1833,12 +1834,10 @@ describe("Scale resolution domain handling", () => {
                 },
                 LayerView
             );
-            initializeViewSubtree(view, view.context.dataFlow);
+            await initializeColumnarViewData(view);
 
             const resolution = getRequiredScaleResolution(view, "x");
-            const source = /** @type {MockLazySource} */ (
-                view.flowHandle.dataSource
-            );
+            const source = /** @type {MockLazySource} */ (view.getDataSource());
 
             source.requestDataForDomain([0, 10]);
             await vi.waitFor(() =>
@@ -1849,7 +1848,9 @@ describe("Scale resolution domain handling", () => {
             source.params.data = [{ x: 6 }, { x: 7 }];
             source.requestDataForDomain([4, 5]);
             await vi.waitFor(() =>
-                expect(view.children[0].getCollector().getData()[0].x).toBe(6)
+                expect(
+                    Array.from(view.children[0].getDataReadout().getData())[0].x
+                ).toBe(6)
             );
 
             expect(resolution.scale.domain()).toEqual([4, 5]);
@@ -1909,20 +1910,12 @@ describe("Scale resolution domain handling", () => {
         const scale = resolution.getScale();
         const indexer = scale.props.domainIndexer;
 
-        // Non-obvious: reorder collector data so the extracted domain order changes.
-        const collector = view.getCollector();
-        const data = collector.facetBatches.get(undefined);
-        if (!data) {
-            throw new Error("Missing collector data for categorical test.");
-        }
-        data.length = 0;
-        data.push({ data: "b" }, { data: "a" }, { data: "c" });
-
         const firstA = indexer("a");
         const firstB = indexer("b");
-
-        collector.repropagate();
-        resolution.reconfigureDomain();
+        const source = view.getDataSource();
+        if (!(source instanceof InlineSource))
+            throw new Error("Expected inline data.");
+        source.updateDynamicData([{ data: "b" }, { data: "a" }, { data: "c" }]);
 
         expect(indexer("a")).toEqual(firstA);
         expect(indexer("b")).toEqual(firstB);

@@ -1,15 +1,23 @@
 import { withoutExprRef } from "../../../paramRuntime/paramUtils.js";
 import { createDescriptorFieldAttacher } from "../urlDescriptor.js";
 import { registerBuiltInLazyDataSource } from "./lazyDataSourceRegistry.js";
-import IntervalUrlSource from "./intervalUrlSource.js";
+import IntervalUrlSource, { writeCoordinate } from "./intervalUrlSource.js";
+import { markDenseColumn } from "../../columnar/fields.js";
 
-/** @extends {IntervalUrlSource<BigBedHandle, import("../../flowNode.js").Datum[][]>} */
+/** @typedef {import("./singleAxisLazySource.js").WindowData} WindowData */
+/** @typedef {Pick<import("@gmod/bbi").Feature, "start" | "end" | "rest">} Feature */
+/** @typedef {{chrom: string, features: Feature[]}} FeatureChunk */
+/** @typedef {import("../urlDescriptor.js").UrlDescriptor["fields"]} DescriptorFields */
+/** @typedef {import("./intervalUrlSource.js").CoordinateColumn} CoordinateColumn */
+
+/** @extends {IntervalUrlSource<BigBedHandle, WindowData>} */
 export default class BigBedSource extends IntervalUrlSource {
     /**
      * @typedef {object} BigBedHandle
      * @prop {(datum: Record<string, any>) => Record<string, any>} attachFields
      * @prop {import("@gmod/bbi").BigBed} bbi
-     * @prop {(chrom: string, fields: { start: number, end: number, rest?: string }) => Record<string, any>} parseLine
+     * @prop {(chrom: string, feature: Feature) => Record<string, any>} parseLine
+     * @prop {(chunks: FeatureChunk[]) => import("../../columnar/block.js").Block} [parseBlock]
      * @prop {string} url
      */
 
@@ -64,9 +72,12 @@ export default class BigBedSource extends IntervalUrlSource {
         const parser = new BED({ autoSql: header.autoSql });
         /** @type {BigBedHandle["parseLine"]} */
         let parseLine;
+        /** @type {BigBedHandle["parseBlock"]} */
+        let parseBlock;
         try {
-            const fastParser = makeFastParser(parser);
-            parseLine = (chrom, f) => fastParser(chrom, f.start, f.end, f.rest);
+            const fastParser = makeFastParser(parser, descriptor.fields);
+            parseLine = fastParser.parseLine;
+            parseBlock = fastParser.parseBlock;
         } catch {
             parseLine = (chrom, f) =>
                 parser.parseLine(`${chrom}\t${f.start}\t${f.end}\t${f.rest}`);
@@ -76,6 +87,7 @@ export default class BigBedSource extends IntervalUrlSource {
             attachFields: createDescriptorFieldAttacher(descriptor.fields),
             bbi,
             parseLine,
+            parseBlock,
             url: descriptor.url,
         };
     }
@@ -84,9 +96,27 @@ export default class BigBedSource extends IntervalUrlSource {
      * @param {number[]} interval linearized domain
      * @param {BigBedHandle[]} handles
      * @param {AbortSignal} signal
-     * @returns {Promise<{interval: number[], data: import("../../flowNode.js").Datum[][]}>}
+     * @returns {Promise<{interval: number[], data: WindowData}>}
      */
     async loadWindow(interval, handles, signal) {
+        const [handle] = handles;
+        if (
+            handles.length === 1 &&
+            this.acceptColumnBlock &&
+            handle.parseBlock
+        ) {
+            const chunks = await this.discretizeAndLoad(
+                interval,
+                async (region, signal) => ({
+                    chrom: region.chrom,
+                    features: await readFeatures(handle, region, signal),
+                }),
+                signal
+            );
+            signal.throwIfAborted();
+            return { interval, data: handle.parseBlock(chunks) };
+        }
+
         return {
             interval,
             data: await this.discretizeAndLoad(
@@ -95,22 +125,14 @@ export default class BigBedSource extends IntervalUrlSource {
                     (
                         await Promise.all(
                             handles.map((handle) =>
-                                handle.bbi
-                                    .getFeatures(
-                                        d.chrom,
-                                        d.startPos,
-                                        d.endPos,
-                                        {
-                                            signal,
-                                        }
-                                    )
-                                    .then((features) =>
+                                readFeatures(handle, d, signal).then(
+                                    (features) =>
                                         features.map((f) =>
                                             handle.attachFields(
                                                 handle.parseLine(d.chrom, f)
                                             )
                                         )
-                                    )
+                                )
                             )
                         )
                     ).flat(),
@@ -118,6 +140,15 @@ export default class BigBedSource extends IntervalUrlSource {
             ),
         };
     }
+}
+
+/**
+ * @param {BigBedHandle} handle
+ * @param {import("../../../genome/genome.js").DiscreteChromosomeInterval} region
+ * @param {AbortSignal} signal
+ */
+function readFeatures(handle, { chrom, startPos, endPos }, signal) {
+    return handle.bbi.getFeatures(chrom, startPos, endPos, { signal });
 }
 
 /**
@@ -141,17 +172,16 @@ export default class BigBedSource extends IntervalUrlSource {
  * be extended into a fully-featured parser.
  *
  * @param {import("@gmod/bed").default} bed
+ * @param {DescriptorFields} descriptorFields
+ * @returns {Pick<BigBedHandle, "parseLine" | "parseBlock">}
  */
-function makeFastParser(bed) {
+function makeFastParser(bed, descriptorFields) {
     // Skip the first three fields: chrom, chromStart, chromEnd
     const fields = bed.autoSql.fields.filter((field) => field.type).slice(3);
 
     let i = 0;
     let currentLine = "";
     let lineLength = 0;
-
-    /** @type {Record<string, any>} */
-    let currentObject = {};
 
     const delimiter = "\t";
     const delimiterCode = delimiter.charCodeAt(0);
@@ -224,20 +254,12 @@ function makeFastParser(bed) {
      * object's properties. This avoids Map lookups and allows for efficient
      * machine code to be generated by the VM.
      */
-    const fieldParsers = fields.map((field) => {
-        const type = field.type;
-        const name = JSON.stringify(field.name);
-
-        if (["ubyte", "int", "uint"].includes(type)) {
-            return `d[${name}] = parseInt();`;
-        } else if (field.isNumeric) {
-            return `d[${name}] = Number(parseString());`;
-        } else if (["char", "string", "lstring"].includes(type)) {
-            return `d[${name}] = parseString();`;
-        } else {
-            throw new Error("Unsupported type: " + type);
-            // TODO: Implement them
-        }
+    const fieldReads = fields.map(({ type, isNumeric }) => {
+        if (["ubyte", "int", "uint"].includes(type)) return "parseInt()";
+        if (isNumeric) return "Number(parseString())";
+        if (["char", "string", "lstring"].includes(type))
+            return "parseString()";
+        throw new Error("Unsupported type: " + type);
     });
 
     /*
@@ -245,14 +267,24 @@ function makeFastParser(bed) {
      * functions that the JavaScript VM would decline to optimize it.
      * Not sure if this is really necessary, but the added cost is minimal.
      */
-    const chunckedFieldParsers = chunk(fieldParsers, 50).map((chunk, i) =>
-        Function(
-            "parseInt",
-            "parseString",
-            `return function parseFieldChunk${i}(d) {
-            ${chunk.join("\n")}
-        }`
-        )(parseInt, parseString)
+    /** @param {string} parameters @param {string[]} writes */
+    function compileWriters(parameters, writes) {
+        return chunk(writes, 50).map((statements, i) =>
+            Function(
+                "parseInt",
+                "parseString",
+                `return function parseFieldChunk${i}(${parameters}) {
+                    ${statements.join("\n")}
+                }`
+            )(parseInt, parseString)
+        );
+    }
+
+    const writeRow = compileWriters(
+        "row",
+        fields.map(
+            ({ name }, i) => `row[${JSON.stringify(name)}] = ${fieldReads[i]};`
+        )
     );
 
     /**
@@ -266,23 +298,80 @@ function makeFastParser(bed) {
 
     /**
      * @param {string} chrom
-     * @param {number} chromStart
-     * @param {number} chromEnd
-     * @param {string} rest
+     * @param {Feature} feature
      */
-    function parseLine(chrom, chromStart, chromEnd, rest) {
+    function parseLine(chrom, { start, end, rest }) {
         setLine(rest);
-
-        currentObject = makeTemplate(chrom, chromStart, chromEnd);
-
-        for (const parser of chunckedFieldParsers) {
-            parser(currentObject);
-        }
-
-        return currentObject;
+        const row = makeTemplate(chrom, start, end);
+        for (const write of writeRow) write(row);
+        return row;
     }
 
-    return parseLine;
+    const metadata = Object.entries(descriptorFields ?? {});
+    const names = [
+        "chrom",
+        "chromStart",
+        "chromEnd",
+        ...fields.map(({ name }) => name),
+        ...metadata.map(([name]) => name),
+    ];
+    // Keep complex schemas and descriptor collision checks on the row path.
+    if (
+        fields.some(({ isArray }) => isArray) ||
+        new Set(names).size !== names.length ||
+        names.some((name) => name in Object.prototype)
+    ) {
+        return { parseLine };
+    }
+
+    const writeColumns = compileWriters(
+        "buffers, index",
+        fields.map((_, i) => `buffers[${i}][index] = ${fieldReads[i]};`)
+    );
+
+    /** @param {FeatureChunk[]} chunks */
+    function parseBlock(chunks) {
+        const length = chunks.reduce(
+            (sum, { features }) => sum + features.length,
+            0
+        );
+        /** @type {Record<string, import("../../columnar/block.js").Column>} */
+        const columns = Object.create(null);
+        if (!length) return { length, columns };
+
+        const chroms = new Array(length);
+        /** @type {CoordinateColumn} */
+        let starts = new Uint32Array(length);
+        /** @type {CoordinateColumn} */
+        let ends = new Uint32Array(length);
+        const buffers = fields.map(({ isNumeric }) =>
+            isNumeric ? new Float64Array(length) : new Array(length)
+        );
+        let index = 0;
+        for (const { chrom, features } of chunks) {
+            chroms.fill(chrom, index, index + features.length);
+            for (const { start, end, rest } of features) {
+                starts = writeCoordinate(starts, index, start);
+                ends = writeCoordinate(ends, index, end);
+                setLine(rest);
+                for (const write of writeColumns) write(buffers, index);
+                index++;
+            }
+        }
+
+        columns.chrom = chroms;
+        columns.chromStart = starts;
+        columns.chromEnd = ends;
+        for (const [i, { name }] of fields.entries())
+            columns[name] = buffers[i];
+        for (const [name, value] of metadata)
+            columns[name] = new Array(length).fill(value);
+        for (const column of Object.values(columns)) markDenseColumn(column);
+
+        return { length, columns };
+    }
+
+    return { parseLine, parseBlock };
 }
 
 /**

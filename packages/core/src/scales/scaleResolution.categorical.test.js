@@ -89,7 +89,7 @@ describe("categorical domain publication", () => {
             const initialIndexes = [indexer("a"), indexer("b")];
             const source =
                 /** @type {import("../data/sources/inlineSource.js").default} */ (
-                    view.flowHandle.dataSource
+                    view.getDataSource()
                 );
 
             source.updateDynamicData([{ category: "b" }]);
@@ -154,7 +154,7 @@ describe("categorical domain publication", () => {
                     .domainIndexer;
                 const source =
                     /** @type {import("../data/sources/inlineSource.js").default} */ (
-                        view.flowHandle.dataSource
+                        view.getDataSource()
                     );
                 const discovery = ["b", "a", "c"];
                 const explicit = ["c", "b", "a"];

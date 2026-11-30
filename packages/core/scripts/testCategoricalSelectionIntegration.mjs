@@ -228,7 +228,8 @@ await testRenderers(variants, async (page, renderer, variant) => {
             const { embed } = await import("/index.js");
             const { startPerformanceProfiler } =
                 await import("/debug/performanceProfiler.js");
-            const { default: Collector } = await import("/data/collector.js");
+            const { default: ColumnarReadout } =
+                await import("/data/columnarReadout.js");
             const profiler = startPerformanceProfiler();
             const frame = () =>
                 new Promise((resolve) =>
@@ -251,7 +252,9 @@ await testRenderers(variants, async (page, renderer, variant) => {
                     owner[name] = original;
                 });
             };
-            wrap(Collector.prototype, "complete", () => metrics.completions++);
+            wrap(ColumnarReadout.prototype, "install", ([state]) => {
+                if (state.status === "ready") metrics.completions++;
+            });
             if (renderer === "webgl") {
                 for (const method of ["bufferData", "bufferSubData"])
                     wrap(

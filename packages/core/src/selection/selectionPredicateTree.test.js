@@ -1,6 +1,7 @@
+import { getPackedMarkData } from "../rendering/webgpu/webGpuMarkData.js";
 import { describe, expect, test } from "vitest";
 import endpointBrushes from "../../../../examples/docs/grammar/conditional-encoding/endpoint-brushes.json" with { type: "json" };
-import { UNIQUE_ID_KEY } from "../data/transforms/identifier.js";
+import { UNIQUE_ID_KEY } from "../data/columnar/kernels/identifierAllocator.js";
 import View from "../view/view.js";
 import UnitView from "../view/unitView.js";
 import { createAndInitialize } from "../view/testUtils.js";
@@ -89,12 +90,12 @@ describe("logical selection predicates", () => {
             type: "interval",
             components: [{ component: "x", type: "index" }],
         });
-        const rows = links.getCollector().facetBatches.get(undefined);
+        const rows = Array.from(links.getDataReadout().getFacetRows(undefined));
         const color = links.mark.encoders.color.branches[0].predicate;
         const translated = createWebGpuMarkConfig(
             links.mark,
-            {},
-            Rectangle.create(0, 0, 400, 110)
+            Rectangle.create(0, 0, 400, 110),
+            getPackedMarkData(links.mark).data
         );
         if (!translated) {
             throw new Error("Expected the link mark to translate to WebGPU.");
@@ -166,7 +167,7 @@ describe("logical selection predicates", () => {
             UnitView
         );
         const predicate = view.mark.encoders.fill.branches[0].predicate;
-        const rows = view.getCollector().facetBatches.get(undefined);
+        const rows = Array.from(view.getDataReadout().getFacetRows(undefined));
 
         view.paramRuntime.setValue("brush", {
             type: "interval",

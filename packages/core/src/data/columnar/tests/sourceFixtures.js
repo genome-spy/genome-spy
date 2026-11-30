@@ -1,0 +1,42 @@
+import { toSourceUpdate } from "../../sources/sourcePublication.js";
+import { readRows } from "./fixtures.js";
+import { Graph } from "../graph.js";
+import ColumnarReadout from "../../columnarReadout.js";
+
+/** @param {import("../../sources/dataSource.js").default} source */
+export function captureSource(source) {
+    /** @type {import("../../sources/sourcePublication.js").SourcePublication[]} */
+    const publications = [];
+    source.connectPublication((publication) => publications.push(publication));
+    return publications;
+}
+
+/** @param {import("../../sources/sourcePublication.js").SourcePublication[]} publications */
+export function readSourceRows(publications) {
+    const update = toSourceUpdate(publications.at(-1));
+    if (update.status !== "ready")
+        throw new Error("Expected a ready publication.");
+    return readRows(update.table);
+}
+
+/**
+ * @param {import("../../sources/dataSource.js").default} source
+ * @param {{acceptColumns?: boolean}} [options]
+ */
+export function readoutForSource(source, options) {
+    const graph = new Graph();
+    const input = graph.source(source.label);
+    const endpoint = graph.collect(input, "source readout");
+    const readout = new ColumnarReadout();
+    source.connectPublication((publication) => {
+        const update = toSourceUpdate(publication);
+        const { collectors } = graph.settle({
+            sources: new Map([[input, update]]),
+        });
+        if (collectors.has(endpoint)) {
+            readout.install(collectors.get(endpoint));
+            readout.notify();
+        }
+    }, options);
+    return readout;
+}

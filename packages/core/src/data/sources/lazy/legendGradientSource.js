@@ -92,7 +92,7 @@ class LegendGradientBaseSource extends DataSource {
             ? view.paramRuntime.watchExpression(count, publish)
             : () => count;
         this.scaleResolution.addEventListener("domain", publish);
-        this.view.registerDisposer(() =>
+        this.registerDisposer(() =>
             this.scaleResolution.removeEventListener("domain", publish)
         );
     }
@@ -167,7 +167,7 @@ export default class LegendGradientSource extends LegendGradientBaseSource {
             const position0 = index / count;
             const position1 = (index + 1) / count;
             const position = (index + 0.5) / count;
-            this._propagate({
+            this.appendRow({
                 position0,
                 position1,
                 position,
@@ -191,7 +191,7 @@ export default class LegendGradientSource extends LegendGradientBaseSource {
                 .map(finiteNumber);
             const value = (extentStart + extentStop) / 2;
 
-            this._propagate({
+            this.appendRow({
                 position0: positionScale(extentStart),
                 position1: positionScale(extentStop),
                 position: positionScale(value),
@@ -211,7 +211,7 @@ export default class LegendGradientSource extends LegendGradientBaseSource {
             const value0 = extendedDomain[index];
             const value1 = extendedDomain[index + 1];
             const value = (value0 + value1) / 2;
-            this._propagate({
+            this.appendRow({
                 position0: positionScale(value0),
                 position1: positionScale(value1),
                 position: positionScale(value),
@@ -266,7 +266,7 @@ class LegendGradientTicksSource extends LegendGradientBaseSource {
               : tickValues(scale, count).map(finiteNumber);
 
         for (const value of values) {
-            this._propagate({
+            this.appendRow({
                 value,
                 position: positionScale(value),
                 label: format(value),

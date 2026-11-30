@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import Genome from "../genome/genome.js";
 import RasterMark from "../marks/raster.js";
 import createTooltipContext, { createPickedTooltip } from "./tooltipContext.js";
@@ -51,9 +51,19 @@ function makeMark({ encoders, encoding = {}, parent }) {
         encoders,
         encoding,
         unitView: {
-            getCollector: () => ({
-                parent,
-            }),
+            context: {
+                columnarBinding: {
+                    *linearizedCoordinates() {
+                        for (let node = parent; node; node = node.parent) {
+                            if (
+                                node.params?.type ===
+                                "linearizeGenomicCoordinate"
+                            )
+                                yield node.params;
+                        }
+                    },
+                },
+            },
         },
     });
 }
@@ -466,31 +476,20 @@ describe("Tooltip context rows", () => {
     });
 
     test("Caches linearization mapping per mark", () => {
-        let getCollectorCalls = 0;
-
+        const linearizedCoordinates = vi.fn(() => [
+            { chrom: "chrom", pos: "start", as: "linearizedX" },
+        ]);
         const mark = /** @type {any} */ ({
             encoders: {},
             encoding: {},
             unitView: {
-                getCollector: () => {
-                    getCollectorCalls += 1;
-                    return {
-                        parent: {
-                            params: {
-                                type: "linearizeGenomicCoordinate",
-                                chrom: "chrom",
-                                pos: "start",
-                                as: "linearizedX",
-                            },
-                        },
-                    };
-                },
+                context: { columnarBinding: { linearizedCoordinates } },
             },
         });
 
         createTooltipContext({ linearizedX: 10 }, mark);
         createTooltipContext({ linearizedX: 20 }, mark);
 
-        expect(getCollectorCalls).toBe(1);
+        expect(linearizedCoordinates).toHaveBeenCalledOnce();
     });
 });

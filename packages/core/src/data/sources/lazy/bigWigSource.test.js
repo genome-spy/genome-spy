@@ -1,10 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import Collector from "../../collector.js";
-import { isDataReady } from "../../dataReadiness.js";
+import { readoutForSource } from "../../columnar/tests/sourceFixtures.js";
 import ViewParamRuntime from "../../../paramRuntime/viewParamRuntime.js";
 import BigWigSource from "./bigWigSource.js";
-import AggregateTransform from "../../transforms/aggregate.js";
-import ValuesTransform from "../../transforms/values.js";
 
 /** @type {Map<string, { start: number, end: number, score: number }[]>} */
 const featuresByUrl = new Map();
@@ -131,6 +128,12 @@ function createViewStub(initialVisibleSamples = ["A", "B"]) {
     };
 }
 
+/** @param {BigWigSource} source */
+function captureRows(source) {
+    const readout = readoutForSource(source);
+    return () => (readout.completed ? [...readout.getData()] : []);
+}
+
 describe("BigWigSource", () => {
     it("publishes ready-empty descriptor output for the requested interval", async () => {
         const { view } = createViewStub([]);
@@ -146,12 +149,11 @@ describe("BigWigSource", () => {
             },
             /** @type {any} */ (view)
         );
-        const collector = new Collector();
-        source.addChild(collector);
+        const collector = readoutForSource(source);
         /** @type {boolean[]} */
         const readiness = [];
         collector.observe(() =>
-            readiness.push(isDataReady(collector, { x: [200, 300] }))
+            readiness.push(source.isDataReadyForDomain({ x: [200, 300] }))
         );
         await source.requestInterval([200, 300]);
         expect(Array.from(collector.getData())).toEqual([]);
@@ -173,7 +175,7 @@ describe("BigWigSource", () => {
         vi.unstubAllGlobals();
     });
 
-    it("loads multiple descriptors and tags rows with descriptor fields", async () => {
+    it("publishes multiple descriptors in order with descriptor fields", async () => {
         const { view } = createViewStub();
         const source = new BigWigSource(
             {
@@ -187,29 +189,84 @@ describe("BigWigSource", () => {
             },
             /** @type {any} */ (view)
         );
-        const output = view.paramRuntime.registerOutput("recordCounts");
-        const aggregate = new AggregateTransform({ type: "aggregate" });
-        const values = new ValuesTransform(
-            { type: "values", field: "count", param: "recordCounts" },
-            /** @type {any} */ (view)
-        );
-        const collector = new Collector();
-        source.addChild(collector);
-        source.addChild(aggregate);
-        aggregate.addChild(values);
-        values.initializeOnce();
+        const rows = captureRows(source);
+        const publish = vi.spyOn(source, "acceptColumnBlock");
 
         expect(source.isDataReadyForDomain({ x: [0, 100] })).toBe(false);
 
         await source.requestInterval([0, 100]);
 
-        expect([...collector.getData()]).toEqual([
+        expect(rows()).toEqual([
             { sample: "A", chrom: "chr1", start: 1, end: 2, score: 3 },
             { sample: "B", chrom: "chr1", start: 4, end: 5, score: 6 },
         ]);
+        expect(publish.mock.lastCall?.[1].columns).toMatchObject({
+            start: Uint32Array.of(1, 4),
+            end: Uint32Array.of(2, 5),
+        });
         expect(source.isDataReadyForDomain({ x: [0, 100] })).toBe(true);
-        expect(output.value.get()).toEqual([2]);
-        source.disposeSubtree();
+        source.dispose();
+    });
+
+    it("preserves decoded coordinates when a column needs to widen", async () => {
+        const { view } = createViewStub();
+        featuresByUrl.set("signals/A.bw", [
+            { start: 2 ** 31, end: 2 ** 31 + 1, score: 3 },
+            { start: -1, end: 2, score: 4 },
+        ]);
+        const source = new BigWigSource(
+            { type: "bigwig", url: "signals/A.bw" },
+            /** @type {any} */ (view)
+        );
+        const rows = captureRows(source);
+        await source.requestInterval([0, 100]);
+
+        expect(rows().map(({ start, end }) => [start, end])).toEqual([
+            [2 ** 31, 2 ** 31 + 1],
+            [-1, 2],
+        ]);
+        source.dispose();
+    });
+
+    it("keeps descriptor fields absent from other files and accepts matching overlaps", async () => {
+        const { view } = createViewStub();
+        view.paramRuntime.allocateSetter("descriptors", [
+            { url: "signals/A.bw", fields: { start: 1, sample: "A" } },
+            { url: "signals/B.bw" },
+        ]);
+        const source = new BigWigSource(
+            { type: "bigwig", url: { expr: "descriptors" } },
+            /** @type {any} */ (view)
+        );
+        const rows = captureRows(source);
+        await source.requestInterval([0, 100]);
+
+        expect(rows()).toEqual([
+            { chrom: "chr1", start: 1, end: 2, score: 3, sample: "A" },
+            { chrom: "chr1", start: 4, end: 5, score: 6 },
+        ]);
+        expect(Object.hasOwn(rows()[1], "sample")).toBe(false);
+        source.dispose();
+    });
+
+    it("rejects descriptor fields that conflict with decoded features", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => undefined);
+        const { view, loadingStatuses } = createViewStub();
+        view.paramRuntime.allocateSetter("descriptors", [
+            { url: "signals/A.bw", fields: { start: 100 } },
+        ]);
+        const source = new BigWigSource(
+            { type: "bigwig", url: { expr: "descriptors" } },
+            /** @type {any} */ (view)
+        );
+        await source.requestInterval([0, 100]);
+
+        expect(loadingStatuses.at(-1)).toMatchObject({
+            status: "error",
+            detail: 'Descriptor field "start" conflicts with loaded datum.',
+        });
+        expect(source.isDataReadyForDomain({ x: [0, 100] })).toBe(false);
+        source.dispose();
     });
 
     it("reloads when layout changes the effective window size", async () => {
@@ -219,6 +276,7 @@ describe("BigWigSource", () => {
             /** @type {any} */ (view)
         );
 
+        captureRows(source);
         await source.requestInterval([0, 100_000]);
         setAxisLength(1000);
         await source.requestInterval([0, 100_000]);
@@ -248,8 +306,7 @@ describe("BigWigSource", () => {
             },
             /** @type {any} */ (view)
         );
-        const collector = new Collector();
-        source.addChild(collector);
+        const rows = captureRows(source);
 
         setVisibleSamples(["A"]);
         await vi.runAllTimersAsync();
@@ -259,7 +316,7 @@ describe("BigWigSource", () => {
             start: 0,
             end: 1000,
         });
-        expect([...collector.getData()]).toEqual([
+        expect(rows()).toEqual([
             { sample: "A", chrom: "chr1", start: 1, end: 2, score: 3 },
         ]);
     });
@@ -284,8 +341,7 @@ describe("BigWigSource", () => {
             },
             /** @type {any} */ (view)
         );
-        const collector = new Collector();
-        source.addChild(collector);
+        const rows = captureRows(source);
 
         await source.requestInterval([0, 100]);
 
@@ -311,7 +367,7 @@ describe("BigWigSource", () => {
         await domainChangePromise;
 
         expect(requestedIntervals).toHaveLength(5);
-        expect([...collector.getData()]).toEqual([
+        expect(rows()).toEqual([
             { sample: "A", chrom: "chr1", start: 1, end: 2, score: 3 },
         ]);
 
@@ -320,7 +376,7 @@ describe("BigWigSource", () => {
 
         expect(openedUrls).toEqual(["signals/A.bw", "signals/B.bw"]);
         expect(requestedIntervals).toHaveLength(7);
-        expect([...collector.getData()]).toEqual([
+        expect(rows()).toEqual([
             { sample: "A", chrom: "chr1", start: 1, end: 2, score: 3 },
             { sample: "B", chrom: "chr1", start: 4, end: 5, score: 6 },
         ]);
@@ -334,7 +390,7 @@ describe("BigWigSource", () => {
             "signals/C.bw",
         ]);
         expect(requestedIntervals).toHaveLength(9);
-        expect([...collector.getData()]).toEqual([
+        expect(rows()).toEqual([
             { sample: "A", chrom: "chr1", start: 1, end: 2, score: 3 },
             { sample: "C", chrom: "chr1", start: 7, end: 8, score: 9 },
         ]);
@@ -357,13 +413,12 @@ describe("BigWigSource", () => {
             },
             /** @type {any} */ (view)
         );
-        const collector = new Collector();
-        source.addChild(collector);
+        const rows = captureRows(source);
 
         await source.requestInterval([0, 100]);
 
         expect(openedUrls).toEqual(["signals/A.bw"]);
-        expect([...collector.getData()]).toEqual([
+        expect(rows()).toEqual([
             { sample: "A", chrom: "chr1", start: 1, end: 2, score: 3 },
         ]);
 
@@ -377,7 +432,7 @@ describe("BigWigSource", () => {
 
         expect(openedUrls).toEqual(["signals/A.bw"]);
         expect(loadingStatuses.at(-1)).toEqual({ status: "complete" });
-        expect([...collector.getData()]).toEqual([]);
+        expect(rows()).toEqual([]);
     });
 
     it("skips failed template URLs when configured", async () => {
@@ -400,14 +455,13 @@ describe("BigWigSource", () => {
             },
             /** @type {any} */ (view)
         );
-        const collector = new Collector();
-        source.addChild(collector);
+        const rows = captureRows(source);
 
         await source.requestInterval([0, 100]);
 
         expect(openedUrls).toEqual(["signals/A.bw", "signals/missing.bw"]);
         expect(loadingStatuses.at(-1)).toEqual({ status: "complete" });
-        expect([...collector.getData()]).toEqual([
+        expect(rows()).toEqual([
             { sample: "A", chrom: "chr1", start: 1, end: 2, score: 3 },
         ]);
         expect(warn).toHaveBeenCalledWith(

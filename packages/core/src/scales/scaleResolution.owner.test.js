@@ -193,7 +193,7 @@ describe("scale domain owner integration", () => {
         const y = getRequiredScaleResolution(view, "y");
         const source =
             /** @type {import("../data/sources/inlineSource.js").default} */ (
-                view.flowHandle.dataSource
+                view.getDataSource()
             );
         source.updateDynamicData([]);
         y.attachViewLevelScaleProps(view, {
@@ -300,7 +300,7 @@ describe("scale domain owner integration", () => {
         const resolution = getRequiredScaleResolution(view, "y");
         const source =
             /** @type {import("../data/sources/inlineSource.js").default} */ (
-                view.flowHandle.dataSource
+                view.getDataSource()
             );
         view.onBeforeRender();
         expect(resolution.getDomain()).toEqual([0, 0]);

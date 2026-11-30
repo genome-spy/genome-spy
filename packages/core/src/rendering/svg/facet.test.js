@@ -176,7 +176,7 @@ test.each(
             );
             const facet = view.getDescendants().find((v) => "facet" in v.spec);
             /** @type {import("../../data/sources/inlineSource.js").default} */ (
-                facet.flowHandle.dataSource
+                facet.getDataSource()
             ).updateDynamicData(values.slice(0, 4));
             const updated = render();
             expect(nodes(updated, "axis_" + xOrient)).toHaveLength(3);

@@ -152,7 +152,17 @@ export default class TabixSource extends IntervalUrlSource {
      * @param {TabixHandle[]} handles
      */
     publishInterval(featureChunksByHandle, interval, handles) {
-        this.#publishHandleData(handles, featureChunksByHandle);
+        this.reset();
+        for (const [handleIndex, handle] of handles.entries()) {
+            const chunks = featureChunksByHandle.map((featureChunks) => {
+                const [chunkHandle, data] = featureChunks[handleIndex];
+                if (chunkHandle !== handle)
+                    throw new Error("Tabix feature chunks are out of order.");
+                return data;
+            });
+            this.publishFileRows({ type: "file", url: handle.url }, chunks);
+        }
+        this.complete();
     }
 
     /**
@@ -194,33 +204,6 @@ export default class TabixSource extends IntervalUrlSource {
     _parseFeatures(lines, parserContext) {
         // Override me
         return [];
-    }
-
-    /**
-     * @param {TabixHandle[]} handles
-     * @param {[TabixHandle, T[]][][]} featureChunksByHandle
-     */
-    #publishHandleData(handles, featureChunksByHandle) {
-        this.reset();
-
-        for (const [handleIndex, handle] of handles.entries()) {
-            // Preserve physical file boundaries so downstream transforms can
-            // reset schema-dependent state for each partition.
-            this.beginBatch({ type: "file", url: handle.url });
-
-            for (const featureChunks of featureChunksByHandle) {
-                const [chunkHandle, data] = featureChunks[handleIndex];
-                if (chunkHandle !== handle) {
-                    throw new Error("Tabix feature chunks are out of order.");
-                }
-
-                for (const datum of data) {
-                    this._propagate(datum);
-                }
-            }
-        }
-
-        this.complete();
     }
 }
 

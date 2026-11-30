@@ -12,11 +12,8 @@ import { contextMenu, DIVIDER } from "../../utils/ui/contextMenu.js";
 import { appendPlotMenuItems } from "../plotMenuItems.js";
 import { checkForDuplicateScaleNames } from "@genome-spy/core/view/viewUtils.js";
 import { finalizeViewConfiguration } from "@genome-spy/core/genomeSpy/viewHierarchyConfig.js";
-import {
-    collectViewSubtreeDataSources,
-    initializeViewSubtree,
-    loadViewSubtreeData,
-} from "@genome-spy/core/data/flowInit.js";
+import { initializeVisibleViewData } from "@genome-spy/core/genomeSpy/viewDataInit.js";
+import { updateViewDataset } from "@genome-spy/core/view/viewMutationApi.js";
 import { subscribeTo } from "../../state/subscribeTo.js";
 import {
     buildPathTree,
@@ -324,7 +321,6 @@ export class MetadataView extends ConcatView {
         }
         this.#metadata = sampleMetadata.entities;
 
-        const flow = this.context.dataFlow;
         // Attribute names are unrestricted, including the private column's base name.
         const fields = new Set(sampleMetadata.attributeNames);
         for (const datum of Object.values(sampleMetadata.entities)) {
@@ -337,11 +333,8 @@ export class MetadataView extends ConcatView {
         const ready = this.#metadataReady.reset();
         const finalizeReady = createFinalizeOnce(ready);
         const previousUpdate = this.#metadataUpdateTail;
-        /** @type {() => void} */
-        let releaseUpdate = () => undefined;
-        this.#metadataUpdateTail = new Promise((resolve) => {
-            releaseUpdate = resolve;
-        });
+        const { promise, resolve: releaseUpdate } = Promise.withResolvers();
+        this.#metadataUpdateTail = promise;
 
         await previousUpdate;
 
@@ -353,7 +346,6 @@ export class MetadataView extends ConcatView {
             if (this.#isMetadataStale(metadataGeneration)) {
                 return;
             }
-            this.#sampleView.onMetadataViewsChanged?.(this);
             await this.syncGuideViews();
             if (this.#isMetadataStale(metadataGeneration)) {
                 return;
@@ -362,19 +354,14 @@ export class MetadataView extends ConcatView {
             // transitioned expression params may depend on resolved scales.
             finalizeViewConfiguration(this);
 
-            const viewPredicate = (
-                /** @type {import("@genome-spy/core/view/view.js").default} */ view
-            ) => view.isConfiguredVisible();
-            const dynamicSource = this.#initializeMetadataSubtree(
-                flow,
-                viewPredicate
-            );
-
-            dynamicSource.updateDynamicData(
+            updateViewDataset(
+                this,
+                "metadata",
                 this.#buildMetadataTable(sampleMetadata, sampleIdField)
             );
-
-            await this.#loadMetadataSubtree(dynamicSource, viewPredicate);
+            this.#sampleView.onMetadataViewsChanged?.(this);
+            await initializeVisibleViewData(this);
+            await this.paramRuntime.whenPropagated();
             if (this.#isMetadataStale(metadataGeneration)) {
                 return;
             }
@@ -404,27 +391,6 @@ export class MetadataView extends ConcatView {
     }
 
     /**
-     * Initializes the metadata subtree and returns the dynamic data source.
-     *
-     * @param {import("@genome-spy/core/data/dataFlow.js").default} flow
-     * @param {(view: import("@genome-spy/core/view/view.js").default) => boolean} viewPredicate
-     * @returns {import("@genome-spy/core/data/sources/namedSource.js").default}
-     */
-    #initializeMetadataSubtree(flow, viewPredicate) {
-        initializeViewSubtree(this, flow, viewPredicate);
-        const dynamicSource =
-            /** @type {import("@genome-spy/core/data/sources/namedSource.js").default} */ (
-                this.flowHandle?.dataSource
-            );
-
-        if (!dynamicSource) {
-            throw new Error("Cannot find metadata data source handle!");
-        }
-
-        return dynamicSource;
-    }
-
-    /**
      * Builds one metadata row per sample.
      *
      * @param {import("../state/sampleState.js").SampleMetadata} sampleMetadata
@@ -451,19 +417,6 @@ export class MetadataView extends ConcatView {
         }
 
         return metadataTable;
-    }
-
-    /**
-     * Loads non-metadata sources so axes/titles can resolve domains.
-     *
-     * @param {import("@genome-spy/core/data/sources/namedSource.js").default} dynamicSource
-     * @param {(view: import("@genome-spy/core/view/view.js").default) => boolean} viewPredicate
-     * @returns {Promise<void[]>}
-     */
-    #loadMetadataSubtree(dynamicSource, viewPredicate) {
-        const dataSources = collectViewSubtreeDataSources(this, viewPredicate);
-        dataSources.delete(dynamicSource);
-        return loadViewSubtreeData(this, dataSources);
     }
 
     /**

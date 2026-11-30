@@ -1,9 +1,34 @@
-import { runFlowPublication } from "../flowOutput.js";
-import FlowNode from "../flowNode.js";
+/** @typedef {import("../dataReadout.js").Datum} Datum */
+/** @typedef {import("../../types/flowBatch.js").FileBatch} FileBatch */
+/** @typedef {import("./sourcePublication.js").SourcePublication} SourcePublication */
 
-export default class DataSource extends FlowNode {
-    /** Whether the current rows came from a successful completion fan-out. */
-    resultSuccessful = false;
+export default class DataSource {
+    /**
+     * Installed by Core when the source can hand immutable blocks to the graph.
+     * @type {((file: import("../../types/flowBatch.js").FileBatch, block: import("../columnar/block.js").Block) => void) | undefined}
+     */
+    acceptColumnBlock;
+
+    /** @type {((publication: SourcePublication) => void) | undefined} */
+    #submit;
+
+    /** @type {import("./sourcePublication.js").SourceFile[]} */
+    #files = [];
+
+    /** @type {Datum[]} */
+    #rows;
+
+    #initialized = false;
+
+    #disposed = false;
+
+    /** @type {(() => void)[]} */
+    #disposers = [];
+
+    completed = false;
+
+    /** @type {unknown} */
+    resultError;
 
     /**
      * @type {import("../../view/view.js").default}
@@ -17,9 +42,86 @@ export default class DataSource extends FlowNode {
      * @param {import("../../view/view.js").default} view
      */
     constructor(view) {
-        super();
-
         this.view = view;
+    }
+
+    /**
+     * Attach the sole receiver of this source's publications.
+     * @param {(publication: SourcePublication) => void} submit
+     * @param {{acceptColumns?: boolean}} [options]
+     */
+    connectPublication(submit, { acceptColumns = true } = {}) {
+        if (this.#submit || this.disposed)
+            throw new Error("Expected an unbound data source.");
+        this.#submit = submit;
+        this.acceptColumnBlock = acceptColumns
+            ? (file, block) => this.#files.push({ file, block })
+            : undefined;
+        return () => {
+            if (this.#submit === submit) this.#disconnectPublication();
+        };
+    }
+
+    #disconnectPublication() {
+        this.#submit = undefined;
+        this.acceptColumnBlock = undefined;
+        this.#files = [];
+        this.#rows = undefined;
+    }
+
+    get disposed() {
+        return this.#disposed;
+    }
+
+    initialize() {
+        // override
+    }
+
+    initializeOnce() {
+        if (!this.#initialized) {
+            this.initialize();
+            this.#initialized = true;
+        }
+    }
+
+    /** @param {() => void} disposer */
+    registerDisposer(disposer) {
+        if (this.#disposed) {
+            disposer();
+        } else {
+            this.#disposers.push(disposer);
+        }
+    }
+
+    dispose() {
+        if (this.#disposed) return;
+        this.#disposed = true;
+        for (const disposer of this.#disposers) disposer();
+        this.#disposers.length = 0;
+        this.#disconnectPublication();
+    }
+
+    /** @param {FileBatch} file @protected */
+    beginBatch(file) {
+        if (this.#submit) {
+            this.#rows = [];
+            this.#files.push({ file, chunks: [this.#rows] });
+        }
+    }
+
+    /** @param {Datum} row @protected */
+    appendRow(row) {
+        if (this.#submit) this.#rows.push(row);
+    }
+
+    /** @param {FileBatch} file @param {readonly (readonly Datum[])[]} chunks @protected */
+    publishFileRows(file, chunks) {
+        if (this.#submit) this.#files.push({ file, chunks });
+    }
+
+    /** @returns {readonly number[] | null | undefined} Null denotes a lazy source awaiting coverage. */
+    get publicationCoverage() {
+        return undefined;
     }
 
     /**
@@ -68,12 +170,21 @@ export default class DataSource extends FlowNode {
         return this.view.paramRuntime;
     }
 
+    get label() {
+        return `(${this.constructor.name})`;
+    }
+
     /**
-     *
-     * @param {import("../flowNode.js").Datum} datum
+     * Downstream views must avoid contributing to scale domains that affect
+     * the source's own output.
+     * @returns {import("../../spec/channel.js").ChannelWithScale[]}
      */
-    handle(datum) {
-        throw new Error("Source does not handle incoming data!");
+    get domainSensitiveScaleChannels() {
+        return [];
+    }
+
+    isDataReady() {
+        return this.completed && !this.disposed;
     }
 
     async load() {
@@ -81,29 +192,46 @@ export default class DataSource extends FlowNode {
     }
 
     /**
-     * Completes a snapshot and publishes transform outputs on success.
-     * Completion that only clears rows or finishes a failed load must pass false.
+     * Publish the staged files or the loader failure.
      * @param {boolean} [successful]
+     * @param {unknown} [error]
      */
-    complete(successful = true) {
+    complete(successful = true, error) {
+        this.completed = true;
+        this.resultError = error;
+        if (!this.#submit) return;
+
+        const files = this.#files;
+        this.#files = [];
+        this.#rows = undefined;
+
+        const coverage = this.publicationCoverage;
+        if (coverage === null) return;
+
+        /** @type {SourcePublication} */
+        const publication = successful
+            ? { status: "ready", files, loadedDomain: coverage?.slice() }
+            : {
+                  status: "failed",
+                  error:
+                      error ??
+                      new Error('Data source "' + this.label + '" failed.'),
+              };
+        const submit = this.#submit;
         const runtime = this.view?.paramRuntime;
-        // Standalone dataflow tests can omit a view runtime. A live source's
-        // entire completion fan-out publishes in one synchronous boundary.
-        this.resultSuccessful = false;
-        runFlowPublication(
-            this,
-            () => {
-                super.complete();
-                this.resultSuccessful = successful;
-            },
-            runtime,
-            successful
-        );
+        if (runtime) {
+            runtime.runInTransaction(() => submit(publication));
+        } else {
+            submit(publication);
+        }
     }
 
     reset() {
-        this.resultSuccessful = false;
-        super.reset();
+        this.completed = false;
+        this.resultError = undefined;
+        this.#files = [];
+        this.#rows = undefined;
+        this.#submit?.({ status: "pending" });
     }
 
     /**
@@ -113,25 +241,7 @@ export default class DataSource extends FlowNode {
         // override
     }
 
-    get replaySource() {
-        return this;
-    }
-
     get replaysSynchronously() {
         return "loadSynchronously" in this;
-    }
-
-    repropagate() {
-        this.activate();
-        if (
-            "loadSynchronously" in this &&
-            typeof this.loadSynchronously === "function"
-        ) {
-            // Preserve synchronous row errors instead of detaching them in the
-            // promise returned by load(). Async sources retain their own path.
-            this.loadSynchronously();
-        } else {
-            void this.load();
-        }
     }
 }

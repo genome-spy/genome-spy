@@ -251,11 +251,11 @@ export function bindLegend(legend, binding, units) {
         } else {
             // Custom clear events such as mousedown have no renderer pick.
             // Hit-test the same entry geometry instead of reusing stale hover.
-            const collector = entry.getCollector();
-            if (!collector?.completed) return;
+            const readout = entry.getDataReadout();
+            if (!readout?.completed) return;
             const x = event.point.x - entry.coords.x;
             const y = event.point.y - entry.coords.y;
-            datum = Iterator.from(collector.getData()).find(
+            datum = Iterator.from(readout.getData()).find(
                 (row) =>
                     x >= row.symbolX &&
                     x <= row.symbolX + row.entryWidth &&

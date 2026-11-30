@@ -1,6 +1,5 @@
 import { getViewRuntime } from "./view/viewRuntime.js";
 import { getEncodingSearchFields } from "./encoder/metadataChannels.js";
-import { isDataReady } from "./data/dataReadiness.js";
 import { copyDatum } from "./data/copyDatum.js";
 import { isContinuous, isDiscrete } from "vega-scale";
 
@@ -33,17 +32,16 @@ export function createDatumSearch(views) {
                     );
                 return;
             }
-            const collector = unit.getCollector();
+            const readout = unit.getDataReadout();
             result.push({
                 unit,
                 fields,
                 source: {
                     view: handle,
-                    dataRevision: collector?.dataRevision ?? null,
-                    readiness:
-                        collector && isDataReady(collector)
-                            ? "ready"
-                            : "pending",
+                    dataRevision: readout?.dataRevision ?? null,
+                    readiness: readout?.isPublicationReady()
+                        ? "ready"
+                        : "pending",
                     scan: "unscanned",
                     rowsExamined: 0,
                     coverage: "loaded",
@@ -109,8 +107,9 @@ export function createDatumSearch(views) {
                     continue;
                 source.scan = "partial";
                 const project = createTargetProjector(unit);
-                for (const [facetId, data] of unit.getCollector()
-                    .facetBatches) {
+                for (const [facetId, data] of unit
+                    .getDataReadout()
+                    .getFacetBatches()) {
                     for (const datum of data) {
                         source.rowsExamined++;
                         const matchedFields = fields.filter(({ accessor }) => {
@@ -171,7 +170,7 @@ export function createDatumSearch(views) {
                 if (source.readiness === "ready" && limit > 0) {
                     const accessors = unit.getSearchAccessors();
                     source.scan = "complete";
-                    for (const datum of unit.getCollector().getData()) {
+                    for (const datum of unit.getDataReadout().getData()) {
                         source.rowsExamined++;
                         metadata.forEach((info, index) => {
                             if (info.examples.length === limit) return;
@@ -220,7 +219,7 @@ function describe(value) {
  * Prepare encoding access once per view, not per scanned row. Numeric interval
  * targets require both endpoints; locus points represent one base.
  * @param {import("./view/unitView.js").default} unit
- * @returns {(datum: import("./data/flowNode.js").Datum) => Pick<import("./types/search.js").DatumSearchMatch, "targets" | "targetIssues">}
+ * @returns {(datum: import("./data/dataReadout.js").Datum) => Pick<import("./types/search.js").DatumSearchMatch, "targets" | "targetIssues">}
  */
 function createTargetProjector(unit) {
     /** @type {{channel: "x" | "y", reason: "unsupported-projection" | "invalid-position"}[]} */

@@ -93,9 +93,5 @@ function visitViews(root, visitor) {
  * @returns {number | undefined}
  */
 function getDataCount(view) {
-    const collector =
-        /** @type {{ getCollector?: () => import("../data/collector.js").default | undefined }} */ (
-            /** @type {unknown} */ (view)
-        ).getCollector?.();
-    return collector?.getItemCount();
+    return view.getDataReadout()?.getItemCount();
 }

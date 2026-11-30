@@ -1,9 +1,18 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import Collector from "../../collector.js";
-import AggregateTransform from "../../transforms/aggregate.js";
-import ValuesTransform from "../../transforms/values.js";
+import {
+    afterEach,
+    beforeEach,
+    describe,
+    expect,
+    it,
+    onTestFinished,
+    vi,
+} from "vitest";
+import {
+    captureSource,
+    readSourceRows,
+} from "../../columnar/tests/sourceFixtures.js";
 import ViewParamRuntime from "../../../paramRuntime/viewParamRuntime.js";
-import RegexFoldTransform from "../../transforms/regexFold.js";
+import { createHeadlessEngine } from "../../../genomeSpy/headlessBootstrap.js";
 import TabixTsvSource from "./tabixTsvSource.js";
 
 /** @type {Map<string, string[]>} */
@@ -166,8 +175,7 @@ describe("TabixSource", () => {
             }),
             /** @type {any} */ (createViewStub())
         );
-        const collector = new Collector();
-        source.addChild(collector);
+        const publications = captureSource(source);
 
         await source.requestInterval([0, 100]);
 
@@ -177,7 +185,7 @@ describe("TabixSource", () => {
                 ["variants/breast.vcf.gz", "variants/breast.vcf.gz.tbi"],
             ])
         );
-        expect([...collector.getData()]).toEqual([
+        expect(readSourceRows(publications)).toEqual([
             {
                 cancer: "ovarian",
                 chrom: "chr1",
@@ -195,7 +203,7 @@ describe("TabixSource", () => {
         ]);
     });
 
-    it("publishes one count across file batches and genomic chunks, including empty replacements", async () => {
+    it("publishes once across file batches and genomic chunks, including empty replacements", async () => {
         const view = createViewStub();
         const genome = view.getScaleResolution().getScale().genome();
         genome.continuousToDiscreteChromosomeIntervals = () => [
@@ -208,31 +216,33 @@ describe("TabixSource", () => {
             },
             /** @type {any} */ (view)
         );
-        const output = view.paramRuntime.registerOutput("recordCounts");
-        const aggregate = new AggregateTransform({ type: "aggregate" });
-        const values = new ValuesTransform(
-            { type: "values", field: "count", param: "recordCounts" },
-            /** @type {any} */ (view)
-        );
-        const collector = new Collector();
-        source.addChild(collector);
-        source.addChild(aggregate);
-        aggregate.addChild(values);
-        values.initializeOnce();
-        const published = vi.fn();
-        output.value.subscribe(published);
+        const publications = captureSource(source);
 
         await source.requestInterval([0, 100]);
-        expect(Array.from(collector.getData())).toHaveLength(4);
-        expect(output.value.get()).toEqual([4]);
-        expect(published).toHaveBeenCalledOnce();
+        expect(readSourceRows(publications)).toHaveLength(4);
+        expect(publications.map(({ status }) => status)).toEqual([
+            "pending",
+            "ready",
+        ]);
+        expect(publications.at(-1)).toMatchObject({
+            loadedDomain: [0, 100],
+            files: [
+                { file: { url: "variants/ovarian.vcf.gz" } },
+                { file: { url: "variants/breast.vcf.gz" } },
+            ],
+        });
 
         linesByUrl.clear();
         await source.requestInterval([100, 200]);
-        expect(Array.from(collector.getData())).toEqual([]);
-        expect(output.value.get()).toEqual([0]);
-        expect(published).toHaveBeenCalledTimes(2);
-        source.disposeSubtree();
+        expect(readSourceRows(publications)).toEqual([]);
+        expect(publications.map(({ status }) => status)).toEqual([
+            "pending",
+            "ready",
+            "pending",
+            "ready",
+        ]);
+        expect(publications.at(-1)).toMatchObject({ loadedDomain: [100, 200] });
+        source.dispose();
     });
 
     it("can expand URL templates without attaching fields", async () => {
@@ -251,12 +261,11 @@ describe("TabixSource", () => {
             }),
             /** @type {any} */ (createViewStub())
         );
-        const collector = new Collector();
-        source.addChild(collector);
+        const publications = captureSource(source);
 
         await source.requestInterval([0, 100]);
 
-        expect([...collector.getData()]).toEqual([
+        expect(readSourceRows(publications)).toEqual([
             {
                 chrom: "chr1",
                 start: 5,
@@ -288,8 +297,7 @@ describe("TabixSource", () => {
             }),
             /** @type {any} */ (createViewStub())
         );
-        const collector = new Collector();
-        source.addChild(collector);
+        const publications = captureSource(source);
 
         await source.requestInterval([0, 100]);
 
@@ -299,7 +307,7 @@ describe("TabixSource", () => {
                 ["variants/missing.vcf.gz", "variants/missing.vcf.gz.tbi"],
             ])
         );
-        expect([...collector.getData()]).toEqual([
+        expect(readSourceRows(publications)).toEqual([
             {
                 cancer: "ovarian",
                 chrom: "chr1",
@@ -328,31 +336,46 @@ describe("TabixSource", () => {
         linesByUrl.set("variants/patient1.tsv.gz", ["chr1\t1\t2\t10\t11"]);
         linesByUrl.set("variants/patient2.tsv.gz", ["chr1\t3\t4\t20\t21"]);
 
-        const source = new TabixTsvSource(
-            /** @type {any} */ ({
-                type: "tabix",
-                debounceMode: "domain",
-                url: {
-                    template: "variants/{patient}.tsv.gz",
-                    values: ["patient1", "patient2"],
-                    field: "patient",
+        const { view, context } = await createHeadlessEngine({
+            data: {
+                lazy: {
+                    type: "tabix",
+                    debounceMode: "domain",
+                    url: {
+                        template: "variants/{patient}.tsv.gz",
+                        values: ["patient1", "patient2"],
+                        field: "patient",
+                    },
                 },
-            }),
-            /** @type {any} */ (createViewStub())
-        );
-        const fold = new RegexFoldTransform({
-            type: "regexFold",
-            columnRegex: ["(.+)_ref", "(.+)_alt"],
-            asKey: "sample",
-            asValue: ["ref", "alt"],
+            },
+            transform: [
+                {
+                    type: "regexFold",
+                    columnRegex: ["(.+)_ref", "(.+)_alt"],
+                    asKey: "sample",
+                    asValue: ["ref", "alt"],
+                },
+            ],
+            mark: "point",
+            encoding: {
+                x: {
+                    field: "start",
+                    type: "locus",
+                    axis: null,
+                    scale: {
+                        assembly: { contigs: [{ name: "chr1", size: 1000 }] },
+                        domain: [0, 100],
+                    },
+                },
+            },
         });
-        const collector = new Collector();
-        source.addChild(fold);
-        fold.addChild(collector);
-
+        onTestFinished(() => view.disposeSubtree());
+        const source = context.dataFlow.dataSources.find(
+            (source) => source instanceof TabixTsvSource
+        );
         await source.requestInterval([0, 100]);
 
-        expect([...collector.getData()]).toEqual([
+        expect([...view.getDataReadout().getData()]).toMatchObject([
             {
                 patient: "patient1",
                 chrom: "chr1",
@@ -394,8 +417,6 @@ describe("TabixSource", () => {
             }),
             /** @type {any} */ (view)
         );
-        const collector = new Collector();
-        source.addChild(collector);
 
         await source.requestInterval([0, 100]);
 
@@ -431,13 +452,12 @@ describe("TabixSource", () => {
             }),
             /** @type {any} */ (view)
         );
-        const collector = new Collector();
-        source.addChild(collector);
+        const publications = captureSource(source);
 
         await source.requestInterval([0, 100]);
 
         expect(openedUrls).toEqual([]);
         expect(view.loadingStatuses.at(-1)).toEqual({ status: "complete" });
-        expect([...collector.getData()]).toEqual([]);
+        expect(readSourceRows(publications)).toEqual([]);
     });
 });

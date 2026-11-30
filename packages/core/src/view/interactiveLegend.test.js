@@ -22,7 +22,7 @@ beforeEach(() =>
 );
 afterEach(() => vi.unstubAllGlobals());
 
-/** @param {string} type @param {UnitView} unit @param {import("../data/flowNode.js").Datum} row @param {MouseEventInit} [options] */
+/** @param {string} type @param {UnitView} unit @param {import("../data/dataReadout.js").Datum} row @param {MouseEventInit} [options] */
 function pickedEvent(type, unit, row, options) {
     const event = new Interaction(
         new Point(0, 0),
@@ -111,7 +111,7 @@ test("legend input and feedback share typed native membership and preserve base 
     await root.paramRuntime.whenPropagated();
     const unit = /** @type {UnitView} */ (cells);
     expect(
-        Array.from(unit.getCollector().getData(), (row) =>
+        Array.from(unit.getDataReadout().getData(), (row) =>
             unit.mark.encoders.fillOpacity(row)
         )
     ).toEqual([0.1, 1, 0.1, 0.1]);
@@ -122,7 +122,7 @@ test("legend input and feedback share typed native membership and preserve base 
             .filter((view) => view instanceof UnitView);
         const symbol = units.find((view) => view.name === "symbols");
         const label = units.find((view) => view.name === "labels");
-        const rows = Array.from(symbol.getCollector().getData());
+        const rows = Array.from(symbol.getDataReadout().getData());
         return { units, symbol, label, rows };
     };
     const shape = legends.find(
@@ -151,7 +151,7 @@ test("legend input and feedback share typed native membership and preserve base 
 
     // Route the picked entry through the actual legend listener, without browser geometry.
     const entry = feedback(shape).units.find((view) => view.name === "entries");
-    const row = Array.from(entry.getCollector().getData())[1];
+    const row = Array.from(entry.getDataReadout().getData())[1];
     shape.handleInteraction(
         pickedEvent("click", entry, row, { shiftKey: true }),
         false
@@ -228,7 +228,7 @@ test("shared legend preserves the binding ref through shadowing and source remov
     const symbols = /** @type {UnitView} */ (
         legends[0].getDescendants().find((view) => view.name === "symbols")
     );
-    const rows = Array.from(symbols.getCollector().getData());
+    const rows = Array.from(symbols.getDataReadout().getData());
     expect(rows.map((row) => symbols.mark.encoders.strokeOpacity(row))).toEqual(
         [1, 0.35]
     );
@@ -249,7 +249,7 @@ test("shared legend preserves the binding ref through shadowing and source remov
     const entry = /** @type {UnitView} */ (
         legend.getDescendants().find((view) => view.name === "entries")
     );
-    const first = Array.from(entry.getCollector().getData())[0];
+    const first = Array.from(entry.getDataReadout().getData())[0];
     legend.handleInteraction(pickedEvent("click", entry, first), false);
     expect(focus.getValue().values).toEqual([["A"]]);
 
@@ -294,7 +294,7 @@ test("inserted sources bind ancestor legends and reject competing bindings", asy
         const entry = /** @type {UnitView} */ (
             legend.getDescendants().find((view) => view.name === "entries")
         );
-        const row = Array.from(entry.getCollector().getData())[0];
+        const row = Array.from(entry.getDataReadout().getData())[0];
         legend.handleInteraction(pickedEvent("click", entry, row), false);
         expect(focus.getValue()).toMatchObject({ values: [["A"]] });
     };
@@ -349,7 +349,7 @@ test("collected independent legends retain local selection and scale ownership",
         const symbols = /** @type {UnitView} */ (
             legend.getDescendants().find((view) => view.name === "symbols")
         );
-        const opacity = Array.from(symbols.getCollector().getData(), (row) =>
+        const opacity = Array.from(symbols.getDataReadout().getData(), (row) =>
             symbols.mark.encoders.strokeOpacity(row)
         );
         expect(opacity).toEqual(
@@ -453,7 +453,7 @@ test("background reset clears collected legend selections globally and preserves
         dispatcher.dispatch(point, new MouseEvent("click", options), hit);
 
     // A picked mark, modifiers, and collected legend chrome do not reset any binding.
-    const row = Array.from(plots[0].getCollector().getData())[0];
+    const row = Array.from(plots[0].getDataReadout().getData())[0];
     click(background, {
         mark: plots[0].mark,
         datum: row,
@@ -557,7 +557,7 @@ test("background reset lets brush click bookkeeping finish before the next mark 
     expect(params.getSelection("brush").getValue().active).toBe(false);
     expect(params.getSelection("records").getValue().active).toBe(false);
 
-    const row = Array.from(source.getCollector().getData())[0];
+    const row = Array.from(source.getDataReadout().getData())[0];
     click(pointAt(0.1), {
         mark: source.mark,
         datum: row,
@@ -625,7 +625,7 @@ test("a merged color/shape legend supports one native shape binding", async () =
         legends[0].getDescendants().find((view) => view.name === "symbols")
     );
     expect(
-        Array.from(symbols.getCollector().getData(), (row) =>
+        Array.from(symbols.getDataReadout().getData(), (row) =>
             symbols.mark.encoders.fillOpacity(row)
         )
     ).toEqual([0.35, 1]);
@@ -692,8 +692,8 @@ test("explicit plot hover and legend clicks share toggle settings but keep event
     const entry = /** @type {UnitView} */ (
         legend.getDescendants().find((view) => view.name === "entries")
     );
-    const a = Array.from(source.getCollector().getData())[0];
-    const b = Array.from(entry.getCollector().getData())[1];
+    const a = Array.from(source.getDataReadout().getData())[0];
+    const b = Array.from(entry.getDataReadout().getData())[1];
     const focus = views
         .get({ scope: [], view: "source" })
         .params.getSelection("focus");
@@ -749,7 +749,7 @@ test("legend single-value mode and disabled clearing preserve API control", asyn
     const entry = /** @type {UnitView} */ (
         legend.getDescendants().find((view) => view.name === "entries")
     );
-    const row = Array.from(entry.getCollector().getData())[0];
+    const row = Array.from(entry.getDataReadout().getData())[0];
     const focus = views
         .get({ scope: [], view: "source" })
         .params.getSelection("focus");
@@ -799,7 +799,7 @@ test("custom unpicked clear events hit-test entries rather than stale hover", as
     const entry = /** @type {UnitView} */ (
         legend.getDescendants().find((view) => view.name === "entries")
     );
-    const row = Array.from(entry.getCollector().getData())[1];
+    const row = Array.from(entry.getDataReadout().getData())[1];
     context.getCurrentHover = () => ({ mark: entry.mark, datum: row });
     const focus = views
         .get({ scope: [], view: "source" })
@@ -848,7 +848,7 @@ test("domain reorder, removal, and new entries preserve selection identity and f
         legend.getDescendants().find((view) => view.name === "symbols")
     );
     const feedback = () =>
-        Array.from(symbols.getCollector().getData(), (row) => [
+        Array.from(symbols.getDataReadout().getData(), (row) => [
             row.value,
             symbols.mark.encoders.strokeOpacity(row),
         ]);

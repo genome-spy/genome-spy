@@ -4,7 +4,7 @@
 
 /**
  * @typedef {import("./channel.js").PrimaryPositionalChannel} PrimaryPositionalChannel
- * @typedef {import("../data/flowNode.js").Datum} Datum
+ * @typedef {import("../data/dataReadout.js").Datum} Datum
  */
 
 /**

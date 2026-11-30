@@ -367,7 +367,7 @@ function getLinkEndpointSnapPoint(point, coords, hover) {
  * convention as mark rendering.
  *
  * @param {import("../types/encoder.js").Encoder} encoder
- * @param {import("../data/flowNode.js").Datum} datum
+ * @param {import("../data/dataReadout.js").Datum} datum
  */
 function getEncoderUnitPosition(encoder, datum) {
     const basePosition = +encoder(datum);

@@ -63,7 +63,7 @@ describe("SoftwarePickingViewRenderingContext", () => {
                 /** @type {import("../../../view/unitView.js").default} */ (
                     view
                 )
-                    .getCollector()
+                    .getDataReadout()
                     .getData();
             view.paramRuntime.setValue(
                 "picked",

@@ -26,7 +26,7 @@ export function createAccessor(
     resolvedType
 ) {
     /**
-     * @typedef {import("../data/flowNode.js").Datum} Datum
+     * @typedef {import("../data/dataReadout.js").Datum} Datum
      * @typedef {import("../spec/channel.js").Scalar} Scalar
      */
 
@@ -103,29 +103,29 @@ export function createAccessor(
 
     if (isFieldDef(channelDef)) {
         try {
-            const read = field(
-                channelDef.field,
-                undefined,
-                paramRuntime?.getSpecLocation?.(channelDef, ["field"])
-            );
+            const location = paramRuntime?.getSpecLocation?.(channelDef, [
+                "field",
+            ]);
+            const read = field(channelDef.field, undefined, location);
             const type = "type" in channelDef ? channelDef.type : resolvedType;
-            if (type === "quantitative") {
-                // All quantitative channels share the same raw numeric contract.
-                // This also keeps same-field GPU attribute aliases equivalent.
-                // Typed arrays would otherwise coerce a missing null score to zero.
-                return asAccessor(
-                    Object.assign(
-                        (
-                            /** @type {import("../data/flowNode.js").Datum} */ datum
-                        ) => {
-                            const value = read(datum);
-                            return Number.isFinite(value) ? value : NaN;
-                        },
-                        { fields: read.fields }
-                    )
-                );
-            }
-            return asAccessor(read);
+            // Typed arrays would otherwise coerce a missing null score to zero.
+            const normalize =
+                type === "quantitative" ? finiteNumber : undefined;
+            const accessor = asAccessor(
+                normalize
+                    ? Object.assign(
+                          (/** @type {Datum} */ datum) =>
+                              normalize(read(datum)),
+                          { fields: read.fields }
+                      )
+                    : read
+            );
+            accessor.fieldBinding = {
+                field: channelDef.field,
+                normalize,
+                location,
+            };
+            return accessor;
         } catch (e) {
             throw new Error(`Invalid field definition: ${e.message}`, {
                 cause: e,
@@ -144,6 +144,11 @@ export function createAccessor(
             )}! The channel definition must contain one of the following properties: "field", "datum", "value" or "expr".`
         );
     }
+}
+
+/** @param {import("../spec/channel.js").Scalar} value */
+function finiteNumber(value) {
+    return Number.isFinite(value) ? value : NaN;
 }
 
 /**

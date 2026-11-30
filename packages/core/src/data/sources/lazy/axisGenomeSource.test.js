@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 import Genome from "../../../genome/genome.js";
-import Collector from "../../collector.js";
+import { readoutForSource } from "../../columnar/tests/sourceFixtures.js";
 import AxisGenomeSource from "./axisGenomeSource.js";
 
 const genome = new Genome({
@@ -34,17 +34,16 @@ function createViewStub() {
 }
 
 describe("AxisGenomeSource", () => {
-    test("repropagates by loading static genome data", async () => {
+    test("loads static genome data when requested", async () => {
         const source = new AxisGenomeSource(
             { type: "axisGenome", channel: "x" },
             createViewStub()
         );
-        const collector = new Collector();
-        source.addChild(collector);
+        const collector = readoutForSource(source);
 
         expect(source.isDataReadyForDomain({ x: [100, 200] })).toBe(false);
 
-        source.repropagate();
+        source.ensureDataForDomain([100, 200]);
         await Promise.resolve();
 
         expect(source.isDataReadyForDomain({ x: [100, 200] })).toBe(true);

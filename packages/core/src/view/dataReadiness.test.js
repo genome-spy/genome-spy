@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import LoadingStatusRegistry from "../genomeSpy/loadingStatusRegistry.js";
-import Collector from "../data/collector.js";
+import { readoutForSource } from "../data/columnar/tests/sourceFixtures.js";
+import { initializeColumnarViewData } from "../data/columnarViewBinding.js";
 import DataSource from "../data/sources/dataSource.js";
 import SingleAxisLazySource from "../data/sources/lazy/singleAxisLazySource.js";
 import IntervalUrlSource from "../data/sources/lazy/intervalUrlSource.js";
@@ -12,10 +13,6 @@ import {
 } from "./dataReadiness.js";
 import UnitView from "./unitView.js";
 import { createBroadcastingTestViewContext } from "./testUtils.js";
-import {
-    initializeViewSubtree,
-    loadViewSubtreeData,
-} from "../data/flowInit.js";
 import { registerLazyDataSource } from "../data/sources/lazy/lazyDataSourceRegistry.js";
 
 /**
@@ -27,6 +24,7 @@ function createReadySubtree(options = {}) {
 
     // Non-obvious: use UnitView's prototype so instanceof checks pass without full init.
     const unitView = Object.create(UnitView.prototype);
+    unitView.context = {};
     unitView.isConfiguredVisible = () => true;
 
     const dataSource = new (class extends DataSource {
@@ -35,13 +33,15 @@ function createReadySubtree(options = {}) {
         }
     })(/** @type {import("./view.js").default} */ (/** @type {any} */ ({})));
 
-    const collector = new Collector();
-    dataSource.addChild(collector);
+    const collector = readoutForSource(dataSource);
     if (completed) {
         dataSource.complete();
     }
 
-    unitView.flowHandle = { collector };
+    unitView.getDataReadout = () => collector;
+    unitView.context.columnarBinding = {
+        sourceDependencies: () => [dataSource],
+    };
 
     return {
         subtreeRoot: /** @type {import("./view.js").default} */ (
@@ -65,6 +65,7 @@ function createLazySubtree(options = {}) {
 
     // Non-obvious: use UnitView's prototype so instanceof checks pass without full init.
     const unitView = Object.create(UnitView.prototype);
+    unitView.context = {};
     unitView.isVisible = () => visible;
     unitView.getEffectiveOpacity = () => opacity;
 
@@ -72,6 +73,9 @@ function createLazySubtree(options = {}) {
     const dataSource = new (class extends SingleAxisLazySource {
         constructor() {
             super(unitView, "x");
+        }
+
+        start() {
             this.publishData([], [0, 10]);
         }
 
@@ -85,11 +89,13 @@ function createLazySubtree(options = {}) {
         }
     })();
 
-    const collector = new Collector();
-    dataSource.addChild(collector);
-    dataSource.complete();
+    const collector = readoutForSource(dataSource);
+    dataSource.start();
 
-    unitView.flowHandle = { collector, dataSource };
+    unitView.getDataReadout = () => collector;
+    unitView.context.columnarBinding = {
+        sourceDependencies: () => [dataSource],
+    };
 
     return {
         subtreeRoot: /** @type {import("./view.js").default} */ (
@@ -140,6 +146,8 @@ describe("dataReadiness", () => {
         const { subtreeRoot, collector, dataSource } = createLazySubtree({
             ready: false,
         });
+        const stopped = vi.fn();
+        vi.spyOn(collector, "observeOutcome").mockReturnValue(stopped);
         dataSource.ensureDataForDomain = () => {
             throw new Error("unavailable");
         };
@@ -149,7 +157,7 @@ describe("dataReadiness", () => {
                 x: [0, 10],
             })
         ).rejects.toThrow("unavailable");
-        expect(collector.observers.size).toBe(0);
+        expect(stopped).toHaveBeenCalledOnce();
         expect(context.getListenerCount()).toBe(0);
     });
     it("builds readiness requests from scale domains", () => {
@@ -212,7 +220,7 @@ describe("dataReadiness", () => {
     });
 
     it("awaits lazy readiness after collector completion", async () => {
-        const { subtreeRoot, collector, readyState } = createLazySubtree({
+        const { subtreeRoot, dataSource, readyState } = createLazySubtree({
             ready: false,
         });
         const context = createContextStub();
@@ -226,14 +234,14 @@ describe("dataReadiness", () => {
         );
 
         readyState.value = true;
-        collector.complete();
+        dataSource.complete();
 
         await expect(promise).resolves.toBeUndefined();
         expect(context.getListenerCount()).toBe(0);
     });
 
     it("requests unavailable lazy data when awaiting readiness", async () => {
-        const { subtreeRoot, requests, readyState, collector } =
+        const { subtreeRoot, requests, readyState, dataSource } =
             createLazySubtree({
                 ready: false,
             });
@@ -250,7 +258,7 @@ describe("dataReadiness", () => {
         expect(requests).toEqual([[0, 10]]);
 
         readyState.value = true;
-        collector.complete();
+        dataSource.complete();
 
         await expect(promise).resolves.toBeUndefined();
     });
@@ -333,7 +341,9 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
-/** @param {import("../spec/root.js").RootSpec} spec */
+/**
+ * @param {import("../spec/root.js").RootSpec} spec
+ */
 async function createLoadingGraph(spec) {
     disposers.push(
         registerLazyDataSource(
@@ -345,8 +355,7 @@ async function createLoadingGraph(spec) {
     const context = createBroadcastingTestViewContext();
     const root = await context.createOrImportView(spec, null, null, "root");
     disposers.push(() => root.disposeSubtree());
-    const { dataSources } = initializeViewSubtree(root, context.dataFlow);
-    await loadViewSubtreeData(root, dataSources);
+    await initializeColumnarViewData(root);
     const lazy = context.dataFlow.dataSources.filter(
         (source) => source instanceof ControlledSource
     );
@@ -358,6 +367,54 @@ const controlledData = /** @type {any} */ ({
 });
 const xEncoding = /** @type {import("../spec/channel.js").Encoding} */ ({
     x: { field: "x", type: "quantitative", scale: { domain: [0, 10] } },
+});
+
+it("waits for a lazy endpoint that shares input with a failed eager endpoint", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const fetchData = vi.fn(async () => new Response("key,category\n1,B"));
+    vi.stubGlobal("fetch", fetchData);
+    const shared = { url: "shared.csv" };
+    const {
+        context,
+        root,
+        lazy: [source],
+    } = await createLoadingGraph({
+        data: shared,
+        vconcat: [
+            {
+                transform: [
+                    { type: "formula", expr: "datum.missing", as: "bad" },
+                ],
+                mark: "point",
+            },
+            {
+                name: "lazy",
+                data: controlledData,
+                transform: [
+                    {
+                        type: "lookup",
+                        from: shared,
+                        key: "key",
+                        fields: ["key"],
+                        values: ["category"],
+                    },
+                ],
+                mark: "point",
+                encoding: xEncoding,
+            },
+        ],
+    });
+    const track = root.getDescendants().find((view) => view.name === "lazy");
+    expect(fetchData).toHaveBeenCalledOnce();
+    expect(context.dataFlow.loadingStatusRegistry.getSnapshot()).toContainEqual(
+        expect.objectContaining({ status: "error", errorPhase: "processing" })
+    );
+    const ready = awaitSubtreeLazyReady(context, track, { x: [0, 10] });
+    source.succeed();
+    await expect(ready).resolves.toBeUndefined();
+    expect([...track.getDataReadout().getData()]).toEqual([
+        expect.objectContaining({ x: 1, category: "B" }),
+    ]);
 });
 
 it.each(["before", "during"])(
@@ -496,7 +553,7 @@ it.each(["value", "missing"])(
         const consoleError = vi
             .spyOn(console, "error")
             .mockImplementation(() => {});
-        /** @extends {IntervalUrlSource<object, import("../data/flowNode.js").Datum[][]>} */
+        /** @extends {IntervalUrlSource<object, import("../data/dataReadout.js").Datum[][]>} */
         class PublishingSource extends IntervalUrlSource {
             /** @param {any} params @param {import("./view.js").default} view */
             constructor(params, view) {

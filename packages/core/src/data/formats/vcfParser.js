@@ -9,20 +9,14 @@ export async function createVcfParser(header) {
 }
 
 /**
- * Materializes the lazy sample accessor so records can pass through the
- * dataflow as ordinary objects.
+ * Copies the parser's fields into a plain dataflow record and materializes
+ * the lazy sample accessor.
  *
  * @param {import("@gmod/vcf").Variant} parsed
  * @returns {import("./vcfTypes.js").ParsedVariant}
  */
 export function materializeVcfVariant(parsed) {
-    delete parsed.GENOTYPES;
-    // @ts-ignore - Replace the method with its materialized result.
-    parsed.SAMPLES = parsed.SAMPLES();
-
-    return /** @type {import("./vcfTypes.js").ParsedVariant} */ (
-        /** @type {object} */ (parsed)
-    );
+    return { ...parsed.toJSON(), SAMPLES: parsed.SAMPLES() };
 }
 
 /**

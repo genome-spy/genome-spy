@@ -278,9 +278,9 @@ describe("SVG link renderer", () => {
         });
         const unitView =
             /** @type {import("../../../view/unitView.js").default} */ (view);
-        const datum = unitView.mark.unitView
-            .getCollector()
-            .facetBatches.get(undefined)[0];
+        const datum = Array.from(
+            unitView.getDataReadout().getFacetRows(undefined)
+        )[0];
         view.paramRuntime.setValue("picked", createSinglePointSelection(datum));
 
         const { svg } = createSvg({

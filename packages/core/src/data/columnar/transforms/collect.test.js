@@ -1,0 +1,250 @@
+import { expect, test } from "vitest";
+import { compileExpression } from "../../../paramRuntime/expressionCompiler.js";
+import { snapshot } from "../collector.js";
+import { packRows } from "../fromRows.js";
+import { Graph } from "../graph.js";
+import { createCategoricalCoverage } from "./categoricalCoverage.js";
+import { createCollect } from "./collect.js";
+import { createFilter } from "./filter.js";
+import { createFormula } from "./formula.js";
+
+test("groups in tuple encounter order and sorts descending across files without copying the source columns", () => {
+    const a = packRows(
+        [
+            { group: "one", part: "x", rank: 2 },
+            { group: "two", part: "z", rank: 3 },
+            { group: "two", part: "z", rank: 2 },
+        ],
+        "A"
+    );
+    const b = packRows(
+        [
+            { group: "one", part: "x", rank: 3 },
+            { group: "one", part: "x", rank: 1 },
+            { group: "one", part: "y", rank: 4 },
+            { group: "two", part: "z", rank: 2 },
+        ],
+        "B"
+    );
+    const collect = createCollect({
+        groupby: ["group", "part"],
+        sort: { field: "rank", order: "descending" },
+    });
+    const result = collect.run([{ key: null, blocks: [a, b] }], {}, {});
+    expect(result.map(({ key }) => key)).toEqual([
+        ["one", "x"],
+        ["two", "z"],
+        ["one", "y"],
+    ]);
+    const output = snapshot(result, 1);
+    expect(
+        Array.from(
+            { length: output.rowCount },
+            (_, i) => output.readRow(i).rank
+        )
+    ).toEqual([3, 2, 1, 3, 2, 2, 4]);
+    expect(result[0].blocks.map(({ file }) => file)).toEqual(["B", "A", "B"]);
+    // The already ordered group keeps its tie order across files.
+    expect(result[1].blocks.map(({ file }) => file)).toEqual(["A", "B"]);
+    expect(result[0].blocks[0].columns).toBe(b.columns);
+});
+
+test.each([1, 2])(
+    "keeps repeated selections in one ordered run across %i block references",
+    (copies) => {
+        const block = {
+            ...packRows(
+                [
+                    { group: "A", rank: 1 },
+                    { group: "A", rank: 2 },
+                ],
+                "A"
+            ),
+            selection: Uint32Array.of(1, 0, 1),
+        };
+        const input = Array.from({ length: copies }, (_, i) => ({
+            key: [i],
+            blocks: [block],
+        }));
+        const collect = createCollect({
+            groupby: ["group"],
+            sort: { field: "rank" },
+        });
+        const output = collect.run(input, {}, {});
+
+        expect(output[0].blocks).toHaveLength(1);
+        expect(output[0].blocks[0]).toMatchObject({
+            file: "A",
+            selection:
+                copies === 1
+                    ? Uint32Array.of(0, 1, 1)
+                    : Uint32Array.of(0, 0, 1, 1, 1, 1),
+        });
+        expect(output[0].blocks[0].columns).toBe(block.columns);
+        expect(block.selection).toEqual(Uint32Array.of(1, 0, 1));
+    }
+);
+
+test("reuses certified facet order across filtering and checks the sort on each publication", () => {
+    const coverage = createCategoricalCoverage({
+        start: "start",
+        end: "end",
+        category: "state",
+    });
+    const graph = new Graph();
+    const source = graph.source("input");
+    const filtered = graph.transform(
+        source,
+        createFilter({ expr: "datum.count > 0" }, compileExpression)
+    );
+    const rewritten = graph.transform(
+        filtered,
+        createFormula({ expr: "-datum.start", as: "start" }, compileExpression)
+    );
+    const sort = createCollect({ sort: { field: "start" } });
+    const before = graph.collect(filtered, "before sort");
+    const sorted = graph.collect(graph.transform(filtered, sort), "sorted");
+    const changed = graph.collect(graph.transform(rewritten, sort), "changed");
+    const input = coverage.run(
+        [
+            {
+                key: null,
+                blocks: [
+                    packRows([
+                        { start: 1, end: 2, state: "A" },
+                        { start: 3, end: 4, state: "B" },
+                    ]),
+                ],
+            },
+        ],
+        {},
+        {}
+    );
+    graph.settle({
+        sources: new Map([[source, { status: "ready", table: input }]]),
+    });
+    /** @param {symbol} handle */
+    const read = (handle) => {
+        const publication = graph.read(handle);
+        if (publication.status !== "ready") throw new Error("Expected rows.");
+        return publication.snapshot;
+    };
+    const first = read(sorted);
+    expect(first.facets[0]).toBe(read(before).facets[0]);
+    expect(read(changed).readRow(0).start).toBe(-3);
+
+    /** @type {import("../block.js").Table} */
+    const replacement = [
+        {
+            key: null,
+            blocks: [
+                packRows([
+                    { start: 8, count: 1 },
+                    { start: 5, count: 1 },
+                ]),
+            ],
+        },
+    ];
+    graph.settle({
+        sources: new Map([[source, { status: "ready", table: replacement }]]),
+    });
+    expect(read(sorted).readRow(0).start).toBe(5);
+    expect(first.readRow(0).start).toBe(1);
+});
+
+test("sorts across chromosome resets and still applies regrouping and descending order", () => {
+    const coverage = createCategoricalCoverage({
+        start: "start",
+        end: "end",
+        chrom: "chrom",
+        category: "state",
+        as: ["state", "count", "total"],
+    });
+    const input = coverage.run(
+        [
+            {
+                key: null,
+                blocks: [
+                    packRows([
+                        { chrom: "a", start: 3, end: 4, state: "A" },
+                        { chrom: "b", start: 1, end: 2, state: "B" },
+                    ]),
+                ],
+            },
+        ],
+        {},
+        {}
+    );
+    const ascending = createCollect({ sort: { field: "start" } });
+    expect(snapshot(ascending.run(input, {}, {}), 1).readRow(0).start).toBe(1);
+
+    const linear = createCategoricalCoverage({
+        start: "start",
+        end: "end",
+        category: "state",
+    }).run(ascending.run(input, {}, {}), {}, {});
+    const descending = createCollect({
+        sort: { field: "start", order: "descending" },
+    });
+    expect(snapshot(descending.run(linear, {}, {}), 1).readRow(0).start).toBe(
+        3
+    );
+    const regroup = createCollect({
+        groupby: ["category"],
+        sort: { field: "start" },
+    });
+    expect(regroup.run(linear, {}, {}).map(({ key }) => key)).toEqual([
+        ["B"],
+        ["A"],
+    ]);
+});
+
+test.each([
+    {
+        order: /** @type {const} */ ("ascending"),
+        ids: ["b", "b", "e", "c", "a", "d"],
+    },
+    {
+        order: /** @type {const} */ ("descending"),
+        ids: ["a", "d", "c", "b", "b", "e"],
+    },
+])(
+    "sorts unsigned keys in $order order, keeping ties and file provenance",
+    ({ order, ids }) => {
+        const a = {
+            length: 3,
+            file: "A",
+            columns: {
+                key: Uint32Array.of(2 ** 32 - 1, 0, 2 ** 31),
+                id: ["a", "b", "c"],
+            },
+            selection: Uint32Array.of(1, 0, 1, 2),
+        };
+        const b = {
+            length: 2,
+            file: "B",
+            columns: { key: Uint32Array.of(2 ** 32 - 1, 0), id: ["d", "e"] },
+        };
+        const collect = createCollect({ sort: { field: "key", order } });
+        const result = collect.run([{ key: null, blocks: [a, b] }], {}, {});
+        const output = snapshot(result, 1);
+        expect(
+            Array.from(
+                { length: output.rowCount },
+                (_, i) => output.readRow(i).id
+            )
+        ).toEqual(ids);
+        expect(result[0].blocks.map(({ file }) => file)).toEqual([
+            "A",
+            "B",
+            "A",
+            "B",
+        ]);
+        for (const block of result[0].blocks) {
+            expect(block.columns).toBe(
+                block.file === "A" ? a.columns : b.columns
+            );
+        }
+        expect(collect.run(result, {}, {})[0]).toBe(result[0]);
+    }
+);

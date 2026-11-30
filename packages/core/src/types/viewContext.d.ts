@@ -5,7 +5,7 @@ import Animator from "../utils/animator.js";
 import GenomeStore from "../genome/genomeStore.js";
 import { TextMetricsProvider } from "../fonts/textMetrics.js";
 import Mark from "../marks/mark.js";
-import { Datum } from "../data/flowNode.js";
+import { Datum } from "../data/dataReadout.js";
 import { ImportSpec, ViewSpec } from "../spec/view.js";
 import ContainerView from "../view/containerView.js";
 import { BroadcastEventType } from "../genomeSpy.js";
@@ -30,6 +30,13 @@ export interface Hover {
 export type DataLoadingStatus = "loading" | "complete" | "error";
 
 export interface ViewOptions {
+    /** Host input for a generated mergeFacets transform. @internal */
+    facetMerge?: {
+        groupby: readonly string[];
+        membership: () => import("../paramRuntime/types.js").ParamRef<
+            readonly import("../data/columnar/transforms/mergeFacets.js").MergeGroup[]
+        >;
+    };
     /** Marks generated decorative subtrees before scale and guide resolution. */
     chrome?: boolean;
     /** Inherits encodings from the data parent. Authored composition children opt in. */
@@ -64,6 +71,9 @@ export type CreateViewOptions = ViewOptions;
  */
 export default interface ViewContext {
     dataFlow: DataFlow;
+
+    /** @internal Whole-graph columnar binding when selected by the host. */
+    columnarBinding?: import("../data/columnarViewBinding.js").default;
     getMarkRenderingDebugState?: (mark: Mark) => MarkRenderingDebugState;
     animator: Animator;
     genomeStore?: GenomeStore;

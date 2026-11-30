@@ -36,7 +36,6 @@ import {
 import { analyzeExpression } from "../utils/expression.js";
 import { getOutputDeclarations } from "./transformOutputDeclarations.js";
 import { NamedDataScope } from "../data/namedDataScope.js";
-import DataSource from "../data/sources/dataSource.js";
 import { annotateSpecError } from "../utils/specError.js";
 import { warnOnce } from "../utils/warning.js";
 
@@ -267,11 +266,6 @@ export default class View {
             layoutSizeParams: "own",
             ...options,
         };
-
-        /**
-         * @type {import("../data/flowHandle.js").FlowHandle | undefined}
-         */
-        this.flowHandle = undefined;
 
         /**
          * Whether GridView or equivalent should draw axis and grid lines for this view.
@@ -1068,6 +1062,13 @@ export default class View {
     }
 
     /**
+     * Resolve owner-local inputs that must be available before loaders run.
+     * @returns {void | Promise<void>}
+     * @internal
+     */
+    prepareData() {}
+
+    /**
      * @returns {"none" | "pending" | "ready"}
      */
     getDataInitializationState() {
@@ -1307,44 +1308,34 @@ export default class View {
         return descendants;
     }
 
+    /** @returns {import("../data/dataReadout.js").DataReadout | undefined} */
+    getDataReadout() {
+        return this.context.columnarBinding?.readout(this);
+    }
+
+    /** The loader declared by this view. */
+    getDataSource() {
+        return this.context.columnarBinding?.dataSource(this);
+    }
+
+    /** Scale domains that affect data produced for this view. */
+    getDomainSensitiveScaleChannels() {
+        return (
+            this.context.columnarBinding?.getDomainSensitiveScaleChannels(
+                this
+            ) ?? new Set()
+        );
+    }
+
     /**
      * Release resources owned by this view.
      */
     dispose() {
+        this.context.columnarBinding?.disposeViews([this]);
         for (const disposer of this.#disposers) {
             disposer();
         }
         this.#disposers.length = 0;
-
-        const handle = this.flowHandle;
-        const { dataFlow } = this.context;
-
-        const dataAncestors = this.dataParent?.getDataAncestors();
-        // Deferred children still need authored inputs. A merged source may also
-        // be an input owned by another branch.
-        /** @param {import("../data/flowNode.js").default} node */
-        const retained = (node) => {
-            /** @param {View} view */
-            const ownsTerminal = (view) =>
-                view !== this && view.flowHandle?.terminals?.has(node);
-            if (dataAncestors?.some(ownsTerminal)) return true;
-            if (!(node instanceof DataSource) || !node.shareKey) return false;
-            const root = this.getLayoutAncestors().at(-1);
-            return root.getDescendants().some(ownsTerminal);
-        };
-        for (const terminal of handle?.terminals ?? []) {
-            // Descendants may still use this endpoint, including merged sources.
-            if (!terminal.children.length)
-                dataFlow.pruneBranch(terminal, retained);
-        }
-
-        if (handle?.collector) {
-            dataFlow.pruneBranch(handle.collector, retained);
-        }
-
-        if (handle?.dataSource?.view === this && !handle.dataSource.shareKey) {
-            dataFlow.removeDataSource(handle.dataSource);
-        }
 
         this.paramRuntime.dispose();
         this.namedDataScope.dispose();
@@ -1354,8 +1345,7 @@ export default class View {
         }
         this.flowOutputs.clear();
 
-        this.flowHandle = undefined;
-        dataFlow.loadingStatusRegistry.delete(this);
+        this.context.dataFlow.loadingStatusRegistry.delete(this);
     }
 
     /**
@@ -1377,6 +1367,7 @@ export default class View {
                 }
             }
         }
+        this.context.columnarBinding?.assertCanDispose(subtree);
     }
 
     /**
@@ -1386,6 +1377,7 @@ export default class View {
      */
     disposeSubtree({ checkDependencies = true } = {}) {
         if (checkDependencies) this.assertCanDisposeSubtree();
+        this.context.columnarBinding?.disposeViews(this.getDescendants());
         /** @type {Visitor} */
         const visitor = (view) => {
             // Member removal must not reconfigure scales that are being torn down.

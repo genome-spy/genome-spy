@@ -1,39 +1,19 @@
-/** @typedef {import("./flowNode.js").default} FlowNode */
+/** @typedef {import("./sources/dataSource.js").default} DataSource */
 
-/**
- * Walks the actual optimized primary path and side inputs, not view ownership.
- * Shared inputs are visited once. This runs at batch boundaries, never per row.
- *
- * @param {FlowNode} output
- * @returns {Generator<FlowNode>}
- */
-export function* iterateDataDependencies(output) {
-    const pending = [output];
-    /** @type {Set<FlowNode>} */
-    const visited = new Set();
-    while (pending.length) {
-        const node = pending.pop();
-        if (visited.has(node)) {
-            continue;
-        }
-        visited.add(node);
-        yield node;
-        if (node.parent) {
-            pending.push(node.parent);
-        }
-        pending.push(...node.dataDependencies);
-    }
+/** @param {import("../view/view.js").default} view */
+export function* iterateViewDataDependencies(view) {
+    if (view.context.columnarBinding)
+        yield* view.context.columnarBinding.sourceDependencies(view);
 }
 
 /**
- * Initial publication and current viewport coverage are distinct: omitting a
- * request checks publication only. Lazy sources retain their coverage policy.
- *
- * @param {FlowNode} output
+ * Initial publication and viewport coverage are distinct. Omitting a request
+ * checks publication only.
+ * @param {Iterable<DataSource>} nodes
  * @param {import("./sources/lazy/singleAxisLazySource.js").DataReadinessRequest} [request]
  */
-export function isDataReady(output, request) {
-    for (const node of iterateDataDependencies(output)) {
+export function areDataDependenciesReady(nodes, request) {
+    for (const node of nodes) {
         if (!node.isDataReady()) {
             return false;
         }

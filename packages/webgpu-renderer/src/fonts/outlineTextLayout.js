@@ -6,6 +6,8 @@ export const OUTLINE_ATLAS_OPTIONS = Object.freeze({
     tightPacking: true,
 });
 
+const MAX_CACHED_STRINGS = 256;
+
 /**
  * @param {unknown} value
  * @returns {value is import("./trueTypeFont.js").TrueTypeFont}
@@ -48,9 +50,12 @@ export function buildOutlineTextLayout(strings, font, options = {}) {
     const letterSpacingUnits = letterSpacing / scale;
     const lineAdvance =
         (font.ascender - font.descender + font.lineGap) * scale * lineHeight;
+    /** @type {number[]} */
     const glyphIds = [];
     const stringIndex = [];
+    /** @type {number[]} */
     const xOffset = [];
+    /** @type {number[]} */
     const yOffset = [];
     const textWidth = new Float32Array(strings.length);
     const textHeight = new Float32Array(strings.length);
@@ -62,8 +67,28 @@ export function buildOutlineTextLayout(strings, font, options = {}) {
         OUTLINE_ATLAS_OPTIONS.tileSize - OUTLINE_ATLAS_OPTIONS.shapePadding * 2;
     const atlasScale = shapePixels / unitsPerEm;
 
+    // Each entry points to glyphs already emitted with these layout settings.
+    /** @type {Map<string, {start: number, end: number, textIndex: number}> | undefined} */
+    let cache = strings.length > 1 ? new Map() : undefined;
+    let reused = false;
     for (let textIndex = 0; textIndex < strings.length; textIndex++) {
-        const lines = strings[textIndex].split("\n");
+        const text = strings[textIndex];
+        const previous = cache?.get(text);
+        if (previous) {
+            reused = true;
+            for (let i = previous.start; i < previous.end; i++) {
+                glyphIds.push(glyphIds[i]);
+                stringIndex.push(textIndex);
+                xOffset.push(xOffset[i]);
+                yOffset.push(yOffset[i]);
+            }
+            textWidth[textIndex] = textWidth[previous.textIndex];
+            textHeight[textIndex] = textHeight[previous.textIndex];
+            continue;
+        }
+
+        const start = glyphIds.length;
+        const lines = text.split("\n");
         let maxWidth = 0;
         for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
             const glyphs = Array.from(lines[lineIndex], (character) =>
@@ -140,6 +165,12 @@ export function buildOutlineTextLayout(strings, font, options = {}) {
         }
         textWidth[textIndex] = maxWidth;
         textHeight[textIndex] = Math.max(1, lines.length) * lineAdvance;
+
+        if (cache && cache.size < MAX_CACHED_STRINGS) {
+            cache.set(text, { start, end: glyphIds.length, textIndex });
+            // Stop hashing labels when the cache fills without finding reuse.
+            if (!reused && cache.size === MAX_CACHED_STRINGS) cache = undefined;
+        }
     }
 
     return {

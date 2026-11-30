@@ -11,7 +11,7 @@ let nextAccessorId = 0;
  * @param {Iterable<string>} fields Top-level properties required on every row.
  * @param {import("../types/embedApi.js").SpecLocation} [location]
  * @param {object} [context] Expression helper context used as `this`.
- * @returns {(globalObject?: Record<string, any>) => (datum?: import("../data/flowNode.js").Datum) => any}
+ * @returns {(globalObject?: Record<string, any>) => (datum?: import("../data/dataReadout.js").Datum) => any}
  */
 export default function compileDatumAccessor(body, fields, location, context) {
     const checks = Array.from(fields, (field) => {

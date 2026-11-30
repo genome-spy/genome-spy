@@ -1,0 +1,261 @@
+import { hasCell } from "../nestedColumns.js";
+import { preserveOrdering } from "../ordering.js";
+import { mapBlocks, physicalIndex, rowCount } from "../block.js";
+import {
+    bindBlockRowField,
+    bindSharedFields,
+    blockRows,
+} from "../blockRows.js";
+import { bindField, fieldPath, getColumn, markDenseColumn } from "../fields.js";
+
+/** @typedef {import("../block.js").Block} Block */
+/** @typedef {import("../block.js").Table} Table */
+/** @typedef {import("../blockRows.js").BlockRow} BlockRow */
+/** @typedef {{children: Map<unknown, KeyNode>, match?: BlockRow}} KeyNode */
+
+/** @param {KeyNode} root @param {readonly unknown[]} key @param {BlockRow} [match] */
+function findKey(root, key, match) {
+    let node = root;
+    for (const value of key) {
+        let next = node.children.get(value);
+        if (!next) {
+            if (!match) return;
+            next = { children: new Map() };
+            node.children.set(value, next);
+        }
+        node = next;
+    }
+    if (match) {
+        if (node.match)
+            throw new Error(`Duplicate lookup key ${JSON.stringify(key)}.`);
+        node.match = match;
+    }
+    return node.match;
+}
+
+/**
+ * Build one key index per accepted side table or self-lookup batch.
+ * @param {{key: string | string[], fields?: string | string[], values?: string[], as?: string[], default?: unknown}} spec
+ * @param {{side?: string, self?: boolean}} [binding]
+ * @param {import("../fields.js").LocateField} [locate]
+ * @returns {import("../graph.js").Operator}
+ */
+export function createLookup(
+    { key, fields, values, as, default: fallback = null },
+    { side = "lookup", self = false } = {},
+    locate = fieldPath
+) {
+    const keys = [key].flat();
+    const primaryFields = [fields ?? key].flat();
+    if (!keys.length || keys.length !== primaryFields.length) {
+        throw new Error(
+            'The "fields" and "key" properties must have the same nonzero number of fields.'
+        );
+    }
+    if (values?.length === 0 || (as && as.length !== values?.length)) {
+        throw new Error(
+            'Lookup "as" must name each explicit, nonempty "values" field.'
+        );
+    }
+    const readKeys = keys.map((name, i) =>
+        bindBlockRowField(locate(name, "key", i))
+    );
+    const primaryPaths = primaryFields.map((name, i) =>
+        locate(name, fields ? "fields" : "key", i)
+    );
+    const singleKey = keys.length === 1;
+    const defaultValue = fallback ?? null;
+    const copyDefault =
+        defaultValue && typeof defaultValue === "object"
+            ? () => structuredClone(defaultValue)
+            : () => defaultValue;
+
+    /** @param {readonly Block[]} blocks */
+    function prepare(blocks) {
+        // Each single-key index stores one kind of match for its lifetime.
+        const positionalBlock =
+            singleKey && blocks.length === 1 ? blocks[0] : undefined;
+        /** @type {Map<unknown, BlockRow | number> | undefined} */
+        const singleIndex = singleKey ? new Map() : undefined;
+        /** @type {KeyNode | undefined} */
+        const tupleIndex = singleKey ? undefined : { children: new Map() };
+        /** @type {BlockRow | undefined} */
+        let first;
+        for (const row of blockRows(blocks)) {
+            first ??= row;
+            if (singleIndex) {
+                const key = readKeys[0](row);
+                if (singleIndex.has(key)) {
+                    throw new Error(
+                        `Duplicate lookup key ${JSON.stringify([key])}.`
+                    );
+                }
+                singleIndex.set(key, positionalBlock ? row.index : row);
+            } else {
+                findKey(
+                    tupleIndex,
+                    readKeys.map((read) => read(row)),
+                    row
+                );
+            }
+        }
+        let projected = values;
+        if (!projected && first) {
+            const fields = Object.keys(first.block.columns).filter((name) =>
+                hasCell(first.block.columns[name], first.index)
+            );
+            if (keys.some((name) => !fields.includes(name))) {
+                throw new Error(
+                    'Omitting "values" requires top-level lookup key fields.'
+                );
+            }
+            projected = fields.filter((name) => !keys.includes(name));
+        }
+        return {
+            singleIndex,
+            tupleIndex,
+            positionalBlock,
+            names: as ?? projected ?? [],
+            bindValues: bindSharedFields(
+                (projected ?? []).map((name, i) =>
+                    values ? locate(name, "values", i) : [name]
+                )
+            ),
+        };
+    }
+
+    /** @param {Block} block @param {ReturnType<typeof prepare>} lookup */
+    function extend(
+        block,
+        { singleIndex, tupleIndex, positionalBlock, names, bindValues }
+    ) {
+        const count = rowCount(block);
+        if (!count || !names.length) return block;
+
+        if (!(self && !values)) {
+            for (const name of names) {
+                const column = getColumn(block, name);
+                for (let i = 0; column && i < count; i++) {
+                    if (hasCell(column, physicalIndex(block, i))) {
+                        throw new Error(
+                            `Lookup output field "${name}" already exists in primary data.`
+                        );
+                    }
+                }
+            }
+        }
+        const columns = names.map(() => new Array(block.length));
+        if (positionalBlock) {
+            const readKey = bindField(block, primaryPaths[0]);
+            /** @type {ReturnType<typeof bindValues>} */
+            let readValues;
+            for (let i = 0; i < count; i++) {
+                const row = physicalIndex(block, i);
+                const from = /** @type {number | undefined} */ (
+                    singleIndex.get(readKey(row))
+                );
+                if (from !== undefined)
+                    readValues ??= bindValues(positionalBlock);
+                for (let j = 0; j < columns.length; j++) {
+                    columns[j][row] =
+                        from === undefined
+                            ? copyDefault()
+                            : readValues[j](from);
+                }
+            }
+        } else {
+            const keys = primaryPaths.map((path) => bindField(block, path));
+            /** @type {(row: number) => BlockRow | undefined} */
+            const matchRow = singleIndex
+                ? (row) =>
+                      /** @type {BlockRow | undefined} */ (
+                          singleIndex.get(keys[0](row))
+                      )
+                : (row) =>
+                      findKey(
+                          tupleIndex,
+                          keys.map((read) => read(row))
+                      );
+            /** @type {Block | undefined} */
+            let foreignBlock;
+            /** @type {((row: number) => unknown)[]} */
+            let readValues;
+            for (let i = 0; i < count; i++) {
+                const row = physicalIndex(block, i);
+                const match = matchRow(row);
+                if (match && foreignBlock !== match.block) {
+                    foreignBlock = match.block;
+                    readValues = bindValues(foreignBlock);
+                }
+                for (let j = 0; j < columns.length; j++) {
+                    columns[j][row] = match
+                        ? readValues[j](match.index)
+                        : copyDefault();
+                }
+            }
+        }
+        if (!block.selection) {
+            for (const column of columns) markDenseColumn(column);
+        }
+        return {
+            ...block,
+            columns: {
+                ...block.columns,
+                ...Object.fromEntries(
+                    names.map((name, i) => [name, columns[i]])
+                ),
+            },
+        };
+    }
+
+    /** @type {WeakMap<Table, ReturnType<typeof prepare>>} */
+    const indices = new WeakMap();
+    return {
+        name: "lookup",
+        run(table, _parameters, sides) {
+            if (self) {
+                return table.map((facet) => {
+                    if (facet.key !== null) {
+                        const lookup = prepare(facet.blocks);
+                        return {
+                            ...facet,
+                            blocks: facet.blocks.map((block) =>
+                                extend(block, lookup)
+                            ),
+                        };
+                    }
+                    /** @type {Map<unknown, Block[]>} */
+                    const files = new Map();
+                    for (const block of facet.blocks) {
+                        if (!files.has(block.file)) files.set(block.file, []);
+                        files.get(block.file).push(block);
+                    }
+                    const indexes = new Map(
+                        Array.from(files, ([file, blocks]) => [
+                            file,
+                            prepare(blocks),
+                        ])
+                    );
+                    return {
+                        ...facet,
+                        blocks: facet.blocks.map((block) =>
+                            extend(block, indexes.get(block.file))
+                        ),
+                    };
+                });
+            }
+            const foreign = sides[side];
+            if (!foreign)
+                throw new Error(`Lookup needs the "${side}" side relation.`);
+            let lookup = indices.get(foreign);
+            if (!lookup) {
+                lookup = prepare(foreign.flatMap(({ blocks }) => blocks));
+                indices.set(foreign, lookup);
+            }
+            const output = mapBlocks(table, (block) => extend(block, lookup));
+            return preserveOrdering(table, output, {
+                writtenFields: lookup.names,
+            });
+        },
+    };
+}

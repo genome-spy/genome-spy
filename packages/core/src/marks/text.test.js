@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
-import { initializeViewSubtree } from "../data/flowInit.js";
+import { initializeColumnarViewData } from "../data/columnarViewBinding.js";
 import LayerView from "../view/layerView.js";
 import UnitView from "../view/unitView.js";
 import { create } from "../view/testUtils.js";
@@ -74,8 +74,7 @@ describe("TextMark", () => {
             {}
         );
 
-        view.mark.initializeEncoders();
-        initializeViewSubtree(view, view.context.dataFlow);
+        const initialization = initializeColumnarViewData(view);
 
         const revision = view.mark.getEncodedDataRevision();
 
@@ -83,7 +82,7 @@ describe("TextMark", () => {
         view.paramRuntime.setValue("width", 100);
         expect(view.mark.getEncodedDataRevision()).toBe(revision);
 
-        view.getCollector().complete();
+        await initialization;
         const revisionAfterDataPropagation = view.mark.getEncodedDataRevision();
         view.paramRuntime.setValue("width", 200);
 
@@ -101,9 +100,7 @@ describe("TextMark", () => {
             UnitView,
             {}
         );
-        view.mark.initializeEncoders();
-        initializeViewSubtree(view, view.context.dataFlow);
-        view.getCollector().complete();
+        await initializeColumnarViewData(view);
         const revision = view.mark.getEncodedDataRevision();
         const requestRender = vi.spyOn(view.context.animator, "requestRender");
 
@@ -130,9 +127,7 @@ describe("TextMark", () => {
             {}
         );
 
-        view.mark.initializeEncoders();
-        initializeViewSubtree(view, view.context.dataFlow);
-        view.getCollector().complete();
+        await initializeColumnarViewData(view);
         const revision = view.mark.getEncodedDataRevision();
 
         view.paramRuntime.setValue("logo", true);

@@ -17,13 +17,8 @@ import {
     calculateCanvasSize,
     checkForDuplicateScaleNames,
 } from "./viewUtils.js";
-import {
-    initializeViewSubtree,
-    loadViewSubtreeData,
-} from "../data/flowInit.js";
+import { initializeColumnarViewData } from "../data/columnarViewBinding.js";
 import { VIEW_ROOT_NAME } from "./viewFactory.js";
-import UnitView from "./unitView.js";
-import ContainerView from "./containerView.js";
 import View from "./view.js";
 import { createLayoutResult } from "./layout/layoutResult.js";
 import Rectangle from "./layout/rectangle.js";
@@ -124,18 +119,7 @@ export async function createAndInitialize(spec, viewClass) {
     const view = await create(spec, viewClass);
 
     checkForDuplicateScaleNames(view);
-    if (view instanceof UnitView) {
-        view.mark.initializeEncoders();
-    } else if (view instanceof ContainerView) {
-        view.visit((v) => {
-            if (v instanceof UnitView) {
-                v.mark.initializeEncoders();
-            }
-        });
-    }
-
-    const { dataSources } = initializeViewSubtree(view, view.context.dataFlow);
-    await loadViewSubtreeData(view, dataSources);
+    await initializeColumnarViewData(view);
     return view;
 }
 

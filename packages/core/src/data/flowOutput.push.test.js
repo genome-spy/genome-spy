@@ -102,15 +102,11 @@ test("two side producers drive shared bands through outer outputs, including a h
         "G1",
     ]);
     expect(producer.getDataInitializationState()).toBe("ready");
-    expect(find("unrelated").flowHandle).toBeUndefined();
-    const handle = producer.flowHandle;
+    expect(find("unrelated").getDataReadout()).toBeUndefined();
+    const handle = producer.getDataReadout();
     producer.spec.visible = true;
-    await initializeVisibleViewData(
-        view,
-        context.dataFlow,
-        context.textMetrics
-    );
-    expect(producer.flowHandle).toBe(handle);
+    await initializeVisibleViewData(view);
+    expect(producer.getDataReadout()).toBe(handle);
     createViewMutationApi({ viewRoot: view })
         .root()
         .datasets.set("samples", [{ id: "A" }, { id: "B" }]);
@@ -269,7 +265,7 @@ test("a dynamically inserted branch publishes inherited rows without reloading t
         view
     );
     const base = parent.children[0];
-    const load = vi.spyOn(base.flowHandle.dataSource, "load");
+    const load = vi.spyOn(base.getDataSource(), "load");
     const child = await context.createOrImportView(
         {
             transform: [
@@ -287,14 +283,10 @@ test("a dynamically inserted branch publishes inherited rows without reloading t
         "summary"
     );
     parent.appendChildView(child);
-    await initializeVisibleViewData(
-        view,
-        context.dataFlow,
-        context.textMetrics
-    );
+    await initializeVisibleViewData(view);
     expect(child.paramRuntime.getValue("order")).toEqual(["B", "A"]);
     expect(
-        Array.from(child.flowHandle.collector.getData(), (row) => row.id)
+        Array.from(child.getDataReadout().getData(), (row) => row.id)
     ).toEqual(["B", "A"]);
     expect(load).not.toHaveBeenCalled();
 });

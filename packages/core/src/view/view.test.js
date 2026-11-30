@@ -14,15 +14,9 @@ import View from "./view.js";
 import LayerView from "./layerView.js";
 import Point from "./layout/point.js";
 import Interaction from "../utils/interaction.js";
-import Collector from "../data/collector.js";
-import FlowNode from "../data/flowNode.js";
-
-class DomainSensitiveNode extends FlowNode {
-    /** @returns {import("../spec/channel.js").ChannelWithScale[]} */
-    get domainSensitiveScaleChannels() {
-        return ["x"];
-    }
-}
+import ColumnarReadout from "../data/columnarReadout.js";
+import { snapshot } from "../data/columnar/collector.js";
+import { packRows } from "../data/columnar/fromRows.js";
 
 /**
  * @param {...string} lanes
@@ -1020,19 +1014,23 @@ describe("Test domain handling", () => {
 
         view.mark.initializeEncoders();
 
-        const collector = new Collector();
-        new DomainSensitiveNode().addChild(collector);
-        view.flowHandle = {
-            ...view.flowHandle,
-            collector,
-        };
+        const collector = new ColumnarReadout();
+        vi.spyOn(view, "getDataReadout").mockReturnValue(collector);
+        vi.spyOn(view, "getDomainSensitiveScaleChannels").mockReturnValue(
+            new Set(["x"])
+        );
 
         const resolution = view.getScaleResolution("x");
         resolution.bindDomainInputs();
         const initialDomain = resolution.getDomain();
-        collector.handle({ a: 1 });
-        collector.handle({ a: 9 });
-        collector.complete();
+        collector.install({
+            status: "ready",
+            snapshot: snapshot(
+                [{ key: null, blocks: [packRows([{ a: 1 }, { a: 9 }])] }],
+                1
+            ),
+        });
+        collector.notify();
         expect(resolution.getDomain()).toEqual(initialDomain);
         view.disposeSubtree();
     });
@@ -1056,18 +1054,22 @@ describe("Test domain handling", () => {
 
         view.mark.initializeEncoders();
 
-        const collector = new Collector();
-        new DomainSensitiveNode().addChild(collector);
-        view.flowHandle = {
-            ...view.flowHandle,
-            collector,
-        };
+        const collector = new ColumnarReadout();
+        vi.spyOn(view, "getDataReadout").mockReturnValue(collector);
+        vi.spyOn(view, "getDomainSensitiveScaleChannels").mockReturnValue(
+            new Set(["x"])
+        );
 
         const resolution = view.getScaleResolution("x");
         resolution.bindDomainInputs();
-        collector.handle({ a: 1 });
-        collector.handle({ a: 9 });
-        collector.complete();
+        collector.install({
+            status: "ready",
+            snapshot: snapshot(
+                [{ key: null, blocks: [packRows([{ a: 1 }, { a: 9 }])] }],
+                1
+            ),
+        });
+        collector.notify();
         expect(resolution.getDomain()).toEqual([0, 10]);
         expect(resolution.zoomExtent).toEqual([1, 9]);
         view.disposeSubtree();

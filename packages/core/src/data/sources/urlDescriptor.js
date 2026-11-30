@@ -147,18 +147,6 @@ export function createDescriptorFieldAttacher(fields) {
 }
 
 /**
- * Attaches descriptor fields to a loaded datum.
- *
- * @template {Record<string, any>} T
- * @param {T} datum
- * @param {Record<string, Scalar>} [fields]
- * @returns {T}
- */
-export function attachDescriptorFields(datum, fields) {
-    return /** @type {T} */ (createDescriptorFieldAttacher(fields)(datum));
-}
-
-/**
  * @template {Record<string, any>} T
  * @param {T[]} data
  * @param {Record<string, Scalar>} [fields]

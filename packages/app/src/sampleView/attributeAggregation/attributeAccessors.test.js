@@ -1,6 +1,5 @@
 // @ts-check
 import { describe, expect, test } from "vitest";
-import { InternMap } from "internmap";
 
 import ViewParamRuntime from "@genome-spy/core/paramRuntime/viewParamRuntime.js";
 import { createAccessor } from "@genome-spy/core/encoder/accessor.js";
@@ -31,15 +30,13 @@ function createView({
     hitTestMode = "intersects",
     root,
 }) {
-    // InternMap mirrors Collector's key normalization for facet ids.
-    const facetBatches = new InternMap([], JSON.stringify);
-    facetBatches.set(["sample-1"], data);
-    const collector = { facetBatches };
-
     return {
         getEncoding: () => ({ x: { type: xType } }),
         getScaleResolution: () => ({ getScale: () => ({ type: scaleType }) }),
-        getCollector: () => collector,
+        getDataReadout: () => ({
+            getFacetRows: ([sampleId]) =>
+                sampleId === "sample-1" ? data : undefined,
+        }),
         getDataAccessor: (channel) => {
             if (channel === "x") {
                 return xAccessor;

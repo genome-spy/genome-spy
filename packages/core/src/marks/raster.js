@@ -1,7 +1,11 @@
 import { inheritSpecOrigin } from "../utils/specOrigin.js";
 import createDomain from "../utils/domainArray.js";
-import { getVisibleCellRange, readRasterTile } from "../data/rasterTile.js";
-import { UNIQUE_ID_KEY } from "../data/transforms/identifier.js";
+import {
+    getVisibleCellRange,
+    readRasterTile,
+    readRasterTileData,
+} from "../data/rasterTile.js";
+import { UNIQUE_ID_KEY } from "../data/columnar/kernels/identifierAllocator.js";
 import { isFieldDef, isValueDef } from "../encoder/encoder.js";
 import { supportsGridCoordinates } from "../scales/scaleRules.js";
 import { getSelectionPredicateParams } from "../selection/selection.js";
@@ -181,6 +185,18 @@ export default class RasterMark extends Mark {
                     JSON.stringify([column, row, field, type, direct, locus]),
                 readTile: (/** @type {object} */ datum) =>
                     readRasterTile(datum, column, row, field, options),
+                readTileData: (
+                    /** @type {import("../data/rasterTile.js").RasterTile["dimensions"]} */ dimensions,
+                    /** @type {import("../data/rasterTile.js").RasterTile["fields"]} */ fields
+                ) =>
+                    readRasterTileData(
+                        dimensions,
+                        fields,
+                        column,
+                        row,
+                        field,
+                        options
+                    ),
             };
         });
     }
@@ -409,8 +425,8 @@ export default class RasterMark extends Mark {
         getKey: () =>
             this.getCellBinding().domainKey +
             (this.#usesLogCellScale() ? ":log" : ""),
-        read: (collector, constraints) =>
-            this.#getCellDomain(collector, constraints),
+        read: (readout, constraints) =>
+            this.#getCellDomain(readout, constraints),
         // Exact triangle visibility requires the arranged height.
         viewportError: this.isTriangle
             ? "Triangle rasters cannot use a viewport-derived paint domain. Omit the domain to scale from loaded data."
@@ -430,18 +446,18 @@ export default class RasterMark extends Mark {
     }
 
     /**
-     * @param {import("../data/collector.js").default} collector
+     * @param {import("../data/dataReadout.js").DataReadout} readout
      * @param {import("../data/viewportDomain.js").ViewportConstraint[]} [constraints]
      */
-    #getCellDomain(collector, constraints = []) {
+    #getCellDomain(readout, constraints = []) {
         const { type, direct, readTile } = this.getCellBinding();
         const domain = createDomain(type);
-        if (direct || type !== "quantitative" || !collector.completed)
+        if (direct || type !== "quantitative" || !readout.completed)
             return domain;
         const logarithmic = this.#usesLogCellScale();
         const xConstraint = constraints.find(({ channel }) => channel === "x");
         const yConstraint = constraints.find(({ channel }) => channel === "y");
-        for (const datum of collector.getData()) {
+        for (const datum of readout.getData()) {
             const { horizontal, vertical, values } = readTile(datum);
             const [left, right] = getVisibleCellRange(horizontal, xConstraint);
             const [top, bottom] = getVisibleCellRange(vertical, yConstraint);

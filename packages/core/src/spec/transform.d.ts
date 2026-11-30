@@ -1304,9 +1304,8 @@ export interface Displace2DParams extends TransformParamsBase {
     type: "displace2d";
 
     /**
-     * Field containing a unique string or finite numeric identifier. Use a key
-     * to preserve placement when upstream transforms replace, filter, or
-     * reorder rows. Without a key, placement state follows row object identity.
+     * Field containing a unique string or finite numeric identifier. Matching
+     * keys retain progressive placement across upstream data updates.
      */
     key?: Field;
 

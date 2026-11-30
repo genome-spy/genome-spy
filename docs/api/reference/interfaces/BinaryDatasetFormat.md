@@ -2,9 +2,7 @@
 
 # Interface: BinaryDatasetFormat
 
-Runtime updates for datasets declared by one exact owner.
-
-The dataset must be declared in the owner's `datasets` property.
+Format options for loading a named dataset from binary data.
 
 ## Properties
 

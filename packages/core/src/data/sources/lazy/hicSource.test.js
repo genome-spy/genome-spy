@@ -65,7 +65,7 @@ async function open(spec, contigs) {
         .getDescendants()
         .filter((v) => v instanceof UnitView)
         .find((v) => v.name === "contacts");
-    const source = unit.flowHandle.dataSource;
+    const source = unit.getDataSource();
     expect(source).toBeInstanceOf(HicTileSource);
     /** @type {HicTileSource} */
     const hic = /** @type {HicTileSource} */ (source);
@@ -83,7 +83,7 @@ async function open(spec, contigs) {
             ),
         data: () =>
             /** @type {HicRasterTile[]} */ (
-                Array.from(unit.getCollector().getData())
+                Array.from(unit.getDataReadout().getData())
             ),
     };
 }

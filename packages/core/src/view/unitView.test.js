@@ -79,7 +79,7 @@ describe("UnitView point selections", () => {
             const unit = /** @type {import("./unitView.js").default} */ (
                 view.children[0]
             );
-            const [datum] = unit.getCollector().getData();
+            const [datum] = unit.getDataReadout().getData();
             view.context.getCurrentHover = () => ({ mark: unit.mark, datum });
             const dispatcher = new InteractionDispatcher({ viewRoot: view });
             const interact = () =>
@@ -132,7 +132,7 @@ describe("UnitView point selections", () => {
             /** @type {import("./unitView.js").default} */ unit,
             shift = false
         ) => {
-            const datum = Array.from(unit.getCollector().getData())[0];
+            const datum = Array.from(unit.getDataReadout().getData())[0];
             view.context.getCurrentHover = () => ({ mark: unit.mark, datum });
             const event = new FakeMouseEvent("click");
             event.shiftKey = shift;
@@ -204,7 +204,7 @@ describe("UnitView point selections", () => {
                 /** @type {import("./unitView.js").default} */ unit,
                 altKey = false
             ) => {
-                const [datum] = unit?.getCollector().getData() ?? [];
+                const [datum] = unit?.getDataReadout().getData() ?? [];
                 const event = new FakeMouseEvent("click");
                 event.altKey = altKey;
                 dispatcher.dispatch(
@@ -255,7 +255,7 @@ describe("UnitView point selections", () => {
                 {
                     params: [{ name: "highlight", value: null }],
                     data: { values: [{ name: "gene", x: 1, y: 1 }] },
-                    // Both marks deliberately receive the same tuple object.
+                    // Both marks receive the same upstream record identity.
                     transform: [{ type: "identifier" }],
                     vconcat: [layered ? { layer: marks } : { vconcat: marks }],
                 },
@@ -268,8 +268,10 @@ describe("UnitView point selections", () => {
                         ["first", "second"].includes(v.name)
                     )
                 );
-            const [datum] = first.getCollector().getData();
-            expect(Array.from(second.getCollector().getData())[0]).toBe(datum);
+            const [datum] = first.getDataReadout().getData();
+            expect(Array.from(second.getDataReadout().getData())[0]).toEqual(
+                datum
+            );
 
             const dispatcher = new InteractionDispatcher({ viewRoot: view });
             const hover = (
@@ -316,8 +318,8 @@ describe("UnitView point selections", () => {
 
         const [first, second] =
             /** @type {import("./unitView.js").default[]} */ (view.children);
-        const firstDatum = Array.from(first.getCollector().getData())[0];
-        const secondDatum = Array.from(second.getCollector().getData())[0];
+        const firstDatum = Array.from(first.getDataReadout().getData())[0];
+        const secondDatum = Array.from(second.getDataReadout().getData())[0];
         /** @type {ReturnType<typeof view.context.getCurrentHover>} */
         let currentHover;
         view.context.getCurrentHover = () => currentHover;
@@ -381,7 +383,7 @@ describe("UnitView point selections", () => {
         const sibling = /** @type {import("./unitView.js").default} */ (
             view.children[1]
         );
-        const layeredDatum = Array.from(layered.getCollector().getData())[0];
+        const layeredDatum = Array.from(layered.getDataReadout().getData())[0];
         /** @type {ReturnType<typeof view.context.getCurrentHover>} */
         let currentHover = {
             mark: layered.mark,

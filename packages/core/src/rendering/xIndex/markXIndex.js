@@ -5,29 +5,39 @@ import { createBinningRangeIndexer } from "../../utils/binnedIndex.js";
 import forEachInBatch from "../../utils/forEachInBatch.js";
 
 /**
- * Builds an index over a stable data batch. Native indices correspond
- * one-to-one with rows and may start at a nonzero packed-instance offset.
+ * Builds an index over a stable data interval. Native indices correspond
+ * one-to-one with positions in the data array.
  *
  * @param {MarkXIndexSpec} spec
  * @param {object[]} data
- * @param {number} [nativeStart]
+ * @param {number} [start]
+ * @param {number} [end]
  */
-export function buildMarkXIndex(spec, data, nativeStart = 0) {
-    if (!data.length) {
+export function buildMarkXIndex(spec, data, start = 0, end = data.length) {
+    if (start === end) {
         return undefined;
     }
-    const binCount = Math.min(256, Math.ceil(Math.sqrt(data.length)));
-    const indexer = createBinningRangeIndexer(
-        binCount,
-        /** @type {[number, number]} */ (spec.indexDomain),
+    const indexer = createMarkXIndexer(
+        end - start,
+        spec.indexDomain,
         spec.xAccessor,
         spec.x2Accessor
     );
-    forEachInBatch(data, (datum, i) => {
-        const index = nativeStart + i;
-        indexer(datum, index, index + 1);
-    });
+    forEachInBatch(data, (datum, i) => indexer(datum, i, i + 1), start, end);
     return indexer.getIndex();
+}
+
+/**
+ * Builds the same bins for row arrays and ordered column selections.
+ * @template T
+ * @param {number} count
+ * @param {[number, number]} domain
+ * @param {(datum: T) => number} x
+ * @param {(datum: T) => number} [x2]
+ */
+export function createMarkXIndexer(count, domain, x, x2) {
+    const binCount = Math.min(256, Math.ceil(Math.sqrt(count)));
+    return createBinningRangeIndexer(binCount, domain, x, x2);
 }
 
 /**

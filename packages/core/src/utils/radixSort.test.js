@@ -65,6 +65,9 @@ test.each(cases)(
 
         expect(lookup).toBeInstanceOf(Uint32Array);
         expect(Array.from(lookup)).toEqual(expected);
+        expect(Array.from(radixSortIntoLookupArray(arr, true))).toEqual(
+            Array.from(arr.keys()).sort((a, b) => arr[b] - arr[a])
+        );
         expect(arr).toEqual(original);
     }
 );

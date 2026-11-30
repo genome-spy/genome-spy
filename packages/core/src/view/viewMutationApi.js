@@ -1,7 +1,6 @@
 import { registerViewRuntime } from "./viewRuntime.js";
 import { copyDatum } from "../data/copyDatum.js";
 import runDataTransforms from "../data/runDataTransforms.js";
-import { isDataReady } from "../data/dataReadiness.js";
 import { matchesViewport } from "../data/viewportDomain.js";
 import { createSelectionPredicate } from "../encoder/encoder.js";
 import { isContinuous, isDiscrete } from "vega-scale";
@@ -22,9 +21,10 @@ import { getViewIdentityRegistry } from "./viewIdentityRegistry.js";
 import { getTopLevelSpecView } from "./viewFactory.js";
 import { readBinaryData } from "../data/formats/readBinary.js";
 import { createEmbedParamNamespace } from "../paramRuntime/embedParamApi.js";
-import { UNIQUE_ID_KEY } from "../data/transforms/identifier.js";
+import { UNIQUE_ID_KEY } from "../data/columnar/kernels/identifierAllocator.js";
 import { bindDisposer } from "../utils/bindDisposer.js";
 import { NamedDataBinding } from "../data/namedDataScope.js";
+import { borrowColumns } from "../data/columnar/fromColumns.js";
 import { applyVisibilityUpdate } from "../genomeSpy/viewDataInit.js";
 
 /**
@@ -80,7 +80,19 @@ function createViewDatasetApi(
             ensureDatasetApiIsActive(isActive);
             const owner = getOwnerView();
             const binding = getOwnedNamedDataBinding(owner, name, getRootView);
-            updateNamedDataBinding(owner, binding, data);
+            updateNamedDataBinding(
+                owner,
+                binding,
+                data === undefined ? undefined : { rows: data }
+            );
+        },
+
+        setColumns(name, data) {
+            ensureDatasetApiIsActive(isActive);
+            const owner = getOwnerView();
+            const binding = getOwnedNamedDataBinding(owner, name, getRootView);
+            const block = borrowColumns(data);
+            updateNamedDataBinding(owner, binding, { block });
         },
 
         async load(name, data, format) {
@@ -120,7 +132,7 @@ function createViewDatasetApi(
                 return;
             }
 
-            updateNamedDataBinding(owner, binding, rows);
+            updateNamedDataBinding(owner, binding, { rows });
         },
 
         reset(name) {
@@ -163,11 +175,11 @@ function isLiveView(view, getRootView) {
 /**
  * @param {import("./view.js").default} view
  * @param {string} name
- * @param {() => import("./view.js").default} getRootView
+ * @param {() => import("./view.js").default} [getRootView]
  * @returns {import("../data/namedDataScope.js").NamedDataBinding}
  */
 function getOwnedNamedDataBinding(view, name, getRootView) {
-    if (!isLiveView(view, getRootView)) {
+    if (getRootView && !isLiveView(view, getRootView)) {
         throw new ViewMutationError(
             "staleHandle",
             "Cannot update named data through a stale view handle."
@@ -207,9 +219,21 @@ function getOwnedNamedDataBinding(view, name, getRootView) {
 }
 
 /**
+ * Publish owner-local data from a generated view, including before activation.
+ * @param {import("./view.js").default} view
+ * @param {string} name
+ * @param {import("../data/dataReadout.js").Datum[]} data
+ */
+export function updateViewDataset(view, name, data) {
+    updateNamedDataBinding(view, getOwnedNamedDataBinding(view, name), {
+        rows: data,
+    });
+}
+
+/**
  * @param {import("./view.js").default} view
  * @param {import("../data/namedDataScope.js").NamedDataBinding} binding
- * @param {import("../data/flowNode.js").Datum[]} [data]
+ * @param {import("../data/namedDataScope.js").NamedDatasetInput} [data]
  */
 function updateNamedDataBinding(view, binding, data) {
     view.context.dataFlow.updateNamedDataBinding(binding, data);
@@ -378,8 +402,8 @@ export function createViewMutationApi(
                     if (!(view instanceof UnitView)) {
                         throw new Error("Data reads require a unit view.");
                     }
-                    const collector = view.getCollector();
-                    if (!collector || !isDataReady(collector)) {
+                    const readout = view.getDataReadout();
+                    if (!readout?.isPublicationReady()) {
                         throw new Error("View data is not ready.");
                     }
 
@@ -388,7 +412,7 @@ export function createViewMutationApi(
                         options.scope
                     );
                     const rows = [];
-                    for (const datum of collector.getData()) {
+                    for (const datum of readout.getData()) {
                         if (!matches(datum)) continue;
                         if (rows.length === options.limit)
                             return { rows, truncated: true };
@@ -1213,7 +1237,7 @@ export function createViewMutationApi(
  * and viewport-derived domains. Indexing is deliberately outside this read path.
  * @param {UnitView} view
  * @param {"all" | "viewport" | {selection: string}} scope
- * @returns {(datum: import("../data/flowNode.js").Datum) => boolean}
+ * @returns {(datum: import("../data/dataReadout.js").Datum) => boolean}
  */
 function createDataReadPredicate(view, scope) {
     if (scope === "all") return () => true;

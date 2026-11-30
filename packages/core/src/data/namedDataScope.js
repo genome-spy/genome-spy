@@ -1,7 +1,8 @@
-import DerivedCollector from "./derivedCollector.js";
 import { annotateSpecError } from "../utils/specError.js";
 
-/** @typedef {NamedDataBinding | DerivedCollector} NamedDatasetBinding */
+/** @typedef {{name: string, producerView: import("../view/view.js").default, specLocation: import("../types/embedApi.js").SpecLocation}} DerivedDatasetBinding */
+/** @typedef {NamedDataBinding | DerivedDatasetBinding} NamedDatasetBinding */
+/** @typedef {{rows: any[]} | {block: import("./columnar/block.js").Block}} NamedDatasetInput */
 
 /**
  * A named dataset declaration or a compatibility binding for an undeclared
@@ -17,10 +18,9 @@ export class NamedDataBinding {
     /** @type {() => any[] | undefined} */
     getDefaultData;
 
-    /** @type {any[] | undefined} */
+    /** @type {NamedDatasetInput | undefined} */
     #override;
 
-    #hasOverride = false;
     #updateGeneration = 0;
     #disposed = false;
 
@@ -59,43 +59,36 @@ export class NamedDataBinding {
     /**
      * Returns the runtime override or the declared/provider-backed default.
      *
-     * @returns {any[]}
+     * @returns {NamedDatasetInput}
      */
     getData() {
         if (this.#disposed) {
             throw new Error(`Named dataset "${this.name}" has been disposed.`);
         }
 
-        const data = this.#hasOverride ? this.#override : this.getDefaultData();
+        if (this.#override) return this.#override;
 
-        if (data === undefined) {
-            return [];
-        } else if (!Array.isArray(data)) {
+        const rows = this.getDefaultData();
+        if (rows === undefined) return { rows: [] };
+        if (!Array.isArray(rows)) {
             throw new Error(`Named data "${this.name}" is not an array!`);
         }
 
-        return data;
+        return { rows };
     }
 
     /**
-     * @param {any[]} data
+     * @param {NamedDatasetInput} [data]
      */
     setData(data) {
-        if (!Array.isArray(data)) {
+        if (data && "rows" in data && !Array.isArray(data.rows)) {
             throw new Error(`Named data "${this.name}" is not an array!`);
         }
         this.#override = data;
-        this.#hasOverride = true;
-    }
-
-    resetData() {
-        this.#override = undefined;
-        this.#hasOverride = false;
     }
 
     dispose() {
         this.#override = undefined;
-        this.#hasOverride = false;
         this.#updateGeneration++;
         this.#disposed = true;
     }
@@ -130,24 +123,30 @@ export class NamedDataScope {
     declareDerived(params) {
         const view = this.view;
         const name = params.dataset;
+        const specLocation = view.paramRuntime.getSpecLocation(params, [
+            "dataset",
+        ]);
         const error = (/** @type {string} */ message) =>
-            annotateSpecError(
-                new Error(message),
-                view.paramRuntime.getSpecLocation(params, ["dataset"])
-            );
+            annotateSpecError(new Error(message), specLocation);
         if (typeof name !== "string" || !name.trim()) {
             throw error("publish.dataset must be a non-empty string.");
         }
         if (this.#localBindings.has(name)) {
             throw error(`Duplicate named dataset "${name}" in this view.`);
         }
-        this.#localBindings.set(name, new DerivedCollector(params, view));
+        this.#localBindings.set(name, {
+            name,
+            producerView: view,
+            specLocation,
+        });
     }
 
     /** @param {string} name */
-    getDerivedCollector(name) {
-        // The factory declared this binding before flow construction.
-        return /** @type {DerivedCollector} */ (this.getLocalBinding(name));
+    getDerivedBinding(name) {
+        // The factory declared this binding before graph construction.
+        return /** @type {DerivedDatasetBinding} */ (
+            this.getLocalBinding(name)
+        );
     }
 
     /**

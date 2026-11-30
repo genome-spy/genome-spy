@@ -5,10 +5,7 @@ import path from "path";
 import { fileURLToPath } from "url";
 import { describe, expect, test, vi } from "vitest";
 
-import {
-    initializeViewSubtree,
-    loadViewSubtreeData,
-} from "../data/flowInit.js";
+import { initializeColumnarViewData } from "../data/columnarViewBinding.js";
 import { ensureAssembliesForView } from "../genome/assemblyPreflight.js";
 import { resolveRootGenomeConfig } from "../genome/rootGenomeConfig.js";
 import ConcatView from "../view/concatView.js";
@@ -585,8 +582,7 @@ describe("Scale resolution selection-linked domains", () => {
         attachViewLevelScaleProps(view);
         await ensureAssembliesForView(view, context.genomeStore);
 
-        const { dataSources } = initializeViewSubtree(view, context.dataFlow);
-        await loadViewSubtreeData(view, dataSources);
+        await initializeColumnarViewData(view);
 
         const detail = view.getDescendants().find((descendant) => {
             return descendant.name === "detail";

@@ -42,7 +42,7 @@
  * the latest batch-stable parameter values into the object without replacing
  * either the object or evaluator function.
  *
- * @typedef {((datum?: import("../data/flowNode.js").Datum) => any) & {
+ * @typedef {((datum?: import("../data/dataReadout.js").Datum) => any) & {
  *   refresh: () => void
  * }} SnapshotExpressionEvaluator
  */

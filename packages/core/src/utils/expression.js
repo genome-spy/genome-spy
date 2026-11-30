@@ -211,19 +211,30 @@ function createExpressionCodegen(scaleCall) {
 }
 
 /**
+ * @typedef {{formula: unknown[] | Float64Array, filter: Uint32Array}} BlockExpressionOutput
+ */
+
+/**
+ * @template {keyof BlockExpressionOutput} K
+ * @typedef {(globals: Record<string, unknown>, length: number, selection: Uint32Array | undefined) => BlockExpressionOutput[K]} BlockExpressionEvaluator
+ */
+
+/**
  * @typedef { object } ExpressionProps
  * @prop { string[] } fields
  * @prop { string[] } globals
  * @prop { string } code
- * @prop {(globalObject: Record<string, any>) => (datum?: import("../data/flowNode.js").Datum) => any} [createEvaluator] Creates an evaluator over the already compiled expression using an alternate globals object.
+ * @prop {(globalObject: Record<string, any>) => (datum?: import("../data/dataReadout.js").Datum) => any} [createEvaluator] Creates an evaluator over the already compiled expression using an alternate globals object.
+ * @prop {<K extends keyof BlockExpressionOutput>(kind: K) => BlockExpressionEvaluator<K>} [createBlockEvaluator] Compiles a loop that returns a Formula column or a Filter selection. The caller binds and validates columns before running it.
  * @prop { import("../paramRuntime/types.js").ParamRef<any>[] } [scaleDependencies]
  * @prop {Map<ScaleHelperKind, Set<import("../scales/scaleResolution.js").default>>} scaleBindings
  *
- * @typedef { ((datum?: import("../data/flowNode.js").Datum) => any) & ExpressionProps } ExpressionFunction
+ * @typedef { ((datum?: import("../data/dataReadout.js").Datum) => any) & ExpressionProps } ExpressionFunction
  *
  * @typedef {object} ExpressionCompileContext
  * @prop {(channel: string) => import("../scales/scaleResolution.js").default | undefined} [resolveScaleResolution]
  * @prop {import("../types/embedApi.js").SpecLocation} [specLocation]
+ * @prop {string} [diagnosticSource] Authored source when compiling a lowered expression.
  *
  * @typedef {"scale" | "invert" | "domain" | "range" | "bandwidth" | "bandstep" | "linearize" | "zoomLevel"} ScaleHelperKind
  */
@@ -430,6 +441,78 @@ function createScaleDependency(kind, resolution) {
 }
 
 /**
+ * Compile the expression with its original helper context. A dense Formula
+ * can store its numeric prefix directly and reuse it if a mixed value appears.
+ * @template {keyof BlockExpressionOutput} K
+ * @param {string} code
+ * @param {string} errorPrefix Quoted JavaScript source.
+ * @param {K} kind
+ * @returns {BlockExpressionEvaluator<K>}
+ */
+function compileBlockLoop(code, errorPrefix, kind) {
+    if (kind !== "formula" && kind !== "filter") {
+        throw new Error("Unknown block expression kind: " + kind);
+    }
+    const body =
+        kind === "formula"
+            ? `
+            if (selection || !length) {
+                const output = new Array(length);
+                if (selection) {
+                    for (const datum of selection) output[datum] = (${code});
+                }
+                return output;
+            }
+            let datum = 0;
+            let value = (${code});
+            const numbers = typeof value === "number"
+                ? new Float64Array(length)
+                : undefined;
+            if (numbers) {
+                numbers[0] = value;
+                for (datum = 1; datum < length; datum++) {
+                    value = (${code});
+                    if (typeof value !== "number") break;
+                    numbers[datum] = value;
+                }
+                if (datum === length) return numbers;
+            }
+            const output = new Array(length);
+            if (numbers) {
+                for (let i = 0; i < datum; i++) output[i] = numbers[i];
+            }
+            output[datum++] = value;
+            for (; datum < length; datum++) output[datum] = (${code});
+            return output;
+        `
+            : `
+            const output = new Uint32Array(selection?.length ?? length);
+            let size = 0;
+            if (selection) {
+                for (const datum of selection) {
+                    if ((${code})) output[size++] = datum;
+                }
+            } else {
+                for (let datum = 0; datum < length; datum++) {
+                    if ((${code})) output[size++] = datum;
+                }
+            }
+            return size === output.length ? output : output.subarray(0, size);
+        `;
+    return Function(
+        "globalObject",
+        "length",
+        "selection",
+        `"use strict";
+        try {
+            ${body}
+        } catch (cause) {
+            throw new Error(${errorPrefix} + cause.message, { cause });
+        }`
+    ).bind(functionContext);
+}
+
+/**
  * @param {string} expr
  * @param {Record<string, any>} globalObject
  * @param {ExpressionCompileContext} context
@@ -437,6 +520,7 @@ function createScaleDependency(kind, resolution) {
  * @returns {ExpressionFunction}
  */
 export default function createFunction(expr, globalObject = {}, context = {}) {
+    const source = context.diagnosticSource ?? expr;
     try {
         /** @type {Map<string, string>} */
         const scaleCallees = new Map();
@@ -494,14 +578,15 @@ export default function createFunction(expr, globalObject = {}, context = {}) {
             }
         });
         const generatedCode = generate(parsed);
+        const errorPrefix = JSON.stringify(
+            `Error evaluating expression: ${source}, `
+        );
 
         const createEvaluator = compileDatumAccessor(
             `try {
                 return (${generatedCode.code});
-            } catch (e) {
-                throw new Error("Error evaluating expression: " + ${JSON.stringify(
-                    expr
-                )} + ", " + e.message, e);
+            } catch (cause) {
+                throw new Error(${errorPrefix} + cause.message, { cause });
             }`,
             datumFields,
             context.specLocation,
@@ -514,6 +599,10 @@ export default function createFunction(expr, globalObject = {}, context = {}) {
         // Reuse the compiled function so consumers can supply optimized global
         // storage without paying another parse/code-generation cost.
         exprFunction.createEvaluator = createEvaluator;
+        if (datumFields.size === 0) {
+            exprFunction.createBlockEvaluator = (kind) =>
+                compileBlockLoop(generatedCode.code, errorPrefix, kind);
+        }
         exprFunction.fields = generatedCode.fields;
         exprFunction.globals = generatedCode.globals;
         exprFunction.code = generatedCode.code;
@@ -525,7 +614,7 @@ export default function createFunction(expr, globalObject = {}, context = {}) {
 
         return exprFunction;
     } catch (e) {
-        throw invalidExpression(expr, e, context.specLocation);
+        throw invalidExpression(source, e, context.specLocation);
     }
 }
 

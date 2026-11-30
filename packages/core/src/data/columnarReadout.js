@@ -1,0 +1,337 @@
+import { InternMap } from "internmap";
+import createDomain from "../utils/domainArray.js";
+import { annotateSpecError } from "../utils/specError.js";
+import { isFieldDef } from "../encoder/encoder.js";
+import { bindColumnarAccessor, bindRecord } from "./columnar/accessors.js";
+import {
+    materializeRow,
+    materializeRows,
+    physicalIndex,
+    rowCount,
+} from "./columnar/block.js";
+import { bindField, fieldPath } from "./columnar/fields.js";
+import { UNIQUE_ID_KEY } from "./columnar/kernels/identifierAllocator.js";
+import KeyIndex from "./keyIndex.js";
+import {
+    matchesViewportValues,
+    normalizeViewportConstraint,
+} from "./viewportDomain.js";
+
+/** @typedef {import("./dataReadout.js").DataReadout} DataReadout */
+/** @typedef {import("./columnar/graph.js").CollectorState} CollectorState */
+/** @typedef {import("./dataReadout.js").Datum} Datum */
+/** @typedef {import("./dataReadout.js").FacetId} FacetId */
+/** @typedef {import("./dataReadout.js").FacetRows} FacetRows */
+
+/** @implements {DataReadout} */
+export default class ColumnarReadout {
+    /** @type {CollectorState} */
+    #state = { status: "pending" };
+
+    /** @type {Set<() => void>} */
+    #observers = new Set();
+
+    /** @type {Set<() => void>} */
+    #outcomeObservers = new Set();
+
+    /** @type {Set<() => void>} */
+    #domainObservers = new Set();
+
+    /** @type {Map<string, import("../utils/domainArray.js").DomainArray> | undefined} */
+    #customDomains;
+
+    /** @type {{id: number, row: Datum} | undefined} */
+    #lastPick;
+
+    /** @type {InternMap<FacetId, FacetRows> | undefined} */
+    #facetBatches;
+
+    /** @type {KeyIndex<number>} */
+    #keyIndex = new KeyIndex();
+
+    /** @param {(error: unknown) => boolean} [reportProcessingError] */
+    constructor(reportProcessingError) {
+        this.reportProcessingError = reportProcessingError;
+    }
+
+    get completed() {
+        return this.#state.status === "ready";
+    }
+
+    get failure() {
+        return this.#state.status === "failed" ? this.#state : undefined;
+    }
+
+    get dataRevision() {
+        return this.#state.status === "ready"
+            ? this.#state.snapshot.revision
+            : -1;
+    }
+
+    get snapshot() {
+        if (this.#state.status !== "ready") {
+            throw new Error("View data is not ready.");
+        }
+        return this.#state.snapshot;
+    }
+
+    /** @param {CollectorState} state */
+    install(state) {
+        this.#state = state;
+        this.#lastPick = undefined;
+        this.#facetBatches = undefined;
+        this.#customDomains?.clear();
+        this.#keyIndex.invalidate();
+    }
+
+    notify() {
+        for (const listener of this.#domainObservers) listener();
+        if (this.completed) {
+            for (const listener of this.#observers) listener();
+        }
+        for (const listener of this.#outcomeObservers) listener();
+    }
+
+    dispose() {
+        this.install({ status: "pending" });
+        this.#observers.clear();
+        this.#outcomeObservers.clear();
+        this.#domainObservers.clear();
+    }
+
+    isPublicationReady() {
+        return this.completed;
+    }
+
+    /** @type {DataReadout["observe"]} */
+    observe(listener) {
+        this.#observers.add(listener);
+        return () => this.#observers.delete(listener);
+    }
+
+    /** @param {() => void} listener */
+    observeOutcome(listener) {
+        this.#outcomeObservers.add(listener);
+        return () => this.#outcomeObservers.delete(listener);
+    }
+
+    /** @type {DataReadout["subscribeDomainChanges"]} */
+    subscribeDomainChanges(_key, listener) {
+        const subscription = () => listener();
+        this.#domainObservers.add(subscription);
+        return () => this.#domainObservers.delete(subscription);
+    }
+
+    getItemCount() {
+        return this.completed ? this.snapshot.rowCount : 0;
+    }
+
+    *getFacetIds() {
+        if (!this.completed) return;
+        for (const { key } of this.snapshot.facets) {
+            yield key === null
+                ? undefined
+                : /** @type {import("../spec/channel.js").Scalar[]} */ (
+                      key.slice()
+                  );
+        }
+    }
+
+    /** @type {DataReadout["getFacetRows"]} */
+    getFacetRows(facetId) {
+        return this.#getFacetBatches().get(/** @type {FacetId} */ (facetId));
+    }
+
+    getFacetBatches() {
+        return this.#getFacetBatches().entries();
+    }
+
+    #getFacetBatches() {
+        if (!this.#facetBatches) {
+            /** @type {InternMap<FacetId, FacetRows>} */
+            const facets = new InternMap([], JSON.stringify);
+            if (this.completed) {
+                for (const { key, blocks } of this.snapshot.facets) {
+                    facets.set(/** @type {FacetId} */ (key?.slice()), {
+                        length: blocks.reduce(
+                            (total, block) => total + rowCount(block),
+                            0
+                        ),
+                        [Symbol.iterator]: () => materializeRows(blocks),
+                    });
+                }
+            }
+            this.#facetBatches = facets;
+        }
+        return this.#facetBatches;
+    }
+
+    *getData() {
+        for (const { blocks } of this.snapshot.facets) {
+            yield* materializeRows(blocks);
+        }
+    }
+
+    /** @type {DataReadout["visitData"]} */
+    visitData(visitor) {
+        for (const row of this.getData()) visitor(row);
+    }
+
+    /** @type {DataReadout["getCachedDomain"]} */
+    getCachedDomain(key, read) {
+        if (!this.completed) return read();
+        const cache = (this.#customDomains ??= new Map());
+        let domain = cache.get(key);
+        if (!domain) {
+            domain = read();
+            cache.set(key, domain);
+        }
+        return domain;
+    }
+
+    /** @type {DataReadout["getDomain"]} */
+    getDomain(_key, type, accessor) {
+        const domain = createDomain(type);
+        if (accessor.constant) {
+            domain.extend(accessor({}));
+        } else if (this.completed) {
+            const channel = accessor.channelDef;
+            const path = isFieldDef(channel) && fieldPath(channel.field);
+            if (path && path.length === 1) {
+                const quantitative =
+                    !channel || !("type" in channel)
+                        ? type === "quantitative"
+                        : channel.type === "quantitative";
+                try {
+                    for (const { blocks } of this.snapshot.facets) {
+                        for (const block of blocks) {
+                            const length = rowCount(block);
+                            if (!length) continue;
+                            const read = bindField(block, path);
+                            for (let i = 0; i < length; i++) {
+                                const value = read(physicalIndex(block, i));
+                                if (!quantitative || Number.isFinite(value))
+                                    domain.extend(value);
+                            }
+                        }
+                    }
+                } catch (error) {
+                    const failure = annotateSpecError(
+                        error,
+                        accessor.fieldBinding?.location
+                    );
+                    if (this.reportProcessingError?.(failure))
+                        return createDomain(type);
+                    throw failure;
+                }
+            } else {
+                for (const row of this.getData()) domain.extend(accessor(row));
+            }
+        }
+        return domain;
+    }
+
+    /** @type {DataReadout["getViewportDomain"]} */
+    getViewportDomain(_key, type, accessor, constraints) {
+        const domain = createDomain(type);
+        if (!this.completed) return domain;
+        const normalized = constraints.map(normalizeViewportConstraint);
+
+        for (const { blocks } of this.snapshot.facets) {
+            for (const block of blocks) {
+                const length = rowCount(block);
+                if (!length) continue;
+                const record = bindRecord(block);
+                const target = bindColumnarAccessor(block, accessor, record);
+                const included = normalized.map((constraint) => {
+                    const start = bindColumnarAccessor(
+                        block,
+                        constraint.accessor,
+                        record
+                    );
+                    const end = constraint.accessor2
+                        ? bindColumnarAccessor(
+                              block,
+                              constraint.accessor2,
+                              record
+                          )
+                        : undefined;
+                    return (/** @type {number} */ row) => {
+                        const value = start(row);
+                        return matchesViewportValues(
+                            value,
+                            end ? end(row) : value,
+                            constraint
+                        );
+                    };
+                });
+
+                for (let i = 0; i < length; i++) {
+                    const row = physicalIndex(block, i);
+                    if (included.every((includes) => includes(row)))
+                        domain.extend(target(row));
+                }
+            }
+        }
+        return domain;
+    }
+
+    /** @type {DataReadout["findDatumByUniqueId"]} */
+    findDatumByUniqueId(id) {
+        if (!this.completed) return;
+        if (this.#lastPick?.id === id) return this.#lastPick.row;
+        for (const { blocks } of this.snapshot.facets) {
+            for (const block of blocks) {
+                const length = rowCount(block);
+                if (length && block.columns[UNIQUE_ID_KEY]) {
+                    const read = bindField(block, [UNIQUE_ID_KEY]);
+                    for (let i = 0; i < length; i++) {
+                        const position = physicalIndex(block, i);
+                        if (read(position) === id) {
+                            const row = materializeRow(block, position);
+                            this.#lastPick = { id, row };
+                            return row;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** @type {DataReadout["findDatumByKey"]} */
+    findDatumByKey(keyFields, keyTuple) {
+        const snapshot = this.snapshot;
+        const position = this.#keyIndex.find(
+            keyFields,
+            keyTuple,
+            this.#keyBatches(snapshot, keyFields)
+        );
+        if (position !== undefined) return snapshot.readRow(position);
+    }
+
+    /**
+     * @param {import("./columnar/collector.js").Snapshot} snapshot
+     * @param {string[]} keyFields
+     * @returns {Iterable<import("./keyIndex.js").KeyBatch<number>>}
+     */
+    *#keyBatches(snapshot, keyFields) {
+        const paths = keyFields.map(fieldPath);
+        let offset = 0;
+        for (const { blocks } of snapshot.facets) {
+            for (const block of blocks) {
+                const length = rowCount(block);
+                if (!length) continue;
+
+                const start = offset;
+                const readers = paths.map((path) => bindField(block, path));
+                yield {
+                    length,
+                    readPart: (row, key) =>
+                        readers[key](physicalIndex(block, row)),
+                    readValue: (row) => start + row,
+                };
+                offset += length;
+            }
+        }
+    }
+}

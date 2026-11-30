@@ -3,9 +3,9 @@ import { describe, expect, test } from "vitest";
 import { createAndInitialize, createTestViewContext } from "./testUtils.js";
 import UnitView from "./unitView.js";
 import { findEncodedFields } from "./viewUtils.js";
-import { initializeViewSubtree } from "../data/flowInit.js";
+import { initializeColumnarViewData } from "../data/columnarViewBinding.js";
 
-describe("initializeViewSubtree", () => {
+describe("initializeColumnarViewData", () => {
     test("initializes data flow for a subtree only", async () => {
         const context = createTestViewContext();
 
@@ -25,6 +25,7 @@ describe("initializeViewSubtree", () => {
                     data: {
                         values: [{ x: 2 }],
                     },
+                    visible: false,
                     mark: "point",
                     encoding: {
                         x: { field: "x", type: "quantitative" },
@@ -40,16 +41,11 @@ describe("initializeViewSubtree", () => {
         const child = concatRoot.children[0];
         const otherChild = concatRoot.children[1];
 
-        const { dataSources, unitViews } = initializeViewSubtree(
-            child,
-            context.dataFlow
-        );
+        await initializeColumnarViewData(root);
+        expect(context.dataFlow.dataSources).toHaveLength(1);
 
-        expect(dataSources.size).toBe(1);
-        expect(unitViews.length).toBe(1);
-
-        expect(child.flowHandle?.dataSource).toBeDefined();
-        expect(otherChild.flowHandle?.dataSource).toBeUndefined();
+        expect(child.getDataSource()).toBeDefined();
+        expect(otherChild.getDataSource()).toBeUndefined();
     });
 });
 

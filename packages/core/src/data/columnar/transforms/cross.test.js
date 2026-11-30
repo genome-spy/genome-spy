@@ -1,0 +1,55 @@
+import { expect, test } from "vitest";
+import { packRows } from "../fromRows.js";
+import { readRows } from "../tests/fixtures.js";
+import { createCross } from "./cross.js";
+
+/** @param {Record<string, unknown>[]} primary @param {Record<string, unknown>[]} foreign */
+function cross(primary, foreign) {
+    return readRows(
+        createCross().run(
+            [{ key: null, blocks: [packRows(primary)] }],
+            {},
+            { cross: [{ key: null, blocks: [packRows(foreign)] }] }
+        )
+    );
+}
+
+test("forms a primary-major Cartesian product in each facet", () => {
+    const table = [
+        { key: ["first"], blocks: [packRows([{ x: 1 }, { x: 2 }], "a")] },
+        { key: ["second"], blocks: [packRows([{ x: 3 }], "b")] },
+    ];
+    const output = createCross().run(
+        table,
+        {},
+        {
+            cross: [
+                { key: null, blocks: [packRows([{ y: "a" }, { y: "b" }])] },
+            ],
+        }
+    );
+    expect(output.map(({ key }) => key)).toEqual([["first"], ["second"]]);
+    expect(output.map(({ blocks }) => blocks[0].file)).toEqual(["a", "b"]);
+    expect(readRows(output)).toEqual([
+        { x: 1, y: "a" },
+        { x: 1, y: "b" },
+        { x: 2, y: "a" },
+        { x: 2, y: "b" },
+        { x: 3, y: "a" },
+        { x: 3, y: "b" },
+    ]);
+});
+
+test("produces no rows when either input is empty", () => {
+    expect(cross([], [{ y: 1 }])).toEqual([]);
+    expect(cross([{ x: 1 }], [])).toEqual([]);
+});
+
+test("rejects duplicate output fields and heterogeneous foreign fields", () => {
+    expect(() =>
+        cross([{ shared: "primary" }], [{ shared: "foreign" }])
+    ).toThrow(/Duplicate field: "shared"/);
+    expect(() => cross([{ x: 1 }], [{ y: 1 }, { z: 2 }])).toThrow(
+        /must have homogeneous fields/
+    );
+});

@@ -27,7 +27,7 @@ describe("headless bootstrap", () => {
 
         expect(view).toBeInstanceOf(UnitView);
         expect(view.getDataInitializationState()).toBe("ready");
-        expect(view.flowHandle?.collector).toBeDefined();
+        expect(view.getDataReadout()).toBeDefined();
         expect(r(view.getScaleResolution("x").getDataDomain())).toEqual([1, 3]);
     });
 

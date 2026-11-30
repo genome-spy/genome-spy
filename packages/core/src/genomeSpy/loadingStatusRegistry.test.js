@@ -14,7 +14,7 @@ test("reports a later lazy failure and suppresses publication after disposal", a
     const consoleError = vi
         .spyOn(console, "error")
         .mockImplementation(() => {});
-    /** @extends {IntervalUrlSource<object, import("../data/flowNode.js").Datum[][]>} */
+    /** @extends {IntervalUrlSource<object, import("../data/dataReadout.js").Datum[][]>} */
     class FailingSource extends IntervalUrlSource {
         /**
          * @param {any} params
@@ -62,7 +62,7 @@ test("reports a later lazy failure and suppresses publication after disposal", a
     );
     disposers.push(() => view.disposeSubtree());
     const registry = view.context.dataFlow.loadingStatusRegistry;
-    const source = /** @type {FailingSource} */ (view.flowHandle.dataSource);
+    const source = /** @type {FailingSource} */ (view.getDataSource());
     expect(registry.getSnapshot()).toEqual([]);
     const changes =
         /** @type {import("../types/embedApi.js").DataLoadingChange[]} */ ([]);

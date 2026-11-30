@@ -66,7 +66,7 @@ test("triangle anchors and endpoints stay on the same 45° projection through x 
         for (const magnification of [1, 2]) {
             for (const unit of units) {
                 const { x, y, x2, y2 } = unit.mark.encoders;
-                const data = [...unit.getCollector().getData()];
+                const data = [...unit.getDataReadout().getData()];
                 expect(data).toHaveLength(1);
                 const [datum] = data;
                 const mark = unit.mark.getType();
@@ -149,7 +149,7 @@ test.each(/** @type {const} */ (["up", "down"]))(
                 .find((child) => child instanceof UnitView);
             unit.handleBroadcast({ type: "layoutComputed" });
             await view.paramRuntime.whenPropagated();
-            const [before] = unit.getCollector().getData();
+            const [before] = unit.getDataReadout().getData();
             // The projected x is the first band edge, and the y anchor is five
             // pixels from the baseline. The collision rectangle extends past both.
             expect(before.dx).toBeCloseTo(5);
@@ -157,7 +157,7 @@ test.each(/** @type {const} */ (["up", "down"]))(
 
             await view.getScaleResolution("x").zoomTo([0, 4], false);
             await view.paramRuntime.whenPropagated();
-            const [after] = unit.getCollector().getData();
+            const [after] = unit.getDataReadout().getData();
             expect(after.dx).toBeCloseTo(5);
             expect(after.dy).toBeCloseTo(0);
         } finally {

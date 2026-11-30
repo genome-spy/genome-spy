@@ -34,7 +34,7 @@ export function createSelectionPredicate(
 ) {
     /** @type {import("../selection/selectionPredicateTree.js").ResolvedSelectionPredicate | undefined} */
     let resolved;
-    /** @type {((datum: import("../data/flowNode.js").Datum) => boolean) | undefined} */
+    /** @type {((datum: import("../data/dataReadout.js").Datum) => boolean) | undefined} */
     let evaluate;
     const params = getSelectionPredicateTreeParams(info);
 
@@ -55,7 +55,7 @@ export function createSelectionPredicate(
     }
 
     const predicate = (
-        /** @type {import("../data/flowNode.js").Datum} */ datum
+        /** @type {import("../data/dataReadout.js").Datum} */ datum
     ) => {
         // A plain parameter may be initialized without a selection value.
         if (params.some((name) => !paramRuntime.findValue(name))) {
@@ -271,7 +271,7 @@ export function createSimpleOrConditionalEncoder(
 ) {
     /**
      * @typedef {import("../types/encoder.js").Encoder} Encoder
-     * @typedef {import("../data/flowNode.js").Datum} Datum
+     * @typedef {import("../data/dataReadout.js").Datum} Datum
      */
     if (branches.length === 1) {
         const encoder = createEncoder(
@@ -323,7 +323,7 @@ export function createEncoder(accessor, scaleSource, bindScale) {
     /**
      * @typedef {import("../types/encoder.js").Encoder} Encoder
      * @typedef {import("../types/encoder.js").Accessor} Accessor
-     * @typedef {import("../data/flowNode.js").Datum} Datum
+     * @typedef {import("../data/dataReadout.js").Datum} Datum
      */
 
     const { channel, scaleChannel, channelDef } = accessor;

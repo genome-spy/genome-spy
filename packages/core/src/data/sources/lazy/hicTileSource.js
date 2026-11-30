@@ -140,7 +140,6 @@ export default class HicTileSource extends DataSource {
     async #open() {
         this.setLoadingStatus("loading");
         this.reset();
-        this.complete(false);
         const signal = AbortSignal.any([
             this.#lifetime.signal,
             AbortSignal.timeout(30_000),
@@ -285,7 +284,7 @@ export default class HicTileSource extends DataSource {
             this.beginBatch({ type: "file" });
             for (const [i, tile] of tiles.entries()) {
                 if (this.#cacheLimit) this.#retain(cacheKeys[i], tile);
-                if (tile) this._propagate(tile);
+                if (tile) this.appendRow(tile);
             }
             this.#publishedKey = window.key;
             this.complete();

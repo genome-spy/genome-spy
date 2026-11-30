@@ -10,6 +10,7 @@ import rawPlugin from "vite-raw-plugin";
 
 const forbiddenSources = [
     "src/genomeSpy.js",
+    "src/data/transforms/transformFactory.js",
     "src/data/formats/parquet.js",
     "src/data/formats/arrow.js",
     "src/data/formats/bed.js",

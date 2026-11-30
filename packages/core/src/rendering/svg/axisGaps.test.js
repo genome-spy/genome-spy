@@ -45,8 +45,10 @@ async function createAxis(orient, scale = {}) {
         { contextOptions: { viewFactoryOptions: { wrapRoot: true } } }
     );
     onTestFinished(() => view.disposeSubtree());
-    const source = view.getDescendants().find((v) => v.name === "groups")
-        ?.flowHandle.dataSource;
+    const source = view
+        .getDescendants()
+        .find((v) => v.name === "groups")
+        ?.getDataSource();
     const draw = () =>
         createSvg({ viewRoot: view, logicalWidth: 100, logicalHeight: 100 })
             .svg;

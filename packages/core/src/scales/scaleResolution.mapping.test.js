@@ -48,7 +48,7 @@ describe("graph-owned scale mapping", () => {
             const scale = view.getScaleResolution("color").getScale();
             const source =
                 /** @type {import("../data/sources/inlineSource.js").default} */ (
-                    view.flowHandle.dataSource
+                    view.getDataSource()
                 );
             const mark = /** @type {import("../view/unitView.js").default} */ (
                 view

@@ -185,7 +185,7 @@ test.each(["point", "text", "rect"])(
             "C",
         ]);
         expect(listener).toHaveBeenCalledTimes(1);
-        const data = Array.from(unit.getCollector().getData());
+        const data = Array.from(unit.getDataReadout().getData());
         expect(
             data.map((datum) =>
                 unit.mark.encoders[mark === "text" ? "opacity" : "fillOpacity"](

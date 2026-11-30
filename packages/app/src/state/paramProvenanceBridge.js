@@ -112,7 +112,7 @@ export default class ParamProvenanceBridge {
     #restoreWarningsScheduled = false;
 
     /** @type {WeakSet<object>} */
-    #pendingCollectors = new WeakSet();
+    #pendingReadouts = new WeakSet();
 
     /** @type {Map<string, ((entry: BookmarkableParamEntry, value: ParamValue) => void) & { cancel: () => void, flush: () => void }>} */
     #throttledDispatchers = new Map();
@@ -467,20 +467,6 @@ export default class ParamProvenanceBridge {
     }
 
     /**
-     * @param {View} view
-     * @returns {import("@genome-spy/core/data/collector.js").default | undefined}
-     */
-    #getCollector(view) {
-        /** @type {any} */
-        const anyView = view;
-        if (typeof anyView.getCollector !== "function") {
-            return;
-        }
-
-        return anyView.getCollector();
-    }
-
-    /**
      * @param {BookmarkableParamEntry} entry
      * @param {"persist" | "restore"} purpose
      * @returns {string[] | undefined}
@@ -560,11 +546,11 @@ export default class ParamProvenanceBridge {
                     return;
                 }
 
-                const collector = this.#getCollector(entry.view);
-                if (collector && collector.completed) {
+                const readout = entry.view.getDataReadout();
+                if (readout && readout.completed) {
                     try {
                         for (const keyTuple of keyTuples) {
-                            collector.findDatumByKey(keyFields, keyTuple);
+                            readout.findDatumByKey(keyFields, keyTuple);
                         }
                     } catch (error) {
                         this.#warnPersistSelection(
@@ -807,16 +793,16 @@ export default class ParamProvenanceBridge {
                 }
 
                 const keyTuples = storedValue.keys;
-                const collector = this.#getCollector(entry.view);
-                if (!collector) {
+                const readout = entry.view.getDataReadout();
+                if (!readout) {
                     return this.#warnSelectionAndUseDefault(
                         entry,
                         "cannot be restored because the view does not expose data for key lookup."
                     );
                 }
 
-                if (!collector.completed) {
-                    this.#scheduleReapply(collector);
+                if (!readout.completed) {
+                    this.#scheduleReapply(readout);
                     return this.#getDefaultValue(entry);
                 }
 
@@ -827,8 +813,7 @@ export default class ParamProvenanceBridge {
                         selectionType,
                         keyFields,
                         keyTuples,
-                        (fields, tuple) =>
-                            collector.findDatumByKey(fields, tuple)
+                        (fields, tuple) => readout.findDatumByKey(fields, tuple)
                     );
                 } catch (error) {
                     const message = String(error);
@@ -950,16 +935,16 @@ export default class ParamProvenanceBridge {
             return this.#getDefaultValue(entry);
         }
 
-        const collector = this.#getCollector(entry.view);
-        if (!collector) {
+        const readout = entry.view.getDataReadout();
+        if (!readout) {
             return this.#warnSelectionAndUseDefault(
                 entry,
                 "cannot apply expansion because the view does not expose data."
             );
         }
 
-        if (!collector.completed) {
-            this.#scheduleReapply(collector);
+        if (!readout.completed) {
+            this.#scheduleReapply(readout);
             return this.#getDefaultValue(entry);
         }
 
@@ -980,9 +965,9 @@ export default class ParamProvenanceBridge {
             );
             const test = createSelectionExpansionPredicateFunction(predicate);
 
-            /** @type {import("@genome-spy/core/data/flowNode.js").Datum[]} */
+            /** @type {import("@genome-spy/core/data/dataReadout.js").Datum[]} */
             const matched = [];
-            collector.visitData((datum) => {
+            readout.visitData((datum) => {
                 if (test(datum)) {
                     matched.push(datum);
                 }
@@ -1000,7 +985,7 @@ export default class ParamProvenanceBridge {
 
     /**
      * @param {ParamValuePointExpand} storedValue
-     * @returns {import("@genome-spy/core/data/flowNode.js").Datum | undefined}
+     * @returns {import("@genome-spy/core/data/dataReadout.js").Datum | undefined}
      */
     #resolveExpansionOriginDatum(storedValue) {
         const origin = storedValue.origin;
@@ -1026,17 +1011,13 @@ export default class ParamProvenanceBridge {
                     return;
                 }
                 return originResolution.datum;
-            case "missingCollector":
+            case "missingReadout":
                 this.#warnOrigin(
                     "the expansion origin view does not expose data."
                 );
                 return;
-            case "collectorNotCompleted":
-                this.#scheduleReapply(
-                    /** @type {import("@genome-spy/core/data/collector.js").default} */ (
-                        originResolution.collector
-                    )
-                );
+            case "readoutNotCompleted":
+                this.#scheduleReapply(originResolution.readout);
                 return;
             case "invalidOriginKeyTuple":
                 this.#warnOrigin("the expansion origin key tuple is invalid.");
@@ -1077,16 +1058,16 @@ export default class ParamProvenanceBridge {
     /**
      * Re-applies provenance once data collection completes.
      *
-     * @param {import("@genome-spy/core/data/collector.js").default} collector
+     * @param {import("@genome-spy/core/data/dataReadout.js").DataReadout} readout
      */
-    #scheduleReapply(collector) {
-        if (this.#pendingCollectors.has(collector)) {
+    #scheduleReapply(readout) {
+        if (this.#pendingReadouts.has(readout)) {
             return;
         }
 
-        this.#pendingCollectors.add(collector);
-        const unsubscribe = collector.observe(() => {
-            this.#pendingCollectors.delete(collector);
+        this.#pendingReadouts.add(readout);
+        const unsubscribe = readout.observe(() => {
+            this.#pendingReadouts.delete(readout);
             unsubscribe();
             this.#applyProvenanceEntries(this.#getPresentEntries());
         });
@@ -1141,8 +1122,8 @@ export default class ParamProvenanceBridge {
             return;
         }
 
-        const collector = this.#getCollector(originView);
-        if (!collector) {
+        const readout = originView.getDataReadout();
+        if (!readout) {
             this.#warnOrigin(
                 "the source view does not expose data. Using stored coordinates instead."
             );
@@ -1151,7 +1132,7 @@ export default class ParamProvenanceBridge {
 
         let datum;
         try {
-            datum = collector.findDatumByKey([origin.keyField], [origin.key]);
+            datum = readout.findDatumByKey([origin.keyField], [origin.key]);
         } catch (error) {
             this.#warnOrigin(`an error occurred: ${error}`);
             return;

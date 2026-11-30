@@ -299,7 +299,7 @@ describe("SVG rule renderer", () => {
                     "A",
                     "B",
                 ]);
-                const [datum] = rules.getCollector().getData();
+                const [datum] = rules.getDataReadout().getData();
                 view.paramRuntime.setValue(
                     "picked",
                     createSinglePointSelection(datum)

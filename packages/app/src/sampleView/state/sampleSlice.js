@@ -1052,6 +1052,14 @@ export function getFlattenedGroupHierarchy(sampleHierarchy) {
     return flattenedHierarchy;
 }
 
+/** @param {SampleHierarchy} hierarchy */
+export function getNonemptyGroupPaths(hierarchy) {
+    return getFlattenedGroupHierarchy(hierarchy).filter((path) => {
+        const leaf = /** @type {SampleGroup} */ (path.at(-1));
+        return leaf.samples.length > 0;
+    });
+}
+
 /**
  * @param {Group} group
  * @return {group is SampleGroup}

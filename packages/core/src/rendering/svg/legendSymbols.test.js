@@ -146,7 +146,7 @@ test("exports opaque category symbols while selections dim the data marks", asyn
             .getDescendants()
             .find((child) => child.name == "plot" && child instanceof UnitView)
     );
-    const data = Array.from(plot.getCollector().getData());
+    const data = Array.from(plot.getDataReadout().getData());
 
     /** @param {number} expectedOpacity */
     const check = async (expectedOpacity) => {

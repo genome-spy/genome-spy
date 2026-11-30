@@ -81,21 +81,25 @@ function getDigit(value, shift) {
  * Returns a stable permutation of positions without modifying the input.
  * Uses 11-bit digits and four-byte positions; keys retain safe-integer precision.
  *
- * @param {number[]} arr Nonnegative safe integer keys
+ * @param {ArrayLike<number>} arr Nonnegative safe integer keys
+ * @param {boolean} [descending]
  * @returns {Uint32Array}
  */
-export function radixSortIntoLookupArray(arr) {
+export function radixSortIntoLookupArray(arr, descending = false) {
     const n = arr.length;
     let indexes = new Uint32Array(n);
     let max = 0;
     let sorted = true;
+    let previous = descending ? Infinity : -Infinity;
 
     for (let i = 0; i < n; i++) {
         indexes[i] = i;
-        max = Math.max(max, arr[i]);
-        if (i && arr[i] < arr[i - 1]) {
+        const value = arr[i];
+        max = Math.max(max, value);
+        if (descending ? value > previous : value < previous) {
             sorted = false;
         }
+        previous = value;
     }
 
     if (sorted) {
@@ -104,6 +108,9 @@ export function radixSortIntoLookupArray(arr) {
 
     let buffer = new Uint32Array(n);
     const counts = new Uint32Array(2048);
+    const firstDigit = descending ? counts.length - 1 : 0;
+    const endDigit = descending ? -1 : counts.length;
+    const step = descending ? -1 : 1;
 
     for (let shift = 0; shift < 53 && 2 ** shift <= max; shift += 11) {
         counts.fill(0);
@@ -113,7 +120,7 @@ export function radixSortIntoLookupArray(arr) {
         }
 
         let total = 0;
-        for (let i = 0; i < counts.length; i++) {
+        for (let i = firstDigit; i !== endDigit; i += step) {
             const count = counts[i];
             counts[i] = total;
             total += count;

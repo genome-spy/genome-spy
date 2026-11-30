@@ -1,10 +1,17 @@
-import { isSelfLookup } from "./lookup.js";
-
 /**
  * @typedef {object} AuxiliaryDataInput
  * @prop {import("../../spec/data.js").Data} data
  * @prop {import("../../spec/transform.js").TransformParams[]} transforms
  */
+
+/**
+ * Tests whether a lookup uses its current input batch as the lookup table.
+ *
+ * @param {import("../../spec/transform.js").LookupParams} params
+ */
+export function isSelfLookup(params) {
+    return "source" in params.from && params.from.source == "input";
+}
 
 /**
  * @param {import("../../spec/transform.js").TransformParamsBase} params
@@ -53,7 +60,7 @@ export function getAuxiliaryDataInput(params) {
             );
         return {
             data: lookup.from.data,
-            transforms: lookup.from.transform ?? [],
+            transforms: validateSideTransforms(lookup.from.transform ?? []),
         };
     } else if (params.type == "cross") {
         const cross =
@@ -65,7 +72,17 @@ export function getAuxiliaryDataInput(params) {
         }
         return {
             data: cross.from.data,
-            transforms: cross.from.transform ?? [],
+            transforms: validateSideTransforms(cross.from.transform ?? []),
         };
     }
+}
+
+/** @param {import("../../spec/transform.js").TransformParams[]} transforms */
+function validateSideTransforms(transforms) {
+    if (transforms.some(hasAuxiliaryDataInput)) {
+        throw new Error(
+            "Transforms with side inputs cannot be used in a side-input transform pipeline."
+        );
+    }
+    return transforms;
 }

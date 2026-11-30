@@ -51,10 +51,10 @@ placement priority. Use a `collect` transform immediately before `displace2d`
 to sort important annotations first. Placement is best-effort: dense or
 infeasible arrangements may retain overlaps.
 
-Set `key` when upstream transforms may replace row objects or change their
-order or membership between updates. Rows with the same key retain their
-progressive placement through cloning, filtering, and reordering. Without a
-key, placement state follows object identity only.
+Set `key` to retain progressive placement for matching labels across filtering,
+reordering, or data replacement. Without a key, placement carries forward while
+the transform receives the same input data. A new upstream publication starts
+placement fresh, even for rows that are still present.
 
 The solver considers only the supplied collision rectangles, anchor obstacles,
 and viewport bounds. It does not inspect marks, measure text, avoid unrelated

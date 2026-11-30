@@ -6,7 +6,8 @@ import {
     VIEW_ROOT_NAME,
 } from "./viewFactory.js";
 import { create, createTestViewContext } from "./testUtils.js";
-import { initializeViewSubtree } from "../data/flowInit.js";
+import { initializeColumnarViewData } from "../data/columnarViewBinding.js";
+import HiGlassTileSource from "../data/sources/lazy/hiGlassTileSource.js";
 import UnitView from "./unitView.js";
 import ConcatView from "./concatView.js";
 import ContainerView from "./containerView.js";
@@ -206,15 +207,20 @@ test("prepares the deferred HiGlass source declared by an imported view", async 
         },
         ConcatView
     );
+    const load = vi
+        .spyOn(HiGlassTileSource.prototype, "load")
+        .mockResolvedValue();
     try {
-        const { dataSources } = initializeViewSubtree(
-            root,
-            root.context.dataFlow
-        );
-        expect(Array.from(dataSources, (source) => source.label)).toContain(
-            "hiGlassSource"
-        );
+        await initializeColumnarViewData(root);
+        expect(
+            Array.from(
+                root.context.dataFlow.dataSources,
+                (source) => source.label
+            )
+        ).toContain("hiGlassSource");
+        expect(load).toHaveBeenCalledOnce();
     } finally {
+        load.mockRestore();
         root.disposeSubtree();
     }
 });
@@ -246,13 +252,16 @@ test("inserted import resolves visibility in its own scope on a live shared scal
     await insertDetail("detail");
     const detail = root.getDescendants().find((view) => view.name === "detail");
     expect(detail.isConfiguredVisible()).toBe(true);
-    expect(detail.flowHandle.collector.getItemCount()).toBe(1);
+    expect(detail.getDataReadout().getItemCount()).toBe(1);
     await root.getScaleResolution("x").zoomTo([0, 20000], 0);
     await detail.paramRuntime.whenPropagated();
     expect(detail.isConfiguredVisible()).toBe(false);
     await insertDetail("wide");
     expect(
-        root.getDescendants().find((view) => view.name === "wide").flowHandle
+        root
+            .getDescendants()
+            .find((view) => view.name === "wide")
+            .getDataReadout()
     ).toBeUndefined();
 });
 

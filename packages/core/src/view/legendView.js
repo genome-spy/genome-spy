@@ -39,7 +39,7 @@ import { getConfiguredViewBackground } from "../config/viewConfig.js";
 import { propagateInteraction } from "./interactionRouting.js";
 import { getLegendAnchorFactor } from "./gridView/legendLayout.js";
 import { markViewAsChrome, markViewAsNonAddressable } from "./viewSelectors.js";
-import { truncateText } from "../data/transforms/truncateText.js";
+import { truncateText } from "../data/columnar/kernels/truncateText.js";
 import { measureText, requestFont } from "../fonts/textMetrics.js";
 import {
     bindGradientLegend,
@@ -1298,8 +1298,8 @@ export default class LegendView extends ContainerView {
     /** @type {UnitView[]} */
     #labelViews = [];
 
-    /** @type {Set<import("../data/collector.js").default>} */
-    #observedCollectors = new Set();
+    /** @type {Set<import("../data/dataReadout.js").DataReadout>} */
+    #observedReadouts = new Set();
 
     #measurementScheduled = false;
 
@@ -1584,17 +1584,17 @@ export default class LegendView extends ContainerView {
 
     #ensureLabelObservers() {
         for (const labelsView of this.#labelViews) {
-            const collector = labelsView.getCollector();
-            if (!collector || this.#observedCollectors.has(collector)) {
+            const readout = labelsView.getDataReadout();
+            if (!readout || this.#observedReadouts.has(readout)) {
                 continue;
             }
 
-            this.#observedCollectors.add(collector);
+            this.#observedReadouts.add(readout);
             this.registerDisposer(
-                collector.observe(() => this.#scheduleAutoExtentMeasurement())
+                readout.observe(() => this.#scheduleAutoExtentMeasurement())
             );
 
-            if (collector.completed) {
+            if (readout.completed) {
                 this.#scheduleAutoExtentMeasurement();
             }
         }
@@ -1648,7 +1648,7 @@ export default class LegendView extends ContainerView {
         /** @type {Set<{suspendRangeUpdates: () => () => void}>} */
         const dataSources = new Set();
         for (const descendant of this.getDescendants()) {
-            const dataSource = descendant.flowHandle?.dataSource;
+            const dataSource = descendant.getDataSource();
             if (dataSource && "suspendRangeUpdates" in dataSource) {
                 dataSources.add(
                     /** @type {{suspendRangeUpdates: () => () => void}} */ (
@@ -1730,13 +1730,13 @@ function getMeasuredLabels(labelViews) {
     let completed = false;
 
     for (const labelsView of labelViews) {
-        const collector = labelsView.getCollector();
-        if (!collector?.completed) {
+        const readout = labelsView.getDataReadout();
+        if (!readout?.completed) {
             return undefined;
         }
 
         completed = true;
-        collector.visitData((datum) => {
+        readout.visitData((datum) => {
             maxWidth = Math.max(
                 maxWidth,
                 Number(datum[LABEL_WIDTH_FIELD]) || 0

@@ -133,7 +133,7 @@ class UploadMetadataDialog extends BaseDialog {
         const type = inferMetadataFileType(textContent, file.name);
 
         this._parsedItems =
-            /** @type {import("@genome-spy/core/data/flowNode.js").Data} */
+            /** @type {import("@genome-spy/core/data/dataReadout.js").Datum[]} */
             (read(textContent, { type, parse: "auto" }));
         this._fileName = file.name;
 

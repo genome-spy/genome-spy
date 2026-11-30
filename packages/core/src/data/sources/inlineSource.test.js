@@ -1,13 +1,12 @@
 import { expect, test } from "vitest";
-import Collector from "../collector.js";
+import { readoutForSource } from "../columnar/tests/sourceFixtures.js";
 import InlineSource from "./inlineSource.js";
 
 /**
  * @param {InlineSource} source
  */
 async function collectSource(source) {
-    const collector = new Collector();
-    source.addChild(collector);
+    const collector = readoutForSource(source);
 
     await source.load();
 
