@@ -5,7 +5,8 @@ import { createFormula } from "./formula.js";
 import { packRows } from "../fromRows.js";
 import { snapshot } from "../collector.js";
 import { Graph } from "../graph.js";
-import { bindField } from "../fields.js";
+import { bindField, getDictionaryColumn } from "../fields.js";
+import { dictionaryColumn } from "../dictionaryColumn.js";
 import { structColumn } from "../nestedColumns.js";
 
 test("replaces one column without changing the input and preserves numeric precision", () => {
@@ -26,6 +27,37 @@ test("replaces one column without changing the input and preserves numeric preci
         untouched: true,
     });
     expect(block.columns.value[0]).toBe(16777217);
+});
+
+test("remaps a full string dictionary and writes only the selected cells of a slice", () => {
+    const codes = Uint8Array.of(0, 1, 2, 0, 1, 2);
+    const labels = ["heart", "HEART", null];
+    const block = {
+        length: codes.length,
+        columns: { label: dictionaryColumn(codes, labels) },
+    };
+    const formula = createFormula(
+        { expr: "upper(datum.label)", as: "name" },
+        compileExpression
+    );
+    const run = (/** @type {import("../block.js").Block} */ input) =>
+        formula.run([{ key: null, blocks: [input] }], {}, {})[0].blocks[0];
+
+    const encoded = run(block);
+    expect(getDictionaryColumn(encoded, "name").codes).toBe(codes);
+    const read = bindField(encoded, ["name"]);
+    expect([read(0), read(1), read(2)]).toEqual(["HEART", "HEART", "NULL"]);
+
+    const selected = run({
+        ...block,
+        columns: {
+            label: dictionaryColumn(codes, labels, Uint8Array.of(0b110111)),
+        },
+        selection: Uint32Array.of(1, 2, 3),
+    });
+    const slice = bindField(selected, ["name"]);
+    expect([slice(1), slice(2), slice(3)]).toEqual(["HEART", "NULL", "NULL"]);
+    expect(() => slice(0)).toThrow('Invalid field "name"');
 });
 
 test("copies a numeric prefix without evaluating rows again when the output turns mixed", () => {

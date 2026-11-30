@@ -1,5 +1,9 @@
 import { mapBlocks, rowCount, separateRepeatedRows } from "../block.js";
-import { dictionaryBudget, encodeStringColumn } from "../dictionaryColumn.js";
+import {
+    dictionaryBudget,
+    encodeStringColumn,
+    isDictionaryColumn,
+} from "../dictionaryColumn.js";
 import { compileColumnExpression } from "../expressions/compile.js";
 import { markDenseColumn } from "../fields.js";
 import { preserveOrdering } from "../ordering.js";
@@ -55,9 +59,11 @@ export function createFormula(
                         }
                     }
                 }
-                if (!block.selection) markDenseColumn(column);
-                if (budget && count === block.length) {
-                    column = encodeStringColumn(column, budget) ?? column;
+                if (!isDictionaryColumn(column)) {
+                    if (!block.selection) markDenseColumn(column);
+                    if (budget && count === block.length) {
+                        column = encodeStringColumn(column, budget) ?? column;
+                    }
                 }
                 return {
                     ...block,

@@ -315,6 +315,30 @@ budget keeps the conversion bounded, and new windows can release their
 predecessors' dictionaries independently. Specialized ChromHMM coverage and
 lookup kernels remain outside this change.
 
+### Expressions over dictionary labels
+
+The t-SNE Arrow fixture has 1,500,131 rows and 29 sample labels across three
+blocks. The replay timed Filter and Formula over prepared blocks using
+`datum.sample === sample` and `lower(datum.sample)`. Each of three Node 26.8.1
+processes alternated the previous and per-label implementations for 11 measured
+trials after warm-up. These figures are medians of process medians, in
+milliseconds.
+
+| Input and transform               | Previous | Per-label path |
+| --------------------------------- | -------: | -------------: |
+| Dictionary Filter, whole blocks   |    26.24 |           1.13 |
+| Dictionary Filter, every 4th row  |     6.76 |           0.39 |
+| Dictionary Formula, whole blocks  |    40.07 |           0.01 |
+| Dictionary Formula, every 4th row |     8.55 |           2.68 |
+| Plain-column Filter control       |     1.31 |           1.33 |
+| Plain-column Formula control      |    18.23 |          18.09 |
+
+The replay checked exact filter selections and formula values. Whole-block case
+conversion shared the original codes. Selected formula blocks still materialized
+their logical output cells. Separately, seeding the physical domain cache
+removed a 0.12 ms first-read scan of the same sample values after adaptive
+encoding. Selected domains still scan codes in logical row order.
+
 ## Simplify after correctness is established
 
 1. Remove benchmark-only hint discovery and conversion injection once the

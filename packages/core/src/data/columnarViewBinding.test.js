@@ -138,9 +138,14 @@ test("applies live view hints on the next named publication and drops detached d
     expect(isDictionaryColumn(column())).toBe(false);
 });
 
-test.each(["source", "RegexFold"])(
-    "keeps a %s category plain for an indexed filter despite scale and count hints",
-    async (producer) => {
+test.each([
+    ["source", "datum.label === 'a'", true],
+    ["RegexFold", "'a' === datum.label", true],
+    ["source", "isValid(datum.label) && datum.label === 'a'", false],
+    ["RegexFold", "isValid(datum.label) && datum.label === 'a'", false],
+])(
+    "publishes the %s category used by filter %s with dictionary encoding %s",
+    async (producer, expr, encoded) => {
         const fold = producer === "RegexFold";
         const values = fold
             ? Array.from({ length: 128 }, (_, i) => ({ a_v: i, b_v: i }))
@@ -168,9 +173,7 @@ test.each(["source", "RegexFold"])(
                 {
                     name: "filtered",
                     mark: "point",
-                    transform: [
-                        { type: "filter", expr: "datum.label === 'a'" },
-                    ],
+                    transform: [{ type: "filter", expr }],
                 },
                 {
                     mark: "point",
@@ -192,7 +195,7 @@ test.each(["source", "RegexFold"])(
             isDictionaryColumn(
                 colors.snapshot.facets[0].blocks[0].columns.label
             )
-        ).toBe(false);
+        ).toBe(encoded);
         expect(filtered.getItemCount()).toBe(128);
     }
 );
