@@ -10,6 +10,10 @@ named datasets still accept rows, and existing file format and renderer
 registrations continue to work. Bulk operations such as search reconstruct
 records faster when reading from columnar data.
 
+For JavaScript row inputs, publish plain records with own enumerable data
+properties. Convert class instances and getter-backed fields to plain data
+before publishing them.
+
 Formula and Filter errors show the expression written in the specification.
 
 Dendrogram edges retain their source file so downstream transforms can fold

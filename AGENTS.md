@@ -19,8 +19,9 @@ an early browser-side LLM agent with a thin Python relay.
 
 - `packages/core`: ESNext JavaScript with JSDoc, TypeScript specification types,
   JSON Schema generation, WebGL2, and twgl.js. State lives primarily in the view
-  hierarchy; data flows through `FlowNode`s; scales are coordinated by
-  `ScaleResolution`; reactive parameters use `ViewParamRuntime`/`ParamRuntime`.
+  hierarchy. Views bind to the columnar dataflow graph through
+  `ColumnarViewBinding`. Scales are coordinated by `ScaleResolution`, and
+  reactive parameters use `ViewParamRuntime`/`ParamRuntime`.
   Its declarative grammar is strongly inspired by Vega and Vega-Lite.
 - `packages/app`: GenomeSpy Core embedded in a Lit UI, with Redux Toolkit and
   provenance-aware interactions. Use FontAwesome and the project's own CSS;

@@ -31,6 +31,10 @@ top-level specification.
 [Derived datasets](../grammar/transform/publish.md) receive their rows from a
 transform pipeline and are read-only.
 
+When supplying rows from JavaScript, pass plain records with own enumerable
+data properties. Convert class instances and fields backed by getters to plain
+data before publishing them.
+
 ```js
 const api = await embed("#container", spec);
 
@@ -81,7 +85,8 @@ package.
 #### Publishing columns
 
 `datasets.setColumns()` is experimental. The method and its input format may
-change. Use it when the host already has equal-length columns in memory.
+change. Use it when the host already has columns in memory. The same
+exact-owner rule applies to column updates.
 
 ```js
 api.datasets.setColumns("myResults", {
@@ -94,11 +99,18 @@ api.datasets.setColumns("myResults", {
 });
 ```
 
-Each column is an ordinary array or a numeric typed array. The dataset borrows
-the arrays and their values without copying them. Treat the arrays, nested
-values, backing buffers, and aliases as immutable after publication. Publish new
-arrays for a subsequent update. A hole in an ordinary array represents a missing
-field.
+Set `length` to the number of rows and map each field name to an ordinary
+array or a numeric typed array of that length. Each array index corresponds to
+one row. A hole in an ordinary array represents an absent field. An explicit
+`undefined` or `null` is a cell value. Use
+`{ length: 0, columns: {} }` to publish an empty dataset.
+
+GenomeSpy snapshots the field mapping and borrows the arrays. Treat the arrays,
+nested values, backing buffers, and aliases as immutable after publication.
+Publish new arrays for columns whose values change. Use `datasets.set()` to
+replace columns with rows, or `datasets.reset()` to restore the declaration.
+Invalid column input throws before changing the dataset or superseding a
+pending load. See the [API reference](reference/interfaces/DatasetApi.md#setcolumns).
 
 #### Loading binary data
 

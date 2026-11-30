@@ -10,7 +10,8 @@ Experimental, unstable input format for `DatasetApi.setColumns()`.
 
 > `readonly` **length**: `number`
 
-Number of rows. Every column must have this length.
+Number of rows, from 0 to 4,294,967,295. Every column must have this
+length.
 
 ***
 
@@ -18,4 +19,5 @@ Number of rows. Every column must have this length.
 
 > `readonly` **columns**: `Readonly`<`Record`<`string`, readonly `unknown`[] \| `Int8Array` \| `Uint8Array` \| `Uint8ClampedArray` \| `Int16Array` \| `Uint16Array` \| `Int32Array` \| `Uint32Array` \| `Float32Array` \| `Float64Array`\>\>
 
-Field names mapped to ordinary arrays or numeric typed arrays.
+Field names mapped to ordinary arrays or numeric typed arrays. A hole
+in an ordinary array represents an absent field at that row.

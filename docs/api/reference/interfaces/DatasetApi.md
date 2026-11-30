@@ -2,6 +2,10 @@
 
 # Interface: DatasetApi
 
+Runtime updates for datasets declared by one exact owner.
+
+The dataset must be declared in the owner's `datasets` property.
+
 ## Properties
 
 ### set
@@ -38,9 +42,9 @@ Descendant views that resolve the declaration receive the updated data.
 **`Experimental`**
 
 Replaces a named dataset declared by the associated owner using columns.
-The column arrays and their values are borrowed without copying. Treat
-them and any aliases as immutable after publication, including the
-backing buffers.
+GenomeSpy snapshots the field mapping and borrows the arrays and their
+values. Treat them and any aliases as immutable after publication,
+including the backing buffers.
 
 This method and its input format are unstable and may change.
 
@@ -54,6 +58,11 @@ This method and its input format are unstable and may change.
 #### Returns
 
 `void`
+
+#### Throws
+
+A `TypeError` if the column input is invalid. The current
+dataset and any pending load are unaffected.
 
 ***
 

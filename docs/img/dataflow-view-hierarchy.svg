@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="434" viewBox="0 0 560 434" role="img" aria-labelledby="title" aria-describedby="description">
+  <title id="title">Dataflow in the view hierarchy</title>
+  <desc id="description">A parent view loads data and runs a shared formula. Both child views inherit its output. One filters it and draws points. The other uses lookup to annotate text marks with a summary table. A branch in the parent view aggregates the shared output and publishes the summary table, so lookup has two inputs.</desc>
+  <style>
+    text { font-family: system-ui, sans-serif; font-size: 16px; fill: #334155; text-anchor: middle; }
+    .heading { font-size: 20px; font-weight: 600; text-anchor: start; }
+    .label { font-size: 14px; font-weight: 600; text-anchor: start; }
+    .slot { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 16px; }
+    .hint { font-size: 13px; }
+    .blue { fill: #2d6aaa; }
+    .amber { fill: #956018; }
+    rect { stroke-width: 1.5; }
+    .parent { fill: #e9edf2; fill-opacity: 0.45; stroke: #64748b; }
+    .child { fill: #e8f1fc; stroke: #2d6aaa; }
+    .branch { fill: #fff0dd; stroke: #b37a26; stroke-dasharray: 4 4; }
+    .step { fill: white; }
+    .neutral-stroke { stroke: #64748b; }
+    .blue-stroke { stroke: #2d6aaa; }
+    .amber-stroke { stroke: #b37a26; }
+    .edge { fill: none; stroke-width: 1.5; stroke-linejoin: round; }
+  </style>
+  <defs>
+    <marker id="arrow-neutral" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 0 8 4 0 8Z" fill="#64748b"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 0 8 4 0 8Z" fill="#2d6aaa"/>
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 0 8 4 0 8Z" fill="#b37a26"/>
+    </marker>
+  </defs>
+
+  <rect width="560" height="434" fill="white" stroke="none"/>
+  <text class="heading" x="20" y="28">Dataflow in the view hierarchy</text>
+
+  <rect class="parent" x="20" y="48" width="520" height="366" rx="3"/>
+  <text class="label" x="35" y="73">Parent view</text>
+
+  <rect class="branch" x="302" y="84" width="210" height="128" rx="3"/>
+  <text class="slot label amber" x="317" y="106">branch</text>
+
+  <rect class="child" x="42" y="247" width="230" height="150" rx="3"/>
+  <rect class="child" x="290" y="247" width="230" height="150" rx="3"/>
+  <text class="label blue" x="55" y="270">Child view</text>
+  <text class="label blue" x="303" y="270">Child view</text>
+
+  <path class="edge neutral-stroke" d="M158 124V145" marker-end="url(#arrow-neutral)"/>
+  <path class="edge blue-stroke" d="M158 179V290" marker-end="url(#arrow-blue)"/>
+  <path class="edge blue-stroke" d="M158 228H405V290" marker-end="url(#arrow-blue)"/>
+  <circle class="blue" cx="158" cy="228" r="2.6"/>
+  <path class="edge blue-stroke" d="M158 322V350" marker-end="url(#arrow-blue)"/>
+  <path class="edge blue-stroke" d="M405 322V350" marker-end="url(#arrow-blue)"/>
+
+  <path class="edge amber-stroke" d="M234 162H274V133H326" marker-end="url(#arrow-amber)"/>
+  <path class="edge amber-stroke" d="M401 148V168" marker-end="url(#arrow-amber)"/>
+  <path class="edge amber-stroke" d="M476 186H496V306H474" marker-end="url(#arrow-amber)"/>
+
+  <rect class="step neutral-stroke" x="82" y="90" width="152" height="34" rx="3"/>
+  <text class="slot" x="158" y="112">data</text>
+  <rect class="step neutral-stroke" x="82" y="145" width="152" height="34" rx="3"/>
+  <text class="slot" x="158" y="167">formula</text>
+
+  <rect class="step amber-stroke" x="326" y="118" width="150" height="30" rx="3"/>
+  <text class="slot amber" x="401" y="138">aggregate</text>
+  <rect class="step amber-stroke" x="326" y="168" width="150" height="36" rx="3"/>
+  <text class="slot amber" x="401" y="184">publish</text>
+  <text class="hint amber" x="401" y="198">summary</text>
+
+  <rect class="step blue-stroke" x="93" y="290" width="130" height="32" rx="3"/>
+  <text class="slot blue" x="158" y="311">filter</text>
+  <rect class="step blue-stroke" x="336" y="290" width="138" height="32" rx="3"/>
+  <text class="slot blue" x="405" y="311">lookup</text>
+
+  <rect class="step blue-stroke" x="93" y="350" width="130" height="32" rx="3"/>
+  <text class="slot blue" x="158" y="371">mark: point</text>
+  <rect class="step blue-stroke" x="336" y="350" width="138" height="32" rx="3"/>
+  <text class="slot blue" x="405" y="371">mark: text</text>
+</svg>

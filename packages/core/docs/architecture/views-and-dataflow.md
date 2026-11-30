@@ -241,9 +241,9 @@ sessions across child and gap surfaces.
 
 ## Evolving dataflow concerns
 
-- Native input from formats such as Arrow and Parquet can remove work at the
-  existing loader boundary. File and facet provenance must survive decoding and
-  direct rendering.
+- URL loaders for Arrow IPC, Parquet, CSV, and TSV can publish decoded
+  columns. File and facet provenance must survive decoding and direct
+  rendering.
 - `DataSource` owns loader lifecycle and publishes file chunks or column blocks.
   The columnar graph owns downstream computation and replay.
 - Categorical domains, indexers, and encodings are order-sensitive when domains

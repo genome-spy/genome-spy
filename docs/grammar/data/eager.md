@@ -35,6 +35,8 @@ The following eager source forms are available:
 
 Use `values` when the data is already available in the specification. The most
 common form is an array of objects, where each object becomes one data record.
+In a JavaScript specification, provide plain records with own enumerable data
+properties.
 
 ```json title="Example: Inline object array"
 {
@@ -483,7 +485,8 @@ visualization.
 
 [_Apache Arrow_](https://arrow.apache.org/) IPC is a column-oriented binary
 format for transferring tabular data. GenomeSpy supports both the Arrow IPC
-file and stream encodings and materializes their contents as rows.
+file and stream encodings. URL sources can feed decoded columns directly into
+transforms and marks.
 
 The format type is `"arrow"`:
 
@@ -516,9 +519,8 @@ column-oriented binary storage format designed for efficient analytics on large
 tables. Compared to row-oriented text formats, it usually provides better
 compression and faster column scans. For larger datasets, Parquet is strongly
 recommended over delimited text formats because it can be processed much more
-quickly.
-In GenomeSpy, Parquet is decoded into rows similarly to `"csv"` and `"tsv"`
-formats supported by the `url` data source.
+quickly. As with [Arrow IPC](#arrow), URL sources can use decoded columns
+directly.
 
 The type of _Parquet_ format is `"parquet"`:
 

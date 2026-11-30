@@ -52,13 +52,6 @@ Read results own their values and survive later reads.
 For browser experiments, load the module from an explicit Worker entry point if
 parsing large files would block UI work. Include module startup, input transfer,
 column transfer, and peak memory when comparing with the ordinary reader. The
-[restart journal](../../../plans/columnar-restart/journal.md#optional-wasm-delimited-scanner)
-records the measured tradeoffs.
-reader.
-
-In the Chrome 158 Worker benchmark, the warm median for 180,000 rows of
-quoted Unicode CSV fell from 69.4 ms with D3 to 40.7 ms with Wasm. The first
-parse rose from about 72 to 83 ms. A 320,000-row ASCAT TSV showed a smaller
-warm gain, from 66.8 to 62.5 ms. Those tests started with preloaded bytes
-and an instantiated module and included column publication. They excluded
-network, thread transfer, and rendering.
+[scanner measurements](https://github.com/genome-spy/genome-spy/blob/b9334ffdd5ae2fafa619c566c2398cf63d4cbbd6/plans/columnar-restart/journal.md#optional-wasm-delimited-scanner)
+and [Worker comparisons](https://github.com/genome-spy/genome-spy/blob/b9334ffdd5ae2fafa619c566c2398cf63d4cbbd6/plans/columnar-restart/journal.md#delimited-scanner-across-a-worker-boundary)
+record the tradeoffs.

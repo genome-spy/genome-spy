@@ -624,11 +624,7 @@ export interface MoveViewOptions {
     index: number;
 }
 
-/**
- * Runtime updates for datasets declared by one exact owner.
- *
- * The dataset must be declared in the owner's `datasets` property.
- */
+/** Format options for loading a named dataset from binary data. */
 export interface BinaryDatasetFormat {
     /** Binary serialization format. */
     type: "arrow" | "parquet";
@@ -636,10 +632,16 @@ export interface BinaryDatasetFormat {
 
 /** Experimental, unstable input format for `DatasetApi.setColumns()`. */
 export interface ColumnarDataset {
-    /** Number of rows. Every column must have this length. */
+    /**
+     * Number of rows, from 0 to 4,294,967,295. Every column must have this
+     * length.
+     */
     readonly length: number;
 
-    /** Field names mapped to ordinary arrays or numeric typed arrays. */
+    /**
+     * Field names mapped to ordinary arrays or numeric typed arrays. A hole
+     * in an ordinary array represents an absent field at that row.
+     */
     readonly columns: Readonly<
         Record<
             string,
@@ -657,6 +659,11 @@ export interface ColumnarDataset {
     >;
 }
 
+/**
+ * Runtime updates for datasets declared by one exact owner.
+ *
+ * The dataset must be declared in the owner's `datasets` property.
+ */
 export interface DatasetApi {
     /**
      * Replaces a named dataset declared by the associated owner.
@@ -667,13 +674,15 @@ export interface DatasetApi {
 
     /**
      * Replaces a named dataset declared by the associated owner using columns.
-     * The column arrays and their values are borrowed without copying. Treat
-     * them and any aliases as immutable after publication, including the
-     * backing buffers.
+     * GenomeSpy snapshots the field mapping and borrows the arrays and their
+     * values. Treat them and any aliases as immutable after publication,
+     * including the backing buffers.
      *
      * This method and its input format are unstable and may change.
      *
      * @experimental
+     * @throws A `TypeError` if the column input is invalid. The current
+     * dataset and any pending load are unaffected.
      */
     setColumns: (name: string, data: ColumnarDataset) => void;
 
