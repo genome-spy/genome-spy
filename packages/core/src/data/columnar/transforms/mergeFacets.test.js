@@ -1,6 +1,8 @@
 import { expect, test } from "vitest";
+import { materializeRows } from "../block.js";
 import { packRows } from "../fromRows.js";
 import { snapshot } from "../collector.js";
+import { dictionaryColumn } from "../dictionaryColumn.js";
 import { listColumn } from "../nestedColumns.js";
 import { createMergeFacets } from "./mergeFacets.js";
 
@@ -35,6 +37,55 @@ test("merges selected rows across files without losing column or facet ownership
     ]);
     expect(result[0].metadata.sampleCount).toBe(3);
     expect(result[0].blocks[0].columns).toBe(first.columns);
+});
+
+test("shares dictionary columns across selections and copies only when a batch needs other storage", () => {
+    const block = {
+        length: 5,
+        file: "shared",
+        columns: {
+            start: Uint32Array.of(0, 1, 2, 3, 5),
+            state: dictionaryColumn(
+                Uint8Array.of(0, 0, 1, 1, 0),
+                ["A", "B"],
+                Uint8Array.of(29)
+            ),
+        },
+    };
+    /** @param {...number} rows */
+    const select = (...rows) => ({
+        ...block,
+        selection: Uint32Array.from(rows),
+    });
+    const result = createMergeFacets({ field: "start" }).run(
+        [
+            { key: ["even"], blocks: [select(0, 2)] },
+            { key: ["odd"], blocks: [select(1, 3)] },
+            { key: ["other"], blocks: [{ ...select(4), file: "other" }] },
+            {
+                key: ["extra"],
+                blocks: [packRows([{ start: 4, state: "C" }], "shared")],
+            },
+        ],
+        {
+            groups: [
+                { key: ["sharing"], members: [["even"], ["odd"], ["other"]] },
+                { key: ["copying"], members: [["even"], ["odd"], ["extra"]] },
+            ],
+        },
+        {}
+    );
+    const [sharing, copying] = result;
+    expect(sharing.blocks.map(({ file }) => file)).toEqual(["shared", "other"]);
+    expect(sharing.blocks[0].columns).toBe(block.columns);
+    expect(sharing.blocks[0].selection).toEqual(Uint32Array.of(0, 1, 2, 3));
+    expect(Array.from(materializeRows(copying.blocks))).toEqual([
+        { start: 0, state: "A" },
+        { start: 1, state: null },
+        { start: 2, state: "B" },
+        { start: 3, state: "B" },
+        { start: 4, state: "C" },
+    ]);
 });
 
 test("batches interleaved complete rows while preserving ties and source layouts", () => {

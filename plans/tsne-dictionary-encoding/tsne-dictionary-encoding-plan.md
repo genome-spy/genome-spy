@@ -273,14 +273,16 @@ node packages/core/scripts/runChromHmmDictionaryBenchmark.mjs
 ```
 
 The benchmark builds the authored state-background table from the TSV and reuses
-it within each case. The current path uses the unmodified Core operators. The
-shared-lane control changes only MergeFacets. When sample facets refer to the
-same physical columns, it publishes selections over them. The encoded control
-bulk-encodes the source's 15 state labels into one `DictionaryColumn` per window
-and shares it through MergeFacets. Ordinary consumers still read labels from
-that column. The slot prototypes sweep codes in categoricalCoverage, publish a
-logical category dictionary, and use a code-to-side-row table in lookup. They
-assume one non-null vocabulary and one side block.
+it within each case. In the original experiment, the unmodified merge copied
+interleaved rows. The shared-column control published selections over the
+original columns when sample facets referred to the same storage. That path now
+runs in production, and the benchmark disables sharing for the copy control. The
+encoded control bulk-encodes the source's 15 state labels into one
+`DictionaryColumn` per window and shares it through MergeFacets. Ordinary
+consumers still read labels from that column. The slot prototypes sweep codes in
+categoricalCoverage, publish a logical category dictionary, and use a
+code-to-side-row table in lookup. They assume one non-null vocabulary and one
+side block.
 
 The replay checks exact logical rows through MergeFacets and coverage, coverage
 span boundaries, and the full S1 and Frequency stacks. Timings use three Node
@@ -322,11 +324,22 @@ a further 1.08 ms. At the bookmark it added 0.26 ms. A separate CPU profile
 sampled substantial time in the coverage sweep, interval queue, row
 partitioning, Stack, and garbage collection across the replays.
 
-Retain existing dictionaries where the source can supply them and the consumer
-has a measured payoff. Shared-column publication in MergeFacets merits a
-separate change that also benefits ordinary labels. Keep BigBed auto-encoding,
-the coverage and lookup prototypes, and filter/count fusion outside the
-production changes on this branch.
+### Production sharing in MergeFacets
+
+For complete interleaved rows backed by the same file and physical column set,
+MergeFacets now borrows the columns and publishes a combined selection. The
+replay verified the original dictionary identity and exact logical results for
+both S1 and Frequency. Three Node 26.8.1 processes ran 31 timed trials per arm
+after warm-up. These figures are the medians of the process medians, in
+milliseconds.
+
+| Workload       | Merge with copying | Merge with sharing | Regroup with copying | Regroup with sharing |
+| -------------- | -----------------: | -----------------: | -------------------: | -------------------: |
+| Gata4 bookmark |               1.10 |               0.54 |                 5.82 |                 5.25 |
+| All profiles   |               3.85 |               2.08 |                13.37 |                11.65 |
+
+The production improvement shares ordinary and encoded columns alike. The
+coverage and lookup experiments continue to run as benchmark controls.
 
 ## Experiment with downstream hints for TSV storage
 

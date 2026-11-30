@@ -37,14 +37,7 @@ function replace(source, from, to) {
 const variants = {
     "bigBedSource.js": (source) => source + "\nexport { makeFastParser };",
     "mergeFacets.js": (source) =>
-        replace(
-            source,
-            "        if (!gathered && block !== current.block) {",
-            `        if (!gathered && block !== current.block &&
-                (block.columns !== current.block.columns ||
-                    block.length !== current.block.length ||
-                    block.root !== current.block.root)) {`
-        ),
+        replace(source, "!sharesRowStorage(block, current.block)", "true"),
     "categoricalCoverage.js": (source) => {
         source =
             'import { dictionaryColumn } from "../dictionaryColumn.js";\n' +
@@ -165,7 +158,7 @@ const hooks = registerHooks({
 });
 const probe = (path) =>
     import(new URL("../src/" + path + "?benchmark", import.meta.url));
-const [bigBed, sharing, slots, joining] = await Promise.all([
+const [bigBed, copying, slots, joining] = await Promise.all([
     probe("data/sources/lazy/bigBedSource.js"),
     probe("data/columnar/transforms/mergeFacets.js"),
     probe("data/columnar/transforms/categoricalCoverage.js"),
@@ -271,8 +264,8 @@ assert.equal(plainWindow.length, orderedSamples.length);
 
 const [covSpec, lookupSpec, valueSpec, validSpec, stackSpec] =
     layer.aggregateSamples[0].transform;
-const merge = createMergeFacets({ field: "start" });
-const share = sharing.createMergeFacets({ field: "start" });
+const merge = copying.createMergeFacets({ field: "start" });
+const share = createMergeFacets({ field: "start" });
 const coverage = createCategoricalCoverage(covSpec);
 const denseCoverage = slots.createCategoricalCoverage(
     covSpec,
@@ -402,6 +395,10 @@ function report(name, groups) {
             name,
             inputRows: count(merged),
             outputRows: count(plainRows),
+            merge: measure({
+                copying: () => merge.run(plainWindow, parameters),
+                sharing: () => share.run(plainWindow, parameters),
+            }),
             encode: measure({ bulk: () => flat(encode(source)) }),
             coverage: measure({
                 plain: () => coverage.run(sharedPlain),
@@ -414,13 +411,13 @@ function report(name, groups) {
                 slots: () => denseLookup.run(codedRows, {}, sides),
             }),
             regroup: measure({
-                current: () => regroup(plainWindow, merge, ordinary),
+                copying: () => regroup(plainWindow, merge, ordinary),
                 sharing: () => regroup(plainWindow, share, ordinary),
                 decoded: () => regroup(encodedWindow, share, ordinary),
                 slots: () => regroup(encodedWindow, share, encoded),
             }),
             load: measure({
-                current: () =>
+                copying: () =>
                     regroup(facet(buildWindow(parsed())), merge, ordinary),
                 sharing: () =>
                     regroup(facet(buildWindow(parsed())), share, ordinary),

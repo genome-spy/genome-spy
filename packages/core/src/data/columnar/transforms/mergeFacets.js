@@ -60,9 +60,19 @@ function advanceBlock(cursor, position) {
     return false;
 }
 
+/** @param {Block} left @param {Block} right */
+function sharesRowStorage(left, right) {
+    return (
+        left.columns === right.columns &&
+        left.length === right.length &&
+        left.root === right.root
+    );
+}
+
 /**
  * Merge through one cursor per member. Interleaved rows with the same file
- * and field layout can share an output block. Single-source runs borrow columns.
+ * and field layout can share an output block. Runs over shared storage borrow
+ * the original columns, including any dictionaries.
  * @param {readonly (readonly Block[])[]} runs
  * @param {ReturnType<typeof bindSharedField>} position
  */
@@ -131,7 +141,11 @@ function mergeRuns(runs, position) {
         }
 
         const row = physicalIndex(block, cursor.offset++);
-        if (!gathered && block !== current.block) {
+        if (
+            !gathered &&
+            block !== current.block &&
+            !sharesRowStorage(block, current.block)
+        ) {
             gathered = current.columns.map((column, j) => {
                 const values = [];
                 const read = current.readers?.[j];
