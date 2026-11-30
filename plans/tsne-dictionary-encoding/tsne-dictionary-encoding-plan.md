@@ -363,3 +363,100 @@ latency. Sample memory separately on WebGL and WebGPU, distinguishing retained
 columns from startup peaks while parsed values and codes coexist. Use the result
 to judge whether source hints justify a production implementation. Commit the
 reviewed plan and the measured experiment separately on the dictionary branch.
+
+### TSV replay
+
+The harness writes a temporary 79,936,715-byte TSV with 1,500,131 points, 29
+sample labels, and one distinct `point-<row>` string per row. The Core Vite
+server serves it on the same origin as the chart. All arms use the same bytes
+and explicitly parse `x` and `y` as numbers. The encoded arms build the sample
+dictionary from the parsed lane. The prototype caps the vocabulary at the
+smaller of 256 entries and one eighth of the row count, bounds the total
+dictionary text by the row count in UTF-16 code units, and uses byte codes. The
+first 512 codes fit in a staging buffer so immediately unique columns can reject
+before allocating a full code lane. The budget is a benchmark setting.
+
+```sh
+node packages/core/scripts/runTsneDictionaryBenchmark.mjs --tsv \
+  --arrow private/website-examples/tSNE/tsne-dictionary.arrow \
+  --output /tmp/tsne-tsv-timings.json --runs 7
+```
+
+Use `--memory --runs 3` and `--profile --arms baseline,count --runs 1` in
+separate sessions. The `rejected-id` arm explicitly nominates the unique string
+column. It also shows a previously hidden view that reads one ID from the shared
+source after startup and checks that attachment issues no new TSV request or
+parse and preserves the point columns. The normal encoded arms recorded both
+scale inference and grouped count as the source of the `sample` hint.
+
+### TSV startup and brush timing
+
+Chrome 158.0.8127.37 on Apple M5, seven measured rounds per arm and renderer
+after one warm-up. Values are medians in milliseconds. Startup includes the
+local TSV transfer and ends at the first GPU fence. GPU preparation is the point
+fill series in WebGPU and point geometry in WebGL. The first replay of each of
+the three rectangles is excluded from the brush statistics.
+
+| Renderer | TSV path                | Startup | Parse | Hints | Encode | Nominal domain | GPU preparation |
+| -------- | ----------------------- | ------: | ----: | ----: | -----: | -------------: | --------------: |
+| WebGPU   | Ordinary                |   819.7 | 358.7 |     — |      — |           22.1 |            22.0 |
+| WebGPU   | Encoded, ordinary count |   803.1 | 356.3 |   0.2 |   16.3 |            0.5 |             5.4 |
+| WebGPU   | Encoded, slot count     |   794.6 | 351.9 |   0.1 |   16.5 |            0.5 |             4.9 |
+| WebGL    | Ordinary                |   682.2 | 355.2 |     — |      — |           20.5 |            82.3 |
+| WebGL    | Encoded, ordinary count |   672.4 | 358.1 |   0.2 |   16.4 |            0.3 |            60.6 |
+| WebGL    | Encoded, slot count     |   653.8 | 352.5 |   0.1 |   16.3 |            0.3 |            61.6 |
+
+For ordinary TSV versus encoded TSV with the slot count, the middle half of
+startup samples spans 804.9–822.4 versus 792.9–826.1 ms on WebGPU, and
+679.7–688.9 versus 652.9–662.0 ms on WebGL. The combined domain and GPU
+preparation savings exceed the encoding cost in both renderers. Parsing remains
+the largest measured startup phase.
+
+| Renderer | Points selected | Count CPU, ms | Through GPU fence, ms | Fence p95, ms |
+| -------- | --------------: | ------------: | --------------------: | ------------: |
+| WebGPU   |          24,964 |     0.5 → 0.2 |           51.5 → 66.9 |  89.7 → 103.8 |
+| WebGPU   |         339,306 |     7.3 → 1.3 |           51.5 → 67.9 |  94.9 → 105.6 |
+| WebGPU   |       1,500,131 |    28.6 → 4.4 |           66.6 → 68.3 | 111.3 → 105.7 |
+| WebGL    |          24,964 |     0.5 → 0.1 |           15.2 → 16.0 |   90.1 → 58.4 |
+| WebGL    |         339,306 |     6.2 → 1.3 |           16.7 → 16.4 |   21.2 → 48.4 |
+| WebGL    |       1,500,131 |    26.0 → 4.6 |           31.6 → 16.3 |   36.0 → 57.5 |
+
+The controls agree on the per-sample counts, inferred domain order, picking-ID
+lookup, and the cleared brush. The WebGPU fence shows no median improvement in
+this replay and small and medium brushes were slower at the median. WebGL
+improved the full-brush median with a worse p95. Encoding with the ordinary
+count took 32.4 ms on WebGPU and 29.5 ms on WebGL for the full brush.
+
+### TSV memory and profiles
+
+CDP sampled startup and brush phase peaks at 10 ms intervals in three separate
+runs. After each replay and clear, an explicit Chrome GC preceded the retained
+measurement. The values below are median MiB of JavaScript used heap plus
+backing storage. GPU allocations and unsampled transients are outside these
+numbers.
+
+| Renderer | TSV path                | Startup peak | Brush peak | After GC |
+| -------- | ----------------------- | -----------: | ---------: | -------: |
+| WebGPU   | Ordinary                |        279.0 |      323.4 |    225.2 |
+| WebGPU   | Encoded, ordinary count |        264.5 |      335.8 |    219.3 |
+| WebGPU   | Encoded, slot count     |        264.2 |      335.1 |    219.3 |
+| WebGL    | Ordinary                |        359.8 |      369.2 |    197.7 |
+| WebGL    | Encoded, ordinary count |        359.3 |      367.9 |    191.8 |
+| WebGL    | Encoded, slot count     |        358.0 |      377.0 |    191.7 |
+
+Published sources replace 1,500,131 array entries with 1.43 MiB of code backing
+and 29 dictionary values. The ID lane retains its 1,500,131 entries. The partial
+brushes in every case retain the same 5.72 MiB of selection backing. During
+encoding the parsed string lane and new codes coexist, and brush peaks vary
+despite about 6 MiB lower retained V8 memory after GC.
+
+Chrome CPU profiles show DSV tokenization and numeric conversion dominating
+parsing. The encoding function accounted for about 18 ms of sampled self time in
+each renderer. Across the brush profiles, sampled self time in `aggregate.js`
+fell from 170 to 37 ms on WebGPU and from 183 to 38 ms on WebGL. The generated
+coordinate scan remains a large CPU cost.
+
+The experiment supports selective encoding for large, repeatedly consumed
+low-cardinality fields. A second representative delimited workload would help
+tune a production budget across startup, peak memory, and interaction time.
+Preserving dictionaries supplied by Arrow remains a separate source behavior.

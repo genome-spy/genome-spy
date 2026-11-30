@@ -1,24 +1,31 @@
 /* global AbortSignal, console, document, GPUAdapter, GPUQueue, performance, process, requestAnimationFrame, setTimeout, URL, window */
 
 import assert from "node:assert/strict";
-import { readFile, writeFile } from "node:fs/promises";
+import {
+    mkdir,
+    mkdtemp,
+    readFile,
+    rm,
+    stat,
+    writeFile,
+} from "node:fs/promises";
 import { parseArgs } from "node:util";
-import { dirname, relative } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { tableFromIPC } from "@uwdata/flechette";
 import { chromium } from "playwright";
+import { installTsvControls } from "./tsvDictionaryBenchmarkProbe.mjs";
 
 const { values } = parseArgs({
     options: {
         arrow: { type: "string" },
+        tsv: { type: "boolean" },
         spec: {
             type: "string",
             default: "private/website-examples/tSNE/tsne.json",
         },
         server: { type: "string", default: "http://127.0.0.1:8080" },
-        arms: {
-            type: "string",
-            default: "baseline,decoded-batches,preserved,count",
-        },
+        arms: { type: "string" },
         renderers: { type: "string", default: "webgpu,webgl" },
         runs: { type: "string", default: "5" },
         output: { type: "string" },
@@ -29,7 +36,12 @@ const { values } = parseArgs({
     },
 });
 assert(values.arrow && values.output, "Specify --arrow and --output.");
-const arms = values.arms.split(",");
+const arms = (
+    values.arms ??
+    (values.tsv
+        ? "baseline,preserved,count"
+        : "baseline,decoded-batches,preserved,count")
+).split(",");
 const renderers = values.renderers.split(",");
 const runs = Number(values.runs);
 assert(Number.isInteger(runs) && runs > 0, "--runs must be positive.");
@@ -37,6 +49,7 @@ assert(
     !(values.profile && values.memory),
     "Collect profiles and memory separately."
 );
+assert(!(values.tsv && values.example), "--example writes the Arrow spec.");
 
 const ipc = await readFile(values.arrow);
 const table = tableFromIPC(Uint8Array.from(ipc));
@@ -60,11 +73,17 @@ const expected = ranges.map(({ x: [x0, x1], y: [y0, y1] }) => {
 });
 
 const original = JSON.parse(await readFile(values.spec, "utf8"));
+const tsv = values.tsv && (await writeTsvFixture(x, y, sample));
 const spec = {
-    data: {
-        url: "/tsne-dictionary-benchmark.arrow",
-        format: { type: "arrow" },
-    },
+    data: tsv
+        ? {
+              url: tsv.url,
+              format: { type: "tsv", parse: { x: "number", y: "number" } },
+          }
+        : {
+              url: "/tsne-dictionary-benchmark.arrow",
+              format: { type: "arrow" },
+          },
     params: [{ name: "brush" }],
     resolve: { scale: { x: "independent", y: "independent", color: "shared" } },
     vconcat: [
@@ -139,6 +158,30 @@ if (values.example) {
     );
 }
 
+/** @param {ArrayLike<number>} x @param {ArrayLike<number>} y @param {ArrayLike<string>} samples */
+async function writeTsvFixture(x, y, samples) {
+    assert(labels.every((label) => !/[\t\r\n"]/u.test(label)));
+    const lines = ["x\ty\tsample\trowId\n"];
+    for (let i = 0; i < x.length; i++) {
+        lines.push(`${x[i]}\t${y[i]}\t${samples[i]}\tpoint-${i}\n`);
+    }
+    const scratch = resolve("tmp");
+    await mkdir(scratch, { recursive: true });
+    const directory = await mkdtemp(join(scratch, "tsne-tsv-"));
+    const path = join(directory, "tsne.tsv");
+    try {
+        await writeFile(path, lines.join(""));
+        return {
+            directory,
+            url: "/@fs" + pathToFileURL(path).pathname,
+            bytes: (await stat(path)).size,
+        };
+    } catch (error) {
+        await rm(directory, { recursive: true, force: true });
+        throw error;
+    }
+}
+
 async function run(browser, arm, renderer, round) {
     const page = await browser.newPage({
         viewport: { width: 1200, height: 800 },
@@ -146,6 +189,13 @@ async function run(browser, arm, renderer, round) {
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     const origin = new URL(values.server).origin;
+    let tsvRequests = 0;
+    if (arm === "rejected-id") {
+        const fixtureUrl = new URL(tsv.url, origin).href;
+        page.on("request", (request) => {
+            if (request.url() === fixtureUrl) tsvRequests++;
+        });
+    }
     const script = await page.context().newCDPSession(page);
     let memoryPoll;
     let polling = true;
@@ -154,7 +204,11 @@ async function run(browser, arm, renderer, round) {
         backingStorageSize: 0,
         combined: 0,
     });
-    const memory = { startup: emptyPeak(), brush: emptyPeak() };
+    const memory = {
+        startup: emptyPeak(),
+        brush: emptyPeak(),
+        retainedAfterGc: undefined,
+    };
     let memoryPhase = "startup";
     const sampleMemory = async () => {
         const peak = memory[memoryPhase];
@@ -177,16 +231,20 @@ async function run(browser, arm, renderer, round) {
                 body: '<!doctype html><div id="plot"></div>',
             })
         );
-        await page.route(origin + "/tsne-dictionary-benchmark.arrow", (route) =>
-            route.fulfill({
-                contentType: "application/octet-stream",
-                body: ipc,
-            })
-        );
+        if (!tsv) {
+            await page.route(
+                origin + "/tsne-dictionary-benchmark.arrow",
+                (route) =>
+                    route.fulfill({
+                        contentType: "application/octet-stream",
+                        body: ipc,
+                    })
+            );
+        }
         await installControls(page, arm);
         await page.goto(origin + "/tsne-dictionary-benchmark");
         await page.evaluate(
-            async ({ renderer, spec }) => {
+            async ({ renderer, spec, checkLateView }) => {
                 const [{ embed }, { startPerformanceProfiler }] =
                     await Promise.all([
                         import("/index.js"),
@@ -229,6 +287,51 @@ async function run(browser, arm, renderer, round) {
                 };
                 const errors = [];
                 let api, points, counts;
+                const tsvDiagnostics = () =>
+                    globalThis[Symbol.for("genome-spy.tsv-benchmark-result")];
+                if (checkLateView) {
+                    spec.vconcat.push({
+                        name: "lateTsvConsumer",
+                        visible: false,
+                        height: 20,
+                        transform: [
+                            {
+                                type: "filter",
+                                expr: "datum.rowId === 'point-0'",
+                            },
+                        ],
+                        mark: "point",
+                        encoding: {
+                            x: { field: "x", type: "quantitative" },
+                            color: {
+                                field: "rowId",
+                                type: "nominal",
+                                legend: null,
+                            },
+                        },
+                    });
+                    window.checkLateTsvView = async () => {
+                        const pointColumns = () =>
+                            points.getDataReadout().snapshot.facets[0].blocks[0]
+                                .columns;
+                        const before = pointColumns();
+                        await api.views
+                            .get({ scope: [], view: "lateTsvConsumer" })
+                            .visibility.setOverride(true);
+                        const late = api.debug
+                            .getViewRoot()
+                            .findDescendantByName("lateTsvConsumer")
+                            .getDataReadout();
+                        return {
+                            rows: Array.from(
+                                late.getData(),
+                                (row) => row.rowId
+                            ),
+                            sameColumns: before === pointColumns(),
+                            reads: tsvDiagnostics().reads,
+                        };
+                    };
+                }
                 window.startTsne = async () => {
                     profiler.reset();
                     const start = performance.now();
@@ -269,7 +372,14 @@ async function run(browser, arm, renderer, round) {
                             );
                     }
                     const pointReadout = points.getDataReadout();
+                    if (!pointReadout.completed) {
+                        throw new Error(
+                            errors.join("\n") || "Point data did not load."
+                        );
+                    }
                     const { __uniqueId } = pointReadout.snapshot.readRow(0);
+                    const { columns } =
+                        pointReadout.snapshot.facets[0].blocks[0];
                     return {
                         duration,
                         phases: profiler.snapshot().phaseTotals,
@@ -278,6 +388,11 @@ async function run(browser, arm, renderer, round) {
                         firstPoint:
                             pointReadout.findDatumByUniqueId(__uniqueId),
                         adapter,
+                        tsv: tsvDiagnostics() && {
+                            ...tsvDiagnostics(),
+                            sampleCodeBytes: columns.sample.codes?.byteLength,
+                            plainIds: Array.isArray(columns.rowId),
+                        },
                         clearRows: counts.getItemCount(),
                         errors: [
                             ...errors,
@@ -338,7 +453,11 @@ async function run(browser, arm, renderer, round) {
                     return counts.getItemCount();
                 };
             },
-            { renderer, spec }
+            {
+                renderer,
+                spec,
+                checkLateView: arm === "rejected-id",
+            }
         );
 
         if (values.profile)
@@ -372,6 +491,39 @@ async function run(browser, arm, renderer, round) {
         assert.equal(startup.firstPoint.sample, sample[0]);
         assert.equal(startup.firstPoint.x, x[0]);
         assert.equal(startup.firstPoint.y, y[0]);
+        if (tsv) {
+            assert(Number.isFinite(startup.phases["tsv.parse"]));
+            if (arm !== "baseline") {
+                assert(Number.isFinite(startup.phases["tsv.hints"]));
+                assert(Number.isFinite(startup.phases["tsv.encode"]));
+            }
+            assert.equal(startup.firstPoint.rowId, "point-0");
+            assert.deepEqual(
+                startup.tsv.encoded,
+                arm === "baseline" ? [] : ["sample"]
+            );
+            assert.deepEqual(
+                startup.tsv.rejected,
+                arm === "rejected-id" ? ["rowId"] : []
+            );
+            assert.deepEqual(
+                startup.tsv.nominated,
+                arm === "baseline"
+                    ? {}
+                    : {
+                          sample: ["count", "scale"],
+                          ...(arm === "rejected-id"
+                              ? { rowId: ["diagnostic"] }
+                              : {}),
+                      }
+            );
+            assert.equal(
+                startup.tsv.sampleCodeBytes,
+                arm === "baseline" ? undefined : table.numRows
+            );
+            assert.equal(startup.tsv.plainIds, true);
+            assert.equal(startup.tsv.reads, 1);
+        }
         assert(
             Number.isFinite(startup.phases["domain.nominal"]),
             "Missing nominal domain timing."
@@ -413,6 +565,17 @@ async function run(browser, arm, renderer, round) {
             window.brushTsne({ x: null, y: null })
         );
         assert.deepEqual(cleared.counts, {});
+        if (arm === "rejected-id") {
+            assert.deepEqual(
+                await page.evaluate(() => window.checkLateTsvView()),
+                {
+                    rows: ["point-0"],
+                    sameColumns: true,
+                    reads: 1,
+                }
+            );
+            assert.equal(tsvRequests, 1);
+        }
         if (round < 0 && (arm === "count" || arms.length === 1)) {
             const { left, top, width, height } = await page.evaluate(() =>
                 window.smokeTsne()
@@ -431,6 +594,19 @@ async function run(browser, arm, renderer, round) {
             );
         }
         assert.deepEqual(errors, []);
+        if (values.memory && tsv) {
+            polling = false;
+            await memoryPoll;
+            await script.send("HeapProfiler.collectGarbage");
+            const { usedSize, backingStorageSize = 0 } = await script.send(
+                "Runtime.getHeapUsage"
+            );
+            memory.retainedAfterGc = {
+                usedSize,
+                backingStorageSize,
+                combined: usedSize + backingStorageSize,
+            };
+        }
         if (values.profile) {
             const { profile } = await script.send("Profiler.stop");
             await writeFile(
@@ -506,7 +682,10 @@ function measureBrushBuffers(input, output) {
 
 async function installControls(page, arm) {
     assert(
-        ["baseline", "decoded-batches", "preserved", "count"].includes(arm),
+        (tsv
+            ? ["baseline", "preserved", "count", "rejected-id"]
+            : ["baseline", "decoded-batches", "preserved", "count"]
+        ).includes(arm),
         arm
     );
     const override = async (suffix, replace) => {
@@ -579,6 +758,19 @@ async function installControls(page, arm) {
             finally { ${phase('"pointGeometry"')} }
         };`
     );
+    if (tsv) await installTsvControls(override, phase, arm);
+    else await installArrowControls(override, arm);
+    if (arm === "preserved") {
+        await override("/data/columnar/transforms/aggregate.js", (source) =>
+            source.replace(
+                "const dictionaryCount =",
+                "const dictionaryCount = false &&"
+            )
+        );
+    }
+}
+
+async function installArrowControls(override, arm) {
     await override("/data/formats/arrowRead.js", (source) => {
         if (arm === "baseline") {
             const anchor = "return readDictionaryBatches(table);";
@@ -603,27 +795,20 @@ async function installControls(page, arm) {
         }`
         );
     });
-    if (arm === "preserved") {
-        await override("/data/columnar/transforms/aggregate.js", (source) =>
-            source.replace(
-                "const dictionaryCount =",
-                "const dictionaryCount = false &&"
-            )
-        );
-    }
 }
 
-const browser = await chromium.launch({
-    channel: "chrome",
-    headless: values.headless ?? false,
-    args: [
-        "--enable-unsafe-webgpu",
-        "--ignore-gpu-blocklist",
-        ...(process.platform === "darwin" ? ["--use-angle=metal"] : []),
-    ],
-});
+let browser;
 const results = [];
 try {
+    browser = await chromium.launch({
+        channel: "chrome",
+        headless: values.headless ?? false,
+        args: [
+            "--enable-unsafe-webgpu",
+            "--ignore-gpu-blocklist",
+            ...(process.platform === "darwin" ? ["--use-angle=metal"] : []),
+        ],
+    });
     for (const renderer of renderers) {
         for (
             let round = values.profile || values.memory ? 0 : -1;
@@ -645,20 +830,28 @@ try {
         }
     }
 } finally {
-    await writeFile(
-        values.output,
-        JSON.stringify(
-            {
-                browser: browser.version(),
-                platform: process.platform,
-                arch: process.arch,
-                rows: table.numRows,
-                ranges,
-                results,
-            },
-            null,
-            2
-        )
-    );
-    await browser.close();
+    try {
+        if (browser) {
+            const browserVersion = browser.version();
+            await browser.close();
+            await writeFile(
+                values.output,
+                JSON.stringify(
+                    {
+                        browser: browserVersion,
+                        platform: process.platform,
+                        arch: process.arch,
+                        rows: table.numRows,
+                        tsvBytes: tsv ? tsv.bytes : undefined,
+                        ranges,
+                        results,
+                    },
+                    null,
+                    2
+                )
+            );
+        }
+    } finally {
+        if (tsv) await rm(tsv.directory, { recursive: true, force: true });
+    }
 }
