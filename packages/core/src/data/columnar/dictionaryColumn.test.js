@@ -3,6 +3,7 @@ import {
     bindDictionaryField,
     dictionaryBudget,
     encodeStringColumn,
+    usedDictionaryValues,
 } from "./dictionaryColumn.js";
 
 test("encodes strings and present nulls without changing logical values", () => {
@@ -14,6 +15,11 @@ test("encodes strings and present nulls without changing logical values", () => 
     expect(column.dictionary).toEqual(["b", "", null, "a"]);
     const read = bindDictionaryField(column);
     expect(values.map((_, i) => read(i))).toEqual(values);
+    expect(usedDictionaryValues(column)).toEqual(["b", "", null, "a"]);
+    expect(usedDictionaryValues(column, Uint32Array.of(3, 0, 3))).toEqual([
+        "a",
+        "b",
+    ]);
 });
 
 test("keeps sparse and high-cardinality input ordinary", () => {

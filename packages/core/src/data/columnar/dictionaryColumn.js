@@ -3,6 +3,9 @@
 /** @typedef {ArrayLike<unknown> & Readonly<{kind: "dictionary", codes: DictionaryCodes, dictionary: Dictionary, validity?: Uint8Array}>} DictionaryColumn */
 /** @typedef {{ remaining: number }} DictionaryBudget */
 
+/** @type {WeakMap<DictionaryColumn, Dictionary>} */
+const physicalDomains = new WeakMap();
+
 // Keep the additional synchronous work bounded across the columns of one
 // publication or transform execution. Interactive replays have a smaller budget.
 /** @param {boolean} [interactive] @returns {DictionaryBudget} */
@@ -96,17 +99,18 @@ export function encodeStringColumn(values, budget) {
     }
 
     budget.remaining -= Math.min(row + 1, length);
-    if (row === length)
-        return dictionaryColumn(codes, Object.freeze(dictionary));
+    if (row === length) {
+        const column = dictionaryColumn(codes, Object.freeze(dictionary));
+        // Every level was observed in first-encounter order during encoding.
+        physicalDomains.set(column, dictionary);
+        return column;
+    }
 }
 
 /** @param {Uint8Array} validity @param {number} row */
 export function isValidCode(validity, row) {
     return (validity[row >>> 3] & (1 << (row & 7))) !== 0;
 }
-
-/** @type {WeakMap<DictionaryColumn, Dictionary>} */
-const physicalDomains = new WeakMap();
 
 /**
  * Inspect codes in logical order. A selection can exclude or reorder levels,
@@ -115,8 +119,8 @@ const physicalDomains = new WeakMap();
  * @param {Uint32Array} [selection]
  */
 export function usedDictionaryValues(column, selection) {
-    if (!selection && physicalDomains.has(column))
-        return physicalDomains.get(column);
+    const cached = !selection && physicalDomains.get(column);
+    if (cached) return cached;
 
     const { codes, dictionary, validity } = column;
     const seen = new Uint8Array(dictionary.length);
