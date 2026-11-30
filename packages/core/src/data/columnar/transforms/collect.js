@@ -22,6 +22,35 @@ function indexRows(blocks, includeOrdinals = true) {
     const length = blocks.reduce((sum, block) => sum + rowCount(block), 0);
     /** @type {number[]} */
     const rows = includeOrdinals ? new Array(length) : [];
+    if (blocks.length === 1) {
+        const [block] = blocks;
+        const sourceSelection = block.selection;
+        for (let i = 0; i < rows.length; i++) rows[i] = i;
+        return {
+            rows,
+            /** @type {Bind} */
+            bind(reader) {
+                const read = reader(block);
+                return sourceSelection
+                    ? (row) => read(sourceSelection[row])
+                    : read;
+            },
+            /** @param {ArrayLike<number>} ordered */
+            select(ordered) {
+                if (!ordered.length) return [];
+                const selection = new Uint32Array(ordered.length);
+                if (sourceSelection) {
+                    for (let i = 0; i < selection.length; i++) {
+                        selection[i] = sourceSelection[ordered[i]];
+                    }
+                } else {
+                    selection.set(ordered);
+                }
+                return [{ ...block, selection }];
+            },
+        };
+    }
+
     const blockAt = new Uint32Array(length);
     const indexAt = new Uint32Array(length);
     let offset = 0;
@@ -39,11 +68,6 @@ function indexRows(blocks, includeOrdinals = true) {
         rows,
         /** @type {Bind} */
         bind(reader) {
-            if (blocks.length === 1) {
-                const read = reader(blocks[0]);
-                const { selection } = blocks[0];
-                return selection ? (row) => read(selection[row]) : read;
-            }
             const reads = blocks.map(reader);
             return (row) => reads[blockAt[row]](indexAt[row]);
         },

@@ -49,35 +49,41 @@ test("groups in tuple encounter order and sorts descending across files without 
     expect(result[0].blocks[0].columns).toBe(b.columns);
 });
 
-test("keeps repeated selections over the same block in one ordered run", () => {
-    const block = {
-        ...packRows(
-            [
-                { group: "A", rank: 1 },
-                { group: "A", rank: 2 },
-            ],
-            "A"
-        ),
-        selection: Uint32Array.of(1, 0, 1),
-    };
-    const input = [
-        { key: ["first"], blocks: [block] },
-        { key: ["second"], blocks: [block] },
-    ];
-    const collect = createCollect({
-        groupby: ["group"],
-        sort: { field: "rank" },
-    });
-    const output = collect.run(input, {}, {});
+test.each([1, 2])(
+    "keeps repeated selections in one ordered run across %i block references",
+    (copies) => {
+        const block = {
+            ...packRows(
+                [
+                    { group: "A", rank: 1 },
+                    { group: "A", rank: 2 },
+                ],
+                "A"
+            ),
+            selection: Uint32Array.of(1, 0, 1),
+        };
+        const input = Array.from({ length: copies }, (_, i) => ({
+            key: [i],
+            blocks: [block],
+        }));
+        const collect = createCollect({
+            groupby: ["group"],
+            sort: { field: "rank" },
+        });
+        const output = collect.run(input, {}, {});
 
-    expect(output[0].blocks).toHaveLength(1);
-    expect(output[0].blocks[0]).toMatchObject({
-        file: "A",
-        selection: Uint32Array.of(0, 0, 1, 1, 1, 1),
-    });
-    expect(output[0].blocks[0].columns).toBe(block.columns);
-    expect(block.selection).toEqual(Uint32Array.of(1, 0, 1));
-});
+        expect(output[0].blocks).toHaveLength(1);
+        expect(output[0].blocks[0]).toMatchObject({
+            file: "A",
+            selection:
+                copies === 1
+                    ? Uint32Array.of(0, 1, 1)
+                    : Uint32Array.of(0, 0, 1, 1, 1, 1),
+        });
+        expect(output[0].blocks[0].columns).toBe(block.columns);
+        expect(block.selection).toEqual(Uint32Array.of(1, 0, 1));
+    }
+);
 
 test("reuses certified facet order across filtering and checks the sort on each publication", () => {
     const coverage = createCategoricalCoverage({
