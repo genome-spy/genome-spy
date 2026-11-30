@@ -4618,3 +4618,43 @@ composed case with `alignmentMismatches` and a tooltip that reads `cigar`.
 Measure BAM publication through rendering, including peak memory and text
 readback, before adopting a packed representation.
 [Earlier expansion measurements](#cigar-expansion-argument-allocation)
+
+### MCCA bookmark restore and source readiness
+
+Bookmarks 4 and 5 add and derive sample metadata. Entering bookmark 6 removes
+the previous metadata and derives a different attribute. Both engines spend
+most of these transitions rebuilding metadata views and reconfiguring shared
+scales. The row comparison used `2b9f37ada`, the PR merge base, with the same
+MCCA files and browser.
+
+The columnar readiness path repeatedly walked a view's graph dependencies and
+scanned the registered sources. It now saves the ordered source bindings on
+the bound view. A relation keeps the same input edges for its lifetime, and
+readiness still reads the current status from each source. Keeping the list on
+the bound view preserves distinct views with identical paths and releases the
+list when the view is disposed.
+
+Five paired Chrome experiments compared the existing columnar path with the
+dependency cache. Median click-to-dialog times went from 619 to 603 ms for
+bookmark 4, 827 to 794 ms for bookmark 5, and 497 to 477 ms for bookmark 6.
+Three repeat pairs using the implemented cache measured the following medians
+through visible-data readiness and two animation frames.
+
+| Destination | Row engine | Columnar with cache |
+| --- | ---: | ---: |
+| Bookmark 4 | 622 ms | 656 ms |
+| Bookmark 5 | 840 ms | 875 ms |
+| Bookmark 6 | 470 ms | 502 ms |
+
+Both engines reached ready with matching view counts on the full tour. One CPU
+sample per transition attributed 17, 40, and 26 ms to source-dependency lookup
+before the change. The repeat sampled no time there. A control that skipped
+`clearTimeout` when there was no timer gave no repeatable improvement.
+
+Computing scale-member sort keys once per sort saved about 100–140 ms on the
+same three transitions. Scale ordering is shared with the row engine and is
+tracked in [#780](https://github.com/genome-spy/genome-spy/issues/780). Path
+strings are sort keys and can be identical for distinct members. Interval
+metadata scans also spent about 18–20 ms materializing rows before checking
+overlap. That readback work is tracked in
+[#781](https://github.com/genome-spy/genome-spy/issues/781).

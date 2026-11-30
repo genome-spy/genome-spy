@@ -205,6 +205,15 @@ test("settles real Core sources, scoped params and scale mapping through the col
     const scaled = probe.views.get({ scope: [], view: "scaled" });
     const unscaled = probe.views.get({ scope: [], view: "unscaled" });
     const scaledView = unit(probe.root, "scaled");
+    const sourceDependencies = () =>
+        Array.from(
+            probe.root.context.columnarBinding.sourceDependencies(scaledView)
+        );
+    const sources = sourceDependencies();
+    expect(sources.map((source) => source.label)).toEqual([
+        "namedSource",
+        "urlSource",
+    ]);
     const y = scaledView.getScaleResolution("y");
     const size = scaledView.getScaleResolution("size");
 
@@ -258,6 +267,7 @@ test("settles real Core sources, scoped params and scale mapping through the col
     });
     await probe.root.paramRuntime.whenPropagated();
     expect(notified).toHaveBeenCalledOnce();
+    expect(sourceDependencies()).toEqual(sources);
     expect(notified.mock.results[0].value).toEqual([
         {
             rows: [

@@ -49,7 +49,7 @@ import {
 /** @typedef {import("../spec/transform.js").TransformParams} Transform */
 /** @typedef {import("./flowOutput.js").default} FlowOutput */
 /** @typedef {{handle: Handle, source: DataSource, owners: Set<View>, initialLoad?: Promise<void>}} SourceBinding */
-/** @typedef {{view: View, handles: Set<Handle>, sources: Set<SourceBinding>, subscriptions: (() => void)[], relation?: Handle, linearizedX?: import("../spec/channel.js").Encoding["x"], dataSource?: DataSource, readout?: ColumnarReadout, binding: boolean}} BoundView */
+/** @typedef {{view: View, handles: Set<Handle>, sources: Set<SourceBinding>, subscriptions: (() => void)[], relation?: Handle, sourceDependencies?: readonly SourceBinding[], linearizedX?: import("../spec/channel.js").Encoding["x"], dataSource?: DataSource, readout?: ColumnarReadout, binding: boolean}} BoundView */
 /** @typedef {{delay: number, timer?: ReturnType<typeof setTimeout>}} ReplayTimer */
 
 /**
@@ -267,13 +267,21 @@ export default class ColumnarViewBinding {
     }
 
     /** @param {View} view */
-    *#sourceBindings(view) {
-        const relation = this.#views.get(view)?.relation;
-        if (relation === undefined) return;
-        const handles = new Set(this.#graph.sourceDependencies(relation));
-        for (const binding of this.#sources.values()) {
-            if (handles.has(binding.handle)) yield binding;
+    #sourceBindings(view) {
+        const owner = this.#views.get(view);
+        if (owner?.relation === undefined) return [];
+
+        // Input edges are fixed for the lifetime of a bound relation.
+        if (!owner.sourceDependencies) {
+            const handles = new Set(
+                this.#graph.sourceDependencies(owner.relation)
+            );
+            owner.sourceDependencies = this.#sources
+                .values()
+                .filter(({ handle }) => handles.has(handle))
+                .toArray();
         }
+        return owner.sourceDependencies;
     }
 
     /** @param {View} view @returns {Handle | undefined} */
