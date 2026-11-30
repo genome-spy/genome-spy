@@ -4578,3 +4578,43 @@ change the first-appearance order, so derive that order from the selected rows.
 Use compatible dictionaries or remap codes before grouping across blocks with
 different dictionaries. Measure this as part of the dictionary column follow-up,
 including code production and viewport completion.
+
+## 2026-11-30
+
+### Packed CIGAR storage behind the existing grammar
+
+The RNA-seq Sashimi example originally expanded the same BAM reads in separate
+coverage and junction branches. Moving `flattenCigar` to the shared layer
+reduced the chr10 replacement from six expansion passes to four and from 53,709
+to 35,722 read visits. The ordered coverage, junction arc, and junction label
+records matched at startup and after replacement, excluding generated picking
+IDs.
+
+On the original six expansion inputs, the 53,709 read visits contained 1,185
+distinct CIGAR strings. One value accounted for 85% of visits. A warm replay of
+all six transforms took a median 8.0 ms with the regex, 5.9 ms with a decimal
+scanner, 5.7 ms with a one-entry parse cache, and 5.5 ms with a cache scoped to
+one replay. The variants published the same operation rows. These timings cover
+expansion over prepared inputs.
+
+The BAM reader exposes packed operation words through `NUMERIC_CIGAR`. GenomeSpy
+currently asks it to format the words as SAM text at publication and parses that
+text again when walking the operations. A follow-up could publish one owned
+operation buffer with offsets per read. The field would remain logically a CIGAR
+string, with text formatted on demand for expressions, tooltips, and row
+readback.
+
+Keep the existing `cigar` field selector and output fields for `flattenCigar`
+and `alignmentMismatches`. Bind the operation reader to the selected column's
+storage in each block. Packed words and parsed text feed the same operation
+semantics. If a Formula replaces the field with text, the transform binds the
+text parser for that block. Filters and sorts can share the operation buffer,
+and projection, renaming, and `copyFields` should carry its logical values
+through the ordinary column operations.
+
+Check ordered output and text readback with sparse fields, `*`, malformed text,
+long BAM CIGARs, repeated selections, and copied or renamed columns. Include a
+composed case with `alignmentMismatches` and a tooltip that reads `cigar`.
+Measure BAM publication through rendering, including peak memory and text
+readback, before adopting a packed representation.
+[Earlier expansion measurements](#cigar-expansion-argument-allocation)
