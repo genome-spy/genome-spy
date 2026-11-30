@@ -253,3 +253,77 @@ replacement and type-feedback deoptimizations appeared during tiering. The
 isolated warm medians were 21.9 ms for the baseline and 3.9 ms for the
 dictionary slots. This control supports the browser phase result without
 assigning the browser frame latency to a particular JIT tier.
+
+## ChromHMM coverage and lookup experiment
+
+The mouse fetal ChromHMM overview summary collects rows by sample, merges
+facets, then runs `categoricalCoverage`, `lookup`, the measure formula, Filter,
+and Stack. The experiment followed the real BigBed data and transform
+definitions from the Gata4 bookmark at `chr14:59529800–63529800`. The bookmark
+selects 19 profiles across Forebrain, Heart, and Limb. Its groups contain 17,575
+intervals and produce 25,405 summary rows. Grouping all 66 profiles together in
+the same window uses 51,359 intervals and produces 43,197 summary rows.
+
+Run from the repository root with the generated outputs present in the local
+recipe directory. The first argument can point at an alternative recipe
+directory.
+
+```sh
+node packages/core/scripts/runChromHmmDictionaryBenchmark.mjs
+```
+
+The benchmark builds the authored state-background table from the TSV and reuses
+it within each case. The current path uses the unmodified Core operators. The
+shared-lane control changes only MergeFacets. When sample facets refer to the
+same physical columns, it publishes selections over them. The encoded control
+bulk-encodes the source's 15 state labels into one `DictionaryColumn` per window
+and shares it through MergeFacets. Ordinary consumers still read labels from
+that column. The slot prototypes sweep codes in categoricalCoverage, publish a
+logical category dictionary, and use a code-to-side-row table in lookup. They
+assume one non-null vocabulary and one side block.
+
+The replay checks exact logical rows through MergeFacets and coverage, coverage
+span boundaries, and the full S1 and Frequency stacks. Timings use three Node
+26.8.1 processes, each with 31 samples and 12 warm-up trials. Regroup starts
+with an existing faceted window. Load starts with already fetched and decoded
+BigBed features. It times parsing, coordinate linearization, the detail state
+label formula, Collect, and the summary through the S1 stack. The timing
+excludes BigBed I/O and decompression, rebuilding the background table, App
+scheduling, and drawing.
+
+| Stage and control                      | Gata4 bookmark, ms | All profiles, ms |
+| -------------------------------------- | -----------------: | ---------------: |
+| Bulk encode full source window         |               0.36 |             0.37 |
+| Coverage, shared ordinary labels       |               1.66 |             4.18 |
+| Coverage, ordinary over dictionaries   |               1.67 |             4.18 |
+| Coverage, slots                        |               2.52 |             3.85 |
+| Lookup, ordinary labels                |               0.56 |             0.95 |
+| Lookup, ordinary over dictionaries     |               0.56 |             0.96 |
+| Lookup, slots                          |               0.34 |             0.61 |
+| Regroup, current                       |               6.06 |            13.88 |
+| Regroup, shared ordinary labels        |               5.47 |            11.86 |
+| Regroup, shared dictionaries, ordinary |               5.49 |            11.86 |
+| Regroup, shared dictionaries, slots    |               6.32 |            12.05 |
+| Load, current                          |              15.22 |            22.55 |
+| Load, shared ordinary labels           |              14.26 |            20.84 |
+| Load, slots, encode before detail      |              15.44 |            20.94 |
+| Load, slots, encode after detail       |              14.52 |            19.76 |
+
+Each value is the median of the three process medians. The Gata4 regroup medians
+ranged from 5.91 to 6.08 ms for the current path, 5.38 to 5.63 ms with shared
+ordinary labels, and 5.14 to 6.35 ms with shared dictionaries and slots. For all
+profiles the corresponding ranges were 13.42 to 13.88 ms, 11.65 to 12.05 ms, and
+11.72 to 12.10 ms.
+
+Shared columns accounted for the observed regroup gains. Slot lookup saved about
+0.2–0.3 ms in isolation, while the slot sweep slowed the actual bookmark. In the
+all-profile load, adding slots and encoding after detail on top of sharing saved
+a further 1.08 ms. At the bookmark it added 0.26 ms. A separate CPU profile
+sampled substantial time in the coverage sweep, interval queue, row
+partitioning, Stack, and garbage collection across the replays.
+
+Retain existing dictionaries where the source can supply them and the consumer
+has a measured payoff. Shared-column publication in MergeFacets merits a
+separate change that also benefits ordinary labels. Keep BigBed auto-encoding,
+the coverage and lookup prototypes, and filter/count fusion outside the
+production changes on this branch.
