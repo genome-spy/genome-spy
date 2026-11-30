@@ -1,6 +1,9 @@
+/* global AbortSignal, console, document, GPUAdapter, GPUQueue, performance, process, requestAnimationFrame, setTimeout, URL, window */
+
 import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
+import { dirname, relative } from "node:path";
 import { tableFromIPC } from "@uwdata/flechette";
 import { chromium } from "playwright";
 
@@ -12,13 +15,17 @@ const { values } = parseArgs({
             default: "private/website-examples/tSNE/tsne.json",
         },
         server: { type: "string", default: "http://127.0.0.1:8080" },
-        arms: { type: "string", default: "baseline" },
+        arms: {
+            type: "string",
+            default: "baseline,decoded-batches,preserved,count",
+        },
         renderers: { type: "string", default: "webgpu,webgl" },
         runs: { type: "string", default: "5" },
         output: { type: "string" },
         profile: { type: "boolean" },
         memory: { type: "boolean" },
         headless: { type: "boolean" },
+        example: { type: "string" },
     },
 });
 assert(values.arrow && values.output, "Specify --arrow and --output.");
@@ -36,7 +43,8 @@ const table = tableFromIPC(Uint8Array.from(ipc));
 const [x, y, sample] = ["x", "y", "sample"].map((name) =>
     table.getChild(name).toArray()
 );
-const labels = Array.from(new Set(sample)).sort();
+const domain = Array.from(new Set(sample));
+const labels = domain.toSorted();
 const ranges = [0.75, 3, 9].map((size) => ({
     x: [-size, size],
     y: [-size, size],
@@ -104,6 +112,23 @@ const spec = {
     ],
 };
 
+if (values.example) {
+    await writeFile(
+        values.example,
+        JSON.stringify(
+            {
+                ...spec,
+                data: {
+                    ...spec.data,
+                    url: relative(dirname(values.example), values.arrow),
+                },
+            },
+            null,
+            2
+        ) + "\n"
+    );
+}
+
 async function run(browser, arm, renderer, round) {
     const page = await browser.newPage({
         viewport: { width: 1200, height: 800 },
@@ -114,7 +139,27 @@ async function run(browser, arm, renderer, round) {
     const script = await page.context().newCDPSession(page);
     let memoryPoll;
     let polling = true;
-    const memory = { usedSize: 0, backingStorageSize: 0, combined: 0 };
+    const emptyPeak = () => ({
+        usedSize: 0,
+        backingStorageSize: 0,
+        combined: 0,
+    });
+    const memory = { startup: emptyPeak(), brush: emptyPeak() };
+    let memoryPhase = "startup";
+    const sampleMemory = async () => {
+        const peak = memory[memoryPhase];
+        const usage = await script.send("Runtime.getHeapUsage");
+        const backingStorageSize = usage.backingStorageSize ?? 0;
+        peak.usedSize = Math.max(peak.usedSize, usage.usedSize);
+        peak.backingStorageSize = Math.max(
+            peak.backingStorageSize,
+            backingStorageSize
+        );
+        peak.combined = Math.max(
+            peak.combined,
+            usage.usedSize + backingStorageSize
+        );
+    };
     try {
         await page.route(origin + "/tsne-dictionary-benchmark", (route) =>
             route.fulfill({
@@ -132,50 +177,20 @@ async function run(browser, arm, renderer, round) {
         await page.goto(origin + "/tsne-dictionary-benchmark");
         await page.evaluate(
             async ({ renderer, spec }) => {
-                const [
-                    { embed },
-                    { Graph },
-                    { default: Readout },
-                    { startPerformanceProfiler },
-                ] = await Promise.all([
-                    import("/index.js"),
-                    import("/data/columnar/graph.js"),
-                    import("/data/columnarReadout.js"),
-                    import("/debug/performanceProfiler.js"),
-                ]);
+                const [{ embed }, { startPerformanceProfiler }] =
+                    await Promise.all([
+                        import("/index.js"),
+                        import("/debug/performanceProfiler.js"),
+                    ]);
                 const profiler = startPerformanceProfiler();
-                const time = (name, call) => {
-                    const start = performance.now();
-                    try {
-                        return call();
-                    } finally {
-                        profiler.addPhase(name, performance.now() - start);
-                    }
-                };
-                const transform = Graph.prototype.transform;
-                Graph.prototype.transform = function (
-                    input,
-                    operator,
-                    bindings
-                ) {
-                    if (
-                        operator.name === "aggregate" ||
-                        /filter/i.test(operator.name)
-                    ) {
-                        const original = operator.run;
-                        operator.run = (...args) =>
-                            time(operator.name, () => original(...args));
-                    }
-                    return transform.call(this, input, operator, bindings);
-                };
-                const getDomain = Readout.prototype.getDomain;
-                Readout.prototype.getDomain = function (...args) {
-                    return time("domain." + args[1], () =>
-                        getDomain.apply(this, args)
-                    );
-                };
-                let queue;
+                let queue, adapter;
                 if (renderer === "webgpu") {
+                    const requestDevice = GPUAdapter.prototype.requestDevice;
+                    GPUAdapter.prototype.requestDevice = function (...args) {
+                        const { vendor, architecture } = this.info;
+                        adapter = { vendor, architecture };
+                        return requestDevice.apply(this, args);
+                    };
                     const submit = GPUQueue.prototype.submit;
                     GPUQueue.prototype.submit = function (...args) {
                         queue = this;
@@ -184,9 +199,7 @@ async function run(browser, arm, renderer, round) {
                 }
                 const frame = () =>
                     new Promise((next) => requestAnimationFrame(next));
-                const finish = async () => {
-                    // A callback in the following frame runs after the render request.
-                    await frame();
+                const fence = async () => {
                     if (renderer === "webgpu") {
                         if (!queue)
                             throw new Error(
@@ -199,6 +212,10 @@ async function run(browser, arm, renderer, round) {
                             .getContext("webgl2")
                             .finish();
                     }
+                };
+                const finish = async () => {
+                    await frame();
+                    await fence();
                 };
                 const errors = [];
                 let api, points, counts;
@@ -216,11 +233,29 @@ async function run(browser, arm, renderer, round) {
                         .findDescendantByName("sampleCounts")
                         .getDataReadout();
                     await finish();
+                    const duration = performance.now() - start;
+                    if (renderer === "webgl") {
+                        const gl = document
+                            .querySelector("canvas")
+                            .getContext("webgl2");
+                        const info = gl.getExtension(
+                            "WEBGL_debug_renderer_info"
+                        );
+                        if (info)
+                            adapter = gl.getParameter(
+                                info.UNMASKED_RENDERER_WEBGL
+                            );
+                    }
+                    const pointReadout = points.getDataReadout();
+                    const { __uniqueId } = pointReadout.snapshot.readRow(0);
                     return {
-                        duration: performance.now() - start,
+                        duration,
                         phases: profiler.snapshot().phaseTotals,
-                        rows: points.getDataReadout().getItemCount(),
+                        rows: pointReadout.getItemCount(),
                         domain: points.getScaleResolution("color").getDomain(),
+                        firstPoint:
+                            pointReadout.findDatumByUniqueId(__uniqueId),
+                        adapter,
                         clearRows: counts.getItemCount(),
                         errors: [
                             ...errors,
@@ -238,7 +273,19 @@ async function run(browser, arm, renderer, round) {
                         type: "interval",
                         intervals,
                     });
-                    await finish();
+                    const deadline = start + 10000;
+                    while (
+                        !profiler
+                            .snapshot()
+                            .frames.some((entry) => entry.kind === "render")
+                    ) {
+                        if (performance.now() > deadline)
+                            throw new Error(
+                                "Brush did not render a new frame."
+                            );
+                        await frame();
+                    }
+                    await fence();
                     if (counts.dataRevision === previous)
                         throw new Error("Brush did not publish a new summary.");
                     return {
@@ -252,6 +299,18 @@ async function run(browser, arm, renderer, round) {
                         ),
                     };
                 };
+                window.smokeTsne = async () => {
+                    await finish();
+                    const { left, top } = document
+                        .querySelector("canvas")
+                        .getBoundingClientRect();
+                    const { x, y, width, height } = points.coords;
+                    return { left: left + x, top: top + y, width, height };
+                };
+                window.smokeTsneCounts = async () => {
+                    await finish();
+                    return counts.getItemCount();
+                };
             },
             { renderer, spec }
         );
@@ -263,21 +322,16 @@ async function run(browser, arm, renderer, round) {
         if (values.memory) {
             memoryPoll = (async () => {
                 while (polling) {
-                    const usage = await script.send("Runtime.getHeapUsage");
-                    memory.usedSize = Math.max(memory.usedSize, usage.usedSize);
-                    memory.backingStorageSize = Math.max(
-                        memory.backingStorageSize,
-                        usage.backingStorageSize ?? 0
-                    );
-                    memory.combined = Math.max(
-                        memory.combined,
-                        usage.usedSize + (usage.backingStorageSize ?? 0)
-                    );
+                    await sampleMemory();
                     await new Promise((next) => setTimeout(next, 10));
                 }
             })();
         }
         const startup = await page.evaluate(() => window.startTsne());
+        if (values.memory) {
+            await sampleMemory();
+            memoryPhase = "brush";
+        }
         if (values.profile) {
             const { profile } = await script.send("Profiler.stop");
             await writeFile(
@@ -288,6 +342,24 @@ async function run(browser, arm, renderer, round) {
         }
         assert.equal(startup.rows, table.numRows);
         assert.equal(startup.clearRows, 0);
+        assert.deepEqual(startup.domain, domain);
+        assert.equal(startup.firstPoint.sample, sample[0]);
+        assert.equal(startup.firstPoint.x, x[0]);
+        assert.equal(startup.firstPoint.y, y[0]);
+        assert(
+            Number.isFinite(startup.phases["domain.nominal"]),
+            "Missing nominal domain timing."
+        );
+        assert(
+            Number.isFinite(
+                startup.phases[
+                    renderer === "webgpu"
+                        ? "seriesExtraction.fill"
+                        : "pointGeometry"
+                ]
+            ),
+            "Missing point preparation timing."
+        );
         assert.deepEqual(startup.errors, []);
         const brush = [];
         for (let i = 0; i < 5; i++) {
@@ -297,6 +369,11 @@ async function run(browser, arm, renderer, round) {
                     rectangle
                 );
                 assert.deepEqual(measured.counts, expected[j]);
+                assert(
+                    Number.isFinite(measured.phases.filter) &&
+                        Number.isFinite(measured.phases.aggregate),
+                    "Missing brush transform timings."
+                );
                 if (i > 0) brush.push({ rectangle: j, ...measured });
             }
         }
@@ -304,6 +381,23 @@ async function run(browser, arm, renderer, round) {
             window.brushTsne({ x: null, y: null })
         );
         assert.deepEqual(cleared.counts, {});
+        if (round < 0 && (arm === "count" || arms.length === 1)) {
+            const { left, top, width, height } = await page.evaluate(() =>
+                window.smokeTsne()
+            );
+            await page.keyboard.down("Shift");
+            await page.mouse.move(left + width * 0.35, top + height * 0.35);
+            await page.mouse.down();
+            await page.mouse.move(left + width * 0.65, top + height * 0.65, {
+                steps: 3,
+            });
+            await page.mouse.up();
+            await page.keyboard.up("Shift");
+            assert(
+                (await page.evaluate(() => window.smokeTsneCounts())) > 0,
+                "Pointer brush should draw sample bars."
+            );
+        }
         assert.deepEqual(errors, []);
         if (values.profile) {
             const { profile } = await script.send("Profiler.stop");
@@ -327,8 +421,101 @@ async function run(browser, arm, renderer, round) {
     }
 }
 
-async function installControls(_page, arm) {
-    assert.equal(arm, "baseline");
+async function installControls(page, arm) {
+    assert(
+        ["baseline", "decoded-batches", "preserved", "count"].includes(arm),
+        arm
+    );
+    const override = async (suffix, replace) => {
+        await page.route(
+            (url) => url.pathname.endsWith(suffix),
+            async (route) => {
+                const response = await route.fetch();
+                const before = await response.text();
+                const body = replace(before);
+                assert.notEqual(body, before, `Failed to instrument ${suffix}`);
+                await route.fulfill({ response, body });
+            }
+        );
+    };
+    // Instrument the modules loaded by the engine so Vite module aliases
+    // cannot leave a separately imported class detached from the probe.
+    const phase = (name) =>
+        `globalThis[Symbol.for("genome-spy.performance-profiler")]?.addPhase(${name}, performance.now() - start);`;
+    await override(
+        "/data/columnar/graph.js",
+        (source) =>
+            source +
+            `
+        const originalTransform = Graph.prototype.transform;
+        Graph.prototype.transform = function(input, operator, bindings) {
+            if (operator.name === "filter" || operator.name === "aggregate") {
+                const run = operator.run;
+                operator = { ...operator, run(...args) {
+                    const start = performance.now();
+                    try { return run(...args); } finally { ${phase("operator.name")} }
+                }};
+            }
+            return originalTransform.call(this, input, operator, bindings);
+        };`
+    );
+    await override(
+        "/data/columnarReadout.js",
+        (source) =>
+            source +
+            `
+        const originalGetDomain = ColumnarReadout.prototype.getDomain;
+        ColumnarReadout.prototype.getDomain = function(...args) {
+            const start = performance.now();
+            try { return originalGetDomain.apply(this, args); }
+            finally { ${phase('"domain." + args[1]')} }
+        };`
+    );
+    await override(
+        "/rendering/webgl/gl/dataToVertices.js",
+        (source) =>
+            source +
+            `
+        const originalAddReadout = GeometryBuilder.prototype.addReadout;
+        GeometryBuilder.prototype.addReadout = function(readout, ...args) {
+            if (readout.getItemCount() <= 1000000) return originalAddReadout.call(this, readout, ...args);
+            const start = performance.now();
+            try { return originalAddReadout.call(this, readout, ...args); }
+            finally { ${phase('"pointGeometry"')} }
+        };`
+    );
+    await override("/data/formats/arrowRead.js", (source) => {
+        if (arm === "baseline") {
+            const anchor = "return readDictionaryBatches(table);";
+            assert(source.includes(anchor), "Missing Arrow baseline control.");
+            source = source.replace(
+                anchor,
+                "/* Decode one table as in the baseline. */"
+            );
+        } else if (arm === "decoded-batches") {
+            const anchor = "if (isStringDictionary(column.type))";
+            assert(source.includes(anchor), "Missing Arrow batch control.");
+            source = source.replace(anchor, "if (false)");
+        }
+        const fn = "export function readArrowColumns(";
+        assert(source.includes(fn), "Missing Arrow timing hook.");
+        return (
+            source.replace(fn, "function readArrowColumnsImpl(") +
+            `\nexport function readArrowColumns(buffer) {
+            const start = performance.now();
+            try { return readArrowColumnsImpl(buffer); }
+            finally { globalThis[Symbol.for("genome-spy.performance-profiler")].addPhase("arrow", performance.now() - start); }
+        }`
+        );
+    });
+    if (arm === "preserved") {
+        await override("/data/columnar/transforms/aggregate.js", (source) =>
+            source.replace(
+                "const dictionaryCount =",
+                "const dictionaryCount = false &&"
+            )
+        );
+    }
 }
 
 const browser = await chromium.launch({
@@ -368,6 +555,8 @@ try {
         JSON.stringify(
             {
                 browser: browser.version(),
+                platform: process.platform,
+                arch: process.arch,
                 rows: table.numRows,
                 ranges,
                 results,
