@@ -24,7 +24,8 @@ import {
 } from "./urlDescriptor.js";
 
 /** @typedef {import("../columnar/block.js").Block} Block */
-/** @typedef {{readColumns?: (content: ArrayBuffer) => Promise<Block>}} ColumnarFormat */
+/** @typedef {{readColumns?: (content: ArrayBuffer) => Promise<Block | Block[]>}} ColumnarFormat */
+/** @typedef {{file: import("../../types/flowBatch.js").FileBatch, blocks: Block[]} | {file: import("../../types/flowBatch.js").FileBatch, chunks: readonly (readonly import("../dataReadout.js").Datum[])[]}} ParsedFile */
 
 const gzipMimeTypes = new Set(["application/gzip", "application/x-gzip"]);
 const textDecoder = new TextDecoder();
@@ -129,7 +130,7 @@ export default class UrlSource extends DataSource {
                 const reader = /** @type {ColumnarFormat | undefined} */ (
                     formats(format.type)
                 );
-                /** @type {((content: string | ArrayBuffer) => Block | Promise<Block>) | undefined} */
+                /** @type {((content: string | ArrayBuffer) => Block | Promise<Block | Block[]>) | undefined} */
                 let readColumns;
                 if (
                     this.acceptColumnBlock &&
@@ -153,7 +154,7 @@ export default class UrlSource extends DataSource {
                 /**
                  * @param {any} content
                  * @param {import("./urlDescriptor.js").UrlDescriptor} descriptor
-                 * @returns {Promise<import("./sourcePublication.js").SourceFile | undefined>}
+                 * @returns {Promise<ParsedFile | undefined>}
                  */
                 const readAndParse = async (content, descriptor) => {
                     try {
@@ -161,8 +162,13 @@ export default class UrlSource extends DataSource {
                             type: /** @type {const} */ ("file"),
                             url: descriptor.url,
                         };
-                        if (readColumns)
-                            return { file, block: await readColumns(content) };
+                        if (readColumns) {
+                            const data = await readColumns(content);
+                            return {
+                                file,
+                                blocks: Array.isArray(data) ? data : [data],
+                            };
+                        }
 
                         /** @type {any[] | Promise<any[]>} */
                         const dataOrPromise = read(
@@ -222,9 +228,12 @@ export default class UrlSource extends DataSource {
                 if (!isCurrent()) return;
                 for (const batch of files) {
                     if (!batch) continue;
-                    if ("block" in batch)
-                        this.acceptColumnBlock(batch.file, batch.block);
-                    else this.publishFileRows(batch.file, batch.chunks);
+                    if ("blocks" in batch) {
+                        for (const block of batch.blocks)
+                            this.acceptColumnBlock(batch.file, block);
+                    } else {
+                        this.publishFileRows(batch.file, batch.chunks);
+                    }
                 }
             }
         } catch (cause) {

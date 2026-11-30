@@ -1,6 +1,7 @@
 import { splitAccessPath } from "vega-util";
 import { annotateSpecError } from "../../utils/specError.js";
 import { physicalIndex, rowCount } from "./block.js";
+import { bindDictionaryField, isDictionaryColumn } from "./dictionaryColumn.js";
 import { hasCell, isList, isStruct, readCell } from "./nestedColumns.js";
 
 /** @typedef {import("./block.js").Block} Block */
@@ -71,7 +72,9 @@ export function getColumn(block, name) {
 function isDenseColumn(column, length) {
     return (
         column.length === length &&
-        (denseColumns.has(column) || ArrayBuffer.isView(column))
+        (denseColumns.has(column) ||
+            ArrayBuffer.isView(column) ||
+            isDictionaryColumn(column))
     );
 }
 
@@ -86,6 +89,7 @@ export function getDenseFlatColumn(block, name) {
     return column &&
         !isList(column) &&
         !isStruct(column) &&
+        !isDictionaryColumn(column) &&
         isDenseColumn(column, block.length)
         ? column
         : undefined;
@@ -127,7 +131,12 @@ function resolveField(block, path) {
     const direct = nested.length ? findColumnPath(block, path) : undefined;
     if (direct) return (row) => readCell(direct, row);
 
-    const ordinary = column && !isList(column) && !isStruct(column);
+    const dictionary = isDictionaryColumn(column);
+    if (dictionary && !nested.length && column.length === block.length)
+        return bindDictionaryField(column);
+
+    const ordinary =
+        column && !dictionary && !isList(column) && !isStruct(column);
     const dense = ordinary && isDenseColumn(column, block.length);
     if (ordinary && !nested.length) {
         if (dense) return (row) => column[row];
@@ -165,10 +174,15 @@ export function firstMissingCell(block, column) {
 
     const presence =
         isList(column) || isStruct(column) ? column.presence : column;
+    const dictionary = isDictionaryColumn(column);
     const count = rowCount(block);
     for (let i = 0; i < count; i++) {
         const row = physicalIndex(block, i);
-        if (presence ? !Object.hasOwn(presence, row) : row >= column.length) {
+        if (
+            presence && !dictionary
+                ? !Object.hasOwn(presence, row)
+                : row >= column.length
+        ) {
             return row;
         }
     }

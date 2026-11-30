@@ -1,4 +1,8 @@
 import { mapBlocks, physicalIndex, rowCount } from "../block.js";
+import {
+    bindDictionaryField,
+    isDictionaryColumn,
+} from "../dictionaryColumn.js";
 import { getColumn, markDenseColumn } from "../fields.js";
 import { hasCell, isList, isStruct, readCell } from "../nestedColumns.js";
 
@@ -71,6 +75,8 @@ export function createRegexFold({
                 /** @param {import("../block.js").Column | undefined} column @returns {(row: number) => unknown} */
                 const bind = (column) => {
                     if (!column) return () => undefined;
+                    if (isDictionaryColumn(column))
+                        return bindDictionaryField(column);
                     if (isList(column) || isStruct(column))
                         return (row) => readCell(column, row);
                     return (row) => column[row];

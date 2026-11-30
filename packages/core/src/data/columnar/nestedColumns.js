@@ -1,3 +1,9 @@
+import {
+    gatherDictionaryColumn,
+    isDictionaryColumn,
+    isValidCode,
+} from "./dictionaryColumn.js";
+
 /** @typedef {import("./block.js").Column} Column */
 /** @typedef {import("./block.js").Columns} Columns */
 /** @typedef {ReadonlyArray<true | null | undefined>} Presence */
@@ -69,6 +75,7 @@ export function isStruct(column) {
 
 /** @param {Column} column @param {number} row */
 export function hasCell(column, row) {
+    if (isDictionaryColumn(column)) return row >= 0 && row < column.length;
     if (isList(column) || isStruct(column)) {
         return column.presence
             ? Object.hasOwn(column.presence, row)
@@ -112,6 +119,11 @@ export function readFields(entries, row) {
 
 /** @param {Column} column @param {number} row @returns {unknown} */
 export function readCell(column, row) {
+    if (isDictionaryColumn(column)) {
+        return !column.validity || isValidCode(column.validity, row)
+            ? column.dictionary[column.codes[row]]
+            : null;
+    }
     if (isList(column)) {
         if (column.presence && column.presence[row] !== true)
             return column.presence[row];
@@ -148,6 +160,8 @@ export function readCell(column, row) {
  * @returns {Column}
  */
 export function gatherColumn(column, order, missingAsUndefined = false) {
+    if (isDictionaryColumn(column))
+        return gatherDictionaryColumn(column, order);
     if (isList(column) || isStruct(column)) {
         /** @type {(true | null | undefined)[] | undefined} */
         let presence;

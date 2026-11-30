@@ -3,6 +3,10 @@ import { physicalIndex, rowCount } from "../block.js";
 import { bindSharedField } from "../blockRows.js";
 import { fieldPath, firstMissingCell, markDenseColumn } from "../fields.js";
 import { isList, isStruct } from "../nestedColumns.js";
+import {
+    bindDictionaryField,
+    isDictionaryColumn,
+} from "../dictionaryColumn.js";
 
 /** @typedef {import("../block.js").Block} Block */
 /** @typedef {Readonly<{key: readonly unknown[], members: readonly (readonly unknown[])[]}>} MergeGroup */
@@ -29,6 +33,13 @@ function describeBlock(block) {
         block,
         names,
         columns,
+        readers: columns.some(isDictionaryColumn)
+            ? columns.map((column) =>
+                  isDictionaryColumn(column)
+                      ? bindDictionaryField(column)
+                      : (/** @type {number} */ row) => column[row]
+              )
+            : undefined,
         shape: complete ? JSON.stringify(names) : undefined,
     };
 }
@@ -121,16 +132,24 @@ function mergeRuns(runs, position) {
 
         const row = physicalIndex(block, cursor.offset++);
         if (!gathered && block !== current.block) {
-            gathered = current.columns.map((column) => {
+            gathered = current.columns.map((column, j) => {
                 const values = [];
+                const read = current.readers?.[j];
                 for (let i = start; i < end; i++)
-                    values[i - start] = column[indices[i]];
+                    values[i - start] = read
+                        ? read(indices[i])
+                        : column[indices[i]];
                 return values;
             });
         }
         if (gathered) {
-            for (let i = 0; i < gathered.length; i++)
-                gathered[i][end - start] = layout.columns[i][row];
+            if (layout.readers) {
+                for (let i = 0; i < gathered.length; i++)
+                    gathered[i][end - start] = layout.readers[i](row);
+            } else {
+                for (let i = 0; i < gathered.length; i++)
+                    gathered[i][end - start] = layout.columns[i][row];
+            }
         } else {
             indices[end] = row;
         }
