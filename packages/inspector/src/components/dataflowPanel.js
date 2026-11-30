@@ -67,13 +67,21 @@ export class GsInspectorDataflowPanel extends LitElement {
      */
     #renderFlowNode(node, depth) {
         const selected = node.id === this.selectedFlowNodeId;
-        const warning = node.disposed || !node.initialized;
+        let status;
+        if (node.disposed) {
+            status = "disposed";
+        } else if (!node.initialized) {
+            status = "new";
+        } else if (!node.completed) {
+            status = "incomplete";
+        }
+
         return html`
             <button
                 class=${[
                     "node",
                     selected ? "selected" : "",
-                    warning ? "warning" : "",
+                    status ? "warning" : "",
                 ].join(" ")}
                 style=${`padding-left: ${0.65 + depth * 1.1}rem`}
                 @click=${() => this.#selectFlowNode(node.id)}
@@ -82,15 +90,11 @@ export class GsInspectorDataflowPanel extends LitElement {
             >
                 <span class="node-main">
                     ${node.childIds.length > 0 ? "v" : "-"} ${node.label}
-                    ${node.completed
-                        ? html`<span class="badge">done</span>`
-                        : nothing}
-                    ${node.disposed
-                        ? html`<span class="badge">disposed</span>`
-                        : nothing}
-                    ${node.initialized
-                        ? nothing
-                        : html`<span class="badge">new</span>`}
+                    ${
+                        status
+                            ? html`<span class="badge">${status}</span>`
+                            : nothing
+                    }
                 </span>
                 <span class="node-meta">out ${node.count}</span>
             </button>
@@ -127,35 +131,46 @@ export class GsInspectorDataflowPanel extends LitElement {
                 <dd>${String(node.disposed)}</dd>
                 <dt>view</dt>
                 <dd>
-                    ${node.viewId
-                        ? html`<span
-                              class="linked"
-                              @click=${() => this.#selectView(node.viewId)}
-                              >${node.viewPath}</span
-                          >`
-                        : "-"}
+                    ${
+                        node.viewId
+                            ? html`<span
+                                  class="linked"
+                                  @click=${() => this.#selectView(node.viewId)}
+                                  >${node.viewPath}</span
+                              >`
+                            : "-"
+                    }
                 </dd>
                 <dt>domain-sensitive scales</dt>
                 <dd>
-                    ${node.domainSensitiveScaleChannels.length
-                        ? node.domainSensitiveScaleChannels.join(", ")
-                        : "-"}
+                    ${
+                        node.domainSensitiveScaleChannels.length
+                            ? node.domainSensitiveScaleChannels.join(", ")
+                            : "-"
+                    }
                 </dd>
             </dl>
 
             <h3>Params</h3>
-            ${node.params
-                ? html`<pre>${formatValue(node.params)}</pre>`
-                : html`<p class="empty">No flow node parameters.</p>`}
+            ${
+                node.params
+                    ? html`<pre>${formatValue(node.params)}</pre>`
+                    : html`<p class="empty">No flow node parameters.</p>`
+            }
 
             <h3>First Datum</h3>
-            ${node.first
-                ? html`<pre class="flow-first">${formatValue(node.first)}</pre>`
-                : html`<p class="empty">
-                      ${node.count > 0
-                          ? "No datum preview is available."
-                          : "No data was propagated."}
-                  </p>`}
+            ${
+                node.first
+                    ? html`<pre class="flow-first">
+${formatValue(node.first)}</pre>`
+                    : html`<p class="empty">
+                          ${
+                              node.count > 0
+                                  ? "No datum preview is available."
+                                  : "No data was propagated."
+                          }
+                      </p>`
+            }
         `;
     }
 
