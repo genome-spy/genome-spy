@@ -327,3 +327,39 @@ has a measured payoff. Shared-column publication in MergeFacets merits a
 separate change that also benefits ordinary labels. Keep BigBed auto-encoding,
 the coverage and lookup prototypes, and filter/count fusion outside the
 production changes on this branch.
+
+## Experiment with downstream hints for TSV storage
+
+Test whether building a dictionary pays for itself when the source starts as
+text. Use the same t-SNE locations, sample labels, and brush chart, with a TSV
+generated from the Arrow fixture. Add a unique string ID per point. The reader
+should leave that column ordinary even when a diagnostic nominates it.
+
+Use benchmark-only module overrides at the view binding and URL reader. After
+the active views bind, combine direct nominal or ordinal scale field hints and
+eligible single-field count keys by resolved source. Follow inherited sources,
+passing through Filter and direct Project aliases. A computed field or
+unsupported transform ends its backward trace. The experiment covers direct and
+inherited eager TSV sources in the benchmark. Snapshot hints by source instance
+before its initial load. Verify separately that a late consumer can attach to
+the same publication without reloading or recoding. The Core graph, public
+specs, and reader registration stay outside the experiment. Removing the
+benchmark overrides removes the prototype.
+
+The TSV reader will make the decision on parsed values before it publishes the
+block. Try a bounded dictionary only for nominated string columns and keep the
+original lane if it exceeds the distinct or storage budget. Preserve parsed
+values and first-use order. The existing dictionary-aware domain, renderer,
+count, and logical read paths consume the result.
+
+Compare ordinary TSV, encoded sample storage with the ordinary count, and
+encoded sample storage with the slot count under identical fixture bytes, parse
+directives, and brush setup. Validate the `sample` nomination from both
+consumers by recording its provenance. Check mapped aliases, a computed-field
+boundary, actual column representation, rejection of explicitly nominated unique
+string IDs, logical row readback, domain order, and all brush counts. Separate
+hint discovery, parsing, and encoding CPU time from total startup and brush
+latency. Sample memory separately on WebGL and WebGPU, distinguishing retained
+columns from startup peaks while parsed values and codes coexist. Use the result
+to judge whether source hints justify a production implementation. Commit the
+reviewed plan and the measured experiment separately on the dictionary branch.
