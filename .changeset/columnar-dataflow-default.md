@@ -29,3 +29,6 @@ faster.
 
 Picking reports an invalidated result when data changes before its next frame,
 keeping cached picking pixels associated with the records they were drawn from.
+
+Set a stable `key` on `displace2d` to retain progressive label placement across
+data updates. Keyless placement starts fresh when upstream publishes new data.
