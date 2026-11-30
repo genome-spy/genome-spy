@@ -66,7 +66,7 @@ const spec = {
         format: { type: "arrow" },
     },
     params: [{ name: "brush" }],
-    resolve: { scale: { x: "independent", y: "independent" } },
+    resolve: { scale: { x: "independent", y: "independent", color: "shared" } },
     vconcat: [
         {
             name: "points",
@@ -106,7 +106,17 @@ const spec = {
                     type: "nominal",
                     scale: { type: "band", domain: labels },
                 },
-                y: { field: "count", type: "quantitative" },
+                y: {
+                    field: "count",
+                    type: "quantitative",
+                    scale: { clamp: true },
+                },
+                color: {
+                    field: "sample",
+                    type: "nominal",
+                    domainInert: true,
+                    legend: null,
+                },
             },
         },
     ],
@@ -229,11 +239,23 @@ async function run(browser, arm, renderer, round) {
                     await api.awaitVisibleLazyData(AbortSignal.timeout(10000));
                     const root = api.debug.getViewRoot();
                     points = root.findDescendantByName("points");
-                    counts = root
-                        .findDescendantByName("sampleCounts")
-                        .getDataReadout();
+                    const bars = root.findDescendantByName("sampleCounts");
+                    counts = bars.getDataReadout();
                     await finish();
                     const duration = performance.now() - start;
+                    if (
+                        bars.getScaleResolution("color") !==
+                        points.getScaleResolution("color")
+                    ) {
+                        throw new Error(
+                            "The scatterplot and bars must share the sample color scale."
+                        );
+                    }
+                    if (!bars.getScaleResolution("y").getScale().clamp()) {
+                        throw new Error(
+                            "The sample count scale must clamp values."
+                        );
+                    }
                     if (renderer === "webgl") {
                         const gl = document
                             .querySelector("canvas")

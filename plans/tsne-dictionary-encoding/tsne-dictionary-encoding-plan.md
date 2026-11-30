@@ -131,6 +131,8 @@ and the profiling run writes Chrome CPU profiles next to the JSON report.
 
 ## Measured results
 
+These timings used a uniform bar fill and the default count scale clamping.
+
 Chrome 158.0.8127.37 on an Apple M5 used ANGLE Metal for WebGL and Metal 3 for
 WebGPU. The viewport was 1200 by 800. Each renderer had one warm-up round and
 seven measured rounds with counterbalanced control order. Every brush was
