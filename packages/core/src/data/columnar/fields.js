@@ -68,6 +68,14 @@ export function getColumn(block, name) {
     return Object.hasOwn(block.columns, name) ? block.columns[name] : undefined;
 }
 
+/** @param {Block} block @param {string} name */
+export function getDictionaryColumn(block, name) {
+    const column = getColumn(block, name);
+    return isDictionaryColumn(column) && column.length === block.length
+        ? column
+        : undefined;
+}
+
 /** @param {import("./block.js").Column} column @param {number} length */
 function isDenseColumn(column, length) {
     return (

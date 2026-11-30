@@ -17,6 +17,7 @@ import {
 import { isContinuous } from "vega-scale";
 import { createVertexRangeIndexer } from "./vertexRangeIndex.js";
 import { packCssColor } from "../../color.js";
+import { bindDictionaryIds } from "../../dictionaryIds.js";
 import { rowCount } from "../../../data/columnar/block.js";
 import {
     bindColumnarAccessor,
@@ -39,7 +40,7 @@ import {
  * @prop {import("../../../utils/binnedIndex.js").Lookup} xIndex
  */
 export class GeometryBuilder {
-    /** @type {{accessor: import("../../../types/encoder.js").Accessor, convert?: ConvertValue, update: (value: any) => void}[]} */
+    /** @type {{accessor: import("../../../types/encoder.js").Accessor, convert?: ConvertValue, indexer?: import("../../dictionaryIds.js").CategoryIndexer, update: (value: any) => void}[]} */
     #columnAttributes = [];
 
     /** @typedef {import("../../../types/encoder.js").Encoder} Encoder */
@@ -135,7 +136,7 @@ export class GeometryBuilder {
                 arrayConstructor,
                 largeHp ? largeHpArray : undefined
             );
-            this.#columnAttributes.push({ accessor, convert, update });
+            this.#columnAttributes.push({ accessor, convert, indexer, update });
         }
 
         const xEncoder = this.variableEncoders.x;
@@ -217,7 +218,15 @@ export class GeometryBuilder {
                     (this.encoders.text &&
                         bindGeometryText(block, this.encoders.text, record));
                 const updaters = this.#columnAttributes.map(
-                    ({ accessor, convert, update }) => {
+                    ({ accessor, convert, indexer, update }) => {
+                        const readId = bindDictionaryIds(
+                            block,
+                            accessor,
+                            indexer
+                        );
+                        if (readId)
+                            return (/** @type {number} */ i) =>
+                                update(readId(i));
                         const read = bindColumnarAccessor(
                             block,
                             accessor,

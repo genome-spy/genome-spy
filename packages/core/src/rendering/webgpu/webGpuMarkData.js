@@ -11,6 +11,7 @@ import {
 } from "../../data/columnar/accessors.js";
 import { physicalIndex, rowCount } from "../../data/columnar/block.js";
 import { countPerformance } from "../../debug/performanceProfiler.js";
+import { bindDictionaryIds } from "../dictionaryIds.js";
 import {
     createMarkXIndexer,
     createMarkXIndexSpec,
@@ -147,8 +148,8 @@ export class ColumnarMarkData {
         }
     }
 
-    /** @template {SeriesArray} T @param {Accessor} accessor @param {T} target @param {SeriesConversion} convert @returns {T} */
-    writeSeries(accessor, target, convert) {
+    /** @template {SeriesArray} T @param {Accessor} accessor @param {T} target @param {SeriesConversion} convert @param {import("../dictionaryIds.js").CategoryIndexer} [indexer] @returns {T} */
+    writeSeries(accessor, target, convert, indexer) {
         const binding = accessor.fieldBinding;
         const path =
             this.length > 10_000 && binding && fieldPath(binding.field);
@@ -162,9 +163,21 @@ export class ColumnarMarkData {
         for (const block of this.blocks) {
             const count = rowCount(block);
             const selection = block.selection;
+            const readId = bindDictionaryIds(block, accessor, indexer);
             const column =
-                path && path.length === 1 && getDenseFlatColumn(block, path[0]);
-            if (column) {
+                !readId &&
+                path &&
+                path.length === 1 &&
+                getDenseFlatColumn(block, path[0]);
+            if (readId) {
+                if (selection) {
+                    for (let i = 0; i < count; i++)
+                        target[offset + i] = readId(selection[i]);
+                } else {
+                    for (let i = 0; i < count; i++)
+                        target[offset + i] = readId(i);
+                }
+            } else if (column) {
                 writeDense ??= createDenseSeriesWriter();
                 writeDense(
                     column,

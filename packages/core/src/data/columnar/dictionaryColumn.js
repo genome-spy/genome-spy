@@ -33,6 +33,38 @@ export function isValidCode(validity, row) {
     return (validity[row >>> 3] & (1 << (row & 7))) !== 0;
 }
 
+/** @type {WeakMap<DictionaryColumn, Dictionary>} */
+const physicalDomains = new WeakMap();
+
+/**
+ * Inspect codes in logical order. A selection can exclude or reorder levels,
+ * even when it shares the physical column with an unselected block.
+ * @param {DictionaryColumn} column
+ * @param {Uint32Array} [selection]
+ */
+export function usedDictionaryValues(column, selection) {
+    if (!selection && physicalDomains.has(column))
+        return physicalDomains.get(column);
+
+    const { codes, dictionary, validity } = column;
+    const seen = new Uint8Array(dictionary.length);
+    /** @type {(string | null)[]} */
+    const values = [];
+    const count = selection?.length ?? codes.length;
+    for (let i = 0; i < count; i++) {
+        const row = selection ? selection[i] : i;
+        if (validity && !isValidCode(validity, row)) continue;
+        const code = codes[row];
+        if (seen[code] === 0) {
+            seen[code] = 1;
+            values.push(dictionary[code]);
+            if (values.length === dictionary.length) break;
+        }
+    }
+    if (!selection) physicalDomains.set(column, values);
+    return values;
+}
+
 /** @param {DictionaryColumn} column */
 export function bindDictionaryField({ codes, dictionary, validity }) {
     return validity
