@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { getDenseFlatColumn } from "../fields.js";
 import { packRows } from "../fromRows.js";
+import { listColumn } from "../nestedColumns.js";
 import { readRows, runRows } from "../tests/fixtures.js";
 import { createRegexFold } from "./regexFold.js";
 
@@ -16,6 +17,28 @@ describe("RegexFold", () => {
         expect(() => createRegexFold(singleGatherConfig)).toThrowError(
             "must have one capturing group"
         );
+    });
+
+    test("reads each inherited packed list from the selected source row", () => {
+        const input = {
+            length: 2,
+            selection: Uint32Array.of(1),
+            columns: {
+                sample1_a: [1, 2],
+                sample2_a: [3, 4],
+                inherited: listColumn(Uint32Array.of(0, 1, 3), [5, 6, 7]),
+            },
+        };
+        const table = createRegexFold({
+            columnRegex: "^(.*)_a$",
+            asValue: "a",
+        }).run([{ key: null, blocks: [input] }], {}, {});
+        const rows = readRows(table);
+        expect(rows).toEqual([
+            { sample: "sample1", a: 2, inherited: [6, 7] },
+            { sample: "sample2", a: 4, inherited: [6, 7] },
+        ]);
+        expect(rows[0].inherited).not.toBe(rows[1].inherited);
     });
 
     test("Folds a single variable into dense columns", () => {

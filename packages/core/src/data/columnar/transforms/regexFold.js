@@ -67,33 +67,53 @@ export function createRegexFold({
                 const length = count * layout.samples.size;
                 const fields = [...layout.retained, asKey, ...names];
                 const columns = fields.map(() => new Array(length));
-                /** @param {string} field @returns {(row: number) => unknown} */
-                const bind = (field) => {
-                    const column = getColumn(block, field);
+                const sampleIndex = layout.retained.length;
+                /** @param {import("../block.js").Column | undefined} column @returns {(row: number) => unknown} */
+                const bind = (column) => {
                     if (!column) return () => undefined;
                     if (isList(column) || isStruct(column))
                         return (row) => readCell(column, row);
                     return (row) => column[row];
                 };
-                const retained = layout.retained.map(bind);
+                /** @type {{values: unknown[], read: (row: number) => unknown}[]} */
+                const retained = [];
+                /** @type {typeof retained} */
+                const nested = [];
+                for (const [i, field] of layout.retained.entries()) {
+                    const column = getColumn(block, field);
+                    const target =
+                        isList(column) || isStruct(column) ? nested : retained;
+                    target.push({ values: columns[i], read: bind(column) });
+                }
                 const samples = Array.from(
                     layout.samples,
                     ([sample, sources]) => ({
                         sample,
-                        reads: names.map((_, i) => bind(sources[i])),
+                        reads: names.map((_, i) =>
+                            bind(getColumn(block, sources[i]))
+                        ),
                     })
                 );
 
                 let out = 0;
                 for (let i = 0; i < count; i++) {
                     const row = physicalIndex(block, i);
+                    const end = out + samples.length;
+                    for (const { values, read } of retained) {
+                        const value = read(row);
+                        for (let index = out; index < end; index++) {
+                            values[index] = value;
+                        }
+                    }
+                    for (const { values, read } of nested) {
+                        for (let index = out; index < end; index++) {
+                            values[index] = read(row);
+                        }
+                    }
                     for (const { sample, reads } of samples) {
-                        for (let j = 0; j < retained.length; j++)
-                            columns[j][out] = retained[j](row);
-                        columns[retained.length][out] = sample;
+                        columns[sampleIndex][out] = sample;
                         for (let j = 0; j < reads.length; j++)
-                            columns[retained.length + 1 + j][out] =
-                                reads[j](row);
+                            columns[sampleIndex + 1 + j][out] = reads[j](row);
                         out++;
                     }
                 }
