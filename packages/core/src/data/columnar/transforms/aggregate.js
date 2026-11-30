@@ -128,10 +128,11 @@ export function createAggregate({ groupby = [], fields, ops, as }, location) {
                         codeGroups ??= new Map();
                         let groups = codeGroups.get(dictionary);
                         if (!groups) codeGroups.set(dictionary, (groups = []));
+                        const width = commonPrimitiveRunWidth(block, keys);
                         for (
                             let i = 0, count = rowCount(block);
                             i < count;
-                            i++
+                            i += width
                         ) {
                             const row = selection ? selection[i] : i;
                             const code =
@@ -152,7 +153,7 @@ export function createAggregate({ groupby = [], fields, ops, as }, location) {
                                     );
                                 groups[code] = group;
                             }
-                            group.count++;
+                            group.count += width;
                         }
                         continue;
                     }

@@ -1,5 +1,7 @@
 import { physicalIndex, rowCount } from "./block.js";
-import { bindField } from "./fields.js";
+import { bindField, markDenseColumn } from "./fields.js";
+import { isDictionaryColumn } from "./dictionaryColumn.js";
+import { hasCell, isList, isStruct, readCell } from "./nestedColumns.js";
 
 /** @typedef {import("./block.js").Block} Block */
 /** @typedef {import("./block.js").Columns} Columns */
@@ -52,6 +54,70 @@ export function bindBlockRowField(path) {
 }
 
 /**
+ * Arrow batches from one file may alternate row by row after a global sort.
+ * Gather the logical values when selections would produce many tiny blocks.
+ * @param {number} length
+ * @param {(index: number) => Block} blockAt
+ * @param {(index: number) => number} rowAt
+ * @returns {Block | undefined}
+ */
+export function gatherInterleavedDictionaryRows(length, blockAt, rowAt) {
+    if (length < 32) return;
+    const first = blockAt(0);
+    if (
+        first.file === undefined ||
+        !Object.values(first.columns).some(isDictionaryColumn)
+    )
+        return;
+
+    const blocks = new Set([first]);
+    let previous = first;
+    let runs = 1;
+    for (let i = 1; i < length; i++) {
+        const block = blockAt(i);
+        if (block === previous) continue;
+        if (block.file !== first.file) return;
+        blocks.add(block);
+        previous = block;
+        runs++;
+    }
+    if (runs < 32 || runs * 32 < length) return;
+
+    const names = Object.keys(first.columns);
+    for (const block of blocks) {
+        const entries = Object.entries(block.columns);
+        if (
+            block.root ||
+            entries.length !== names.length ||
+            entries.some(
+                ([name, column], i) =>
+                    name !== names[i] || isList(column) || isStruct(column)
+            )
+        )
+            return;
+    }
+
+    const lanes = names.map(() => new Array(length));
+    const dense = names.map(() => true);
+    for (let i = 0; i < length; i++) {
+        const { columns } = blockAt(i);
+        const row = rowAt(i);
+        for (let j = 0; j < names.length; j++) {
+            const column = columns[names[j]];
+            if (hasCell(column, row)) lanes[j][i] = readCell(column, row);
+            else dense[j] = false;
+        }
+    }
+    const columns = Object.fromEntries(
+        names.map((name, i) => {
+            if (dense[i]) markDenseColumn(lanes[i]);
+            return [name, lanes[i]];
+        })
+    );
+    return { length, file: first.file, columns };
+}
+
+/**
  * Publish ordered runs as selections over existing columns. Runs remember
  * their physical file, even when a logical ordering interleaves several files.
  * @param {readonly BlockRow[]} rows
@@ -59,6 +125,13 @@ export function bindBlockRowField(path) {
  * @returns {Block[]}
  */
 export function selectBlockRuns(rows, outputBlock) {
+    const gathered = gatherInterleavedDictionaryRows(
+        rows.length,
+        (i) => (outputBlock ? outputBlock(rows[i].block) : rows[i].block),
+        (i) => rows[i].index
+    );
+    if (gathered) return [gathered];
+
     /** @type {Block[]} */
     const blocks = [];
     let start = 0;

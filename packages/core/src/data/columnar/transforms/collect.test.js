@@ -2,11 +2,40 @@ import { expect, test } from "vitest";
 import { compileExpression } from "../../../paramRuntime/expressionCompiler.js";
 import { snapshot } from "../collector.js";
 import { packRows } from "../fromRows.js";
+import { dictionaryColumn } from "../dictionaryColumn.js";
+import { materializeRows } from "../block.js";
 import { Graph } from "../graph.js";
 import { createCategoricalCoverage } from "./categoricalCoverage.js";
 import { createCollect } from "./collect.js";
 import { createFilter } from "./filter.js";
 import { createFormula } from "./formula.js";
+
+test("bounds the output block count when sorted Arrow batches interleave", () => {
+    const file = {};
+    const blocks = Array.from({ length: 2 }, (_, offset) => ({
+        file,
+        length: 64,
+        columns: {
+            position: Uint32Array.from(
+                { length: 64 },
+                (_, i) => 2 * i + offset
+            ),
+            label: dictionaryColumn(new Uint8Array(64), [
+                offset ? "odd" : "even",
+            ]),
+        },
+    }));
+    const collect = createCollect({ sort: { field: "position" } });
+    const [result] = collect.run([{ key: null, blocks }], {}, {});
+    expect(result.blocks).toHaveLength(1);
+    expect(result.blocks[0].file).toBe(file);
+    expect(Array.from(materializeRows(result.blocks))).toEqual(
+        Array.from({ length: 128 }, (_, position) => ({
+            position,
+            label: position % 2 ? "odd" : "even",
+        }))
+    );
+});
 
 test("groups in tuple encounter order and sorts descending across files without copying the source columns", () => {
     const a = packRows(

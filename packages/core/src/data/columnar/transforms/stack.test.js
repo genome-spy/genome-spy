@@ -2,12 +2,44 @@ import { expect, test } from "vitest";
 import { compileExpression } from "../../../paramRuntime/expressionCompiler.js";
 import { snapshot } from "../collector.js";
 import { packRows } from "../fromRows.js";
+import { materializeRows } from "../block.js";
+import { dictionaryColumn } from "../dictionaryColumn.js";
 import { getContiguousGroups, withOrdering } from "../ordering.js";
 import { createCategoricalCoverage } from "./categoricalCoverage.js";
 import { createFilter } from "./filter.js";
 import { createFormula } from "./formula.js";
 import { createLookup } from "./lookup.js";
 import { createStack } from "./stack.js";
+
+test("gathers interleaved dictionary batches with their computed stack coordinates", () => {
+    const file = {};
+    const blocks = Array.from({ length: 2 }, (_, offset) => ({
+        file,
+        length: 32,
+        columns: {
+            order: Uint32Array.from({ length: 32 }, (_, i) => 2 * i + offset),
+            label: dictionaryColumn(new Uint8Array(32), [
+                offset ? "odd" : "even",
+            ]),
+        },
+    }));
+    const stack = createStack({
+        type: "stack",
+        groupby: [],
+        sort: { field: "order" },
+    });
+    const [result] = stack.run([{ key: null, blocks }], {}, {});
+    expect(result.blocks).toHaveLength(1);
+    expect(result.blocks[0].file).toBe(file);
+    expect(Array.from(materializeRows(result.blocks))).toEqual(
+        Array.from({ length: 64 }, (_, order) => ({
+            order,
+            label: order % 2 ? "odd" : "even",
+            y0: order,
+            y1: order + 1,
+        }))
+    );
+});
 
 test.each(["unknown", "contiguous", "group ends"])(
     "stacks repeated rows in sorted order across files (%s)",
