@@ -113,6 +113,7 @@ export function createAggregate({ groupby = [], fields, ops, as }, location) {
 
     return {
         name: "aggregate",
+        dictionaryKey: dictionaryCount ? keys[0][0] : undefined,
         run(table) {
             return table.map((facet) => {
                 const root = newGroup();

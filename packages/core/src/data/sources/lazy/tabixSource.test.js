@@ -1,4 +1,5 @@
 import {
+    assert,
     afterEach,
     beforeEach,
     describe,
@@ -12,6 +13,8 @@ import {
     readSourceRows,
 } from "../../columnar/tests/sourceFixtures.js";
 import ViewParamRuntime from "../../../paramRuntime/viewParamRuntime.js";
+import { isDictionaryColumn } from "../../columnar/dictionaryColumn.js";
+import ColumnarReadout from "../../columnarReadout.js";
 import { createHeadlessEngine } from "../../../genomeSpy/headlessBootstrap.js";
 import TabixTsvSource from "./tabixTsvSource.js";
 
@@ -157,6 +160,79 @@ describe("TabixSource", () => {
         vi.useRealTimers();
         vi.unstubAllGlobals();
         vi.restoreAllMocks();
+    });
+
+    it("encodes annotated categories independently for each file in a lazy publication", async () => {
+        for (const [file, labels] of [
+            ["A", ["exon", "gene"]],
+            ["B", ["gene", "UTR"]],
+        ]) {
+            linesByUrl.set(
+                "https://example.org/" + file + ".tsv.gz",
+                Array.from(
+                    { length: 160 },
+                    (_, i) =>
+                        `chr1\t${i}\t${i + 1}\t${labels[i % labels.length]}`
+                )
+            );
+        }
+        const { view, context } = await createHeadlessEngine({
+            baseUrl: "https://example.org/",
+            data: {
+                lazy: {
+                    type: "tabix",
+                    url: {
+                        template: "{part}.tsv.gz",
+                        field: "part",
+                        values: ["A", "B"],
+                    },
+                    debounce: 0,
+                },
+            },
+            mark: "point",
+            encoding: {
+                x: {
+                    field: "start",
+                    type: "locus",
+                    scale: {
+                        domain: [0, 200],
+                        assembly: { contigs: [{ name: "chr1", size: 1000 }] },
+                    },
+                },
+                color: { field: "value", type: "nominal" },
+            },
+        });
+        onTestFinished(() => view.disposeSubtree());
+        const source = context.dataFlow.dataSources.find(
+            (source) => source instanceof TabixTsvSource
+        );
+        await source.requestInterval([0, 200]);
+        const unit = view
+            .getDescendants()
+            .find((view) => view.getDataReadout());
+        const readout = unit.getDataReadout();
+        assert(readout instanceof ColumnarReadout);
+        const { blocks } = readout.snapshot.facets[0];
+        expect(
+            blocks.every((block) => isDictionaryColumn(block.columns.value))
+        ).toBe(true);
+        expect(
+            Array.from(new Set(blocks.map((block) => block.file)))
+        ).toMatchObject([
+            { url: "https://example.org/A.tsv.gz" },
+            { url: "https://example.org/B.tsv.gz" },
+        ]);
+        expect(unit.getScaleResolution("color").getDomain()).toEqual([
+            "exon",
+            "gene",
+            "UTR",
+        ]);
+        expect(
+            Array.from(readout.getData()).find((row) => row.part === "B")
+        ).toMatchObject({
+            part: "B",
+            value: "gene",
+        });
     });
 
     it("loads multiple URL/index descriptors and tags parsed rows", async () => {

@@ -18,6 +18,7 @@ export function createFilter({ expr }, compile, facetBindings) {
     return {
         name: "filter",
         parameters: expression.parameters,
+        indexedExpressionFields: expression.indexedFields,
         run(input, values) {
             const output = mapBlocks(input, (block, facet) => {
                 const count = rowCount(block);

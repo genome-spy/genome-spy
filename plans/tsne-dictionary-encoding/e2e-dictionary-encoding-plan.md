@@ -54,6 +54,7 @@ add a specialized coverage or lookup implementation.
   prototype's byte-code settings as benchmark inputs and set production budgets
   from eager and lazy measurements. Callers keep the original column on a
   rejected conversion.
+
 - [ColumnarViewBinding](../../packages/core/src/data/columnarViewBinding.js)
   owns field hints and source sharing. The
   [publication adapter](../../packages/core/src/data/sources/sourcePublication.js)
@@ -62,6 +63,14 @@ add a specialized coverage or lookup implementation.
   branches settle. It can reuse an owned block when no column changes. Native
   format adapters continue to publish existing codes directly. A parser can call
   the shared builder earlier if profiling justifies fusing parsing and encoding.
+
+The source implementation uses byte codes and caps attempted rows across the
+publication. The initial budgets are two million rows for eager publications and
+262,144 for lazy windows. High-cardinality columns can reject before a full code
+buffer is allocated. Direct fields used by an indexed Filter or Formula keep
+their ordinary representation when the encoder would otherwise move that
+expression to its record fallback. Recheck the budgets with the production
+replay.
 
 Apache Arrow's
 [dictionary layout](https://arrow.apache.org/docs/format/Columnar.html#dictionary-encoded-layout)
@@ -111,7 +120,7 @@ because this layout matters to execution as well as storage.
 | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Share or reorder rows            | Use the current selection and lane-sharing behavior in Filter, Project, and compatible Collect, Stack, and Cross paths. Verify expressions, Collect sorting and grouping, picking, and ordinary row reads through the shared field readers. Preserve file identity, row order, and valid ordering metadata.                                                                                                                                                                                                                   |
 | Gather or coalesce lanes         | Audit the existing gathers in Collect, Stack, MergeFacets, and other transforms that construct new blocks. Reuse the dictionary for gathered codes from a compatible lane. Keep the bounded logical gather for mixed layouts or conflicting dictionaries until a concrete consumer warrants re-encoding. Exercise mixed inputs with an ordinary first block and verify the block-count guard on interleaved same-file batches. General MergeFacets copy reduction stays in its separate work.                                 |
-| Build a categorical field        | Evaluate schema-derived labels from RegexFold as the first derived case. Its output can potentially carry a small dictionary known at binding. Measure whether grouped Collect can reuse that vocabulary for direct buckets, using the FUSE methylation example from #769. A computed categorical output can use the same bounded builder after materialization when its downstream reuse is proven. Keep an internal encoding operator optional until a composed example needs it.                                           |
+| Build a categorical field        | Give RegexFold a direct output path. It resolves captured labels from the participating file schema at runtime, before the output row loop, and can write their indices in existing order. A direct Project alias reuses its input lane. Use the shared bounded encoder on a materialized Formula result when downstream hints show reuse. Route these hints to the original producer and leave its inputs governed by their own consumers.                                                                                   |
 | Consume categories in reductions | Retain single-field count and compare exact ordered groups for mixed plain and encoded blocks. Measure any proposed extension in a real consumer before adding it. For grouped Collect, Lookup, or categoricalCoverage, account for vocabulary mapping and allocation as well as the kernel. Preserve composite keys, defaults, null handling, output order, and ordinary grouping through existing logical reads. Use ChromHMM to verify coverage and lookup parity. Its previous result keeps specialized kernels optional. |
 
 Code equality is meaningful within a common dictionary. Across dictionaries,
@@ -119,6 +128,16 @@ remap by logical value, including duplicate labels and equal labels at different
 indices. Share the categorical bind/remap code only when two real consumers have
 the same lifetime and semantics. The reducer that owns grouping and order also
 owns its accumulators.
+
+For RegexFold, use one vocabulary per resolved layout in a run and size codes
+for that vocabulary. A direct emission path avoids first building the label
+array. Compare that output in FUSE, including the cost of preparing it. Grouped
+Collect slot indexing remains a measured, independent decision. For Formula,
+evaluate the existing compiled expression as-is and attempt conversion only on
+the authored output field. A parameter update can change vocabulary or return
+ordinary values. Prove the derived path with a Formula output reused by a
+categorical view and grouped count. An arbitrary expression or a projected alias
+can use the normal logical readers throughout.
 
 ## Scale domain and rendering work
 
@@ -156,9 +175,10 @@ owns its accumulators.
    commit `perf(core): encode nominated source columns once per publication`.
 2. **Preserve categories through transforms.** Add composition regressions for
    lane sharing and gathering, then keep codes in existing gathers where the
-   layout permits it. Compare FUSE RegexFold and grouped Collect with ordinary
-   labels, including preparation and output costs. Ship derived or specialized
-   paths when those runs justify them. Tentative commit
+   layout permits it. Add direct RegexFold emission and bounded conversion of
+   repeatedly used Formula output. Compare FUSE RegexFold and grouped Collect
+   with ordinary labels, including preparation and output costs. Keep new
+   consumer kernels gated on their individual measurements. Tentative commit
    `perf(core): retain categorical codes through columnar transforms`.
 3. **Consolidate categorical reads and qualify the full path.** Finish mixed
    source, lazy domain, and renderer parity. Keep one logical readout path for

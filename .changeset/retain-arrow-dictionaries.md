@@ -4,4 +4,5 @@
 
 <!-- category: improvement -->
 
-Prepare large Arrow-backed charts with dictionary-encoded categories faster.
+Prepare large categorical datasets faster by retaining Arrow dictionaries and
+encoding repeated labels in columns used by eligible scales and transforms.

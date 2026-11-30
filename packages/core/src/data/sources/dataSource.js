@@ -191,12 +191,22 @@ export default class DataSource {
         // override
     }
 
+    /** @protected */
+    get supportsDictionaryEncoding() {
+        return false;
+    }
+
     /**
      * Publish the staged files or the loader failure.
      * @param {boolean} [successful]
      * @param {unknown} [error]
+     * @param {boolean} [encodeCategories] Whether Core may encode hinted string columns.
      */
-    complete(successful = true, error) {
+    complete(
+        successful = true,
+        error,
+        encodeCategories = this.supportsDictionaryEncoding
+    ) {
         this.completed = true;
         this.resultError = error;
         if (!this.#submit) return;
@@ -210,7 +220,12 @@ export default class DataSource {
 
         /** @type {SourcePublication} */
         const publication = successful
-            ? { status: "ready", files, loadedDomain: coverage?.slice() }
+            ? {
+                  status: "ready",
+                  files,
+                  loadedDomain: coverage?.slice(),
+                  ...(encodeCategories && { encodeCategories }),
+              }
             : {
                   status: "failed",
                   error:

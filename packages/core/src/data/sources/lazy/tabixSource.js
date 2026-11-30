@@ -58,6 +58,11 @@ export default class TabixSource extends IntervalUrlSource {
         });
     }
 
+    /** @protected */
+    get supportsDictionaryEncoding() {
+        return true;
+    }
+
     /**
      * @param {import("../urlDescriptor.js").UrlDescriptor} descriptor
      * @param {typeof import("@gmod/tabix").TabixIndexedFile} TabixIndexedFile

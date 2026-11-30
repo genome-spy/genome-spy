@@ -7,6 +7,7 @@ import {
     createPublish,
 } from "./columnar/index.js";
 import ColumnarReadout from "./columnarReadout.js";
+import { fieldPath } from "./columnar/fields.js";
 import {
     bindColumnarOperator,
     getLocusGenome,
@@ -24,7 +25,8 @@ import SingleAxisLazySource from "./sources/lazy/singleAxisLazySource.js";
 import NamedSource, { isNamedData } from "./sources/namedSource.js";
 import UrlSource from "./sources/urlSource.js";
 import { getAuxiliaryDataInput } from "./transforms/auxiliaryData.js";
-import { isFieldDef } from "../encoder/encoder.js";
+import { getEncoderAccessors, isFieldDef } from "../encoder/encoder.js";
+import { isScaleAccessor } from "../encoder/accessor.js";
 import { annotateSpecError } from "../utils/specError.js";
 import UnitView from "../view/unitView.js";
 import {
@@ -91,6 +93,8 @@ export default class ColumnarViewBinding {
     #publicationLoads = new WeakMap();
     /** @type {Map<Handle, {location: import("../types/embedApi.js").SpecLocation, spec?: Transform}>} */
     #transformOrigins = new Map();
+    /** @type {Map<Handle, Map<string, number>>} */
+    #dictionaryHints = new Map();
     /** @type {Set<Handle>} */
     #authoredIdentifiers = new Set();
     /** @type {Map<Handle, View>} */
@@ -173,6 +177,7 @@ export default class ColumnarViewBinding {
         const bound = this.#bindViews(views);
         const { dataFlow, textMetrics } = root.context;
         initializeBoundViews(bound);
+        this.#refreshDictionaryHints();
         onDataFlowBuilt?.(dataFlow);
         const sources = this.#initializing
             ? this.#sources.values()
@@ -714,7 +719,13 @@ export default class ColumnarViewBinding {
         const sources = new Map();
         for (const [handle, publication] of this.#pendingSources) {
             try {
-                sources.set(handle, toSourceUpdate(publication));
+                sources.set(
+                    handle,
+                    toSourceUpdate(
+                        publication,
+                        this.#dictionaryHints.get(handle)
+                    )
+                );
             } catch (error) {
                 const source = this.#sourceForHandle(handle);
                 if (!(source instanceof UrlSource)) throw error;
@@ -848,6 +859,119 @@ export default class ColumnarViewBinding {
             .find((binding) => binding.handle === handle)?.source;
     }
 
+    #refreshDictionaryHints() {
+        this.#dictionaryHints.clear();
+        for (const { view, relation } of this.#views.values()) {
+            if (!(view instanceof UnitView) || !view.mark.encoders) continue;
+            for (const encoder of Object.values(view.mark.encoders)) {
+                for (const accessor of getEncoderAccessors(encoder)) {
+                    const definition = accessor.channelDef;
+                    const binding = accessor.fieldBinding;
+                    if (
+                        !binding ||
+                        binding.normalize ||
+                        !isScaleAccessor(accessor) ||
+                        !isFieldDef(definition)
+                    )
+                        continue;
+                    const type = view
+                        .getScaleResolution(accessor.scaleChannel)
+                        ?.getResolvedScaleType();
+                    if (
+                        type !== "ordinal" &&
+                        type !== "band" &&
+                        type !== "point"
+                    )
+                        continue;
+
+                    const domainUse =
+                        !(
+                            "domainInert" in definition &&
+                            definition.domainInert
+                        ) &&
+                        (!("scale" in definition) ||
+                            definition.scale?.domain === undefined);
+                    const path = fieldPath(binding.field);
+                    if (path.length === 1)
+                        this.#addDictionaryHint(
+                            this.#dictionaryOrigin(relation, path[0]),
+                            domainUse ? 2 : 1
+                        );
+                }
+            }
+        }
+        for (const [handle, { spec }] of this.#transformOrigins) {
+            if (spec?.type !== "aggregate") continue;
+            const field = this.#graph.getOperator(handle).dictionaryKey;
+            if (field === undefined) continue;
+            this.#addDictionaryHint(
+                this.#dictionaryOrigin(handle, field, true),
+                1
+            );
+        }
+        for (const [handle, { spec }] of this.#transformOrigins) {
+            if (spec?.type !== "filter" && spec?.type !== "formula") continue;
+            for (const field of this.#graph.getOperator(handle)
+                .indexedExpressionFields ?? []) {
+                const input = this.#dictionaryOrigin(handle, field, true);
+                if (input)
+                    this.#dictionaryHints
+                        .get(input.handle)
+                        ?.delete(input.field);
+            }
+        }
+    }
+
+    /** @param {{handle: Handle, field: string} | undefined} origin @param {number} uses */
+    #addDictionaryHint(origin, uses) {
+        if (!origin) return;
+        const { handle, field } = origin;
+        let fields = this.#dictionaryHints.get(handle);
+        if (!fields) this.#dictionaryHints.set(handle, (fields = new Map()));
+        fields.set(field, (fields.get(field) ?? 0) + uses);
+    }
+
+    /** @param {Handle} relation @param {string} field @param {boolean} [fromInput] */
+    #dictionaryOrigin(relation, field, fromInput = false) {
+        const relations = this.#graph.primaryPath(relation);
+        if (fromInput) relations.next();
+        for (const handle of relations) {
+            const operator = this.#graph.getOperator(handle);
+            if (!operator) return { handle, field };
+
+            switch (operator.name) {
+                case "filter":
+                case "collect":
+                case "sample":
+                case "identifier":
+                case "publish":
+                    break;
+                case "linearizeGenomicCoordinate": {
+                    const spec = this.#transformOrigins.get(handle)?.spec;
+                    if (
+                        spec?.type !== "linearizeGenomicCoordinate" ||
+                        [spec.as].flat().includes(field)
+                    )
+                        return;
+                    break;
+                }
+                case "formula": {
+                    const spec = this.#transformOrigins.get(handle)?.spec;
+                    if (spec?.type !== "formula" || spec.as === field) return;
+                    break;
+                }
+                case "project": {
+                    const input = operator.traceDictionaryInput(field);
+                    if (input === undefined) return;
+                    field = input;
+                    break;
+                }
+                default:
+                    return;
+            }
+        }
+    }
+
     /** @param {ReadonlySet<View>} views */
     #handlesForDisposal(views) {
         const handles = new Set(
@@ -908,6 +1032,7 @@ export default class ColumnarViewBinding {
         for (const [output, handle] of this.#produced) {
             if (handles.has(handle)) this.#produced.delete(output);
         }
+        this.#refreshDictionaryHints();
         if (!this.#views.size) {
             this.runtime.cancelUpdate(this.#settle);
             this.#clearPending();

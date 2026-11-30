@@ -20,6 +20,7 @@ export function createFormula({ expr, as }, compile, facetBindings) {
     return {
         name: "formula",
         parameters: expression.parameters,
+        indexedExpressionFields: expression.indexedFields,
         run(input, values) {
             const output = mapBlocks(input, (source, facet) => {
                 const block = separateRepeatedRows(source);

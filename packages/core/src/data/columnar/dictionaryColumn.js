@@ -1,6 +1,14 @@
 /** @typedef {Int8Array | Uint8Array | Int16Array | Uint16Array | Int32Array | Uint32Array} DictionaryCodes */
 /** @typedef {readonly (string | null)[]} Dictionary */
 /** @typedef {ArrayLike<unknown> & Readonly<{kind: "dictionary", codes: DictionaryCodes, dictionary: Dictionary, validity?: Uint8Array}>} DictionaryColumn */
+/** @typedef {{ remaining: number }} DictionaryBudget */
+
+// Keep the additional synchronous work bounded across the columns of one
+// publication. Lazy updates have a smaller budget because they run while panning.
+/** @param {boolean} [lazy] @returns {DictionaryBudget} */
+export function dictionaryBudget(lazy = false) {
+    return { remaining: lazy ? 262_144 : 2_000_000 };
+}
 
 /**
  * Codes and validity are borrowed immutable buffers. Invalid bits represent
@@ -26,6 +34,59 @@ export function isDictionaryColumn(column) {
         /** @type {DictionaryColumn | undefined} */ (column)?.kind ===
         "dictionary"
     );
+}
+
+/**
+ * Encode a complete string lane when byte codes and a small vocabulary fit.
+ * A prefix buffer avoids allocating a full code lane for early rejections.
+ * @param {ArrayLike<unknown>} values
+ * @param {DictionaryBudget} budget
+ * @returns {DictionaryColumn | undefined}
+ */
+export function encodeStringColumn(values, budget) {
+    const length = values.length;
+    if (
+        length < 128 ||
+        length > budget.remaining ||
+        (typeof values[0] !== "string" && values[0] !== null)
+    ) {
+        return;
+    }
+    const maxLevels = Math.min(256, Math.floor(length / 8));
+    const prefixLength = Math.min(512, length);
+    let codes = new Uint8Array(prefixLength);
+    /** @type {(string | null)[]} */
+    const dictionary = [];
+    /** @type {Map<string | null, number>} */
+    const slots = new Map();
+    let textUnits = 0;
+
+    let row = 0;
+    for (; row < length; row++) {
+        const value = values[row];
+        if (typeof value !== "string" && value !== null) break;
+        const label = /** @type {string | null} */ (value);
+        const labelUnits = (label?.length ?? 0) + 1;
+        if (labelUnits > length) break;
+        let code = slots.get(label);
+        if (code === undefined) {
+            textUnits += labelUnits;
+            if (dictionary.length === maxLevels || textUnits > length) break;
+            code = dictionary.length;
+            dictionary.push(label);
+            slots.set(label, code);
+        }
+        if (row === prefixLength) {
+            const full = new Uint8Array(length);
+            full.set(codes);
+            codes = full;
+        }
+        codes[row] = code;
+    }
+
+    budget.remaining -= Math.min(row + 1, length);
+    if (row === length)
+        return dictionaryColumn(codes, Object.freeze(dictionary));
 }
 
 /** @param {Uint8Array} validity @param {number} row */

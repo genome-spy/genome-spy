@@ -1,4 +1,5 @@
 import {
+    assert,
     afterEach,
     beforeEach,
     describe,
@@ -8,6 +9,8 @@ import {
     vi,
 } from "vitest";
 import { readoutForSource } from "../../columnar/tests/sourceFixtures.js";
+import { isDictionaryColumn } from "../../columnar/dictionaryColumn.js";
+import ColumnarReadout from "../../columnarReadout.js";
 import { createHeadlessEngine } from "../../../genomeSpy/headlessBootstrap.js";
 import ViewParamRuntime from "../../../paramRuntime/viewParamRuntime.js";
 import BigBedSource from "./bigBedSource.js";
@@ -187,6 +190,73 @@ describe("BigBedSource", () => {
     afterEach(() => {
         vi.useRealTimers();
         vi.unstubAllGlobals();
+    });
+
+    it("encodes nominated state names across successive window publications", async () => {
+        const url = "https://example.org/states.bb";
+        autoSqlByUrl.set(
+            url,
+            `table states
+            "Chromatin states"
+            (
+                string chrom; "Chromosome"
+                uint chromStart; "Start"
+                uint chromEnd; "End"
+                string name; "State"
+            )`
+        );
+        /** @param {number} offset @param {string[]} labels */
+        const data = (offset, labels) =>
+            Array.from({ length: 256 }, (_, i) => ({
+                start: offset + i,
+                end: offset + i + 1,
+                rest: labels[i % labels.length],
+            }));
+        pendingFeatures.set(0, Promise.resolve(data(0, ["S1", "S2"])));
+        pendingFeatures.set(500, Promise.resolve(data(500, ["S2", "S3"])));
+        const { view, context } = await createHeadlessEngine({
+            data: {
+                lazy: { type: "bigbed", url, windowSize: 300, debounce: 0 },
+            },
+            mark: "rect",
+            encoding: {
+                x: {
+                    chrom: "chrom",
+                    pos: "chromStart",
+                    type: "locus",
+                    scale: {
+                        domain: [0, 300],
+                        assembly: { contigs: [{ name: "chr1", size: 1000 }] },
+                    },
+                },
+                x2: { chrom: "chrom", pos: "chromEnd" },
+                color: { field: "name", type: "nominal" },
+            },
+        });
+        onTestFinished(() => view.disposeSubtree());
+        const source = context.dataFlow.dataSources.find(
+            (source) => source instanceof BigBedSource
+        );
+        const unit = view
+            .getDescendants()
+            .find((view) => view.getDataReadout());
+        const readout = unit.getDataReadout();
+        assert(readout instanceof ColumnarReadout);
+        await source.requestInterval([0, 300]);
+        const first = readout.snapshot.facets[0].blocks[0].columns.name;
+        expect(isDictionaryColumn(first)).toBe(true);
+        expect(unit.getScaleResolution("color").getDomain()).toEqual([
+            "S1",
+            "S2",
+        ]);
+        await source.requestInterval([500, 800]);
+        const second = readout.snapshot.facets[0].blocks[0].columns.name;
+        expect(isDictionaryColumn(second)).toBe(true);
+        expect(second).not.toBe(first);
+        expect(readout.snapshot.readRow(0)).toMatchObject({ name: "S2" });
+        expect(readout.snapshot.facets[0].metadata.loadedDomain).toEqual([
+            500, 800,
+        ]);
     });
 
     it("opens a single normalized URL only when requested", async () => {

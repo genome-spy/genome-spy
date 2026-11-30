@@ -30,6 +30,7 @@ import {
 const gzipMimeTypes = new Set(["application/gzip", "application/x-gzip"]);
 const textDecoder = new TextDecoder();
 const builtInDelimitedReaders = { csv: formats("csv"), tsv: formats("tsv") };
+const builtInJsonReader = formats("json");
 
 /**
  * Loads eager data from URLs and transparently decompresses gzip-compatible
@@ -107,6 +108,7 @@ export default class UrlSource extends DataSource {
 
         /** @type {(Error & { errorPhase?: import("../../types/embedApi.js").DataLoadingEntry["errorPhase"] }) | undefined} */
         let error;
+        let encodeCategories = false;
         try {
             const url = withoutExprRef(this.params.url);
 
@@ -130,17 +132,19 @@ export default class UrlSource extends DataSource {
                 const reader = /** @type {ColumnarFormat | undefined} */ (
                     formats(format.type)
                 );
+                const builtInDelimited =
+                    isCsvDataFormat(format) &&
+                    reader === builtInDelimitedReaders[format.type];
+                encodeCategories =
+                    builtInDelimited ||
+                    (format.type === "json" && reader === builtInJsonReader);
                 /** @type {((content: string | ArrayBuffer) => Block | Promise<Block | Block[]>) | undefined} */
                 let readColumns;
                 if (
                     this.acceptColumnBlock &&
                     descriptors.every((entry) => !entry.fields)
                 ) {
-                    if (
-                        type === "text" &&
-                        isCsvDataFormat(format) &&
-                        reader === builtInDelimitedReaders[format.type]
-                    ) {
+                    if (type === "text" && builtInDelimited) {
                         readColumns = (/** @type {string} */ content) =>
                             readDelimitedColumns(
                                 content,
@@ -243,7 +247,7 @@ export default class UrlSource extends DataSource {
 
         // Finish failed/empty streams too, but never retry completion if it throws.
         try {
-            this.complete(!error, error);
+            this.complete(!error, error, encodeCategories);
         } catch (cause) {
             error ??= cause;
         }

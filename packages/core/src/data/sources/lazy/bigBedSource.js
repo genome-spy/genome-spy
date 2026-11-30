@@ -55,6 +55,11 @@ export default class BigBedSource extends IntervalUrlSource {
         return "bigBedSource";
     }
 
+    /** @protected */
+    get supportsDictionaryEncoding() {
+        return true;
+    }
+
     /**
      * @param {import("../urlDescriptor.js").UrlDescriptor} descriptor
      * @param {typeof import("@gmod/bbi").BigBed} BigBed

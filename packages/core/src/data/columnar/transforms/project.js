@@ -21,6 +21,10 @@ export function createProject({ fields, as }, locate = fieldPath) {
         as ?? paths.map((path, i) => (path.length === 1 ? path[0] : fields[i]));
     return {
         name: "project",
+        traceDictionaryInput(field) {
+            const path = paths[names.lastIndexOf(field)];
+            return path?.length === 1 ? path[0] : undefined;
+        },
         run(input) {
             return mapBlocks(input, (block) => {
                 const columns = Object.fromEntries(
