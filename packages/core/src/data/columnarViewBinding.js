@@ -54,6 +54,15 @@ import {
 /** @typedef {{view: View, handles: Set<Handle>, sources: Set<SourceBinding>, subscriptions: (() => void)[], relation?: Handle, sourceDependencies?: readonly SourceBinding[], linearizedX?: import("../spec/channel.js").Encoding["x"], dataSource?: DataSource, readout?: ColumnarReadout, binding: boolean}} BoundView */
 /** @typedef {{delay: number, timer?: ReturnType<typeof setTimeout>}} ReplayTimer */
 
+const dictionaryPassthrough = new Set([
+    "filter",
+    "collect",
+    "sample",
+    "identifier",
+    "publish",
+    "formula",
+]);
+
 /**
  * Attach the columnar graph before initializing its Core consumers.
  * @param {View} root
@@ -93,10 +102,8 @@ export default class ColumnarViewBinding {
     #publicationLoads = new WeakMap();
     /** @type {Map<Handle, {location: import("../types/embedApi.js").SpecLocation, spec?: Transform}>} */
     #transformOrigins = new Map();
-    /** @type {Map<Handle, Map<string, number>>} */
+    /** @type {Map<Handle, Map<string, number>>} Zero keeps an indexed expression input plain. */
     #dictionaryHints = new Map();
-    /** @type {Set<Handle>} RegexFold producers whose key needs indexed label reads. */
-    #plainFoldOutputs = new Set();
     /** @type {Set<Handle>} */
     #authoredIdentifiers = new Set();
     /** @type {Map<Handle, View>} */
@@ -556,21 +563,17 @@ export default class ColumnarViewBinding {
                         : undefined;
                 /** @type {Handle} */
                 let output;
-                const encodeOutput =
-                    spec.type === "formula"
-                        ? () =>
-                              (this.#dictionaryHints
-                                  .get(output)
-                                  ?.get(spec.as) ?? 0) >= 2
-                        : spec.type === "regexFold"
-                          ? () => !this.#plainFoldOutputs.has(output)
-                          : undefined;
+                const dictionaryHint =
+                    spec.type === "formula" || spec.type === "regexFold"
+                        ? (/** @type {string} */ field) =>
+                              this.#dictionaryHints.get(output)?.get(field)
+                        : undefined;
                 const { operator, refs, debounce } = bindColumnarOperator(
                     spec,
                     view,
                     sideSource,
                     this.#facetBindings(relation, view),
-                    encodeOutput
+                    dictionaryHint
                 );
                 const sides = auxiliary && {
                     [spec.type]: this.#bindTransforms(
@@ -876,7 +879,6 @@ export default class ColumnarViewBinding {
 
     #refreshDictionaryHints() {
         this.#dictionaryHints.clear();
-        this.#plainFoldOutputs.clear();
         for (const { view, relation } of this.#views.values()) {
             if (!(view instanceof UnitView) || !view.mark.encoders) continue;
             for (const encoder of Object.values(view.mark.encoders)) {
@@ -916,31 +918,19 @@ export default class ColumnarViewBinding {
                 }
             }
         }
-        for (const [handle, { spec }] of this.#transformOrigins) {
-            if (spec?.type !== "aggregate") continue;
-            const field = this.#graph.getOperator(handle).dictionaryKey;
-            if (field === undefined) continue;
-            this.#addDictionaryHint(
-                this.#dictionaryOrigin(handle, field, true),
-                1
-            );
-        }
-        for (const [handle, { spec }] of this.#transformOrigins) {
-            if (spec?.type !== "filter" && spec?.type !== "formula") continue;
-            for (const field of this.#graph.getOperator(handle)
-                .indexedExpressionFields ?? []) {
-                const input = this.#dictionaryOrigin(handle, field, true);
-                if (input) {
-                    this.#dictionaryHints
-                        .get(input.handle)
-                        ?.delete(input.field);
-                    if (
-                        this.#graph.getOperator(input.handle)?.name ===
-                        "regexFold"
-                    ) {
-                        this.#plainFoldOutputs.add(input.handle);
-                    }
-                }
+        for (const handle of this.#transformOrigins.keys()) {
+            const { dictionaryKey, indexedExpressionFields } =
+                this.#graph.getOperator(handle);
+            if (dictionaryKey !== undefined)
+                this.#addDictionaryHint(
+                    this.#dictionaryOrigin(handle, dictionaryKey, true),
+                    1
+                );
+            for (const field of indexedExpressionFields ?? []) {
+                this.#addDictionaryHint(
+                    this.#dictionaryOrigin(handle, field, true),
+                    0
+                );
             }
         }
     }
@@ -951,7 +941,11 @@ export default class ColumnarViewBinding {
         const { handle, field } = origin;
         let fields = this.#dictionaryHints.get(handle);
         if (!fields) this.#dictionaryHints.set(handle, (fields = new Map()));
-        fields.set(field, (fields.get(field) ?? 0) + uses);
+        const previous = fields.get(field);
+        fields.set(
+            field,
+            uses === 0 || previous === 0 ? 0 : (previous ?? 0) + uses
+        );
     }
 
     /** @param {Handle} relation @param {string} field @param {boolean} [fromInput] */
@@ -963,33 +957,10 @@ export default class ColumnarViewBinding {
             if (!operator || operator.dictionaryOutput === field)
                 return { handle, field };
 
-            switch (operator.name) {
-                case "filter":
-                case "collect":
-                case "sample":
-                case "identifier":
-                case "publish":
-                    break;
-                case "linearizeGenomicCoordinate": {
-                    const spec = this.#transformOrigins.get(handle)?.spec;
-                    if (
-                        spec?.type !== "linearizeGenomicCoordinate" ||
-                        [spec.as].flat().includes(field)
-                    )
-                        return;
-                    break;
-                }
-                case "formula":
-                    break;
-                case "project": {
-                    const input = operator.traceDictionaryInput(field);
-                    if (input === undefined) return;
-                    field = input;
-                    break;
-                }
-                default:
-                    return;
-            }
+            if (operator.traceDictionaryInput) {
+                field = operator.traceDictionaryInput(field);
+                if (field === undefined) return;
+            } else if (!dictionaryPassthrough.has(operator.name)) return;
         }
     }
 

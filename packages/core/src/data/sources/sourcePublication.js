@@ -15,7 +15,7 @@ import { getColumn } from "../columnar/fields.js";
 /**
  * Convert an accepted publication, preserving order and physical file identity.
  * @param {SourcePublication} publication
- * @param {ReadonlyMap<string, number>} [dictionaryHints] Fields weighted by downstream uses.
+ * @param {ReadonlyMap<string, number>} [dictionaryHints] Positive weights nominate fields.
  * @returns {import("../columnar/graph.js").SourceUpdate}
  */
 export function toSourceUpdate(publication, dictionaryHints) {
@@ -24,7 +24,9 @@ export function toSourceUpdate(publication, dictionaryHints) {
     const fields =
         publication.encodeCategories &&
         dictionaryHints &&
-        [...dictionaryHints].sort((a, b) => b[1] - a[1]);
+        [...dictionaryHints.entries().filter(([, uses]) => uses > 0)].sort(
+            (a, b) => b[1] - a[1]
+        );
     const budget = fields?.length
         ? dictionaryBudget(!!loadedDomain)
         : undefined;

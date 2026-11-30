@@ -69,11 +69,11 @@ export async function installTsvControls(override, phase, arm) {
                 const requested = new Map(hints);
                 ${arm === "rejected-id" ? 'requested.set("rowId", 4);' : ""}
                 const result = toSourceUpdateImpl(publication, requested);
-                info.nominated = Object.fromEntries(requested);
+                info.nominated = Object.fromEntries(requested.entries().filter(([, uses]) => uses > 0));
                 info.encoded = [];
                 info.rejected = [];
                 const [{ columns }] = result.table[0].blocks;
-                for (const field of requested.keys()) {
+                for (const field of Object.keys(info.nominated)) {
                     const fields = columns[field]?.kind === "dictionary" ? info.encoded : info.rejected;
                     fields.push(field);
                 }

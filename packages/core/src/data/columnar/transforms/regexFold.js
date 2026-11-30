@@ -10,12 +10,12 @@ import { hasCell, isList, isStruct, readCell } from "../nestedColumns.js";
 
 /**
  * @param {{columnRegex: string | string[], asValue: string | string[], skipRegex?: string, asKey?: string}} spec
- * @param {() => boolean} [encodeOutput]
+ * @param {(field: string) => number | undefined} [dictionaryHint] Zero keeps the key plain.
  * @returns {import("../graph.js").Operator}
  */
 export function createRegexFold(
     { columnRegex, asValue, skipRegex, asKey = "sample" },
-    encodeOutput = () => true
+    dictionaryHint
 ) {
     const patterns = [columnRegex].flat().map((pattern) => new RegExp(pattern));
     const names = [asValue].flat();
@@ -85,7 +85,7 @@ export function createRegexFold(
                     dictionaryOutput !== undefined &&
                     length >= 128 &&
                     count >= 8 &&
-                    encodeOutput()
+                    dictionaryHint?.(asKey) !== 0
                         ? allocateDictionaryCodes(length, layout.samples.size)
                         : undefined;
                 const columns = fields.map((_, i) =>

@@ -61,20 +61,22 @@ export function bindBlockRowField(path) {
 /**
  * Arrow batches from one file may alternate row by row after a global sort.
  * Gather the logical values when selections would produce many tiny blocks.
- * @param {number} length
- * @param {(index: number) => Block} blockAt
- * @param {(index: number) => number} rowAt
+ * @template Row
+ * @param {ArrayLike<Row>} rows
+ * @param {(row: Row) => Block} blockFor
+ * @param {(row: Row) => number} indexFor
  * @param {boolean} [hasDictionaryCandidate] Whether any available block contains a dictionary.
  * @returns {Block | undefined}
  */
-export function gatherInterleavedDictionaryRows(
-    length,
-    blockAt,
-    rowAt,
+function gatherInterleavedDictionaryRows(
+    rows,
+    blockFor,
+    indexFor,
     hasDictionaryCandidate
 ) {
+    const { length } = rows;
     if (length < 32) return;
-    const first = blockAt(0);
+    const first = blockFor(rows[0]);
     if (
         first.file === undefined ||
         !(
@@ -88,7 +90,7 @@ export function gatherInterleavedDictionaryRows(
     let previous = first;
     let runs = 1;
     for (let i = 1; i < length; i++) {
-        const block = blockAt(i);
+        const block = blockFor(rows[i]);
         if (block === previous) continue;
         if (block.file !== first.file) return;
         blocks.add(block);
@@ -140,8 +142,8 @@ export function gatherInterleavedDictionaryRows(
     );
     const dense = names.map(() => true);
     for (let i = 0; i < length; i++) {
-        const { columns } = blockAt(i);
-        const row = rowAt(i);
+        const { columns } = blockFor(rows[i]);
+        const row = indexFor(rows[i]);
         for (let j = 0; j < names.length; j++) {
             if (!lanes[j]) continue;
             const column = columns[names[j]];
@@ -158,9 +160,9 @@ export function gatherInterleavedDictionaryRows(
                         length,
                         (index) =>
                             /** @type {import("./dictionaryColumn.js").DictionaryColumn} */ (
-                                blockAt(index).columns[name]
+                                blockFor(rows[index]).columns[name]
                             ),
-                        rowAt,
+                        (index) => indexFor(rows[index]),
                         dictionaries[i]
                     ),
                 ];
@@ -196,18 +198,42 @@ function gatherSharedDictionary(length, columnAt, rowAt, dictionary) {
 }
 
 /**
- * Publish ordered runs as selections over existing columns. Runs remember
- * their physical file, even when a logical ordering interleaves several files.
  * @param {readonly BlockRow[]} rows
  * @param {(block: Block) => Block} [outputBlock] Replaces the columns for a sorted run.
  * @param {boolean} [hasDictionaryCandidate] Whether any available block contains a dictionary.
- * @returns {Block[]}
  */
 export function selectBlockRuns(rows, outputBlock, hasDictionaryCandidate) {
+    return selectOrderedRows(
+        rows,
+        (row) => row.block,
+        (row) => row.index,
+        hasDictionaryCandidate,
+        outputBlock
+    );
+}
+
+/**
+ * Publish ordered runs as selections over their original file blocks.
+ * Coalesce highly interleaved dictionary batches when they share one file.
+ * @template Row
+ * @param {ArrayLike<Row>} rows
+ * @param {(row: Row) => Block} blockFor
+ * @param {(row: Row) => number} indexFor
+ * @param {boolean} [hasDictionaryCandidate]
+ * @param {(block: Block) => Block} [outputBlock]
+ * @returns {Block[]}
+ */
+export function selectOrderedRows(
+    rows,
+    blockFor,
+    indexFor,
+    hasDictionaryCandidate,
+    outputBlock
+) {
     const gathered = gatherInterleavedDictionaryRows(
-        rows.length,
-        (i) => (outputBlock ? outputBlock(rows[i].block) : rows[i].block),
-        (i) => rows[i].index,
+        rows,
+        outputBlock ? (row) => outputBlock(blockFor(row)) : blockFor,
+        indexFor,
         hasDictionaryCandidate
     );
     if (gathered) return [gathered];
@@ -216,12 +242,13 @@ export function selectBlockRuns(rows, outputBlock, hasDictionaryCandidate) {
     const blocks = [];
     let start = 0;
     while (start < rows.length) {
-        const { block } = rows[start];
+        const block = blockFor(rows[start]);
         let end = start + 1;
-        while (end < rows.length && rows[end].block === block) end++;
+        while (end < rows.length && blockFor(rows[end]) === block) end++;
 
         const selection = new Uint32Array(end - start);
-        for (let i = start; i < end; i++) selection[i - start] = rows[i].index;
+        for (let i = start; i < end; i++)
+            selection[i - start] = indexFor(rows[i]);
         blocks.push({
             ...(outputBlock ? outputBlock(block) : block),
             selection,

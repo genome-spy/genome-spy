@@ -19,7 +19,7 @@ describe("RegexFold", () => {
         ];
         const spec = { columnRegex: "^(.*)_a$", asValue: "a" };
         const encoded = createRegexFold(spec).run(input, {}, {});
-        const plain = createRegexFold(spec, () => false).run(input, {}, {});
+        const plain = createRegexFold(spec, () => 0).run(input, {}, {});
         const [first, second] = encoded[0].blocks.map(
             (block) => block.columns.sample
         );

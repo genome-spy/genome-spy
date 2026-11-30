@@ -138,40 +138,64 @@ test("applies live view hints on the next named publication and drops detached d
     expect(isDictionaryColumn(column())).toBe(false);
 });
 
-test("keeps a sibling filter's indexed input ordinary when a scale nominates it", async () => {
-    const rows = Array.from({ length: 256 }, (_, i) => ({
-        label: i % 2 ? "b" : "a",
-    }));
-    const { view } = await createHeadlessEngine({
-        data: { values: rows },
-        vconcat: [
-            {
-                name: "colors",
-                mark: "point",
-                encoding: { color: { field: "label", type: "nominal" } },
-            },
-            {
-                name: "filtered",
-                mark: "point",
-                transform: [{ type: "filter", expr: "datum.label === 'a'" }],
-            },
-        ],
-    });
-    onTestFinished(() => view.disposeSubtree());
-    const colors = view
-        .getDescendants()
-        .find((child) => child.name === "colors")
-        .getDataReadout();
-    const filtered = view
-        .getDescendants()
-        .find((child) => child.name === "filtered")
-        .getDataReadout();
-    assert(colors instanceof ColumnarReadout);
-    expect(
-        isDictionaryColumn(colors.snapshot.facets[0].blocks[0].columns.label)
-    ).toBe(false);
-    expect(filtered.getItemCount()).toBe(128);
-});
+test.each(["source", "RegexFold"])(
+    "keeps a %s category plain for an indexed filter despite scale and count hints",
+    async (producer) => {
+        const fold = producer === "RegexFold";
+        const values = fold
+            ? Array.from({ length: 128 }, (_, i) => ({ a_v: i, b_v: i }))
+            : Array.from({ length: 256 }, (_, i) => ({
+                  label: i % 2 ? "b" : "a",
+              }));
+        const { view } = await createHeadlessEngine({
+            data: { values },
+            transform: fold
+                ? [
+                      {
+                          type: "regexFold",
+                          columnRegex: "^(.+)_v$",
+                          asKey: "label",
+                          asValue: "value",
+                      },
+                  ]
+                : [],
+            vconcat: [
+                {
+                    name: "colors",
+                    mark: "point",
+                    encoding: { color: { field: "label", type: "nominal" } },
+                },
+                {
+                    name: "filtered",
+                    mark: "point",
+                    transform: [
+                        { type: "filter", expr: "datum.label === 'a'" },
+                    ],
+                },
+                {
+                    mark: "point",
+                    transform: [{ type: "aggregate", groupby: ["label"] }],
+                },
+            ],
+        });
+        onTestFinished(() => view.disposeSubtree());
+        const colors = view
+            .getDescendants()
+            .find((child) => child.name === "colors")
+            .getDataReadout();
+        const filtered = view
+            .getDescendants()
+            .find((child) => child.name === "filtered")
+            .getDataReadout();
+        assert(colors instanceof ColumnarReadout);
+        expect(
+            isDictionaryColumn(
+                colors.snapshot.facets[0].blocks[0].columns.label
+            )
+        ).toBe(false);
+        expect(filtered.getItemCount()).toBe(128);
+    }
+);
 
 test("encodes a shared Formula result and restores ordinary storage on a numeric replay", async () => {
     const { view } = await createHeadlessEngine({

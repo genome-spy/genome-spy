@@ -8,14 +8,14 @@ import { preserveOrdering } from "../ordering.js";
  * @param {{expr: string, as: string}} spec
  * @param {import("../expressions/compile.js").ExpressionCompiler} compile
  * @param {Readonly<Record<string, string>>} [facetBindings]
- * @param {() => boolean} [encodeOutput] Demand for a dictionary on the next execution.
+ * @param {(field: string) => number | undefined} [dictionaryHint] Demand on the next execution.
  * @returns {import("../graph.js").Operator}
  */
 export function createFormula(
     { expr, as },
     compile,
     facetBindings,
-    encodeOutput
+    dictionaryHint
 ) {
     const expression = compileColumnExpression(
         expr,
@@ -30,7 +30,8 @@ export function createFormula(
         indexedExpressionFields: expression.indexedFields,
         dictionaryOutput: as,
         run(input, values) {
-            const budget = encodeOutput?.() && dictionaryBudget(true);
+            const budget =
+                (dictionaryHint?.(as) ?? 0) >= 2 && dictionaryBudget(true);
             const output = mapBlocks(input, (source, facet) => {
                 const block = separateRepeatedRows(source);
                 const count = rowCount(block);

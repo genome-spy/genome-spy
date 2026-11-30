@@ -1,9 +1,6 @@
 import { accessor, compare } from "vega-util";
 import { physicalIndex, rowCount } from "../block.js";
-import {
-    bindSharedField,
-    gatherInterleavedDictionaryRows,
-} from "../blockRows.js";
+import { bindSharedField, selectOrderedRows } from "../blockRows.js";
 import {
     fieldPath,
     getDenseFlatColumn,
@@ -84,32 +81,12 @@ function indexRows(blocks, includeOrdinals = true) {
         },
         /** @param {ArrayLike<number>} ordered */
         select(ordered) {
-            const gathered = gatherInterleavedDictionaryRows(
-                ordered.length,
-                (i) => blocks[blockAt[ordered[i]]],
-                (i) => indexAt[ordered[i]],
+            return selectOrderedRows(
+                ordered,
+                (row) => blocks[blockAt[row]],
+                (row) => indexAt[row],
                 hasDictionaryCandidate
             );
-            if (gathered) return [gathered];
-
-            /** @type {Block[]} */
-            const output = [];
-            let start = 0;
-            while (start < ordered.length) {
-                const block = blocks[blockAt[ordered[start]]];
-                let end = start + 1;
-                while (
-                    end < ordered.length &&
-                    blocks[blockAt[ordered[end]]] === block
-                )
-                    end++;
-                const selection = new Uint32Array(end - start);
-                for (let i = start; i < end; i++)
-                    selection[i - start] = indexAt[ordered[i]];
-                output.push({ ...block, selection });
-                start = end;
-            }
-            return output;
         },
     };
 }

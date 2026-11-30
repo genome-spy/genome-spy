@@ -350,17 +350,14 @@ export function compileColumnExpression(
         // its record fallback. Keep connected plain inputs on the indexed path.
         indexedFields:
             evaluateBlock &&
-            Array.from(
-                new Set(
-                    columns
-                        .values()
-                        .flatMap((read) =>
-                            "path" in read && read.path.length === 1
-                                ? [read.path[0]]
-                                : []
-                        )
+            columns
+                .values()
+                .flatMap((read) =>
+                    "path" in read && read.path.length === 1
+                        ? [read.path[0]]
+                        : []
                 )
-            ),
+                .toArray(),
         readsDatum: observesRecord || columns.size > 0,
         /** @param {Block} block @param {Values} values @param {Values} [facet] @param {SpecLocation} [location] */
         bind(block, values, facet = {}, location) {
