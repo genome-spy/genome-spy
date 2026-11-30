@@ -25,7 +25,7 @@ import SingleAxisLazySource from "./sources/lazy/singleAxisLazySource.js";
 import NamedSource, { isNamedData } from "./sources/namedSource.js";
 import UrlSource from "./sources/urlSource.js";
 import { getAuxiliaryDataInput } from "./transforms/auxiliaryData.js";
-import { getEncoderAccessors, isFieldDef } from "../encoder/encoder.js";
+import { isFieldDef } from "../encoder/encoder.js";
 import { isScaleAccessor } from "../encoder/accessor.js";
 import { annotateSpecError } from "../utils/specError.js";
 import UnitView from "../view/unitView.js";
@@ -881,41 +881,34 @@ export default class ColumnarViewBinding {
         this.#dictionaryHints.clear();
         for (const { view, relation } of this.#views.values()) {
             if (!(view instanceof UnitView) || !view.mark.encoders) continue;
-            for (const encoder of Object.values(view.mark.encoders)) {
-                for (const accessor of getEncoderAccessors(encoder)) {
-                    const definition = accessor.channelDef;
-                    const binding = accessor.fieldBinding;
-                    if (
-                        !binding ||
-                        binding.normalize ||
-                        !isScaleAccessor(accessor) ||
-                        !isFieldDef(definition)
-                    )
-                        continue;
-                    const type = view
-                        .getScaleResolution(accessor.scaleChannel)
-                        ?.getResolvedScaleType();
-                    if (
-                        type !== "ordinal" &&
-                        type !== "band" &&
-                        type !== "point"
-                    )
-                        continue;
+            const branches = Object.values(view.mark.encoders)
+                .values()
+                .flatMap((encoder) => encoder.branches);
+            for (const { accessor } of branches) {
+                const { fieldBinding, channelDef } = accessor;
+                if (
+                    !fieldBinding ||
+                    fieldBinding.normalize ||
+                    !isScaleAccessor(accessor)
+                )
+                    continue;
+                const type = view
+                    .getScaleResolution(accessor.scaleChannel)
+                    ?.getResolvedScaleType();
+                if (type !== "ordinal" && type !== "band" && type !== "point")
+                    continue;
 
-                    const domainUse =
-                        !(
-                            "domainInert" in definition &&
-                            definition.domainInert
-                        ) &&
-                        (!("scale" in definition) ||
-                            definition.scale?.domain === undefined);
-                    const path = fieldPath(binding.field);
-                    if (path.length === 1)
-                        this.#addDictionaryHint(
-                            this.#dictionaryOrigin(relation, path[0]),
-                            domainUse ? 2 : 1
-                        );
-                }
+                const domainInert =
+                    "domainInert" in channelDef && channelDef.domainInert;
+                const explicit =
+                    "scale" in channelDef &&
+                    channelDef.scale?.domain !== undefined;
+                const path = fieldPath(fieldBinding.field);
+                if (path.length === 1)
+                    this.#addDictionaryHint(
+                        this.#dictionaryOrigin(relation, path[0]),
+                        domainInert || explicit ? 1 : 2
+                    );
             }
         }
         for (const handle of this.#transformOrigins.keys()) {

@@ -5,10 +5,10 @@ import {
     blockRows,
     bindBlockRowField,
     bindSharedField,
+    hasDictionaryColumns,
     selectBlockRuns,
 } from "../blockRows.js";
 import { fieldPath } from "../fields.js";
-import { isDictionaryColumn } from "../dictionaryColumn.js";
 import partitionRows, { contiguousGroups } from "../kernels/partitionRows.js";
 import { getContiguousGroups } from "../ordering.js";
 
@@ -132,11 +132,7 @@ export function createStack(
                     blocks: selectBlockRuns(
                         ordered,
                         (block) => blocks.get(block),
-                        source.some((block) =>
-                            Object.values(block.columns).some(
-                                isDictionaryColumn
-                            )
-                        )
+                        source.some(hasDictionaryColumns)
                     ),
                 };
             });

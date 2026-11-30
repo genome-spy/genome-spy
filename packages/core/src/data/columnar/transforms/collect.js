@@ -1,13 +1,17 @@
 import { accessor, compare } from "vega-util";
 import { physicalIndex, rowCount } from "../block.js";
-import { bindSharedField, selectOrderedRows } from "../blockRows.js";
+import {
+    bindSharedField,
+    hasDictionaryColumns,
+    selectOrderedRows,
+} from "../blockRows.js";
 import {
     fieldPath,
     getDenseFlatColumn,
     getDictionaryColumn,
 } from "../fields.js";
-import { isDictionaryColumn, isValidCode } from "../dictionaryColumn.js";
-import partitionRows from "../kernels/partitionRows.js";
+import { isValidCode } from "../dictionaryColumn.js";
+import partitionRows, { getDictionaryGroup } from "../kernels/partitionRows.js";
 import { hasNumericOrder } from "../ordering.js";
 import { radixSortIntoLookupArray } from "../../../utils/radixSort.js";
 
@@ -58,9 +62,7 @@ function indexRows(blocks, includeOrdinals = true) {
 
     const blockAt = new Uint32Array(length);
     const indexAt = new Uint32Array(length);
-    const hasDictionaryCandidate = blocks.some((block) =>
-        Object.values(block.columns).some(isDictionaryColumn)
-    );
+    const hasDictionaryCandidate = blocks.some(hasDictionaryColumns);
     let offset = 0;
     for (let blockIndex = 0; blockIndex < blocks.length; blockIndex++) {
         const block = blocks[blockIndex];
@@ -107,12 +109,13 @@ function collectDictionaryGroups(block, { codes, dictionary, validity }) {
         const row = selection ? selection[i] : i;
         const code = !validity || isValidCode(validity, row) ? codes[row] : -1;
         let rows = slots[code];
-        if (!rows) {
-            const label = code === -1 ? null : dictionary[code];
-            rows = groups.get(label);
-            if (!rows) groups.set(label, (rows = []));
-            slots[code] = rows;
-        }
+        if (!rows)
+            slots[code] = rows = getDictionaryGroup(
+                dictionary,
+                code,
+                groups,
+                () => /** @type {number[]} */ ([])
+            );
         rows.push(row);
     }
     return Array.from(groups, ([label, rows]) => ({

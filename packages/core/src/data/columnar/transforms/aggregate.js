@@ -10,6 +10,7 @@ import {
     variance,
 } from "d3-array";
 import { physicalIndex, rowCount } from "../block.js";
+import { getDictionaryGroup } from "../kernels/partitionRows.js";
 import { isValidCode } from "../dictionaryColumn.js";
 import {
     bindField,
@@ -127,8 +128,8 @@ export function createAggregate({ groupby = [], fields, ops, as }, location) {
                         const { codes, dictionary, validity } = encoded;
                         const selection = block.selection;
                         codeGroups ??= new Map();
-                        let groups = codeGroups.get(dictionary);
-                        if (!groups) codeGroups.set(dictionary, (groups = []));
+                        let slots = codeGroups.get(dictionary);
+                        if (!slots) codeGroups.set(dictionary, (slots = []));
                         const width = commonPrimitiveRunWidth(block, keys);
                         for (
                             let i = 0, count = rowCount(block);
@@ -140,20 +141,14 @@ export function createAggregate({ groupby = [], fields, ops, as }, location) {
                                 validity && !isValidCode(validity, row)
                                     ? -1
                                     : codes[row];
-                            let group = groups[code];
-                            if (!group) {
-                                // Multiple vocabularies, duplicate levels, and plain
-                                // columns all contribute to the same ordered groups.
-                                const label =
-                                    code === -1 ? null : dictionary[code];
-                                group = root.children.get(label);
-                                if (!group)
-                                    root.children.set(
-                                        label,
-                                        (group = newGroup())
-                                    );
-                                groups[code] = group;
-                            }
+                            let group = slots[code];
+                            if (!group)
+                                slots[code] = group = getDictionaryGroup(
+                                    dictionary,
+                                    code,
+                                    root.children,
+                                    newGroup
+                                );
                             group.count += width;
                         }
                         continue;
