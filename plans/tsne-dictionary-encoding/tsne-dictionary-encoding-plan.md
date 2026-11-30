@@ -125,83 +125,127 @@ node packages/core/scripts/runTsneDictionaryBenchmark.mjs \
 
 Pass `--example private/website-examples/tSNE/tsne-dictionary-brush.json` to
 write a local specification next to the Arrow fixture. Run separate short
-sessions with `--memory --arms baseline,count` and
+sessions with `--memory --runs 3` and
 `--profile --arms baseline,preserved,count`. The output includes raw samples,
 and the profiling run writes Chrome CPU profiles next to the JSON report.
 
 ## Measured results
 
-These timings used a uniform bar fill and the default count scale clamping.
-
 Chrome 158.0.8127.37 on an Apple M5 used ANGLE Metal for WebGL and Metal 3 for
-WebGPU. The viewport was 1200 by 800. Each renderer had one warm-up round and
-seven measured rounds with counterbalanced control order. Every brush was
-replayed five times in each page, with the first replay excluded from the brush
-statistics. All controls agreed on the inferred label order and per-sample
-counts. A Shift-drag smoke check also produced sample bars on both renderers.
+WebGPU. The 1200 by 800 chart shared the sample color scale across points and
+bars and clamped the bars' y scale. Each renderer had one warm-up round and
+seven measured rounds with counterbalanced control order. Each page replayed
+three rectangles five times and excluded the first replay from timing. All four
+controls agreed on the inferred label order, first-point picking-ID lookup,
+per-sample counts, and empty selection. Shift-drag produced sample bars on both
+renderers.
 
 ### Startup
 
 The columns below are medians in milliseconds. Startup runs from embedding
-through the first GPU fence. The precision of individual stage timings is
-limited by the Chrome page clock.
+through the first GPU fence.
 
 | Renderer | Input and count path                  | Startup | Arrow read | Nominal domain | GPU preparation |
 | -------- | ------------------------------------- | ------: | ---------: | -------------: | --------------: |
-| WebGPU   | Baseline                              |   521.9 |        6.2 |           21.5 |            25.5 |
-| WebGPU   | Same batches, decoded labels          |   544.0 |        6.0 |           22.6 |            25.1 |
-| WebGPU   | Preserved dictionaries                |   504.6 |        0.9 |            0.4 |             9.8 |
-| WebGPU   | Preserved dictionaries and slot count |   500.1 |        0.9 |            0.3 |            10.6 |
-| WebGL    | Baseline                              |   441.9 |        6.7 |           23.5 |            98.0 |
-| WebGL    | Same batches, decoded labels          |   456.8 |        5.8 |           26.6 |            99.2 |
-| WebGL    | Preserved dictionaries                |   408.9 |        0.8 |            0.4 |            80.9 |
-| WebGL    | Preserved dictionaries and slot count |   408.0 |        0.9 |            0.4 |            81.6 |
+| WebGPU   | Baseline                              |   508.2 |        6.2 |           21.5 |            24.1 |
+| WebGPU   | Same batches, decoded labels          |   533.6 |        5.9 |           22.6 |            24.3 |
+| WebGPU   | Preserved dictionaries                |   505.9 |        0.9 |            0.3 |             9.2 |
+| WebGPU   | Preserved dictionaries and slot count |   504.6 |        0.8 |            0.4 |             9.4 |
+| WebGL    | Baseline                              |   414.8 |        6.3 |           21.2 |            87.9 |
+| WebGL    | Same batches, decoded labels          |   430.3 |        5.8 |           22.9 |            88.5 |
+| WebGL    | Preserved dictionaries                |   378.0 |        0.9 |            0.4 |            75.0 |
+| WebGL    | Preserved dictionaries and slot count |   381.6 |        0.8 |            0.4 |            72.5 |
 
-GPU preparation is the point fill series on WebGPU and all point geometry
-construction on WebGL. The baseline and slot-count startup interquartile ranges
-were 505.2–525.2 ms and 497.5–503.8 ms on WebGPU, and 434.5–456.1 ms and
-404.6–412.1 ms on WebGL. The decoded-batch control shows that record batch
-splitting by itself can cost time elsewhere in startup.
+GPU preparation covers the point fill series on WebGPU and all point geometry
+construction on WebGL. The same-batch decoded control also borrows numeric
+lanes. Its slower startup suggests an independent cost to processing multiple
+blocks in this chart.
 
 ### Brush updates
 
-Numbers below compare the baseline with the slot-count path. The filter scans
-the same numeric coordinates in both runs. The GPU fence includes the new bar
-frame and depends on draw scheduling for the entire view.
+Numbers below compare the baseline with the slot-count path in milliseconds. The
+GPU fence includes the new bar frame and draw scheduling for the entire view.
 
 | Renderer | Points selected | Filter CPU |  Count CPU | Through GPU fence |     Fence p95 |
 | -------- | --------------: | ---------: | ---------: | ----------------: | ------------: |
-| WebGPU   |          24,964 |  4.7 → 4.4 |  0.6 → 0.1 |       76.1 → 55.8 | 103.2 → 102.7 |
-| WebGPU   |         339,306 |  8.3 → 8.0 |  8.3 → 1.5 |       83.6 → 66.4 | 101.5 → 101.0 |
-| WebGPU   |       1,500,131 |  5.9 → 5.4 | 30.3 → 4.8 |       84.2 → 66.5 | 104.2 → 105.3 |
-| WebGL    |          24,964 |  3.9 → 4.0 |  0.6 → 0.1 |        7.5 → 18.8 |   36.8 → 23.9 |
-| WebGL    |         339,306 |  7.2 → 7.3 |  7.2 → 1.3 |       18.1 → 20.2 |   26.6 → 38.5 |
-| WebGL    |       1,500,131 |  5.3 → 5.4 | 29.9 → 4.7 |       35.7 → 19.9 |   44.0 → 31.1 |
+| WebGPU   |          24,964 |  4.4 → 4.9 |  0.6 → 0.1 |       67.8 → 51.2 |  94.3 → 105.9 |
+| WebGPU   |         339,306 |  8.4 → 8.8 |  7.8 → 1.5 |       67.6 → 51.4 | 101.7 → 105.9 |
+| WebGPU   |       1,500,131 |  6.1 → 6.0 | 30.8 → 5.4 |       68.0 → 54.9 |  101.8 → 91.7 |
+| WebGL    |          24,964 |  3.7 → 3.8 |  0.5 → 0.1 |       13.7 → 18.2 |   28.2 → 23.8 |
+| WebGL    |         339,306 |  6.9 → 7.2 |  6.5 → 1.2 |       17.8 → 17.6 |   25.5 → 20.7 |
+| WebGL    |       1,500,131 |  5.0 → 5.1 | 26.8 → 4.2 |       32.3 → 18.4 |   35.9 → 24.6 |
 
-All values are milliseconds. With dictionaries held as storage and the ordinary
-aggregate, the full brush took 33.5 ms on WebGPU and 35.4 ms on WebGL just to
-group and count. The slot kernel delivers the aggregation gain. Small and medium
-WebGL brush medians did not improve, and the WebGPU tail remained around 100 ms
-in this run.
+For a full brush, the same-batch decoded count took 29.4 ms on WebGPU and 26.8
+ms on WebGL. Preserved dictionaries with the ordinary aggregate took 33.5 ms and
+31.2 ms. Small and medium WebGL brush medians were noisy. WebGPU p95 generally
+stayed near 100 ms.
 
-### Memory and profiles
+### Memory
 
-CDP `Runtime.getHeapUsage` polled at 10 ms with an extra sample at startup
-completion. The values below are medians of three sampled peaks of V8 used heap
-plus backing storage. They cover JavaScript memory visible to this CDP target.
-They exclude GPU allocations and can miss short-lived peaks.
+CDP `Runtime.getHeapUsage` was polled every 10 ms, with an extra sample at
+startup completion. The table shows medians of three sampled peaks of V8 used
+heap plus backing storage. These measurements exclude GPU allocations and can
+miss short-lived allocations.
 
-| Renderer |  Startup, MiB | Brush replay, MiB |
-| -------- | ------------: | ----------------: |
-| WebGPU   | 137.2 → 123.8 |     161.2 → 168.1 |
-| WebGL    |   92.7 → 99.4 |     125.4 → 140.3 |
+| Renderer | Input and count path                  | Startup, MiB | Brush replay, MiB |
+| -------- | ------------------------------------- | -----------: | ----------------: |
+| WebGPU   | Baseline                              |        137.0 |             153.4 |
+| WebGPU   | Same batches, decoded labels          |        155.1 |             163.6 |
+| WebGPU   | Preserved dictionaries                |        123.8 |             157.0 |
+| WebGPU   | Preserved dictionaries and slot count |        124.0 |             168.4 |
+| WebGL    | Baseline                              |         92.9 |             120.5 |
+| WebGL    | Same batches, decoded labels          |        116.0 |             163.5 |
+| WebGL    | Preserved dictionaries                |        106.4 |             141.8 |
+| WebGL    | Preserved dictionaries and slot count |        106.6 |             140.6 |
 
-The WebGPU startup profile moves out of the string domain and category indexer
-loops into collection, coordinate preparation, and packing series. WebGL retains
-a geometry construction hotspot. Across the profiled brush replay, sampled self
-time in `aggregate.js` fell from 187 to 39 ms on WebGPU and from 194 to 40 ms on
-WebGL. The generated coordinate filter remains a large share of JavaScript time
-after the count optimization.
+The point filter's published input and output were also inspected without saving
+a reference to any buffers. In the baseline, the two stitched coordinate arrays
+retain 11.45 MiB of backing storage. Both the same-batch decoded control and the
+dictionary controls retain the 17.17 MiB Arrow payload through their coordinate
+views. The decoded control also keeps 1,500,131 JavaScript array entries for
+labels. The dictionary controls use the code bytes already in that payload.
+
+Every partial brush retains 5.72 MiB of selection backing storage in every
+control. The small brush uses about 98 KiB of indices, and the medium brush uses
+1.29 MiB. A full brush publishes the input blocks, so its output retains zero
+selection bytes even though the filter kernel allocates and fills a temporary
+row-capacity index array. Full-range Arrow backing storage can explain 5.72 MiB
+of the difference from the stitched baseline. The published selection size is
+identical across controls, so it cannot explain differences between them. A
+sampled replay peak can contain multiple retired buffers pending garbage
+collection.
+
+### Counting in the coordinate scan
+
+A temporary Node 26.8.1 control counted per dictionary code while testing the
+same closed rectangles on the same three Arrow blocks. It used the published
+Core Filter and Aggregate as its separate-pass control. All ordered logical
+sample/count pairs agreed. Each median below uses 31 trials after 21 warm-ups
+with alternating order. The numbers cover the CPU scan and count, including
+logical result iteration.
+
+| Points selected | Filter and count, ms | Fused scan, ms |
+| --------------: | -------------------: | -------------: |
+|          24,964 |                 1.82 |           1.57 |
+|         339,306 |                 5.04 |           3.97 |
+|       1,500,131 |                 6.76 |           2.63 |
+
+Fusion avoids the row-capacity index allocation and delivers its largest CPU
+gain for a full brush. The prototype assumes sole consumption of a plain
+rectangular filter by a single-key count over non-null dictionaries. Keep the
+operators separate on this branch. A graph rewrite would need to preserve the
+filter publication contract, and the browser results leave frame scheduling as a
+larger source of latency variation.
+
+### Profiles
+
+Separate CPU profiles of the final chart show WebGPU startup moving out of the
+string domain and category indexer loops into collection and GPU data
+preparation. WebGL retains a geometry construction hotspot. Across the profiled
+brush replay, sampled self time in `aggregate.js` fell from 186 to 43 ms on
+WebGPU and from 180 to 35 ms on WebGL. The generated coordinate filter still
+accounted for 104 ms and 79 ms of sampled self time, respectively, in the
+slot-count traces.
 
 The independent Node 26.8.1 diagnostic used V8 14.6.202.34 and the entire
 fixture with a single-key count. Both loops reached TurboFan. On-stack

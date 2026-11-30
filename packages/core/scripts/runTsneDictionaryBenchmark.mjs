@@ -313,6 +313,10 @@ async function run(browser, arm, renderer, round) {
                     return {
                         duration: performance.now() - start,
                         phases: profiler.snapshot().phaseTotals,
+                        buffers:
+                            globalThis[
+                                Symbol.for("genome-spy.tsne-brush-buffers")
+                            ],
                         counts: Object.fromEntries(
                             Array.from(counts.getData(), (row) => [
                                 row.sample,
@@ -391,6 +395,12 @@ async function run(browser, arm, renderer, round) {
                     rectangle
                 );
                 assert.deepEqual(measured.counts, expected[j]);
+                if (values.memory) {
+                    assert.equal(
+                        measured.buffers?.selectedRows,
+                        Object.values(expected[j]).reduce((a, b) => a + b, 0)
+                    );
+                }
                 assert(
                     Number.isFinite(measured.phases.filter) &&
                         Number.isFinite(measured.phases.aggregate),
@@ -443,6 +453,57 @@ async function run(browser, arm, renderer, round) {
     }
 }
 
+function measureBrushBuffers(input, output) {
+    const sourceBuffers = new Set();
+    let sourceViewBytes = 0;
+    let sourceArrayEntries = 0;
+    for (const { blocks } of input) {
+        for (const { columns } of blocks) {
+            for (const column of Object.values(columns)) {
+                const lanes =
+                    column.kind === "dictionary"
+                        ? [column.codes, column.validity]
+                        : [column];
+                for (const lane of lanes) {
+                    if (ArrayBuffer.isView(lane)) {
+                        sourceBuffers.add(lane.buffer);
+                        sourceViewBytes += lane.byteLength;
+                    } else if (Array.isArray(lane)) {
+                        sourceArrayEntries += lane.length;
+                    }
+                }
+            }
+        }
+    }
+
+    const selectionBuffers = new Set();
+    let selectedRows = 0;
+    let selectionViewBytes = 0;
+    for (const { blocks } of output) {
+        for (const { length, selection } of blocks) {
+            selectedRows += selection?.length ?? length;
+            if (selection) {
+                selectionBuffers.add(selection.buffer);
+                selectionViewBytes += selection.byteLength;
+            }
+        }
+    }
+
+    const backingBytes = (buffers) =>
+        Array.from(buffers).reduce(
+            (size, buffer) => size + buffer.byteLength,
+            0
+        );
+    return {
+        selectedRows,
+        sourceViewBytes,
+        sourceBackingBytes: backingBytes(sourceBuffers),
+        sourceArrayEntries,
+        selectionViewBytes,
+        selectionBackingBytes: backingBytes(selectionBuffers),
+    };
+}
+
 async function installControls(page, arm) {
     assert(
         ["baseline", "decoded-batches", "preserved", "count"].includes(arm),
@@ -469,13 +530,25 @@ async function installControls(page, arm) {
         (source) =>
             source +
             `
+        ${values.memory ? measureBrushBuffers.toString() : ""}
         const originalTransform = Graph.prototype.transform;
         Graph.prototype.transform = function(input, operator, bindings) {
             if (operator.name === "filter" || operator.name === "aggregate") {
                 const run = operator.run;
                 operator = { ...operator, run(...args) {
                     const start = performance.now();
-                    try { return run(...args); } finally { ${phase("operator.name")} }
+                    let output;
+                    try { output = run(...args); } finally { ${phase("operator.name")} }
+                    ${
+                        values.memory
+                            ? `if (operator.name === "filter" && args[0].some(({ blocks }) =>
+                            blocks.some(({ columns }) => columns.x && columns.y && columns.sample)
+                        )) {
+                            globalThis[Symbol.for("genome-spy.tsne-brush-buffers")] = measureBrushBuffers(args[0], output);
+                        }`
+                            : ""
+                    }
+                    return output;
                 }};
             }
             return originalTransform.call(this, input, operator, bindings);
