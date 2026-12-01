@@ -1,5 +1,22 @@
 # Dictionary encoding in the t-SNE brush example
 
+## Final disposition
+
+The Arrow brush benchmark, native dictionary reader, categorical domain and GPU
+paths, and grouped count were implemented and measured. The TSV experiment led
+to the bounded source encoder. Its results support the current budget for the
+measured workload. Additional delimited workload tuning was deferred.
+
+The coordinate-scan/count fusion and ChromHMM coverage/lookup slot variants
+remain historical experiments. The benchmark runners exercise the production
+paths, with control arms for the measured comparisons. WebGPU redraw timing,
+native Parquet dictionaries, and the proposed Epilogos grid are tracked in
+[#789](https://github.com/genome-spy/genome-spy/issues/789),
+[#788](https://github.com/genome-spy/genome-spy/issues/788), and
+[#791](https://github.com/genome-spy/genome-spy/issues/791).
+
+## Original plan
+
 [Issue #769](https://github.com/genome-spy/genome-spy/issues/769) identified
 about 21 ms of nominal domain discovery and about 24 ms of WebGPU color ID
 preparation for 1,500,131 points and 29 labels. The scratch Arrow replay reduced

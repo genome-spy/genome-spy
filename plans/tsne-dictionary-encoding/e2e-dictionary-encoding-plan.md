@@ -1,5 +1,34 @@
 # End-to-end categorical dictionary encoding
 
+## Final disposition
+
+This plan is complete for PR #786. The sections below preserve the original plan
+and the benchmark record.
+
+- Shipped native dictionaries for URL-loaded Arrow, bounded source encoding for
+  built-in delimited and JSON readers, inline and named data, BigBed and Tabix,
+  and demand tracing through compatible operators. Additional lazy sources and
+  derived producers were deferred until they have representative fixtures.
+- Shipped dictionary-aware gathering, direct RegexFold output, grouped count and
+  Collect, categorical domain and GPU ID paths, and shared-column MergeFacets.
+  Filter comparisons and `upper`/`lower` reuse encoded labels. Adaptive encoding
+  of arbitrary materialized Formula results was removed after review. The extra
+  pass can be reconsidered with a compelling workload.
+- The ChromHMM coverage and lookup slot kernels were discarded after the replay.
+  The retained benchmark checks the production summary. Additional
+  selection-cache, viewport-indexing, and filter/count fusion work was deferred.
+  The measured TSV and FUSE gains support the bounded rollout.
+- Follow-up issues cover
+  [projection pushdown](https://github.com/genome-spy/genome-spy/issues/787),
+  [Parquet dictionaries](https://github.com/genome-spy/genome-spy/issues/788),
+  [WebGPU point redraw](https://github.com/genome-spy/genome-spy/issues/789),
+  [scale-domain cleanup](https://github.com/genome-spy/genome-spy/issues/790),
+  [Epilogos optimization](https://github.com/genome-spy/genome-spy/issues/791),
+  and
+  [in-memory Arrow loading](https://github.com/genome-spy/genome-spy/issues/792).
+
+## Original plan
+
 Preserve compact category codes from source publication through transforms,
 domain extraction, and rendering wherever the representation pays off. A
 categorical consumer can nominate a field. Core decides whether its physical
