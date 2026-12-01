@@ -1,10 +1,17 @@
-import { describe, expect, test } from "vitest";
-import { create, createAndInitialize, specToLayout } from "../testUtils.js";
+import { describe, expect, test, vi } from "vitest";
+import {
+    create,
+    createAndInitialize,
+    specToLayout,
+    renderToLayout,
+} from "../testUtils.js";
 import ConcatView from "../concatView.js";
 import UnitView from "../unitView.js";
 import LegendView, { LegendRegionView } from "../legendView.js";
 import { findLegendCollectionDeclaration } from "./legendCollection.js";
 import Rectangle from "../layout/rectangle.js";
+import Point from "../layout/point.js";
+import Interaction from "../../utils/interaction.js";
 
 /**
  * @param {string} name
@@ -424,4 +431,54 @@ test("wrapped collected legends discard old indices when visible entries change"
     expect(region.getPerpendicularSize()).toBeGreaterThan(0);
     region.prepareLayoutSize(200, 100);
     expect(region.getPerpendicularSize()).toBe(before);
+});
+
+test("new collected legends receive pointer routing only after their bounds are placed", async () => {
+    const root = await createAndInitialize(
+        {
+            config: { legend: { disable: false } },
+            resolve: { legend: { color: "collected" } },
+            vconcat: [makeColorUnit("signal", "Signal", "bottom")],
+        },
+        ConcatView
+    );
+    try {
+        const [region] = getDirectLegendRegions(root);
+        const [legend] = getLegendViews(region);
+        const hit = vi
+            .spyOn(legend, "propagateInteraction")
+            .mockImplementation(() => {});
+        /** Query canvas coordinates through ordinary routing without wheel side effects.
+         * @param {Point} point
+         */
+        const event = (point) =>
+            new Interaction(point, {
+                type: "wheelclaimprobe",
+                sourceEvent: /** @type {WheelEvent} */ ({}),
+            });
+        expect(region.coords).toBeUndefined();
+        expect(legend.coords).toBeUndefined();
+        // Async mutations can expose a new region or a new legend inside an existing region.
+        expect(() =>
+            root.propagateInteraction(event(new Point(10, 10)))
+        ).not.toThrow();
+        expect(() =>
+            region.propagateInteraction(event(new Point(10, 10)))
+        ).not.toThrow();
+        expect(hit).not.toHaveBeenCalled();
+
+        renderToLayout(root, Rectangle.create(0, 0, 500, 300));
+        const coords = legend.coords;
+        root.propagateInteraction(
+            event(
+                new Point(
+                    coords.x + coords.width / 2,
+                    coords.y + coords.height / 2
+                )
+            )
+        );
+        expect(hit).toHaveBeenCalledOnce();
+    } finally {
+        root.disposeSubtree();
+    }
 });

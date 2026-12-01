@@ -1245,8 +1245,9 @@ export class LegendRegionView extends ContainerView {
     propagateInteraction(event) {
         event.target = this;
         propagateInteraction(this, event, () => {
+            // A refreshed region can contain new legends that have not been placed yet.
             const legend = this.#getVisibleLegendViews().find((view) =>
-                view.coords.containsPoint(event.point.x, event.point.y)
+                view.coords?.containsPoint(event.point.x, event.point.y)
             );
             legend?.propagateInteraction(event);
         });
