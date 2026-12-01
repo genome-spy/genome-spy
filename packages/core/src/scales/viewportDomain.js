@@ -100,18 +100,17 @@ export function validateSharedViewportDomain(members, viewLevelDomain) {
 
 /**
  * @param {Set<ScaleResolutionMember>} members
- * @param {() => import("../spec/channel.js").Type} getType
+ * @param {import("../spec/channel.js").Type} type
  * @param {(member: ScaleResolutionMember) => import("../types/encoder.js").ScaleAccessor[]} getAccessorsForMember
  * @param {ViewportConstraintsGetter} getViewportConstraints
  * @returns {import("../utils/domainArray.js").DomainArray | undefined}
  */
 export function resolveVisibleDataDomain(
     members,
-    getType,
+    type,
     getAccessorsForMember,
     getViewportConstraints
 ) {
-    const type = getType();
     const domain = createDomain(type);
     let hasContributors = false;
 

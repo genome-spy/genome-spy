@@ -2,7 +2,7 @@ import { isContinuous, isDiscrete } from "vega-scale";
 import { LOCUS } from "./scaleResolutionConstants.js";
 import { toInternalIndexLikeDataDomain } from "./indexLikeDomainUtils.js";
 import {
-    getScaleMemberAccessors,
+    getDomainAccessors,
     resolveDataDomain,
     resolveDefaultDomain,
 } from "./domainPlanner.js";
@@ -100,9 +100,7 @@ export default function createDomainInputs({
         const accessors = new Map(
             Array.from(dataMembers, (member) => [
                 member,
-                getScaleMemberAccessors(member).filter(
-                    (a) => !a.channelDef.domainInert
-                ),
+                getDomainAccessors(member),
             ])
         );
 
@@ -118,7 +116,6 @@ export default function createDomainInputs({
 
         const selection = runtime.signal("selection domain input", {
             value: readLinkedSelection(link),
-            own: false,
             ignoreInitial: ignoreSelectionInitial,
         });
         disposers.push(selection.dispose);
@@ -148,17 +145,15 @@ export default function createDomainInputs({
             if (viewport) {
                 const visible = resolveVisibleDataDomain(
                     dataMembers,
-                    () => type,
+                    type,
                     (member) => accessors.get(member),
                     (member) => constraints.get(member)
                 );
                 if (visible?.length) lastVisible = visible;
                 return visible?.length ? visible : lastVisible;
             }
-            return resolveDataDomain(
-                dataMembers,
-                () => type,
-                (member) => accessors.get(member)
+            return resolveDataDomain(dataMembers, type, (member) =>
+                accessors.get(member)
             );
         };
 
@@ -167,7 +162,7 @@ export default function createDomainInputs({
         // installed constant-only accessors need no collector publication.
         // Otherwise require meaningful data completion, even when empty.
         const ready = () =>
-            Array.from(dataMembers).every((member) => {
+            dataMembers.values().every((member) => {
                 if (!member.view.isDataInitialized()) {
                     const domain = member.channelDef.scale?.domain;
                     return domain !== undefined && !isViewportDomainRef(domain);
@@ -318,18 +313,6 @@ export default function createDomainInputs({
         }
         disposers.push(() => scheduler.clear());
 
-        disposers.push(
-            configured.subscribe(() =>
-                request(
-                    link
-                        ? selection.get().own
-                            ? "selection-sync"
-                            : "selection"
-                        : "expression"
-                )
-            )
-        );
-
         if (link) {
             disposers.push(
                 link.runtime.subscribe(link.param, () => {
@@ -343,7 +326,6 @@ export default function createDomainInputs({
                     const own = outgoing !== undefined && value === outgoing;
                     selection.set({
                         value,
-                        own,
                         // After a populated brush is cleared, do not resurrect
                         // the authored initial interval on the next evaluation.
                         ignoreInitial: interval
@@ -357,6 +339,8 @@ export default function createDomainInputs({
                     request(own ? "selection-sync" : "selection");
                 })
             );
+        } else {
+            disposers.push(configured.subscribe(() => request("expression")));
         }
 
         const dataChanged = () => {

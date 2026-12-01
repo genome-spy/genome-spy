@@ -20,7 +20,7 @@ import { getSchemeExpression, readSchemeName } from "../scale/scale.js";
 import { resolveScalePropsBase } from "./scalePropsResolver.js";
 import {
     bindConfiguredDomain,
-    getScaleMemberAccessors,
+    getDomainAccessors,
     resolveDataDomain,
     resolveDefaultDomain,
     resolveSelectionDomainInfo,
@@ -1625,18 +1625,14 @@ export default class ScaleResolution {
     getDataDomain() {
         if (this.#domainInputs) return this.#domainInputs.readData();
         const members = this.#getActiveMembers(this.#getDataMembers());
-        const accessors = (/** @type {ScaleResolutionMember} */ member) =>
-            getScaleMemberAccessors(member).filter(
-                (accessor) => !accessor.channelDef.domainInert
-            );
         return this.#getViewportDomainMode()
             ? resolveVisibleDataDomain(
                   members,
-                  () => this.type,
-                  accessors,
+                  this.type,
+                  getDomainAccessors,
                   (member) => this.#getViewportConstraints(member)
               )
-            : resolveDataDomain(members, () => this.type, accessors);
+            : resolveDataDomain(members, this.type, getDomainAccessors);
     }
 
     /**

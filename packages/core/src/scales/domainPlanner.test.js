@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 
 import {
-    getScaleMemberAccessors,
+    getDomainAccessors,
     bindConfiguredDomain,
     resolveDataDomain,
     resolveDefaultDomain,
@@ -329,19 +329,15 @@ describe("raw data and default domains", () => {
         ]);
         const domain = resolveDataDomain(
             members,
-            () => "nominal",
-            getScaleMemberAccessors
+            "nominal",
+            getDomainAccessors
         );
         expect(toRegularArray(domain)).toEqual(["first", "second", "third"]);
     });
 
     test("missing contributors do not propose a data domain", () => {
         expect(
-            resolveDataDomain(
-                new Set(),
-                () => "quantitative",
-                getScaleMemberAccessors
-            )
+            resolveDataDomain(new Set(), "quantitative", getDomainAccessors)
         ).toBeUndefined();
     });
 

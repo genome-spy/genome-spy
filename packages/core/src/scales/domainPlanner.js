@@ -306,13 +306,11 @@ export function isSelectionDomainRef(domain) {
 
 /**
  * @param {Set<ScaleResolutionMember>} members
- * @param {() => import("../spec/channel.js").Type} getType
+ * @param {import("../spec/channel.js").Type} type
  * @param {(member: ScaleResolutionMember) => import("../types/encoder.js").ScaleAccessor[]} getAccessorsForMember
  * @returns {DomainArray | undefined}
  */
-export function resolveDataDomain(members, getType, getAccessorsForMember) {
-    const type = getType();
-
+export function resolveDataDomain(members, type, getAccessorsForMember) {
     /** @type {Map<import("../data/dataReadout.js").DataReadout | null, Map<string, DomainArray>>} */
     const domainsByReadout = new Map();
 
@@ -405,7 +403,11 @@ export function resolveDefaultDomain(
  * @param {ScaleResolutionMember} member
  * @returns {import("../types/encoder.js").ScaleAccessor[]}
  */
-export function getScaleMemberAccessors(member) {
+export function getDomainAccessors(member) {
     const encoder = member.view.mark.encoders?.[member.channel];
-    return encoder ? getEncoderAccessors(encoder).filter(isScaleAccessor) : [];
+    return encoder
+        ? getEncoderAccessors(encoder)
+              .filter(isScaleAccessor)
+              .filter((accessor) => !accessor.channelDef.domainInert)
+        : [];
 }

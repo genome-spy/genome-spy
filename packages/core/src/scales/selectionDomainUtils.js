@@ -20,26 +20,6 @@ export function requireParamRuntime(paramRuntime, paramName) {
 }
 
 /**
- * @param {any} selection
- * @param {string} paramName
- */
-export function requireIntervalSelection(selection, paramName) {
-    if (!selection) {
-        throw new Error(
-            `Selection domain parameter "${paramName}" was not found.`
-        );
-    }
-
-    if (!isIntervalSelection(selection)) {
-        throw new Error(
-            `Selection domain parameter "${paramName}" must be an interval selection.`
-        );
-    }
-
-    return selection;
-}
-
-/**
  * Returns an interval selection when the value exists and is of the correct
  * type. Missing values are treated as empty so selection-linked domains can
  * initialize before a pushed outer selection has been seeded.
@@ -97,6 +77,26 @@ export function resolveIntervalSelectionBinding(view, paramName, encoding) {
 }
 
 /**
+ * @param {import("../view/view.js").default} view
+ * @param {any} runtime
+ * @param {string} paramName
+ * @param {"x" | "y"} encoding
+ */
+function getMatchingIntervalSelection(view, runtime, paramName, encoding) {
+    const param = view.paramRuntime?.paramConfigs?.get(paramName);
+    if (!param || !isSelectionParameter(param)) return;
+
+    const select = asSelectionConfig(param.select);
+    if (
+        isIntervalSelectionConfig(select) &&
+        select.encodings?.includes(encoding) &&
+        view.paramRuntime.findRuntimeForParam(paramName) === runtime
+    ) {
+        return param;
+    }
+}
+
+/**
  * @param {import("../view/view.js").default} root
  * @param {any} runtime
  * @param {string} paramName
@@ -112,22 +112,13 @@ export function findIntervalSelectionBindingOwners(
     const owners = [];
 
     root.visit((view) => {
-        const param = view.paramRuntime?.paramConfigs?.get(paramName);
-        if (!param || !isSelectionParameter(param)) {
-            return;
-        }
-
-        const select = asSelectionConfig(param.select);
-        if (
-            !isIntervalSelectionConfig(select) ||
-            !select.encodings?.includes(encoding)
-        ) {
-            return;
-        }
-
-        if (view.paramRuntime.findRuntimeForParam(paramName) === runtime) {
-            owners.push({ view, param });
-        }
+        const param = getMatchingIntervalSelection(
+            view,
+            runtime,
+            paramName,
+            encoding
+        );
+        if (param) owners.push({ view, param });
     });
 
     return owners;
@@ -160,23 +151,13 @@ export function hasIntervalSelectionBindingInScope(
 
             seen.add(candidateView);
 
-            const param =
-                candidateView.paramRuntime?.paramConfigs?.get(paramName);
-            if (!param || !isSelectionParameter(param)) {
-                continue;
-            }
-
-            const select = asSelectionConfig(param.select);
             if (
-                !isIntervalSelectionConfig(select) ||
-                !select.encodings?.includes(encoding)
-            ) {
-                continue;
-            }
-
-            if (
-                candidateView.paramRuntime.findRuntimeForParam?.(paramName) ===
-                runtime
+                getMatchingIntervalSelection(
+                    candidateView,
+                    runtime,
+                    paramName,
+                    encoding
+                )
             ) {
                 return true;
             }
