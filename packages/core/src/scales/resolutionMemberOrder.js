@@ -8,15 +8,15 @@ function memberKey(member) {
 }
 
 /**
- * Stable ordering for resolution members so merge behavior does not depend on
- * registration order.
+ * Order resolution members by view path and channel, preserving registration
+ * order for equal keys.
  *
  * @template {{ view: { getPathString(): string }, channel?: string }} T
  * @param {Set<T> | Iterable<T>} members
  * @returns {T[]}
  */
 export function orderResolutionMembers(members) {
-    return Array.from(members).sort((a, b) =>
-        memberKey(a).localeCompare(memberKey(b))
-    );
+    return Array.from(members, (member) => ({ member, key: memberKey(member) }))
+        .sort((a, b) => a.key.localeCompare(b.key))
+        .map(({ member }) => member);
 }
