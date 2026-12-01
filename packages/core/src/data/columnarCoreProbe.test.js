@@ -17,7 +17,10 @@ import {
     getRequiredView,
     waitUntil,
 } from "../view/viewMutationAcidTestUtils.js";
-import { createViewMutationApi } from "../view/viewMutationApi.js";
+import {
+    createTopLevelDatasetApi,
+    createViewMutationApi,
+} from "../view/viewMutationApi.js";
 import UnitView from "../view/unitView.js";
 import { csv, data, eagerFixture } from "../../tests/columnarEagerFixture.js";
 
@@ -74,28 +77,38 @@ async function openProbe(invalidatePicks) {
 
 const all = /** @type {const} */ ({ scope: "all", limit: 10 });
 
-test.each([true, false])(
-    "reacts to both interval axes and the empty=%s policy",
-    async (empty) => {
+test.each(
+    /** @type {const} */ ([
+        { axes: ["x", "y"], empty: true, inside: ["both"] },
+        { axes: ["x", "y"], empty: false, inside: ["both"] },
+        { axes: ["x"], empty: false, inside: ["x-only", "both"] },
+        { axes: ["y"], empty: true, inside: ["y-only", "both"] },
+    ])
+)(
+    "reacts to interval axes $axes with empty=$empty",
+    async ({ axes, empty, inside }) => {
         const rows = [
-            { id: "x-only", x: 5, y: 50 },
-            { id: "y-only", x: 50, y: 5 },
-            { id: "both", x: 5, y: 5 },
+            { id: "x-only", x: 0, y: 50 },
+            { id: "y-only", x: 50, y: 10 },
+            { id: "both", x: 10, y: 0 },
             { id: "neither", x: 50, y: 50 },
         ];
         const { view } = await createHeadlessEngine({
             params: [
                 {
                     name: "brush",
-                    select: { type: "interval", encodings: ["x", "y"] },
+                    select: { type: "interval", encodings: [...axes] },
                 },
             ],
-            data: { values: rows },
+            datasets: { points: rows },
+            data: { name: "points" },
             transform: [
                 {
                     type: "filter",
                     param: "brush",
-                    fields: { x: "x", y: "y" },
+                    fields: Object.fromEntries(
+                        axes.map((axis) => [axis, axis])
+                    ),
                     empty,
                 },
             ],
@@ -108,20 +121,38 @@ test.each([true, false])(
         onTestFinished(() => view.disposeSubtree());
         const ids = () =>
             Array.from(view.getDataReadout().getData(), ({ id }) => id);
-        expect(ids()).toEqual(empty ? rows.map(({ id }) => id) : []);
+        const allIds = rows.map(({ id }) => id);
+        expect(ids()).toEqual(empty ? allIds : []);
 
-        view.paramRuntime.setValue(
-            "brush",
-            intervalSelection({ x: [0, 10], y: [0, 10] })
-        );
-        await view.paramRuntime.whenPropagated();
-        expect(ids()).toEqual(["both"]);
-        view.paramRuntime.setValue(
-            "brush",
-            intervalSelection({ x: [40, 60], y: [0, 10] })
-        );
-        await view.paramRuntime.whenPropagated();
-        expect(ids()).toEqual(["y-only"]);
+        // Publish typed columns to exercise the numeric interval path.
+        createTopLevelDatasetApi({ viewRoot: view }).setColumns("points", {
+            length: rows.length,
+            columns: {
+                id: allIds,
+                x: Float64Array.from(rows, ({ x }) => x),
+                y: Float64Array.from(rows, ({ y }) => y),
+            },
+        });
+        /** @param {Parameters<typeof intervalSelection>[0]} intervals */
+        const brush = async (intervals) => {
+            view.paramRuntime.setValue("brush", intervalSelection(intervals));
+            await view.paramRuntime.whenPropagated();
+            return ids();
+        };
+
+        expect(
+            await brush(Object.fromEntries(axes.map((axis) => [axis, [0, 10]])))
+        ).toEqual(inside);
+        if (axes.length === 2) {
+            expect(await brush({ x: [40, 60], y: [0, 10] })).toEqual([
+                "y-only",
+            ]);
+            expect(await brush({ x: null, y: [0, 10] })).toEqual(
+                empty ? ["y-only", "both"] : []
+            );
+        }
+        expect(await brush({ [axes[0]]: [0, 0] })).toEqual([]);
+        expect(await brush({})).toEqual(empty ? allIds : []);
     }
 );
 

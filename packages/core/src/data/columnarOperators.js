@@ -40,7 +40,10 @@ import { compileExpression } from "../paramRuntime/expressionCompiler.js";
 import { requestFont } from "../fonts/textMetrics.js";
 import SingleAxisLazySource from "./sources/lazy/singleAxisLazySource.js";
 import { isSelfLookup } from "./transforms/auxiliaryData.js";
-import { makeSelectionTestExpression } from "../selection/selection.js";
+import {
+    isIntervalSelection,
+    makeSelectionTestExpression,
+} from "../selection/selection.js";
 import { getScoredLabelChannel } from "./columnar/kernels/scoredLabelSelection.js";
 import { locatedFieldPath } from "./columnar/fields.js";
 
@@ -194,9 +197,20 @@ function createOperator(
                     `Selection parameter "${spec.param}" not found.`
                 );
             }
+            const fields = spec.fields ?? {};
+            const scalarInterval =
+                isIntervalSelection(selection) &&
+                Object.keys(selection.intervals).every(
+                    (axis) =>
+                        (axis === "x" || axis === "y") &&
+                        fields[axis] != null &&
+                        fields[`${axis}2`] == null
+                );
             return createFilter(
                 { expr: makeSelectionTestExpression(spec, selection) },
-                compile
+                compile,
+                undefined,
+                scalarInterval ? spec : undefined
             );
         }
         case "formula":
