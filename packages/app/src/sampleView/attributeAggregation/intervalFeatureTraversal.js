@@ -3,7 +3,8 @@ import { isChromosomalLocus } from "@genome-spy/core/genome/genome.js";
 /**
  * Visits point or interval features that overlap the selected x interval.
  *
- * @param {Iterable<Record<string, any>>} data
+ * @param {import("@genome-spy/core/data/dataReadout.js").DataReadout} readout
+ * @param {import("@genome-spy/core/data/dataReadout.js").FacetId} facetId
  * @param {import("@genome-spy/core/types/encoder.js").Accessor} xAccessor
  * @param {import("@genome-spy/core/types/encoder.js").Accessor | undefined} x2Accessor
  * @param {string} hitTestMode
@@ -12,7 +13,8 @@ import { isChromosomalLocus } from "@genome-spy/core/genome/genome.js";
  * @param {(datum: Record<string, any>, weight: number) => void} visitor
  */
 export function visitIntervalFeatures(
-    data,
+    readout,
+    facetId,
     xAccessor,
     x2Accessor,
     hitTestMode,
@@ -20,17 +22,17 @@ export function visitIntervalFeatures(
     end,
     visitor
 ) {
-    const isPointFeature =
-        !x2Accessor || (xAccessor && xAccessor.equals(x2Accessor));
+    const endAccessor = xAccessor.equals(x2Accessor) ? undefined : x2Accessor;
 
-    for (const datum of data) {
-        const x = /** @type {number} */ (xAccessor(datum));
-        if (isPointFeature) {
-            if (x >= start && x <= end) {
-                visitor(datum, 1);
-            }
-        } else {
-            const x2 = /** @type {number} */ (x2Accessor(datum));
+    readout.visitMatchingFacetRows(
+        facetId,
+        xAccessor,
+        endAccessor,
+        (value, value2) => {
+            const x = /** @type {number} */ (value);
+            if (!endAccessor) return x >= start && x <= end ? 1 : undefined;
+
+            const x2 = /** @type {number} */ (value2);
             const weight = getIntervalFeatureWeight(
                 x,
                 x2,
@@ -38,11 +40,10 @@ export function visitIntervalFeatures(
                 end,
                 hitTestMode
             );
-            if (weight > 0) {
-                visitor(datum, weight);
-            }
-        }
-    }
+            return weight > 0 ? weight : undefined;
+        },
+        visitor
+    );
 }
 
 /**

@@ -32,6 +32,12 @@ export function materializeRow(block, row) {
     return readFields(recordColumnEntries(block), row);
 }
 
+/** @param {Block} block */
+export function bindRowMaterializer(block) {
+    const entries = recordColumnEntries(block);
+    return (/** @type {number} */ row) => readFields(entries, row);
+}
+
 /** @param {readonly Block[]} blocks */
 export function* materializeRows(blocks) {
     for (const block of blocks) {

@@ -44,4 +44,13 @@ export interface DataReadout {
         facetId: readonly unknown[] | undefined
     ): FacetRows | undefined;
     getFacetBatches(): Iterable<[FacetId, FacetRows]>;
+
+    /** Match bound values in facet order and materialize records for visits. Return undefined from match to skip a row. */
+    visitMatchingFacetRows<T>(
+        facetId: readonly unknown[] | undefined,
+        accessor: Accessor,
+        accessor2: Accessor | undefined,
+        match: (value: Scalar, value2: Scalar | undefined) => T | undefined,
+        visit: (datum: Datum, match: T) => void
+    ): void;
 }
