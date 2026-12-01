@@ -182,15 +182,11 @@ export function firstMissingCell(block, column) {
 
     const presence =
         isList(column) || isStruct(column) ? column.presence : column;
-    const dictionary = isDictionaryColumn(column);
+    const checkOwn = presence && !isDictionaryColumn(column);
     const count = rowCount(block);
     for (let i = 0; i < count; i++) {
         const row = physicalIndex(block, i);
-        if (
-            presence && !dictionary
-                ? !Object.hasOwn(presence, row)
-                : row >= column.length
-        ) {
+        if (checkOwn ? !Object.hasOwn(presence, row) : row >= column.length) {
             return row;
         }
     }

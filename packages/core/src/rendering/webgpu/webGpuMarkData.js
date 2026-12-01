@@ -169,15 +169,7 @@ export class ColumnarMarkData {
                 path &&
                 path.length === 1 &&
                 getDenseFlatColumn(block, path[0]);
-            if (readId) {
-                if (selection) {
-                    for (let i = 0; i < count; i++)
-                        target[offset + i] = readId(selection[i]);
-                } else {
-                    for (let i = 0; i < count; i++)
-                        target[offset + i] = readId(i);
-                }
-            } else if (column) {
+            if (column) {
                 writeDense ??= createDenseSeriesWriter();
                 writeDense(
                     column,
@@ -188,13 +180,18 @@ export class ColumnarMarkData {
                     convertDense
                 );
             } else {
-                const read = this.#bindAccessor(block, accessor);
-                if (selection) {
+                const read = readId ?? this.#bindAccessor(block, accessor);
+                if (!selection) {
                     for (let i = 0; i < count; i++)
-                        target[offset + i] = convert(read(selection[i]));
+                        target[offset + i] = readId
+                            ? readId(i)
+                            : convert(read(i));
+                } else if (readId) {
+                    for (let i = 0; i < count; i++)
+                        target[offset + i] = readId(selection[i]);
                 } else {
                     for (let i = 0; i < count; i++)
-                        target[offset + i] = convert(read(i));
+                        target[offset + i] = convert(read(selection[i]));
                 }
             }
             offset += count;

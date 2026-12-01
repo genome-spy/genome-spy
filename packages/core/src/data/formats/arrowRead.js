@@ -59,9 +59,6 @@ function isStringDictionary(type) {
 
 /** @param {ReturnType<typeof tableFromIPC>} table @returns {Block[]} */
 function readDictionaryBatches(table) {
-    /** @type {WeakMap<Column<string>, Dictionary>} */
-    const dictionaries = new WeakMap();
-
     return table.children[0].data.map(({ length }, index) => {
         const columns = Object.fromEntries(
             table.names.map((name, i) => {
@@ -70,11 +67,10 @@ function readDictionaryBatches(table) {
                 if (isStringDictionary(column.type)) {
                     const { dictionary, values, validity, nullCount } =
                         /** @type {DictionaryBatch} */ (batch);
-                    let labels = dictionaries.get(dictionary);
-                    if (!labels) {
-                        labels = Object.freeze(Array.from(dictionary.cache()));
-                        dictionaries.set(dictionary, labels);
-                    }
+                    // Flechette gives each vocabulary its own cached label array.
+                    const labels = /** @type {Dictionary} */ (
+                        Object.freeze(dictionary.cache())
+                    );
                     const codes = /** @type {DictionaryCodes} */ (
                         values
                     ).subarray(0, length);
