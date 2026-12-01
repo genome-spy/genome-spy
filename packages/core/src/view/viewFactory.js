@@ -334,6 +334,14 @@ export class ViewFactory {
             };
         }
 
+        if (dataParent?.options.deferredScaleRegistrations) {
+            options = {
+                deferredScaleRegistrations:
+                    dataParent.options.deferredScaleRegistrations,
+                ...options,
+            };
+        }
+
         const view = this.createView(
             viewSpec,
             context,
@@ -381,6 +389,8 @@ export class ViewFactory {
         } catch (error) {
             view.disposeSubtree({ checkDependencies: false });
             throw error;
+        } finally {
+            delete view.options.deferredScaleRegistrations;
         }
     }
 }

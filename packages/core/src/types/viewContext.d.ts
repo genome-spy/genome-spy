@@ -30,6 +30,11 @@ export interface Hover {
 export type DataLoadingStatus = "loading" | "complete" | "error";
 
 export interface ViewOptions {
+    /** Hold membership changes to live scales until insertion validation. @internal */
+    deferredScaleRegistrations?: Map<
+        import("../scales/scaleResolution.js").default,
+        import("../scales/scaleResolution.js").ScaleMemberRegistration[]
+    >;
     /** Host input for a generated mergeFacets transform. @internal */
     facetMerge?: {
         groupby: readonly string[];

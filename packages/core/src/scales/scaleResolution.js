@@ -16,7 +16,6 @@ import { hasGroupingGaps } from "../genome/indexGapMapping.js";
 import { scale as vegaScale, isDiscrete, isContinuous } from "vega-scale";
 
 import ScaleInstanceManager from "./scaleInstanceManager.js";
-import { getSchemeExpression, readSchemeName } from "../scale/scale.js";
 import { resolveScalePropsBase } from "./scalePropsResolver.js";
 import {
     bindConfiguredDomain,
@@ -49,7 +48,6 @@ import {
     QUANTITATIVE,
 } from "./scaleResolutionConstants.js";
 
-import { isExprRef } from "../paramRuntime/paramUtils.js";
 import { isSecondaryChannel } from "../encoder/encoder.js";
 import { getCachedOrCall, invalidate } from "../utils/propertyCacher.js";
 import { resolveUrl } from "../utils/url.js";
@@ -81,6 +79,20 @@ export { INDEX, LOCUS, NOMINAL, ORDINAL, QUANTITATIVE };
  * @prop {import("../spec/channel.js").ChannelDefWithScale} channelDef
  * @prop {boolean} contributesToDomain
  */
+/**
+ * @typedef {{
+ *   member: ScaleResolutionMember,
+ *   setDisposer: (unregister: () => boolean) => void
+ * }} ScaleMemberRegistration
+ */
+
+/**
+ * @typedef {{
+ *   view: import("../view/view.js").default,
+ *   props: import("../spec/scale.js").Scale
+ * }} ViewLevelScaleProps
+ */
+
 /**
  * Resolves a shared scale for a channel by merging scale properties and domains
  * across participating views, then coordinating range updates and zoom/pan
@@ -166,13 +178,11 @@ export default class ScaleResolution {
     #hostView;
 
     /**
-     * @type {{ view: import("../view/view.js").default, props: import("../spec/scale.js").Scale } | undefined}
+     * @type {ViewLevelScaleProps | undefined}
      */
     #viewLevelScaleProps;
 
     #resolvingScaleProps = 0;
-
-    #registeringMembers = false;
 
     /** @type {ViewParamRuntime | undefined} */
     #paramRuntime;
@@ -587,14 +597,13 @@ export default class ScaleResolution {
      * Add a view to this resolution.
      * N.B. This is expected to be called in depth-first order
      *
-     * @param {ScaleResolutionMember} newMember
-     * @returns {ScaleResolutionMember}
+     * @param {ScaleResolutionMember} member
      */
-    #addMember(newMember) {
-        const member = normalizeMember(newMember);
+    #addMember(member) {
         const { channel, channelDef } = member;
 
-        this.#assertCanRegisterMember(member);
+        if (this.#viewLevelScaleProps)
+            this.#assertMemberHasNoScaleProps(member);
 
         // A convenience hack for cases where the new member should adapt
         // the scale type to the existing one. For example: SelectionRect
@@ -650,156 +659,124 @@ export default class ScaleResolution {
         }
 
         this.#members.add(member);
-        return member;
     }
 
     #syncMembers() {
         // Host disposal can precede its own encoding member unregistration.
         if (this.#disposed) return;
 
-        this.#invalidateOrderedMembers();
-        this.#invalidateMergedScaleProps();
-
         if (
             this.#scaleManager.scale &&
             (this.#members.size > 0 || this.isExplicitlyOwned())
         ) {
-            this.reconfigure();
+            this.#runtime.runInTransaction(() => this.#refreshMemberBindings());
         }
     }
 
-    #onMembersChanged() {
-        if (!this.#registeringMembers) {
-            this.#syncMembers();
-        }
-    }
-
-    /**
-     * Resolves member-owned expressions before a registration batch can
-     * reconfigure any live scale.
-     */
-    #preflightMemberSync() {
-        this.#invalidateOrderedMembers();
-        this.#invalidateMergedScaleProps();
-
-        const { type, range, scheme } = this.#getMergedScaleProps();
-        // New resolutions bind expressions when first initialized, after the
-        // authored hierarchy exists. Keep preflight atomic for live mutations.
-        if (!this.#scaleManager.scale) {
-            return;
-        }
-        // Validate domain expressions too, without changing any live scales.
-        this.#readConfiguredDomain(this.#bindConfiguredDomain());
-        const schemeExpression = getSchemeExpression(scheme);
-        if (schemeExpression) {
-            readSchemeName(this.#createExpression(schemeExpression)(null));
-        }
-        if (isExprRef(range)) {
-            const values = this.#createExpression(range)(null);
-            this.#scaleManager.validateRangeExpression(type, values);
-        } else if (Array.isArray(range)) {
-            for (const value of range) {
-                if (isExprRef(value)) {
-                    this.#createExpression(value);
-                }
-            }
-        }
+    #membersChanged() {
+        if (this.#disposed) return;
+        this.#invalidateMembership();
+        this.#syncMembers();
     }
 
     /**
-     * Executes a group of member registrations without refreshing derived
-     * membership state until the callback completes. Each supplied resolution
-     * receives registrations; overlapping registration batches are unsupported.
-     *
-     * @template T
-     * @param {Iterable<ScaleResolution>} resolutions
-     * @param {() => T} callback
-     * @returns {T}
+     * Registers all members before refreshing the affected resolutions.
+     * @param {Map<ScaleResolution, ScaleMemberRegistration[]>} registrations
+     * @param {boolean} [inserting] The resolutions already exist in the live chart.
      */
-    static registerInBatch(resolutions, callback) {
-        const batchedResolutions = Array.from(resolutions);
-        if (
-            batchedResolutions.some(
-                (resolution) => resolution.#registeringMembers
-            )
-        ) {
-            throw new Error(
-                "Overlapping scale registration batches are not supported."
-            );
-        }
-        let memberSyncStarted = false;
-        const snapshots = batchedResolutions.map((resolution) => ({
-            resolution,
-            members: new Set(resolution.#members),
-            type: resolution.type,
-            name: resolution.name,
-        }));
-        for (const resolution of batchedResolutions) {
-            resolution.#registeringMembers = true;
-        }
-
+    static registerInBatch(registrations, inserting = false) {
+        const snapshots = Array.from(registrations)
+            .filter(([, entries]) => entries.length)
+            .map(([resolution, entries]) => ({
+                resolution,
+                entries,
+                members: new Set(resolution.#members),
+                type: resolution.type,
+                name: resolution.name,
+            }));
+        let synced = 0;
         try {
-            const result = callback();
-            for (const resolution of batchedResolutions) {
-                resolution.#registeringMembers = false;
+            for (const { resolution, entries } of snapshots) {
+                for (const { member, setDisposer } of entries) {
+                    setDisposer(resolution.#registerMember(member, inserting));
+                }
+                resolution.#invalidateMembership();
             }
 
-            for (const resolution of batchedResolutions) {
-                resolution.#preflightMemberSync();
+            // Validate the batch before refreshing live bindings. Refresh uses the cached props.
+            for (const { resolution } of snapshots) {
+                resolution.#getMergedScaleProps();
             }
 
-            memberSyncStarted = true;
-            for (const resolution of batchedResolutions) {
+            for (const { resolution } of snapshots) {
+                synced++;
                 resolution.#syncMembers();
             }
-            return result;
         } catch (error) {
-            for (const snapshot of snapshots) {
-                const resolution = snapshot.resolution;
-                resolution.#members = snapshot.members;
-                resolution.type = snapshot.type;
-                resolution.name = snapshot.name;
-                resolution.#registeringMembers = false;
-                resolution.#invalidateOrderedMembers();
-                resolution.#invalidateMergedScaleProps();
+            for (const { resolution, members, type, name } of snapshots) {
+                resolution.#members = members;
+                resolution.type = type;
+                resolution.name = name;
+                resolution.#invalidateMembership();
             }
-
-            if (memberSyncStarted) {
-                // A failed reconfigure may already have replaced scale props or
-                // listeners. Restore every affected resolution before surfacing
-                // the original registration error.
-                try {
-                    for (const resolution of batchedResolutions) {
-                        resolution.#syncMembers();
-                    }
-                } catch (rollbackError) {
-                    if (error && typeof error === "object") {
-                        /** @type {any} */ (error).rollbackError =
-                            rollbackError;
-                    }
+            try {
+                for (const { resolution } of snapshots.slice(0, synced)) {
+                    resolution.#syncMembers();
+                }
+            } catch (rollbackError) {
+                if (error && typeof error === "object") {
+                    /** @type {any} */ (error).rollbackError = rollbackError;
                 }
             }
-
             throw error;
         }
     }
 
     /**
-     * @param {ScaleResolutionMember} member
-     * @returns {() => boolean}
+     * @param {ScaleResolutionMember} newMember
+     * @param {boolean} [inserting]
      */
-    registerMember(member) {
-        const registeredMember = this.#addMember(member);
-        this.#onMembersChanged();
+    #registerMember(newMember, inserting = false) {
+        const member = normalizeMember(newMember);
+        const props = member.channelDef.scale;
+        if (
+            inserting &&
+            props &&
+            Object.keys(props).length &&
+            !this.#members
+                .values()
+                .some(({ channelDef }) => deepEqual(channelDef.scale, props))
+        ) {
+            this.#rejectLiveScaleDeclaration();
+        }
+        this.#addMember(member);
         return () => {
-            const removed = this.#members.delete(registeredMember);
-            if (removed) {
-                this.#onMembersChanged();
-            }
+            const removed = this.#members.delete(member);
+            if (removed) this.#membersChanged();
             return (
                 removed && this.#members.size === 0 && !this.isExplicitlyOwned()
             );
         };
+    }
+
+    isScaleInitialized() {
+        return !!this.#scaleManager.scale;
+    }
+
+    /** @param {import("../view/view.js").default} view */
+    validateInsertedViewLevelScaleProps(view) {
+        // An existing ancestor declaration still shadows the new declaration.
+        if (
+            !view.getDataAncestors().includes(this.#viewLevelScaleProps?.view)
+        ) {
+            this.#rejectLiveScaleDeclaration();
+        }
+    }
+
+    #rejectLiveScaleDeclaration() {
+        throw new Error(
+            `Cannot change the declaration of an existing shared ${this.channel} scale during insertion. Configure it before insertion or use an independent scale.`
+        );
     }
 
     /**
@@ -828,13 +805,25 @@ export default class ScaleResolution {
             this.#assertMemberHasNoScaleProps(member);
         }
 
-        const previousProps = this.#viewLevelScaleProps?.props;
+        this.#setViewLevelScaleProps({ view, props });
+    }
 
-        if (props.name || previousProps?.name) {
-            this.name = props.name;
+    /** @param {import("../view/view.js").default} view */
+    clearViewLevelScaleProps(view) {
+        if (this.#viewLevelScaleProps?.view === view) {
+            this.#setViewLevelScaleProps(undefined);
+        }
+    }
+
+    /** @param {ViewLevelScaleProps | undefined} attachment */
+    #setViewLevelScaleProps(attachment) {
+        const previousProps = this.#viewLevelScaleProps?.props;
+        const props = attachment?.props;
+        if (props?.name || previousProps?.name) {
+            this.name = props?.name;
         }
 
-        this.#viewLevelScaleProps = { view, props };
+        this.#viewLevelScaleProps = attachment;
         this.#invalidateMergedScaleProps();
 
         this.#reconfigureInitializedScale(
@@ -842,26 +831,6 @@ export default class ScaleResolution {
                 ? "configuration"
                 : "membership"
         );
-    }
-
-    /**
-     * @param {import("../view/view.js").default} view
-     */
-    clearViewLevelScaleProps(view) {
-        if (this.#viewLevelScaleProps?.view === view) {
-            const previousProps = this.#viewLevelScaleProps.props;
-            this.#viewLevelScaleProps = undefined;
-            if (previousProps.name) {
-                this.name = undefined;
-            }
-            this.#invalidateMergedScaleProps();
-
-            this.#reconfigureInitializedScale(
-                domainConfigurationChanged(previousProps, undefined)
-                    ? "configuration"
-                    : "membership"
-            );
-        }
     }
 
     /** @param {"configuration" | "membership"} reason */
@@ -888,7 +857,7 @@ export default class ScaleResolution {
     }
 
     /**
-     * @returns {{ view: import("../view/view.js").default, props: import("../spec/scale.js").Scale } | undefined}
+     * @returns {ViewLevelScaleProps | undefined}
      */
     getViewLevelScaleProps() {
         return this.#viewLevelScaleProps;
@@ -948,17 +917,6 @@ export default class ScaleResolution {
     /**
      * @param {ScaleResolutionMember} member
      */
-    #assertCanRegisterMember(member) {
-        if (!this.#viewLevelScaleProps) {
-            return;
-        }
-
-        this.#assertMemberHasNoScaleProps(member);
-    }
-
-    /**
-     * @param {ScaleResolutionMember} member
-     */
     #assertMemberHasNoScaleProps(member) {
         if (member.channelDef.scale === undefined) {
             return;
@@ -994,6 +952,7 @@ export default class ScaleResolution {
         this.#domainRuntime?.dispose();
         this.#scaleManager.dispose();
         this.#paramRuntime?.dispose();
+        this.#viewLevelScaleProps = undefined;
     }
 
     /**
@@ -1117,8 +1076,9 @@ export default class ScaleResolution {
             this.#configurationRef.set(this.#configurationRef.get() + 1);
     }
 
-    #invalidateOrderedMembers() {
+    #invalidateMembership() {
         this.#orderedMembers = undefined;
+        this.#invalidateMergedScaleProps();
     }
 
     /**
@@ -1326,9 +1286,13 @@ export default class ScaleResolution {
     reconfigure() {
         this.#runtime.runInTransaction(() => {
             this.#invalidateMergedScaleProps();
-            this.bindDomainInputs();
-            this.#updateDomainSource("membership");
+            this.#refreshMemberBindings();
         });
+    }
+
+    #refreshMemberBindings() {
+        this.bindDomainInputs();
+        this.#updateDomainSource("membership");
     }
 
     /** @param {"configuration" | "membership"} reason */

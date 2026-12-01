@@ -22,7 +22,6 @@ import { isInChromeSubtree } from "./viewChrome.js";
  */
 
 /**
- * @typedef {Map<import("../scales/scaleResolution.js").default, ResolutionMember[]>} ScaleResolutionMemberMap
  * @typedef {import("../spec/view.js").ResolutionTarget} ResolutionPlannerTarget
  */
 
@@ -175,34 +174,6 @@ const collectLegendResolutionMembers = (view) => {
 };
 
 /**
- * @param {import("./unitView.js").default} view
- * @returns {ScaleResolutionMemberMap}
- */
-const collectScaleResolutionMembers = (view) => {
-    /** @type {ScaleResolutionMemberMap} */
-    const scaleMembersByResolution = new Map();
-
-    forEachEncodedChannel(view, (channel, channelDef) => {
-        const member = getResolutionMember(view, "scale", channel, channelDef);
-        if (!member) {
-            return;
-        }
-
-        const { view: host, targetChannel, direct } = member;
-        const resolution = (host.resolutions.scale[targetChannel] ??=
-            new ScaleResolution(targetChannel, host, direct));
-        const members = scaleMembersByResolution.get(resolution);
-        if (members) {
-            members.push(member);
-        } else {
-            scaleMembersByResolution.set(resolution, [member]);
-        }
-    });
-
-    return scaleMembersByResolution;
-};
-
-/**
  * Resolves guide placement independently of scale ownership. Multiple axes may
  * reference one scale; a shared axis must reference exactly one scale.
  * @param {import("./view.js").default} host
@@ -297,62 +268,53 @@ const registerLegendResolutionMembers = (view, legendMembers) => {
     }
 };
 
-/**
- * @param {import("./unitView.js").default} view
- * @param {ScaleResolutionMemberMap} scaleMembersByResolution
- */
-const registerScaleResolutionMembers = (view, scaleMembersByResolution) => {
-    ScaleResolution.registerInBatch(scaleMembersByResolution.keys(), () => {
-        for (const [resolution, members] of scaleMembersByResolution) {
-            for (const {
-                view: resolutionView,
-                channel,
-                channelDef,
-                targetChannel,
-            } of members) {
-                const scaleChannel =
-                    /** @type {import("../spec/channel.js").ChannelWithScale} */ (
-                        targetChannel
-                    );
+/** @param {import("./unitView.js").default} view */
+function registerScaleResolutionMembers(view) {
+    /** @type {Map<ScaleResolution, import("../scales/scaleResolution.js").ScaleMemberRegistration[]>} */
+    const registrations = new Map();
+    forEachEncodedChannel(view, (channel, definition) => {
+        const planned = getResolutionMember(view, "scale", channel, definition);
+        if (!planned) return;
+        const { view: host, targetChannel, channelDef, direct } = planned;
+        const resolution = (host.resolutions.scale[targetChannel] ??=
+            new ScaleResolution(targetChannel, host, direct));
 
-                const contributesToDomain = !view.isDomainInert();
-                const unregister = resolution.registerMember({
-                    view,
-                    channel:
-                        /** @type {import("../spec/channel.js").ChannelWithScale} */ (
-                            channel
-                        ),
-                    channelDef,
-                    contributesToDomain,
-                });
+        let entries =
+            view.options.deferredScaleRegistrations?.get(resolution) ??
+            registrations.get(resolution);
+        if (!entries) registrations.set(resolution, (entries = []));
+        entries.push({
+            member: {
+                view,
+                channel:
+                    /** @type {import("../spec/channel.js").ChannelWithScale} */ (
+                        channel
+                    ),
+                channelDef,
+                contributesToDomain: !view.isDomainInert(),
+            },
+            setDisposer: (unregister) =>
                 view.registerDisposer(() => {
                     if (
                         unregister() &&
-                        resolutionView.resolutions.scale[scaleChannel] ===
-                            resolution
+                        host.resolutions.scale[targetChannel] === resolution
                     ) {
                         resolution.dispose();
-                        delete resolutionView.resolutions.scale[scaleChannel];
+                        delete host.resolutions.scale[targetChannel];
                     }
-                });
-            }
-        }
+                }),
+        });
     });
-};
+    ScaleResolution.registerInBatch(registrations);
+}
 
 /**
  * Resolves scale and axis members for a view.
  *
  * @param {import("./unitView.js").default} view
- * @param {ResolutionPlannerTarget} [type]
+ * @param {ResolutionPlannerTarget} type
  */
 export const resolveViewResolutions = (view, type) => {
-    if (!type) {
-        resolveViewResolutions(view, "scale");
-        resolveViewResolutions(view, "axis");
-        return;
-    }
-
     // Chrome still uses scales, but must never contribute more guides.
     if (type !== "scale" && isInChromeSubtree(view)) {
         return;
@@ -366,9 +328,6 @@ export const resolveViewResolutions = (view, type) => {
             collectLegendResolutionMembers(view)
         );
     } else {
-        registerScaleResolutionMembers(
-            view,
-            collectScaleResolutionMembers(view)
-        );
+        registerScaleResolutionMembers(view);
     }
 };

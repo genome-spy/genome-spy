@@ -5,16 +5,15 @@ import * as resolutionMemberOrder from "./resolutionMemberOrder.js";
 import ScaleResolution from "./scaleResolution.js";
 
 /**
+ * @param {ScaleResolution} resolution
  * @param {object} options
  * @param {string} options.path
- * @param {import("../spec/channel.js").ChannelWithScale} [options.channel]
- * @param {import("../spec/channel.js").Type} [options.type]
  * @param {import("../spec/scale.js").Scale["zoom"]} [options.zoom]
- * @returns {import("./scaleResolution.js").ScaleResolutionMember}
  */
-function createMember({ path, channel = "x", type = "index", zoom }) {
-    return /** @type {import("./scaleResolution.js").ScaleResolutionMember} */ ({
-        channel,
+function registerMember(resolution, { path, zoom }) {
+    /** @type {import("./scaleResolution.js").ScaleResolutionMember} */
+    const member = {
+        channel: "x",
         // Minimal fake view for resolving scale properties and zoomability.
         view: /** @type {any} */ ({
             getBaseUrl: () => "",
@@ -25,12 +24,14 @@ function createMember({ path, channel = "x", type = "index", zoom }) {
             isDataInitialized: () => true,
         }),
         channelDef: {
-            field: "value",
-            type,
+            type: "index",
             scale: zoom === undefined ? undefined : { zoom },
         },
         contributesToDomain: true,
-    });
+    };
+    ScaleResolution.registerInBatch(
+        new Map([[resolution, [{ member, setDisposer() {} }]]])
+    );
 }
 
 describe("scale resolution zoomability", () => {
@@ -77,9 +78,8 @@ describe("scale resolution zoomability", () => {
             "orderResolutionMembers"
         );
         const resolution = new ScaleResolution("x");
-        resolution.registerMember(createMember({ path: "root/a" }));
-
         orderSpy.mockClear();
+        registerMember(resolution, { path: "root/a" });
 
         expect(resolution.isZoomable()).toBe(true);
         expect(resolution.getResolvedScaleType()).toBe("index");
@@ -93,12 +93,12 @@ describe("scale resolution zoomability", () => {
             "orderResolutionMembers"
         );
         const resolution = new ScaleResolution("x");
-        resolution.registerMember(createMember({ path: "root/a" }));
+        registerMember(resolution, { path: "root/a" });
 
         expect(resolution.isZoomable()).toBe(true);
         orderSpy.mockClear();
 
-        resolution.registerMember(createMember({ path: "root/b", zoom: true }));
+        registerMember(resolution, { path: "root/b", zoom: true });
 
         expect(resolution.isZoomable()).toBe(true);
         expect(orderSpy).toHaveBeenCalledTimes(1);
@@ -106,12 +106,10 @@ describe("scale resolution zoomability", () => {
 
     test("identifies explicitly configured bounded zoom extents", () => {
         const resolution = new ScaleResolution("x");
-        resolution.registerMember(
-            createMember({
-                path: "root/a",
-                zoom: { extent: [1, 100] },
-            })
-        );
+        registerMember(resolution, {
+            path: "root/a",
+            zoom: { extent: [1, 100] },
+        });
 
         expect(resolution.hasConfiguredZoomExtent()).toBe(true);
     });
@@ -123,7 +121,7 @@ describe("scale resolution zoomability", () => {
         ])
     )("does not identify %j as a bounded configured zoom extent", (zoom) => {
         const resolution = new ScaleResolution("x");
-        resolution.registerMember(createMember({ path: "root/a", zoom }));
+        registerMember(resolution, { path: "root/a", zoom });
 
         expect(resolution.hasConfiguredZoomExtent()).toBe(false);
     });
