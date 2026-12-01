@@ -17,8 +17,10 @@ import {
     commonPrimitiveRunWidth,
     fieldPath,
     getColumn,
+    getDenseFlatColumn,
     getDictionaryColumn,
 } from "../fields.js";
+import { getContiguousGroups } from "../ordering.js";
 
 // Match Core's aggregateOps.js, including D3's missing-value and coercion rules.
 /** @type {Record<"valid" | "sum" | "min" | "max" | "mean" | "q1" | "median" | "q3" | "variance", (values: any[]) => unknown>} */
@@ -36,6 +38,10 @@ const reducers = {
 
 /** @typedef {keyof reducers | "count"} AggregateOp */
 /** @typedef {{children: Map<unknown, Group>, count: number, values?: unknown[][], totals?: number[]}} Group */
+/** @typedef {Float64Array | Int32Array | Uint32Array} NumericColumn */
+/** @typedef {import("../block.js").Column} Column */
+/** @typedef {{ends: Uint32Array, columns: unknown[][]}} OrderedRuns */
+/** @typedef {{width: number, runs: OrderedRuns | undefined}} FixedRuns */
 /** @type {any[]} */
 const emptyValues = [];
 
@@ -51,6 +57,61 @@ function finishSum(values, total) {
         if (number) total += number;
     }
     return total;
+}
+
+/**
+ * @param {NumericColumn} column
+ * @param {Uint32Array} ends
+ */
+function sumOrderedRuns(column, ends) {
+    const totals = new Array(ends.length);
+    let start = 0;
+    for (let run = 0; run < ends.length; run++) {
+        const end = ends[run];
+        let total = 0;
+        for (let row = start; row < end; row++) {
+            const value = column[row];
+            if (value) total += value;
+        }
+        totals[run] = total;
+        start = end;
+    }
+    return totals;
+}
+
+/**
+ * Strict lexicographic order guarantees that runs are distinct and already
+ * in the nested map's emission order.
+ * @param {Column} outer
+ * @param {Column} inner
+ * @param {number} width
+ * @returns {OrderedRuns | undefined}
+ */
+function readFixedRuns(outer, inner, width) {
+    /** @type {number[]} */
+    const outerKeys = [];
+    /** @type {number[]} */
+    const innerKeys = [];
+    let previousOuter = -Infinity;
+    let previousInner = -Infinity;
+    for (let row = 0; row < outer.length; row += width) {
+        const a = /** @type {number} */ (outer[row]);
+        const b = /** @type {number} */ (inner[row]);
+        if (!Number.isFinite(a) || !Number.isFinite(b)) return;
+        if (a < previousOuter || (a === previousOuter && b <= previousInner))
+            return;
+
+        previousOuter = a;
+        previousInner = b;
+
+        // Map canonicalizes negative zero when storing a key.
+        outerKeys.push(a === 0 ? 0 : a);
+        innerKeys.push(b === 0 ? 0 : b);
+    }
+    return {
+        ends: Uint32Array.from(outerKeys, (_, index) => (index + 1) * width),
+        columns: [outerKeys, innerKeys],
+    };
 }
 
 /**
@@ -101,6 +162,75 @@ export function createAggregate({ groupby = [], fields, ops, as }, location) {
     const dictionaryCount =
         paths.length === 0 && keys.length === 1 && keys[0].length === 1;
     const fieldNames = [...groupby, ...names];
+    /** @type {WeakMap<Column, WeakMap<Column, FixedRuns>> | undefined} */
+    let fixedRuns;
+
+    /**
+     * Cross can reuse both immutable key columns when its measures change.
+     * @param {Column} outer
+     * @param {Column} inner
+     * @param {number} width
+     */
+    function getFixedRuns(outer, inner, width) {
+        fixedRuns ??= new WeakMap();
+        let byInner = fixedRuns.get(outer);
+        if (!byInner) fixedRuns.set(outer, (byInner = new WeakMap()));
+        let entry = byInner.get(inner);
+        if (entry?.width !== width) {
+            entry = { width, runs: readFixedRuns(outer, inner, width) };
+            byInner.set(inner, entry);
+        }
+        return entry.runs;
+    }
+
+    /**
+     * @param {import("../block.js").Facet} facet
+     * @param {import("../block.js").Block} block
+     * @param {number} width
+     * @returns {OrderedRuns | undefined}
+     */
+    function getOrderedRuns(facet, block, width) {
+        const groups = getContiguousGroups(facet, keys);
+        if (groups?.ends && (keys.length === 1 || groups.prefixContiguous)) {
+            const ends = groups.ends;
+            const inputs = keys.map((path) =>
+                path.length === 1
+                    ? getDenseFlatColumn(block, path[0])
+                    : undefined
+            );
+            if (inputs.every((column) => column !== undefined)) {
+                const columns = inputs.map((column) => {
+                    const values = new Array(ends.length);
+                    for (let i = 0; i < ends.length; i++) {
+                        const value = column[i ? ends[i - 1] : 0];
+                        values[i] = value === 0 ? 0 : value;
+                    }
+                    return values;
+                });
+                return { ends, columns };
+            }
+        }
+
+        if (width > 1 && keys.length === 2 && block.length <= 0xffffffff) {
+            return getFixedRuns(
+                getColumn(block, keys[0][0]),
+                getColumn(block, keys[1][0]),
+                width
+            );
+        }
+    }
+
+    /**
+     * @param {import("../block.js").Facet} facet
+     * @param {unknown[][]} columns
+     * @param {number} length
+     */
+    function publish(facet, columns, length) {
+        const columnsByName = Object.fromEntries(
+            fieldNames.map((name, i) => [name, columns[i]])
+        );
+        return { ...facet, blocks: [{ length, columns: columnsByName }] };
+    }
 
     /** @returns {Group} */
     function newGroup() {
@@ -174,11 +304,44 @@ export function createAggregate({ groupby = [], fields, ops, as }, location) {
                             ArrayBuffer.isView(column) &&
                             column.length === block.length
                     )
-                        ? /** @type {(Float64Array | Int32Array | Uint32Array)[]} */ (
-                              numeric
-                          )
+                        ? /** @type {NumericColumn[]} */ (numeric)
                         : undefined;
                     const width = commonPrimitiveRunWidth(block, keys);
+                    // Certified group ends are logical offsets across the facet.
+                    // The direct reducers use them to index one unselected block,
+                    // so selected or multi-block facets use the map path.
+                    // A general reducer can intersect each run with the blocks
+                    // it spans, using physicalIndex to visit every occurrence.
+                    // Carry running sums across blocks in visit order to preserve
+                    // rounding. If any block is ineligible, fall back for the
+                    // whole facet before publishing an output.
+                    if (
+                        facet.blocks.length === 1 &&
+                        !block.selection &&
+                        keys.length > 0 &&
+                        (!fields ||
+                            numericColumns?.length === operations.length)
+                    ) {
+                        const runs = getOrderedRuns(facet, block, width);
+                        if (runs) {
+                            const { ends, columns } = runs;
+                            const measures = numericColumns
+                                ? numericColumns.map((column) =>
+                                      sumOrderedRuns(column, ends)
+                                  )
+                                : [
+                                      Array.from(
+                                          ends,
+                                          (end, i) => end - (ends[i - 1] ?? 0)
+                                      ),
+                                  ];
+                            return publish(
+                                facet,
+                                [...columns, ...measures],
+                                ends.length
+                            );
+                        }
+                    }
                     for (
                         let i = 0, count = rowCount(block);
                         i < count;
@@ -255,17 +418,7 @@ export function createAggregate({ groupby = [], fields, ops, as }, location) {
                 }
                 emit(root, []);
 
-                return {
-                    ...facet,
-                    blocks: [
-                        {
-                            length,
-                            columns: Object.fromEntries(
-                                fieldNames.map((name, i) => [name, columns[i]])
-                            ),
-                        },
-                    ],
-                };
+                return publish(facet, columns, length);
             });
         },
     };

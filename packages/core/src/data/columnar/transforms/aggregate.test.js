@@ -1,10 +1,15 @@
 import { expect, test } from "vitest";
 import { createAggregate } from "./aggregate.js";
+import { createCategoricalCoverage } from "./categoricalCoverage.js";
 import { createCross } from "./cross.js";
+import { createFilter } from "./filter.js";
+import { createFormula } from "./formula.js";
 import { packRows } from "../fromRows.js";
 import { snapshot } from "../collector.js";
 import { dictionaryColumn } from "../dictionaryColumn.js";
 import { materializeRows } from "../block.js";
+import { withOrdering } from "../ordering.js";
+import { compileExpression } from "../../../paramRuntime/expressionCompiler.js";
 
 test("counts dictionary and ordinary keys together in first-use order", () => {
     const first = {
@@ -163,6 +168,168 @@ test("groups repeated Cross keys across runs and respects a later selection", ()
     );
     expect(selected.readRow(0)).toEqual({ group: "A", total: 24, count: 3 });
     expect(selected.readRow(1)).toEqual({ group: "B", total: 1, count: 1 });
+});
+
+test("sums ordered compound runs across measure updates and rechecks changed keys", () => {
+    const cross = createCross();
+    const primary = packRows([
+        { rho: -0, psi: 1 },
+        { rho: 0, psi: 2 },
+        { rho: 1, psi: 1 },
+    ]);
+    const aggregate = createAggregate({
+        groupby: ["rho", "psi"],
+        fields: ["weight", "score"],
+        ops: ["sum", "sum"],
+        as: ["totalWeight", "totalScore"],
+    });
+
+    /** @param {number[]} scores */
+    function product(scores, keys = primary) {
+        const segments = packRows(
+            scores.map((score) => ({ weight: 1, score }))
+        );
+        return cross.run(
+            [{ key: null, blocks: [keys] }],
+            {},
+            {
+                cross: [{ key: null, blocks: [segments] }],
+            }
+        );
+    }
+
+    const first = product([1e16, 1, -1e16]);
+    const updated = product([2, 1, 3]);
+    const before = aggregate.run(first, {}, {});
+    const after = aggregate.run(updated, {}, {});
+    /** @param {import("../block.js").Table} output */
+    const read = (output) => Array.from(materializeRows(output[0].blocks));
+    expect(read(before)).toEqual([
+        { rho: 0, psi: 1, totalWeight: 3, totalScore: 0 },
+        { rho: 0, psi: 2, totalWeight: 3, totalScore: 0 },
+        { rho: 1, psi: 1, totalWeight: 3, totalScore: 0 },
+    ]);
+    expect(read(after).map(({ totalScore }) => totalScore)).toEqual([6, 6, 6]);
+
+    const [
+        {
+            blocks: [replacement],
+        },
+    ] = product(
+        [2, 1, 3],
+        packRows([
+            { rho: 0, psi: 2 },
+            { rho: 0, psi: 2 },
+            { rho: 1, psi: 1 },
+        ])
+    );
+    // Keep the outer key column while changing the inner key to repeat a tuple.
+    const [facet] = updated;
+    const [block] = facet.blocks;
+    const newBlock = {
+        ...block,
+        columns: { ...block.columns, psi: replacement.columns.psi },
+    };
+    const regrouped = aggregate.run([{ ...facet, blocks: [newBlock] }], {}, {});
+    expect(read(regrouped)).toEqual([
+        { rho: 0, psi: 2, totalWeight: 6, totalScore: 12 },
+        { rho: 1, psi: 1, totalWeight: 3, totalScore: 6 },
+    ]);
+});
+
+test("counts and sums uneven coverage groups in each facet", () => {
+    const intervals = packRows([
+        { chrom: "chr2", start: 0, end: 5, category: "A" },
+        { chrom: "chr2", start: 2, end: 5, category: "B" },
+        { chrom: "chr2", start: 2, end: 5, category: "C" },
+        { chrom: "chr1", start: 0, end: 3, category: "A" },
+    ]);
+    const coverage = createCategoricalCoverage({
+        chrom: "chrom",
+        start: "start",
+        end: "end",
+        category: "category",
+    }).run(
+        [
+            { key: ["coverage"], blocks: [intervals] },
+            { key: ["empty"], blocks: [] },
+        ],
+        {},
+        {}
+    );
+    const groupby = ["chrom", "start"];
+    const count = createAggregate({ groupby });
+    const counted = count.run(coverage, {}, {});
+    const withoutOrdering = coverage.map((facet) => ({ ...facet }));
+    expect(counted).toEqual(count.run(withoutOrdering, {}, {}));
+    expect(Array.from(materializeRows(counted[0].blocks))).toEqual([
+        { chrom: "chr2", start: 0, count: 1 },
+        { chrom: "chr2", start: 2, count: 3 },
+        { chrom: "chr1", start: 0, count: 1 },
+    ]);
+    expect(counted[1]).toMatchObject({
+        key: ["empty"],
+        blocks: [{ length: 0 }],
+    });
+
+    const measures = createFormula(
+        { expr: "datum.count * 2", as: "weight" },
+        compileExpression
+    ).run(coverage, {}, {});
+    const sums = createAggregate({ groupby, fields: ["weight"], ops: ["sum"] });
+    const [summed] = sums.run(measures, {}, {});
+    expect(Array.from(materializeRows(summed.blocks))).toEqual([
+        { chrom: "chr2", start: 0, sum_weight: 2 },
+        { chrom: "chr2", start: 2, sum_weight: 6 },
+        { chrom: "chr1", start: 0, sum_weight: 2 },
+    ]);
+
+    const filtered = createFilter(
+        { expr: "datum.category !== 'B'" },
+        compileExpression
+    ).run(measures, {}, {});
+    const [filteredSum] = sums.run(filtered, {}, {});
+    expect(
+        Array.from(
+            materializeRows(filteredSum.blocks),
+            ({ sum_weight }) => sum_weight
+        )
+    ).toEqual([2, 4, 2]);
+});
+
+test("preserves nested group order when only the full tuples are contiguous", () => {
+    const block = packRows([
+        { group: "A", category: "x" },
+        { group: "B", category: "y" },
+        { group: "B", category: "y" },
+        { group: "A", category: "z" },
+    ]);
+    const keys = [["group"], ["category"]];
+    const facet = withOrdering(
+        { key: null, blocks: [block] },
+        { contiguous: { keys, ends: Uint32Array.of(1, 3, 4) } }
+    );
+    const [result] = createAggregate({ groupby: ["group", "category"] }).run(
+        [facet],
+        {},
+        {}
+    );
+    expect(Array.from(materializeRows(result.blocks))).toEqual([
+        { group: "A", category: "x", count: 1 },
+        { group: "A", category: "z", count: 1 },
+        { group: "B", category: "y", count: 2 },
+    ]);
+});
+
+test("reports missing keys within a run even when its representative is present", () => {
+    const group = [1];
+    group.length = 2;
+    const facet = withOrdering(
+        { key: null, blocks: [{ length: 2, columns: { group } }] },
+        { contiguous: { keys: [["group"]], ends: Uint32Array.of(2) } }
+    );
+    const count = createAggregate({ groupby: ["group"] });
+    expect(() => count.run([facet], {}, {})).toThrow('Invalid field "group"');
 });
 
 test("sums compact signed and unsigned columns as JavaScript numbers", () => {
