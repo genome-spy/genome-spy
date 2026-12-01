@@ -1,8 +1,10 @@
 import { describe, expect, test, vi } from "vitest";
+import { createHeadlessEngine } from "../genomeSpy/headlessBootstrap.js";
 import AxisResolution from "./axisResolution.js";
 import { orderResolutionMembers } from "./resolutionMemberOrder.js";
 import { resolveScalePropsBase } from "./scalePropsResolver.js";
 import { INTERNAL_DEFAULT_CONFIG } from "../config/defaultConfig.js";
+import { getScaleDomain } from "./scaleResolutionTestUtils.js";
 
 /**
  * @param {object} options
@@ -60,7 +62,60 @@ function createScaleMember(path, scheme) {
     });
 }
 
+test("member ordering reads each path once per sort and preserves ties", () => {
+    const [first, earlier, second] = ["root/b", "root/a", "root/b"].map(
+        (path, id) => ({
+            id,
+            channel: "x",
+            view: { getPathString: vi.fn(() => path) },
+        })
+    );
+    const members = new Set([first, earlier, second]);
+
+    expect(orderResolutionMembers(members).map(({ id }) => id)).toEqual([
+        1, 0, 2,
+    ]);
+    for (const { view } of members) {
+        expect(view.getPathString).toHaveBeenCalledOnce();
+    }
+
+    second.view.getPathString.mockReturnValue("root/0");
+    expect(orderResolutionMembers(members).map(({ id }) => id)).toEqual([
+        2, 1, 0,
+    ]);
+});
+
 describe("deterministic shared resolution merges", () => {
+    test("shared scales, axes, and legends keep registration order for identical member paths", async () => {
+        const { view } = await createHeadlessEngine({
+            data: { values: [{ first: 1, second: 2 }] },
+            layer: ["first", "second"].map((field) => ({
+                name: "series",
+                mark: "point",
+                encoding: {
+                    x: { field, type: "quantitative" },
+                    color: { field, type: "nominal", legend: {} },
+                },
+            })),
+        });
+        try {
+            const [first, second] =
+                /** @type {import("../view/layerView.js").default} */ (view)
+                    .children;
+            expect(first.getPathString()).toBe(second.getPathString());
+            expect(getScaleDomain(first, "color")).toEqual([1, 2]);
+            expect(first.getAxisResolution("x").getTitle()).toBe(
+                "first, second"
+            );
+            expect(
+                first.getLegendResolution("color").getLegendDefs()[0].legend
+                    .title
+            ).toBe("first");
+        } finally {
+            view.disposeSubtree();
+        }
+    });
+
     test("axis props and explicit title do not depend on member registration order", () => {
         const warn = vi.spyOn(console, "warn").mockImplementation(() => {
             // Ignore expected conflict warning for this test.
