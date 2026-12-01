@@ -336,37 +336,35 @@ export function resolveDataDomain(members, type, getAccessorsForMember) {
         const readout = member.view.getDataReadout();
         const binding =
             readout && member.view.mark.getDomainBinding?.(member.channel);
-        const boundKey = binding?.getKey();
+        const readoutKey = readout ?? null;
+        let domains = domainsByReadout.get(readoutKey);
+        if (!domains) {
+            domains = new Map();
+            domainsByReadout.set(readoutKey, domains);
+        }
+
+        if (binding) {
+            const key = binding.getKey();
+            if (!domains.has(key)) {
+                domains.set(
+                    key,
+                    readout.getCachedDomain(key, () => binding.read(readout))
+                );
+            }
+            continue;
+        }
 
         for (const accessor of accessors) {
-            const domainKey = boundKey ?? getAccessorDomainKey(accessor, type);
+            if (!readout && !accessor.constant) continue;
+            const key = getAccessorDomainKey(accessor, type);
+            if (domains.has(key)) continue;
 
-            const readoutKey = readout ?? null;
-            let domainsForReadout = domainsByReadout.get(readoutKey);
-            if (!domainsForReadout) {
-                domainsForReadout = new Map();
-                domainsByReadout.set(readoutKey, domainsForReadout);
-            }
-
-            if (domainsForReadout.has(domainKey)) {
-                continue;
-            }
-
-            let domain;
-            if (readout) {
-                domain = binding
-                    ? readout.getCachedDomain(domainKey, () =>
-                          binding.read(readout)
-                      )
-                    : readout.getDomain(type, accessor);
-            } else if (accessor.constant) {
-                domain = createDomain(type);
-                domain.extend(accessor({}));
-            } else {
-                continue;
-            }
-
-            domainsForReadout.set(domainKey, domain);
+            domains.set(
+                key,
+                readout
+                    ? readout.getDomain(type, accessor)
+                    : createDomain(type).extend(accessor({}))
+            );
         }
     }
 

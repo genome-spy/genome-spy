@@ -128,7 +128,6 @@ export function resolveVisibleDataDomain(
 /**
  * @param {ScaleResolutionMember} member
  * @param {import("./scaleResolution.js").default} targetResolution
- * @param {import("../spec/channel.js").ChannelWithScale} targetChannel
  * @param {(resolution: import("./scaleResolution.js").default) => boolean} hasDependencyPath
  * @param {ViewportDomainRef["mode"]} mode
  * @returns {import("../data/viewportDomain.js").ViewportConstraint[]}
@@ -136,18 +135,16 @@ export function resolveVisibleDataDomain(
 export function getViewportConstraints(
     member,
     targetResolution,
-    targetChannel,
     hasDependencyPath,
     mode
 ) {
     /** @type {import("../data/viewportDomain.js").ViewportConstraint[]} */
     const constraints = [];
 
-    for (const channel of primaryPositionalChannels) {
-        const resolution = member.view.getScaleResolution(channel);
-        if (!resolution || resolution === targetResolution) {
-            continue;
-        }
+    for (const { channel, resolution } of getViewportAxes(
+        member,
+        targetResolution
+    )) {
         if (hasDependencyPath(resolution)) {
             throw new Error(
                 `Viewport-derived scale domains form a dependency cycle in view "${member.view.getPathString()}".`
@@ -190,7 +187,7 @@ export function getViewportConstraints(
         const viewPath =
             member.view.getPathString?.() ?? member.view.name ?? "(unknown)";
         throw new Error(
-            `Viewport-derived ${targetChannel} domain in view "${viewPath}" requires an independent continuous positional scale.`
+            `Viewport-derived ${targetResolution.channel} domain in view "${viewPath}" requires an independent continuous positional scale.`
         );
     }
 
@@ -198,21 +195,26 @@ export function getViewportConstraints(
 }
 
 /**
- * @param {Set<ScaleResolutionMember>} members
+ * @param {ScaleResolutionMember} member
+ * @param {import("./scaleResolution.js").default} targetResolution
+ */
+function* getViewportAxes(member, targetResolution) {
+    for (const channel of primaryPositionalChannels) {
+        const resolution = member.view.getScaleResolution(channel);
+        if (resolution && resolution !== targetResolution) {
+            yield { channel, resolution };
+        }
+    }
+}
+
+/**
+ * @param {Iterable<ScaleResolutionMember>} members
  * @param {import("./scaleResolution.js").default} targetResolution
  */
 export function getViewportDependencies(members, targetResolution) {
-    /** @type {Set<import("./scaleResolution.js").default>} */
-    const dependencies = new Set();
-    for (const member of members) {
-        for (const channel of primaryPositionalChannels) {
-            const resolution = member.view.getScaleResolution(channel);
-            if (resolution && resolution !== targetResolution) {
-                dependencies.add(resolution);
-            }
-        }
-    }
-    return dependencies;
+    return Iterator.from(members)
+        .flatMap((member) => getViewportAxes(member, targetResolution))
+        .map(({ resolution }) => resolution);
 }
 
 /**

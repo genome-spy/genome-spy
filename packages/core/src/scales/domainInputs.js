@@ -150,7 +150,7 @@ export default function createDomainInputs({
                     (member) => constraints.get(member)
                 );
                 if (visible?.length) lastVisible = visible;
-                return visible?.length ? visible : lastVisible;
+                return lastVisible;
             }
             return resolveDataDomain(dataMembers, type, (member) =>
                 accessors.get(member)
@@ -177,6 +177,11 @@ export default function createDomainInputs({
         /** @param {import("../utils/domainArray.js").DomainArray | undefined} data */
         const defaultDomain = (data) =>
             resolveDefaultDomain(type, getLocusExtent, data, props.assembly);
+
+        const viewportReady = () =>
+            isViewportDataReady(dataMembers, (member) =>
+                constraints.get(member)
+            );
 
         const publish = () => {
             const reason = pendingReason;
@@ -211,10 +216,11 @@ export default function createDomainInputs({
 
             // Authored domains need rows only for linked fallback or loaded extent;
             // genomic fallback comes from the assembly rather than loaded rows.
+            const usesDataExtent =
+                typeof props.zoom === "object" && props.zoom.extent === "data";
             const needsData =
                 (type !== LOCUS && (!configuredDomain || !!link)) ||
-                (typeof props.zoom === "object" &&
-                    props.zoom.extent === "data");
+                usesDataExtent;
             const data = needsData ? readData() : undefined;
             fallback = defaultDomain(data);
 
@@ -232,11 +238,7 @@ export default function createDomainInputs({
             }
 
             const candidate =
-                collapsed ||
-                (reason === "viewport" &&
-                    !isViewportDataReady(dataMembers, (member) =>
-                        constraints.get(member)
-                    ))
+                collapsed || (reason === "viewport" && !viewportReady())
                     ? undefined
                     : (normalized.domain ?? undefined);
 
@@ -252,13 +254,8 @@ export default function createDomainInputs({
                 ),
                 referenceDomain: link ? fallback : candidate,
                 dataExtent:
-                    typeof props.zoom === "object" &&
-                    props.zoom.extent === "data"
-                        ? data?.length
-                            ? Array.from(
-                                  toInternalIndexLikeDataDomain(type, data)
-                              )
-                            : undefined
+                    usesDataExtent && data?.length
+                        ? Array.from(toInternalIndexLikeDataDomain(type, data))
                         : undefined,
                 readiness:
                     owner.state.phase === "ready" || ready()
@@ -292,10 +289,7 @@ export default function createDomainInputs({
         // readiness. Bootstrap must publish promptly to initialize dependent
         // scales and lazy requests; coverage still gates viewport candidates.
         const scheduler = new ViewportDomainScheduler({
-            isReady: () =>
-                isViewportDataReady(dataMembers, (member) =>
-                    constraints.get(member)
-                ),
+            isReady: viewportReady,
             update: () => {
                 request("viewport");
                 runtime.flushNow({ afterTransaction: true });

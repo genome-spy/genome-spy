@@ -50,10 +50,7 @@ import {
 } from "./scaleResolutionConstants.js";
 
 import { isExprRef } from "../paramRuntime/paramUtils.js";
-import {
-    isSecondaryChannel,
-    primaryPositionalChannels,
-} from "../encoder/encoder.js";
+import { isSecondaryChannel } from "../encoder/encoder.js";
 import { getCachedOrCall, invalidate } from "../utils/propertyCacher.js";
 import { resolveUrl } from "../utils/url.js";
 import { orderResolutionMembers } from "./resolutionMemberOrder.js";
@@ -913,22 +910,23 @@ export default class ScaleResolution {
 
     /**
      * @param {ScaleResolutionMember} member
+     * @param {import("../spec/scale.js").ViewportDomainRef["mode"]} mode
      * @returns {import("../data/viewportDomain.js").ViewportConstraint[]}
      */
-    #getViewportConstraints(member) {
+    #getViewportConstraints(member, mode) {
         return getViewportConstraints(
             member,
             this,
-            /** @type {ChannelWithScale} */ (this.channel),
             (resolution) =>
                 this.#hasVisibleDependencyPath(resolution, new Set()),
-            this.#getViewportDomainMode()
+            mode
         );
     }
 
     /**
      * @param {ScaleResolution} resolution
      * @param {Set<ScaleResolution>} visited
+     * @returns {boolean}
      */
     #hasVisibleDependencyPath(resolution, visited) {
         if (resolution === this) {
@@ -939,19 +937,12 @@ export default class ScaleResolution {
         }
 
         visited.add(resolution);
-        for (const member of resolution.#getDataMembers()) {
-            for (const channel of primaryPositionalChannels) {
-                const dependency = member.view.getScaleResolution(channel);
-                if (
-                    dependency &&
-                    dependency !== resolution &&
-                    this.#hasVisibleDependencyPath(dependency, visited)
-                ) {
-                    return true;
-                }
-            }
-        }
-        return false;
+        return getViewportDependencies(
+            resolution.#getDataMembers(),
+            resolution
+        ).some((dependency) =>
+            this.#hasVisibleDependencyPath(dependency, visited)
+        );
     }
 
     /**
@@ -1039,7 +1030,7 @@ export default class ScaleResolution {
         );
 
         const props = this.#getMergedScaleProps();
-        const viewport = this.#getViewportDomainMode() !== undefined;
+        const viewportMode = this.#getViewportDomainMode();
 
         // Pass resolved participants/configuration and scope-aware readers into
         // one replaceable binding. It derives source snapshots for the owner;
@@ -1053,11 +1044,12 @@ export default class ScaleResolution {
             configuredDomain,
             dataMembers,
             getLocusExtent: (assembly) => this.#getLocusExtent(assembly),
-            viewport,
-            viewportDependencies: viewport
-                ? getViewportDependencies(dataMembers, this)
-                : new Set(),
-            getConstraints: (member) => this.#getViewportConstraints(member),
+            viewport: viewportMode !== undefined,
+            viewportDependencies: new Set(
+                viewportMode && getViewportDependencies(dataMembers, this)
+            ),
+            getConstraints: (member) =>
+                this.#getViewportConstraints(member, viewportMode),
             getZoomExtent: () => this.zoomExtent,
             ignoreSelectionInitial: this.#ignoreSelectionInitial,
             lastVisible,
@@ -1597,12 +1589,13 @@ export default class ScaleResolution {
     getDataDomain() {
         if (this.#domainInputs) return this.#domainInputs.readData();
         const members = this.#getActiveMembers(this.#getDataMembers());
-        return this.#getViewportDomainMode()
+        const viewportMode = this.#getViewportDomainMode();
+        return viewportMode
             ? resolveVisibleDataDomain(
                   members,
                   this.type,
                   getDomainAccessors,
-                  (member) => this.#getViewportConstraints(member)
+                  (member) => this.#getViewportConstraints(member, viewportMode)
               )
             : resolveDataDomain(members, this.type, getDomainAccessors);
     }
