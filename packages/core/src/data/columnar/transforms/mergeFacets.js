@@ -3,6 +3,10 @@ import { physicalIndex, rowCount } from "../block.js";
 import { bindSharedField } from "../blockRows.js";
 import { fieldPath, firstMissingCell, markDenseColumn } from "../fields.js";
 import { isList, isStruct } from "../nestedColumns.js";
+import {
+    bindDictionaryField,
+    isDictionaryColumn,
+} from "../dictionaryColumn.js";
 
 /** @typedef {import("../block.js").Block} Block */
 /** @typedef {Readonly<{key: readonly unknown[], members: readonly (readonly unknown[])[]}>} MergeGroup */
@@ -29,6 +33,13 @@ function describeBlock(block) {
         block,
         names,
         columns,
+        readers: columns.some(isDictionaryColumn)
+            ? columns.map((column) =>
+                  isDictionaryColumn(column)
+                      ? bindDictionaryField(column)
+                      : (/** @type {number} */ row) => column[row]
+              )
+            : undefined,
         shape: complete ? JSON.stringify(names) : undefined,
     };
 }
@@ -49,9 +60,19 @@ function advanceBlock(cursor, position) {
     return false;
 }
 
+/** @param {Block} left @param {Block} right */
+function sharesRowStorage(left, right) {
+    return (
+        left.columns === right.columns &&
+        left.length === right.length &&
+        left.root === right.root
+    );
+}
+
 /**
  * Merge through one cursor per member. Interleaved rows with the same file
- * and field layout can share an output block. Single-source runs borrow columns.
+ * and field layout can share an output block. Runs over shared storage borrow
+ * the original columns, including any dictionaries.
  * @param {readonly (readonly Block[])[]} runs
  * @param {ReturnType<typeof bindSharedField>} position
  */
@@ -120,17 +141,29 @@ function mergeRuns(runs, position) {
         }
 
         const row = physicalIndex(block, cursor.offset++);
-        if (!gathered && block !== current.block) {
-            gathered = current.columns.map((column) => {
+        if (
+            !gathered &&
+            block !== current.block &&
+            !sharesRowStorage(block, current.block)
+        ) {
+            gathered = current.columns.map((column, j) => {
                 const values = [];
+                const read = current.readers?.[j];
                 for (let i = start; i < end; i++)
-                    values[i - start] = column[indices[i]];
+                    values[i - start] = read
+                        ? read(indices[i])
+                        : column[indices[i]];
                 return values;
             });
         }
         if (gathered) {
-            for (let i = 0; i < gathered.length; i++)
-                gathered[i][end - start] = layout.columns[i][row];
+            if (layout.readers) {
+                for (let i = 0; i < gathered.length; i++)
+                    gathered[i][end - start] = layout.readers[i](row);
+            } else {
+                for (let i = 0; i < gathered.length; i++)
+                    gathered[i][end - start] = layout.columns[i][row];
+            }
         } else {
             indices[end] = row;
         }

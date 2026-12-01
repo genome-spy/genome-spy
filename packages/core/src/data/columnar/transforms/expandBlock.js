@@ -3,8 +3,6 @@ import {
     gatherColumn,
     gatherFields,
     hasCell,
-    isList,
-    isStruct,
     readCell,
 } from "../nestedColumns.js";
 
@@ -65,9 +63,9 @@ export function expandBlock(
                             const column = block.columns[name];
                             return [
                                 name,
-                                isList(column) || isStruct(column)
+                                column
                                     ? gatherColumn(column, order, true)
-                                    : order.map((row) => column && column[row]),
+                                    : new Array(order.length).fill(undefined),
                             ];
                         })
                     );

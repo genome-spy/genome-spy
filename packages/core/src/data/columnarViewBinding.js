@@ -7,6 +7,7 @@ import {
     createPublish,
 } from "./columnar/index.js";
 import ColumnarReadout from "./columnarReadout.js";
+import { fieldPath } from "./columnar/fields.js";
 import {
     bindColumnarOperator,
     getLocusGenome,
@@ -25,6 +26,7 @@ import NamedSource, { isNamedData } from "./sources/namedSource.js";
 import UrlSource from "./sources/urlSource.js";
 import { getAuxiliaryDataInput } from "./transforms/auxiliaryData.js";
 import { isFieldDef } from "../encoder/encoder.js";
+import { isScaleAccessor } from "../encoder/accessor.js";
 import { annotateSpecError } from "../utils/specError.js";
 import UnitView from "../view/unitView.js";
 import {
@@ -51,6 +53,14 @@ import {
 /** @typedef {{handle: Handle, source: DataSource, owners: Set<View>, initialLoad?: Promise<void>}} SourceBinding */
 /** @typedef {{view: View, handles: Set<Handle>, sources: Set<SourceBinding>, subscriptions: (() => void)[], relation?: Handle, sourceDependencies?: readonly SourceBinding[], linearizedX?: import("../spec/channel.js").Encoding["x"], dataSource?: DataSource, readout?: ColumnarReadout, binding: boolean}} BoundView */
 /** @typedef {{delay: number, timer?: ReturnType<typeof setTimeout>}} ReplayTimer */
+
+const dictionaryPassthrough = new Set([
+    "filter",
+    "collect",
+    "sample",
+    "identifier",
+    "publish",
+]);
 
 /**
  * Attach the columnar graph before initializing its Core consumers.
@@ -91,6 +101,8 @@ export default class ColumnarViewBinding {
     #publicationLoads = new WeakMap();
     /** @type {Map<Handle, {location: import("../types/embedApi.js").SpecLocation, spec?: Transform}>} */
     #transformOrigins = new Map();
+    /** @type {Map<Handle, Map<string, number>>} Zero keeps an indexed expression input plain. */
+    #dictionaryHints = new Map();
     /** @type {Set<Handle>} */
     #authoredIdentifiers = new Set();
     /** @type {Map<Handle, View>} */
@@ -173,6 +185,7 @@ export default class ColumnarViewBinding {
         const bound = this.#bindViews(views);
         const { dataFlow, textMetrics } = root.context;
         initializeBoundViews(bound);
+        this.#refreshDictionaryHints();
         onDataFlowBuilt?.(dataFlow);
         const sources = this.#initializing
             ? this.#sources.values()
@@ -547,11 +560,19 @@ export default class ColumnarViewBinding {
                               .find((binding) => binding.handle === input)
                               ?.source
                         : undefined;
+                /** @type {Handle} */
+                let output;
+                const dictionaryHint =
+                    spec.type === "regexFold"
+                        ? (/** @type {string} */ field) =>
+                              this.#dictionaryHints.get(output)?.get(field)
+                        : undefined;
                 const { operator, refs, debounce } = bindColumnarOperator(
                     spec,
                     view,
                     sideSource,
-                    this.#facetBindings(relation, view)
+                    this.#facetBindings(relation, view),
+                    dictionaryHint
                 );
                 const sides = auxiliary && {
                     [spec.type]: this.#bindTransforms(
@@ -567,7 +588,7 @@ export default class ColumnarViewBinding {
                         this.#parameter(name, ref, owner),
                     ])
                 );
-                relation = this.#own(
+                output = this.#own(
                     owner,
                     this.#graph.transform(relation, operator, {
                         parameters,
@@ -575,6 +596,7 @@ export default class ColumnarViewBinding {
                         deferReplay: debounce !== undefined,
                     })
                 );
+                relation = output;
                 this.#transformOrigins.set(relation, { location, spec });
                 if (spec.type === "identifier")
                     this.#authoredIdentifiers.add(relation);
@@ -714,7 +736,13 @@ export default class ColumnarViewBinding {
         const sources = new Map();
         for (const [handle, publication] of this.#pendingSources) {
             try {
-                sources.set(handle, toSourceUpdate(publication));
+                sources.set(
+                    handle,
+                    toSourceUpdate(
+                        publication,
+                        this.#dictionaryHints.get(handle)
+                    )
+                );
             } catch (error) {
                 const source = this.#sourceForHandle(handle);
                 if (!(source instanceof UrlSource)) throw error;
@@ -848,6 +876,86 @@ export default class ColumnarViewBinding {
             .find((binding) => binding.handle === handle)?.source;
     }
 
+    #refreshDictionaryHints() {
+        this.#dictionaryHints.clear();
+        for (const { view, relation } of this.#views.values()) {
+            if (!(view instanceof UnitView) || !view.mark.encoders) continue;
+            const branches = Object.values(view.mark.encoders)
+                .values()
+                .flatMap((encoder) => encoder.branches);
+            for (const { accessor } of branches) {
+                const { fieldBinding, channelDef } = accessor;
+                if (
+                    !fieldBinding ||
+                    fieldBinding.normalize ||
+                    !isScaleAccessor(accessor)
+                )
+                    continue;
+                const type = view
+                    .getScaleResolution(accessor.scaleChannel)
+                    ?.getResolvedScaleType();
+                if (type !== "ordinal" && type !== "band" && type !== "point")
+                    continue;
+
+                const domainInert =
+                    "domainInert" in channelDef && channelDef.domainInert;
+                const explicit =
+                    "scale" in channelDef &&
+                    channelDef.scale?.domain !== undefined;
+                const path = fieldPath(fieldBinding.field);
+                if (path.length === 1)
+                    this.#addDictionaryHint(
+                        this.#dictionaryOrigin(relation, path[0]),
+                        domainInert || explicit ? 1 : 2
+                    );
+            }
+        }
+        for (const handle of this.#transformOrigins.keys()) {
+            const { dictionaryKey, indexedExpressionFields } =
+                this.#graph.getOperator(handle);
+            if (dictionaryKey !== undefined)
+                this.#addDictionaryHint(
+                    this.#dictionaryOrigin(handle, dictionaryKey, true),
+                    1
+                );
+            for (const field of indexedExpressionFields ?? []) {
+                this.#addDictionaryHint(
+                    this.#dictionaryOrigin(handle, field, true),
+                    0
+                );
+            }
+        }
+    }
+
+    /** @param {{handle: Handle, field: string} | undefined} origin @param {number} uses */
+    #addDictionaryHint(origin, uses) {
+        if (!origin) return;
+        const { handle, field } = origin;
+        let fields = this.#dictionaryHints.get(handle);
+        if (!fields) this.#dictionaryHints.set(handle, (fields = new Map()));
+        const previous = fields.get(field);
+        fields.set(
+            field,
+            uses === 0 || previous === 0 ? 0 : (previous ?? 0) + uses
+        );
+    }
+
+    /** @param {Handle} relation @param {string} field @param {boolean} [fromInput] */
+    #dictionaryOrigin(relation, field, fromInput = false) {
+        const relations = this.#graph.primaryPath(relation);
+        if (fromInput) relations.next();
+        for (const handle of relations) {
+            const operator = this.#graph.getOperator(handle);
+            if (!operator || operator.dictionaryOutput === field)
+                return { handle, field };
+
+            if (operator.traceDictionaryInput) {
+                field = operator.traceDictionaryInput(field);
+                if (field === undefined) return;
+            } else if (!dictionaryPassthrough.has(operator.name)) return;
+        }
+    }
+
     /** @param {ReadonlySet<View>} views */
     #handlesForDisposal(views) {
         const handles = new Set(
@@ -908,6 +1016,7 @@ export default class ColumnarViewBinding {
         for (const [output, handle] of this.#produced) {
             if (handles.has(handle)) this.#produced.delete(output);
         }
+        this.#refreshDictionaryHints();
         if (!this.#views.size) {
             this.runtime.cancelUpdate(this.#settle);
             this.#clearPending();

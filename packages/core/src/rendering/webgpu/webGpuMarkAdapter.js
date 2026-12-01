@@ -1362,16 +1362,13 @@ function createPositionBranch(
         scale?.type == "point" ||
         scale?.type == "ordinal"
     ) {
-        const { intern, readDomain, readViewport } = getCategoricalMapping(
-            mark,
-            channel,
-            scale
-        );
+        const { intern, indexer, readDomain, readViewport } =
+            getCategoricalMapping(mark, channel, scale);
         const input = encoder.constant
             ? liveValue(() => intern(data.readFirst(accessor)), "u32")
             : {
                   data: getCachedSeries(mark, channel, data, accessor, () =>
-                      toUint32Array(data, accessor, intern)
+                      toUint32Array(data, accessor, intern, indexer)
                   ),
                   type: /** @type {const} */ ("u32"),
               };
@@ -2297,9 +2294,15 @@ function readFirstEncoded(data, encoder) {
  * @param {MarkData} data
  * @param {Accessor} accessor
  * @param {(value: Scalar) => number} convert
+ * @param {import("../dictionaryIds.js").CategoryIndexer} [indexer]
  */
-function toUint32Array(data, accessor, convert) {
-    return data.writeSeries(accessor, new Uint32Array(data.length), convert);
+function toUint32Array(data, accessor, convert, indexer) {
+    return data.writeSeries(
+        accessor,
+        new Uint32Array(data.length),
+        convert,
+        indexer
+    );
 }
 
 /**
@@ -2380,13 +2383,13 @@ function createIndexValue(mark, channel, read, large) {
  * @param {import("../../types/encoder.js").VegaScale} scale
  */
 function toCategoricalArray(mark, channel, data, accessor, scale) {
-    const { intern, readDomain, readViewport } = getCategoricalMapping(
+    const { intern, indexer, readDomain, readViewport } = getCategoricalMapping(
         mark,
         channel,
         scale
     );
     const values = getCachedSeries(mark, channel, data, accessor, () =>
-        toUint32Array(data, accessor, intern)
+        toUint32Array(data, accessor, intern, indexer)
     );
     return { values, readDomain, readViewport };
 }
@@ -2431,7 +2434,7 @@ function getCategoricalMapping(mark, channel, scale) {
     // Completed mappings retain owned viewport snapshots; the public scale
     // getter validates and copies the same value on every read.
     const readViewport = () => mappingRef.get()?.viewport ?? null;
-    return { intern, readDomain, readViewport };
+    return { intern, indexer, readDomain, readViewport };
 }
 
 /**

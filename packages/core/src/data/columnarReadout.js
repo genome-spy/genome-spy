@@ -9,7 +9,12 @@ import {
     physicalIndex,
     rowCount,
 } from "./columnar/block.js";
-import { bindField, fieldPath } from "./columnar/fields.js";
+import {
+    bindField,
+    fieldPath,
+    getDictionaryColumn,
+} from "./columnar/fields.js";
+import { usedDictionaryValues } from "./columnar/dictionaryColumn.js";
 import { UNIQUE_ID_KEY } from "./columnar/kernels/identifierAllocator.js";
 import KeyIndex from "./keyIndex.js";
 import {
@@ -202,11 +207,25 @@ export default class ColumnarReadout {
                     !channel || !("type" in channel)
                         ? type === "quantitative"
                         : channel.type === "quantitative";
+                const categorical =
+                    !quantitative && (type === "nominal" || type === "ordinal");
                 try {
                     for (const { blocks } of this.snapshot.facets) {
                         for (const block of blocks) {
                             const length = rowCount(block);
                             if (!length) continue;
+                            const column =
+                                categorical &&
+                                getDictionaryColumn(block, path[0]);
+                            if (column) {
+                                domain.extendAll(
+                                    usedDictionaryValues(
+                                        column,
+                                        block.selection
+                                    )
+                                );
+                                continue;
+                            }
                             const read = bindField(block, path);
                             for (let i = 0; i < length; i++) {
                                 const value = read(physicalIndex(block, i));

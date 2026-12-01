@@ -1,4 +1,5 @@
 import { mapBlocks, rowCount, separateRepeatedRows } from "../block.js";
+import { isDictionaryColumn } from "../dictionaryColumn.js";
 import { compileColumnExpression } from "../expressions/compile.js";
 import { markDenseColumn } from "../fields.js";
 import { preserveOrdering } from "../ordering.js";
@@ -20,6 +21,8 @@ export function createFormula({ expr, as }, compile, facetBindings) {
     return {
         name: "formula",
         parameters: expression.parameters,
+        indexedExpressionFields: expression.indexedFields,
+        traceDictionaryInput: (field) => (field === as ? undefined : field),
         run(input, values) {
             const output = mapBlocks(input, (source, facet) => {
                 const block = separateRepeatedRows(source);
@@ -44,7 +47,11 @@ export function createFormula({ expr, as }, compile, facetBindings) {
                         }
                     }
                 }
-                if (!block.selection) markDenseColumn(column);
+                // Consider encoding materialized strings if a downstream
+                // workload shows enough benefit to justify a second pass.
+                if (!block.selection && !isDictionaryColumn(column))
+                    markDenseColumn(column);
+
                 return {
                     ...block,
                     columns: { ...block.columns, [as]: column },

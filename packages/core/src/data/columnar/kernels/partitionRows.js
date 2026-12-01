@@ -1,4 +1,19 @@
 /**
+ * Resolve a previously unseen code to its insertion-ordered logical group.
+ * @template Group
+ * @param {import("../dictionaryColumn.js").Dictionary} dictionary
+ * @param {number} code
+ * @param {{get: (label: string | null) => Group | undefined, set: (label: string | null, group: Group) => unknown}} groups
+ * @param {() => Group} createGroup
+ */
+export function getDictionaryGroup(dictionary, code, groups, createGroup) {
+    const label = code === -1 ? null : dictionary[code];
+    let group = groups.get(label);
+    if (group === undefined) groups.set(label, (group = createGroup()));
+    return group;
+}
+
+/**
  * Partition rows by their full key tuple, in order of first occurrence.
  * @template Row
  * @param {Row[]} rows

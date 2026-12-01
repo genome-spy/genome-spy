@@ -2,11 +2,83 @@ import { expect, test } from "vitest";
 import { compileExpression } from "../../../paramRuntime/expressionCompiler.js";
 import { snapshot } from "../collector.js";
 import { packRows } from "../fromRows.js";
+import { dictionaryColumn } from "../dictionaryColumn.js";
+import { materializeRows } from "../block.js";
 import { Graph } from "../graph.js";
 import { createCategoricalCoverage } from "./categoricalCoverage.js";
 import { createCollect } from "./collect.js";
 import { createFilter } from "./filter.js";
 import { createFormula } from "./formula.js";
+
+test.each([false, true])(
+    "bounds the output block count when sorted batches interleave (plain first %s)",
+    (plainFirst) => {
+        const file = {};
+        const blocks = Array.from({ length: 2 }, (_, offset) => ({
+            file,
+            length: 64,
+            columns: {
+                position: Uint32Array.from(
+                    { length: 64 },
+                    (_, i) => 2 * i + offset
+                ),
+                label:
+                    plainFirst && !offset
+                        ? new Array(64).fill("even")
+                        : dictionaryColumn(new Uint8Array(64), [
+                              offset ? "odd" : "even",
+                          ]),
+            },
+        }));
+        const collect = createCollect({ sort: { field: "position" } });
+        const [result] = collect.run([{ key: null, blocks }], {}, {});
+        expect(result.blocks).toHaveLength(1);
+        expect(result.blocks[0].file).toBe(file);
+        expect(Array.from(materializeRows(result.blocks))).toEqual(
+            Array.from({ length: 128 }, (_, position) => ({
+                position,
+                label: position % 2 ? "odd" : "even",
+            }))
+        );
+    }
+);
+
+test.each(
+    /** @type {const} */ ([
+        { order: undefined, nullRows: [3, 2, 3], letterRows: [1, 0, 4, 0] },
+        { order: "ascending", nullRows: [2, 3, 3], letterRows: [4, 1, 0, 0] },
+        { order: "descending", nullRows: [3, 3, 2], letterRows: [1, 0, 0, 4] },
+    ])
+)(
+    "groups nullable dictionary labels in encounter order and sorts rows within each group ($order)",
+    ({ order, nullRows, letterRows }) => {
+        const columns = {
+            label: dictionaryColumn(
+                Uint8Array.of(0, 2, 1, 3, 0),
+                ["a", null, "a", "b"],
+                Uint8Array.of(23)
+            ),
+            position: Uint32Array.of(10, 10, 1, 2, 3),
+        };
+        // A selected row can repeat, and distinct rows can have the same position.
+        const selection = Uint32Array.of(3, 1, 0, 2, 3, 4, 0);
+        const collect = createCollect({
+            groupby: ["label"],
+            sort: order && { field: "position", order },
+        });
+        const [nulls, letters] = collect.run(
+            [{ key: null, blocks: [{ length: 5, columns, selection }] }],
+            {},
+            {}
+        );
+        expect([nulls.key, letters.key]).toEqual([[null], ["a"]]);
+        expect(nulls.blocks[0].selection).toEqual(Uint32Array.from(nullRows));
+        expect(letters.blocks[0].selection).toEqual(
+            Uint32Array.from(letterRows)
+        );
+        expect(letters.blocks[0].columns).toBe(columns);
+    }
+);
 
 test("groups in tuple encounter order and sorts descending across files without copying the source columns", () => {
     const a = packRows(

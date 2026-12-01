@@ -24,11 +24,13 @@ import {
 } from "./urlDescriptor.js";
 
 /** @typedef {import("../columnar/block.js").Block} Block */
-/** @typedef {{readColumns?: (content: ArrayBuffer) => Promise<Block>}} ColumnarFormat */
+/** @typedef {{readColumns?: (content: ArrayBuffer) => Promise<Block | Block[]>}} ColumnarFormat */
+/** @typedef {{file: import("../../types/flowBatch.js").FileBatch, blocks: Block[]} | {file: import("../../types/flowBatch.js").FileBatch, chunks: readonly (readonly import("../dataReadout.js").Datum[])[]}} ParsedFile */
 
 const gzipMimeTypes = new Set(["application/gzip", "application/x-gzip"]);
 const textDecoder = new TextDecoder();
 const builtInDelimitedReaders = { csv: formats("csv"), tsv: formats("tsv") };
+const builtInJsonReader = formats("json");
 
 /**
  * Loads eager data from URLs and transparently decompresses gzip-compatible
@@ -106,6 +108,7 @@ export default class UrlSource extends DataSource {
 
         /** @type {(Error & { errorPhase?: import("../../types/embedApi.js").DataLoadingEntry["errorPhase"] }) | undefined} */
         let error;
+        let encodeCategories = false;
         try {
             const url = withoutExprRef(this.params.url);
 
@@ -129,17 +132,19 @@ export default class UrlSource extends DataSource {
                 const reader = /** @type {ColumnarFormat | undefined} */ (
                     formats(format.type)
                 );
-                /** @type {((content: string | ArrayBuffer) => Block | Promise<Block>) | undefined} */
+                const builtInDelimited =
+                    isCsvDataFormat(format) &&
+                    reader === builtInDelimitedReaders[format.type];
+                encodeCategories =
+                    builtInDelimited ||
+                    (format.type === "json" && reader === builtInJsonReader);
+                /** @type {((content: string | ArrayBuffer) => Block | Promise<Block | Block[]>) | undefined} */
                 let readColumns;
                 if (
                     this.acceptColumnBlock &&
                     descriptors.every((entry) => !entry.fields)
                 ) {
-                    if (
-                        type === "text" &&
-                        isCsvDataFormat(format) &&
-                        reader === builtInDelimitedReaders[format.type]
-                    ) {
+                    if (type === "text" && builtInDelimited) {
                         readColumns = (/** @type {string} */ content) =>
                             readDelimitedColumns(
                                 content,
@@ -153,7 +158,7 @@ export default class UrlSource extends DataSource {
                 /**
                  * @param {any} content
                  * @param {import("./urlDescriptor.js").UrlDescriptor} descriptor
-                 * @returns {Promise<import("./sourcePublication.js").SourceFile | undefined>}
+                 * @returns {Promise<ParsedFile | undefined>}
                  */
                 const readAndParse = async (content, descriptor) => {
                     try {
@@ -161,8 +166,13 @@ export default class UrlSource extends DataSource {
                             type: /** @type {const} */ ("file"),
                             url: descriptor.url,
                         };
-                        if (readColumns)
-                            return { file, block: await readColumns(content) };
+                        if (readColumns) {
+                            const data = await readColumns(content);
+                            return {
+                                file,
+                                blocks: Array.isArray(data) ? data : [data],
+                            };
+                        }
 
                         /** @type {any[] | Promise<any[]>} */
                         const dataOrPromise = read(
@@ -222,9 +232,12 @@ export default class UrlSource extends DataSource {
                 if (!isCurrent()) return;
                 for (const batch of files) {
                     if (!batch) continue;
-                    if ("block" in batch)
-                        this.acceptColumnBlock(batch.file, batch.block);
-                    else this.publishFileRows(batch.file, batch.chunks);
+                    if ("blocks" in batch) {
+                        for (const block of batch.blocks)
+                            this.acceptColumnBlock(batch.file, block);
+                    } else {
+                        this.publishFileRows(batch.file, batch.chunks);
+                    }
                 }
             }
         } catch (cause) {
@@ -234,7 +247,7 @@ export default class UrlSource extends DataSource {
 
         // Finish failed/empty streams too, but never retry completion if it throws.
         try {
-            this.complete(!error, error);
+            this.complete(!error, error, encodeCategories);
         } catch (cause) {
             error ??= cause;
         }

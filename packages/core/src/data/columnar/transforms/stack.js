@@ -5,6 +5,7 @@ import {
     blockRows,
     bindBlockRowField,
     bindSharedField,
+    hasDictionaryColumns,
     selectBlockRuns,
 } from "../blockRows.js";
 import { fieldPath } from "../fields.js";
@@ -128,8 +129,10 @@ export function createStack(
                 }
                 return {
                     ...facet,
-                    blocks: selectBlockRuns(ordered, (block) =>
-                        blocks.get(block)
+                    blocks: selectBlockRuns(
+                        ordered,
+                        (block) => blocks.get(block),
+                        source.some(hasDictionaryColumns)
                     ),
                 };
             });

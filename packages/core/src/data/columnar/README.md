@@ -30,13 +30,37 @@ enforces for Core and App.
   block-level selection indices so filtering and sorting can share column
   buffers. [MonetDB/X100 paper](https://ir.cwi.nl/pub/16497/) ·
   [DuckDB execution format](https://duckdb.org/docs/2.0/internals/vector)
-- Apache Arrow specifies column buffer layouts. GenomeSpy's Arrow IPC loader can
-  publish compatible buffers as columns in its own blocks.
-  [Arrow columnar format](https://arrow.apache.org/docs/format/Columnar.html)
 - Apache DataFusion exposes physical ordering properties on operators.
   GenomeSpy's ordering guarantees likewise let Collect skip a redundant sort and
   Stack scan contiguous groups.
   [DataFusion operator contract](https://docs.rs/datafusion/latest/datafusion/physical_plan/trait.ExecutionPlan.html)
+
+### Dictionary encoding
+
+- Apache Arrow specifies integer indices, a separate dictionary of values, and
+  validity bits. GenomeSpy's Arrow IPC reader can borrow compatible code buffers
+  and preserve the dictionary associated with each batch.
+  [Arrow dictionary layout](https://arrow.apache.org/docs/format/Columnar.html#dictionary-encoded-layout)
+- C-Store studied how to execute queries directly on compressed columns. For
+  eligible single-key aggregates, DuckDB resolves each dictionary entry to a
+  group once and can reuse the mapping across chunks with the same dictionary
+  ID.
+  [Abadi et al., SIGMOD 2006](https://15721.courses.cs.cmu.edu/spring2017/papers/11-compression/abadi-sigmod2006.pdf)
+  ·
+  [DuckDB dictionary aggregation](https://github.com/duckdb/duckdb/blob/v1.5.0/src/execution/aggregate_hashtable.cpp#L326)
+- Polars distinguishes fixed `Enum` vocabularies from growable `Categorical`
+  mappings. With a fixed vocabulary, producers can agree on codes up front.
+  GenomeSpy's RegexFold similarly gets its labels from the input field names.
+  [Polars categorical types](https://docs.pola.rs/user-guide/expressions/categorical-data-and-enums/)
+- Arquero reuses dictionary codes for eligible single-column groups and rewrites
+  some equality comparisons against literals as code comparisons. Velox can
+  evaluate deterministic expressions on dictionary values and reuse the row
+  indices to represent the result.
+  [Arquero grouping](https://github.com/uwdata/arquero/blob/e8003b487ac362f5679ed130cb3a6597b684f903/src/verbs/groupby.js#L15-L24)
+  ·
+  [Arquero expression rewrite](https://github.com/uwdata/arquero/blob/e8003b487ac362f5679ed130cb3a6597b684f903/src/expression/rewrite.js#L31-L43)
+  ·
+  [Velox expression evaluation](https://facebookincubator.github.io/velox/develop/expression-evaluation.html#computing-on-distinct-values-only)
 
 ## Working with tables
 
@@ -55,6 +79,23 @@ enforces for Core and App.
 - [Ordering guarantees](ordering.js) describe logical row order. Preserve them
   only when the output still satisfies them. Write a new guarantee when the
   operator establishes one that a downstream operator can use.
+
+### Working with dictionary columns
+
+A [dictionary column](dictionaryColumn.js) stores one integer code per physical
+row, a dictionary of string or null values, and an optional validity bitmap.
+Resolve the block's row selection before indexing the code buffer. Codes are
+local to their dictionary. Compare logical labels across different dictionaries,
+and derive inferred scale domains from the values used in logical row order.
+
+The [view binding](../columnarViewBinding.js) traces demand from categorical
+scales and eligible grouping operators.
+[Source publication](../sources/sourcePublication.js) can encode nominated flat
+string columns when they fit the encoding budget. Ordinary field reads through
+`bindField` still return logical values. For a code-based fast path, use
+`getDictionaryColumn` from the [field helpers](fields.js) and handle validity,
+repeated selections, and multiple codes for the same label where they affect the
+operation.
 
 ## Adding a transform
 

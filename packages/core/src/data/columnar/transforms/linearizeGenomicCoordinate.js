@@ -33,6 +33,8 @@ export function createLinearizeGenomicCoordinate(
     return {
         name: "linearizeGenomicCoordinate",
         parameters: [assembly],
+        traceDictionaryInput: (field) =>
+            names.includes(field) ? undefined : field,
         run(table, values) {
             const { totalSize, chromosomeOffsets } =
                 /** @type {LinearizationAssembly} */ (values[assembly]);

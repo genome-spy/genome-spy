@@ -37,6 +37,11 @@ export default class NamedSource extends DataSource {
         return "namedSource";
     }
 
+    /** @protected */
+    get supportsDictionaryEncoding() {
+        return true;
+    }
+
     /**
      * Updates the dataset binding and reloads all of its consumers. Omitting
      * data resets the binding to its configured or provider-backed default.

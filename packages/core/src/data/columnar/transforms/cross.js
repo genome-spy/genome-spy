@@ -1,5 +1,6 @@
 import { mapBlocks, physicalIndex, rowCount } from "../block.js";
 import { blockRows } from "../blockRows.js";
+import { isDictionaryColumn } from "../dictionaryColumn.js";
 import { markDenseColumn, markPrimitiveRuns } from "../fields.js";
 import { gatherColumn, hasCell, readCell } from "../nestedColumns.js";
 
@@ -169,7 +170,10 @@ function repeatPrimaryColumns(block, count, copies) {
                             (i + 1) * copies
                         );
                 }
-                return [name, gatherColumn(source, parents)];
+                const column = gatherColumn(source, parents);
+                if (isDictionaryColumn(column) && copies > 1)
+                    markPrimitiveRuns(column, copies);
+                return [name, column];
             }
             const column = new Array(length);
             let dense = true;

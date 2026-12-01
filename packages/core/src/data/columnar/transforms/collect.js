@@ -1,8 +1,17 @@
 import { accessor, compare } from "vega-util";
 import { physicalIndex, rowCount } from "../block.js";
-import { bindSharedField } from "../blockRows.js";
-import { fieldPath, getDenseFlatColumn } from "../fields.js";
-import partitionRows from "../kernels/partitionRows.js";
+import {
+    bindSharedField,
+    hasDictionaryColumns,
+    selectOrderedRows,
+} from "../blockRows.js";
+import {
+    fieldPath,
+    getDenseFlatColumn,
+    getDictionaryColumn,
+} from "../fields.js";
+import { isValidCode } from "../dictionaryColumn.js";
+import partitionRows, { getDictionaryGroup } from "../kernels/partitionRows.js";
 import { hasNumericOrder } from "../ordering.js";
 import { radixSortIntoLookupArray } from "../../../utils/radixSort.js";
 
@@ -53,6 +62,7 @@ function indexRows(blocks, includeOrdinals = true) {
 
     const blockAt = new Uint32Array(length);
     const indexAt = new Uint32Array(length);
+    const hasDictionaryCandidate = blocks.some(hasDictionaryColumns);
     let offset = 0;
     for (let blockIndex = 0; blockIndex < blocks.length; blockIndex++) {
         const block = blocks[blockIndex];
@@ -73,26 +83,53 @@ function indexRows(blocks, includeOrdinals = true) {
         },
         /** @param {ArrayLike<number>} ordered */
         select(ordered) {
-            /** @type {Block[]} */
-            const output = [];
-            let start = 0;
-            while (start < ordered.length) {
-                const block = blocks[blockAt[ordered[start]]];
-                let end = start + 1;
-                while (
-                    end < ordered.length &&
-                    blocks[blockAt[ordered[end]]] === block
-                )
-                    end++;
-                const selection = new Uint32Array(end - start);
-                for (let i = start; i < end; i++)
-                    selection[i - start] = indexAt[ordered[i]];
-                output.push({ ...block, selection });
-                start = end;
-            }
-            return output;
+            return selectOrderedRows(
+                ordered,
+                (row) => blocks[blockAt[row]],
+                (row) => indexAt[row],
+                hasDictionaryCandidate
+            );
         },
     };
+}
+
+/**
+ * Group a small dictionary over one physical block. Resolve labels when a code
+ * is first used so duplicate labels and nulls still share a logical group.
+ * @param {Block} block
+ * @param {import("../dictionaryColumn.js").DictionaryColumn} column
+ * @param {(rows: number[]) => void} [sortGroup]
+ */
+function collectDictionaryGroups(
+    block,
+    { codes, dictionary, validity },
+    sortGroup
+) {
+    /** @type {number[][]} */
+    const slots = new Array(dictionary.length);
+    /** @type {Map<string | null, number[]>} */
+    const groups = new Map();
+    const selection = block.selection;
+    for (let i = 0, length = rowCount(block); i < length; i++) {
+        const row = selection ? selection[i] : i;
+        const code = !validity || isValidCode(validity, row) ? codes[row] : -1;
+        let rows = slots[code];
+        if (!rows)
+            slots[code] = rows = getDictionaryGroup(
+                dictionary,
+                code,
+                groups,
+                () => /** @type {number[]} */ ([])
+            );
+        rows.push(row);
+    }
+    return Array.from(groups, ([label, rows]) => {
+        sortGroup?.(rows);
+        return {
+            key: [label],
+            blocks: [{ ...block, selection: Uint32Array.from(rows) }],
+        };
+    });
 }
 
 /**
@@ -186,6 +223,17 @@ function compileSort(sort, locate) {
     };
 }
 
+/** @param {ReturnType<typeof compileSort>} order @param {Bind} bind */
+function bindGroupSort(order, bind) {
+    const compareRows = order.compare(bind);
+    const readKey = order.numericReader && bind(order.numericReader);
+    const descending = order.numericOrder?.descending ?? false;
+    return (/** @type {number[]} */ rows) => {
+        if (!readKey || !hasOrderedNumericRows(rows, readKey, descending))
+            rows.sort(compareRows);
+    };
+}
+
 /**
  * @param {{groupby?: readonly string[], sort?: Sort}} [spec]
  * @param {import("../fields.js").LocateField} [locate]
@@ -193,20 +241,35 @@ function compileSort(sort, locate) {
  */
 export function createCollect({ groupby = [], sort } = {}, locate = fieldPath) {
     const order = sort && compileSort(sort, locate);
-    const groupReaders = groupby.map((name, i) =>
-        bindSharedField(locate(name, "groupby", i))
-    );
+    const groupPaths = groupby.map((name, i) => locate(name, "groupby", i));
+    const groupReaders = groupPaths.map(bindSharedField);
+    const dictionaryKey =
+        groupPaths.length === 1 && groupPaths[0].length === 1
+            ? groupPaths[0][0]
+            : undefined;
 
     return {
         name: "collect",
         run(table) {
             if (groupReaders.length) {
-                const input = indexRows(table.flatMap(({ blocks }) => blocks));
+                const blocks = table.flatMap(({ blocks }) => blocks);
+                if (dictionaryKey !== undefined && blocks.length === 1) {
+                    const block = blocks[0];
+                    const column = getDictionaryColumn(block, dictionaryKey);
+                    if (column && column.dictionary.length <= 256) {
+                        const sortGroup =
+                            order &&
+                            bindGroupSort(order, (reader) => reader(block));
+                        return collectDictionaryGroups(
+                            block,
+                            column,
+                            sortGroup
+                        );
+                    }
+                }
+                const input = indexRows(blocks);
                 const groupKeys = groupReaders.map(input.bind);
-                const compareRows = order?.compare(input.bind);
-                const readKey =
-                    order?.numericReader && input.bind(order.numericReader);
-                const descending = order?.numericOrder?.descending ?? false;
+                const sortGroup = order && bindGroupSort(order, input.bind);
                 /** @type {Map<string, {key: unknown[], rows: number[]}>} */
                 const groups = new Map();
                 for (const group of partitionRows(input.rows, groupKeys)) {
@@ -219,13 +282,7 @@ export function createCollect({ groupby = [], sort } = {}, locate = fieldPath) {
                     });
                 }
                 return Array.from(groups.values(), ({ key, rows }) => {
-                    if (
-                        compareRows &&
-                        (!readKey ||
-                            !hasOrderedNumericRows(rows, readKey, descending))
-                    ) {
-                        rows.sort(compareRows);
-                    }
+                    sortGroup?.(rows);
                     return { key, blocks: input.select(rows) };
                 });
             }

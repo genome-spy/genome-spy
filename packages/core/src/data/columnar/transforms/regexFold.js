@@ -1,16 +1,25 @@
 import { mapBlocks, physicalIndex, rowCount } from "../block.js";
+import {
+    allocateDictionaryCodes,
+    bindDictionaryField,
+    dictionaryColumn,
+    isDictionaryColumn,
+} from "../dictionaryColumn.js";
 import { getColumn, markDenseColumn } from "../fields.js";
 import { hasCell, isList, isStruct, readCell } from "../nestedColumns.js";
 
-/** @param {{columnRegex: string | string[], asValue: string | string[], skipRegex?: string, asKey?: string}} spec @returns {import("../graph.js").Operator} */
-export function createRegexFold({
-    columnRegex,
-    asValue,
-    skipRegex,
-    asKey = "sample",
-}) {
+/**
+ * @param {{columnRegex: string | string[], asValue: string | string[], skipRegex?: string, asKey?: string}} spec
+ * @param {(field: string) => number | undefined} [dictionaryHint] Zero keeps the key plain.
+ * @returns {import("../graph.js").Operator}
+ */
+export function createRegexFold(
+    { columnRegex, asValue, skipRegex, asKey = "sample" },
+    dictionaryHint
+) {
     const patterns = [columnRegex].flat().map((pattern) => new RegExp(pattern));
     const names = [asValue].flat();
+    const dictionaryOutput = names.includes(asKey) ? undefined : asKey;
     if (patterns.length !== names.length)
         throw new Error('Lengths of "columnRegex" and "asValue" must match.');
     for (const pattern of patterns) {
@@ -38,6 +47,8 @@ export function createRegexFold({
         }
         return {
             samples,
+            /** @type {import("../dictionaryColumn.js").Dictionary | undefined} */
+            dictionary: undefined,
             retained: fields.filter(
                 (field) =>
                     !patterns.some((pattern) => pattern.test(field)) &&
@@ -47,6 +58,7 @@ export function createRegexFold({
     }
     return {
         name: "regexFold",
+        dictionaryOutput,
         run(table) {
             /** @type {Map<unknown, ReturnType<typeof schema>>} */
             const schemas = new Map();
@@ -66,11 +78,29 @@ export function createRegexFold({
                 }
                 const length = count * layout.samples.size;
                 const fields = [...layout.retained, asKey, ...names];
-                const columns = fields.map(() => new Array(length));
                 const sampleIndex = layout.retained.length;
+                // The captured labels are already ordered by the file layout.
+                // Emit their indices directly when each label will be reused.
+                const codes =
+                    dictionaryOutput !== undefined &&
+                    length >= 128 &&
+                    count >= 8 &&
+                    dictionaryHint?.(asKey) !== 0
+                        ? allocateDictionaryCodes(length, layout.samples.size)
+                        : undefined;
+                const columns = fields.map((_, i) =>
+                    i === sampleIndex && codes ? undefined : new Array(length)
+                );
+                if (codes)
+                    layout.dictionary ??= Object.freeze(
+                        Array.from(layout.samples.keys())
+                    );
+                const sampleValues = codes ?? columns[sampleIndex];
                 /** @param {import("../block.js").Column | undefined} column @returns {(row: number) => unknown} */
                 const bind = (column) => {
                     if (!column) return () => undefined;
+                    if (isDictionaryColumn(column))
+                        return bindDictionaryField(column);
                     if (isList(column) || isStruct(column))
                         return (row) => readCell(column, row);
                     return (row) => column[row];
@@ -87,8 +117,8 @@ export function createRegexFold({
                 }
                 const samples = Array.from(
                     layout.samples,
-                    ([sample, sources]) => ({
-                        sample,
+                    ([sample, sources], code) => ({
+                        key: codes ? code : sample,
                         reads: names.map((_, i) =>
                             bind(getColumn(block, sources[i]))
                         ),
@@ -110,18 +140,24 @@ export function createRegexFold({
                             values[index] = read(row);
                         }
                     }
-                    for (const { sample, reads } of samples) {
-                        columns[sampleIndex][out] = sample;
+                    for (const { key, reads } of samples) {
+                        sampleValues[out] = key;
                         for (let j = 0; j < reads.length; j++)
                             columns[sampleIndex + 1 + j][out] = reads[j](row);
                         out++;
                     }
                 }
-                for (const column of columns) markDenseColumn(column);
+                for (const column of columns)
+                    if (column) markDenseColumn(column);
                 return {
                     length,
                     columns: Object.fromEntries(
-                        fields.map((field, i) => [field, columns[i]])
+                        fields.map((field, i) => [
+                            field,
+                            i === sampleIndex && codes
+                                ? dictionaryColumn(codes, layout.dictionary)
+                                : columns[i],
+                        ])
                     ),
                     file: block.file,
                 };

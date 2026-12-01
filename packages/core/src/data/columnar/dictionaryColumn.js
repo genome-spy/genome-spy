@@ -1,0 +1,176 @@
+/** @typedef {Int8Array | Uint8Array | Int16Array | Uint16Array | Int32Array | Uint32Array} DictionaryCodes */
+/** @typedef {readonly (string | null)[]} Dictionary */
+/** @typedef {ArrayLike<unknown> & Readonly<{kind: "dictionary", codes: DictionaryCodes, dictionary: Dictionary, validity?: Uint8Array}>} DictionaryColumn */
+/** @typedef {{ remaining: number }} DictionaryBudget */
+
+/** @type {WeakMap<DictionaryColumn, Dictionary>} */
+const physicalDomains = new WeakMap();
+
+// Keep the additional synchronous work bounded across the columns of one
+// publication or transform execution. Interactive replays have a smaller budget.
+/** @param {boolean} [interactive] @returns {DictionaryBudget} */
+export function dictionaryBudget(interactive = false) {
+    return { remaining: interactive ? 262_144 : 2_000_000 };
+}
+
+/** @param {number} length @param {number} levels */
+export function allocateDictionaryCodes(length, levels) {
+    const Codes =
+        levels <= 256
+            ? Uint8Array
+            : levels <= 65_536
+              ? Uint16Array
+              : Uint32Array;
+    return new Codes(length);
+}
+
+/**
+ * Codes and validity are borrowed immutable buffers. Invalid bits represent
+ * present null values. A missing field is represented by the block schema.
+ * @param {DictionaryCodes} codes
+ * @param {Dictionary} dictionary
+ * @param {Uint8Array} [validity] Least-significant bit first, as in Arrow.
+ * @returns {DictionaryColumn}
+ */
+export function dictionaryColumn(codes, dictionary, validity) {
+    return {
+        kind: "dictionary",
+        length: codes.length,
+        codes,
+        dictionary,
+        validity,
+    };
+}
+
+/** @param {import("./block.js").Column} column @returns {column is DictionaryColumn} */
+export function isDictionaryColumn(column) {
+    return (
+        /** @type {DictionaryColumn | undefined} */ (column)?.kind ===
+        "dictionary"
+    );
+}
+
+/**
+ * Encode a complete string lane when byte codes and a small vocabulary fit.
+ * A prefix buffer avoids allocating a full code lane for early rejections.
+ * @param {ArrayLike<unknown>} values
+ * @param {DictionaryBudget} budget
+ * @returns {DictionaryColumn | undefined}
+ */
+export function encodeStringColumn(values, budget) {
+    const length = values.length;
+    if (
+        length < 128 ||
+        length > budget.remaining ||
+        (typeof values[0] !== "string" && values[0] !== null)
+    ) {
+        return;
+    }
+    const maxLevels = Math.min(256, Math.floor(length / 8));
+    const prefixLength = Math.min(512, length);
+    let codes = new Uint8Array(prefixLength);
+    /** @type {(string | null)[]} */
+    const dictionary = [];
+    /** @type {Map<string | null, number>} */
+    const slots = new Map();
+    let textUnits = 0;
+
+    let row = 0;
+    for (; row < length; row++) {
+        const value = values[row];
+        if (typeof value !== "string" && value !== null) break;
+        const label = /** @type {string | null} */ (value);
+        const labelUnits = (label?.length ?? 0) + 1;
+        if (labelUnits > length) break;
+        let code = slots.get(label);
+        if (code === undefined) {
+            textUnits += labelUnits;
+            if (dictionary.length === maxLevels || textUnits > length) break;
+            code = dictionary.length;
+            dictionary.push(label);
+            slots.set(label, code);
+        }
+        if (row === prefixLength) {
+            const full = new Uint8Array(length);
+            full.set(codes);
+            codes = full;
+        }
+        codes[row] = code;
+    }
+
+    budget.remaining -= Math.min(row + 1, length);
+    if (row === length) {
+        const column = dictionaryColumn(codes, Object.freeze(dictionary));
+        // Every level was observed in first-encounter order during encoding.
+        physicalDomains.set(column, dictionary);
+        return column;
+    }
+}
+
+/** @param {Uint8Array} validity @param {number} row */
+export function isValidCode(validity, row) {
+    return (validity[row >>> 3] & (1 << (row & 7))) !== 0;
+}
+
+/** @param {Uint8Array | undefined} validity @param {number} length @param {number} row */
+export function invalidateCode(validity, length, row) {
+    validity ??= new Uint8Array(Math.ceil(length / 8)).fill(255);
+    validity[row >>> 3] &= ~(1 << (row & 7));
+    return validity;
+}
+
+/**
+ * Inspect codes in logical order. A selection can exclude or reorder levels,
+ * even when it shares the physical column with an unselected block.
+ * @param {DictionaryColumn} column
+ * @param {Uint32Array} [selection]
+ */
+export function usedDictionaryValues(column, selection) {
+    const cached = !selection && physicalDomains.get(column);
+    if (cached) return cached;
+
+    const { codes, dictionary, validity } = column;
+    const seen = new Uint8Array(dictionary.length);
+    /** @type {(string | null)[]} */
+    const values = [];
+    const count = selection?.length ?? codes.length;
+    for (let i = 0; i < count; i++) {
+        const row = selection ? selection[i] : i;
+        if (validity && !isValidCode(validity, row)) continue;
+        const code = codes[row];
+        if (seen[code] === 0) {
+            seen[code] = 1;
+            values.push(dictionary[code]);
+            if (values.length === dictionary.length) break;
+        }
+    }
+    if (!selection) physicalDomains.set(column, values);
+    return values;
+}
+
+/** @param {DictionaryColumn} column */
+export function bindDictionaryField({ codes, dictionary, validity }) {
+    return validity
+        ? (/** @type {number} */ row) =>
+              isValidCode(validity, row) ? dictionary[codes[row]] : null
+        : (/** @type {number} */ row) => dictionary[codes[row]];
+}
+
+/** @param {DictionaryColumn} column @param {ArrayLike<number>} order */
+export function gatherDictionaryColumn({ codes, dictionary, validity }, order) {
+    const Codes = /** @type {new (length: number) => DictionaryCodes} */ (
+        codes.constructor
+    );
+    const output = new Codes(order.length);
+    /** @type {Uint8Array | undefined} */
+    let valid;
+    for (let i = 0; i < order.length; i++) {
+        const row = order[i];
+        if (row < 0 || (validity && !isValidCode(validity, row))) {
+            valid = invalidateCode(valid, order.length, i);
+        } else {
+            output[i] = codes[row];
+        }
+    }
+    return dictionaryColumn(output, dictionary, valid);
+}

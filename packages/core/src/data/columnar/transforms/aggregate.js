@@ -10,11 +10,14 @@ import {
     variance,
 } from "d3-array";
 import { physicalIndex, rowCount } from "../block.js";
+import { getDictionaryGroup } from "../kernels/partitionRows.js";
+import { isValidCode } from "../dictionaryColumn.js";
 import {
     bindField,
     commonPrimitiveRunWidth,
     fieldPath,
     getColumn,
+    getDictionaryColumn,
 } from "../fields.js";
 
 // Match Core's aggregateOps.js, including D3's missing-value and coercion rules.
@@ -95,6 +98,8 @@ export function createAggregate({ groupby = [], fields, ops, as }, location) {
         };
     });
     const paths = Array.from(inputs.keys(), fieldPath);
+    const dictionaryCount =
+        paths.length === 0 && keys.length === 1 && keys[0].length === 1;
     const fieldNames = [...groupby, ...names];
 
     /** @returns {Group} */
@@ -109,10 +114,45 @@ export function createAggregate({ groupby = [], fields, ops, as }, location) {
 
     return {
         name: "aggregate",
+        dictionaryKey: dictionaryCount ? keys[0][0] : undefined,
         run(table) {
             return table.map((facet) => {
                 const root = newGroup();
+                /** @type {Map<import("../dictionaryColumn.js").Dictionary, Group[]> | undefined} */
+                let codeGroups;
                 for (const block of facet.blocks) {
+                    const encoded =
+                        dictionaryCount &&
+                        getDictionaryColumn(block, keys[0][0]);
+                    if (encoded) {
+                        const { codes, dictionary, validity } = encoded;
+                        const selection = block.selection;
+                        codeGroups ??= new Map();
+                        let slots = codeGroups.get(dictionary);
+                        if (!slots) codeGroups.set(dictionary, (slots = []));
+                        const width = commonPrimitiveRunWidth(block, keys);
+                        for (
+                            let i = 0, count = rowCount(block);
+                            i < count;
+                            i += width
+                        ) {
+                            const row = selection ? selection[i] : i;
+                            const code =
+                                validity && !isValidCode(validity, row)
+                                    ? -1
+                                    : codes[row];
+                            let group = slots[code];
+                            if (!group)
+                                slots[code] = group = getDictionaryGroup(
+                                    dictionary,
+                                    code,
+                                    root.children,
+                                    newGroup
+                                );
+                            group.count += width;
+                        }
+                        continue;
+                    }
                     const groupReaders = keys.map((path, index) =>
                         bindField(block, path, groupLocations[index])
                     );

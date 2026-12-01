@@ -1,10 +1,12 @@
 import { codegenExpression, parseExpression } from "vega-expression";
-import { materializeRow } from "../block.js";
+import { materializeRow, rowCount } from "../block.js";
+import { dictionaryColumn, isValidCode } from "../dictionaryColumn.js";
 import {
     bindField,
     findColumnPath,
     firstMissingCell,
     getColumn,
+    getDictionaryColumn,
 } from "../fields.js";
 import { hasCell } from "../nestedColumns.js";
 
@@ -15,7 +17,7 @@ import { hasCell } from "../nestedColumns.js";
 /** @typedef {import("../graph.js").Values} Values */
 /** @typedef {import("../../../types/embedApi.js").SpecLocation} SpecLocation */
 /** @typedef {{path: readonly string[]} | {parameter: string}} ColumnRead */
-/** @typedef {{formula: unknown[] | Float64Array, filter: Uint32Array}} BlockOutput */
+/** @typedef {{formula: import("../block.js").Column, filter: Uint32Array}} BlockOutput */
 /** @typedef {<K extends keyof BlockOutput>(kind: K) => (globals: Values, length: number, selection: Uint32Array | undefined) => BlockOutput[K]} BlockEvaluatorFactory */
 /**
  * @callback ExpressionCompiler
@@ -249,6 +251,34 @@ export function compileColumnExpression(
             ? evaluator.createBlockEvaluator?.(kind)
             : undefined;
 
+    // These expressions are total on strings and null, including unused levels.
+    const dictionaryComparison =
+        kind === "filter" &&
+        tree.type === "BinaryExpression" &&
+        (tree.operator === "===" || tree.operator === "!==") &&
+        [tree.left, tree.right].every(
+            (node) =>
+                node.type === "Literal" ||
+                node.type === "Identifier" ||
+                (node.type === "MemberExpression" && fieldReads.has(node))
+        );
+    const dictionaryCase =
+        kind === "formula" &&
+        tree.type === "CallExpression" &&
+        tree.callee.type === "Identifier" &&
+        (tree.callee.name === "lower" || tree.callee.name === "upper") &&
+        tree.arguments.length === 1 &&
+        tree.arguments[0].type === "MemberExpression" &&
+        fieldReads.has(tree.arguments[0]);
+    const candidate =
+        (dictionaryComparison || dictionaryCase) &&
+        columns.size === 1 &&
+        columns.values().next().value;
+    const dictionaryRead =
+        candidate && "path" in candidate && candidate.path.length === 1
+            ? candidate
+            : undefined;
+
     /** @param {Error} cause */
     function evaluationError(cause) {
         const prefix = `Error evaluating expression: ${expr}, `;
@@ -274,6 +304,71 @@ export function compileColumnExpression(
                 );
             }
             globals[name] = facet[field];
+        }
+
+        const encoded =
+            useBlockLoop &&
+            dictionaryRead &&
+            getDictionaryColumn(block, dictionaryRead.path[0]);
+        if (
+            encoded &&
+            encoded.dictionary.length <= Math.min(256, rowCount(block))
+        ) {
+            const { codes, dictionary, validity } = encoded;
+            const labels = validity ? [...dictionary, null] : dictionary;
+            globals[dictionaryRead.slot] = labels;
+            const evaluate = evaluator.createEvaluator(globals);
+            const results = dictionaryComparison
+                ? Uint8Array.from(labels, (_, i) =>
+                      Number(Boolean(evaluate(i)))
+                  )
+                : labels.map((_, i) => evaluate(i));
+            if (dictionaryComparison && !validity) {
+                const { selection } = block;
+                const count = rowCount(block);
+                return {
+                    run() {
+                        const rows = new Uint32Array(count);
+                        let size = 0;
+                        if (selection) {
+                            for (let i = 0; i < count; i++) {
+                                const row = selection[i];
+                                if (results[codes[row]]) rows[size++] = row;
+                            }
+                        } else {
+                            for (let row = 0; row < count; row++) {
+                                if (results[codes[row]]) rows[size++] = row;
+                            }
+                        }
+                        return /** @type {BlockOutput[K]} */ (
+                            rows.subarray(0, size)
+                        );
+                    },
+                };
+            }
+            if (
+                dictionaryCase &&
+                !block.selection &&
+                !validity &&
+                results.every((value) => typeof value === "string")
+            ) {
+                /** @type {BlockOutput["formula"]} */
+                const mapped = dictionaryColumn(
+                    codes,
+                    Object.freeze(/** @type {string[]} */ (results))
+                );
+                return { run: () => /** @type {BlockOutput[K]} */ (mapped) };
+            }
+            return {
+                evaluate: validity
+                    ? (/** @type {number} */ row) =>
+                          results[
+                              isValidCode(validity, row)
+                                  ? codes[row]
+                                  : dictionary.length
+                          ]
+                    : (/** @type {number} */ row) => results[codes[row]],
+            };
         }
 
         const complete =
@@ -346,6 +441,18 @@ export function compileColumnExpression(
 
     return {
         parameters,
+        // Keep plain storage for indexed expressions with no dictionary path.
+        indexedFields:
+            evaluateBlock && !dictionaryRead
+                ? columns
+                      .values()
+                      .flatMap((read) =>
+                          "path" in read && read.path.length === 1
+                              ? [read.path[0]]
+                              : []
+                      )
+                      .toArray()
+                : undefined,
         readsDatum: observesRecord || columns.size > 0,
         /** @param {Block} block @param {Values} values @param {Values} [facet] @param {SpecLocation} [location] */
         bind(block, values, facet = {}, location) {

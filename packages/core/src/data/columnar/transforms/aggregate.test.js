@@ -3,6 +3,54 @@ import { createAggregate } from "./aggregate.js";
 import { createCross } from "./cross.js";
 import { packRows } from "../fromRows.js";
 import { snapshot } from "../collector.js";
+import { dictionaryColumn } from "../dictionaryColumn.js";
+import { materializeRows } from "../block.js";
+
+test("counts dictionary and ordinary keys together in first-use order", () => {
+    const first = {
+        length: 5,
+        selection: Uint32Array.of(2, 1, 0, 2, 3),
+        columns: {
+            sample: dictionaryColumn(
+                Uint8Array.of(1, 0, 2, 0, 3),
+                ["a", "b", "b", "unused"],
+                Uint8Array.of(0b10111)
+            ),
+        },
+    };
+    const second = {
+        length: 4,
+        columns: {
+            sample: dictionaryColumn(Uint8Array.of(1, 0, 2, 1), [
+                "a",
+                "c",
+                null,
+            ]),
+        },
+    };
+    const aggregate = createAggregate({ groupby: ["sample"] });
+    const result = aggregate.run(
+        [
+            {
+                key: null,
+                blocks: [
+                    first,
+                    packRows([{ sample: "plain" }, { sample: "a" }]),
+                    second,
+                ],
+            },
+        ],
+        {},
+        {}
+    );
+    expect(Array.from(materializeRows(result[0].blocks))).toEqual([
+        { sample: "b", count: 3 },
+        { sample: "a", count: 3 },
+        { sample: null, count: 2 },
+        { sample: "plain", count: 1 },
+        { sample: "c", count: 2 },
+    ]);
+});
 
 test("groups across files, interns keys, and preserves nested first-seen order within a facet", () => {
     const date = new Date("2000-01-01");

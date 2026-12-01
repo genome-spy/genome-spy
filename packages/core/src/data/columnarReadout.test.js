@@ -1,9 +1,11 @@
 import { expect, test, vi } from "vitest";
 import { snapshot } from "./columnar/collector.js";
+import { dictionaryColumn } from "./columnar/dictionaryColumn.js";
 import { packRows } from "./columnar/fromRows.js";
 import { UNIQUE_ID_KEY } from "./columnar/kernels/identifierAllocator.js";
 import ColumnarReadout from "./columnarReadout.js";
 import { toRegularArray } from "../utils/domainArray.js";
+import { createAccessor } from "../encoder/accessor.js";
 
 /** @param {ColumnarReadout} readout @param {Record<string, unknown>[]} rows @param {number} [revision] */
 function publish(readout, rows, revision = 1) {
@@ -20,6 +22,50 @@ function accessor(field) {
         (/** @type {Record<string, number>} */ row) => row[field]
     );
 }
+
+test("discovers used dictionary labels in logical first-use order", () => {
+    const readout = new ColumnarReadout();
+    const first = {
+        length: 4,
+        columns: {
+            sample: dictionaryColumn(Uint8Array.of(1, 0, 2, 3), [
+                "a",
+                "b",
+                "a",
+                "c",
+            ]),
+        },
+    };
+    const second = {
+        length: 4,
+        columns: {
+            sample: dictionaryColumn(
+                Uint8Array.of(1, 2, 0, 0),
+                ["d", "a", "unused"],
+                Uint8Array.of(0b1101)
+            ),
+        },
+    };
+    const field = createAccessor(
+        "color",
+        { field: "sample", type: "nominal" },
+        {
+            createExpression: vi.fn(),
+        }
+    );
+    /** @param {import("./columnar/block.js").Block[]} blocks */
+    const labels = (blocks) => {
+        readout.install({
+            status: "ready",
+            snapshot: snapshot([{ key: null, blocks }], 1),
+        });
+        return Array.from(readout.getDomain("sample", "nominal", field));
+    };
+    expect(labels([first, second])).toEqual(["b", "a", "c", "d"]);
+    expect(
+        labels([{ ...first, selection: Uint32Array.of(2, 0, 1) }, second])
+    ).toEqual(["a", "b", "d"]);
+});
 
 test("enumerates repeated selections in order and preserves absent fields", () => {
     /** @type {Record<string, unknown>} */

@@ -31,6 +31,11 @@ export default class InlineSource extends DataSource {
         return "inlineSource";
     }
 
+    /** @protected */
+    get supportsDictionaryEncoding() {
+        return true;
+    }
+
     /**
      * Returns true if the data source emits a single dummy datum.
      * The behavior is unspecified if `updateDynamicData` is used.
