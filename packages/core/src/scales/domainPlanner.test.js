@@ -100,21 +100,21 @@ function dataMember(accessors, collector, contributesToDomain = true) {
 }
 
 describe("configured domain resolution", () => {
-    test("member and view-level configured domains are unioned", () => {
-        const excluded = configuredMember([-100, 100]);
+    test("view-level and member domains are unioned in declaration order", () => {
+        const excluded = configuredMember(["excluded"], "nominal");
         excluded.contributesToDomain = false;
         const domain = bindConfiguredDomain(
             new Set([
-                configuredMember([0, 5]),
-                configuredMember([2, 7]),
+                configuredMember(["b", "a"], "nominal"),
+                configuredMember(["c", "b"], "nominal"),
                 excluded,
             ]),
-            { channel: "x", type: "quantitative", domain: [-2, 3] },
+            { channel: "x", type: "nominal", domain: ["view", "a"] },
             rejectUnexpectedExpression,
             undefined,
             numericInterval
         ).read(true);
-        expect(toRegularArray(domain)).toEqual([-2, 7]);
+        expect(toRegularArray(domain)).toEqual(["view", "a", "b", "c"]);
     });
 
     test("configured locus domains convert explicit endpoints to half-open intervals", () => {

@@ -21,6 +21,8 @@ import { resolveScalePropsBase } from "./scalePropsResolver.js";
 import {
     bindConfiguredDomain,
     getDomainAccessors,
+    getDomainSources,
+    isViewportDomainRef,
     resolveDataDomain,
     resolveDefaultDomain,
     resolveSelectionDomainInfo,
@@ -29,7 +31,6 @@ import {
 import {
     getViewportConstraints,
     getViewportDependencies,
-    isViewportDomainRef,
     resolveVisibleDataDomain,
     validateSharedViewportDomain,
 } from "./viewportDomain.js";
@@ -586,31 +587,6 @@ export default class ScaleResolution {
     }
 
     /**
-     * @returns {boolean}
-     */
-    #hasConfiguredDomain() {
-        const viewLevelDomain = this.#viewLevelScaleProps?.props.domain;
-        if (
-            viewLevelDomain !== undefined &&
-            !isViewportDomainRef(viewLevelDomain)
-        ) {
-            return true;
-        }
-
-        for (const member of this.#members) {
-            const domain = member.channelDef.scale?.domain;
-            if (
-                member.contributesToDomain &&
-                domain !== undefined &&
-                !isViewportDomainRef(domain)
-            ) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /**
      * Add a view to this resolution.
      * N.B. This is expected to be called in depth-first order
      *
@@ -922,10 +898,8 @@ export default class ScaleResolution {
     }
 
     #getViewLevelDomainSource() {
-        const viewLevelScaleProps = this.#viewLevelScaleProps;
-        if (!viewLevelScaleProps) {
-            return undefined;
-        }
+        const domain = this.#viewLevelScaleProps?.props.domain;
+        if (domain === undefined) return;
 
         return {
             channel:
@@ -933,7 +907,7 @@ export default class ScaleResolution {
                     this.channel
                 ),
             type: this.type,
-            domain: viewLevelScaleProps.props.domain,
+            domain,
         };
     }
 
@@ -1074,7 +1048,7 @@ export default class ScaleResolution {
             owner: this.#domainRuntime,
             manager: this.#scaleManager,
             props,
-            explicit: this.#hasConfiguredDomain(),
+            explicit: this.isDomainDefinedExplicitly(),
             type: this.type,
             configuredDomain,
             dataMembers,
@@ -1104,7 +1078,10 @@ export default class ScaleResolution {
      * Returns true if the domain has been defined explicitly, i.e. not extracted from the data.
      */
     isDomainDefinedExplicitly() {
-        return this.#hasConfiguredDomain();
+        return getDomainSources(
+            this.#members,
+            this.#getViewLevelDomainSource()
+        ).some(({ domain }) => !isViewportDomainRef(domain));
     }
 
     /** @deprecated Legacy placeholder check, not data readiness or axis usability. */
@@ -1479,7 +1456,7 @@ export default class ScaleResolution {
             props = this.#scaleManager.domainProps(
                 props,
                 initialDomain,
-                this.#hasConfiguredDomain()
+                this.isDomainDefinedExplicitly()
             );
         }
 
@@ -1572,7 +1549,7 @@ export default class ScaleResolution {
                     return { extent: this.#getLocusExtent(), ready: true };
                 }
                 if (
-                    this.#hasConfiguredDomain() &&
+                    this.isDomainDefinedExplicitly() &&
                     !this.#getLinkedSelectionInfo()
                 ) {
                     return {

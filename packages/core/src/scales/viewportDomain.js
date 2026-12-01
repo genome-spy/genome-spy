@@ -7,29 +7,19 @@ import {
 import createDomain from "../utils/domainArray.js";
 import { isSubtreeLazyReady } from "../view/dataReadiness.js";
 import { isContinuous, isDiscrete } from "vega-scale";
+import { getDomainSources, isViewportDomainRef } from "./domainPlanner.js";
 import { NOMINAL, ORDINAL } from "./scaleResolutionConstants.js";
+
+export { isViewportDomainRef };
 
 const AUTOSCALE_DEBOUNCE = 150;
 
 /**
  * @typedef {import("../spec/scale.js").ViewportDomainRef} ViewportDomainRef
  * @typedef {import("./scaleResolution.js").ScaleResolutionMember} ScaleResolutionMember
- * @typedef {{ channel: import("../spec/channel.js").ChannelWithScale, type: import("../spec/channel.js").Type, domain: import("../spec/scale.js").Scale["domain"] }} ConfiguredDomainSource
- * @typedef {(member: ScaleResolutionMember) => import("../data/viewportDomain.js").ViewportConstraint[]} ViewportConstraintsGetter
+ * @typedef {import("./domainPlanner.js").ConfiguredDomainSource} ConfiguredDomainSource
+ * @typedef {import("./domainPlanner.js").ViewportConstraintsGetter} ViewportConstraintsGetter
  */
-
-/**
- * @param {any} domain
- * @returns {domain is ViewportDomainRef}
- */
-export function isViewportDomainRef(domain) {
-    return (
-        typeof domain === "object" &&
-        domain !== null &&
-        !Array.isArray(domain) &&
-        domain.source === "viewport"
-    );
-}
 
 /**
  * Validates viewport-domain sources across all members, including currently
@@ -40,37 +30,23 @@ export function isViewportDomainRef(domain) {
  * @returns {ViewportDomainRef["mode"]}
  */
 export function validateSharedViewportDomain(members, viewLevelDomain) {
-    /** @type {ConfiguredDomainSource[]} */
-    const sources = [];
-
-    if (viewLevelDomain?.domain !== undefined) {
-        sources.push(viewLevelDomain);
-    }
-
-    for (const member of members) {
-        const domain = member.channelDef.scale?.domain;
-        if (member.contributesToDomain && domain !== undefined) {
-            sources.push({
-                channel: member.channel,
-                type: member.channelDef.type,
-                domain,
-            });
-        }
-    }
-
-    const visibleSources = sources.filter((source) =>
-        isViewportDomainRef(source.domain)
-    );
     /** @type {Set<NonNullable<ViewportDomainRef["mode"]>>} */
     const modes = new Set();
-    for (const source of visibleSources) {
-        if (source.type === NOMINAL || source.type === ORDINAL) {
+    let otherDomain = false;
+    for (const { channel, type, domain } of getDomainSources(
+        members,
+        viewLevelDomain
+    )) {
+        if (!isViewportDomainRef(domain)) {
+            otherDomain = true;
+            continue;
+        }
+        if (type === NOMINAL || type === ORDINAL) {
             throw new Error(
-                `Viewport-derived domains require a continuous scale, but channel "${source.channel}" has type "${source.type}".`
+                `Viewport-derived domains require a continuous scale, but channel "${channel}" has type "${type}".`
             );
         }
 
-        const domain = /** @type {ViewportDomainRef} */ (source.domain);
         const mode = domain.mode ?? "intersect";
         if (mode !== "intersect" && mode !== "contain") {
             throw new Error(`Unknown viewport domain mode: ${mode}.`);
@@ -78,7 +54,7 @@ export function validateSharedViewportDomain(members, viewLevelDomain) {
         modes.add(mode);
     }
 
-    if (visibleSources.length > 0 && visibleSources.length !== sources.length) {
+    if (modes.size && otherDomain) {
         throw new Error(
             "Cannot mix viewport-derived and other configured domains on a shared scale."
         );

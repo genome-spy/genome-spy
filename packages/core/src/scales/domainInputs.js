@@ -3,13 +3,13 @@ import { LOCUS } from "./scaleResolutionConstants.js";
 import { toInternalIndexLikeDataDomain } from "./indexLikeDomainUtils.js";
 import {
     getDomainAccessors,
+    isViewportDomainRef,
     resolveDataDomain,
     resolveDefaultDomain,
 } from "./domainPlanner.js";
 import {
     resolveVisibleDataDomain,
     isViewportDataReady,
-    isViewportDomainRef,
     ViewportDomainScheduler,
 } from "./viewportDomain.js";
 import {

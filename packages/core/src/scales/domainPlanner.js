@@ -10,7 +10,6 @@ import {
     resolveConfiguredDomainValue,
 } from "./domainExpressions.js";
 import { getAccessorDomainKey, isScaleAccessor } from "../encoder/accessor.js";
-import { isViewportDomainRef } from "./viewportDomain.js";
 import { getEncoderAccessors, getPrimaryChannel } from "../encoder/encoder.js";
 import {
     hasExplicitLocusUpperBound,
@@ -49,6 +48,35 @@ import {
  */
 
 /**
+ * @param {Iterable<ScaleResolutionMember>} members
+ * @param {ConfiguredDomainSource} [viewLevelDomain]
+ * @returns {Generator<ConfiguredDomainSource>}
+ */
+export function* getDomainSources(members, viewLevelDomain) {
+    if (viewLevelDomain?.domain !== undefined) yield viewLevelDomain;
+
+    for (const { channel, channelDef, contributesToDomain } of members) {
+        const domain = channelDef.scale?.domain;
+        if (contributesToDomain && domain !== undefined) {
+            yield { channel, type: channelDef.type, domain };
+        }
+    }
+}
+
+/**
+ * @param {any} domain
+ * @returns {domain is import("../spec/scale.js").ViewportDomainRef}
+ */
+export function isViewportDomainRef(domain) {
+    return (
+        typeof domain === "object" &&
+        domain !== null &&
+        !Array.isArray(domain) &&
+        domain.source === "viewport"
+    );
+}
+
+/**
  * Bind the declarations shared by scale initialization and live updates.
  * @param {Set<ScaleResolutionMember>} members
  * @param {ConfiguredDomainSource | undefined} viewLevelDomain
@@ -63,20 +91,13 @@ export function bindConfiguredDomain(
     link,
     fromComplexInterval
 ) {
-    /** @type {Pick<ConfiguredDomainSource, "type" | "domain">[]} */
-    const sources = [];
-    if (
-        viewLevelDomain?.domain !== undefined &&
-        !isViewportDomainRef(viewLevelDomain.domain)
-    ) {
-        sources.push(viewLevelDomain);
-    }
-    for (const { channelDef, contributesToDomain } of members) {
-        const domain = channelDef.scale?.domain;
-        if (contributesToDomain && domain && !isViewportDomainRef(domain)) {
-            sources.push({ type: channelDef.type, domain });
-        }
-    }
+    const sources = Array.from(
+        getDomainSources(members, viewLevelDomain).filter(
+            (source) =>
+                (source === viewLevelDomain || source.domain) &&
+                !isViewportDomainRef(source.domain)
+        )
+    );
 
     /** @type {Map<string, import("../paramRuntime/types.js").ExprRefFunction>} */
     const expressions = new Map();
@@ -150,18 +171,14 @@ export function resolveSelectionDomainInfo(
     viewLevelDomain,
     resolveRuntime
 ) {
-    const sources = Array.from(members)
-        .filter((member) => member.contributesToDomain)
-        .map((member) => ({
-            channel: member.channel,
-            domain: member.channelDef.scale?.domain,
-        }));
-    if (viewLevelDomain) sources.push(viewLevelDomain);
     let literal = false;
     /** @type {SelectionDomainLinkInfo | undefined} */
     let link;
-    for (const { channel, domain } of sources) {
-        if (domain === undefined || isViewportDomainRef(domain)) continue;
+    for (const { channel, domain } of getDomainSources(
+        members,
+        viewLevelDomain
+    )) {
+        if (isViewportDomainRef(domain)) continue;
         if (!isSelectionDomainRef(domain)) {
             literal = true;
             continue;
