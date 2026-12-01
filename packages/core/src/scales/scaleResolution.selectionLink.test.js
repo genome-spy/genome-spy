@@ -312,6 +312,20 @@ describe("Scale resolution selection-linked domains", () => {
         );
     });
 
+    test("a selection-linked domain rejects a non-interval parameter value", async () => {
+        await expect(
+            initView(
+                createSharedSelectionScopeSpec({
+                    ownerParam: { name: "brush", value: 42 },
+                    childParam: { name: "brush", push: "outer" },
+                }),
+                LayerView
+            )
+        ).rejects.toThrow(
+            'Selection domain parameter "brush" must be an interval selection.'
+        );
+    });
+
     test("children can push selection-domain updates to a shared owner", async () => {
         const view = await initView(
             createSharedSelectionScopeSpec({
@@ -473,53 +487,22 @@ describe("Scale resolution selection-linked domains", () => {
         });
     });
 
-    test("selection-linked domains mark ephemeral sibling selections as non-persistent", async () => {
-        const view = await initView(
-            {
-                params: [{ name: "brush", value: null }],
-                resolve: {
-                    scale: { x: "independent" },
+    test("selection-linked persistence follows the bound brush's scope", async () => {
+        const spec = createLinkedDomainSpec({ param: "brush", encoding: "x" });
+        const [overview] = spec.vconcat;
+        overview.params[0].persist = false;
+        // The extra view declares a persistent brush with its own local slot.
+        spec.vconcat.push({
+            ...overview,
+            params: [
+                {
+                    name: "brush",
+                    select: { type: "interval", encodings: ["x"] },
                 },
-                vconcat: [
-                    {
-                        params: [
-                            {
-                                name: "brush",
-                                select: {
-                                    type: "interval",
-                                    encodings: ["x"],
-                                },
-                                push: "outer",
-                                persist: false,
-                            },
-                        ],
-                        data: { values: [{ x: 0 }, { x: 5 }, { x: 10 }] },
-                        mark: "point",
-                        encoding: {
-                            x: { field: "x", type: "quantitative" },
-                            y: { value: 0 },
-                        },
-                    },
-                    {
-                        data: { values: [{ x: 0 }, { x: 5 }, { x: 10 }] },
-                        mark: "point",
-                        encoding: {
-                            x: {
-                                field: "x",
-                                type: "quantitative",
-                                scale: {
-                                    domain: { param: "brush", encoding: "x" },
-                                    zoom: true,
-                                },
-                            },
-                            y: { value: 0 },
-                        },
-                    },
-                ],
-            },
-            ConcatView
-        );
+            ],
+        });
 
+        const view = await initView(spec, ConcatView);
         expect(
             getRequiredScaleResolution(
                 view.children[1],

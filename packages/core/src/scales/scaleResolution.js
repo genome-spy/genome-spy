@@ -58,9 +58,9 @@ import { resolveUrl } from "../utils/url.js";
 import { orderResolutionMembers } from "./resolutionMemberOrder.js";
 import { getResolutionOwnerPrecedence } from "./resolutionOwnerPrecedence.js";
 import {
-    findIntervalSelectionBindingOwners,
+    hasPersistentIntervalSelection,
+    readIntervalSelection,
     readLinkedSelection,
-    resolveIntervalSelectionBinding,
 } from "./selectionDomainUtils.js";
 import { toExternalIndexLikeInterval } from "./indexLikeDomainUtils.js";
 import { isInChromeSubtree } from "../view/viewChrome.js";
@@ -389,27 +389,22 @@ export default class ScaleResolution {
         );
     }
 
-    /**
-     * @param {string} paramName
-     * @param {"x" | "y"} encoding
-     */
-    #resolveSelectionBinding(paramName, encoding) {
-        try {
-            return resolveIntervalSelectionBinding(
-                this.#expressionScopeView,
-                paramName,
-                encoding
+    /** @param {string} paramName */
+    #resolveSelectionRuntime(paramName) {
+        const runtime =
+            this.#expressionScopeView.paramRuntime.findRuntimeForParam(
+                paramName
             );
-        } catch (error) {
-            if (
-                !(error instanceof Error) ||
-                error.message !==
+        if (!runtime) {
+            throw this.#createParameterScopeError(
+                paramName,
+                new Error(
                     `Selection domain parameter "${paramName}" was not found.`
-            ) {
-                throw error;
-            }
-            throw this.#createParameterScopeError(paramName, error);
+                )
+            );
         }
+        readIntervalSelection(runtime, paramName);
+        return runtime;
     }
 
     /**
@@ -548,7 +543,7 @@ export default class ScaleResolution {
         const link = resolveSelectionDomainInfo(
             this.#getActiveMembers(),
             this.#getViewLevelDomainSource(),
-            (param, encoding) => this.#resolveSelectionBinding(param, encoding)
+            (param) => this.#resolveSelectionRuntime(param)
         );
         validateSharedSelectionDomain(this.#members, link);
         return link;
@@ -1684,19 +1679,10 @@ export default class ScaleResolution {
         }
 
         const root = this.#resolutionView.getLayoutAncestors().at(-1);
-        const persist = root
-            ? findIntervalSelectionBindingOwners(
-                  root,
-                  linkInfo.runtime,
-                  linkInfo.param,
-                  linkInfo.encoding
-              ).some((owner) => owner.param.persist !== false)
-            : false;
-
         return {
             param: linkInfo.param,
             encoding: linkInfo.encoding,
-            persist,
+            persist: !!root && hasPersistentIntervalSelection(root, linkInfo),
         };
     }
 

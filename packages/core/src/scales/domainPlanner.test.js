@@ -8,6 +8,7 @@ import {
     resolveSelectionDomainInfo,
 } from "./domainPlanner.js";
 import createDomain, { toRegularArray } from "../utils/domainArray.js";
+import ViewParamRuntime from "../paramRuntime/viewParamRuntime.js";
 import { validateSharedViewportDomain } from "./viewportDomain.js";
 
 /** @typedef {import("./scaleResolution.js").ScaleResolutionMember} Member */
@@ -30,6 +31,8 @@ function rejectUnexpectedSelection(paramName) {
 
 /** @type {import("./domainPlanner.js").FromComplexInterval} */
 const numericInterval = (interval) => /** @type {number[]} */ (interval);
+const selectionRuntime = new ViewParamRuntime();
+const resolveSelection = () => selectionRuntime;
 
 /**
  * Only domain declarations are needed by the pure configured-domain functions.
@@ -135,9 +138,11 @@ describe("configured domain resolution", () => {
         const members = new Set([
             configuredMember({ param: "brush" }, "index"),
         ]);
-        const link = resolveSelectionDomainInfo(members, undefined, () => ({
-            runtime: {},
-        }));
+        const link = resolveSelectionDomainInfo(
+            members,
+            undefined,
+            resolveSelection
+        );
         const domain = bindConfiguredDomain(
             members,
             undefined,
@@ -152,9 +157,11 @@ describe("configured domain resolution", () => {
         "an empty or missing selection retains its link without proposing a domain",
         (selection) => {
             const members = new Set([configuredMember({ param: "brush" })]);
-            const link = resolveSelectionDomainInfo(members, undefined, () => ({
-                runtime: {},
-            }));
+            const link = resolveSelectionDomainInfo(
+                members,
+                undefined,
+                resolveSelection
+            );
             const configured = bindConfiguredDomain(
                 members,
                 undefined,
@@ -184,10 +191,11 @@ describe("configured domain resolution", () => {
                 configuredMember({ param: "brush", initial: [3, 7] }),
                 configuredMember({ param: "brush", initial: [6, 9] }),
             ]);
-            const runtime = {};
-            const link = resolveSelectionDomainInfo(members, undefined, () => ({
-                runtime,
-            }));
+            const link = resolveSelectionDomainInfo(
+                members,
+                undefined,
+                resolveSelection
+            );
             const domain = bindConfiguredDomain(
                 members,
                 undefined,
@@ -205,7 +213,6 @@ describe("configured domain resolution", () => {
     );
 
     test("conflicting selection references are rejected", () => {
-        const runtime = {};
         expect(() =>
             resolveSelectionDomainInfo(
                 new Set([
@@ -213,7 +220,7 @@ describe("configured domain resolution", () => {
                     configuredMember({ param: "brushB" }),
                 ]),
                 undefined,
-                () => ({ runtime })
+                resolveSelection
             )
         ).toThrow("Conflicting selection domain references");
     });
@@ -404,7 +411,6 @@ describe("selection domain metadata", () => {
     });
 
     test("repeated references retain scope identity and combine initial metadata", () => {
-        const runtime = {};
         expect(
             resolveSelectionDomainInfo(
                 new Set([
@@ -412,10 +418,10 @@ describe("selection domain metadata", () => {
                     configuredMember({ param: "brush", initial: [2, 4] }),
                 ]),
                 undefined,
-                () => ({ runtime, selection: undefined })
+                resolveSelection
             )
         ).toEqual({
-            runtime,
+            runtime: selectionRuntime,
             param: "brush",
             encoding: "x",
             hasInitial: true,
@@ -423,8 +429,6 @@ describe("selection domain metadata", () => {
     });
 
     test("a view-level selection with explicit encoding resolves on a non-positional channel", () => {
-        const runtime = {};
-        const resolve = vi.fn(() => ({ runtime, selection: undefined }));
         expect(
             resolveSelectionDomainInfo(
                 new Set(),
@@ -433,10 +437,9 @@ describe("selection domain metadata", () => {
                     type: "quantitative",
                     domain: { param: "brush", encoding: "y" },
                 },
-                resolve
+                resolveSelection
             )
         ).toMatchObject({ param: "brush", encoding: "y" });
-        expect(resolve).toHaveBeenCalledWith("brush", "y");
     });
 
     test("equal parameter names in different scopes conflict", () => {
@@ -447,7 +450,7 @@ describe("selection domain metadata", () => {
                     configuredMember({ param: "brush" }),
                 ]),
                 undefined,
-                () => ({ runtime: {}, selection: undefined })
+                () => new ViewParamRuntime()
             )
         ).toThrow("Conflicting selection domain references");
     });
@@ -460,7 +463,7 @@ describe("selection domain metadata", () => {
                     configuredMember({ expr: "notInitialized" }),
                 ]),
                 undefined,
-                () => ({ runtime: {}, selection: undefined })
+                resolveSelection
             )
         ).toThrow("Cannot mix selection-driven and literal configured domains");
     });

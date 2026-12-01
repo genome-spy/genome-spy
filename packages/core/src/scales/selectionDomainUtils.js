@@ -5,30 +5,19 @@ import {
     isIntervalSelectionConfig,
 } from "../selection/selection.js";
 
-/**
- * @param {{ findRuntimeForParam: (name: string) => any }} paramRuntime
- * @param {string} paramName
- */
-export function requireParamRuntime(paramRuntime, paramName) {
-    const runtime = paramRuntime.findRuntimeForParam(paramName);
-    if (!runtime) {
-        throw new Error(
-            `Selection domain parameter "${paramName}" was not found.`
-        );
-    }
-    return runtime;
-}
+/** @typedef {import("./domainPlanner.js").SelectionDomainLinkInfo} SelectionDomainLink */
 
 /**
  * Returns an interval selection when the value exists and is of the correct
  * type. Missing values are treated as empty so selection-linked domains can
  * initialize before a pushed outer selection has been seeded.
  *
- * @param {any} selection
+ * @param {import("../paramRuntime/viewParamRuntime.js").default} runtime
  * @param {string} paramName
  * @returns {import("../types/selectionTypes.js").IntervalSelection | undefined}
  */
-export function getIntervalSelection(selection, paramName) {
+export function readIntervalSelection(runtime, paramName) {
+    const selection = runtime.getValue(paramName);
     if (!selection) {
         return;
     }
@@ -42,129 +31,54 @@ export function getIntervalSelection(selection, paramName) {
     return selection;
 }
 
-/** @param {import("./domainPlanner.js").SelectionDomainLinkInfo} [link] */
+/** @param {SelectionDomainLink} [link] */
 export function readLinkedSelection(link) {
-    return (
-        link &&
-        getIntervalSelection(link.runtime.getValue(link.param), link.param)
-    );
-}
-
-/**
- * Resolves the runtime-backed interval selection binding used by a linked
- * domain. Matching is based on the actual resolved runtime slot instead of
- * parameter name alone, so scoped params with the same name remain distinct.
- *
- * @param {import("../view/view.js").default} view
- * @param {string} paramName
- * @param {"x" | "y"} encoding
- */
-export function resolveIntervalSelectionBinding(view, paramName, encoding) {
-    const runtime = view.paramRuntime.findRuntimeForParam
-        ? requireParamRuntime(view.paramRuntime, paramName)
-        : view.paramRuntime;
-    const selection = getIntervalSelection(
-        runtime.getValue
-            ? runtime.getValue(paramName)
-            : view.paramRuntime.findValue(paramName),
-        paramName
-    );
-
-    return {
-        runtime,
-        selection,
-    };
+    return link && readIntervalSelection(link.runtime, link.param);
 }
 
 /**
  * @param {import("../view/view.js").default} view
- * @param {any} runtime
- * @param {string} paramName
- * @param {"x" | "y"} encoding
+ * @param {SelectionDomainLink} link
  */
-function getMatchingIntervalSelection(view, runtime, paramName, encoding) {
-    const param = view.paramRuntime?.paramConfigs?.get(paramName);
-    if (!param || !isSelectionParameter(param)) return;
+function getMatchingIntervalSelection(view, link) {
+    const config = view.paramRuntime.paramConfigs.get(link.param);
+    if (!config || !isSelectionParameter(config)) return;
 
-    const select = asSelectionConfig(param.select);
+    const select = asSelectionConfig(config.select);
     if (
         isIntervalSelectionConfig(select) &&
-        select.encodings?.includes(encoding) &&
-        view.paramRuntime.findRuntimeForParam(paramName) === runtime
+        select.encodings?.includes(link.encoding) &&
+        view.paramRuntime.findRuntimeForParam(link.param) === link.runtime
     ) {
-        return param;
+        return config;
     }
 }
 
 /**
  * @param {import("../view/view.js").default} root
- * @param {any} runtime
- * @param {string} paramName
- * @param {"x" | "y"} encoding
+ * @param {SelectionDomainLink} link
  */
-export function findIntervalSelectionBindingOwners(
-    root,
-    runtime,
-    paramName,
-    encoding
-) {
-    /** @type {{ view: import("../view/view.js").default, param: import("../spec/parameter.js").SelectionParameter }[]} */
-    const owners = [];
-
+export function hasPersistentIntervalSelection(root, link) {
+    let persist = false;
     root.visit((view) => {
-        const param = getMatchingIntervalSelection(
-            view,
-            runtime,
-            paramName,
-            encoding
-        );
-        if (param) owners.push({ view, param });
+        const config = getMatchingIntervalSelection(view, link);
+        if (config && config.persist !== false) persist = true;
     });
-
-    return owners;
+    return persist;
 }
 
 /**
  * @param {import("../view/view.js").default} view
- * @param {any} runtime
- * @param {string} paramName
- * @param {"x" | "y"} encoding
+ * @param {SelectionDomainLink} link
  */
-export function hasIntervalSelectionBindingInScope(
-    view,
-    runtime,
-    paramName,
-    encoding
-) {
-    const seen = new Set();
-    const ancestorGroups = [
-        view.getLayoutAncestors?.(),
-        view.getDataAncestors?.(),
-        [view],
-    ];
-
-    for (const views of ancestorGroups) {
-        for (const candidateView of views ?? []) {
-            if (!candidateView || seen.has(candidateView)) {
-                continue;
-            }
-
-            seen.add(candidateView);
-
-            if (
-                getMatchingIntervalSelection(
-                    candidateView,
-                    runtime,
-                    paramName,
-                    encoding
-                )
-            ) {
-                return true;
-            }
-        }
-    }
-
-    return false;
+export function hasIntervalSelectionBindingInScope(view, link) {
+    const ancestors = new Set([
+        ...view.getLayoutAncestors(),
+        ...view.getDataAncestors(),
+    ]);
+    return ancestors
+        .values()
+        .some((ancestor) => getMatchingIntervalSelection(ancestor, link));
 }
 
 /**

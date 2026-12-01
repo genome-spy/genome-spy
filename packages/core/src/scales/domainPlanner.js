@@ -36,7 +36,7 @@ import {
  * @typedef {import("../spec/parameter.js").ExprRef} ExprRef
  * @typedef {import("./scaleResolution.js").ScaleResolutionMember} ScaleResolutionMember
  * @typedef {{ channel: import("../spec/channel.js").ChannelWithScale, type: import("../spec/channel.js").Type, domain: import("../spec/scale.js").Scale["domain"] }} ConfiguredDomainSource
- * @typedef {(paramName: string, encoding: "x" | "y") => { runtime: any }} SelectionBindingResolver
+ * @typedef {import("../paramRuntime/viewParamRuntime.js").default} ViewParamRuntime
  * @typedef {(member: ScaleResolutionMember) => import("../data/viewportDomain.js").ViewportConstraint[]} ViewportConstraintsGetter
  * @typedef {(interval: ScalarDomain | ComplexDomain) => number[]} FromComplexInterval
  * @typedef {(assembly: import("../spec/scale.js").Scale["assembly"] | undefined) => number[]} GetLocusExtent
@@ -44,7 +44,7 @@ import {
  *   param: string,
  *   encoding: "x" | "y",
  *   hasInitial: boolean,
- *   runtime: any,
+ *   runtime: ViewParamRuntime,
  * }} SelectionDomainLinkInfo
  */
 
@@ -142,13 +142,13 @@ export function bindConfiguredDomain(
  * locus coordinates before assemblies and scale dependencies are initialized.
  * @param {Set<ScaleResolutionMember>} members
  * @param {ConfiguredDomainSource | undefined} viewLevelDomain
- * @param {SelectionBindingResolver} resolveBinding
+ * @param {(paramName: string) => ViewParamRuntime} resolveRuntime
  * @returns {SelectionDomainLinkInfo | undefined}
  */
 export function resolveSelectionDomainInfo(
     members,
     viewLevelDomain,
-    resolveBinding
+    resolveRuntime
 ) {
     const sources = Array.from(members)
         .filter((member) => member.contributesToDomain)
@@ -166,12 +166,8 @@ export function resolveSelectionDomainInfo(
             literal = true;
             continue;
         }
-        const encoding = resolveSelectionDomainChannel(
-            channel,
-            domain,
-            domain.param
-        );
-        const { runtime } = resolveBinding(domain.param, encoding);
+        const encoding = resolveSelectionDomainChannel(channel, domain);
+        const runtime = resolveRuntime(domain.param);
         if (
             link &&
             (link.runtime !== runtime ||
@@ -237,14 +233,11 @@ export function validateSharedSelectionDomain(members, selectionRef) {
     if (
         !selectionRef ||
         members.size < 2 ||
-        !Array.from(members).some((member) =>
-            hasIntervalSelectionBindingInScope(
-                member.view,
-                selectionRef.runtime,
-                selectionRef.param,
-                selectionRef.encoding
+        !members
+            .values()
+            .some((member) =>
+                hasIntervalSelectionBindingInScope(member.view, selectionRef)
             )
-        )
     ) {
         return;
     }
@@ -273,10 +266,9 @@ export function validateSharedSelectionDomain(members, selectionRef) {
 /**
  * @param {import("../spec/channel.js").ChannelWithScale} channel
  * @param {SelectionDomainRef} domainRef
- * @param {string} paramName
  * @returns {"x" | "y"}
  */
-function resolveSelectionDomainChannel(channel, domainRef, paramName) {
+function resolveSelectionDomainChannel(channel, domainRef) {
     if (domainRef.encoding) {
         return domainRef.encoding;
     }
@@ -287,7 +279,7 @@ function resolveSelectionDomainChannel(channel, domainRef, paramName) {
     }
 
     throw new Error(
-        `Selection domain reference "${paramName}" on channel "${channel}" requires an explicit "encoding" ("x" or "y").`
+        `Selection domain reference "${domainRef.param}" on channel "${channel}" requires an explicit "encoding" ("x" or "y").`
     );
 }
 
