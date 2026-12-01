@@ -1716,8 +1716,11 @@ export default class GridView extends ContainerView {
      */
     propagateInteraction(event) {
         propagateInteraction(this, event, () => {
+            // Newly created legends have no hit area until the next layout places them.
             for (const region of this.#legendRegions()) {
-                if (region.coords.containsPoint(event.point.x, event.point.y)) {
+                if (
+                    region.coords?.containsPoint(event.point.x, event.point.y)
+                ) {
                     region.propagateInteraction(event);
                     return;
                 }
