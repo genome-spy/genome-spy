@@ -1,6 +1,9 @@
 import { describe, expect, test } from "vitest";
 import createFunction from "../../utils/expression.js";
-import { INTERVAL_DRAG_ACTIVE_PARAM } from "./selectionRect.js";
+import {
+    INTERVAL_DRAG_ACTIVE_PARAM,
+    INTERVAL_RESIZE_CURSOR_PARAM,
+} from "./selectionRect.js";
 import { createSelectionRectSpec } from "./selectionRectSpec.js";
 
 describe("createSelectionRectSpec", () => {
@@ -70,10 +73,11 @@ describe("createSelectionRectSpec", () => {
         });
         expect(spec.params).toEqual([
             { name: INTERVAL_DRAG_ACTIVE_PARAM, value: false },
+            { name: INTERVAL_RESIZE_CURSOR_PARAM, value: "" },
         ]);
         const rectLayer = /** @type {any} */ (spec.layer[0]);
         expect(rectLayer.mark.cursor).toEqual({
-            expr: `${INTERVAL_DRAG_ACTIVE_PARAM} ? 'grabbing' : 'move'`,
+            expr: `${INTERVAL_RESIZE_CURSOR_PARAM} || (${INTERVAL_DRAG_ACTIVE_PARAM} ? 'grabbing' : 'move')`,
         });
     });
 

@@ -15,6 +15,7 @@ import Rectangle from "../layout/rectangle.js";
 import {
     createSelectionRectOverlay,
     INTERVAL_DRAG_ACTIVE_PARAM,
+    INTERVAL_RESIZE_CURSOR_PARAM,
 } from "./selectionRect.js";
 import { normalizeIntervalForSelection } from "../../scales/selectionDomainUtils.js";
 import { zoomDomainByScaleType } from "../../scales/zoomDomainUtils.js";
@@ -23,6 +24,9 @@ import {
     isActiveIntervalSelection,
 } from "../../selection/selection.js";
 import { ViewInteractionListenerTracker } from "../viewInteractionListenerTracker.js";
+
+const EDGE_HIT_TOLERANCE = 5;
+const MIN_RESIZE_SPAN_PX = 1;
 
 /**
  * @typedef {object} IntervalSelectionHost
@@ -309,6 +313,12 @@ export class IntervalSelectionController {
                 ramp?.setDragActive(translating, creating);
             }
         };
+        const setResizeCursor = (/** @type {string} */ cursor = "") => {
+            dragOverlay?.view.paramRuntime.setValue(
+                INTERVAL_RESIZE_CURSOR_PARAM,
+                cursor
+            );
+        };
 
         const invertPoint = (
             /** @type {import("../layout/point.js").default} */ point,
@@ -426,7 +436,7 @@ export class IntervalSelectionController {
             );
         };
 
-        const selectionRectAt = (/** @type {Point} */ point) => {
+        const getSelectionRect = (/** @type {Point} */ point) => {
             const selection = selectionExpr();
             if (!isActiveIntervalSelection(selection)) return null;
             if (ramp && !ramp.getScale()) return null;
@@ -440,7 +450,157 @@ export class IntervalSelectionController {
                 selection,
                 this.host.getProjectionCoords(channels[0], point)
             );
-            return rectangle.containsPoint(point.x, point.y) ? rectangle : null;
+            return rectangle;
+        };
+
+        const selectionRectAt = (/** @type {Point} */ point) => {
+            const rectangle = getSelectionRect(point);
+            return rectangle?.containsPoint(point.x, point.y)
+                ? rectangle
+                : null;
+        };
+
+        /**
+         * @param {"x" | "y"} channel
+         * @returns {"ew-resize" | "ns-resize"}
+         */
+        const getResizeCursor = (channel) =>
+            channel === "x" ? "ew-resize" : "ns-resize";
+
+        const selectionEdgeAt = (/** @type {Point} */ point) => {
+            if (ramp) {
+                return null;
+            }
+
+            const rectangle = getSelectionRect(point);
+            if (!rectangle) {
+                return null;
+            }
+
+            /** @type {{ channel: "x" | "y", side: "start" | "end", cursor: "ew-resize" | "ns-resize", distance: number }[]} */
+            const hits = [];
+
+            if (
+                channels.includes("x") &&
+                point.y >= rectangle.y - EDGE_HIT_TOLERANCE &&
+                point.y <= rectangle.y2 + EDGE_HIT_TOLERANCE
+            ) {
+                const leftDistance = Math.abs(point.x - rectangle.x);
+                const rightDistance = Math.abs(point.x - rectangle.x2);
+                if (leftDistance <= EDGE_HIT_TOLERANCE) {
+                    hits.push({
+                        channel: "x",
+                        side: "start",
+                        cursor: getResizeCursor("x"),
+                        distance: leftDistance,
+                    });
+                }
+                if (rightDistance <= EDGE_HIT_TOLERANCE) {
+                    hits.push({
+                        channel: "x",
+                        side: "end",
+                        cursor: getResizeCursor("x"),
+                        distance: rightDistance,
+                    });
+                }
+            }
+
+            if (
+                channels.includes("y") &&
+                point.x >= rectangle.x - EDGE_HIT_TOLERANCE &&
+                point.x <= rectangle.x2 + EDGE_HIT_TOLERANCE
+            ) {
+                const topDistance = Math.abs(point.y - rectangle.y);
+                const bottomDistance = Math.abs(point.y - rectangle.y2);
+                if (topDistance <= EDGE_HIT_TOLERANCE) {
+                    hits.push({
+                        channel: "y",
+                        side: "start",
+                        cursor: getResizeCursor("y"),
+                        distance: topDistance,
+                    });
+                }
+                if (bottomDistance <= EDGE_HIT_TOLERANCE) {
+                    hits.push({
+                        channel: "y",
+                        side: "end",
+                        cursor: getResizeCursor("y"),
+                        distance: bottomDistance,
+                    });
+                }
+            }
+
+            if (!hits.length) {
+                return null;
+            }
+
+            hits.sort((a, b) => a.distance - b.distance);
+            return hits[0];
+        };
+
+        /**
+         * @param {Rectangle} rectangle
+         * @param {{ channel: "x" | "y", side: "start" | "end" }} edge
+         * @param {Point} point
+         * @param {Rectangle} projectionCoords
+         */
+        const resizeRectangle = (rectangle, edge, point, projectionCoords) => {
+            if (edge.channel === "x") {
+                if (edge.side === "start") {
+                    const x = Math.min(
+                        Math.max(point.x, projectionCoords.x),
+                        rectangle.x2 - MIN_RESIZE_SPAN_PX
+                    );
+                    return Rectangle.create(
+                        x,
+                        rectangle.y,
+                        rectangle.x2 - x,
+                        rectangle.height
+                    );
+                }
+
+                const x2 = Math.max(
+                    Math.min(point.x, projectionCoords.x2),
+                    rectangle.x + MIN_RESIZE_SPAN_PX
+                );
+                return Rectangle.create(
+                    rectangle.x,
+                    rectangle.y,
+                    x2 - rectangle.x,
+                    rectangle.height
+                );
+            }
+
+            if (edge.side === "start") {
+                const y = Math.min(
+                    Math.max(point.y, projectionCoords.y),
+                    rectangle.y2 - MIN_RESIZE_SPAN_PX
+                );
+                return Rectangle.create(
+                    rectangle.x,
+                    y,
+                    rectangle.width,
+                    rectangle.y2 - y
+                );
+            }
+
+            const y2 = Math.max(
+                Math.min(point.y, projectionCoords.y2),
+                rectangle.y + MIN_RESIZE_SPAN_PX
+            );
+            return Rectangle.create(
+                rectangle.x,
+                rectangle.y,
+                rectangle.width,
+                y2 - rectangle.y
+            );
+        };
+
+        const updateResizeCursor = (/** @type {Point} */ point) => {
+            if (dragging) {
+                return;
+            }
+            setResizeCursor(selectionEdgeAt(point)?.cursor ?? "");
         };
 
         /** @param {import("../../utils/interaction.js").default} event */
@@ -462,15 +622,22 @@ export class IntervalSelectionController {
                 start
             );
             pendingClearStart = undefined;
+            const selectionRectangle = getSelectionRect(start);
+            const resizeEdge = !touchEvent ? selectionEdgeAt(start) : null;
             // Keep translation geometry in screen coordinates because scales
             // may be nonlinear.
-            const translatedRectangle = selectionRectAt(start);
+            const translatedRectangle =
+                !resizeEdge &&
+                selectionRectangle?.containsPoint(start.x, start.y)
+                    ? selectionRectangle
+                    : null;
 
             if (!touchEvent) {
                 const hasSelection = isActiveIntervalSelection(selection);
                 // Let the first click on or outside a brush belong to that brush.
                 if (hasSelection) preventNextClickPropagation = true;
                 if (
+                    !resizeEdge &&
                     !translatedRectangle &&
                     !eventPredicate(event.proxiedMouseEvent)
                 ) {
@@ -488,20 +655,37 @@ export class IntervalSelectionController {
 
             state.begin(this, () => this.#cancelActiveDrag());
             dragging = true;
-            setIntervalDragActive(!!translatedRectangle, !translatedRectangle);
-            if (!touchEvent && !translatedRectangle) {
+            setIntervalDragActive(
+                !!translatedRectangle,
+                !resizeEdge && !translatedRectangle
+            );
+            if (resizeEdge) {
+                setResizeCursor(resizeEdge.cursor);
+            }
+            if (!touchEvent && !resizeEdge && !translatedRectangle) {
                 clearSelection();
             }
 
             const viewOffset = Point.fromMouseEvent(event.mouseEvent).subtract(
                 start
             );
+            let lastDragPoint = start;
 
             const onMove = (/** @type {PointerEvent} */ event) => {
                 let startPoint = start;
                 let endPoint = Point.fromMouseEvent(event).subtract(viewOffset);
+                lastDragPoint = endPoint;
 
-                if (translatedRectangle) {
+                if (resizeEdge && selectionRectangle) {
+                    const rect = resizeRectangle(
+                        selectionRectangle,
+                        resizeEdge,
+                        endPoint,
+                        projectionCoords
+                    );
+                    startPoint = new Point(rect.x, rect.y);
+                    endPoint = new Point(rect.x2, rect.y2);
+                } else if (translatedRectangle) {
                     const offset = endPoint.subtract(start);
                     const rect = translatedRectangle.translate(
                         offset.x,
@@ -552,6 +736,11 @@ export class IntervalSelectionController {
                     onFinish: (released) => {
                         dragging = false;
                         setIntervalDragActive(false);
+                        setResizeCursor(
+                            resizeEdge && released
+                                ? (selectionEdgeAt(lastDragPoint)?.cursor ?? "")
+                                : ""
+                        );
                         if (!released) {
                             preventNextClickPropagation = false;
                             state.finish(this, false);
@@ -565,6 +754,12 @@ export class IntervalSelectionController {
         };
         this.#addViewInteractionListener("mousedown", (event) => {
             if (canStartDrag(event)) startDrag(event);
+        });
+        this.#addViewInteractionListener("mousemove", (event) => {
+            updateResizeCursor(event.point);
+        });
+        this.#addViewInteractionListener("mouseleave", () => {
+            setResizeCursor("");
         });
         if (touchDrag) {
             this.#addViewInteractionListener("touchdragstart", (event) => {
