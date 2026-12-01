@@ -2,7 +2,7 @@ import { annotateSpecError } from "../utils/specError.js";
 
 /** @typedef {{name: string, producerView: import("../view/view.js").default, specLocation: import("../types/embedApi.js").SpecLocation}} DerivedDatasetBinding */
 /** @typedef {NamedDataBinding | DerivedDatasetBinding} NamedDatasetBinding */
-/** @typedef {{rows: any[]} | {block: import("./columnar/block.js").Block}} NamedDatasetInput */
+/** @typedef {{rows: any[]} | {blocks: readonly import("./columnar/block.js").Block[]}} NamedDatasetInput */
 
 /**
  * A named dataset declaration or a compatibility binding for an undeclared

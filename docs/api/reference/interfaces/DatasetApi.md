@@ -73,9 +73,15 @@ dataset and any pending load are unaffected.
 Decodes an in-memory binary payload and replaces a named dataset declared
 by the associated owner.
 
-If loads overlap, only the most recently started dataset operation is
-applied. The promise resolves after dataflow propagation and render
-scheduling, but does not wait for the next animation frame.
+The built-in Arrow reader supports IPC files and streams. It copies the
+addressed bytes and preserves string dictionaries across record batches.
+Callers can reuse the input buffer after `load()` resolves. View data
+readback returns logical values, including labels and nulls.
+
+A later `load()`, `set()`, valid `setColumns()`, or `reset()` supersedes
+a pending load. If the current load fails to decode, the previous data
+stays available. A successful replacement resolves after dataflow
+propagation and render scheduling, before the next animation frame.
 
 #### Parameters
 

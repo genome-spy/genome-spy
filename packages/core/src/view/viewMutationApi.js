@@ -92,7 +92,7 @@ function createViewDatasetApi(
             const owner = getOwnerView();
             const binding = getOwnedNamedDataBinding(owner, name, getRootView);
             const block = borrowColumns(data);
-            updateNamedDataBinding(owner, binding, { block });
+            updateNamedDataBinding(owner, binding, { blocks: [block] });
         },
 
         async load(name, data, format) {
@@ -114,9 +114,9 @@ function createViewDatasetApi(
                 );
             };
 
-            let rows;
+            let decoded;
             try {
-                rows = await readBinaryData(data, format);
+                decoded = await readBinaryData(data, format);
             } catch (error) {
                 if (!checkCurrentLoad()) {
                     return;
@@ -132,7 +132,7 @@ function createViewDatasetApi(
                 return;
             }
 
-            updateNamedDataBinding(owner, binding, { rows });
+            updateNamedDataBinding(owner, binding, decoded);
         },
 
         reset(name) {

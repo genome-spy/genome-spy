@@ -1,14 +1,12 @@
 import {
     Column,
-    dictionary,
-    int8,
     tableFromArrays,
     tableFromColumns,
     tableToIPC,
-    utf8,
 } from "@uwdata/flechette";
 import { assert, expect, test } from "vitest";
 import arrow from "./arrow.js";
+import { makeReplacementDictionaryStream } from "./arrow.test.fixture.js";
 import { materializeRow, materializeRows } from "../columnar/block.js";
 import { isDictionaryColumn } from "../columnar/dictionaryColumn.js";
 import { createProject } from "../columnar/transforms/project.js";
@@ -64,28 +62,7 @@ test("publishes Arrow batches as typed columns with row-equivalent nested values
 });
 
 test("preserves replacement dictionaries across IPC batches and logical reads", async () => {
-    /** @param {(string | null)[]} labels @param {number[]} positions */
-    const makeStream = (labels, positions) =>
-        tableToIPC(
-            tableFromArrays(
-                { label: labels, position: Int32Array.from(positions) },
-                {
-                    types: { label: dictionary(utf8(), int8()) },
-                }
-            ),
-            { format: "stream" }
-        );
-    const first = makeStream(["b", null, "a"], [1, 3, 5]);
-    const second = makeStream(["a", "c"], [2, 4]);
-
-    // The stream writer emits one vocabulary per table. Append the second
-    // dictionary and data messages under the original schema.
-    const schemaEnd =
-        8 + new DataView(second.buffer, second.byteOffset).getInt32(4, true);
-    const ipc = Uint8Array.from([
-        ...first.subarray(0, -8),
-        ...second.subarray(schemaEnd),
-    ]);
+    const ipc = makeReplacementDictionaryStream();
     const blocks = await arrow.readColumns(ipc.buffer);
     assert(Array.isArray(blocks));
     assert(blocks.every(({ columns }) => isDictionaryColumn(columns.label)));

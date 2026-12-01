@@ -114,17 +114,48 @@ pending load. See the [API reference](reference/interfaces/DatasetApi.md#setcolu
 
 #### Loading binary data
 
-Use `datasets.load()` to replace a declared dataset directly from Arrow IPC or
-Parquet data in memory:
+Use `datasets.load()` to replace a declared dataset from Arrow IPC or Parquet
+bytes in memory. This example creates an Arrow stream and loads it into a chart
+in a page with `<div id="container"></div>`.
 
 ```js
+import { embed } from "@genome-spy/core";
+import {
+  dictionary,
+  int8,
+  tableFromArrays,
+  tableToIPC,
+  utf8,
+} from "@uwdata/flechette";
+
+const api = await embed("#container", {
+  datasets: { myResults: [] },
+  data: { name: "myResults" },
+  mark: "point",
+  encoding: {
+    x: { field: "value", type: "quantitative" },
+    y: { field: "sample", type: "nominal" },
+  },
+});
+
+const table = tableFromArrays(
+  { sample: ["A", "B", "A"], value: [1, 2, 3] },
+  { types: { sample: dictionary(utf8(), int8()) } }
+);
+const arrowData = tableToIPC(table, { format: "stream" });
 await api.datasets.load("myResults", arrowData, { type: "arrow" });
-await api.datasets.load("myResults", parquetData, { type: "parquet" });
 ```
 
+Pass `{ type: "parquet" }` when loading Parquet bytes.
+
 The binary input can be an `ArrayBuffer` or any `ArrayBufferView`, including a
-`Uint8Array` or the `DataView` received from an AnyWidget binary trait. Arrow
-IPC files and streams are both supported.
+`Uint8Array` or the `DataView` received from an AnyWidget binary trait. The
+built-in Arrow reader supports both IPC files and streams. It copies the byte
+range addressed by the input, so you can reuse or mutate the buffer once
+`load()` resolves. GenomeSpy preserves Arrow string dictionaries across record
+batches. When you [read view data](reference/interfaces/ViewDataApi.md#read),
+you get logical values such as `"A"` and `null` in row order, subject to the
+view's transforms.
 
 The same exact-owner rule applies to binary data. Load a nested declaration
 through the declaring view's handle:
@@ -138,10 +169,10 @@ const owner = api.views.get({
 await owner.datasets.load("geneticCode", arrowData, { type: "arrow" });
 ```
 
-`load()` resolves after decoding, dataflow propagation, and render scheduling.
-It does not wait for the next animation frame. The existing visualization,
-canvas, parameters, and event listeners remain live; scales, selections, and
-other state derived from the replaced rows may react to the new data.
+A successful replacement resolves after decoding, dataflow propagation, and
+render scheduling, before the next animation frame. The visualization, canvas,
+parameters, and event listeners remain live. Scales, selections, and other
+state derived from the replaced rows may react to the new data.
 
 Dataset operations use latest-operation-wins ordering. A later `load()`,
 `set()`, valid `setColumns()`, or `reset()` supersedes a pending load. A

@@ -22,7 +22,7 @@ export function readArrow(data) {
 }
 
 /**
- * Decode a URL response owned by the source. Flechette can use typed views
+ * Decode an engine-owned Arrow IPC payload. Flechette can use typed views
  * into that buffer for columns with matching layout.
  * @param {ArrayBuffer} buffer
  * @returns {Block | Block[]}

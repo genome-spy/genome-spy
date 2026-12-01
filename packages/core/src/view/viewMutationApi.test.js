@@ -1,7 +1,10 @@
 import { tableFromArrays, tableToIPC } from "@uwdata/flechette";
 import { formats } from "vega-loader";
-import { describe, expect, test, vi } from "vitest";
+import { assert, describe, expect, onTestFinished, test, vi } from "vitest";
 
+import { isDictionaryColumn } from "../data/columnar/dictionaryColumn.js";
+import ColumnarReadout from "../data/columnarReadout.js";
+import { makeReplacementDictionaryStream } from "../data/formats/arrow.test.fixture.js";
 import {
     parquetExpectedRows,
     parquetFixture,
@@ -380,47 +383,70 @@ describe("ViewMutationApi", () => {
         expect(getCollectorValues(view)).toEqual([10]);
     });
 
-    test.each([
-        {
+    test("loads top-level Parquet data from memory", async () => {
+        const { view } = await createNamedDatasetEngine([
+            { sample: "initial", value: 1 },
+        ]);
+        const datasets = createTopLevelDatasetApi({ viewRoot: view });
+        await datasets.load("results", parquetFixture, { type: "parquet" });
+
+        expect(
+            Array.from(view.getDataReadout().getData(), (datum) => ({
+                sample: datum.sample,
+                value: datum.value,
+            }))
+        ).toEqual(parquetExpectedRows);
+    });
+
+    test("preserves separate Arrow stream dictionaries after the caller reuses the bytes", async () => {
+        const { view } = await createHeadlessEngine({
+            name: "resultsChart",
+            datasets: { results: [] },
+            data: { name: "results" },
+            mark: "point",
+            encoding: {
+                x: { field: "position", type: "quantitative" },
+                color: { field: "label", type: "nominal" },
+            },
+        });
+        onTestFinished(() => view.disposeSubtree());
+        const datasets = createTopLevelDatasetApi({ viewRoot: view });
+        const input = makeReplacementDictionaryStream();
+        const padded = new Uint8Array(input.length + 16);
+        padded.set(input, 8);
+
+        await datasets.load("results", padded.subarray(8, -8), {
             type: "arrow",
-            data: tableToIPC(
-                tableFromArrays({
-                    sample: ["S1", "S2"],
-                    value: [10, 20],
-                }),
-                { format: "stream" }
-            ),
-            rows: parquetExpectedRows,
-        },
-        {
-            type: "parquet",
-            data: parquetFixture,
-            rows: parquetExpectedRows,
-        },
-    ])(
-        "loads top-level $type data from memory",
-        async ({ type, data, rows }) => {
-            const { view } = await createNamedDatasetEngine([
-                { sample: "initial", value: 1 },
-            ]);
-            const datasets = createTopLevelDatasetApi({ viewRoot: view });
+        });
+        padded.fill(0);
 
-            await datasets.load(
-                "results",
-                data,
-                /** @type {import("../types/embedApi.js").BinaryDatasetFormat} */ ({
-                    type,
-                })
-            );
-
-            expect(
-                Array.from(view.getDataReadout().getData(), (datum) => ({
-                    sample: datum.sample,
-                    value: datum.value,
-                }))
-            ).toEqual(rows);
-        }
-    );
+        const readout = view.getDataReadout();
+        assert(readout instanceof ColumnarReadout);
+        const labels = readout.snapshot.facets[0].blocks.map(
+            ({ columns }) => columns.label
+        );
+        assert(labels.every(isDictionaryColumn));
+        expect(labels.map(({ dictionary }) => dictionary)).toEqual([
+            ["b", "a"],
+            ["a", "c"],
+        ]);
+        expect(view.getScaleResolution("color").getDomain()).toEqual([
+            "b",
+            "a",
+            "c",
+        ]);
+        const handle = createViewMutationApi({ viewRoot: view }).get({
+            scope: [],
+            view: "resultsChart",
+        });
+        expect(handle.data.read({ scope: "all", limit: 10 }).rows).toEqual([
+            { label: "b", position: 1 },
+            { label: null, position: 3 },
+            { label: "a", position: 5 },
+            { label: "a", position: 2 },
+            { label: "c", position: 4 },
+        ]);
+    });
 
     test("loads a nested dataset through its exact owner", async () => {
         const { view } = await createHeadlessEngine({
@@ -440,11 +466,19 @@ describe("ViewMutationApi", () => {
         });
         const api = createViewMutationApi({ viewRoot: view });
         const owner = api.get({ scope: [], view: "owner" });
-        const ipc = tableToIPC(tableFromArrays({ value: [2, 3] }), {
-            format: "file",
-        });
+        const ipc = tableToIPC(
+            tableFromArrays({ value: Int32Array.of(2, 3) }),
+            { format: "file" }
+        );
 
-        await owner.datasets.load("results", ipc, { type: "arrow" });
+        const padded = new Uint8Array(ipc.length + 2);
+        padded.set(ipc, 1);
+        await owner.datasets.load(
+            "results",
+            new DataView(padded.buffer, 1, ipc.length),
+            { type: "arrow" }
+        );
+        padded.fill(0);
 
         const ownerView = view
             .getDescendants()
@@ -493,16 +527,18 @@ describe("ViewMutationApi", () => {
         expect(getCollectorValues(view)).toEqual([1]);
     });
 
-    test("applies only the latest overlapping load across API aliases", async () => {
+    test("applies only the latest overlapping columnar load across API aliases", async () => {
         const { view } = await createNamedDatasetEngine([{ value: 0 }]);
         const datasets = createTopLevelDatasetApi({ viewRoot: view });
         const views = createViewMutationApi({ viewRoot: view });
         const first = deferred();
         const second = deferred();
-        const reader = vi
-            .fn()
-            .mockReturnValueOnce(first.promise)
-            .mockReturnValueOnce(second.promise);
+        const reader = Object.assign(vi.fn(), {
+            readColumns: vi
+                .fn()
+                .mockReturnValueOnce(first.promise)
+                .mockReturnValueOnce(second.promise),
+        });
 
         await withArrowReader(reader, async () => {
             const firstLoad = datasets.load("results", new ArrayBuffer(0), {
@@ -514,9 +550,9 @@ describe("ViewMutationApi", () => {
                     type: "arrow",
                 });
 
-            second.resolve([{ value: 2 }]);
+            second.resolve({ length: 1, columns: { value: Int32Array.of(2) } });
             await secondLoad;
-            first.resolve([{ value: 1 }]);
+            first.resolve({ length: 1, columns: { value: Int32Array.of(1) } });
             await firstLoad;
 
             expect(getCollectorValues(view)).toEqual([2]);
