@@ -84,6 +84,7 @@ import {
     getParamSelector,
     resolveParamSelector,
     markViewAsChrome,
+    visitNonChromeViews,
 } from "@genome-spy/core/view/viewSelectors.js";
 import { createClipOptions } from "@genome-spy/core/view/renderingContext/clipOptions.js";
 import { isContinuous, isDiscrete } from "vega-scale";
@@ -959,27 +960,43 @@ export default class SampleView extends ContainerView {
             return; // NOP
         }
 
-        // @ts-expect-error - Abusing ScaleResolution to collect sample identifiers. 'sample' has no scale.
-        const resolution = this.getScaleResolution("sample");
-        if (resolution) {
-            // Use destructuring to get rid of the extra properties of DomainArray.
-            // They are incompatible with Redux.
-            /** @type {Sample[]} */
-            const samples = [...resolution.getDataDomain()].map((s, i) => ({
-                id: s,
-                displayName: s,
-                indexNumber: i,
-            }));
+        /** @type {Set<Sample["id"]>} */
+        const ids = new Set();
+        let hasSampleChannel = false;
+        visitNonChromeViews(this.#gridChild.view, (view) => {
+            if (!(view instanceof UnitView) || !view.mark.encoding.sample) {
+                return;
+            }
+            hasSampleChannel = true;
+            if (
+                !view.isVisible() ||
+                !view.isDataInitialized() ||
+                view.isDomainInert()
+            ) {
+                return;
+            }
 
-            this.provenance.store.dispatch(
-                this.actions.setSamples({ samples })
-            );
-            resetProvenanceHistory(this.provenance.store, SAMPLE_SLICE_NAME);
-        } else {
+            const accessor = view.getDataAccessor("sample");
+            if (!accessor) return;
+            for (const id of view
+                .getDataReadout()
+                .getDomain("nominal", accessor)) {
+                ids.add(id);
+            }
+        });
+        if (!hasSampleChannel) {
             throw new Error(
                 "No explicit sample data nor sample channels found!"
             );
         }
+
+        const samples = Array.from(ids, (id, indexNumber) => ({
+            id,
+            displayName: id,
+            indexNumber,
+        }));
+        this.provenance.store.dispatch(this.actions.setSamples({ samples }));
+        resetProvenanceHistory(this.provenance.store, SAMPLE_SLICE_NAME);
     }
 
     #configureSampleIdentity() {
@@ -2142,7 +2159,6 @@ export default class SampleView extends ContainerView {
 
         switch (channel) {
             case "x":
-            case "sample":
                 return "shared";
             default:
                 return "independent";

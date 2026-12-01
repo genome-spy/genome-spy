@@ -634,13 +634,7 @@ export default class ScaleResolution {
         // TODO: Add test
         const adapt = channelDef.type == null && this.type;
 
-        if (
-            // @ts-expect-error "sample" is not really a channel with scale
-            channel != "sample" &&
-            !channelDef.type &&
-            !isSecondaryChannel(channel) &&
-            !adapt
-        ) {
+        if (!channelDef.type && !isSecondaryChannel(channel) && !adapt) {
             throw new Error(
                 `The "type" property must be defined in channel definition: "${channel}": ${JSON.stringify(
                     channelDef
@@ -648,10 +642,7 @@ export default class ScaleResolution {
             );
         }
 
-        // A hack for sample channel, which really doesn't have a scale but the
-        // domain is needed when samples are not specified explicitly.
-        // @ts-expect-error "sample" is not really a channel with scale
-        const type = channel == "sample" ? "nominal" : channelDef.type;
+        const type = channelDef.type;
         const name = channelDef?.scale?.name;
         const explicitScaleType = channelDef.scale?.type;
         const effectiveScaleType =

@@ -63,7 +63,7 @@ export type ChannelWithoutScale =
     | "order"
     | "semanticScore"
     | "uniqueId"
-    | "sample"; // Needed for collecting sample ids (domain) from multiple views
+    | "sample";
 
 export type Channel = ChannelWithScale | ChannelWithoutScale;
 
