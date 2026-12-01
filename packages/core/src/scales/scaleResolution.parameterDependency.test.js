@@ -356,37 +356,4 @@ describe("scale-dependent parameters in scale expressions", () => {
             view.disposeSubtree();
         }
     });
-
-    test("invalid live domain bindings do not change other scales during preflight", async () => {
-        const { view } = await createHeadlessEngine(calibratedDomainSpec());
-        const x = view.getScaleResolution("x");
-        const y = view.getScaleResolution("y");
-        const before = x.getDomain();
-        const listener = vi.fn();
-        x.addEventListener("domain", listener);
-        await expect(
-            /** @type {import("../view/layerView.js").default} */ (
-                view
-            ).addChildSpec({
-                params: [{ name: "childOnly", value: 20 }],
-                mark: "point",
-                encoding: {
-                    x: {
-                        field: "x",
-                        type: "quantitative",
-                        scale: { domain: [10, 20] },
-                    },
-                    y: {
-                        field: "cn",
-                        type: "quantitative",
-                        scale: { domain: { expr: "[0, childOnly]" } },
-                    },
-                },
-            })
-        ).rejects.toThrow('Parameter "childOnly" is not visible');
-        expect(x.getDomain()).toEqual(before);
-        expect(y.getDomain()).toEqual([0, 5]);
-        expect(listener).not.toHaveBeenCalled();
-        view.disposeSubtree();
-    });
 });

@@ -55,7 +55,6 @@ export function mapViewLevelScaleProps(root) {
  * @returns {ViewLevelScalePropsMapping[]}
  */
 export function attachViewLevelScaleProps(root) {
-    clearViewLevelScaleProps(root);
     for (const mapping of mapViewLevelScaleProps(root)) {
         const { view, channel, props } = mapping;
         // An earlier ancestor declaration may have just created the shared scale.
@@ -82,35 +81,28 @@ export function attachViewLevelScaleProps(root) {
     }
 
     const mappings = mapViewLevelScaleProps(root);
-    for (const mapping of mappings) {
-        if (mapping.resolution) {
-            mapping.resolution.attachViewLevelScaleProps(
-                mapping.view,
-                mapping.props
-            );
+    for (const { resolution, view, props } of mappings) {
+        const current = resolution?.getViewLevelScaleProps();
+        if (resolution && (current?.view !== view || current.props !== props)) {
+            resolution.attachViewLevelScaleProps(view, props);
         }
     }
     return mappings;
 }
 
 /**
- * Clears encoding-owned attachments before remapping the subtree.
- * Typed declarations retain their configuration while tracks are replaced.
+ * Detaches declarations in a departing subtree from scales hosted outside it.
  *
- * @param {View} root
+ * @param {View} subtree
  */
-export function clearViewLevelScaleProps(root) {
-    const views = new Set(root.getDescendants());
-    const resolutions = collectAllScaleResolutions(root);
-
-    for (const resolution of resolutions) {
-        const attachment = resolution.getViewLevelScaleProps();
-        if (
-            attachment &&
-            views.has(attachment.view) &&
-            !resolution.isExplicitlyOwned()
-        ) {
-            resolution.clearViewLevelScaleProps(attachment.view);
+export function detachRemovedScaleProps(subtree) {
+    const departing = new Set(subtree.getDescendants());
+    for (const host of subtree.getDataAncestors().slice(1)) {
+        for (const resolution of Object.values(host.resolutions.scale)) {
+            const view = resolution.getViewLevelScaleProps()?.view;
+            if (departing.has(view)) {
+                resolution.clearViewLevelScaleProps(view);
+            }
         }
     }
 }
@@ -168,20 +160,5 @@ function collectVisibleScaleResolutions(view, channel) {
             resolutions.add(resolution);
         }
     });
-    return resolutions;
-}
-
-/**
- * @param {View} view
- * @returns {Set<ScaleResolution>}
- */
-function collectAllScaleResolutions(view) {
-    /** @type {Set<ScaleResolution>} */
-    const resolutions = new Set();
-    for (const descendant of view.getDescendants()) {
-        for (const resolution of Object.values(descendant.resolutions.scale)) {
-            resolutions.add(resolution);
-        }
-    }
     return resolutions;
 }

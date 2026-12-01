@@ -1,7 +1,7 @@
 // @ts-nocheck
 
 import { initializeColumnarViewData } from "../data/columnarViewBinding.js";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
 import {
     createHeadlessEngine,
@@ -608,6 +608,59 @@ describe("view-level scale property mapping", () => {
         });
         expect(resolution.getScale().domain()).toEqual([0, 10]);
         expect(resolution.getScale().props.reverse).toBeUndefined();
+    });
+
+    test("keeps a surviving scale declaration applied throughout removal", async () => {
+        const track = {
+            mark: "point",
+            data: { values: [{ value: 5 }] },
+            encoding: { x: { field: "value", type: "quantitative" } },
+        };
+        const { view } = await createHeadlessEngine({
+            params: [{ name: "end", value: 20 }],
+            scales: { x: { domain: [0, { expr: "end" }], nice: false } },
+            layer: [track, structuredClone(track)],
+        });
+        try {
+            const resolution = view.getScaleResolution("x");
+            const change = vi.fn();
+            resolution.addEventListener("domain", change);
+
+            await view.removeChildAt(1);
+            expect(change).not.toHaveBeenCalled();
+
+            view.paramRuntime.setValue("end", 30);
+            await view.paramRuntime.whenPropagated();
+            expect(resolution.getDomain()).toEqual([0, 30]);
+            expect(change).toHaveBeenCalledOnce();
+        } finally {
+            view.disposeSubtree();
+        }
+    });
+
+    test("detaches a removed declaration from a scale shared outside the mutation container", async () => {
+        const track = {
+            mark: "point",
+            data: { values: [{ value: 5 }] },
+            encoding: { x: { field: "value", type: "quantitative" } },
+        };
+        const { view } = await createHeadlessEngine({
+            layer: [
+                track,
+                { layer: [{ ...track, scales: { x: { domain: [0, 20] } } }] },
+            ],
+        });
+        try {
+            const resolution = view.getScaleResolution("x");
+            expect(resolution.getDomain()).toEqual([0, 20]);
+
+            await view.children[1].removeChildAt(0);
+            expect(view.getScaleResolution("x")).toBe(resolution);
+            expect(resolution.getDomain()).toEqual([0, 5]);
+            expect(resolution.getViewLevelScaleProps()).toBeUndefined();
+        } finally {
+            view.disposeSubtree();
+        }
     });
 
     test("returns a view-level props to pending when the last matching child is removed", async () => {

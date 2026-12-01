@@ -1,8 +1,10 @@
 import { ensureAssembliesForView } from "../genome/assemblyPreflight.js";
 import { initializeVisibleViewData } from "../genomeSpy/viewDataInit.js";
+import ScaleResolution from "../scales/scaleResolution.js";
 import {
     attachViewLevelScaleProps,
-    clearViewLevelScaleProps,
+    detachRemovedScaleProps,
+    mapViewLevelScaleProps,
 } from "../scales/viewLevelScaleProps.js";
 import {
     attachViewLevelAxisProps,
@@ -69,17 +71,40 @@ export default class ContainerMutationHelper {
         if (!isImportSpec(preparedSpec)) {
             this.options.specValidator?.(preparedSpec);
         }
+        /** @type {Map<ScaleResolution, import("../scales/scaleResolution.js").ScaleMemberRegistration[]>} */
+        const registrations = new Map(
+            this.container
+                .getDataAncestors()
+                .flatMap((view) => Object.values(view.resolutions.scale))
+                .filter((resolution) => resolution.isScaleInitialized())
+                .map((resolution) => [
+                    resolution,
+                    /** @type {import("../scales/scaleResolution.js").ScaleMemberRegistration[]} */ ([]),
+                ])
+        );
         const childView = await this.container.context.createOrImportView(
             preparedSpec,
             this.container,
             this.container,
             name,
             this.options.specValidator,
-            this.options.createViewOptions
+            {
+                ...this.options.createViewOptions,
+                deferredScaleRegistrations: registrations,
+            }
         );
 
         try {
             finalizeOutputDeclarations(childView);
+            for (const { view, resolution } of mapViewLevelScaleProps(
+                childView
+            )) {
+                if (registrations.has(resolution)) {
+                    resolution.validateInsertedViewLevelScaleProps(view);
+                }
+            }
+            ScaleResolution.registerInBatch(registrations, true);
+
             specs.splice(insertIndex, 0, childSpec);
             specInserted = true;
             const insertionResult = this.options.insertView(
@@ -148,7 +173,7 @@ export default class ContainerMutationHelper {
         const sources = this.container.context.dataFlow.dataSources;
 
         try {
-            clearViewLevelScaleProps(this.container);
+            detachRemovedScaleProps(child);
             clearViewLevelGuideProps(this.container);
             this.options.removeView(index);
             this.options.specs.splice(index, 1);

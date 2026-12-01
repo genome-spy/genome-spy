@@ -631,13 +631,21 @@ describe("generated shader snapshots", () => {
     });
 });
 
-test("a retained WebGL program uses newly attached index range and padding on the first immediate draw", async () => {
+test("a retained WebGL program uses updated index padding on the first immediate draw", async () => {
     const child = /** @type {import("../../spec/view.js").UnitSpec} */ ({
         mark: "rect",
         encoding: { x: { field: "x", type: "index" } },
     });
     const { view, context } = await createHeadlessEngine({
-        params: [{ name: "gap", value: 0.4 }],
+        params: [{ name: "gap", value: 0 }],
+        scales: {
+            x: {
+                domain: [0, 9],
+                zoom: true,
+                reverse: true,
+                padding: { expr: 'gap / span(domain("x"))' },
+            },
+        },
         data: { values: [{ x: 0 }, { x: 9 }] },
         layer: [child],
     });
@@ -670,19 +678,11 @@ test("a retained WebGL program uses newly attached index range and padding on th
         expect(vertex).toContain("uniform vec2 uPadding_x;");
         expect(vertex.match(/uPadding_x.x, uPadding_x.y/g)).toHaveLength(2);
         expect(padding).toHaveBeenLastCalledWith([0, 0]);
-        expect(range).toHaveBeenLastCalledWith([0, 1]);
+        expect(range).toHaveBeenLastCalledWith([1, 0]);
 
-        await layer.addChildSpec({
-            ...child,
-            scales: {
-                x: {
-                    domain: [0, 9],
-                    zoom: true,
-                    reverse: true,
-                    padding: { expr: 'gap / span(domain("x"))' },
-                },
-            },
-        });
+        await layer.addChildSpec(child);
+        view.paramRuntime.setValue("gap", 0.4);
+        await view.paramRuntime.whenPropagated();
         expect(padding).toHaveBeenLastCalledWith([0.04, 0.04]);
 
         const resolution = view.getScaleResolution("x");
@@ -711,11 +711,10 @@ test("a retained WebGL program uses newly attached index range and padding on th
     }
 });
 
-test("a retained WebGL band offset uses a newly attached reactive range", async () => {
+test("a retained WebGL band offset uses an updated reactive range", async () => {
     const child = /** @type {import("../../spec/view.js").UnitSpec} */ ({
         mark: "point",
         encoding: {
-            // The quantitative primary leaves the offset with a literal default range.
             x: {
                 field: "x",
                 type: "quantitative",
@@ -725,7 +724,10 @@ test("a retained WebGL band offset uses a newly attached reactive range", async 
         },
     });
     const { view, context } = await createHeadlessEngine({
-        params: [{ name: "upper", value: 42 }],
+        params: [{ name: "upper", value: 1 }],
+        scales: {
+            xOffset: { type: "band", range: [0, { expr: "upper" }] },
+        },
         data: {
             values: [
                 { x: 0, group: "a" },
@@ -759,12 +761,9 @@ test("a retained WebGL band offset uses a newly attached reactive range", async 
         delegate.finalizeGraphicsInitialization();
         expect(range).toHaveBeenLastCalledWith([0, 1]);
 
-        await layer.addChildSpec({
-            ...child,
-            scales: {
-                xOffset: { type: "band", range: [0, { expr: "upper" }] },
-            },
-        });
+        await layer.addChildSpec(child);
+        view.paramRuntime.setValue("upper", 42);
+        await view.paramRuntime.whenPropagated();
         expect(range).toHaveBeenLastCalledWith([0, 42]);
 
         const x = view.getScaleResolution("x");

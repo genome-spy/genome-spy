@@ -364,6 +364,12 @@ parent must be a concat or layer view. The inserted value is a view spec or an
 import spec, the same kind of object that appears inside `vconcat`, `hconcat`,
 or `layer` in a visualization specification.
 
+An inserted view can use an initialized shared scale and contribute to its
+inferred domain. It can repeat an existing inline scale declaration. To add or
+change scale settings, configure the shared scale before inserting views or use
+an independent scale. Scales created within an inserted subtree follow the
+usual scale configuration rules.
+
 When inserting the same spec multiple times, pass `scope` to create a selector
 namespace for each inserted subtree:
 
