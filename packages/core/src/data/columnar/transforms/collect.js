@@ -187,6 +187,13 @@ function hasOrderedNumericRows(rows, read, descending) {
 /**
  * Compare the same keys as Core's Collector. The single top-level field path
  * uses its numeric subtraction rule, including comparisons that produce NaN.
+ *
+ * To certify groups from a sort, scan the sorted facet in logical order for
+ * adjacent changes in the exact sort keys. Defer and cache the scan until a
+ * consumer requests those keys. A value-only rewrite can share the proof.
+ * Require comparator ties to agree with grouping equality. Accept only
+ * finite numbers for subtraction, which would otherwise tie 1 and "1".
+ * The lexicographic comparator can also use homogeneous string columns.
  * @param {Sort} sort
  * @param {import("../fields.js").LocateField} locate
  */

@@ -20,6 +20,12 @@ const orderings = new WeakMap();
  * nonempty groups across all blocks.
  * The last end equals the logical row count. The vector is empty for an empty
  * facet and immutable after publication.
+ *
+ * A row expansion can translate each input end to the cumulative number of
+ * children emitted so far in logical order. Skip duplicate ends from empty
+ * groups. Field-based Flatten has a child count per parent. RegexFold has one
+ * width per block. Carry the certificate only when all grouping fields survive
+ * unchanged, and preserve the density guarantee on gathered dense keys.
  * @param {Facet} facet
  * @param {Ordering} ordering
  * @returns {Facet}

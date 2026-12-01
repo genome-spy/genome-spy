@@ -310,6 +310,11 @@ export function createAggregate({ groupby = [], fields, ops, as }, location) {
                     // Certified group ends are logical offsets across the facet.
                     // The direct reducers use them to index one unselected block,
                     // so selected or multi-block facets use the map path.
+                    // A general reducer can intersect each run with the blocks
+                    // it spans, using physicalIndex to visit every occurrence.
+                    // Carry running sums across blocks in visit order to preserve
+                    // rounding. If any block is ineligible, fall back for the
+                    // whole facet before publishing an output.
                     if (
                         facet.blocks.length === 1 &&
                         !block.selection &&
