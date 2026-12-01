@@ -1,4 +1,4 @@
-import { getAccessorDomainKey, isScaleAccessor } from "../encoder/accessor.js";
+import { isScaleAccessor } from "../encoder/accessor.js";
 import {
     getEncoderAccessors,
     getEncoderDataAccessor,
@@ -7,29 +7,19 @@ import {
 import createDomain from "../utils/domainArray.js";
 import { isSubtreeLazyReady } from "../view/dataReadiness.js";
 import { isContinuous, isDiscrete } from "vega-scale";
+import { getDomainSources, isViewportDomainRef } from "./domainPlanner.js";
 import { NOMINAL, ORDINAL } from "./scaleResolutionConstants.js";
+
+export { isViewportDomainRef };
 
 const AUTOSCALE_DEBOUNCE = 150;
 
 /**
  * @typedef {import("../spec/scale.js").ViewportDomainRef} ViewportDomainRef
  * @typedef {import("./scaleResolution.js").ScaleResolutionMember} ScaleResolutionMember
- * @typedef {{ channel: import("../spec/channel.js").ChannelWithScale, type: import("../spec/channel.js").Type, domain: import("../spec/scale.js").Scale["domain"] }} ConfiguredDomainSource
- * @typedef {(member: ScaleResolutionMember) => import("../data/viewportDomain.js").ViewportConstraint[]} ViewportConstraintsGetter
+ * @typedef {import("./domainPlanner.js").ConfiguredDomainSource} ConfiguredDomainSource
+ * @typedef {import("./domainPlanner.js").ViewportConstraintsGetter} ViewportConstraintsGetter
  */
-
-/**
- * @param {any} domain
- * @returns {domain is ViewportDomainRef}
- */
-export function isViewportDomainRef(domain) {
-    return (
-        typeof domain === "object" &&
-        domain !== null &&
-        !Array.isArray(domain) &&
-        domain.source === "viewport"
-    );
-}
 
 /**
  * Validates viewport-domain sources across all members, including currently
@@ -40,37 +30,23 @@ export function isViewportDomainRef(domain) {
  * @returns {ViewportDomainRef["mode"]}
  */
 export function validateSharedViewportDomain(members, viewLevelDomain) {
-    /** @type {ConfiguredDomainSource[]} */
-    const sources = [];
-
-    if (viewLevelDomain?.domain !== undefined) {
-        sources.push(viewLevelDomain);
-    }
-
-    for (const member of members) {
-        const domain = member.channelDef.scale?.domain;
-        if (member.contributesToDomain && domain !== undefined) {
-            sources.push({
-                channel: member.channel,
-                type: member.channelDef.type,
-                domain,
-            });
-        }
-    }
-
-    const visibleSources = sources.filter((source) =>
-        isViewportDomainRef(source.domain)
-    );
     /** @type {Set<NonNullable<ViewportDomainRef["mode"]>>} */
     const modes = new Set();
-    for (const source of visibleSources) {
-        if (source.type === NOMINAL || source.type === ORDINAL) {
+    let otherDomain = false;
+    for (const { channel, type, domain } of getDomainSources(
+        members,
+        viewLevelDomain
+    )) {
+        if (!isViewportDomainRef(domain)) {
+            otherDomain = true;
+            continue;
+        }
+        if (type === NOMINAL || type === ORDINAL) {
             throw new Error(
-                `Viewport-derived domains require a continuous scale, but channel "${source.channel}" has type "${source.type}".`
+                `Viewport-derived domains require a continuous scale, but channel "${channel}" has type "${type}".`
             );
         }
 
-        const domain = /** @type {ViewportDomainRef} */ (source.domain);
         const mode = domain.mode ?? "intersect";
         if (mode !== "intersect" && mode !== "contain") {
             throw new Error(`Unknown viewport domain mode: ${mode}.`);
@@ -78,7 +54,7 @@ export function validateSharedViewportDomain(members, viewLevelDomain) {
         modes.add(mode);
     }
 
-    if (visibleSources.length > 0 && visibleSources.length !== sources.length) {
+    if (modes.size && otherDomain) {
         throw new Error(
             "Cannot mix viewport-derived and other configured domains on a shared scale."
         );
@@ -100,18 +76,17 @@ export function validateSharedViewportDomain(members, viewLevelDomain) {
 
 /**
  * @param {Set<ScaleResolutionMember>} members
- * @param {() => import("../spec/channel.js").Type} getType
+ * @param {import("../spec/channel.js").Type} type
  * @param {(member: ScaleResolutionMember) => import("../types/encoder.js").ScaleAccessor[]} getAccessorsForMember
  * @param {ViewportConstraintsGetter} getViewportConstraints
  * @returns {import("../utils/domainArray.js").DomainArray | undefined}
  */
 export function resolveVisibleDataDomain(
     members,
-    getType,
+    type,
     getAccessorsForMember,
     getViewportConstraints
 ) {
-    const type = getType();
     const domain = createDomain(type);
     let hasContributors = false;
 
@@ -137,12 +112,7 @@ export function resolveVisibleDataDomain(
         for (const accessor of accessors) {
             if (readout) {
                 domain.extendAll(
-                    readout.getViewportDomain(
-                        getAccessorDomainKey(accessor, type),
-                        type,
-                        accessor,
-                        constraints
-                    )
+                    readout.getViewportDomain(type, accessor, constraints)
                 );
                 hasContributors = true;
             } else if (accessor.constant) {
@@ -158,7 +128,6 @@ export function resolveVisibleDataDomain(
 /**
  * @param {ScaleResolutionMember} member
  * @param {import("./scaleResolution.js").default} targetResolution
- * @param {import("../spec/channel.js").ChannelWithScale} targetChannel
  * @param {(resolution: import("./scaleResolution.js").default) => boolean} hasDependencyPath
  * @param {ViewportDomainRef["mode"]} mode
  * @returns {import("../data/viewportDomain.js").ViewportConstraint[]}
@@ -166,18 +135,16 @@ export function resolveVisibleDataDomain(
 export function getViewportConstraints(
     member,
     targetResolution,
-    targetChannel,
     hasDependencyPath,
     mode
 ) {
     /** @type {import("../data/viewportDomain.js").ViewportConstraint[]} */
     const constraints = [];
 
-    for (const channel of primaryPositionalChannels) {
-        const resolution = member.view.getScaleResolution(channel);
-        if (!resolution || resolution === targetResolution) {
-            continue;
-        }
+    for (const { channel, resolution } of getViewportAxes(
+        member,
+        targetResolution
+    )) {
         if (hasDependencyPath(resolution)) {
             throw new Error(
                 `Viewport-derived scale domains form a dependency cycle in view "${member.view.getPathString()}".`
@@ -203,10 +170,13 @@ export function getViewportConstraints(
         const accessor2 = secondaryEncoder
             ? getViewportAccessor(secondaryEncoder)
             : undefined;
-        const domain = resolution.getDomain();
         constraints.push({
             channel,
-            domain: [domain[0], domain.at(-1)],
+            /** @returns {[number, number]} */
+            get domain() {
+                const domain = resolution.getDomain();
+                return [domain[0], domain.at(-1)];
+            },
             accessor,
             ...(accessor2 && { accessor2 }),
             mode,
@@ -217,7 +187,7 @@ export function getViewportConstraints(
         const viewPath =
             member.view.getPathString?.() ?? member.view.name ?? "(unknown)";
         throw new Error(
-            `Viewport-derived ${targetChannel} domain in view "${viewPath}" requires an independent continuous positional scale.`
+            `Viewport-derived ${targetResolution.channel} domain in view "${viewPath}" requires an independent continuous positional scale.`
         );
     }
 
@@ -225,21 +195,26 @@ export function getViewportConstraints(
 }
 
 /**
- * @param {Set<ScaleResolutionMember>} members
+ * @param {ScaleResolutionMember} member
+ * @param {import("./scaleResolution.js").default} targetResolution
+ */
+function* getViewportAxes(member, targetResolution) {
+    for (const channel of primaryPositionalChannels) {
+        const resolution = member.view.getScaleResolution(channel);
+        if (resolution && resolution !== targetResolution) {
+            yield { channel, resolution };
+        }
+    }
+}
+
+/**
+ * @param {Iterable<ScaleResolutionMember>} members
  * @param {import("./scaleResolution.js").default} targetResolution
  */
 export function getViewportDependencies(members, targetResolution) {
-    /** @type {Set<import("./scaleResolution.js").default>} */
-    const dependencies = new Set();
-    for (const member of members) {
-        for (const channel of primaryPositionalChannels) {
-            const resolution = member.view.getScaleResolution(channel);
-            if (resolution && resolution !== targetResolution) {
-                dependencies.add(resolution);
-            }
-        }
-    }
-    return dependencies;
+    return Iterator.from(members)
+        .flatMap((member) => getViewportAxes(member, targetResolution))
+        .map(({ resolution }) => resolution);
 }
 
 /**

@@ -3,7 +3,7 @@ import { isDiscrete } from "vega-scale";
 import { color } from "d3-color";
 import { isColorChannel } from "../encoder/encoder.js";
 import createIndexer from "../utils/indexer.js";
-import { NominalDomain } from "../utils/domainArray.js";
+import createDomain from "../utils/domainArray.js";
 import ViewParamRuntime from "../paramRuntime/viewParamRuntime.js";
 import { shallowArrayEquals } from "../utils/arrayUtils.js";
 import { normalizeBandScaleProperty } from "./bandScaleProperties.js";
@@ -301,7 +301,7 @@ export default class ScaleInstanceManager {
                       .filter((value) => !active || active.has(value));
             result.domain = values.length
                 ? /** @type {any[]} */ (values)
-                : new NominalDomain();
+                : createDomain("nominal");
             /** @type {any} */ (result).domainIndexer = indexer;
         } else if (domain?.length) {
             result.domain = domain;

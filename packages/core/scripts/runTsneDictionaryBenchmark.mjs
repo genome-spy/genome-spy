@@ -738,10 +738,10 @@ async function installControls(page, arm) {
             source +
             `
         const originalGetDomain = ColumnarReadout.prototype.getDomain;
-        ColumnarReadout.prototype.getDomain = function(...args) {
+        ColumnarReadout.prototype.getDomain = function(type, accessor) {
             const start = performance.now();
-            try { return originalGetDomain.apply(this, args); }
-            finally { ${phase('"domain." + args[1]')} }
+            try { return originalGetDomain.call(this, type, accessor); }
+            finally { ${phase('"domain." + type')} }
         };`
     );
     await override(

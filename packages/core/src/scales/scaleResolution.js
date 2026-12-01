@@ -19,8 +19,10 @@ import ScaleInstanceManager from "./scaleInstanceManager.js";
 import { getSchemeExpression, readSchemeName } from "../scale/scale.js";
 import { resolveScalePropsBase } from "./scalePropsResolver.js";
 import {
-    getScaleMemberAccessors,
-    resolveConfiguredDomain,
+    bindConfiguredDomain,
+    getDomainAccessors,
+    getDomainSources,
+    isViewportDomainRef,
     resolveDataDomain,
     resolveDefaultDomain,
     resolveSelectionDomainInfo,
@@ -29,7 +31,6 @@ import {
 import {
     getViewportConstraints,
     getViewportDependencies,
-    isViewportDomainRef,
     resolveVisibleDataDomain,
     validateSharedViewportDomain,
 } from "./viewportDomain.js";
@@ -49,17 +50,15 @@ import {
 } from "./scaleResolutionConstants.js";
 
 import { isExprRef } from "../paramRuntime/paramUtils.js";
-import {
-    isSecondaryChannel,
-    primaryPositionalChannels,
-} from "../encoder/encoder.js";
+import { isSecondaryChannel } from "../encoder/encoder.js";
 import { getCachedOrCall, invalidate } from "../utils/propertyCacher.js";
 import { resolveUrl } from "../utils/url.js";
 import { orderResolutionMembers } from "./resolutionMemberOrder.js";
 import { getResolutionOwnerPrecedence } from "./resolutionOwnerPrecedence.js";
 import {
-    findIntervalSelectionBindingOwners,
-    resolveIntervalSelectionBinding,
+    hasPersistentIntervalSelection,
+    readIntervalSelection,
+    readLinkedSelection,
 } from "./selectionDomainUtils.js";
 import { toExternalIndexLikeInterval } from "./indexLikeDomainUtils.js";
 import { isInChromeSubtree } from "../view/viewChrome.js";
@@ -388,27 +387,22 @@ export default class ScaleResolution {
         );
     }
 
-    /**
-     * @param {string} paramName
-     * @param {"x" | "y"} encoding
-     */
-    #resolveSelectionBinding(paramName, encoding) {
-        try {
-            return resolveIntervalSelectionBinding(
-                this.#expressionScopeView,
-                paramName,
-                encoding
+    /** @param {string} paramName */
+    #resolveSelectionRuntime(paramName) {
+        const runtime =
+            this.#expressionScopeView.paramRuntime.findRuntimeForParam(
+                paramName
             );
-        } catch (error) {
-            if (
-                !(error instanceof Error) ||
-                error.message !==
+        if (!runtime) {
+            throw this.#createParameterScopeError(
+                paramName,
+                new Error(
                     `Selection domain parameter "${paramName}" was not found.`
-            ) {
-                throw error;
-            }
-            throw this.#createParameterScopeError(paramName, error);
+                )
+            );
         }
+        readIntervalSelection(runtime, paramName);
+        return runtime;
     }
 
     /**
@@ -547,7 +541,7 @@ export default class ScaleResolution {
         const link = resolveSelectionDomainInfo(
             this.#getActiveMembers(),
             this.#getViewLevelDomainSource(),
-            (param, encoding) => this.#resolveSelectionBinding(param, encoding)
+            (param) => this.#resolveSelectionRuntime(param)
         );
         validateSharedSelectionDomain(this.#members, link);
         return link;
@@ -567,53 +561,26 @@ export default class ScaleResolution {
         );
     }
 
-    /**
-     * @param {import("../spec/scale.js").Scale["assembly"]} [locusAssembly]
-     * @returns {any[]}
-     */
-    #getConfiguredOrDefaultDomain(locusAssembly) {
-        return (
-            resolveConfiguredDomain(
-                this.#getActiveMembers(),
-                this.#getViewLevelDomainSource(),
-                (expr) => this.#createExpression(expr),
-                (param, encoding) =>
-                    this.#resolveSelectionBinding(param, encoding),
-                this.fromComplexInterval.bind(this),
-                this.#shouldIncludeSelectionInitial()
-            ).domain ??
-            resolveDefaultDomain(
-                this.type,
-                (assembly) => this.#getLocusExtent(assembly),
-                undefined,
-                locusAssembly
-            )
+    #bindConfiguredDomain() {
+        return bindConfiguredDomain(
+            new Set(
+                this.#members
+                    .values()
+                    .filter((member) => member.view.isVisible())
+            ),
+            this.#getViewLevelDomainSource(),
+            (expr) => this.#createExpression(expr),
+            this.#getLinkedSelectionInfo(),
+            (interval) => this.fromComplexInterval(interval)
         );
     }
 
-    /**
-     * @returns {boolean}
-     */
-    #hasConfiguredDomain() {
-        const viewLevelDomain = this.#viewLevelScaleProps?.props.domain;
-        if (
-            viewLevelDomain !== undefined &&
-            !isViewportDomainRef(viewLevelDomain)
-        ) {
-            return true;
-        }
-
-        for (const member of this.#members) {
-            const domain = member.channelDef.scale?.domain;
-            if (
-                member.contributesToDomain &&
-                domain !== undefined &&
-                !isViewportDomainRef(domain)
-            ) {
-                return true;
-            }
-        }
-        return false;
+    /** @param {ReturnType<typeof bindConfiguredDomain>} configuredDomain */
+    #readConfiguredDomain(configuredDomain) {
+        return configuredDomain.read(
+            this.#shouldIncludeSelectionInitial(),
+            readLinkedSelection(configuredDomain.link)
+        );
     }
 
     /**
@@ -634,13 +601,7 @@ export default class ScaleResolution {
         // TODO: Add test
         const adapt = channelDef.type == null && this.type;
 
-        if (
-            // @ts-expect-error "sample" is not really a channel with scale
-            channel != "sample" &&
-            !channelDef.type &&
-            !isSecondaryChannel(channel) &&
-            !adapt
-        ) {
+        if (!channelDef.type && !isSecondaryChannel(channel) && !adapt) {
             throw new Error(
                 `The "type" property must be defined in channel definition: "${channel}": ${JSON.stringify(
                     channelDef
@@ -648,10 +609,7 @@ export default class ScaleResolution {
             );
         }
 
-        // A hack for sample channel, which really doesn't have a scale but the
-        // domain is needed when samples are not specified explicitly.
-        // @ts-expect-error "sample" is not really a channel with scale
-        const type = channel == "sample" ? "nominal" : channelDef.type;
+        const type = channelDef.type;
         const name = channelDef?.scale?.name;
         const explicitScaleType = channelDef.scale?.type;
         const effectiveScaleType =
@@ -731,7 +689,7 @@ export default class ScaleResolution {
             return;
         }
         // Validate domain expressions too, without changing any live scales.
-        this.#getConfiguredOrDefaultDomain();
+        this.#readConfiguredDomain(this.#bindConfiguredDomain());
         const schemeExpression = getSchemeExpression(scheme);
         if (schemeExpression) {
             readSchemeName(this.#createExpression(schemeExpression)(null));
@@ -924,7 +882,7 @@ export default class ScaleResolution {
             } else {
                 this.bindDomainInputs();
             }
-            this.#updateDomainSource(reason, true);
+            this.#updateDomainSource(reason);
             this.#runtime.flushNow({ afterTransaction: true });
         });
     }
@@ -937,10 +895,8 @@ export default class ScaleResolution {
     }
 
     #getViewLevelDomainSource() {
-        const viewLevelScaleProps = this.#viewLevelScaleProps;
-        if (!viewLevelScaleProps) {
-            return undefined;
-        }
+        const domain = this.#viewLevelScaleProps?.props.domain;
+        if (domain === undefined) return;
 
         return {
             channel:
@@ -948,28 +904,29 @@ export default class ScaleResolution {
                     this.channel
                 ),
             type: this.type,
-            domain: viewLevelScaleProps.props.domain,
+            domain,
         };
     }
 
     /**
      * @param {ScaleResolutionMember} member
+     * @param {import("../spec/scale.js").ViewportDomainRef["mode"]} mode
      * @returns {import("../data/viewportDomain.js").ViewportConstraint[]}
      */
-    #getViewportConstraints(member) {
+    #getViewportConstraints(member, mode) {
         return getViewportConstraints(
             member,
             this,
-            /** @type {ChannelWithScale} */ (this.channel),
             (resolution) =>
                 this.#hasVisibleDependencyPath(resolution, new Set()),
-            this.#getViewportDomainMode()
+            mode
         );
     }
 
     /**
      * @param {ScaleResolution} resolution
      * @param {Set<ScaleResolution>} visited
+     * @returns {boolean}
      */
     #hasVisibleDependencyPath(resolution, visited) {
         if (resolution === this) {
@@ -980,19 +937,12 @@ export default class ScaleResolution {
         }
 
         visited.add(resolution);
-        for (const member of resolution.#getDataMembers()) {
-            for (const channel of primaryPositionalChannels) {
-                const dependency = member.view.getScaleResolution(channel);
-                if (
-                    dependency &&
-                    dependency !== resolution &&
-                    this.#hasVisibleDependencyPath(dependency, visited)
-                ) {
-                    return true;
-                }
-            }
-        }
-        return false;
+        return getViewportDependencies(
+            resolution.#getDataMembers(),
+            resolution
+        ).some((dependency) =>
+            this.#hasVisibleDependencyPath(dependency, visited)
+        );
     }
 
     /**
@@ -1051,9 +1001,10 @@ export default class ScaleResolution {
      * The binding owns input subscriptions; DomainRuntime retains displayed-domain
      * state and animation across replacements. Ordinary data/parameter updates
      * use the installed binding instead of resolving membership again.
+     * @param {ReturnType<typeof bindConfiguredDomain>} [configuredDomain] The binding used for initial scale construction.
      * @internal
      */
-    bindDomainInputs() {
+    bindDomainInputs(configuredDomain) {
         // Preserve only input history. Drop queued snapshots from the old binding
         // and its subscriptions; public navigation commands remain with the owner.
         const lastVisible = this.#domainInputs?.lastVisible;
@@ -1073,14 +1024,13 @@ export default class ScaleResolution {
         )
             return;
 
-        const members = new Set(
-            this.#members.values().filter((member) => member.view.isVisible())
+        configuredDomain ??= this.#bindConfiguredDomain();
+        const dataMembers = new Set(
+            this.#getDataMembers(configuredDomain.members)
         );
-        const dataMembers = new Set(this.#getDataMembers(members));
 
         const props = this.#getMergedScaleProps();
-        const link = this.#getLinkedSelectionInfo();
-        const viewport = this.#getViewportDomainMode() !== undefined;
+        const viewportMode = this.#getViewportDomainMode();
 
         // Pass resolved participants/configuration and scope-aware readers into
         // one replaceable binding. It derives source snapshots for the owner;
@@ -1089,22 +1039,17 @@ export default class ScaleResolution {
             owner: this.#domainRuntime,
             manager: this.#scaleManager,
             props,
-            explicit: this.#hasConfiguredDomain(),
+            explicit: this.isDomainDefinedExplicitly(),
             type: this.type,
-            members,
+            configuredDomain,
             dataMembers,
-            viewLevelDomain: this.#getViewLevelDomainSource(),
-            createExpression: (expr) => this.#createExpression(expr),
-            resolveSelectionBinding: (param, encoding) =>
-                this.#resolveSelectionBinding(param, encoding),
-            fromComplexInterval: this.fromComplexInterval.bind(this),
             getLocusExtent: (assembly) => this.#getLocusExtent(assembly),
-            link,
-            viewport,
-            viewportDependencies: viewport
-                ? getViewportDependencies(dataMembers, this)
-                : new Set(),
-            getConstraints: (member) => this.#getViewportConstraints(member),
+            viewport: viewportMode !== undefined,
+            viewportDependencies: new Set(
+                viewportMode && getViewportDependencies(dataMembers, this)
+            ),
+            getConstraints: (member) =>
+                this.#getViewportConstraints(member, viewportMode),
             getZoomExtent: () => this.zoomExtent,
             ignoreSelectionInitial: this.#ignoreSelectionInitial,
             lastVisible,
@@ -1125,7 +1070,10 @@ export default class ScaleResolution {
      * Returns true if the domain has been defined explicitly, i.e. not extracted from the data.
      */
     isDomainDefinedExplicitly() {
-        return this.#hasConfiguredDomain();
+        return getDomainSources(
+            this.#members,
+            this.#getViewLevelDomainSource()
+        ).some(({ domain }) => !isViewportDomainRef(domain));
     }
 
     /** @deprecated Legacy placeholder check, not data readiness or axis usability. */
@@ -1356,41 +1304,6 @@ export default class ScaleResolution {
         return props !== null && hasGroupingGaps(props);
     }
 
-    /**
-     * Returns the merged scale properties supplemented with inferred properties
-     * and domain.
-     *
-     * @returns {import("../spec/scale.js").Scale}
-     */
-    #getScaleProps() {
-        const props = this.#getMergedScaleProps();
-        if (props === null || props.type == "null") {
-            // No scale (pass-thru)
-            // TODO: Check that the channel is compatible
-            return { type: "null" };
-        }
-        if (hasGroupingGaps(props) && !["x", "y"].includes(this.channel))
-            throw new Error(
-                "Grouping gaps require a positional index, locus, band, or point scale."
-            );
-
-        this.#resolvingScaleProps += 1;
-        let domain;
-        try {
-            domain = this.#getConfiguredOrDefaultDomain(
-                props.type === LOCUS ? props.assembly : undefined
-            );
-        } finally {
-            this.#resolvingScaleProps -= 1;
-        }
-
-        return this.#scaleManager.domainProps(
-            props,
-            domain,
-            this.#hasConfiguredDomain()
-        );
-    }
-
     /** A loaded track can leave or rejoin the domain without publishing new data. */
     refreshVisibility() {
         const bound = this.#domainInputs?.members;
@@ -1414,31 +1327,21 @@ export default class ScaleResolution {
         this.#runtime.runInTransaction(() => {
             this.#invalidateMergedScaleProps();
             this.bindDomainInputs();
-            this.#updateDomainSource("membership", true);
+            this.#updateDomainSource("membership");
         });
     }
 
-    /**
-     * @param {import("./domainLifecycle.js").DomainSourceUpdate["type"]} [reason]
-     */
-    reconfigureDomain(reason = "data") {
-        this.#updateDomainSource(reason, false);
-    }
-
-    /**
-     * @param {import("./domainLifecycle.js").DomainSourceUpdate["type"]} reason
-     * @param {boolean} full
-     */
-    #updateDomainSource(reason, full) {
+    /** @param {"configuration" | "membership"} reason */
+    #updateDomainSource(reason) {
         const scale = this.#scaleManager.scale;
         if (!scale || scale.type === "null") {
             return;
         }
         const props = this.#getMergedScaleProps();
-        if (full) this.#scaleManager.configureProperties(props);
+        this.#scaleManager.configureProperties(props);
         this.#domainInputs.request(reason);
         this.#domainRuntime.runtime.flushNow({ afterTransaction: true });
-        if (full && this.#scaleManager.scale === scale && scale.props === props)
+        if (this.#scaleManager.scale === scale && scale.props === props)
             this.#scaleManager.configureMapping(props);
     }
 
@@ -1515,7 +1418,40 @@ export default class ScaleResolution {
             return this.#scaleManager.scale;
         }
 
-        const props = this.#getScaleProps();
+        let props = this.#getMergedScaleProps();
+        let configuredDomain;
+        /** @type {import("../spec/channel.js").Scalar[]} */
+        let initialDomain;
+        if (props === null || props.type === "null") {
+            props = { type: "null" };
+        } else {
+            if (hasGroupingGaps(props) && !["x", "y"].includes(this.channel)) {
+                throw new Error(
+                    "Grouping gaps require a positional index, locus, band, or point scale."
+                );
+            }
+
+            this.#resolvingScaleProps += 1;
+            try {
+                configuredDomain = this.#bindConfiguredDomain();
+                initialDomain =
+                    this.#readConfiguredDomain(configuredDomain) ??
+                    resolveDefaultDomain(
+                        this.type,
+                        (assembly) => this.#getLocusExtent(assembly),
+                        undefined,
+                        props.assembly
+                    );
+            } finally {
+                this.#resolvingScaleProps -= 1;
+            }
+            props = this.#scaleManager.domainProps(
+                props,
+                initialDomain,
+                this.isDomainDefinedExplicitly()
+            );
+        }
+
         const previousRuntime = this.#domainRuntime;
         try {
             const scale = this.#scaleManager.createScale(props, (domain) => {
@@ -1525,9 +1461,8 @@ export default class ScaleResolution {
                         manager: this.#scaleManager,
                         animator: this.#viewContext.animator,
                         domain,
-                        resetDomain: this.#scaleManager.normalizeDomain(
-                            this.#getConfiguredOrDefaultDomain()
-                        ),
+                        resetDomain:
+                            this.#scaleManager.normalizeDomain(initialDomain),
                         renderImmediately: () =>
                             this.#viewContext.renderImmediately(),
                         notifyDomain: () => this.#notifyListeners("domain"),
@@ -1552,7 +1487,7 @@ export default class ScaleResolution {
                 }
                 return this.#domainRuntime.stateRef;
             });
-            this.bindDomainInputs();
+            this.bindDomainInputs(configuredDomain);
             return scale;
         } catch (error) {
             this.#domainInputs?.dispose();
@@ -1606,7 +1541,7 @@ export default class ScaleResolution {
                     return { extent: this.#getLocusExtent(), ready: true };
                 }
                 if (
-                    this.#hasConfiguredDomain() &&
+                    this.isDomainDefinedExplicitly() &&
                     !this.#getLinkedSelectionInfo()
                 ) {
                     return {
@@ -1654,18 +1589,15 @@ export default class ScaleResolution {
     getDataDomain() {
         if (this.#domainInputs) return this.#domainInputs.readData();
         const members = this.#getActiveMembers(this.#getDataMembers());
-        const accessors = (/** @type {ScaleResolutionMember} */ member) =>
-            getScaleMemberAccessors(member).filter(
-                (accessor) => !accessor.channelDef.domainInert
-            );
-        return this.#getViewportDomainMode()
+        const viewportMode = this.#getViewportDomainMode();
+        return viewportMode
             ? resolveVisibleDataDomain(
                   members,
-                  () => this.type,
-                  accessors,
-                  (member) => this.#getViewportConstraints(member)
+                  this.type,
+                  getDomainAccessors,
+                  (member) => this.#getViewportConstraints(member, viewportMode)
               )
-            : resolveDataDomain(members, () => this.type, accessors);
+            : resolveDataDomain(members, this.type, getDomainAccessors);
     }
 
     /**
@@ -1717,19 +1649,10 @@ export default class ScaleResolution {
         }
 
         const root = this.#resolutionView.getLayoutAncestors().at(-1);
-        const persist = root
-            ? findIntervalSelectionBindingOwners(
-                  root,
-                  linkInfo.runtime,
-                  linkInfo.param,
-                  linkInfo.encoding
-              ).some((owner) => owner.param.persist !== false)
-            : false;
-
         return {
             param: linkInfo.param,
             encoding: linkInfo.encoding,
-            persist,
+            persist: !!root && hasPersistentIntervalSelection(root, linkInfo),
         };
     }
 

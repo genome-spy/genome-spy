@@ -81,24 +81,11 @@ export interface Accessor<T = Scalar> {
      * A stable key derived from the accessor's data source. Used for equality.
      */
     sourceKey?: string;
-
-    /**
-     * A domain key base derived from the channel definition and scale channel.
-     * Format: <scaleChannel>|<kind>|<value>
-     */
-    domainKeyBase?: string;
-
-    /**
-     * A domain key finalized with the resolved data type.
-     * Format: <type>|<domainKeyBase>
-     */
-    domainKey?: string;
 }
 
 export interface ScaleAccessor<T = Scalar> extends Accessor<T> {
     scaleChannel: ChannelWithScale;
     channelDef: ChannelDefWithScale;
-    domainKeyBase: string;
 }
 
 export interface Predicate {

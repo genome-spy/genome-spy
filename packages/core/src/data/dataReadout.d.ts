@@ -30,16 +30,15 @@ export interface DataReadout {
         keyTuple: readonly Scalar[]
     ): Datum | undefined;
 
-    getDomain(key: string, type: Type, accessor: Accessor): DomainArray;
+    getDomain(type: Type, accessor: Accessor): DomainArray;
     /** Memoizes a mark-provided domain for the current publication. */
     getCachedDomain(key: string, read: () => DomainArray): DomainArray;
     getViewportDomain(
-        key: string,
         type: Type,
         accessor: Accessor,
         constraints: ViewportConstraint[]
     ): DomainArray;
-    subscribeDomainChanges(key: string, listener: () => void): () => void;
+    subscribeDomainChanges(listener: () => void): () => void;
 
     getFacetRows(
         facetId: readonly unknown[] | undefined

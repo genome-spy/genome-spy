@@ -2,23 +2,20 @@ import { isContinuous, isDiscrete } from "vega-scale";
 import { LOCUS } from "./scaleResolutionConstants.js";
 import { toInternalIndexLikeDataDomain } from "./indexLikeDomainUtils.js";
 import {
-    resolveConfiguredDomain,
+    getDomainAccessors,
+    isViewportDomainRef,
     resolveDataDomain,
     resolveDefaultDomain,
 } from "./domainPlanner.js";
-import { collectConfiguredDomainExprRefs } from "./domainExpressions.js";
 import {
     resolveVisibleDataDomain,
     isViewportDataReady,
-    isViewportDomainRef,
     ViewportDomainScheduler,
 } from "./viewportDomain.js";
-import { getScaleMemberAccessors } from "./domainPlanner.js";
 import {
-    getIntervalSelection,
     normalizeIntervalForSelection,
+    readLinkedSelection,
 } from "./selectionDomainUtils.js";
-import { getAccessorDomainKey } from "../encoder/accessor.js";
 import { getPrimaryChannel } from "../encoder/encoder.js";
 import deepEqual from "../utils/deepEqual.js";
 import { DOMAIN_UPDATE_PRIORITY } from "./domainRuntime.js";
@@ -43,14 +40,9 @@ import { DOMAIN_UPDATE_PRIORITY } from "./domainRuntime.js";
  * @param {import("./scaleInstanceManager.js").default} options.manager
  * @param {import("../spec/scale.js").Scale} options.props
  * @param {import("../spec/channel.js").Type} options.type
- * @param {Set<import("./scaleResolution.js").ScaleResolutionMember>} options.members
+ * @param {ReturnType<import("./domainPlanner.js").bindConfiguredDomain>} options.configuredDomain
  * @param {Set<import("./scaleResolution.js").ScaleResolutionMember>} options.dataMembers
- * @param {import("./domainPlanner.js").ConfiguredDomainSource | undefined} options.viewLevelDomain
- * @param {(expr: import("../spec/parameter.js").ExprRef) => import("../paramRuntime/types.js").ExprRefFunction} options.createExpression
- * @param {import("./domainPlanner.js").SelectionBindingResolver} options.resolveSelectionBinding
- * @param {import("./domainPlanner.js").FromComplexInterval} options.fromComplexInterval
  * @param {import("./domainPlanner.js").GetLocusExtent} options.getLocusExtent
- * @param {import("./domainPlanner.js").SelectionDomainLinkInfo | undefined} options.link
  * @param {boolean} options.viewport
  * @param {Set<import("./scaleResolution.js").default>} options.viewportDependencies
  * @param {import("./domainPlanner.js").ViewportConstraintsGetter} options.getConstraints
@@ -65,14 +57,9 @@ export default function createDomainInputs({
     props,
     explicit,
     type,
-    members,
+    configuredDomain,
     dataMembers,
-    viewLevelDomain,
-    createExpression,
-    resolveSelectionBinding,
-    fromComplexInterval,
     getLocusExtent,
-    link,
     viewport,
     viewportDependencies,
     getConstraints,
@@ -81,6 +68,7 @@ export default function createDomainInputs({
     lastVisible,
 }) {
     const runtime = owner.runtime;
+    const { members, link, expressions } = configuredDomain;
     const views = Array.from(members, (member) => member.view);
 
     owner.policy = () => ({
@@ -101,23 +89,8 @@ export default function createDomainInputs({
     const disposers = [];
 
     try {
-        /** @type {Map<string, import("../paramRuntime/types.js").ExprRefFunction>} */
-        const expressions = new Map();
-        for (const domain of [
-            viewLevelDomain?.domain,
-            ...Array.from(members, (member) =>
-                member.contributesToDomain
-                    ? member.channelDef.scale?.domain
-                    : undefined
-            ),
-        ]) {
-            for (const ref of collectConfiguredDomainExprRefs(domain)) {
-                if (!expressions.has(ref.expr))
-                    expressions.set(ref.expr, createExpression(ref));
-            }
-        }
         const zoomLevelResolutions = new Set(
-            Array.from(expressions.values()).flatMap((expression) =>
+            expressions.flatMap((expression) =>
                 Array.from(
                     expression.scaleBindings.get("zoomLevel") ?? []
                 ).filter((resolution) => resolution.isZoomable())
@@ -127,50 +100,22 @@ export default function createDomainInputs({
         const accessors = new Map(
             Array.from(dataMembers, (member) => [
                 member,
-                getScaleMemberAccessors(member).filter(
-                    (a) => !a.channelDef.domainInert
-                ),
+                getDomainAccessors(member),
             ])
         );
 
+        // Subtree initialization rebinds after installing the encoders.
         const constraints = new Map(
-            Array.from(dataMembers, (member) => {
-                // Encoders are installed after scale bootstrap. Subtree initialization
-                // replaces these bindings once all encoders are available.
-                const bound =
-                    viewport && member.view.mark.encoders
-                        ? getConstraints(member)
-                        : [];
-
-                // Resolve dependency identities once, but read their current
-                // displayed intervals when querying rows, including during zoom.
-                const dynamic = bound.map((constraint) => {
-                    const resolution = member.view.getScaleResolution(
-                        constraint.channel
-                    );
-                    return {
-                        ...constraint,
-                        get domain() {
-                            const domain = resolution.getDomain();
-                            return /** @type {[number, number]} */ ([
-                                domain[0],
-                                domain.at(-1),
-                            ]);
-                        },
-                    };
-                });
-                return [member, dynamic];
-            })
+            Array.from(dataMembers, (member) => [
+                member,
+                viewport && member.view.mark.encoders
+                    ? getConstraints(member)
+                    : [],
+            ])
         );
 
         const selection = runtime.signal("selection domain input", {
-            value: link
-                ? getIntervalSelection(
-                      link.runtime.getValue(link.param),
-                      link.param
-                  )
-                : undefined,
-            own: false,
+            value: readLinkedSelection(link),
             ignoreInitial: ignoreSelectionInitial,
         });
         disposers.push(selection.dispose);
@@ -187,26 +132,11 @@ export default function createDomainInputs({
 
         const configured = runtime.computed(
             "configured domain",
-            [
-                selection,
-                ...Array.from(expressions.values()).flatMap(
-                    (expr) => expr.dependencies
-                ),
-            ],
-            () =>
-                resolveConfiguredDomain(
-                    members,
-                    viewLevelDomain,
-                    (expr) => expressions.get(expr.expr),
-                    link
-                        ? () => ({
-                              runtime: link.runtime,
-                              selection: selection.get().value,
-                          })
-                        : resolveSelectionBinding,
-                    fromComplexInterval,
-                    !selection.get().ignoreInitial
-                ).domain,
+            [selection, ...expressions.flatMap((expr) => expr.dependencies)],
+            () => {
+                const { ignoreInitial, value } = selection.get();
+                return configuredDomain.read(!ignoreInitial, value);
+            },
             { equals: (a, b) => deepEqual(a, b) }
         );
         disposers.push(configured.dispose);
@@ -215,17 +145,15 @@ export default function createDomainInputs({
             if (viewport) {
                 const visible = resolveVisibleDataDomain(
                     dataMembers,
-                    () => type,
+                    type,
                     (member) => accessors.get(member),
                     (member) => constraints.get(member)
                 );
                 if (visible?.length) lastVisible = visible;
-                return visible?.length ? visible : lastVisible;
+                return lastVisible;
             }
-            return resolveDataDomain(
-                dataMembers,
-                () => type,
-                (member) => accessors.get(member)
+            return resolveDataDomain(dataMembers, type, (member) =>
+                accessors.get(member)
             );
         };
 
@@ -234,7 +162,7 @@ export default function createDomainInputs({
         // installed constant-only accessors need no collector publication.
         // Otherwise require meaningful data completion, even when empty.
         const ready = () =>
-            Array.from(dataMembers).every((member) => {
+            dataMembers.values().every((member) => {
                 if (!member.view.isDataInitialized()) {
                     const domain = member.channelDef.scale?.domain;
                     return domain !== undefined && !isViewportDomainRef(domain);
@@ -249,6 +177,11 @@ export default function createDomainInputs({
         /** @param {import("../utils/domainArray.js").DomainArray | undefined} data */
         const defaultDomain = (data) =>
             resolveDefaultDomain(type, getLocusExtent, data, props.assembly);
+
+        const viewportReady = () =>
+            isViewportDataReady(dataMembers, (member) =>
+                constraints.get(member)
+            );
 
         const publish = () => {
             const reason = pendingReason;
@@ -283,10 +216,11 @@ export default function createDomainInputs({
 
             // Authored domains need rows only for linked fallback or loaded extent;
             // genomic fallback comes from the assembly rather than loaded rows.
+            const usesDataExtent =
+                typeof props.zoom === "object" && props.zoom.extent === "data";
             const needsData =
                 (type !== LOCUS && (!configuredDomain || !!link)) ||
-                (typeof props.zoom === "object" &&
-                    props.zoom.extent === "data");
+                usesDataExtent;
             const data = needsData ? readData() : undefined;
             fallback = defaultDomain(data);
 
@@ -304,11 +238,7 @@ export default function createDomainInputs({
             }
 
             const candidate =
-                collapsed ||
-                (reason === "viewport" &&
-                    !isViewportDataReady(dataMembers, (member) =>
-                        constraints.get(member)
-                    ))
+                collapsed || (reason === "viewport" && !viewportReady())
                     ? undefined
                     : (normalized.domain ?? undefined);
 
@@ -324,13 +254,8 @@ export default function createDomainInputs({
                 ),
                 referenceDomain: link ? fallback : candidate,
                 dataExtent:
-                    typeof props.zoom === "object" &&
-                    props.zoom.extent === "data"
-                        ? data?.length
-                            ? Array.from(
-                                  toInternalIndexLikeDataDomain(type, data)
-                              )
-                            : undefined
+                    usesDataExtent && data?.length
+                        ? Array.from(toInternalIndexLikeDataDomain(type, data))
                         : undefined,
                 readiness:
                     owner.state.phase === "ready" || ready()
@@ -364,10 +289,7 @@ export default function createDomainInputs({
         // readiness. Bootstrap must publish promptly to initialize dependent
         // scales and lazy requests; coverage still gates viewport candidates.
         const scheduler = new ViewportDomainScheduler({
-            isReady: () =>
-                isViewportDataReady(dataMembers, (member) =>
-                    constraints.get(member)
-                ),
+            isReady: viewportReady,
             update: () => {
                 request("viewport");
                 runtime.flushNow({ afterTransaction: true });
@@ -385,26 +307,11 @@ export default function createDomainInputs({
         }
         disposers.push(() => scheduler.clear());
 
-        disposers.push(
-            configured.subscribe(() =>
-                request(
-                    link
-                        ? selection.get().own
-                            ? "selection-sync"
-                            : "selection"
-                        : "expression"
-                )
-            )
-        );
-
         if (link) {
             disposers.push(
                 link.runtime.subscribe(link.param, () => {
                     const previous = selection.get();
-                    const value = getIntervalSelection(
-                        link.runtime.getValue(link.param),
-                        link.param
-                    );
+                    const value = readLinkedSelection(link);
                     const interval = value?.intervals[link.encoding];
 
                     // Capture origin while setValue() is notifying listeners.
@@ -413,7 +320,6 @@ export default function createDomainInputs({
                     const own = outgoing !== undefined && value === outgoing;
                     selection.set({
                         value,
-                        own,
                         // After a populated brush is cleared, do not resurrect
                         // the authored initial interval on the next evaluation.
                         ignoreInitial: interval
@@ -427,6 +333,8 @@ export default function createDomainInputs({
                     request(own ? "selection-sync" : "selection");
                 })
             );
+        } else {
+            disposers.push(configured.subscribe(() => request("expression")));
         }
 
         const dataChanged = () => {
@@ -438,40 +346,24 @@ export default function createDomainInputs({
 
         // The same bound accessors drive domain extraction and invalidation.
         // A domain-sensitive flow must not invalidate its own inferred domain.
-        /** @type {Map<import("../data/dataReadout.js").DataReadout, {keys: Set<string>, sensitive: Set<import("../spec/channel.js").ChannelWithScale>}>} */
-        const subscriptions = new Map();
+        /** @type {Set<import("../data/dataReadout.js").DataReadout>} */
+        const subscribedReadouts = new Set();
         for (const member of dataMembers) {
             const readout = member.view.getDataReadout();
-            if (!readout) continue;
+            if (!readout || subscribedReadouts.has(readout)) continue;
 
-            let subscription = subscriptions.get(readout);
-            if (!subscription) {
-                subscription = {
-                    keys: new Set(),
-                    sensitive: member.view.getDomainSensitiveScaleChannels(),
-                };
-                subscriptions.set(readout, subscription);
-            }
-
+            const sensitive = member.view.getDomainSensitiveScaleChannels();
             for (const accessor of accessors.get(member)) {
-                if (
-                    !explicit &&
-                    subscription.sensitive.has(
-                        /** @type {import("../spec/channel.js").ChannelWithScale} */ (
-                            getPrimaryChannel(accessor.scaleChannel)
-                        )
-                    )
-                )
-                    continue;
-                subscription.keys.add(getAccessorDomainKey(accessor, type));
-            }
-        }
+                const channel =
+                    /** @type {import("../spec/channel.js").ChannelWithScale} */ (
+                        getPrimaryChannel(accessor.scaleChannel)
+                    );
+                if (!explicit && sensitive.has(channel)) continue;
 
-        for (const [readout, { keys }] of subscriptions) {
-            for (const key of keys)
-                disposers.push(
-                    readout.subscribeDomainChanges(key, dataChanged)
-                );
+                disposers.push(readout.subscribeDomainChanges(dataChanged));
+                subscribedReadouts.add(readout);
+                break;
+            }
         }
 
         return {
@@ -498,10 +390,7 @@ export default function createDomainInputs({
                 )
                     return;
 
-                const current = getIntervalSelection(
-                    link.runtime.getValue(link.param),
-                    link.param
-                );
+                const current = readLinkedSelection(link);
                 if (!current) return;
 
                 const interval = normalizeIntervalForSelection(

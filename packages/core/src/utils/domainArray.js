@@ -88,17 +88,9 @@ export class QuantitativeDomain extends DomainArray {
     }
 }
 
-/**
- * Builder that tries to preserve the order
- */
-export class OrdinalDomain extends DomainArray {
-    constructor() {
-        super();
-        this.type = "ordinal";
-
-        /** @type {Set<scalar>} */
-        this.uniqueValues = new Set();
-    }
+class CategoricalDomain extends DomainArray {
+    /** @type {Set<scalar>} */
+    uniqueValues = new Set();
 
     /**
      *
@@ -116,13 +108,6 @@ export class OrdinalDomain extends DomainArray {
         }
 
         return this;
-    }
-}
-
-export class NominalDomain extends OrdinalDomain {
-    constructor() {
-        super();
-        this.type = "nominal";
     }
 }
 
@@ -171,8 +156,8 @@ const domainTypes = {
     quantitative: QuantitativeDomain,
     index: QuantitativeDomain,
     locus: QuantitativeDomain,
-    nominal: NominalDomain,
-    ordinal: OrdinalDomain,
+    nominal: CategoricalDomain,
+    ordinal: CategoricalDomain,
 };
 
 /**

@@ -1,13 +1,14 @@
 import { describe, expect, test, vi } from "vitest";
 
 import {
-    getScaleMemberAccessors,
-    resolveConfiguredDomain,
+    getDomainAccessors,
+    bindConfiguredDomain,
     resolveDataDomain,
     resolveDefaultDomain,
     resolveSelectionDomainInfo,
 } from "./domainPlanner.js";
 import createDomain, { toRegularArray } from "../utils/domainArray.js";
+import ViewParamRuntime from "../paramRuntime/viewParamRuntime.js";
 import { validateSharedViewportDomain } from "./viewportDomain.js";
 
 /** @typedef {import("./scaleResolution.js").ScaleResolutionMember} Member */
@@ -30,6 +31,8 @@ function rejectUnexpectedSelection(paramName) {
 
 /** @type {import("./domainPlanner.js").FromComplexInterval} */
 const numericInterval = (interval) => /** @type {number[]} */ (interval);
+const selectionRuntime = new ViewParamRuntime();
+const resolveSelection = () => selectionRuntime;
 
 /**
  * Only domain declarations are needed by the pure configured-domain functions.
@@ -55,12 +58,12 @@ function createAccessor(field) {
     return /** @type {import("../types/encoder.js").ScaleAccessor} */ (
         /** @type {unknown} */ (
             Object.assign(
-                (/** @type {Record<string, number>} */ datum) => datum[field],
+                (/** @type {Record<string, string>} */ datum) => datum[field],
                 {
                     constant: false,
                     scaleChannel: "x",
                     channel: "x",
-                    channelDef: { field, type: "quantitative" },
+                    channelDef: { field, type: "nominal" },
                 }
             )
         )
@@ -77,7 +80,7 @@ function dataMember(accessors, collector, contributesToDomain = true) {
     return /** @type {Member} */ (
         /** @type {unknown} */ ({
             channel: "x",
-            channelDef: { type: "quantitative", scale: {} },
+            channelDef: { type: "nominal", scale: {} },
             contributesToDomain,
             view: {
                 mark: {
@@ -97,22 +100,21 @@ function dataMember(accessors, collector, contributesToDomain = true) {
 }
 
 describe("configured domain resolution", () => {
-    test("member and view-level configured domains are unioned", () => {
-        const excluded = configuredMember([-100, 100]);
+    test("view-level and member domains are unioned in declaration order", () => {
+        const excluded = configuredMember(["excluded"], "nominal");
         excluded.contributesToDomain = false;
-        const { domain } = resolveConfiguredDomain(
+        const domain = bindConfiguredDomain(
             new Set([
-                configuredMember([0, 5]),
-                configuredMember([2, 7]),
+                configuredMember(["b", "a"], "nominal"),
+                configuredMember(["c", "b"], "nominal"),
                 excluded,
             ]),
-            { channel: "x", type: "quantitative", domain: [-2, 3] },
+            { channel: "x", type: "nominal", domain: ["view", "a"] },
             rejectUnexpectedExpression,
-            rejectUnexpectedSelection,
-            numericInterval,
-            true
-        );
-        expect(toRegularArray(domain)).toEqual([-2, 7]);
+            undefined,
+            numericInterval
+        ).read(true);
+        expect(toRegularArray(domain)).toEqual(["view", "a", "b", "c"]);
     });
 
     test("configured locus domains convert explicit endpoints to half-open intervals", () => {
@@ -121,58 +123,61 @@ describe("configured domain resolution", () => {
             { chrom: "chr1", pos: 9 },
         ];
         const convert = vi.fn(() => [10, 20]);
-        const { domain } = resolveConfiguredDomain(
+        const domain = bindConfiguredDomain(
             new Set([configuredMember(interval, "locus")]),
             undefined,
             rejectUnexpectedExpression,
-            rejectUnexpectedSelection,
-            convert,
-            true
-        );
+            undefined,
+            convert
+        ).read(true);
         expect(toRegularArray(domain)).toEqual([10, 21]);
         expect(convert).toHaveBeenCalledWith(interval);
     });
 
     test("selection intervals already use internal index coordinates", () => {
-        const runtime = {};
-        const { domain, selectionRef } = resolveConfiguredDomain(
-            new Set([configuredMember({ param: "brush" }, "index")]),
+        const members = new Set([
+            configuredMember({ param: "brush" }, "index"),
+        ]);
+        const link = resolveSelectionDomainInfo(
+            members,
+            undefined,
+            resolveSelection
+        );
+        const domain = bindConfiguredDomain(
+            members,
             undefined,
             rejectUnexpectedExpression,
-            () => ({
-                runtime,
-                selection: { type: "interval", intervals: { x: [2, 5] } },
-            }),
-            numericInterval,
-            true
-        );
+            link,
+            numericInterval
+        ).read(true, { type: "interval", intervals: { x: [2, 5] } });
         expect(toRegularArray(domain)).toEqual([2, 5]);
-        expect(selectionRef).toMatchObject({
-            runtime,
-            param: "brush",
-            encoding: "x",
-        });
     });
 
     test.each([undefined, { type: "interval", intervals: { x: null } }])(
         "an empty or missing selection retains its link without proposing a domain",
         (selection) => {
-            const { domain, selectionRef } = resolveConfiguredDomain(
-                new Set([configuredMember({ param: "brush" })]),
+            const members = new Set([configuredMember({ param: "brush" })]);
+            const link = resolveSelectionDomainInfo(
+                members,
+                undefined,
+                resolveSelection
+            );
+            const configured = bindConfiguredDomain(
+                members,
                 undefined,
                 rejectUnexpectedExpression,
-                () => ({
-                    runtime: {},
-                    selection:
-                        /** @type {import("../types/selectionTypes.js").IntervalSelection} */ (
-                            selection
-                        ),
-                }),
-                numericInterval,
-                true
+                link,
+                numericInterval
             );
-            expect(domain).toBeUndefined();
-            expect(selectionRef).toMatchObject({
+            expect(
+                configured.read(
+                    true,
+                    /** @type {import("../types/selectionTypes.js").IntervalSelection} */ (
+                        selection
+                    )
+                )
+            ).toBeUndefined();
+            expect(configured.link).toMatchObject({
                 param: "brush",
                 encoding: "x",
             });
@@ -180,50 +185,49 @@ describe("configured domain resolution", () => {
     );
 
     test.each([true, false])(
-        "selection initial can be bypassed: include=%s",
+        "shared selection initial domains are unioned only when included (%s)",
         (includeInitial) => {
-            const { domain } = resolveConfiguredDomain(
-                new Set([
-                    configuredMember({ param: "brush", initial: [3, 7] }),
-                ]),
+            const members = new Set([
+                configuredMember({ param: "brush", initial: [3, 7] }),
+                configuredMember({ param: "brush", initial: [6, 9] }),
+            ]);
+            const link = resolveSelectionDomainInfo(
+                members,
+                undefined,
+                resolveSelection
+            );
+            const domain = bindConfiguredDomain(
+                members,
                 undefined,
                 rejectUnexpectedExpression,
-                () => ({
-                    runtime: {},
-                    selection: { type: "interval", intervals: { x: null } },
-                }),
-                numericInterval,
-                includeInitial
-            );
+                link,
+                numericInterval
+            ).read(includeInitial, {
+                type: "interval",
+                intervals: { x: null },
+            });
             expect(domain && toRegularArray(domain)).toEqual(
-                includeInitial ? [3, 7] : undefined
+                includeInitial ? [3, 9] : undefined
             );
         }
     );
 
     test("conflicting selection references are rejected", () => {
-        const runtime = {};
         expect(() =>
-            resolveConfiguredDomain(
+            resolveSelectionDomainInfo(
                 new Set([
                     configuredMember({ param: "brushA" }),
                     configuredMember({ param: "brushB" }),
                 ]),
                 undefined,
-                rejectUnexpectedExpression,
-                () => ({
-                    runtime,
-                    selection: { type: "interval", intervals: { x: [2, 5] } },
-                }),
-                numericInterval,
-                true
+                resolveSelection
             )
         ).toThrow("Conflicting selection domain references");
     });
 
     test("non-positional selections require an explicit encoding", () => {
         expect(() =>
-            resolveConfiguredDomain(
+            resolveSelectionDomainInfo(
                 new Set([
                     configuredMember(
                         { param: "brush" },
@@ -232,10 +236,7 @@ describe("configured domain resolution", () => {
                     ),
                 ]),
                 undefined,
-                rejectUnexpectedExpression,
-                rejectUnexpectedSelection,
-                numericInterval,
-                true
+                rejectUnexpectedSelection
             )
         ).toThrow('requires an explicit "encoding"');
     });
@@ -255,14 +256,13 @@ describe("viewport domain declarations", () => {
                 "intersect"
             );
             expect(
-                resolveConfiguredDomain(
+                bindConfiguredDomain(
                     members,
                     undefined,
                     rejectUnexpectedExpression,
-                    rejectUnexpectedSelection,
-                    numericInterval,
-                    true
-                ).domain
+                    undefined,
+                    numericInterval
+                ).read(true)
             ).toBeUndefined();
         }
     );
@@ -303,48 +303,48 @@ describe("viewport domain declarations", () => {
         };
         expect(validateSharedViewportDomain(new Set(), source)).toBe("contain");
         expect(
-            resolveConfiguredDomain(
+            bindConfiguredDomain(
                 new Set(),
                 source,
                 rejectUnexpectedExpression,
-                rejectUnexpectedSelection,
-                numericInterval,
-                true
-            ).domain
+                undefined,
+                numericInterval
+            ).read(true)
         ).toBeUndefined();
     });
 });
 
 describe("raw data and default domains", () => {
-    test("data domains union distinct accessors and de-duplicate shared collector queries", () => {
-        const domains = new Map([
-            ["quantitative|x|field|a", createDomain("quantitative", [1, 4])],
-            ["quantitative|x|field|b", createDomain("quantitative", [0, 6])],
-        ]);
-        const collector = {
-            getDomain: vi.fn((/** @type {string} */ key) => domains.get(key)),
+    test("categorical unions group contributions by readout in first-use order", () => {
+        const first = {
+            /** @type {import("../data/dataReadout.js").DataReadout["getDomain"]} */
+            getDomain: (type, accessor) =>
+                createDomain(type, [
+                    accessor({ a: "first", b: "second", excluded: "excluded" }),
+                ]),
+        };
+        const second = {
+            /** @type {import("../data/dataReadout.js").DataReadout["getDomain"]} */
+            getDomain: (type, accessor) =>
+                createDomain(type, [accessor({ a: "third" })]),
         };
         const members = new Set([
-            dataMember([createAccessor("a")], collector),
-            dataMember([createAccessor("a"), createAccessor("b")], collector),
-            dataMember([createAccessor("excluded")], collector, false),
+            dataMember([createAccessor("a")], first),
+            dataMember([createAccessor("a")], second),
+            dataMember([createAccessor("b")], first),
+            dataMember([createAccessor("excluded")], first, false),
         ]);
         const domain = resolveDataDomain(
             members,
-            () => "quantitative",
-            getScaleMemberAccessors
+            "nominal",
+            getDomainAccessors
         );
-        expect(toRegularArray(domain)).toEqual([0, 6]);
-        expect(collector.getDomain).toHaveBeenCalledTimes(2);
+        expect(toRegularArray(domain)).toEqual(["first", "second", "third"]);
     });
 
     test("missing contributors do not propose a data domain", () => {
         expect(
-            resolveDataDomain(
-                new Set(),
-                () => "quantitative",
-                getScaleMemberAccessors
-            )
+            resolveDataDomain(new Set(), "quantitative", getDomainAccessors)
         ).toBeUndefined();
     });
 
@@ -411,7 +411,6 @@ describe("selection domain metadata", () => {
     });
 
     test("repeated references retain scope identity and combine initial metadata", () => {
-        const runtime = {};
         expect(
             resolveSelectionDomainInfo(
                 new Set([
@@ -419,10 +418,10 @@ describe("selection domain metadata", () => {
                     configuredMember({ param: "brush", initial: [2, 4] }),
                 ]),
                 undefined,
-                () => ({ runtime, selection: undefined })
+                resolveSelection
             )
         ).toEqual({
-            runtime,
+            runtime: selectionRuntime,
             param: "brush",
             encoding: "x",
             hasInitial: true,
@@ -430,8 +429,6 @@ describe("selection domain metadata", () => {
     });
 
     test("a view-level selection with explicit encoding resolves on a non-positional channel", () => {
-        const runtime = {};
-        const resolve = vi.fn(() => ({ runtime, selection: undefined }));
         expect(
             resolveSelectionDomainInfo(
                 new Set(),
@@ -440,10 +437,9 @@ describe("selection domain metadata", () => {
                     type: "quantitative",
                     domain: { param: "brush", encoding: "y" },
                 },
-                resolve
+                resolveSelection
             )
         ).toMatchObject({ param: "brush", encoding: "y" });
-        expect(resolve).toHaveBeenCalledWith("brush", "y");
     });
 
     test("equal parameter names in different scopes conflict", () => {
@@ -454,7 +450,7 @@ describe("selection domain metadata", () => {
                     configuredMember({ param: "brush" }),
                 ]),
                 undefined,
-                () => ({ runtime: {}, selection: undefined })
+                () => new ViewParamRuntime()
             )
         ).toThrow("Conflicting selection domain references");
     });
@@ -467,7 +463,7 @@ describe("selection domain metadata", () => {
                     configuredMember({ expr: "notInitialized" }),
                 ]),
                 undefined,
-                () => ({ runtime: {}, selection: undefined })
+                resolveSelection
             )
         ).toThrow("Cannot mix selection-driven and literal configured domains");
     });

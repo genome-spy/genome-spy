@@ -346,43 +346,43 @@ test("disposed SampleView stops responding to keyboard peek commands", async () 
 });
 
 describe("sample data and metadata wiring", () => {
-    test("extracts samples from main data subtree on subtreeDataReady", async () => {
+    test("discovers sample IDs in main data order across independent tracks", async () => {
         /** @type {import("@genome-spy/app/spec/sampleView.js").SampleSpec} */
         const spec = {
             data: {
                 values: [
-                    { sample: "A", x: 1 },
-                    { sample: "B", x: 2 },
+                    { sample: "B", x: 1 },
+                    { sample: "A", x: 2 },
+                    { sample: "B", x: 3 },
                 ],
             },
             samples: {},
             spec: {
-                mark: "point",
-                encoding: {
-                    sample: { field: "sample" },
-                    x: { field: "x", type: "quantitative" },
-                },
+                encoding: { sample: { field: "sample" } },
+                resolve: { scale: { default: "independent" } },
+                layer: [
+                    { mark: "point" },
+                    {
+                        mark: "point",
+                        data: { values: [{ sample: "B" }, { sample: "C" }] },
+                    },
+                    {
+                        mark: "point",
+                        data: { values: [{ sample: "inert" }] },
+                        domainInert: true,
+                    },
+                    {
+                        mark: "point",
+                        data: { values: [{ sample: "hidden" }] },
+                        visible: false,
+                    },
+                ],
             },
         };
 
-        const { view, store } = await createSampleViewForTest({
-            spec,
-        });
-
-        // Ensure sample extraction relies on a predictable domain for the test.
-        view.getScaleResolution = () =>
-            /** @type {any} */ ({
-                getDataDomain: () => ["A", "B"],
-            });
-
-        // Guard that subtree readiness triggers sample extraction when no metadata ids exist.
-        view.handleBroadcast({
-            type: "subtreeDataReady",
-            payload: { subtreeRoot: view },
-        });
-
+        const { store } = await createSampleViewForTest({ spec });
         const state = store.getState().provenance.present?.[SAMPLE_SLICE_NAME];
-        expect(state?.sampleData?.ids).toEqual(["A", "B"]);
+        expect(state?.sampleData?.ids).toEqual(["B", "A", "C"]);
 
         const provenance = new Provenance(store);
         expect(provenance.getBookmarkableActionHistory()).toEqual([]);
