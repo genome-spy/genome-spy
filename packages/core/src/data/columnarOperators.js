@@ -200,7 +200,7 @@ function createOperator(
             );
         }
         case "formula":
-            return createFormula(spec, compile, facetBindings, dictionaryHint);
+            return createFormula(spec, compile, facetBindings);
         case "collect":
             return createCollect(spec, locate);
         case "lookup":

@@ -60,7 +60,6 @@ const dictionaryPassthrough = new Set([
     "sample",
     "identifier",
     "publish",
-    "formula",
 ]);
 
 /**
@@ -564,7 +563,7 @@ export default class ColumnarViewBinding {
                 /** @type {Handle} */
                 let output;
                 const dictionaryHint =
-                    spec.type === "formula" || spec.type === "regexFold"
+                    spec.type === "regexFold"
                         ? (/** @type {string} */ field) =>
                               this.#dictionaryHints.get(output)?.get(field)
                         : undefined;

@@ -1,9 +1,5 @@
 import { mapBlocks, rowCount, separateRepeatedRows } from "../block.js";
-import {
-    dictionaryBudget,
-    encodeStringColumn,
-    isDictionaryColumn,
-} from "../dictionaryColumn.js";
+import { isDictionaryColumn } from "../dictionaryColumn.js";
 import { compileColumnExpression } from "../expressions/compile.js";
 import { markDenseColumn } from "../fields.js";
 import { preserveOrdering } from "../ordering.js";
@@ -12,15 +8,9 @@ import { preserveOrdering } from "../ordering.js";
  * @param {{expr: string, as: string}} spec
  * @param {import("../expressions/compile.js").ExpressionCompiler} compile
  * @param {Readonly<Record<string, string>>} [facetBindings]
- * @param {(field: string) => number | undefined} [dictionaryHint] Demand on the next execution.
  * @returns {import("../graph.js").Operator}
  */
-export function createFormula(
-    { expr, as },
-    compile,
-    facetBindings,
-    dictionaryHint
-) {
+export function createFormula({ expr, as }, compile, facetBindings) {
     const expression = compileColumnExpression(
         expr,
         compile,
@@ -32,10 +22,8 @@ export function createFormula(
         name: "formula",
         parameters: expression.parameters,
         indexedExpressionFields: expression.indexedFields,
-        dictionaryOutput: as,
+        traceDictionaryInput: (field) => (field === as ? undefined : field),
         run(input, values) {
-            const budget =
-                (dictionaryHint?.(as) ?? 0) >= 2 && dictionaryBudget(true);
             const output = mapBlocks(input, (source, facet) => {
                 const block = separateRepeatedRows(source);
                 const count = rowCount(block);
@@ -59,12 +47,11 @@ export function createFormula(
                         }
                     }
                 }
-                if (!isDictionaryColumn(column)) {
-                    if (!block.selection) markDenseColumn(column);
-                    if (budget && count === block.length) {
-                        column = encodeStringColumn(column, budget) ?? column;
-                    }
-                }
+                // Consider encoding materialized strings if a downstream
+                // workload shows enough benefit to justify a second pass.
+                if (!block.selection && !isDictionaryColumn(column))
+                    markDenseColumn(column);
+
                 return {
                     ...block,
                     columns: { ...block.columns, [as]: column },
