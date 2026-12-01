@@ -153,62 +153,30 @@ export function isScaleAccessor(accessor) {
 }
 
 /**
- * @typedef {{
- *     kind: "field",
- *     value: string,
- * } | {
- *     kind: "expr",
- *     value: string,
- * } | {
- *     kind: "datum",
- *     value: import("../spec/channel.js").Scalar | import("../spec/parameter.js").ExprRef,
- * } | {
- *     kind: "value",
- *     value: import("../spec/channel.js").Scalar | import("../spec/parameter.js").ExprRef,
- * }} DomainKeySource
- */
-
-/**
+ * Identifies an accessor's source independently of channel, predicate, and scale.
  * @param {import("../spec/channel.js").ChannelDef} channelDef
- * @returns {DomainKeySource}
  */
-function getDomainKeySource(channelDef) {
+function buildAccessorSourceKey(channelDef) {
     if (isFieldDef(channelDef)) {
-        return { kind: "field", value: channelDef.field };
+        return "field|" + channelDef.field;
     }
 
     if (isExprDef(channelDef)) {
-        return { kind: "expr", value: channelDef.expr };
+        return "expr|" + channelDef.expr;
     }
 
     if (isDatumDef(channelDef)) {
-        return { kind: "datum", value: channelDef.datum };
+        return "constant|" + stringifyDomainValue(channelDef.datum);
     }
 
     if (isValueDef(channelDef)) {
-        return { kind: "value", value: channelDef.value };
+        return "constant|" + stringifyDomainValue(channelDef.value);
     }
 
     throw new Error(
-        "Cannot derive a domain key from channel definition: " +
+        "Cannot derive an accessor source key from channel definition: " +
             JSON.stringify(channelDef)
     );
-}
-
-/**
- * Builds a key for accessor equality. This is a structural heuristic based on
- * the data source definition and ignores channel, predicate, and scale.
- *
- * @param {import("../spec/channel.js").ChannelDef} channelDef
- * @returns {string}
- */
-function buildAccessorSourceKey(channelDef) {
-    const source = getDomainKeySource(channelDef);
-    if (source.kind === "datum" || source.kind === "value") {
-        return "constant|" + stringifyDomainValue(source.value);
-    }
-
-    return source.kind + "|" + stringifyDomainSource(source);
 }
 
 /**
@@ -217,26 +185,9 @@ function buildAccessorSourceKey(channelDef) {
  * @param {import("../spec/channel.js").Type} type
  */
 export function getAccessorDomainKey(accessor, type) {
-    const source = getDomainKeySource(accessor.channelDef);
-    const value = stringifyDomainSource(source);
-    return `${type}|${accessor.scaleChannel}|${source.kind}|${value}`;
-}
-
-/**
- * @param {DomainKeySource} source
- * @returns {string}
- */
-function stringifyDomainSource(source) {
-    switch (source.kind) {
-        case "field":
-        case "expr":
-            return source.value;
-        case "datum":
-        case "value":
-            return stringifyDomainValue(source.value);
-        default:
-            throw new Error("Unknown domain key source.");
-    }
+    const sourceKey =
+        accessor.sourceKey ?? buildAccessorSourceKey(accessor.channelDef);
+    return `${type}|${accessor.scaleChannel}|${sourceKey}`;
 }
 
 /**

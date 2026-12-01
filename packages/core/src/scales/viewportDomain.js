@@ -198,10 +198,13 @@ export function getViewportConstraints(
         const accessor2 = secondaryEncoder
             ? getViewportAccessor(secondaryEncoder)
             : undefined;
-        const domain = resolution.getDomain();
         constraints.push({
             channel,
-            domain: [domain[0], domain.at(-1)],
+            /** @returns {[number, number]} */
+            get domain() {
+                const domain = resolution.getDomain();
+                return [domain[0], domain.at(-1)];
+            },
             accessor,
             ...(accessor2 && { accessor2 }),
             mode,

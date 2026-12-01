@@ -480,7 +480,7 @@ describe("Accessor domain keys", () => {
             channel: "x",
             channelDef: { datum: 123, type: "quantitative" },
             resolvedType: "quantitative",
-            expectedKey: "quantitative|x|datum|123",
+            expectedKey: "quantitative|x|constant|123",
         },
     ];
 

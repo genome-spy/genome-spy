@@ -108,34 +108,14 @@ export default function createDomainInputs({
             ])
         );
 
+        // Subtree initialization rebinds after installing the encoders.
         const constraints = new Map(
-            Array.from(dataMembers, (member) => {
-                // Encoders are installed after scale bootstrap. Subtree initialization
-                // replaces these bindings once all encoders are available.
-                const bound =
-                    viewport && member.view.mark.encoders
-                        ? getConstraints(member)
-                        : [];
-
-                // Resolve dependency identities once, but read their current
-                // displayed intervals when querying rows, including during zoom.
-                const dynamic = bound.map((constraint) => {
-                    const resolution = member.view.getScaleResolution(
-                        constraint.channel
-                    );
-                    return {
-                        ...constraint,
-                        get domain() {
-                            const domain = resolution.getDomain();
-                            return /** @type {[number, number]} */ ([
-                                domain[0],
-                                domain.at(-1),
-                            ]);
-                        },
-                    };
-                });
-                return [member, dynamic];
-            })
+            Array.from(dataMembers, (member) => [
+                member,
+                viewport && member.view.mark.encoders
+                    ? getConstraints(member)
+                    : [],
+            ])
         );
 
         const selection = runtime.signal("selection domain input", {
@@ -404,38 +384,24 @@ export default function createDomainInputs({
 
         // The same bound accessors drive domain extraction and invalidation.
         // A domain-sensitive flow must not invalidate its own inferred domain.
-        /** @type {Map<import("../data/dataReadout.js").DataReadout, {sensitive: Set<import("../spec/channel.js").ChannelWithScale>, subscribed: boolean}>} */
-        const subscriptions = new Map();
+        /** @type {Set<import("../data/dataReadout.js").DataReadout>} */
+        const subscribedReadouts = new Set();
         for (const member of dataMembers) {
             const readout = member.view.getDataReadout();
-            if (!readout) continue;
+            if (!readout || subscribedReadouts.has(readout)) continue;
 
-            let subscription = subscriptions.get(readout);
-            if (!subscription) {
-                subscription = {
-                    sensitive: member.view.getDomainSensitiveScaleChannels(),
-                    subscribed: false,
-                };
-                subscriptions.set(readout, subscription);
+            const sensitive = member.view.getDomainSensitiveScaleChannels();
+            for (const accessor of accessors.get(member)) {
+                const channel =
+                    /** @type {import("../spec/channel.js").ChannelWithScale} */ (
+                        getPrimaryChannel(accessor.scaleChannel)
+                    );
+                if (!explicit && sensitive.has(channel)) continue;
+
+                disposers.push(readout.subscribeDomainChanges(dataChanged));
+                subscribedReadouts.add(readout);
+                break;
             }
-
-            if (subscription.subscribed) continue;
-
-            const eligible = accessors
-                .get(member)
-                .some(
-                    (accessor) =>
-                        explicit ||
-                        !subscription.sensitive.has(
-                            /** @type {import("../spec/channel.js").ChannelWithScale} */ (
-                                getPrimaryChannel(accessor.scaleChannel)
-                            )
-                        )
-                );
-            if (!eligible) continue;
-
-            disposers.push(readout.subscribeDomainChanges(dataChanged));
-            subscription.subscribed = true;
         }
 
         return {
