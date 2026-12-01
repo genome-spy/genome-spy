@@ -264,9 +264,11 @@ selects 19 profiles across Forebrain, Heart, and Limb. Its groups contain 17,575
 intervals and produce 25,405 summary rows. Grouping all 66 profiles together in
 the same window uses 51,359 intervals and produces 43,197 summary rows.
 
-Run from the repository root with the generated outputs present in the local
-recipe directory. The first argument can point at an alternative recipe
-directory.
+The
+[historical runner](https://github.com/genome-spy/genome-spy/blob/dd31f77c9886530380c52ee268ae051b991bc47d/packages/core/scripts/runChromHmmDictionaryBenchmark.mjs)
+contains the slot experiments. Run the current production comparison from the
+repository root with the generated outputs in the local recipe directory. The
+first argument can point at another recipe directory.
 
 ```sh
 node packages/core/scripts/runChromHmmDictionaryBenchmark.mjs
@@ -339,7 +341,7 @@ milliseconds.
 | All profiles   |               3.85 |               2.08 |                13.37 |                11.65 |
 
 The production improvement shares ordinary and encoded columns alike. The
-coverage and lookup experiments continue to run as benchmark controls.
+current comparison checks both through the production summary pipeline.
 
 ## Experiment with downstream hints for TSV storage
 

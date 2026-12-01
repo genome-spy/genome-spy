@@ -28,123 +28,15 @@ import { compileExpression } from "../src/paramRuntime/expressionCompiler.js";
 
 /** @param {string} source @param {string} from @param {string} to */
 function replace(source, from, to) {
-    assert(source.includes(from), "Missing prototype anchor: " + from);
+    assert(source.includes(from), "Missing benchmark anchor: " + from);
     return source.replace(from, to);
 }
 
-// Run the existing kernels with targeted substitutions. The prototype assumes
-// a single known vocabulary, no null codes, and a one-block side table.
+// Reuse the production parser and compare facet merging with forced copying.
 const variants = {
     "bigBedSource.js": (source) => source + "\nexport { makeFastParser };",
     "mergeFacets.js": (source) =>
         replace(source, "!sharesRowStorage(block, current.block)", "true"),
-    "categoricalCoverage.js": (source) => {
-        source =
-            'import { dictionaryColumn } from "../dictionaryColumn.js";\n' +
-            source;
-        source = replace(
-            source,
-            "    locate = fieldPath\n",
-            "    locate = fieldPath, dictionary\n"
-        );
-        source = replace(
-            source,
-            "const states = new Map();",
-            `
-            const states = dictionary.map((_, category) => ({
-                category, count: 0, delta: 0, pending: false, active: false,
-                next: null, prev: null,
-            }));
-            let head = null, tail = null;
-        `
-        );
-        source = replace(
-            source,
-            "for (const { category, count } of states.values()) {",
-            "for (let entry = head; entry; entry = entry.next) { const { category, count } = entry;"
-        );
-        source = replace(
-            source,
-            "if (!state.count) states.delete(state.category);",
-            `
-            if (!state.count) {
-                if (state.prev) state.prev.next = state.next; else head = state.next;
-                if (state.next) state.next.prev = state.prev; else tail = state.prev;
-                state.active = false;
-                state.next = state.prev = null;
-            }
-        `
-        );
-        source = replace(
-            source,
-            "                    for (let i = 0; i < count; i++) {",
-            `
-            const { codes, dictionary: labels, validity } = block.columns[category];
-            if (labels !== dictionary || validity) throw new Error("Expected the source vocabulary.");
-            for (let i = 0; i < count; i++) {
-        `
-        );
-        source = replace(
-            source,
-            "const category = readCategory(row);",
-            "const category = codes[row];"
-        );
-        const first = source.indexOf("let state = states.get(category);");
-        const last = source.indexOf("addChange(state, 1);", first);
-        assert(first >= 0 && last > first);
-        source =
-            source.slice(0, first) +
-            `
-            const state = states[category];
-            if (!state.active) {
-                state.active = true;
-                state.prev = tail;
-                if (tail) tail.next = state; else head = state;
-                tail = state;
-            }
-        ` +
-            source.slice(last);
-        return replace(
-            source,
-            "names.map((name, i) => [name, columns[i]])",
-            "names.map((name, i) => [name, i === 2 ? dictionaryColumn(Uint8Array.from(columns[i]), dictionary) : columns[i]])"
-        );
-    },
-    "lookup.js": (source) => {
-        source = replace(
-            source,
-            "    locate = fieldPath\n",
-            "    locate = fieldPath, dictionary\n"
-        );
-        source = replace(
-            source,
-            "        return {\n            singleIndex,",
-            `
-            if (!positionalBlock) throw new Error("Expected a one-block lookup table.");
-            return {
-                slots: dictionary.map(label => singleIndex.get(label)),
-                singleIndex,
-        `
-        );
-        source = replace(
-            source,
-            "{ singleIndex, tupleIndex, positionalBlock, names, bindValues }",
-            "{ slots, singleIndex, tupleIndex, positionalBlock, names, bindValues }"
-        );
-        source = replace(
-            source,
-            "const readKey = bindField(block, primaryPaths[0]);",
-            `
-            const { codes, dictionary: labels, validity } = block.columns[primaryPaths[0][0]];
-            if (labels !== dictionary || validity) throw new Error("Expected the source vocabulary.");
-        `
-        );
-        return replace(
-            source,
-            "singleIndex.get(readKey(row))",
-            "slots[codes[row]]"
-        );
-    },
 };
 const hooks = registerHooks({
     load(url, context, nextLoad) {
@@ -158,11 +50,9 @@ const hooks = registerHooks({
 });
 const probe = (path) =>
     import(new URL("../src/" + path + "?benchmark", import.meta.url));
-const [bigBed, copying, slots, joining] = await Promise.all([
+const [bigBed, copying] = await Promise.all([
     probe("data/sources/lazy/bigBedSource.js"),
     probe("data/columnar/transforms/mergeFacets.js"),
-    probe("data/columnar/transforms/categoricalCoverage.js"),
-    probe("data/columnar/transforms/lookup.js"),
 ]);
 hooks.deregister();
 
@@ -267,18 +157,7 @@ const [covSpec, lookupSpec, valueSpec, validSpec, stackSpec] =
 const merge = copying.createMergeFacets({ field: "start" });
 const share = createMergeFacets({ field: "start" });
 const coverage = createCategoricalCoverage(covSpec);
-const denseCoverage = slots.createCategoricalCoverage(
-    covSpec,
-    undefined,
-    stateCodes
-);
 const lookup = createLookup(lookupSpec);
-const denseLookup = joining.createLookup(
-    lookupSpec,
-    undefined,
-    undefined,
-    stateCodes
-);
 const value = createFormula(valueSpec, compile);
 const valid = createFilter(validSpec, compile);
 const stack = createStack(stackSpec);
@@ -346,22 +225,14 @@ function report(name, groups) {
     const sides = sideFor(groups);
     const finish = (input, summaryMeasure) =>
         stack.run(valid.run(value.run(input, { summaryMeasure }), {}));
-    const ordinary = (input) => lookup.run(coverage.run(input), {}, sides);
-    const encoded = (input) =>
-        denseLookup.run(denseCoverage.run(input), {}, sides);
+    const summarize = (input) => lookup.run(coverage.run(input), {}, sides);
     const merged = merge.run(plainWindow, parameters);
     const sharedPlain = share.run(plainWindow, parameters);
     const sharedEncoded = share.run(encodedWindow, parameters);
-    const encodedAtPublication = share.run(
-        facet(encode(buildWindow(source))),
-        parameters
-    );
     const plainRows = coverage.run(sharedPlain);
-    const codedRows = denseCoverage.run(sharedEncoded);
+    const decodedRows = coverage.run(sharedEncoded);
     assertRows(sharedPlain, merged);
-    assertRows(merge.run(encodedWindow, parameters), merged);
     assertRows(sharedEncoded, merged);
-    assertRows(encodedAtPublication, merged);
     assert(
         sharedEncoded.every(({ blocks }) =>
             blocks.every(
@@ -370,26 +241,20 @@ function report(name, groups) {
             )
         )
     );
-    assertRows(codedRows, plainRows);
+    assertRows(decodedRows, plainRows);
     assert.deepEqual(
-        codedRows.map((f) => getContiguousGroups(f, [["chrom"], ["start"]])),
+        decodedRows.map((f) => getContiguousGroups(f, [["chrom"], ["start"]])),
         plainRows.map((f) => getContiguousGroups(f, [["chrom"], ["start"]]))
     );
+    const copiedSummary = summarize(merged);
+    const sharedSummary = summarize(sharedEncoded);
     for (const mode of ["s1", "frequency"]) {
-        assertRows(
-            finish(encoded(sharedEncoded), mode),
-            finish(ordinary(merged), mode)
-        );
-        assertRows(
-            finish(ordinary(sharedEncoded), mode),
-            finish(ordinary(merged), mode)
-        );
+        assertRows(finish(sharedSummary, mode), finish(copiedSummary, mode));
     }
-    const s1 = (input) => finish(input, "s1");
     const count = (table) =>
         table.flatMap((f) => f.blocks).reduce((n, b) => n + rowCount(b), 0);
-    const regroup = (window, merge, summarize) =>
-        s1(summarize(merge.run(window, parameters)));
+    const regroup = (window, merge) =>
+        finish(summarize(merge.run(window, parameters)), "s1");
     console.log(
         JSON.stringify({
             name,
@@ -403,36 +268,15 @@ function report(name, groups) {
             coverage: measure({
                 plain: () => coverage.run(sharedPlain),
                 decoded: () => coverage.run(sharedEncoded),
-                slots: () => denseCoverage.run(sharedEncoded),
-            }),
-            lookup: measure({
-                plain: () => lookup.run(plainRows, {}, sides),
-                decoded: () => lookup.run(codedRows, {}, sides),
-                slots: () => denseLookup.run(codedRows, {}, sides),
             }),
             regroup: measure({
-                copying: () => regroup(plainWindow, merge, ordinary),
-                sharing: () => regroup(plainWindow, share, ordinary),
-                decoded: () => regroup(encodedWindow, share, ordinary),
-                slots: () => regroup(encodedWindow, share, encoded),
+                copying: () => regroup(plainWindow, merge),
+                sharing: () => regroup(plainWindow, share),
+                decoded: () => regroup(encodedWindow, share),
             }),
             load: measure({
-                copying: () =>
-                    regroup(facet(buildWindow(parsed())), merge, ordinary),
-                sharing: () =>
-                    regroup(facet(buildWindow(parsed())), share, ordinary),
-                encodeBeforeDetail: () =>
-                    regroup(
-                        facet(buildWindow(encode(parsed()))),
-                        share,
-                        encoded
-                    ),
-                encodeAfterDetail: () =>
-                    regroup(
-                        facet(encode(buildWindow(parsed()))),
-                        share,
-                        encoded
-                    ),
+                copying: () => regroup(facet(buildWindow(parsed())), merge),
+                sharing: () => regroup(facet(buildWindow(parsed())), share),
             }),
         })
     );
