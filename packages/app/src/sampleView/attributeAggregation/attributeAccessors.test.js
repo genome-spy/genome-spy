@@ -3,6 +3,9 @@ import { describe, expect, test } from "vitest";
 
 import ViewParamRuntime from "@genome-spy/core/paramRuntime/viewParamRuntime.js";
 import { createAccessor } from "@genome-spy/core/encoder/accessor.js";
+import { snapshot } from "@genome-spy/core/data/columnar/collector.js";
+import { packRows } from "@genome-spy/core/data/columnar/fromRows.js";
+import ColumnarReadout from "@genome-spy/core/data/columnarReadout.js";
 import { createIntervalSelection } from "@genome-spy/core/selection/selection.js";
 
 import { createViewAttributeAccessor } from "./attributeAccessors.js";
@@ -30,13 +33,18 @@ function createView({
     hitTestMode = "intersects",
     root,
 }) {
+    const readout = new ColumnarReadout();
+    readout.install({
+        status: "ready",
+        snapshot: snapshot(
+            [{ key: ["sample-1"], blocks: [packRows(data)] }],
+            1
+        ),
+    });
     return {
         getEncoding: () => ({ x: { type: xType } }),
         getScaleResolution: () => ({ getScale: () => ({ type: scaleType }) }),
-        getDataReadout: () => ({
-            getFacetRows: ([sampleId]) =>
-                sampleId === "sample-1" ? data : undefined,
-        }),
+        getDataReadout: () => readout,
         getDataAccessor: (channel) => {
             if (channel === "x") {
                 return xAccessor;
@@ -177,9 +185,13 @@ describe("createViewAttributeAccessor", () => {
         expect(accessor("sample-1")).toBe(20);
     });
 
-    test("filters features before count interval aggregation", () => {
+    test("filters features before count interval aggregation with an expression position", () => {
         const paramRuntime = new ViewParamRuntime(() => undefined);
-        const xAccessor = createAccessor("x", { field: "pos" }, paramRuntime);
+        const xAccessor = createAccessor(
+            "x",
+            { expr: "datum.pos" },
+            paramRuntime
+        );
         const view = createView({
             data: [
                 { pos: 4, value: 10, consequence: "missense" },
@@ -203,6 +215,34 @@ describe("createViewAttributeAccessor", () => {
         });
 
         expect(accessor("sample-1")).toBe(2);
+    });
+
+    test.each([
+        ["intersects", 63.75],
+        ["endpoints", 30],
+        ["encloses", 20],
+    ])("weights ranged features in %s mode", (hitTestMode, expected) => {
+        const paramRuntime = new ViewParamRuntime(() => undefined);
+        const view = createView({
+            data: [
+                { pos: 0, end: 10, value: 100 },
+                { pos: 2, end: 5, value: 10 },
+                { pos: 5, end: 7, value: 20 },
+                { pos: 7, end: 12, value: 60 },
+                { pos: 6, end: 7 },
+            ],
+            xAccessor: createAccessor("x", { field: "pos" }, paramRuntime),
+            x2Accessor: createAccessor("x2", { field: "end" }, paramRuntime),
+            hitTestMode,
+        });
+        const accessor = createViewAttributeAccessorAny(view, {
+            view: "test",
+            field: "value",
+            interval: [8, 4],
+            aggregation: { op: "weightedMean" },
+        });
+
+        expect(accessor("sample-1")).toBe(expected);
     });
 
     test("count interval aggregation ignores missing field values", () => {

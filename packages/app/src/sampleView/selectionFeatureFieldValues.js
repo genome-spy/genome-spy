@@ -62,9 +62,10 @@ export function collectIntervalFeatureFieldValues(
 
     /** @type {unknown[]} */
     const values = [];
-    for (const [, data] of readout.getFacetBatches()) {
+    for (const facetId of readout.getFacetIds()) {
         visitIntervalFeatures(
-            data,
+            readout,
+            facetId,
             xAccessor,
             x2Accessor,
             hitTestMode,

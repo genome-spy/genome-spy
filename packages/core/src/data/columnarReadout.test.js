@@ -90,6 +90,43 @@ test("enumerates repeated selections in order and preserves absent fields", () =
     ]);
 });
 
+test("reads record fields only for matching rows, in logical facet order", () => {
+    const outsidePayload = vi.fn(() => "outside");
+    const payload = ["outside", "first", "second"];
+    Object.defineProperty(payload, 0, { get: outsidePayload });
+
+    const block = {
+        length: 3,
+        columns: { pos: Float64Array.of(3, 5, 6), payload },
+        selection: Uint32Array.of(2, 0, 1, 2),
+    };
+    const readout = new ColumnarReadout();
+    readout.install({
+        status: "ready",
+        snapshot: snapshot([{ key: ["sample"], blocks: [block] }], 1),
+    });
+    const pos = createAccessor(
+        "x",
+        { field: "pos", type: "quantitative" },
+        { createExpression: vi.fn() }
+    );
+    const visit = vi.fn();
+    readout.visitMatchingFacetRows(
+        ["sample"],
+        pos,
+        undefined,
+        (value) => (value === 5 || value === 6 ? value - 5 : undefined),
+        visit
+    );
+
+    expect(visit.mock.calls).toEqual([
+        [{ pos: 6, payload: "second" }, 1],
+        [{ pos: 5, payload: "first" }, 0],
+        [{ pos: 6, payload: "second" }, 1],
+    ]);
+    expect(outsidePayload).not.toHaveBeenCalled();
+});
+
 test("finds composite keys and invalidates the index after a new publication", () => {
     const readout = new ColumnarReadout();
     publish(readout, [

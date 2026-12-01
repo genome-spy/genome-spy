@@ -1,4 +1,4 @@
-import { materializeRow } from "./block.js";
+import { bindRowMaterializer } from "./block.js";
 import { bindField, fieldPath } from "./fields.js";
 
 /** @typedef {import("./block.js").Block} Block */
@@ -11,9 +11,11 @@ export function bindRecord(block) {
     let index = -1;
     /** @type {Datum} */
     let datum;
+    /** @type {ReadRecord | undefined} */
+    let read;
     return (/** @type {number} */ row) => {
         if (row !== index) {
-            datum = materializeRow(block, row);
+            datum = (read ??= bindRowMaterializer(block))(row);
             index = row;
         }
         return datum;

@@ -27,6 +27,7 @@ import {
 /** @typedef {import("./dataReadout.js").Datum} Datum */
 /** @typedef {import("./dataReadout.js").FacetId} FacetId */
 /** @typedef {import("./dataReadout.js").FacetRows} FacetRows */
+/** @typedef {{ blocks: readonly import("./columnar/block.js").Block[], rows: FacetRows }} FacetBatch */
 
 /** @implements {DataReadout} */
 export default class ColumnarReadout {
@@ -48,7 +49,7 @@ export default class ColumnarReadout {
     /** @type {{id: number, row: Datum} | undefined} */
     #lastPick;
 
-    /** @type {InternMap<FacetId, FacetRows> | undefined} */
+    /** @type {InternMap<FacetId, FacetBatch> | undefined} */
     #facetBatches;
 
     /** @type {KeyIndex<number>} */
@@ -143,31 +144,64 @@ export default class ColumnarReadout {
 
     /** @type {DataReadout["getFacetRows"]} */
     getFacetRows(facetId) {
-        return this.#getFacetBatches().get(/** @type {FacetId} */ (facetId));
+        return this.#getFacetBatches().get(/** @type {FacetId} */ (facetId))
+            ?.rows;
     }
 
     getFacetBatches() {
-        return this.#getFacetBatches().entries();
+        return this.#getFacetBatches()
+            .entries()
+            .map(
+                ([id, { rows }]) =>
+                    /** @type {[FacetId, FacetRows]} */ ([id, rows])
+            );
     }
 
     #getFacetBatches() {
         if (!this.#facetBatches) {
-            /** @type {InternMap<FacetId, FacetRows>} */
+            /** @type {InternMap<FacetId, FacetBatch>} */
             const facets = new InternMap([], JSON.stringify);
             if (this.completed) {
                 for (const { key, blocks } of this.snapshot.facets) {
                     facets.set(/** @type {FacetId} */ (key?.slice()), {
-                        length: blocks.reduce(
-                            (total, block) => total + rowCount(block),
-                            0
-                        ),
-                        [Symbol.iterator]: () => materializeRows(blocks),
+                        blocks,
+                        rows: {
+                            length: blocks.reduce(
+                                (total, block) => total + rowCount(block),
+                                0
+                            ),
+                            [Symbol.iterator]: () => materializeRows(blocks),
+                        },
                     });
                 }
             }
             this.#facetBatches = facets;
         }
         return this.#facetBatches;
+    }
+
+    /** @type {DataReadout["visitMatchingFacetRows"]} */
+    visitMatchingFacetRows(facetId, accessor, accessor2, match, visit) {
+        const batch = this.#getFacetBatches().get(
+            /** @type {FacetId} */ (facetId)
+        );
+        if (!batch) return;
+
+        for (const block of batch.blocks) {
+            const length = rowCount(block);
+            if (!length) continue;
+
+            const record = bindRecord(block);
+            const read = bindColumnarAccessor(block, accessor, record);
+            const read2 =
+                accessor2 && bindColumnarAccessor(block, accessor2, record);
+
+            for (let i = 0; i < length; i++) {
+                const row = physicalIndex(block, i);
+                const result = match(read(row), read2?.(row));
+                if (result !== undefined) visit(record(row), result);
+            }
+        }
     }
 
     *getData() {

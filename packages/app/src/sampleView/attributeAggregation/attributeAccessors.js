@@ -126,10 +126,6 @@ export function createViewAttributeAccessor(view, specifier) {
 
     return (sampleId) => {
         const [start, end] = getNumericBounds();
-        const data = readout.getFacetRows(asArray(sampleId));
-        if (!data?.length) {
-            return op === "count" || op === "itemCount" ? 0 : undefined;
-        }
 
         /** @type {number[]} */
         const values = [];
@@ -138,7 +134,8 @@ export function createViewAttributeAccessor(view, specifier) {
         let itemCount = 0;
 
         visitIntervalFeatures(
-            data,
+            readout,
+            asArray(sampleId),
             xAccessor,
             x2Accessor,
             hitTestMode,
