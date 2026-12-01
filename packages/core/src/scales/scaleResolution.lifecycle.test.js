@@ -229,8 +229,9 @@ describe("example scale-domain lifecycle contracts", () => {
         expect(x.zoomExtent).toEqual([0, 100]);
     });
 
-    test("reset keeps the raw configured target separate from nice and zero", async () => {
+    test("reset uses the raw configured target at startup and after an expression update", async () => {
         const view = await createExample({
+            params: [{ name: "end", value: 8.7 }],
             data: { values: [{ x: 4 }] },
             mark: "point",
             encoding: {
@@ -238,7 +239,7 @@ describe("example scale-domain lifecycle contracts", () => {
                     field: "x",
                     type: "quantitative",
                     scale: {
-                        domain: [3.2, 8.7],
+                        domain: [3.2, { expr: "end" }],
                         nice: true,
                         zero: true,
                         zoom: true,
@@ -251,6 +252,12 @@ describe("example scale-domain lifecycle contracts", () => {
         await x.zoomTo([4, 5]);
         x.resetZoom();
         expect(x.getDomain()).toEqual([3.2, 8.7]);
+
+        view.paramRuntime.setValue("end", 12.8);
+        await view.paramRuntime.whenPropagated();
+        await x.zoomTo([4, 5]);
+        x.resetZoom();
+        expect(x.getDomain()).toEqual([3.2, 12.8]);
     });
 
     test("ready-empty shared input ends initial loading so later updates animate", async () => {

@@ -2,18 +2,16 @@ import { isContinuous, isDiscrete } from "vega-scale";
 import { LOCUS } from "./scaleResolutionConstants.js";
 import { toInternalIndexLikeDataDomain } from "./indexLikeDomainUtils.js";
 import {
-    resolveConfiguredDomain,
+    getScaleMemberAccessors,
     resolveDataDomain,
     resolveDefaultDomain,
 } from "./domainPlanner.js";
-import { collectConfiguredDomainExprRefs } from "./domainExpressions.js";
 import {
     resolveVisibleDataDomain,
     isViewportDataReady,
     isViewportDomainRef,
     ViewportDomainScheduler,
 } from "./viewportDomain.js";
-import { getScaleMemberAccessors } from "./domainPlanner.js";
 import {
     getIntervalSelection,
     normalizeIntervalForSelection,
@@ -42,12 +40,8 @@ import { DOMAIN_UPDATE_PRIORITY } from "./domainRuntime.js";
  * @param {import("./scaleInstanceManager.js").default} options.manager
  * @param {import("../spec/scale.js").Scale} options.props
  * @param {import("../spec/channel.js").Type} options.type
- * @param {Set<import("./scaleResolution.js").ScaleResolutionMember>} options.members
+ * @param {ReturnType<import("./domainPlanner.js").bindConfiguredDomain>} options.configuredDomain
  * @param {Set<import("./scaleResolution.js").ScaleResolutionMember>} options.dataMembers
- * @param {import("./domainPlanner.js").ConfiguredDomainSource | undefined} options.viewLevelDomain
- * @param {(expr: import("../spec/parameter.js").ExprRef) => import("../paramRuntime/types.js").ExprRefFunction} options.createExpression
- * @param {import("./domainPlanner.js").SelectionBindingResolver} options.resolveSelectionBinding
- * @param {import("./domainPlanner.js").FromComplexInterval} options.fromComplexInterval
  * @param {import("./domainPlanner.js").GetLocusExtent} options.getLocusExtent
  * @param {import("./domainPlanner.js").SelectionDomainLinkInfo | undefined} options.link
  * @param {boolean} options.viewport
@@ -64,12 +58,8 @@ export default function createDomainInputs({
     props,
     explicit,
     type,
-    members,
+    configuredDomain,
     dataMembers,
-    viewLevelDomain,
-    createExpression,
-    resolveSelectionBinding,
-    fromComplexInterval,
     getLocusExtent,
     link,
     viewport,
@@ -80,6 +70,7 @@ export default function createDomainInputs({
     lastVisible,
 }) {
     const runtime = owner.runtime;
+    const { members, expressions } = configuredDomain;
     const views = Array.from(members, (member) => member.view);
 
     owner.policy = () => ({
@@ -100,23 +91,8 @@ export default function createDomainInputs({
     const disposers = [];
 
     try {
-        /** @type {Map<string, import("../paramRuntime/types.js").ExprRefFunction>} */
-        const expressions = new Map();
-        for (const domain of [
-            viewLevelDomain?.domain,
-            ...Array.from(members, (member) =>
-                member.contributesToDomain
-                    ? member.channelDef.scale?.domain
-                    : undefined
-            ),
-        ]) {
-            for (const ref of collectConfiguredDomainExprRefs(domain)) {
-                if (!expressions.has(ref.expr))
-                    expressions.set(ref.expr, createExpression(ref));
-            }
-        }
         const zoomLevelResolutions = new Set(
-            Array.from(expressions.values()).flatMap((expression) =>
+            expressions.flatMap((expression) =>
                 Array.from(
                     expression.scaleBindings.get("zoomLevel") ?? []
                 ).filter((resolution) => resolution.isZoomable())
@@ -186,25 +162,16 @@ export default function createDomainInputs({
 
         const configured = runtime.computed(
             "configured domain",
-            [
-                selection,
-                ...Array.from(expressions.values()).flatMap(
-                    (expr) => expr.dependencies
-                ),
-            ],
+            [selection, ...expressions.flatMap((expr) => expr.dependencies)],
             () =>
-                resolveConfiguredDomain(
-                    members,
-                    viewLevelDomain,
-                    (expr) => expressions.get(expr.expr),
+                configuredDomain.read(
+                    !selection.get().ignoreInitial,
                     link
                         ? () => ({
                               runtime: link.runtime,
                               selection: selection.get().value,
                           })
-                        : resolveSelectionBinding,
-                    fromComplexInterval,
-                    !selection.get().ignoreInitial
+                        : undefined
                 ).domain,
             { equals: (a, b) => deepEqual(a, b) }
         );

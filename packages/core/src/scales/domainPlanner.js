@@ -5,7 +5,10 @@ import {
 } from "./indexLikeDomainUtils.js";
 import { hasIntervalSelectionBindingInScope } from "./selectionDomainUtils.js";
 import createDomain from "../utils/domainArray.js";
-import { resolveConfiguredDomainValue } from "./domainExpressions.js";
+import {
+    collectConfiguredDomainExprRefs,
+    resolveConfiguredDomainValue,
+} from "./domainExpressions.js";
 import { getAccessorDomainKey, isScaleAccessor } from "../encoder/accessor.js";
 import { isViewportDomainRef } from "./viewportDomain.js";
 import { getEncoderAccessors, getPrimaryChannel } from "../encoder/encoder.js";
@@ -64,72 +67,72 @@ import {
  */
 
 /**
+ * Bind the declarations shared by scale initialization and live updates.
  * @param {Set<ScaleResolutionMember>} members
  * @param {ConfiguredDomainSource | undefined} viewLevelDomain
- * @param {(expr: import("../spec/parameter.js").ExprRef) => import("../paramRuntime/types.js").ExprRefFunction} createExpression
- * @param {SelectionBindingResolver} resolveSelectionBinding
- * @param {(interval: ScalarDomain | ComplexDomain) => number[]} fromComplexInterval
- * @param {boolean} includeSelectionInitial
- * @returns {{
- *   domain: DomainArray | undefined,
- *   selectionRef: SelectionDomainLinkInfo | undefined,
- * }}
+ * @param {(expr: ExprRef) => import("../paramRuntime/types.js").ExprRefFunction} createExpression
+ * @param {SelectionBindingResolver} resolveBinding
+ * @param {FromComplexInterval} fromComplexInterval
  */
-export function resolveConfiguredDomain(
+export function bindConfiguredDomain(
     members,
     viewLevelDomain,
     createExpression,
-    resolveSelectionBinding,
-    fromComplexInterval,
-    includeSelectionInitial
+    resolveBinding,
+    fromComplexInterval
 ) {
-    const domainMembers = Array.from(members)
-        .filter((member) => member.contributesToDomain)
-        .filter((member) => {
-            const domain = member.channelDef.scale?.domain;
-            return domain && !isViewportDomainRef(domain);
-        });
-
-    /** @type {ConfiguredDomainResolutionState} */
-    const state = {
-        domains: [],
-        selectionRef: undefined,
-        selectionRuntime: undefined,
-        selectionDescription: undefined,
-        hasLiteralDomain: false,
-    };
-
+    /** @type {ConfiguredDomainSource[]} */
+    const sources = [];
     if (
         viewLevelDomain?.domain !== undefined &&
         !isViewportDomainRef(viewLevelDomain.domain)
     ) {
-        const resolved = resolveConfiguredDomainSource(
-            viewLevelDomain,
-            createExpression,
-            resolveSelectionBinding,
-            fromComplexInterval,
-            includeSelectionInitial
-        );
-        mergeConfiguredDomainResolution(state, resolved);
+        sources.push(viewLevelDomain);
+    }
+    for (const { channel, channelDef, contributesToDomain } of members) {
+        const domain = channelDef.scale?.domain;
+        if (contributesToDomain && domain && !isViewportDomainRef(domain)) {
+            sources.push({ channel, type: channelDef.type, domain });
+        }
     }
 
-    for (const member of domainMembers) {
-        const resolved = resolveConfiguredDomainSource(
-            {
-                channel: member.channel,
-                type: member.channelDef.type,
-                domain: member.channelDef.scale.domain,
-            },
-            createExpression,
-            resolveSelectionBinding,
-            fromComplexInterval,
-            includeSelectionInitial
-        );
-
-        mergeConfiguredDomainResolution(state, resolved);
+    /** @type {Map<string, import("../paramRuntime/types.js").ExprRefFunction>} */
+    const expressions = new Map();
+    for (const { domain } of sources) {
+        for (const ref of collectConfiguredDomainExprRefs(domain)) {
+            if (!expressions.has(ref.expr)) {
+                expressions.set(ref.expr, createExpression(ref));
+            }
+        }
     }
 
-    return finishConfiguredDomainResolution(state);
+    return {
+        members,
+        expressions: Array.from(expressions.values()),
+        /** @param {boolean} includeSelectionInitial */
+        read(includeSelectionInitial, resolveSelection = resolveBinding) {
+            /** @type {ConfiguredDomainResolutionState} */
+            const state = {
+                domains: [],
+                selectionRef: undefined,
+                selectionRuntime: undefined,
+                selectionDescription: undefined,
+                hasLiteralDomain: false,
+            };
+
+            for (const source of sources) {
+                const resolved = resolveConfiguredDomainSource(
+                    source,
+                    (expr) => expressions.get(expr.expr),
+                    resolveSelection,
+                    fromComplexInterval,
+                    includeSelectionInitial
+                );
+                mergeConfiguredDomainResolution(state, resolved);
+            }
+            return finishConfiguredDomainResolution(state);
+        },
+    };
 }
 
 /**

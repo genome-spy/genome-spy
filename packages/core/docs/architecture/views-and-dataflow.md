@@ -155,8 +155,8 @@ separately. Index, band, and point share numeric geometry/navigation in
 physical band-edge semantics. Layout scrolling continues to use the independent
 concat viewport.
 
-All scale kinds compile expression dependencies, accessors and viewport topology
-in `domainInputs.js`. Subtree initialization binds each affected resolution once
+`domainPlanner.js` binds configured declarations for scale startup and updates.
+`domainInputs.js` binds accessors and viewport topology once per resolution
 after installing all encoders. The binding uses the same accessors for domain
 extraction and invalidation and subscribes once per eligible readout. It
 suppresses inferred-domain feedback and removes subscriptions on rebind or
