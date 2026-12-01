@@ -32,32 +32,14 @@ import {
  * @typedef {import("../spec/scale.js").ComplexDomain} ComplexDomain
  * @typedef {import("../spec/scale.js").ScalarDomain} ScalarDomain
  * @typedef {import("../spec/scale.js").SelectionDomainRef} SelectionDomainRef
+ * @typedef {import("../types/selectionTypes.js").IntervalSelection} IntervalSelection
  * @typedef {import("../spec/parameter.js").ExprRef} ExprRef
  * @typedef {import("./scaleResolution.js").ScaleResolutionMember} ScaleResolutionMember
  * @typedef {{ channel: import("../spec/channel.js").ChannelWithScale, type: import("../spec/channel.js").Type, domain: import("../spec/scale.js").Scale["domain"] }} ConfiguredDomainSource
- * @typedef {(paramName: string, encoding: "x" | "y") => { runtime: any, selection: import("../types/selectionTypes.js").IntervalSelection | undefined }} SelectionBindingResolver
+ * @typedef {(paramName: string, encoding: "x" | "y") => { runtime: any }} SelectionBindingResolver
  * @typedef {(member: ScaleResolutionMember) => import("../data/viewportDomain.js").ViewportConstraint[]} ViewportConstraintsGetter
  * @typedef {(interval: ScalarDomain | ComplexDomain) => number[]} FromComplexInterval
  * @typedef {(assembly: import("../spec/scale.js").Scale["assembly"] | undefined) => number[]} GetLocusExtent
- * @typedef {{
- *   domains: DomainArray[],
- *   selectionRef: SelectionDomainLinkInfo | undefined,
- *   selectionRuntime: any,
- *   selectionDescription: string | undefined,
- *   hasLiteralDomain: boolean,
- * }} ConfiguredDomainResolutionState
- * @typedef {{
- *   kind: "literal",
- *   domain: DomainArray,
- * } | {
- *   kind: "selection",
- *   domain: DomainArray | undefined,
- *   description: string,
- *   param: string,
- *   encoding: "x" | "y",
- *   hasInitial: boolean,
- *   runtime: any,
- * }} ConfiguredDomainMemberResolution
  * @typedef {{
  *   param: string,
  *   encoding: "x" | "y",
@@ -71,17 +53,17 @@ import {
  * @param {Set<ScaleResolutionMember>} members
  * @param {ConfiguredDomainSource | undefined} viewLevelDomain
  * @param {(expr: ExprRef) => import("../paramRuntime/types.js").ExprRefFunction} createExpression
- * @param {SelectionBindingResolver} resolveBinding
+ * @param {SelectionDomainLinkInfo | undefined} link The validated selection link, if configured.
  * @param {FromComplexInterval} fromComplexInterval
  */
 export function bindConfiguredDomain(
     members,
     viewLevelDomain,
     createExpression,
-    resolveBinding,
+    link,
     fromComplexInterval
 ) {
-    /** @type {ConfiguredDomainSource[]} */
+    /** @type {Pick<ConfiguredDomainSource, "type" | "domain">[]} */
     const sources = [];
     if (
         viewLevelDomain?.domain !== undefined &&
@@ -89,10 +71,10 @@ export function bindConfiguredDomain(
     ) {
         sources.push(viewLevelDomain);
     }
-    for (const { channel, channelDef, contributesToDomain } of members) {
+    for (const { channelDef, contributesToDomain } of members) {
         const domain = channelDef.scale?.domain;
         if (contributesToDomain && domain && !isViewportDomainRef(domain)) {
-            sources.push({ channel, type: channelDef.type, domain });
+            sources.push({ type: channelDef.type, domain });
         }
     }
 
@@ -108,29 +90,49 @@ export function bindConfiguredDomain(
 
     return {
         members,
+        link,
         expressions: Array.from(expressions.values()),
-        /** @param {boolean} includeSelectionInitial */
-        read(includeSelectionInitial, resolveSelection = resolveBinding) {
-            /** @type {ConfiguredDomainResolutionState} */
-            const state = {
-                domains: [],
-                selectionRef: undefined,
-                selectionRuntime: undefined,
-                selectionDescription: undefined,
-                hasLiteralDomain: false,
-            };
+        /**
+         * @param {boolean} includeSelectionInitial
+         * @param {IntervalSelection} [selection]
+         */
+        read(includeSelectionInitial, selection) {
+            const interval = link && selection?.intervals[link.encoding];
+            const hasInterval =
+                interval?.length === 2 && interval[0] !== interval[1];
+            /** @type {DomainArray | undefined} */
+            let domain;
 
-            for (const source of sources) {
-                const resolved = resolveConfiguredDomainSource(
-                    source,
-                    (expr) => expressions.get(expr.expr),
-                    resolveSelection,
-                    fromComplexInterval,
-                    includeSelectionInitial
-                );
-                mergeConfiguredDomainResolution(state, resolved);
+            for (const { type, domain: declaration } of sources) {
+                let contribution;
+                if (isSelectionDomainRef(declaration)) {
+                    if (hasInterval) {
+                        // Selection intervals already use internal coordinates.
+                        contribution = createDomain(
+                            type,
+                            fromComplexInterval(interval)
+                        );
+                    } else if (includeSelectionInitial && declaration.initial) {
+                        contribution = resolveConfiguredIntervalDomain(
+                            type,
+                            declaration.initial,
+                            fromComplexInterval
+                        );
+                    } else {
+                        continue;
+                    }
+                } else {
+                    contribution = resolveConfiguredIntervalDomain(
+                        type,
+                        resolveConfiguredDomainValue(declaration, (expr) =>
+                            expressions.get(expr.expr)
+                        ),
+                        fromComplexInterval
+                    );
+                }
+                domain = domain ? domain.extendAll(contribution) : contribution;
             }
-            return finishConfiguredDomainResolution(state);
+            return domain;
         },
     };
 }
@@ -201,202 +203,6 @@ export function resolveSelectionDomainInfo(
             "Cannot mix selection-driven and literal configured domains on a shared scale."
         );
     return link;
-}
-
-/**
- * @param {ConfiguredDomainResolutionState} state
- * @param {ConfiguredDomainMemberResolution} resolved
- */
-function mergeConfiguredDomainResolution(state, resolved) {
-    if (resolved.kind === "selection") {
-        mergeSelectionConfiguredDomain(state, resolved);
-    } else {
-        mergeLiteralConfiguredDomain(state, resolved);
-    }
-}
-
-/**
- * @param {ConfiguredDomainSource} source
- * @param {(expr: import("../spec/parameter.js").ExprRef) => import("../paramRuntime/types.js").ExprRefFunction} createExpression
- * @param {SelectionBindingResolver} resolveSelectionBinding
- * @param {(interval: ScalarDomain | ComplexDomain) => number[]} fromComplexInterval
- * @param {boolean} includeSelectionInitial
- * @returns {ConfiguredDomainMemberResolution}
- */
-function resolveConfiguredDomainSource(
-    source,
-    createExpression,
-    resolveSelectionBinding,
-    fromComplexInterval,
-    includeSelectionInitial
-) {
-    const domainDef = source.domain;
-    if (isSelectionDomainRef(domainDef)) {
-        return {
-            kind: "selection",
-            ...resolveSelectionDomain(
-                source,
-                domainDef,
-                resolveSelectionBinding,
-                fromComplexInterval,
-                includeSelectionInitial
-            ),
-        };
-    }
-
-    return {
-        kind: "literal",
-        domain: resolveConfiguredIntervalDomain(
-            source.type,
-            resolveConfiguredDomainValue(domainDef, createExpression),
-            fromComplexInterval
-        ),
-    };
-}
-
-/**
- * @param {ConfiguredDomainResolutionState} state
- * @param {Extract<ConfiguredDomainMemberResolution, { kind: "selection" }>} resolved
- */
-function mergeSelectionConfiguredDomain(state, resolved) {
-    if (state.hasLiteralDomain) {
-        throw new Error(
-            "Cannot mix selection-driven and literal configured domains on a shared scale."
-        );
-    }
-
-    if (
-        state.selectionRef &&
-        (state.selectionRef.runtime !== resolved.runtime ||
-            state.selectionRef.param !== resolved.param ||
-            state.selectionRef.encoding !== resolved.encoding)
-    ) {
-        throw new Error(
-            "Conflicting selection domain references on a shared scale: " +
-                state.selectionDescription +
-                " vs " +
-                resolved.description +
-                "."
-        );
-    }
-
-    state.selectionRuntime = resolved.runtime;
-    state.selectionDescription = resolved.description;
-    state.selectionRef = {
-        param: resolved.param,
-        encoding: resolved.encoding,
-        hasInitial:
-            (state.selectionRef?.hasInitial ?? false) || resolved.hasInitial,
-        runtime: resolved.runtime,
-    };
-
-    if (resolved.domain) {
-        state.domains.push(resolved.domain);
-    }
-}
-
-/**
- * @param {ConfiguredDomainResolutionState} state
- * @param {Extract<ConfiguredDomainMemberResolution, { kind: "literal" }>} resolved
- */
-function mergeLiteralConfiguredDomain(state, resolved) {
-    if (state.selectionRuntime) {
-        throw new Error(
-            "Cannot mix literal configured domains with selection-driven domains on a shared scale."
-        );
-    }
-
-    state.hasLiteralDomain = true;
-    state.domains.push(resolved.domain);
-}
-
-/**
- * @param {ConfiguredDomainResolutionState} state
- * @returns {{
- *   domain: DomainArray | undefined,
- *   selectionRef: SelectionDomainLinkInfo | undefined,
- * }}
- */
-function finishConfiguredDomainResolution(state) {
-    if (state.domains.length > 0) {
-        return {
-            domain: state.domains.reduce((acc, curr) => acc.extendAll(curr)),
-            selectionRef: state.selectionRef,
-        };
-    }
-
-    if (state.selectionRuntime) {
-        // Selection refs are still the source of truth even when the
-        // selection interval currently resolves to no domain.
-        return { domain: undefined, selectionRef: state.selectionRef };
-    }
-
-    return { domain: undefined, selectionRef: undefined };
-}
-
-/**
- * @param {ConfiguredDomainSource} source
- * @param {SelectionDomainRef} domainRef
- * @param {SelectionBindingResolver} resolveSelectionBinding
- * @param {(interval: ScalarDomain | ComplexDomain) => number[]} fromComplexInterval
- * @param {boolean} includeSelectionInitial
- * @returns {{
- *   domain: DomainArray | undefined,
- *   description: string,
- *   param: string,
- *   encoding: "x" | "y",
- *   hasInitial: boolean,
- *   runtime: any,
- * }}
- */
-function resolveSelectionDomain(
-    source,
-    domainRef,
-    resolveSelectionBinding,
-    fromComplexInterval,
-    includeSelectionInitial
-) {
-    const paramName = domainRef.param;
-
-    const resolvedChannel = resolveSelectionDomainChannel(
-        source.channel,
-        domainRef,
-        paramName
-    );
-
-    const binding = resolveSelectionBinding(paramName, resolvedChannel);
-    const hasInitial = domainRef.initial !== undefined;
-    const interval = binding.selection?.intervals[resolvedChannel];
-    const description = paramName + "." + resolvedChannel;
-    if (!interval || interval.length !== 2 || interval[0] === interval[1]) {
-        const initialDomain = includeSelectionInitial
-            ? domainRef.initial
-                ? resolveConfiguredIntervalDomain(
-                      source.type,
-                      domainRef.initial,
-                      fromComplexInterval
-                  )
-                : undefined
-            : undefined;
-        return {
-            domain: initialDomain,
-            description,
-            param: paramName,
-            encoding: resolvedChannel,
-            hasInitial,
-            runtime: binding.runtime,
-        };
-    }
-
-    return {
-        // Selection intervals already use internal scale-domain coordinates.
-        domain: createDomain(source.type, fromComplexInterval(interval)),
-        description,
-        param: paramName,
-        encoding: resolvedChannel,
-        hasInitial,
-        runtime: binding.runtime,
-    };
 }
 
 /**

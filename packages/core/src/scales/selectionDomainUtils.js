@@ -62,6 +62,14 @@ export function getIntervalSelection(selection, paramName) {
     return selection;
 }
 
+/** @param {import("./domainPlanner.js").SelectionDomainLinkInfo} [link] */
+export function readLinkedSelection(link) {
+    return (
+        link &&
+        getIntervalSelection(link.runtime.getValue(link.param), link.param)
+    );
+}
+
 /**
  * Resolves the runtime-backed interval selection binding used by a linked
  * domain. Matching is based on the actual resolved runtime slot instead of

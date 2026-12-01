@@ -13,8 +13,8 @@ import {
     ViewportDomainScheduler,
 } from "./viewportDomain.js";
 import {
-    getIntervalSelection,
     normalizeIntervalForSelection,
+    readLinkedSelection,
 } from "./selectionDomainUtils.js";
 import { getPrimaryChannel } from "../encoder/encoder.js";
 import deepEqual from "../utils/deepEqual.js";
@@ -43,7 +43,6 @@ import { DOMAIN_UPDATE_PRIORITY } from "./domainRuntime.js";
  * @param {ReturnType<import("./domainPlanner.js").bindConfiguredDomain>} options.configuredDomain
  * @param {Set<import("./scaleResolution.js").ScaleResolutionMember>} options.dataMembers
  * @param {import("./domainPlanner.js").GetLocusExtent} options.getLocusExtent
- * @param {import("./domainPlanner.js").SelectionDomainLinkInfo | undefined} options.link
  * @param {boolean} options.viewport
  * @param {Set<import("./scaleResolution.js").default>} options.viewportDependencies
  * @param {import("./domainPlanner.js").ViewportConstraintsGetter} options.getConstraints
@@ -61,7 +60,6 @@ export default function createDomainInputs({
     configuredDomain,
     dataMembers,
     getLocusExtent,
-    link,
     viewport,
     viewportDependencies,
     getConstraints,
@@ -70,7 +68,7 @@ export default function createDomainInputs({
     lastVisible,
 }) {
     const runtime = owner.runtime;
-    const { members, expressions } = configuredDomain;
+    const { members, link, expressions } = configuredDomain;
     const views = Array.from(members, (member) => member.view);
 
     owner.policy = () => ({
@@ -119,12 +117,7 @@ export default function createDomainInputs({
         );
 
         const selection = runtime.signal("selection domain input", {
-            value: link
-                ? getIntervalSelection(
-                      link.runtime.getValue(link.param),
-                      link.param
-                  )
-                : undefined,
+            value: readLinkedSelection(link),
             own: false,
             ignoreInitial: ignoreSelectionInitial,
         });
@@ -143,16 +136,10 @@ export default function createDomainInputs({
         const configured = runtime.computed(
             "configured domain",
             [selection, ...expressions.flatMap((expr) => expr.dependencies)],
-            () =>
-                configuredDomain.read(
-                    !selection.get().ignoreInitial,
-                    link
-                        ? () => ({
-                              runtime: link.runtime,
-                              selection: selection.get().value,
-                          })
-                        : undefined
-                ).domain,
+            () => {
+                const { ignoreInitial, value } = selection.get();
+                return configuredDomain.read(!ignoreInitial, value);
+            },
             { equals: (a, b) => deepEqual(a, b) }
         );
         disposers.push(configured.dispose);
@@ -347,10 +334,7 @@ export default function createDomainInputs({
             disposers.push(
                 link.runtime.subscribe(link.param, () => {
                     const previous = selection.get();
-                    const value = getIntervalSelection(
-                        link.runtime.getValue(link.param),
-                        link.param
-                    );
+                    const value = readLinkedSelection(link);
                     const interval = value?.intervals[link.encoding];
 
                     // Capture origin while setValue() is notifying listeners.
@@ -428,10 +412,7 @@ export default function createDomainInputs({
                 )
                     return;
 
-                const current = getIntervalSelection(
-                    link.runtime.getValue(link.param),
-                    link.param
-                );
+                const current = readLinkedSelection(link);
                 if (!current) return;
 
                 const interval = normalizeIntervalForSelection(

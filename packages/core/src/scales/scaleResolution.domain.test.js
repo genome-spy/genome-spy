@@ -114,8 +114,8 @@ describe("Scale resolution domain handling", () => {
         expect(resolution.zoomExtent).toEqual([1, 1069]);
     });
 
-    test("does not notify for an unchanged partial initial domain", async () => {
-        const view = await create(
+    test("data publication leaves an explicit shared domain unchanged", async () => {
+        const view = await initView(
             {
                 data: { values: [{ x: 0 }] },
                 resolve: { scale: { x: "shared" } },
@@ -140,15 +140,11 @@ describe("Scale resolution domain handling", () => {
             },
             LayerView
         );
-        // Initialize encoders and collectors, but leave their data unloaded so
-        // the shared scale still has only a partial initial domain.
-        await initializeColumnarViewData(view);
-
         const resolution = getRequiredScaleResolution(view, "x");
         const notify = vi.fn();
         resolution.addEventListener("domain", notify);
 
-        resolution.reconfigureDomain();
+        view.getDataSource().updateDynamicData([{ x: 2 }]);
 
         expect(resolution.scale.domain()).toEqual([0, 1]);
         expect(notify).not.toHaveBeenCalled();
@@ -792,20 +788,15 @@ describe("Scale resolution domain handling", () => {
             type: "quantitative",
             scale: { zero: false },
         });
+        const tile = {
+            value: 100,
+            dimensions: { column: { origin: 0, step: 1, count: 2 } },
+            fields: { value: [2, 8] },
+            row: "a",
+        };
         const view = await initView(
             {
-                data: {
-                    values: [
-                        {
-                            value: 100,
-                            dimensions: {
-                                column: { origin: 0, step: 1, count: 2 },
-                            },
-                            fields: { value: [2, 8] },
-                            row: "a",
-                        },
-                    ],
-                },
+                data: { values: [tile] },
                 resolve: { scale: { color: "shared" } },
                 layer: [
                     { mark: "point", encoding: { color } },
@@ -827,8 +818,8 @@ describe("Scale resolution domain handling", () => {
             raster.getDataReadout()
         );
         const resolution = getRequiredScaleResolution(points, "color");
-        resolution.reconfigureDomain();
-        expect(resolution.getDomain()).toEqual([2, 100]);
+        view.getDataSource().updateDynamicData([{ ...tile, value: 120 }]);
+        expect(resolution.getDomain()).toEqual([2, 120]);
     });
 
     test("Scales of primary and secondary channels are shared and extracted domains merged properly", async () => {
@@ -1123,7 +1114,7 @@ describe("Scale resolution domain handling", () => {
         );
     });
 
-    test("visible y domains use the current x viewport", async () => {
+    test("visible y domains use the reversed x viewport", async () => {
         const { root: view } = await createTestEmbed({
             data: {
                 values: [
@@ -1142,16 +1133,22 @@ describe("Scale resolution domain handling", () => {
                 y: {
                     field: "y",
                     type: "quantitative",
-                    scale: { domain: { source: "viewport" } },
+                    scale: { domain: { source: "viewport" }, zero: false },
                 },
             },
         });
 
-        getRequiredScaleResolution(view, "x").getScale().domain([1.5, -0.5]);
         const yResolution = getRequiredScaleResolution(view, "y");
-        yResolution.reconfigureDomain();
-
-        expect(r(yResolution.getDataDomain())).toEqual([2, 3]);
+        vi.useFakeTimers();
+        try {
+            getRequiredScaleResolution(view, "x")
+                .getScale()
+                .domain([1.5, -0.5]);
+            await vi.advanceTimersByTimeAsync(150);
+            expect(yResolution.getDomain()).toEqual([2, 3]);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     test("viewport domains update once after positional navigation pauses", async () => {
@@ -1351,19 +1348,27 @@ describe("Scale resolution domain handling", () => {
                     size: {
                         field: "size",
                         type: "quantitative",
-                        scale: { domain: { source: "viewport" } },
+                        scale: { domain: { source: "viewport" }, zero: false },
                     },
                 },
             },
             UnitView
         );
 
-        getRequiredScaleResolution(view, "x").getScale().domain([-0.5, 1.5]);
-        getRequiredScaleResolution(view, "y").getScale().domain([-0.5, 0.5]);
         const sizeResolution = getRequiredScaleResolution(view, "size");
-        sizeResolution.reconfigureDomain();
-
-        expect(r(sizeResolution.getDataDomain())).toEqual([2, 2]);
+        vi.useFakeTimers();
+        try {
+            getRequiredScaleResolution(view, "x")
+                .getScale()
+                .domain([-0.5, 1.5]);
+            getRequiredScaleResolution(view, "y")
+                .getScale()
+                .domain([-0.5, 0.5]);
+            await vi.advanceTimersByTimeAsync(150);
+            expect(sizeResolution.getDomain()).toEqual([2, 2]);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     test("viewport domains require an independent positional scale", async () => {
@@ -1524,7 +1529,7 @@ describe("Scale resolution domain handling", () => {
         );
     });
 
-    test("reconfigureDomain notifies when a non-zoomable domain changes", async () => {
+    test("categorical data publications notify only when the domain changes", async () => {
         const view = await initView(
             {
                 data: { values: ["a", "b"] },
@@ -1539,38 +1544,18 @@ describe("Scale resolution domain handling", () => {
         const resolution = getRequiredScaleResolution(view, "color");
         const notify = vi.fn();
         resolution.addEventListener("domain", notify);
+        const source = view.getDataSource();
 
-        // Non-obvious: force a domain change on a non-zoomable scale.
-        resolution.getScale().domain(["z"]);
-        resolution.reconfigureDomain();
-
-        expect(notify).toHaveBeenCalled();
-        expect(resolution.scale.domain()).toEqual(["a", "b"]);
-    });
-
-    test("reconfigureDomain does not notify when the domain is unchanged", async () => {
-        const view = await initView(
-            {
-                data: { values: ["a", "b"] },
-                mark: "point",
-                encoding: {
-                    color: { field: "data", type: "nominal" },
-                },
-            },
-            UnitView
-        );
-
-        const resolution = getRequiredScaleResolution(view, "color");
-        const notify = vi.fn();
-        resolution.addEventListener("domain", notify);
-
-        resolution.reconfigureDomain();
-
+        source.updateDynamicData([{ data: "a" }, { data: "b" }, { data: "a" }]);
         expect(notify).not.toHaveBeenCalled();
-        expect(resolution.scale.domain()).toEqual(["a", "b"]);
+        expect(resolution.getDomain()).toEqual(["a", "b"]);
+
+        source.updateDynamicData([{ data: "b" }, { data: "c" }]);
+        expect(notify).toHaveBeenCalledOnce();
+        expect(resolution.getDomain()).toEqual(["b", "c"]);
     });
 
-    test("reconfigureDomain skips notifications when nice keeps the domain stable", async () => {
+    test("data publication skips notifications when nice keeps the display stable", async () => {
         const view = await initView(
             {
                 data: { values: [1.2, 9.7] },
@@ -1591,13 +1576,14 @@ describe("Scale resolution domain handling", () => {
         const initialDomain = resolution.scale.domain();
 
         resolution.addEventListener("domain", notify);
-        resolution.reconfigureDomain();
+        view.getDataSource().updateDynamicData([{ data: 1.3 }, { data: 9.8 }]);
 
+        expect(r(resolution.getDataDomain())).toEqual([1.3, 9.8]);
         expect(notify).not.toHaveBeenCalled();
         expect(resolution.scale.domain()).toEqual(initialDomain);
     });
 
-    test("reconfigureDomain preserves zoomed domains for zoomable scales", async () => {
+    test("data publication preserves an active zoom", async () => {
         const view = await initView(
             {
                 data: { values: [2, 3, 4] },
@@ -1614,61 +1600,36 @@ describe("Scale resolution domain handling", () => {
         );
 
         const resolution = getRequiredScaleResolution(view, "x");
-        // Non-obvious: simulate a zoomed domain so the reconfigure path must preserve it.
-        resolution.getScale().domain([2, 3]);
+        await resolution.zoomTo([2, 3]);
+        view.getDataSource().updateDynamicData([{ data: 2 }, { data: 10 }]);
 
-        resolution.reconfigureDomain();
-
-        expect(resolution.scale.domain()).toEqual([2, 3]);
+        expect(r(resolution.getDataDomain())).toEqual([2, 10]);
+        expect(resolution.getDomain()).toEqual([2, 3]);
     });
 
-    test("reconfigureDomain skips zoom animation before first render", async () => {
-        const view = await initView(
-            {
-                data: { values: [2, 3] },
-                mark: "point",
-                encoding: {
-                    x: { field: "data", type: "quantitative" },
+    test.each([false, true])(
+        "data publication animates a continuous domain only after rendering (rendered=%s)",
+        async (rendered) => {
+            const view = await initView(
+                {
+                    data: { values: [2, 3] },
+                    mark: "point",
+                    encoding: {
+                        x: { field: "data", type: "quantitative" },
+                    },
                 },
-            },
-            UnitView
-        );
+                UnitView
+            );
 
-        const resolution = getRequiredScaleResolution(view, "x");
-        const spy = vi.spyOn(view.context.animator, "transition");
+            const resolution = getRequiredScaleResolution(view, "x");
+            const transition = vi.spyOn(view.context.animator, "transition");
+            if (rendered) view.onBeforeRender();
+            view.getDataSource().updateDynamicData([{ data: 2 }, { data: 4 }]);
 
-        // Non-obvious: set a different domain to force a reconfigure change.
-        resolution.getScale().domain([0, 1]);
-        resolution.reconfigureDomain();
-
-        expect(spy).not.toHaveBeenCalled();
-        expect(resolution.scale.domain()).toEqual([0, 3]);
-        spy.mockRestore();
-    });
-
-    test("reconfigureDomain animates after a view has rendered once", async () => {
-        const view = await initView(
-            {
-                data: { values: [2, 3] },
-                mark: "point",
-                encoding: {
-                    x: { field: "data", type: "quantitative" },
-                },
-            },
-            UnitView
-        );
-
-        const resolution = getRequiredScaleResolution(view, "x");
-        const spy = vi.spyOn(view.context.animator, "transition");
-
-        // Non-obvious: simulate the first render to allow transitions.
-        view.onBeforeRender();
-        resolution.getScale().domain([0, 1]);
-        resolution.reconfigureDomain();
-
-        expect(spy).toHaveBeenCalled();
-        spy.mockRestore();
-    });
+            expect(transition).toHaveBeenCalledTimes(rendered ? 1 : 0);
+            expect(resolution.getDomain()).toEqual([0, 4]);
+        }
+    );
 
     test("shared root data waits for every coordinate lookup initially", async () => {
         const unregister = registerLazyDataSource(
@@ -1805,7 +1766,7 @@ describe("Scale resolution domain handling", () => {
         }
     });
 
-    test("reconfigureDomain skips zoom animation for non-zoomable index scales", async () => {
+    test("data publication skips animation for non-zoomable index scales", async () => {
         const view = await initView(
             {
                 data: { values: [{ lane: 0 }, { lane: 1 }] },
@@ -1826,16 +1787,12 @@ describe("Scale resolution domain handling", () => {
         const notify = vi.fn();
         resolution.addEventListener("domain", notify);
 
-        // Non-obvious: simulate a rendered lazy track whose data-derived index
-        // domain changes after the first paint.
         view.onBeforeRender();
-        resolution.getScale().domain([0, 1]);
-        notify.mockClear();
-        resolution.reconfigureDomain();
+        view.getDataSource().updateDynamicData([{ lane: 0 }, { lane: 2 }]);
 
         expect(spy).not.toHaveBeenCalled();
         expect(notify).toHaveBeenCalledTimes(1);
-        expect(resolution.scale.domain()).toEqual([0, 2]);
+        expect(resolution.getDomain()).toEqual([0, 3]);
         spy.mockRestore();
     });
 

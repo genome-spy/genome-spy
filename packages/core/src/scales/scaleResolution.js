@@ -59,6 +59,7 @@ import { orderResolutionMembers } from "./resolutionMemberOrder.js";
 import { getResolutionOwnerPrecedence } from "./resolutionOwnerPrecedence.js";
 import {
     findIntervalSelectionBindingOwners,
+    readLinkedSelection,
     resolveIntervalSelectionBinding,
 } from "./selectionDomainUtils.js";
 import { toExternalIndexLikeInterval } from "./indexLikeDomainUtils.js";
@@ -576,8 +577,16 @@ export default class ScaleResolution {
             ),
             this.#getViewLevelDomainSource(),
             (expr) => this.#createExpression(expr),
-            (param, encoding) => this.#resolveSelectionBinding(param, encoding),
+            this.#getLinkedSelectionInfo(),
             (interval) => this.fromComplexInterval(interval)
+        );
+    }
+
+    /** @param {ReturnType<typeof bindConfiguredDomain>} configuredDomain */
+    #readConfiguredDomain(configuredDomain) {
+        return configuredDomain.read(
+            this.#shouldIncludeSelectionInitial(),
+            readLinkedSelection(configuredDomain.link)
         );
     }
 
@@ -712,9 +721,7 @@ export default class ScaleResolution {
             return;
         }
         // Validate domain expressions too, without changing any live scales.
-        this.#bindConfiguredDomain().read(
-            this.#shouldIncludeSelectionInitial()
-        );
+        this.#readConfiguredDomain(this.#bindConfiguredDomain());
         const schemeExpression = getSchemeExpression(scheme);
         if (schemeExpression) {
             readSchemeName(this.#createExpression(schemeExpression)(null));
@@ -907,7 +914,7 @@ export default class ScaleResolution {
             } else {
                 this.bindDomainInputs();
             }
-            this.#updateDomainSource(reason, true);
+            this.#updateDomainSource(reason);
             this.#runtime.flushNow({ afterTransaction: true });
         });
     }
@@ -1063,7 +1070,6 @@ export default class ScaleResolution {
         );
 
         const props = this.#getMergedScaleProps();
-        const link = this.#getLinkedSelectionInfo();
         const viewport = this.#getViewportDomainMode() !== undefined;
 
         // Pass resolved participants/configuration and scope-aware readers into
@@ -1078,7 +1084,6 @@ export default class ScaleResolution {
             configuredDomain,
             dataMembers,
             getLocusExtent: (assembly) => this.#getLocusExtent(assembly),
-            link,
             viewport,
             viewportDependencies: viewport
                 ? getViewportDependencies(dataMembers, this)
@@ -1358,31 +1363,21 @@ export default class ScaleResolution {
         this.#runtime.runInTransaction(() => {
             this.#invalidateMergedScaleProps();
             this.bindDomainInputs();
-            this.#updateDomainSource("membership", true);
+            this.#updateDomainSource("membership");
         });
     }
 
-    /**
-     * @param {import("./domainLifecycle.js").DomainSourceUpdate["type"]} [reason]
-     */
-    reconfigureDomain(reason = "data") {
-        this.#updateDomainSource(reason, false);
-    }
-
-    /**
-     * @param {import("./domainLifecycle.js").DomainSourceUpdate["type"]} reason
-     * @param {boolean} full
-     */
-    #updateDomainSource(reason, full) {
+    /** @param {"configuration" | "membership"} reason */
+    #updateDomainSource(reason) {
         const scale = this.#scaleManager.scale;
         if (!scale || scale.type === "null") {
             return;
         }
         const props = this.#getMergedScaleProps();
-        if (full) this.#scaleManager.configureProperties(props);
+        this.#scaleManager.configureProperties(props);
         this.#domainInputs.request(reason);
         this.#domainRuntime.runtime.flushNow({ afterTransaction: true });
-        if (full && this.#scaleManager.scale === scale && scale.props === props)
+        if (this.#scaleManager.scale === scale && scale.props === props)
             this.#scaleManager.configureMapping(props);
     }
 
@@ -1476,8 +1471,7 @@ export default class ScaleResolution {
             try {
                 configuredDomain = this.#bindConfiguredDomain();
                 initialDomain =
-                    configuredDomain.read(this.#shouldIncludeSelectionInitial())
-                        .domain ??
+                    this.#readConfiguredDomain(configuredDomain) ??
                     resolveDefaultDomain(
                         this.type,
                         (assembly) => this.#getLocusExtent(assembly),
