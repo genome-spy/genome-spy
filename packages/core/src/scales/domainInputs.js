@@ -18,7 +18,6 @@ import {
     getIntervalSelection,
     normalizeIntervalForSelection,
 } from "./selectionDomainUtils.js";
-import { getAccessorDomainKey } from "../encoder/accessor.js";
 import { getPrimaryChannel } from "../encoder/encoder.js";
 import deepEqual from "../utils/deepEqual.js";
 import { DOMAIN_UPDATE_PRIORITY } from "./domainRuntime.js";
@@ -438,7 +437,7 @@ export default function createDomainInputs({
 
         // The same bound accessors drive domain extraction and invalidation.
         // A domain-sensitive flow must not invalidate its own inferred domain.
-        /** @type {Map<import("../data/dataReadout.js").DataReadout, {keys: Set<string>, sensitive: Set<import("../spec/channel.js").ChannelWithScale>}>} */
+        /** @type {Map<import("../data/dataReadout.js").DataReadout, {sensitive: Set<import("../spec/channel.js").ChannelWithScale>, subscribed: boolean}>} */
         const subscriptions = new Map();
         for (const member of dataMembers) {
             const readout = member.view.getDataReadout();
@@ -447,31 +446,29 @@ export default function createDomainInputs({
             let subscription = subscriptions.get(readout);
             if (!subscription) {
                 subscription = {
-                    keys: new Set(),
                     sensitive: member.view.getDomainSensitiveScaleChannels(),
+                    subscribed: false,
                 };
                 subscriptions.set(readout, subscription);
             }
 
-            for (const accessor of accessors.get(member)) {
-                if (
-                    !explicit &&
-                    subscription.sensitive.has(
-                        /** @type {import("../spec/channel.js").ChannelWithScale} */ (
-                            getPrimaryChannel(accessor.scaleChannel)
-                        )
-                    )
-                )
-                    continue;
-                subscription.keys.add(getAccessorDomainKey(accessor, type));
-            }
-        }
+            if (subscription.subscribed) continue;
 
-        for (const [readout, { keys }] of subscriptions) {
-            for (const key of keys)
-                disposers.push(
-                    readout.subscribeDomainChanges(key, dataChanged)
+            const eligible = accessors
+                .get(member)
+                .some(
+                    (accessor) =>
+                        explicit ||
+                        !subscription.sensitive.has(
+                            /** @type {import("../spec/channel.js").ChannelWithScale} */ (
+                                getPrimaryChannel(accessor.scaleChannel)
+                            )
+                        )
                 );
+            if (!eligible) continue;
+
+            disposers.push(readout.subscribeDomainChanges(dataChanged));
+            subscription.subscribed = true;
         }
 
         return {

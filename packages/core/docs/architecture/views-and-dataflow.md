@@ -157,10 +157,10 @@ concat viewport.
 
 All scale kinds compile expression dependencies, accessors and viewport topology
 in `domainInputs.js`. Subtree initialization binds each affected resolution once
-after installing all encoders. The binding owns collector subscriptions and uses
-the same accessors for domain extraction and invalidation, deduplicating shared
-collector keys and suppressing inferred-domain feedback. Rebinding or disposal
-removes those subscriptions. App metadata needs no explicit domain refresh after
+after installing all encoders. The binding uses the same accessors for domain
+extraction and invalidation and subscribes once per eligible readout. It
+suppresses inferred-domain feedback and removes subscriptions on rebind or
+disposal. App metadata needs no explicit domain refresh after
 publication. Pure functions in `domainPlanner.js` validate configured sources
 and combine domains; bootstrap and unbound `getDataDomain()` queries use the
 same readers without creating another state owner. `ScaleInstanceManager`

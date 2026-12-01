@@ -59,7 +59,7 @@ test("discovers used dictionary labels in logical first-use order", () => {
             status: "ready",
             snapshot: snapshot([{ key: null, blocks }], 1),
         });
-        return Array.from(readout.getDomain("sample", "nominal", field));
+        return Array.from(readout.getDomain("nominal", field));
     };
     expect(labels([first, second])).toEqual(["b", "a", "c", "d"]);
     expect(
@@ -168,7 +168,6 @@ test.each([
             { x: 4, x2: 5, y: 40 },
         ]);
         const domain = readout.getViewportDomain(
-            "y",
             "quantitative",
             accessor("y"),
             [
@@ -213,15 +212,10 @@ test("combines viewport constraints across facets", () => {
             1
         ),
     });
-    const domain = readout.getViewportDomain(
-        "size",
-        "quantitative",
-        accessor("size"),
-        [
-            { channel: "x", domain: [0, 6], accessor: accessor("x") },
-            { channel: "y", domain: [0, 15], accessor: accessor("y") },
-        ]
-    );
+    const domain = readout.getViewportDomain("quantitative", accessor("size"), [
+        { channel: "x", domain: [0, 6], accessor: accessor("x") },
+        { channel: "y", domain: [0, 15], accessor: accessor("y") },
+    ]);
     expect(toRegularArray(domain)).toEqual([100, 500]);
 });
 
@@ -229,11 +223,11 @@ test("caches domains per publication and notifies domain subscribers before data
     const readout = new ColumnarReadout();
     /** @type {string[]} */
     const seen = [];
-    readout.subscribeDomainChanges("x", () => seen.push("domain"));
+    readout.subscribeDomainChanges(() => seen.push("domain"));
     readout.observe(() => seen.push("data"));
 
     const domain = vi.fn(() =>
-        readout.getDomain("x", "quantitative", accessor("x"))
+        readout.getDomain("quantitative", accessor("x"))
     );
     publish(readout, [{ x: 1 }, { x: 3 }]);
     expect(toRegularArray(readout.getCachedDomain("x", domain))).toEqual([

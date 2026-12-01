@@ -542,7 +542,7 @@ export function resolveDataDomain(members, getType, getAccessorsForMember) {
                     ? readout.getCachedDomain(domainKey, () =>
                           binding.read(readout)
                       )
-                    : readout.getDomain(domainKey, type, accessor);
+                    : readout.getDomain(type, accessor);
             } else if (accessor.constant) {
                 domain = createDomain(type);
                 domain.extend(accessor({}));

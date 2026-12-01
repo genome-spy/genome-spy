@@ -121,10 +121,9 @@ export default class ColumnarReadout {
     }
 
     /** @type {DataReadout["subscribeDomainChanges"]} */
-    subscribeDomainChanges(_key, listener) {
-        const subscription = () => listener();
-        this.#domainObservers.add(subscription);
-        return () => this.#domainObservers.delete(subscription);
+    subscribeDomainChanges(listener) {
+        this.#domainObservers.add(listener);
+        return () => this.#domainObservers.delete(listener);
     }
 
     getItemCount() {
@@ -195,7 +194,7 @@ export default class ColumnarReadout {
     }
 
     /** @type {DataReadout["getDomain"]} */
-    getDomain(_key, type, accessor) {
+    getDomain(type, accessor) {
         const domain = createDomain(type);
         if (accessor.constant) {
             domain.extend(accessor({}));
@@ -251,7 +250,7 @@ export default class ColumnarReadout {
     }
 
     /** @type {DataReadout["getViewportDomain"]} */
-    getViewportDomain(_key, type, accessor, constraints) {
+    getViewportDomain(type, accessor, constraints) {
         const domain = createDomain(type);
         if (!this.completed) return domain;
         const normalized = constraints.map(normalizeViewportConstraint);

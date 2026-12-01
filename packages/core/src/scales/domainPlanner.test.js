@@ -55,12 +55,12 @@ function createAccessor(field) {
     return /** @type {import("../types/encoder.js").ScaleAccessor} */ (
         /** @type {unknown} */ (
             Object.assign(
-                (/** @type {Record<string, number>} */ datum) => datum[field],
+                (/** @type {Record<string, string>} */ datum) => datum[field],
                 {
                     constant: false,
                     scaleChannel: "x",
                     channel: "x",
-                    channelDef: { field, type: "quantitative" },
+                    channelDef: { field, type: "nominal" },
                 }
             )
         )
@@ -77,7 +77,7 @@ function dataMember(accessors, collector, contributesToDomain = true) {
     return /** @type {Member} */ (
         /** @type {unknown} */ ({
             channel: "x",
-            channelDef: { type: "quantitative", scale: {} },
+            channelDef: { type: "nominal", scale: {} },
             contributesToDomain,
             view: {
                 mark: {
@@ -316,26 +316,31 @@ describe("viewport domain declarations", () => {
 });
 
 describe("raw data and default domains", () => {
-    test("data domains union distinct accessors and de-duplicate shared collector queries", () => {
-        const domains = new Map([
-            ["quantitative|x|field|a", createDomain("quantitative", [1, 4])],
-            ["quantitative|x|field|b", createDomain("quantitative", [0, 6])],
-        ]);
-        const collector = {
-            getDomain: vi.fn((/** @type {string} */ key) => domains.get(key)),
+    test("categorical unions group contributions by readout in first-use order", () => {
+        const first = {
+            /** @type {import("../data/dataReadout.js").DataReadout["getDomain"]} */
+            getDomain: (type, accessor) =>
+                createDomain(type, [
+                    accessor({ a: "first", b: "second", excluded: "excluded" }),
+                ]),
+        };
+        const second = {
+            /** @type {import("../data/dataReadout.js").DataReadout["getDomain"]} */
+            getDomain: (type, accessor) =>
+                createDomain(type, [accessor({ a: "third" })]),
         };
         const members = new Set([
-            dataMember([createAccessor("a")], collector),
-            dataMember([createAccessor("a"), createAccessor("b")], collector),
-            dataMember([createAccessor("excluded")], collector, false),
+            dataMember([createAccessor("a")], first),
+            dataMember([createAccessor("a")], second),
+            dataMember([createAccessor("b")], first),
+            dataMember([createAccessor("excluded")], first, false),
         ]);
         const domain = resolveDataDomain(
             members,
-            () => "quantitative",
+            () => "nominal",
             getScaleMemberAccessors
         );
-        expect(toRegularArray(domain)).toEqual([0, 6]);
-        expect(collector.getDomain).toHaveBeenCalledTimes(2);
+        expect(toRegularArray(domain)).toEqual(["first", "second", "third"]);
     });
 
     test("missing contributors do not propose a data domain", () => {

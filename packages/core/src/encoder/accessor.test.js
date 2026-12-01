@@ -2,7 +2,6 @@ import { describe, expect, test } from "vitest";
 
 import ViewParamRuntime from "../paramRuntime/viewParamRuntime.js";
 import {
-    buildDomainKey,
     createAccessor,
     getAccessorDomainKey,
     isScaleAccessor,
@@ -459,7 +458,6 @@ describe("Accessor domain keys", () => {
      *  channel: import("../spec/channel.js").Channel,
      *  channelDef: import("../spec/channel.js").ChannelDef,
      *  resolvedType: import("../spec/channel.js").Type,
-     *  expectedBase: string,
      *  expectedKey: string,
      * }>} */
     const cases = [
@@ -468,7 +466,6 @@ describe("Accessor domain keys", () => {
             channel: "x",
             channelDef: { field: "value", type: "quantitative" },
             resolvedType: "quantitative",
-            expectedBase: "x|field|value",
             expectedKey: "quantitative|x|field|value",
         },
         {
@@ -476,7 +473,6 @@ describe("Accessor domain keys", () => {
             channel: "y",
             channelDef: { expr: "datum.value + 1", type: "quantitative" },
             resolvedType: "quantitative",
-            expectedBase: "y|expr|datum.value + 1",
             expectedKey: "quantitative|y|expr|datum.value + 1",
         },
         {
@@ -484,19 +480,17 @@ describe("Accessor domain keys", () => {
             channel: "x",
             channelDef: { datum: 123, type: "quantitative" },
             resolvedType: "quantitative",
-            expectedBase: "x|datum|123",
             expectedKey: "quantitative|x|datum|123",
         },
     ];
 
     test.each(cases)(
         "$name",
-        ({ channel, channelDef, resolvedType, expectedBase, expectedKey }) => {
+        ({ channel, channelDef, resolvedType, expectedKey }) => {
             // ViewParamRuntime is required even when accessors only read fields.
             const paramRuntime = new ViewParamRuntime(() => undefined);
             const accessor = createAccessor(channel, channelDef, paramRuntime);
 
-            expect(accessor.domainKeyBase).toBe(expectedBase);
             if (!isScaleAccessor(accessor)) {
                 throw new Error(
                     "Expected a scale accessor for " + channel + " channel."
@@ -507,20 +501,4 @@ describe("Accessor domain keys", () => {
             );
         }
     );
-
-    test("value literals are encoded in domain keys", () => {
-        const scaleChannel =
-            /** @type {import("../spec/channel.js").ChannelWithScale} */ ("x");
-        const type = /** @type {import("../spec/channel.js").Type} */ (
-            "nominal"
-        );
-        const { domainKeyBase, domainKey } = buildDomainKey({
-            scaleChannel,
-            source: { kind: "value", value: "blue" },
-            type,
-        });
-
-        expect(domainKeyBase).toBe('x|value|"blue"');
-        expect(domainKey).toBe('nominal|x|value|"blue"');
-    });
 });

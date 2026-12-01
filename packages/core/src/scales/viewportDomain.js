@@ -1,4 +1,4 @@
-import { getAccessorDomainKey, isScaleAccessor } from "../encoder/accessor.js";
+import { isScaleAccessor } from "../encoder/accessor.js";
 import {
     getEncoderAccessors,
     getEncoderDataAccessor,
@@ -137,12 +137,7 @@ export function resolveVisibleDataDomain(
         for (const accessor of accessors) {
             if (readout) {
                 domain.extendAll(
-                    readout.getViewportDomain(
-                        getAccessorDomainKey(accessor, type),
-                        type,
-                        accessor,
-                        constraints
-                    )
+                    readout.getViewportDomain(type, accessor, constraints)
                 );
                 hasContributors = true;
             } else if (accessor.constant) {

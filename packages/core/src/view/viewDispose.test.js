@@ -62,20 +62,16 @@ describe("View disposal", () => {
         expect(view.getAxisResolution("x")).toBeUndefined();
     });
 
-    test("disposes domain subscriptions when unit views are removed", async () => {
+    test("releases domain subscriptions on rebind and disposal", async () => {
         const activeListeners = new Set();
         const originalSubscribe =
             ColumnarReadout.prototype.subscribeDomainChanges;
         const subscribeSpy = vi
             .spyOn(ColumnarReadout.prototype, "subscribeDomainChanges")
-            .mockImplementation(function (domainKey, listener) {
+            .mockImplementation(function (listener) {
                 // Non-obvious: track active listeners through disposer callbacks.
                 activeListeners.add(listener);
-                const unregister = originalSubscribe.call(
-                    this,
-                    domainKey,
-                    listener
-                );
+                const unregister = originalSubscribe.call(this, listener);
                 return () => {
                     activeListeners.delete(listener);
                     unregister();
@@ -94,9 +90,16 @@ describe("View disposal", () => {
                 UnitView
             );
 
-            expect(activeListeners.size).toBeGreaterThan(0);
+            try {
+                expect(activeListeners.size).toBe(1);
+                const previousListener = activeListeners.values().next().value;
 
-            view.disposeSubtree();
+                view.getScaleResolution("x").bindDomainInputs();
+                expect(activeListeners.size).toBe(1);
+                expect(activeListeners.has(previousListener)).toBe(false);
+            } finally {
+                view.disposeSubtree();
+            }
 
             expect(activeListeners.size).toBe(0);
         } finally {

@@ -351,8 +351,9 @@ describe("sample data and metadata wiring", () => {
         const spec = {
             data: {
                 values: [
-                    { sample: "A", x: 1 },
-                    { sample: "B", x: 2 },
+                    { sample: "B", x: 1 },
+                    { sample: "A", x: 2 },
+                    { sample: "B", x: 3 },
                 ],
             },
             samples: {},
@@ -365,24 +366,9 @@ describe("sample data and metadata wiring", () => {
             },
         };
 
-        const { view, store } = await createSampleViewForTest({
-            spec,
-        });
-
-        // Ensure sample extraction relies on a predictable domain for the test.
-        view.getScaleResolution = () =>
-            /** @type {any} */ ({
-                getDataDomain: () => ["A", "B"],
-            });
-
-        // Guard that subtree readiness triggers sample extraction when no metadata ids exist.
-        view.handleBroadcast({
-            type: "subtreeDataReady",
-            payload: { subtreeRoot: view },
-        });
-
+        const { store } = await createSampleViewForTest({ spec });
         const state = store.getState().provenance.present?.[SAMPLE_SLICE_NAME];
-        expect(state?.sampleData?.ids).toEqual(["A", "B"]);
+        expect(state?.sampleData?.ids).toEqual(["B", "A"]);
 
         const provenance = new Provenance(store);
         expect(provenance.getBookmarkableActionHistory()).toEqual([]);

@@ -4,48 +4,72 @@ import { createHeadlessEngine } from "../genomeSpy/headlessBootstrap.js";
 import ColumnarReadout from "../data/columnarReadout.js";
 import { getRequiredScaleResolution } from "./scaleResolutionTestUtils.js";
 
-test("shared collector publication extracts a contributor once and notifies a coherent domain", async () => {
+test("eligible accessors share one subscription and publish a coherent domain", async () => {
     const { view } = await createHeadlessEngine({
-        data: { values: [{ x: 0 }, { x: 10 }] },
+        data: { values: [{ x: 0, end: 10, ignored: 100 }] },
+        params: [{ name: "selected", select: "point" }],
         layer: [
             {
                 mark: "point",
-                encoding: { x: { field: "x", type: "quantitative" } },
+                encoding: {
+                    color: {
+                        field: "x",
+                        type: "quantitative",
+                        condition: { param: "selected", value: "blue" },
+                    },
+                },
             },
             {
                 mark: "point",
-                encoding: { x: { field: "x", type: "quantitative" } },
+                encoding: { color: { field: "end", type: "quantitative" } },
+            },
+            {
+                mark: "point",
+                encoding: { color: { field: "x", type: "quantitative" } },
+            },
+            {
+                mark: "point",
+                encoding: {
+                    color: {
+                        field: "ignored",
+                        type: "quantitative",
+                        domainInert: true,
+                    },
+                },
             },
         ],
     });
     try {
-        const [left, right] =
+        const [conditional, distinct, repeated, inert] =
             /** @type {import("../view/layerView.js").default} */ (view)
                 .children;
-        const leftUnit = /** @type {import("../view/unitView.js").default} */ (
-            left
+        const collector = conditional.getDataReadout();
+        // Share a readout across layers to exercise duplicate contributions.
+        vi.spyOn(distinct, "getDataReadout").mockReturnValue(collector);
+        vi.spyOn(repeated, "getDataReadout").mockReturnValue(collector);
+        const subscribe = vi.spyOn(collector, "subscribeDomainChanges");
+        const inertSubscribe = vi.spyOn(
+            inert.getDataReadout(),
+            "subscribeDomainChanges"
         );
-        const rightUnit = /** @type {import("../view/unitView.js").default} */ (
-            right
-        );
-        const collector = leftUnit.getDataReadout();
-        // Model the merged collector topology also used by optimized dataflows.
-        // The optimizer may keep separate collectors when mark IDs differ.
-        vi.spyOn(rightUnit, "getDataReadout").mockReturnValue(collector);
-        const x = getRequiredScaleResolution(view, "x");
-        x.reconfigure();
+        const color = getRequiredScaleResolution(view, "color");
+        color.reconfigure();
+        expect(subscribe).toHaveBeenCalledOnce();
+        expect(inertSubscribe).not.toHaveBeenCalled();
+
         const query = vi.spyOn(collector, "getDomain");
         const notified = vi.fn(() => {
-            expect(x.getDomain()).toEqual([0, 20]);
-            expect(x.scale.domain()).toEqual([0, 20]);
+            expect(color.getDomain()).toEqual([0, 20]);
+            expect(color.scale.domain()).toEqual([0, 20]);
         });
-        x.addEventListener("domain", notified);
+        color.addEventListener("domain", notified);
         const source =
             /** @type {import("../data/sources/inlineSource.js").default} */ (
                 view.getDataSource()
             );
-        source.updateDynamicData([{ x: 0 }, { x: 20 }]);
-        expect(query).toHaveBeenCalledTimes(1);
+        source.updateDynamicData([{ x: 0, end: 20, ignored: 200 }]);
+        expect(query).toHaveBeenCalledTimes(2);
+        expect(color.getDomain()).toEqual([0, 20]);
         expect(notified).toHaveBeenCalledTimes(1);
         query.mockRestore();
     } finally {

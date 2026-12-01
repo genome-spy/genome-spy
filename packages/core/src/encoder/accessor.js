@@ -52,13 +52,6 @@ export function createAccessor(
                 (isChannelWithScale(channel) && channel)) ||
             undefined;
 
-        if (a.scaleChannel !== undefined) {
-            a.domainKeyBase = buildDomainKey({
-                scaleChannel: a.scaleChannel,
-                source: getDomainKeySource(channelDef),
-            }).domainKeyBase;
-        }
-
         a.equals = (other) => {
             if (!other) {
                 return false;
@@ -219,47 +212,14 @@ function buildAccessorSourceKey(channelDef) {
 }
 
 /**
- * Builds domain key strings in the format:
- * - domainKeyBase: <scaleChannel>|<kind>|<value>
- * - domainKey: <type>|<domainKeyBase>
- *
- * @param {object} options
- * @param {import("../spec/channel.js").ChannelWithScale} options.scaleChannel
- * @param {DomainKeySource} options.source
- * @param {import("../spec/channel.js").Type} [options.type]
- * @returns {{ domainKeyBase: string, domainKey?: string }}
- */
-export function buildDomainKey({ scaleChannel, source, type }) {
-    if (!scaleChannel) {
-        throw new Error("Cannot build a domain key without a scale channel.");
-    }
-
-    const domainKeyBase =
-        scaleChannel + "|" + source.kind + "|" + stringifyDomainSource(source);
-    const domainKey = type ? type + "|" + domainKeyBase : undefined;
-
-    return { domainKeyBase, domainKey };
-}
-
-/**
+ * Identifies an accessor's contribution to a resolved domain.
  * @param {import("../types/encoder.js").ScaleAccessor} accessor
  * @param {import("../spec/channel.js").Type} type
- * @returns {string}
  */
 export function getAccessorDomainKey(accessor, type) {
-    const { domainKey, domainKeyBase } = buildDomainKey({
-        scaleChannel: accessor.scaleChannel,
-        source: getDomainKeySource(accessor.channelDef),
-        type,
-    });
-    if (!domainKey) {
-        throw new Error(
-            "Cannot finalize a domain key without a resolved type."
-        );
-    }
-    accessor.domainKeyBase = domainKeyBase;
-    accessor.domainKey = domainKey;
-    return domainKey;
+    const source = getDomainKeySource(accessor.channelDef);
+    const value = stringifyDomainSource(source);
+    return `${type}|${accessor.scaleChannel}|${source.kind}|${value}`;
 }
 
 /**

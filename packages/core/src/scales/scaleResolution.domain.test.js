@@ -786,61 +786,6 @@ describe("Scale resolution domain handling", () => {
         expect(resolution.getScale().genome().getExtent()).toEqual([0, 50]);
     });
 
-    test("shared collectors de-duplicate domain extraction for conditional encodings", async () => {
-        /** @type {import("../spec/view.js").LayerSpec} */
-        const spec = {
-            data: {
-                values: [{ a: 1 }, { a: 2 }],
-            },
-            params: [{ name: "selected", select: "point" }],
-            resolve: {
-                scale: { x: "shared" },
-            },
-            layer: [
-                {
-                    mark: "point",
-                    encoding: {
-                        x: {
-                            field: "a",
-                            type: "quantitative",
-                            condition: { param: "selected", value: 0 },
-                        },
-                    },
-                },
-                {
-                    mark: "point",
-                    encoding: {
-                        x: {
-                            field: "a",
-                            type: "quantitative",
-                            condition: { param: "selected", value: 0 },
-                        },
-                    },
-                },
-            ],
-        };
-
-        const view = await initView(spec, LayerView);
-        const [left, right] = view.children;
-        const collector = left.getDataReadout();
-        if (!collector) {
-            throw new Error("Missing collector for shared collector test.");
-        }
-
-        // Use one readout for both contributors to verify extraction deduplication.
-        vi.spyOn(right, "getDataReadout").mockReturnValue(collector);
-
-        const resolution = getRequiredScaleResolution(left, "x");
-
-        // Non-obvious: conditional values still exercise the conditional path.
-        const spy = vi.spyOn(collector, "getDomain");
-
-        resolution.reconfigureDomain();
-
-        expect(spy).toHaveBeenCalledTimes(1);
-        spy.mockRestore();
-    });
-
     test("a shared color domain includes cells and scalar fields from the same collector", async () => {
         const color = /** @type {const} */ ({
             field: "value",
