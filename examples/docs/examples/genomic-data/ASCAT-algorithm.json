@@ -256,19 +256,7 @@
         },
         {
           "type": "formula",
-          "expr": "max(0, round(datum.bRawCandidate))",
-          "as": "nMinorCandidate",
-          "description": "Round each candidate's raw minor-allele estimate to a nonnegative integer copy number."
-        },
-        {
-          "type": "formula",
-          "expr": "max(0, round(datum.aRawCandidate))",
-          "as": "nMajorCandidate",
-          "description": "Round each candidate's raw major-allele estimate to a nonnegative integer copy number."
-        },
-        {
-          "type": "formula",
-          "expr": "(pow(datum.bRawCandidate - datum.nMinorCandidate, 2) + (fitBothAlleles ? pow(datum.aRawCandidate - datum.nMajorCandidate, 2) : 0)) * datum.fitWeight",
+          "expr": "(pow(datum.bRawCandidate - max(0, round(datum.bRawCandidate)), 2) + (fitBothAlleles ? pow(datum.aRawCandidate - max(0, round(datum.aRawCandidate)), 2) : 0)) * datum.fitWeight",
           "as": "errorSquaredWeighted",
           "description": "Evaluate uncapped squared distance to nonnegative integers using the minor allele alone or both alleles, weighted by ASCAT's probe-based run weight."
         },
