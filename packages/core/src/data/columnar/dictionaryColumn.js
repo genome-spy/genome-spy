@@ -112,6 +112,13 @@ export function isValidCode(validity, row) {
     return (validity[row >>> 3] & (1 << (row & 7))) !== 0;
 }
 
+/** @param {Uint8Array | undefined} validity @param {number} length @param {number} row */
+export function invalidateCode(validity, length, row) {
+    validity ??= new Uint8Array(Math.ceil(length / 8)).fill(255);
+    validity[row >>> 3] &= ~(1 << (row & 7));
+    return validity;
+}
+
 /**
  * Inspect codes in logical order. A selection can exclude or reorder levels,
  * even when it shares the physical column with an unselected block.
@@ -160,11 +167,7 @@ export function gatherDictionaryColumn({ codes, dictionary, validity }, order) {
     for (let i = 0; i < order.length; i++) {
         const row = order[i];
         if (row < 0 || (validity && !isValidCode(validity, row))) {
-            if (!valid) {
-                valid = new Uint8Array(Math.ceil(order.length / 8));
-                valid.fill(255);
-            }
-            valid[i >>> 3] &= ~(1 << (i & 7));
+            valid = invalidateCode(valid, order.length, i);
         } else {
             output[i] = codes[row];
         }

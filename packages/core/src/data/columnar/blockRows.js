@@ -3,6 +3,7 @@ import { bindField, getDictionaryColumn, markDenseColumn } from "./fields.js";
 import {
     allocateDictionaryCodes,
     dictionaryColumn,
+    invalidateCode,
     isDictionaryColumn,
     isValidCode,
 } from "./dictionaryColumn.js";
@@ -141,10 +142,7 @@ function gatherInterleavedDictionaryRows(
                             blockFor(rows[i]).columns[name]
                         );
                     if (lane.validity && !isValidCode(lane.validity, row)) {
-                        validity ??= new Uint8Array(Math.ceil(length / 8)).fill(
-                            255
-                        );
-                        validity[i >>> 3] &= ~(1 << (i & 7));
+                        validity = invalidateCode(validity, length, i);
                     } else {
                         codes[i] = lane.codes[row];
                     }
