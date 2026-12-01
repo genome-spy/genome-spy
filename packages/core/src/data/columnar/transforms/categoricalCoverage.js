@@ -209,6 +209,7 @@ export function createCategoricalCoverage(
                             keys: contiguousKeys,
                             // Each chromosome and start identify one emitted span.
                             uniquePrefixLength: contiguousKeys.length - 1,
+                            prefixContiguous: true,
                             ends: groupEnds && Uint32Array.from(groupEnds),
                         },
                     }

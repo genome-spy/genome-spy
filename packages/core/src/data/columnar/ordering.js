@@ -2,7 +2,7 @@
 /** @typedef {import("./block.js").Table} Table */
 /** @typedef {readonly string[]} FieldPath */
 /** @typedef {{path: FieldPath, descending: boolean}} NumericOrder */
-/** @typedef {{keys: readonly FieldPath[], uniquePrefixLength?: number, ends?: Uint32Array}} ContiguousGroups */
+/** @typedef {{keys: readonly FieldPath[], uniquePrefixLength?: number, prefixContiguous?: true, ends?: Uint32Array}} ContiguousGroups */
 /** @typedef {{numericOrder?: NumericOrder, contiguous?: ContiguousGroups}} Ordering */
 
 // A new facet starts without guarantees until its producer certifies them.
@@ -14,6 +14,8 @@ const orderings = new WeakMap();
  * Numeric order requires finite values. Contiguity uses SameValueZero on
  * primitive values in the complete tuple. A unique prefix identifies the same
  * groups, so any prefix of at least that length has the same boundaries.
+ * With prefixContiguous, each key prefix also occurs in a single run, so
+ * complete groups are already in nested first-seen order.
  * Optional ends mark the exclusive logical row positions of successive
  * nonempty groups across all blocks.
  * The last end equals the logical row count. The vector is empty for an empty
