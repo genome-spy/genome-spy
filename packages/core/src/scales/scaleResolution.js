@@ -688,7 +688,10 @@ export default class ScaleResolution {
     }
 
     /**
-     * Unregister members immediately and group refreshes for scales with fixed owners.
+     * Unregister members immediately and group refreshes of initialized scales
+     * with view-level declarations. Wrap synchronous bulk removal, as in
+     * `GridView.setChildren`, to avoid rebuilding shared scale bindings after
+     * each child is removed.
      * @param {import("../types/viewContext.js").default} context
      * @param {() => void} remove
      */

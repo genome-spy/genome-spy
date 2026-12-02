@@ -5,7 +5,10 @@ import ConcatView from "@genome-spy/core/view/concatView.js";
 import UnitView from "@genome-spy/core/view/unitView.js";
 import generateAttributeContextMenu from "../attributeContextMenu.js";
 import formatObject from "@genome-spy/core/utils/formatObject.js";
-import { NOMINAL, ORDINAL } from "@genome-spy/core/scales/scaleResolution.js";
+import ScaleResolution, {
+    NOMINAL,
+    ORDINAL,
+} from "@genome-spy/core/scales/scaleResolution.js";
 import { easeQuadInOut } from "d3-ease";
 import { ActionCreators } from "redux-undo";
 import { contextMenu, DIVIDER } from "../../utils/ui/contextMenu.js";
@@ -446,6 +449,14 @@ export class MetadataView extends ConcatView {
         this.setChildren([]);
         this.#attributeViews.clear();
 
+        // Refresh the live row scale once after all columns have been built.
+        const rowScale = this.getScaleResolution("y");
+        /** @type {Map<ScaleResolution, import("@genome-spy/core/scales/scaleResolution.js").ScaleMemberRegistration[]>} */
+        const registrations = new Map();
+        if (rowScale?.isScaleInitialized()) {
+            registrations.set(rowScale, []);
+        }
+
         // TODO: If the spec specifies a separator (in this.#sampleView.spec.samples.attributeGroupSeparator),
         // convert them to METADATA_PATH_SEPARATOR
         const nestedAttributes = buildPathTree(
@@ -494,7 +505,9 @@ export class MetadataView extends ConcatView {
                                 ),
                                 container,
                                 container,
-                                `attribute-${attributeName}`
+                                `attribute-${attributeName}`,
+                                undefined,
+                                { deferredScaleRegistrations: registrations }
                             )
                         );
                     if (this.#isMetadataStale(metadataGeneration)) {
@@ -577,6 +590,7 @@ export class MetadataView extends ConcatView {
         }
 
         checkForDuplicateScaleNames(this);
+        ScaleResolution.registerInBatch(registrations, true);
     }
 
     getAttributeNames() {
