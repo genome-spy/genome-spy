@@ -3,6 +3,8 @@ import { createHeadlessEngine } from "../genomeSpy/headlessBootstrap.js";
 import ColumnarReadout from "./columnarReadout.js";
 import { createViewMutationApi } from "../view/viewMutationApi.js";
 import { isDictionaryColumn } from "./columnar/dictionaryColumn.js";
+import { intervalSelection } from "../selection/index.js";
+import { createCategorySelection } from "../selection/categorySelection.js";
 
 test("shares a category domain across encoded aliases and plain fields while encoding a count key", async () => {
     const rows = Array.from({ length: 256 }, (_, i) =>
@@ -256,4 +258,106 @@ test("updates the category domain and counts for a shared Formula result", async
         { category: 1, count: 128 },
     ]);
     expect(points.getScaleResolution("color").getDomain()).toEqual([0, 1]);
+});
+
+test("passes through empty chained selections and preserves partial brush filtering", async () => {
+    /** @type {import("../spec/transform.js").SelectionFilterParams} */
+    const brushFilter = {
+        type: "filter",
+        param: "brush",
+        fields: { x: "x", y: "y" },
+    };
+    const { view } = await createHeadlessEngine({
+        data: {
+            values: Array.from({ length: 128 }, (_, i) => ({
+                x: i + 1,
+                y: i + 1,
+                organ: i % 2 ? "B" : "A",
+            })),
+        },
+        params: [
+            { name: "brush" },
+            {
+                name: "organ",
+                select: { type: "point", encodings: ["color"] },
+                bind: "legend",
+            },
+        ],
+        resolve: { scale: { color: "shared" } },
+        vconcat: [
+            {
+                name: "source",
+                params: [
+                    {
+                        name: "brush",
+                        push: "outer",
+                        select: { type: "interval", encodings: ["x", "y"] },
+                    },
+                ],
+                mark: { type: "point", tooltip: null },
+                encoding: {
+                    x: { field: "x", type: "quantitative" },
+                    y: { field: "y", type: "quantitative" },
+                    color: { field: "organ", type: "nominal" },
+                },
+            },
+            {
+                name: "filtered",
+                mark: { type: "point", tooltip: null },
+                transform: [
+                    brushFilter,
+                    {
+                        type: "filter",
+                        param: "organ",
+                        fields: { color: "organ" },
+                    },
+                ],
+            },
+            {
+                name: "requiresBrush",
+                mark: { type: "point", tooltip: null },
+                transform: [{ ...brushFilter, empty: false }],
+            },
+        ],
+    });
+    onTestFinished(() => view.disposeSubtree());
+
+    /** @param {string} name */
+    const readout = (name) => {
+        const readout = view
+            .getDescendants()
+            .find((child) => child.name === name)
+            .getDataReadout();
+        assert(readout instanceof ColumnarReadout);
+        return readout;
+    };
+    const filtered = readout("filtered");
+    const input = readout("source").snapshot.facets;
+    expect(isDictionaryColumn(input[0].blocks[0].columns.organ)).toBe(true);
+    expect(filtered.snapshot.facets).toBe(input);
+    expect(readout("requiresBrush").getItemCount()).toBe(0);
+
+    /** @param {[number, number] | null} x */
+    const changeBrush = (x) => {
+        view.paramRuntime.setValue("brush", intervalSelection({ x, y: null }));
+        view.paramRuntime.flushNow();
+        return view.paramRuntime.whenPropagated();
+    };
+
+    // Legacy selection filters keep testing the active axis of a partial brush.
+    await changeBrush([1, 1.5]);
+    expect([...filtered.getData()]).toMatchObject([{ organ: "A" }]);
+    expect(readout("requiresBrush").getItemCount()).toBe(0);
+
+    await changeBrush([1, 1]);
+    expect(filtered.getItemCount()).toBe(0);
+
+    view.paramRuntime.setValue(
+        "organ",
+        createCategorySelection("color", ["B"])
+    );
+    await changeBrush(null);
+    expect([...filtered.getData()].map((row) => row.x)).toEqual(
+        Array.from({ length: 64 }, (_, i) => 2 * (i + 1))
+    );
 });

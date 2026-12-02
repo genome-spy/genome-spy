@@ -1,6 +1,11 @@
 import { mapBlocks, physicalIndex, rowCount } from "../block.js";
 import { compileColumnExpression } from "../expressions/compile.js";
-import { getDenseFlatColumn } from "../fields.js";
+import { isValidCode } from "../dictionaryColumn.js";
+import {
+    bindField,
+    getDenseFlatColumn,
+    getDictionaryColumn,
+} from "../fields.js";
 import { preserveOrdering } from "../ordering.js";
 
 /** @typedef {import("../block.js").Block} Block */
@@ -69,13 +74,16 @@ function filterIntervalBlock(
 }
 
 /**
- * @param {{expr: string}} spec
+ * @param {{expr: string, interval?: SelectionFilterParams, acceptsAllRows?: (values: import("../graph.js").Values) => boolean}} spec
  * @param {import("../expressions/compile.js").ExpressionCompiler} compile
  * @param {Readonly<Record<string, string>>} [facetBindings]
- * @param {SelectionFilterParams} [interval]
  * @returns {import("../graph.js").Operator}
  */
-export function createFilter({ expr }, compile, facetBindings, interval) {
+export function createFilter(
+    { expr, interval, acceptsAllRows },
+    compile,
+    facetBindings
+) {
     const expression = compileColumnExpression(
         expr,
         compile,
@@ -87,6 +95,8 @@ export function createFilter({ expr }, compile, facetBindings, interval) {
         parameters: expression.parameters,
         indexedExpressionFields: expression.indexedFields,
         run(input, values) {
+            if (acceptsAllRows?.(values)) return input;
+
             const bounds =
                 interval &&
                 /** @type {import("../../../types/selectionTypes.js").IntervalSelection} */ (
@@ -123,6 +133,73 @@ export function createFilter({ expr }, compile, facetBindings, interval) {
                 return selection.length === count
                     ? block
                     : { ...block, selection };
+            });
+            return preserveOrdering(input, output, { filtered: true });
+        },
+    };
+}
+
+/**
+ * @param {string} param
+ * @param {import("../fields.js").FieldPath} field
+ * @param {boolean} empty
+ * @returns {import("../graph.js").Operator}
+ */
+export function createCategoryFilter(param, field, empty) {
+    const dictionaryKey = field.length === 1 ? field[0] : undefined;
+    return {
+        name: "filter",
+        parameters: [param],
+        dictionaryKey,
+        run(input, values) {
+            const { values: selected } =
+                /** @type {import("../../../types/selectionTypes.js").CategoryPointSelection} */ (
+                    values[param]
+                );
+            if (!selected.size && empty) return input;
+
+            /** @type {Map<import("../dictionaryColumn.js").Dictionary, Uint8Array>} */
+            const masks = new Map();
+            const output = mapBlocks(input, (block) => {
+                const count = rowCount(block);
+                if (!count) return block;
+                if (!selected.size)
+                    return { ...block, selection: emptySelection };
+
+                const { selection } = block;
+                const positions = new Uint32Array(count);
+                let size = 0;
+                const encoded =
+                    dictionaryKey !== undefined &&
+                    getDictionaryColumn(block, dictionaryKey);
+                if (encoded && encoded.dictionary.length <= count) {
+                    const { codes, dictionary, validity } = encoded;
+                    let mask = masks.get(dictionary);
+                    if (!mask) {
+                        mask = Uint8Array.from(
+                            dictionary,
+                            (value) => +selected.has(value)
+                        );
+                        masks.set(dictionary, mask);
+                    }
+                    for (let i = 0; i < count; i++) {
+                        const row = selection ? selection[i] : i;
+                        if (
+                            mask[codes[row]] &&
+                            (!validity || isValidCode(validity, row))
+                        )
+                            positions[size++] = row;
+                    }
+                } else {
+                    const read = bindField(block, field);
+                    for (let i = 0; i < count; i++) {
+                        const row = selection ? selection[i] : i;
+                        if (selected.has(read(row))) positions[size++] = row;
+                    }
+                }
+                return size === count
+                    ? block
+                    : { ...block, selection: positions.subarray(0, size) };
             });
             return preserveOrdering(input, output, { filtered: true });
         },

@@ -1,6 +1,6 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { compileExpression } from "../../../paramRuntime/expressionCompiler.js";
-import { createFilter } from "./filter.js";
+import { createCategoryFilter, createFilter } from "./filter.js";
 import { packRows } from "../fromRows.js";
 import { snapshot } from "../collector.js";
 import { dictionaryColumn } from "../dictionaryColumn.js";
@@ -99,4 +99,58 @@ test("observes short circuits and the identity of a nested value within a row", 
     );
     expect(output.rowCount).toBe(1);
     expect(output.readRow(0)).toEqual({ attributes: { score: 5 } });
+});
+
+test("category filters handle dictionary aliases, nulls, and typed plain values", () => {
+    const encoded = {
+        length: 5,
+        columns: {
+            label: dictionaryColumn(
+                Uint8Array.of(0, 1, 2, 0, 3),
+                ["A", "B", "A", null],
+                Uint8Array.of(0b10111)
+            ),
+        },
+        selection: Uint32Array.of(3, 2, 1, 0, 4, 2),
+    };
+    const plain = {
+        ...packRows([
+            { label: 1 },
+            { label: "1" },
+            { label: "A" },
+            { label: null },
+        ]),
+        selection: Uint32Array.of(3, 0, 1, 2),
+    };
+    /** @type {import("../block.js").Table} */
+    const table = [{ key: null, blocks: [encoded, plain] }];
+    const filter = createCategoryFilter("picked", ["label"], false);
+    const selection = {
+        type: "categories",
+        component: "color",
+        values: new Set(["A", 1]),
+    };
+    const [facet] = filter.run(table, { picked: selection }, {});
+
+    expect(facet.blocks.map((block) => block.selection)).toEqual([
+        Uint32Array.of(2, 0, 2),
+        Uint32Array.of(0, 2),
+    ]);
+    const empty = filter.run(
+        table,
+        { picked: { ...selection, values: new Set() } },
+        {}
+    );
+    expect(snapshot(empty, 1).rowCount).toBe(0);
+
+    // A sliced block can expose fewer logical rows than dictionary entries.
+    const sparse = { ...encoded, selection: Uint32Array.of(2) };
+    const membership = vi.spyOn(selection.values, "has");
+    const [narrow] = filter.run(
+        [{ key: null, blocks: [sparse] }],
+        { picked: selection },
+        {}
+    );
+    expect(narrow.blocks[0]).toBe(sparse);
+    expect(membership).toHaveBeenCalledTimes(1);
 });

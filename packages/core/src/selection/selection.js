@@ -176,24 +176,13 @@ export function updateMultiPointSelection(selection, { add, remove, toggle }) {
  * Returns a string expression that can be used to test if a datum is part of the selection.
  *
  * @param {import("../spec/transform.js").SelectionFilterParams} params
- * @param {import("../types/selectionTypes.js").Selection} selection
+ * @param {Exclude<import("../types/selectionTypes.js").Selection, import("../types/selectionTypes.js").CategoryPointSelection>} selection
  */
 export function makeSelectionTestExpression(params, selection) {
     const empty = !!(params.empty ?? true);
     const paramName = validateParameterName(params.param);
     const fields = params.fields ?? {};
 
-    if (isCategorySelection(selection)) {
-        if (Object.keys(fields).length !== 1 || !fields[selection.component]) {
-            throw new Error(
-                `Category filter fields must map the declared component "${selection.component}".`
-            );
-        }
-        const access = splitAccessPath(fields[selection.component])
-            .map((part) => `[${JSON.stringify(part)}]`)
-            .join("");
-        return `${paramName}.values.size == 0 ? ${empty} : mapHasKey(${paramName}.values, datum${access})`;
-    }
     if (isSinglePointSelection(selection)) {
         return `${paramName}.uniqueId == null ? ${empty} : ${paramName}.uniqueId === datum[${JSON.stringify(
             UNIQUE_ID_KEY

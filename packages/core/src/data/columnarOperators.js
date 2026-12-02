@@ -4,6 +4,7 @@ import {
     createAlignmentMismatches,
     createAxisLabelLayout,
     createCategoricalCoverage,
+    createCategoryFilter,
     createCollect,
     createCoordinateLookup,
     createCoverage,
@@ -41,7 +42,9 @@ import { requestFont } from "../fonts/textMetrics.js";
 import SingleAxisLazySource from "./sources/lazy/singleAxisLazySource.js";
 import { isSelfLookup } from "./transforms/auxiliaryData.js";
 import {
+    isCategorySelection,
     isIntervalSelection,
+    isSelectionActive,
     makeSelectionTestExpression,
 } from "../selection/selection.js";
 import { getScoredLabelChannel } from "./columnar/kernels/scoredLabelSelection.js";
@@ -191,13 +194,30 @@ function createOperator(
         case "filter": {
             if ("expr" in spec)
                 return createFilter(spec, compile, facetBindings);
-            const selection = view.paramRuntime.findValue(spec.param);
-            if (!selection) {
-                throw new Error(
-                    `Selection parameter "${spec.param}" not found.`
+            const { param, empty = true, fields = {} } = spec;
+            const selection = view.paramRuntime.findValue(param);
+            if (!selection)
+                throw new Error(`Selection parameter "${param}" not found.`);
+            if (isCategorySelection(selection)) {
+                const { component } = selection;
+                const field = fields[component];
+                if (Object.keys(fields).length !== 1 || !field) {
+                    throw new Error(
+                        `Category filter fields must map the declared component "${component}".`
+                    );
+                }
+                return createCategoryFilter(
+                    param,
+                    locatedFieldPath(
+                        field,
+                        view.paramRuntime.getSpecLocation(spec, [
+                            "fields",
+                            component,
+                        ])
+                    ),
+                    empty
                 );
             }
-            const fields = spec.fields ?? {};
             const scalarInterval =
                 isIntervalSelection(selection) &&
                 Object.keys(selection.intervals).every(
@@ -207,10 +227,19 @@ function createOperator(
                         fields[`${axis}2`] == null
                 );
             return createFilter(
-                { expr: makeSelectionTestExpression(spec, selection) },
-                compile,
-                undefined,
-                scalarInterval ? spec : undefined
+                {
+                    expr: makeSelectionTestExpression(spec, selection),
+                    interval: scalarInterval ? spec : undefined,
+                    acceptsAllRows: empty
+                        ? (values) =>
+                              !isSelectionActive(
+                                  /** @type {typeof selection} */ (
+                                      values[param]
+                                  )
+                              )
+                        : undefined,
+                },
+                compile
             );
         }
         case "formula":
