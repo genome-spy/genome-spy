@@ -229,6 +229,8 @@ pan and pinch to zoom. Enable `select.touchDrag` to brush there.
 
 Active interval selections can also be resized with the mouse wheel when the
 pointer is over the selection rectangle. This is controlled by `select.zoom`.
+On positional interval selections, dragging a visible brush edge resizes only
+that side while keeping the opposite edge fixed.
 By default, `select.zoom` is:
 
 - `false` when any brushed channel uses a zoomable scale (to avoid wheel-gesture conflicts)

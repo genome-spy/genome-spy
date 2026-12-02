@@ -30,6 +30,9 @@ export default class CursorManager {
     /** @type {(() => void) | undefined} */
     #disposeActiveOwner;
 
+    /** @type {string | undefined} */
+    #interactionCursor;
+
     /**
      * @param {object} options
      * @param {HTMLCanvasElement} options.canvas
@@ -47,7 +50,16 @@ export default class CursorManager {
         this.#setActiveOwner(resolveCursorOwner(target, hover));
     }
 
+    /** @param {string | undefined} cursor */
+    setInteractionCursor(cursor) {
+        if (this.#interactionCursor !== cursor) {
+            this.#interactionCursor = cursor;
+            this.#applyActiveCursor();
+        }
+    }
+
     clear() {
+        this.#interactionCursor = undefined;
         this.#setActiveOwner(undefined);
     }
 
@@ -77,7 +89,8 @@ export default class CursorManager {
     }
 
     #applyActiveCursor() {
-        const cursor = this.#activeOwner?.getCursor();
+        const cursor =
+            this.#interactionCursor ?? this.#activeOwner?.getCursor();
         this.#canvas.style.cursor = typeof cursor === "string" ? cursor : "";
     }
 }

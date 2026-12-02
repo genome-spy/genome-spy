@@ -226,6 +226,11 @@ describe("RulerMouseEventController", () => {
         );
         const stopPropagation = vi.fn();
 
+        Object.assign(canvas, {
+            clientLeft: 0,
+            clientTop: 0,
+            getBoundingClientRect: () => ({ left: 100, top: 0 }),
+        });
         listeners.get("mousedown")({
             point: { x: 50, y: 25 },
             mouseEvent: canvas.event("pointerdown", {

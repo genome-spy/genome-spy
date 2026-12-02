@@ -274,6 +274,9 @@ export default class InteractionController {
         if (mouseEvent) {
             this.#lastPointerPoint = this.#toCanvasPoint(mouseEvent);
         }
+        if (mouseEvent?.type !== "pointerup") {
+            this.#cursorManager.setInteractionCursor(undefined);
+        }
         const point = this.#lastPointerPoint;
         if (point && this.#isInsideCanvas(point)) {
             this.#refreshHoverAndCursor(point);
@@ -342,11 +345,20 @@ export default class InteractionController {
                 this.#tooltip.clear();
             }
 
-            if (
-                uiEvent instanceof MouseEvent &&
-                this.#hoverTrackingSuspensionCount === 0
-            ) {
-                this.#updateCursor(interaction.target);
+            if (uiEvent instanceof MouseEvent) {
+                const hoverEnabled = this.#hoverTrackingSuspensionCount === 0;
+                if (
+                    interaction.type === "mousedown" ||
+                    interaction.type === "mouseup" ||
+                    (interaction.type === "mousemove" && hoverEnabled)
+                ) {
+                    this.#cursorManager.setInteractionCursor(
+                        interaction.cursor
+                    );
+                }
+                if (hoverEnabled) {
+                    this.#updateCursor(interaction.target);
+                }
             }
 
             return interaction;
@@ -680,7 +692,7 @@ export default class InteractionController {
             zDelta = 0
         ) => {
             dispatchInteraction(
-                toCanvasPoint(canvas, gesture.centerX, gesture.centerY),
+                Point.fromCanvas(canvas, gesture.centerX, gesture.centerY),
                 {
                     type: "touchgesture",
                     phase,
@@ -965,7 +977,7 @@ export default class InteractionController {
      * @param {MouseEvent} event
      */
     #toCanvasPoint(event) {
-        return toCanvasPoint(this.#canvas, event.clientX, event.clientY);
+        return Point.fromCanvas(this.#canvas, event.clientX, event.clientY);
     }
 
     /**
@@ -1343,17 +1355,4 @@ function getClientDistance(a, b) {
     const dx = b.clientX - a.clientX;
     const dy = b.clientY - a.clientY;
     return Math.hypot(dx, dy);
-}
-
-/**
- * @param {HTMLCanvasElement} canvas
- * @param {number} clientX
- * @param {number} clientY
- */
-function toCanvasPoint(canvas, clientX, clientY) {
-    const rect = canvas.getBoundingClientRect();
-    return new Point(
-        clientX - rect.left - canvas.clientLeft,
-        clientY - rect.top - canvas.clientTop
-    );
 }

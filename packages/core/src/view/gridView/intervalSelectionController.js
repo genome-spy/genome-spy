@@ -1,5 +1,7 @@
 import { isContinuous } from "vega-scale";
 import { clampRange } from "vega-util";
+import clamp from "../../utils/clamp.js";
+import { isIndexLikeDomainType } from "../../scales/indexLikeDomainUtils.js";
 import { createPrimitiveEventProxy } from "../../utils/interactionEvent.js";
 import { invertScalePosition } from "../../scales/scalePosition.js";
 import {
@@ -23,6 +25,13 @@ import {
     isActiveIntervalSelection,
 } from "../../selection/selection.js";
 import { ViewInteractionListenerTracker } from "../viewInteractionListenerTracker.js";
+
+const EDGE_HIT_RADIUS = 3;
+const EDGE_STROKE_OUTSET = 1;
+const MIN_RESIZE_SPAN_PX = 1;
+const MIN_TRANSLATE_SPAN_PX = 3;
+
+/** @typedef {{ channel: "x" | "y", bound: 0 | 1, position: number, anchor: number, distance: number, sharedHandle: boolean }} ResizeEdge */
 
 /**
  * @typedef {object} IntervalSelectionHost
@@ -233,7 +242,7 @@ export class IntervalSelectionController {
                 const bounds = selection.intervals[component];
                 const [min, max] = ramp.getDomain();
                 const visible = (/** @type {number} */ value) =>
-                    Math.max(min, Math.min(max, value));
+                    clamp(value, min, max);
                 const previous = /** @type {[number, number] | null} */ (
                     selectionExpr().intervals[component]
                 );
@@ -266,8 +275,9 @@ export class IntervalSelectionController {
             this.host
                 .getInteractionCoords(point)
                 ?.containsPoint(point.x, point.y) ?? false;
-        const ownsInteraction = (/** @type {Point} */ point) =>
-            this.host.ownsInteraction?.(name, point) ?? true;
+        const ownsPoint = (/** @type {Point} */ point) =>
+            isInsideHost(point) &&
+            (this.host.ownsInteraction?.(name, point) ?? true);
 
         let dragOverlay = selectionRect;
         if (renderOverlay) {
@@ -309,145 +319,267 @@ export class IntervalSelectionController {
                 ramp?.setDragActive(translating, creating);
             }
         };
+        const axisFor = (
+            /** @type {import("../../spec/parameter.js").IntervalSelectionChannel} */ channel
+        ) => ((ramp ? ramp.horizontal : channel === "x") ? "x" : "y");
 
-        const invertPoint = (
-            /** @type {import("../layout/point.js").default} */ point,
-            projectionCoords = this.host.getProjectionCoords(channels[0], point)
-        ) => {
-            /** @type {Record<string, number>} */
-            const inverted = {};
-            const normalizedPoint = projectionCoords.normalizePoint(
-                point.x,
-                point.y,
-                true
-            );
-
-            if (ramp) {
-                const scale = ramp.getScale();
-                const position = ramp.horizontal
-                    ? normalizedPoint.x
-                    : normalizedPoint.y;
-                const [min, max] = ramp.getDomain();
-                inverted[channels[0]] =
-                    position === scale(min)
-                        ? min
-                        : position === scale(max)
-                          ? max
-                          : scale.invert(position);
-                return inverted;
-            }
-            for (const channel of channels) {
-                const scale = scaleResolutions[channel].getScale();
-                const position =
-                    channel === "x" ? normalizedPoint.x : normalizedPoint.y;
-                inverted[channel] = invertScalePosition(
-                    scale,
-                    position,
-                    channel === "x"
-                        ? projectionCoords.width
-                        : projectionCoords.height
+        /**
+         * @param {import("../../spec/parameter.js").IntervalSelectionChannel} channel
+         * @param {number} position
+         * @param {Rectangle} coords
+         */
+        const invertPosition = (channel, position, coords) => {
+            const axis = axisFor(channel);
+            const size = axis === "x" ? coords.width : coords.height;
+            const fraction = (position - coords[axis]) / size;
+            const normalized = axis === "x" ? fraction : 1 - fraction;
+            if (!ramp) {
+                return invertScalePosition(
+                    scaleResolutions[channel].getScale(),
+                    normalized,
+                    size
                 );
             }
 
-            return inverted;
+            const scale = ramp.getScale();
+            const [min, max] = ramp.getDomain();
+            if (normalized === scale(min)) return min;
+            if (normalized === scale(max)) return max;
+            return scale.invert(normalized);
         };
 
         /**
-         * Converts the current selection intervals (in scale domain) to a rectangle
-         * in screen coordinates.
-         * @param {import("../../types/selectionTypes.js").IntervalSelection} selection
-         * @param {Rectangle} projectionCoords
+         * @param {import("../../spec/parameter.js").IntervalSelectionChannel} channel
+         * @param {number[]} bounds
+         * @param {number[]} extent
          */
-        const selectionToRect = (selection, projectionCoords) => {
-            if (ramp) {
-                const bounds = selection.intervals[channels[0]];
-                const [min, max] = ramp.getDomain();
-                const scale = ramp.getScale();
-                const a = scale(Math.max(min, Math.min(max, bounds[0])));
-                const b = scale(Math.max(min, Math.min(max, bounds[1])));
-                return ramp.horizontal
-                    ? Rectangle.create(
-                          projectionCoords.x +
-                              Math.min(a, b) * projectionCoords.width,
-                          projectionCoords.y,
-                          Math.abs(a - b) * projectionCoords.width,
-                          projectionCoords.height
-                      )
-                    : Rectangle.create(
-                          projectionCoords.x,
-                          projectionCoords.y +
-                              (1 - Math.max(a, b)) * projectionCoords.height,
-                          projectionCoords.width,
-                          Math.abs(a - b) * projectionCoords.height
-                      );
-            }
-            const { intervals } = selection;
+        const normalizeBounds = (channel, bounds, extent) =>
+            normalizeIntervalForSelection(bounds, extent, {
+                roundToIntegers:
+                    !ramp &&
+                    isIndexLikeDomainType(
+                        scaleResolutions[channel].getResolvedScaleType()
+                    ),
+            });
 
-            const mapCorner = (/** @type {number} */ i) => {
-                const getCoord = (
-                    /** @type {import("../../spec/parameter.js").IntervalSelectionChannel} */ channel
-                ) => {
-                    const value = intervals[channel]?.[i];
-                    if (value == null) return i;
-                    const scale = scaleResolutions[channel].getScale();
-                    if (scale.type === "index" || scale.type === "locus") {
-                        const mapping =
-                            /** @type {import("../../genome/scaleIndex.js").ScaleIndex} */ (
-                                scale
-                            ).gapMapping(
-                                channel === "x"
-                                    ? projectionCoords.width
-                                    : projectionCoords.height
-                            );
-                        if (mapping)
-                            return mapping.position(
-                                value,
-                                0,
-                                i === 1 && value > intervals[channel][0]
-                            );
-                    }
-                    return scale(value);
-                };
-                return projectionCoords.denormalizePoint(
-                    getCoord("x"),
-                    getCoord("y"),
-                    true
-                );
-            };
-
-            const a = mapCorner(0);
-            const b = mapCorner(1);
-
-            return Rectangle.create(
-                Math.min(a.x, b.x),
-                Math.min(a.y, b.y),
-                Math.abs(b.x - a.x),
-                Math.abs(b.y - a.y)
+        const brushContainsPoint = (
+            /** @type {Rectangle} */ rectangle,
+            /** @type {Point} */ point,
+            padding = EDGE_STROKE_OUTSET
+        ) => {
+            const outset =
+                !ramp && rectangle.width && rectangle.height ? padding : 0;
+            return (
+                point.x >= rectangle.x - outset &&
+                point.x < rectangle.x2 + outset &&
+                point.y >= rectangle.y - outset &&
+                point.y < rectangle.y2 + outset
             );
         };
 
-        const selectionRectAt = (/** @type {Point} */ point) => {
-            const selection = selectionExpr();
-            if (!isActiveIntervalSelection(selection)) return null;
-            if (ramp && !ramp.getScale()) return null;
+        const brushAt = (
+            /** @type {Point} */ point,
+            outset = EDGE_STROKE_OUTSET,
+            projectionCoords = this.host.getProjectionCoords(
+                channels[0],
+                point
+            ),
+            selection = selectionExpr()
+        ) => {
+            if (!isActiveIntervalSelection(selection)) return;
+            const rampScale = ramp?.getScale();
+            if (ramp && !rampScale) return;
+
+            const { intervals } = selection;
             if (
-                Object.values(selection.intervals).some(
-                    (interval) => interval && interval[0] === interval[1]
+                Object.values(intervals).some(
+                    (bounds) => bounds && bounds[0] === bounds[1]
                 )
-            )
-                return null;
-            const rectangle = selectionToRect(
-                selection,
-                this.host.getProjectionCoords(channels[0], point)
+            ) {
+                return;
+            }
+
+            const positionOf = (
+                /** @type {"x" | "y"} */ axis,
+                /** @type {0 | 1} */ bound
+            ) => {
+                if (ramp) {
+                    const channel = channels[0];
+                    return axis === axisFor(channel)
+                        ? rampScale(
+                              clamp(
+                                  intervals[channel][bound],
+                                  ...ramp.getDomain()
+                              )
+                          )
+                        : bound;
+                }
+
+                const interval = intervals[axis];
+                if (!interval) return bound;
+
+                const scale = scaleResolutions[axis].getScale();
+                if (isIndexLikeDomainType(scale.type)) {
+                    const mapping =
+                        /** @type {import("../../genome/scaleIndex.js").ScaleIndex} */ (
+                            scale
+                        ).gapMapping(
+                            axis === "x"
+                                ? projectionCoords.width
+                                : projectionCoords.height
+                        );
+                    if (mapping) {
+                        return mapping.position(
+                            interval[bound],
+                            0,
+                            bound === 1 && interval[1] > interval[0]
+                        );
+                    }
+                }
+                return scale(interval[bound]);
+            };
+
+            const mapCorner = (/** @type {0 | 1} */ bound) =>
+                projectionCoords.denormalizePoint(
+                    positionOf("x", bound),
+                    positionOf("y", bound),
+                    true
+                );
+
+            // Keep the domain order alongside the rectangle's screen order.
+            const lower = mapCorner(0);
+            const upper = mapCorner(1);
+            const rectangle = Rectangle.create(
+                Math.min(lower.x, upper.x),
+                Math.min(lower.y, upper.y),
+                Math.abs(upper.x - lower.x),
+                Math.abs(upper.y - lower.y)
             );
-            return rectangle.containsPoint(point.x, point.y) ? rectangle : null;
+            if (brushContainsPoint(rectangle, point, outset)) {
+                return { rectangle, lower, upper, intervals };
+            }
+        };
+
+        /**
+         * @param {Point} point
+         * @param {ReturnType<typeof brushAt>} brush
+         * @returns {ResizeEdge | undefined}
+         */
+        const resizeEdgeAt = (point, brush) => {
+            if (
+                ramp ||
+                !brush ||
+                channels.some((channel) => !brush.intervals[channel])
+            )
+                return;
+
+            /** @type {ResizeEdge | undefined} */
+            let nearest;
+            for (const channel of channels) {
+                if (channel !== "x" && channel !== "y") continue;
+
+                const lower = brush.lower[channel];
+                const upper = brush.upper[channel];
+                const lowerDistance = Math.abs(point[channel] - lower);
+                const upperDistance = Math.abs(point[channel] - upper);
+                const distance = Math.min(lowerDistance, upperDistance);
+                const span = Math.abs(upper - lower);
+                // Reserve a pixel for moving only if each edge can keep a pixel too.
+                const sharedHandle = span < MIN_TRANSLATE_SPAN_PX;
+                const tolerance = sharedHandle
+                    ? EDGE_HIT_RADIUS
+                    : Math.min(EDGE_HIT_RADIUS, (span - 1) / 2);
+                if (
+                    distance < tolerance &&
+                    (!nearest || distance < nearest.distance)
+                ) {
+                    const bound = lowerDistance <= upperDistance ? 0 : 1;
+                    nearest = {
+                        channel,
+                        bound,
+                        position: bound === 0 ? lower : upper,
+                        anchor: bound === 0 ? upper : lower,
+                        distance,
+                        sharedHandle,
+                    };
+                }
+            }
+            return nearest;
+        };
+
+        /**
+         * @param {ResizeEdge} edge
+         * @param {number[]} interval
+         * @param {number} position
+         * @param {Rectangle} coords
+         */
+        const resizeInterval = (
+            { channel, bound, anchor, position: edgePosition },
+            interval,
+            position,
+            coords
+        ) => {
+            const origin = coords[channel];
+            const size = channel === "x" ? coords.width : coords.height;
+            const beforeAnchor = edgePosition < anchor;
+            const start = beforeAnchor
+                ? origin
+                : Math.max(origin, anchor + MIN_RESIZE_SPAN_PX);
+            const end = beforeAnchor
+                ? Math.min(origin + size, anchor - MIN_RESIZE_SPAN_PX)
+                : origin + size;
+            if (start > end) return;
+
+            const value = invertPosition(
+                channel,
+                clamp(position, start, end),
+                coords
+            );
+            if (!Number.isFinite(value)) return;
+
+            const resolution = scaleResolutions[channel];
+            const fixed = interval[1 - bound];
+            const discrete = isIndexLikeDomainType(
+                resolution.getResolvedScaleType()
+            );
+            const minSpan = discrete ? 1 : 0;
+            const [extentMin, extentMax] = resolution.zoomExtent;
+            const min =
+                bound === 0 ? extentMin : Math.max(extentMin, fixed + minSpan);
+            const max =
+                bound === 0 ? Math.min(extentMax, fixed - minSpan) : extentMax;
+            if (min > max) return;
+
+            const moving = clamp(
+                discrete ? Math.round(value) : value,
+                min,
+                max
+            );
+            if (moving !== fixed) {
+                return bound === 0 ? [moving, fixed] : [fixed, moving];
+            }
+        };
+
+        const showResizeCursor = !ramp && select.mark?.cursor === undefined;
+        const resizeCursor = (/** @type {ResizeEdge} */ edge) =>
+            edge.channel === "x" ? "ew-resize" : "ns-resize";
+
+        /** @param {import("../../utils/interaction.js").default} event */
+        const claimResizeCursor = (event) => {
+            const point = event.point;
+            if (showResizeCursor && ownsPoint(point)) {
+                const edge = resizeEdgeAt(
+                    point,
+                    brushAt(point, EDGE_HIT_RADIUS)
+                );
+                if (edge) event.cursor ??= resizeCursor(edge);
+            }
         };
 
         /** @param {import("../../utils/interaction.js").default} event */
         const canStartDrag = (event) =>
             event.mouseEvent.button === 0 &&
-            isInsideHost(event.point) &&
-            ownsInteraction(event.point) &&
+            ownsPoint(event.point) &&
             (!ramp || !!ramp.getScale());
 
         /**
@@ -462,15 +594,27 @@ export class IntervalSelectionController {
                 start
             );
             pendingClearStart = undefined;
+            const brush = brushAt(
+                start,
+                touchEvent ? EDGE_STROKE_OUTSET : EDGE_HIT_RADIUS,
+                projectionCoords,
+                selection
+            );
+            const resizeEdge = !touchEvent && resizeEdgeAt(start, brush);
             // Keep translation geometry in screen coordinates because scales
             // may be nonlinear.
-            const translatedRectangle = selectionRectAt(start);
+            const rectangle = brush?.rectangle;
+            const translatedRectangle =
+                !resizeEdge && rectangle && brushContainsPoint(rectangle, start)
+                    ? rectangle
+                    : undefined;
 
             if (!touchEvent) {
                 const hasSelection = isActiveIntervalSelection(selection);
                 // Let the first click on or outside a brush belong to that brush.
                 if (hasSelection) preventNextClickPropagation = true;
                 if (
+                    !resizeEdge &&
                     !translatedRectangle &&
                     !eventPredicate(event.proxiedMouseEvent)
                 ) {
@@ -488,31 +632,53 @@ export class IntervalSelectionController {
 
             state.begin(this, () => this.#cancelActiveDrag());
             dragging = true;
-            setIntervalDragActive(!!translatedRectangle, !translatedRectangle);
-            if (!touchEvent && !translatedRectangle) {
+            setIntervalDragActive(
+                !!translatedRectangle,
+                !resizeEdge && !translatedRectangle
+            );
+            if (showResizeCursor && resizeEdge) {
+                event.cursor = resizeCursor(resizeEdge);
+            }
+            if (!touchEvent && !resizeEdge && !translatedRectangle) {
                 clearSelection();
             }
 
-            const viewOffset = Point.fromMouseEvent(event.mouseEvent).subtract(
-                start
-            );
-
+            const dragEvent = touchEvent ?? event.mouseEvent;
             const onMove = (/** @type {PointerEvent} */ event) => {
-                let startPoint = start;
-                let endPoint = Point.fromMouseEvent(event).subtract(viewOffset);
+                const end = Point.fromCanvasEvent(event);
+                if (resizeEdge) {
+                    const { channel } = resizeEdge;
+                    const delta = end[channel] - start[channel];
+                    if (resizeEdge.sharedHandle) {
+                        if (!delta) return;
 
-                if (translatedRectangle) {
-                    const offset = endPoint.subtract(start);
-                    const rect = translatedRectangle.translate(
-                        offset.x,
-                        offset.y
+                        // The first movement picks the edge to expand for this drag.
+                        const { position, anchor, bound } = resizeEdge;
+                        if (delta < 0 !== position < anchor) {
+                            resizeEdge.position = anchor;
+                            resizeEdge.anchor = position;
+                            resizeEdge.bound = bound === 0 ? 1 : 0;
+                        }
+                        resizeEdge.sharedHandle = false;
+                    }
+                    const resized = resizeInterval(
+                        resizeEdge,
+                        selection.intervals[channel],
+                        resizeEdge.position + delta,
+                        projectionCoords
                     );
-                    startPoint = new Point(rect.x, rect.y);
-                    endPoint = new Point(rect.x2, rect.y2);
+                    if (resized) {
+                        setter({
+                            ...selection,
+                            intervals: {
+                                ...selection.intervals,
+                                [channel]: resized,
+                            },
+                        });
+                    }
+                    return;
                 }
 
-                const startValues = invertPoint(startPoint, projectionCoords);
-                const endValues = invertPoint(endPoint, projectionCoords);
                 /** @type {import("../../types/selectionTypes.js").IntervalSelection["intervals"]} */
                 const intervals = {};
                 for (const channel of channels) {
@@ -520,20 +686,31 @@ export class IntervalSelectionController {
                     const zoomExtent = ramp
                         ? ramp.getDomain()
                         : scaleResolution.zoomExtent;
-                    const a = startValues[channel];
-                    const b = endValues[channel];
+                    const axis = axisFor(channel);
+                    let first = start[axis];
+                    let last = end[axis];
+                    if (translatedRectangle) {
+                        first = translatedRectangle[axis] + (last - first);
+                        last =
+                            first +
+                            (axis === "x"
+                                ? translatedRectangle.width
+                                : translatedRectangle.height);
+                    }
+
+                    const a = invertPosition(channel, first, projectionCoords);
+                    const b = invertPosition(channel, last, projectionCoords);
                     // Keep a lower bound of -0 when ordering the endpoints.
                     const bounds = [Math.min(a, b), Math.max(a, b)];
                     // Translation preserves the domain span before clipping and rounding.
                     const interval = translatedRectangle
                         ? clampRange(bounds, zoomExtent[0], zoomExtent[1])
                         : bounds;
-                    const normalized = ramp
-                        ? normalizeIntervalForSelection(interval, zoomExtent)
-                        : normalizeIntervalForChannel(
-                              scaleResolution,
-                              interval
-                          );
+                    const normalized = normalizeBounds(
+                        channel,
+                        interval,
+                        zoomExtent
+                    );
                     intervals[channel] = normalized ?? [
                         zoomExtent[0],
                         zoomExtent[0],
@@ -543,29 +720,29 @@ export class IntervalSelectionController {
                 setter({ type: "interval", intervals });
             };
 
-            this.#cancelActiveDrag = startPointerDrag(
-                touchEvent ?? event.mouseEvent,
-                {
-                    onMove,
-                    capture: !touchEvent,
-                    hoverContext: touchEvent ? undefined : view.context,
-                    onFinish: (released) => {
-                        dragging = false;
-                        setIntervalDragActive(false);
-                        if (!released) {
-                            preventNextClickPropagation = false;
-                            state.finish(this, false);
-                        }
-                    },
-                    onRelease: () => state.finish(this, true),
-                }
-            );
+            this.#cancelActiveDrag = startPointerDrag(dragEvent, {
+                onMove,
+                capture: !touchEvent,
+                hoverContext: touchEvent ? undefined : view.context,
+                onFinish: (released) => {
+                    dragging = false;
+                    setIntervalDragActive(false);
+                    if (!released) {
+                        preventNextClickPropagation = false;
+                        state.finish(this, false);
+                    }
+                },
+                onRelease: () => state.finish(this, true),
+            });
             if (touchEvent) onMove(touchEvent);
             return this.#cancelActiveDrag;
         };
         this.#addViewInteractionListener("mousedown", (event) => {
             if (canStartDrag(event)) startDrag(event);
         });
+        if (showResizeCursor) {
+            this.#addViewInteractionListener("mousemove", claimResizeCursor);
+        }
         if (touchDrag) {
             this.#addViewInteractionListener("touchdragstart", (event) => {
                 const drag = event.uiEvent;
@@ -590,9 +767,8 @@ export class IntervalSelectionController {
                 this.#addViewInteractionListener("touchtap", (event) => {
                     if (
                         touchDragEnabled() &&
-                        isInsideHost(event.point) &&
-                        ownsInteraction(event.point) &&
-                        !selectionRectAt(event.point)
+                        ownsPoint(event.point) &&
+                        !brushAt(event.point)
                     ) {
                         state.clear();
                     }
@@ -601,6 +777,7 @@ export class IntervalSelectionController {
         }
 
         this.#viewListeners.add("mouseup", (event) => {
+            claimResizeCursor(event);
             if (!pendingClearStart) {
                 return;
             }
@@ -627,10 +804,7 @@ export class IntervalSelectionController {
             true
         );
 
-        this.#containsPoint = (point) =>
-            isInsideHost(point) &&
-            ownsInteraction(point) &&
-            !!selectionRectAt(point);
+        this.#containsPoint = (point) => ownsPoint(point) && !!brushAt(point);
 
         if (clearEventConfig) {
             /** @param {import("../../utils/interaction.js").default} event */
@@ -698,7 +872,10 @@ export class IntervalSelectionController {
             const scaleFactor =
                 2 ** ((wheelEvent.deltaY * wheelMultiplier) / 300);
 
-            const anchor = invertPoint(event.point);
+            const projectionCoords = this.host.getProjectionCoords(
+                channels[0],
+                event.point
+            );
             /** @type {typeof selection.intervals} */
             const intervals = { ...selection.intervals };
             let changed = false;
@@ -714,20 +891,26 @@ export class IntervalSelectionController {
                 const extent = ramp?.getDomain();
                 const visibleInterval = extent
                     ? currentInterval.map((/** @type {number} */ v) =>
-                          Math.max(extent[0], Math.min(extent[1], v))
+                          clamp(v, ...extent)
                       )
                     : currentInterval;
                 const zoomed = zoomDomainByScaleType(
                     scale,
                     /** @type {[number, number]} */ ([...visibleInterval]),
-                    anchor[channel],
+                    invertPosition(
+                        channel,
+                        event.point[axisFor(channel)],
+                        projectionCoords
+                    ),
                     scaleFactor,
                     { onUnsupported: "identity" }
                 );
 
-                const normalized = extent
-                    ? normalizeIntervalForSelection(zoomed, extent)
-                    : normalizeIntervalForChannel(scaleResolution, zoomed);
+                const normalized = normalizeBounds(
+                    channel,
+                    zoomed,
+                    extent ?? scaleResolution.zoomExtent
+                );
                 if (!normalized) {
                     continue;
                 }
@@ -783,16 +966,4 @@ export function resolveIntervalZoomEventConfig(
     );
 
     return eventConfig;
-}
-
-/**
- * @param {import("../../scales/scaleResolution.js").default} scaleResolution
- * @param {number[]} interval
- * @returns {[number, number] | undefined}
- */
-function normalizeIntervalForChannel(scaleResolution, interval) {
-    const scale = scaleResolution.getScale();
-    return normalizeIntervalForSelection(interval, scaleResolution.zoomExtent, {
-        roundToIntegers: scale.type === "index" || scale.type === "locus",
-    });
 }

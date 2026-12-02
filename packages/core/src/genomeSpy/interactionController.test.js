@@ -208,6 +208,47 @@ describe("InteractionController", () => {
         dispose();
     });
 
+    it("maps pointer coordinates through CSS-scaled canvas bounds with borders", () => {
+        installEventTargetDocument();
+        globalThis.MouseEvent = /** @type {any} */ (class extends Event {});
+        const canvas = new CanvasStub();
+        canvas.clientLeft = 4;
+        canvas.clientTop = 2;
+        const borderedCanvas = Object.assign(canvas, {
+            offsetWidth: 108,
+            offsetHeight: 84,
+        });
+        canvas.getBoundingClientRect = () => ({
+            left: 10,
+            top: 20,
+            width: 54,
+            height: 42,
+        });
+
+        const route = vi.fn();
+        const { controller } = createMinimalInteractionController({
+            canvas: borderedCanvas,
+            tooltip: { sticky: false, visible: false },
+            propagateInteraction: route,
+        });
+
+        const dispose = controller.registerInteractionEvents();
+        canvas.dispatchEvent(
+            createPointerEvent("pointermove", {
+                clientX: 37,
+                clientY: 41,
+            })
+        );
+
+        expect(route).toHaveBeenCalledWith(
+            expect.objectContaining({
+                point: expect.objectContaining({ x: 50, y: 40 }),
+                type: "mousemove",
+            })
+        );
+        dispose();
+    });
+
     it("rebases pan and pinch as touches change and distinguishes cancellation", () => {
         installEventTargetDocument();
         globalThis.MouseEvent = /** @type {any} */ (class extends Event {});

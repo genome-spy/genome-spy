@@ -413,6 +413,8 @@ export interface IntervalSelectionConfig extends BaseSelectionConfig<"interval">
     /**
      * Controls whether an active interval selection can be resized by mouse wheel.
      * The wheel interaction only applies when the cursor is over the interval.
+     * Positional interval selections can also be resized by dragging their
+     * visible edges.
      *
      * Can be:
      *

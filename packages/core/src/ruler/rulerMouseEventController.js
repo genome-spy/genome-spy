@@ -219,28 +219,23 @@ export class RulerMouseEventController {
             this.channels,
             event.point
         );
-        const viewOffset = Point.fromMouseEvent(event.mouseEvent).subtract(
-            new Point(event.point.x, event.point.y)
-        );
+        const dragEvent = touchEvent ?? event.mouseEvent;
         const onMove = (/** @type {MouseEvent} */ pointer) => {
-            const point = Point.fromMouseEvent(pointer).subtract(viewOffset);
+            const point = Point.fromCanvasEvent(pointer);
             this.#setValue(this.#pointToRulerValue(point, projectionCoords));
         };
 
-        this.#cancelActiveDrag = startPointerDrag(
-            touchEvent ?? event.mouseEvent,
-            {
-                onMove,
-                capture: !touchEvent,
-                onFinish: (released) => {
-                    this.dragging = false;
-                    if ((released || touchEvent) && this.clear === "mouseup") {
-                        this.#clearValue();
-                    }
-                },
-            }
-        );
-        onMove(touchEvent ?? event.mouseEvent);
+        this.#cancelActiveDrag = startPointerDrag(dragEvent, {
+            onMove,
+            capture: !touchEvent,
+            onFinish: (released) => {
+                this.dragging = false;
+                if ((released || touchEvent) && this.clear === "mouseup") {
+                    this.#clearValue();
+                }
+            },
+        });
+        onMove(dragEvent);
         return this.#cancelActiveDrag;
     }
 
