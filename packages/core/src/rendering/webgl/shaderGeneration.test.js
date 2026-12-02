@@ -492,6 +492,94 @@ describe("generated shader snapshots", () => {
         );
     });
 
+    test("a shared brush can test a raw float field and a high-precision position", async () => {
+        const large = 2 ** 32 + 20;
+        /** @type {import("../../spec/root.js").RootSpec} */
+        const spec = {
+            data: { values: [{ source: 2, position: large - 8 }] },
+            params: [{ name: "brush" }],
+            resolve: { scale: { x: "independent" } },
+            hconcat: [
+                {
+                    params: [
+                        {
+                            name: "brush",
+                            push: "outer",
+                            select: { type: "interval", encodings: ["x"] },
+                        },
+                    ],
+                    mark: "point",
+                    encoding: {
+                        x: { field: "source", type: "quantitative" },
+                    },
+                },
+                {
+                    name: "destination",
+                    mark: "point",
+                    encoding: {
+                        x: {
+                            field: "position",
+                            type: "index",
+                            scale: { domain: [0, large] },
+                        },
+                        color: {
+                            condition: {
+                                test: {
+                                    or: [
+                                        {
+                                            param: "brush",
+                                            project: {
+                                                x: { field: "source" },
+                                            },
+                                        },
+                                        { param: "brush" },
+                                    ],
+                                },
+                                value: "red",
+                            },
+                            value: "gray",
+                        },
+                    },
+                },
+                {
+                    name: "constantPosition",
+                    mark: "point",
+                    encoding: {
+                        x: { value: 0.5 },
+                        order: {
+                            condition: {
+                                param: "brush",
+                                empty: false,
+                                project: { x: { field: "source" } },
+                                value: 1,
+                            },
+                            value: 0,
+                        },
+                    },
+                },
+            ],
+        };
+        const sources = await captureShaderSources(spec, "destination");
+        expect(sources.vertex).toContain(
+            "uniform highp float[2] uParam_brush_x_float;"
+        );
+        expect(sources.vertex).toContain(
+            "uniform highp uvec2[2] uParam_brush_x;"
+        );
+        expect(sources.vertex).toContain(
+            "uParam_brush_x_float[0] <= attr_selectionField0"
+        );
+        expect(sources.vertex).toContain(
+            "selectionLeq(uParam_brush_x[0], attr_x)"
+        );
+
+        const ordered = await captureShaderSources(spec, "constantPosition");
+        const order = ordered.vertex.match(
+            /bool isOrderMatch\(\) \{([^}]+)/
+        )?.[1];
+        expect(order).toContain("uParam_brush_x[0] <= attr_selectionField0");
+    });
+
     test("ranged interval shaders require overlap inside both brush edges", async () => {
         const sources = await captureShaderSources({
             data: { values: [{ start: 4, end: 8 }] },

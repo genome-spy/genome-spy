@@ -12,7 +12,7 @@ import {
  * @typedef {{param: string, empty: boolean, project?: import("../spec/channel.js").ParameterPredicate["project"]}} SelectionLeaf
  * @typedef {{selectionActive: string}} SelectionActivity
  * @typedef {SelectionLeaf | SelectionActivity | {all: readonly SelectionPredicateTree[]} | {any: readonly SelectionPredicateTree[]} | {not: SelectionPredicateTree}} SelectionPredicateTree
- * @typedef {{component: string, input: string, field: string, secondaryInput?: string, secondaryField?: string, hitTest?: "intersects" | "encloses" | "endpoints"}} SelectionProjection
+ * @typedef {{component: string, input: string, field: string, fieldTarget?: {field: string}, location?: import("../types/embedApi.js").SpecLocation, secondaryInput?: string, secondaryField?: string, hitTest?: "intersects" | "encloses" | "endpoints"}} SelectionProjection
  * @typedef {{param: string, type: "single" | "multi" | "interval" | "categories", empty: boolean, projections?: SelectionProjection[]} | {selectionActive: {param: string, type: "single" | "multi" | "interval" | "categories", components: string[]}} | {all: readonly ResolvedSelectionPredicate[]} | {any: readonly ResolvedSelectionPredicate[]} | {not: ResolvedSelectionPredicate}} ResolvedSelectionPredicate
  */
 
@@ -73,7 +73,11 @@ export function normalizeSelectionPredicateTree(condition) {
                     Object.keys(node).some(
                         (key) => !["param", "empty", "project"].includes(key)
                     ) ||
-                    typeof (node.empty ?? true) !== "boolean"
+                    typeof (node.empty ?? true) !== "boolean" ||
+                    ("project" in node &&
+                        (!node.project ||
+                            typeof node.project !== "object" ||
+                            Array.isArray(node.project)))
                 ) {
                     throw new Error("Invalid selection parameter predicate.");
                 }
@@ -226,7 +230,7 @@ export function selectionPredicateMatchesWhenEmpty(tree) {
  *
  * @param {SelectionPredicateTree} tree
  * @param {import("../spec/channel.js").Encoding} encoding
- * @param {{findValue: (name: string) => any, findSelectionCapability?: (name: string) => {type: "single" | "multi" | "categories" | "interval", components: {component: string, type?: import("../spec/channel.js").Type}[]} | undefined}} runtime
+ * @param {{findValue: (name: string) => any, findSelectionCapability?: (name: string) => {type: "single" | "multi" | "categories" | "interval", components: {component: string, type?: import("../spec/channel.js").Type}[]} | undefined, getSpecLocation?: import("../paramRuntime/viewParamRuntime.js").default["getSpecLocation"]}} runtime
  * @param {"intersects" | "encloses" | "endpoints"} hitTestMode
  * @param {(channel: "x" | "x2" | "y" | "y2") => import("../spec/channel.js").Type | undefined} [getType]
  * @param {(channel: import("../spec/channel.js").ChannelWithScale) => import("../types/encoder.js").VegaScale} [getScale]
@@ -325,6 +329,11 @@ export function resolveSelectionPredicateTree(
                       node.project
                   )[component]
                 : component;
+            if (typeof target !== "string") {
+                throw new Error(
+                    `Selection "${name}" requires a categorical channel target.`
+                );
+            }
             const input = resolveCategoryInput(
                 encoding,
                 /** @type {import("../spec/parameter.js").CategorySelectionChannel} */ (
@@ -362,34 +371,63 @@ export function resolveSelectionPredicateTree(
             );
         }
         const projections = declared.components.map(({ component, type }) => {
+            const target =
+                /** @type {Record<string, string | {field: string}>} */ (
+                    node.project
+                )?.[component];
+            if (node.project && typeof target !== "string") {
+                if (
+                    !target ||
+                    typeof target !== "object" ||
+                    Object.keys(target).length !== 1 ||
+                    typeof target.field !== "string" ||
+                    !target.field.trim()
+                ) {
+                    throw new Error(
+                        `Selection "${name}" project target for "${component}" must be a channel or a field object.`
+                    );
+                }
+                if (
+                    type !== "quantitative" ||
+                    !["x", "y"].includes(component)
+                ) {
+                    throw new Error(
+                        `Selection "${name}" field targets require quantitative positional intervals.`
+                    );
+                }
+                return {
+                    component,
+                    input: component,
+                    field: target.field,
+                    fieldTarget: target,
+                    location: runtime.getSpecLocation?.(target, ["field"]),
+                };
+            }
+            const input = typeof target === "string" ? target : component;
             if (isGradientSelectionChannel(component)) {
-                const target =
-                    /** @type {Record<string,string>} */ (node.project)?.[
-                        component
-                    ] ?? component;
                 const candidates =
-                    target === "color" ? ["color", "fill", "stroke"] : [target];
-                const input = candidates.find(
+                    input === "color" ? ["color", "fill", "stroke"] : [input];
+                const gradientInput = candidates.find(
                     (input) =>
                         definitions[input] &&
                         "field" in definitions[input] &&
                         !("condition" in definitions[input])
                 );
-                const definition = definitions[input];
+                const definition = definitions[gradientInput];
                 if (
-                    !input ||
-                    !isGradientSelectionChannel(target) ||
+                    !gradientInput ||
+                    !isGradientSelectionChannel(input) ||
                     definition.type !== "quantitative"
                 )
                     throw new Error(
-                        `Selection "${name}" requires an unconditional quantitative input for "${target}".`
+                        `Selection "${name}" requires an unconditional quantitative input for "${input}".`
                     );
-                return { component, input, field: definition.field };
+                return {
+                    component,
+                    input: gradientInput,
+                    field: definition.field,
+                };
             }
-            const input =
-                /** @type {Record<string, string> | undefined} */ (
-                    node.project
-                )?.[component] ?? component;
             if (![component, component + "2"].includes(input)) {
                 throw new Error(
                     `Selection "${name}" has unsupported component "${component}".`
@@ -470,8 +508,9 @@ export function compileSelectionPredicateTree(tree, getSelection) {
         return (datum) => !child(datum);
     }
     if ("selectionActive" in tree) {
-        const { param } = tree.selectionActive;
-        return () => isSelectionPredicateActive(getSelection(param));
+        const { param, components } = tree.selectionActive;
+        return () =>
+            isSelectionPredicateActive(getSelection(param), components);
     }
     const { param, type, empty } = tree;
     if (type === "categories") {
@@ -509,17 +548,18 @@ export function compileSelectionPredicateTree(tree, getSelection) {
     }
     const inputs = tree.projections.map((projection) => ({
         ...projection,
-        read: field(projection.field),
+        read: field(projection.field, undefined, projection.location),
         readSecondary: projection.secondaryField
             ? field(projection.secondaryField)
             : undefined,
     }));
+    const components = inputs.map(({ component }) => component);
     return (datum) => {
         const selection =
             /** @type {import("../types/selectionTypes.js").IntervalSelection} */ (
                 getSelection(param)
             );
-        if (!isSelectionPredicateActive(selection)) {
+        if (!isSelectionPredicateActive(selection, components)) {
             return empty;
         }
         for (const input of inputs) {
@@ -529,7 +569,8 @@ export function compileSelectionPredicateTree(tree, getSelection) {
             const first = input.read(datum);
             const second = input.readSecondary?.(datum);
             if (
-                isGradientSelectionChannel(input.component) &&
+                (input.fieldTarget ||
+                    isGradientSelectionChannel(input.component)) &&
                 !Number.isFinite(first)
             )
                 return false;
@@ -555,12 +596,17 @@ export function compileSelectionPredicateTree(tree, getSelection) {
     };
 }
 
-/** @param {import("../types/selectionTypes.js").Selection} selection */
-export function isSelectionPredicateActive(selection) {
+/**
+ * @param {import("../types/selectionTypes.js").Selection} selection
+ * @param {readonly string[]} [components]
+ */
+export function isSelectionPredicateActive(selection, components) {
     if (selection.type === "interval") {
-        return Object.values(selection.intervals).every(
-            (interval) => !!interval
+        const intervals = /** @type {Record<string, number[] | null>} */ (
+            selection.intervals
         );
+        const selected = components ?? Object.keys(intervals);
+        return selected.length > 0 && selected.every((key) => !!intervals[key]);
     }
     return isSelectionActive(selection);
 }

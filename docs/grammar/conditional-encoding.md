@@ -126,8 +126,7 @@ Each mapped input must encode a nominal or ordinal field with a discrete scale.
 For conditional encodings, membership uses the field even when a constant value
 is displayed. Identity uses raw typed values, independently of scale domains,
 palettes, and shape codes. These rules also apply to conditional order and
-named/logical predicates. Interval mappings retain the same-axis endpoint and
-data-type requirements below.
+named/logical predicates.
 
 ## Testing Different Link Endpoints
 
@@ -136,9 +135,10 @@ marks, its second endpoint according to the mark's hit-test mode. Use
 `"project": { "x": "x2" }` to test the selected x interval against `x2` alone.
 Predicates may test the same selection against different endpoints.
 
-`project` is a GenomeSpy extension. Map every component declared by the
-selection to an unconditional field encoding on the same axis and of the same
-type. Quantitative, index, and locus types are supported.
+`project` is a GenomeSpy extension. For an endpoint target, use an unconditional
+field encoding on the same axis and of the same type. Quantitative, index, and
+locus types are supported. An explicit projection must map every component of
+the selection.
 
 In this example, the upper brush tests each link's `x2` (target), and the
 lower brush tests `x` (source). Links keep their color when they match both;
@@ -148,6 +148,21 @@ EXAMPLE examples/docs/grammar/conditional-encoding/endpoint-brushes.json height=
 
 For endpoint brushes, hover, and several conditional channels, see the
 [PISA Squid Plot](../examples/genomic-data/bpreveal-pisa-squid.md).
+
+## Linking Different Embeddings
+
+A quantitative positional brush can test a data field directly. For example,
+`"project": { "x": { "field": "rnaX" }, "y": { "field": "rnaY" } }` tests RNA
+coordinates in a plot that positions the same cells by their ATAC coordinates.
+The consuming view needs both RNA fields in its data. Cells with missing or
+nonnumeric values in those fields fall outside an active brush. Raster marks use
+cell extents for interval tests.
+
+Declare the brush parameter in a common ancestor and use `"push": "outer"` on
+the view that owns the brush. In the example, drag in the RNA plot to follow
+the same cells in the ATAC plot. The data are synthetic.
+
+EXAMPLE examples/docs/grammar/conditional-encoding/paired-scatterplots.json height=260
 
 ## Raster Cells
 

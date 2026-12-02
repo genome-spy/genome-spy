@@ -52,6 +52,70 @@ const interval = (name) => ({
 });
 
 describe("logical selection predicates", () => {
+    test("a mixed interval projection reads the raw field and the encoded channel", () => {
+        /** @type {import("../types/selectionTypes.js").IntervalSelection} */
+        const brush = {
+            type: "interval",
+            intervals: { x: [-1, 2], y: [3, 5] },
+        };
+        const resolve = (
+            /** @type {import("../spec/channel.js").ParameterPredicate} */ condition
+        ) =>
+            resolveSelectionPredicateTree(
+                normalizeSelectionPredicateTree(condition),
+                { y: { field: "displayY", type: "quantitative" } },
+                {
+                    findValue: () => brush,
+                    findSelectionCapability: () => ({
+                        type: "interval",
+                        components: ["x", "y"].map((component) => ({
+                            component,
+                            type: "quantitative",
+                        })),
+                    }),
+                },
+                "intersects"
+            );
+        const condition = {
+            param: "brush",
+            project: { x: { field: "sourceX" }, y: /** @type {const} */ ("y") },
+        };
+        const matches = compileSelectionPredicateTree(
+            resolve(condition),
+            () => brush
+        );
+        expect(matches({ sourceX: -1, displayY: 3 })).toBe(true);
+        expect(matches({ sourceX: 2, displayY: 3 })).toBe(false);
+        expect(matches({ sourceX: 0, displayY: 5 })).toBe(false);
+        expect(matches({ sourceX: null, displayY: 3 })).toBe(false);
+        expect(matches({ sourceX: "0", displayY: 3 })).toBe(false);
+
+        brush.intervals.x = [0, 0];
+        expect(matches({ sourceX: 0, displayY: 3 })).toBe(false);
+        brush.intervals.x = null;
+        expect(matches({ sourceX: 2, displayY: 5 })).toBe(true);
+        brush.intervals = {};
+        expect(matches({ sourceX: 2, displayY: 5 })).toBe(true);
+        expect(
+            compileSelectionPredicateTree(
+                resolve({ ...condition, empty: false }),
+                () => brush
+            )({
+                sourceX: 0,
+                displayY: 3,
+            })
+        ).toBe(false);
+        expect(() =>
+            resolve({ param: "brush", project: { x: { field: "sourceX" } } })
+        ).toThrow("must cover its declared components");
+        expect(() =>
+            resolve({
+                ...condition,
+                project: { ...condition.project, x: { field: "" } },
+            })
+        ).toThrow("must be a channel or a field object");
+    });
+
     test("active zero-span selections match no ranges even with empty fallback", () => {
         /** @type {Record<string, any>} */
         const values = {
