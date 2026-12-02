@@ -1,4 +1,5 @@
 import { primaryPositionalChannels } from "../../encoder/encoder.js";
+import ScaleResolution from "../../scales/scaleResolution.js";
 import {
     FlexDimensions,
     addPxToSizeDef,
@@ -344,10 +345,14 @@ export default class GridView extends ContainerView {
      * @param {View[]} views
      */
     setChildren(views) {
-        for (const gridChild of this.#children) {
-            this.#disposeGridChild(gridChild);
+        if (this.#children.length) {
+            ScaleResolution.batchMemberRemovals(this.context, () => {
+                for (const gridChild of this.#children) {
+                    this.#disposeGridChild(gridChild);
+                }
+                this.#children = [];
+            });
         }
-        this.#children = [];
         for (const view of views) {
             this.appendChild(view);
         }

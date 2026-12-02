@@ -113,6 +113,9 @@ export { INDEX, LOCUS, NOMINAL, ORDINAL, QUANTITATIVE };
  * @implements {ScaleResolutionApi}
  */
 export default class ScaleResolution {
+    /** @type {WeakMap<import("../types/viewContext.js").default, Set<ScaleResolution>>} */
+    static #pendingMemberRemovals = new WeakMap();
+
     /**
      * @typedef {import("../types/scaleResolutionApi.js").ScaleResolutionApi} ScaleResolutionApi
      * @typedef {import("../types/scaleResolutionApi.js").ScaleResolutionEventType} ScaleResolutionEventType
@@ -673,10 +676,41 @@ export default class ScaleResolution {
         }
     }
 
-    #membersChanged() {
+    /** @param {Set<ScaleResolution>} [batch] */
+    #membersChanged(batch) {
         if (this.#disposed) return;
         this.#invalidateMembership();
-        this.#syncMembers();
+        if (batch && this.#scaleManager.scale && this.#viewLevelScaleProps) {
+            batch.add(this);
+        } else {
+            this.#syncMembers();
+        }
+    }
+
+    /**
+     * Unregister members immediately and group refreshes for scales with fixed owners.
+     * @param {import("../types/viewContext.js").default} context
+     * @param {() => void} remove
+     */
+    static batchMemberRemovals(context, remove) {
+        if (this.#pendingMemberRemovals.has(context)) return remove();
+
+        const affected = new Set();
+        this.#pendingMemberRemovals.set(context, affected);
+        try {
+            remove();
+        } finally {
+            this.#pendingMemberRemovals.delete(context);
+            this.#flushMemberRemovals(affected);
+        }
+    }
+
+    /** @param {Set<ScaleResolution>} batch */
+    static #flushMemberRemovals(batch) {
+        for (const resolution of batch) {
+            batch.delete(resolution);
+            resolution.#syncMembers();
+        }
     }
 
     /**
@@ -751,8 +785,22 @@ export default class ScaleResolution {
         }
         this.#addMember(member);
         return () => {
+            const batch = this.#disposed
+                ? undefined
+                : ScaleResolution.#pendingMemberRemovals.get(
+                      member.view.context
+                  );
+            if (
+                batch?.size &&
+                this.#members.has(member) &&
+                ((this.#members.size === 1 && !this.isExplicitlyOwned()) ||
+                    (this.#scaleManager.scale && !this.#viewLevelScaleProps))
+            ) {
+                // Refresh queued consumers before a peer is rebound or removed.
+                ScaleResolution.#flushMemberRemovals(batch);
+            }
             const removed = this.#members.delete(member);
-            if (removed) this.#membersChanged();
+            if (removed) this.#membersChanged(batch);
             return (
                 removed && this.#members.size === 0 && !this.isExplicitlyOwned()
             );
