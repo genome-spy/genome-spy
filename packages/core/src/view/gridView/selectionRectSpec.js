@@ -1,7 +1,6 @@
 import { primaryPositionalChannels } from "../../encoder/encoder.js";
 
 export const INTERVAL_DRAG_ACTIVE_PARAM = "intervalDragActive";
-export const INTERVAL_RESIZE_CURSOR_PARAM = "intervalResizeCursor";
 
 /**
  * @typedef {import("../../spec/channel.js").PrimaryPositionalChannel} PrimaryPositionalChannel
@@ -50,10 +49,6 @@ export function createSelectionRectSpec({
             {
                 name: INTERVAL_DRAG_ACTIVE_PARAM,
                 value: false,
-            },
-            {
-                name: INTERVAL_RESIZE_CURSOR_PARAM,
-                value: "",
             },
         ],
         resolve: {
@@ -112,7 +107,7 @@ export function createSelectionRectSpec({
             style: "selection-brush",
             clip,
             cursor: brushMarkProps.cursor ?? {
-                expr: `${INTERVAL_RESIZE_CURSOR_PARAM} || (${INTERVAL_DRAG_ACTIVE_PARAM} ? 'grabbing' : 'move')`,
+                expr: `${INTERVAL_DRAG_ACTIVE_PARAM} ? 'grabbing' : 'move'`,
             },
             ...brushMarkProps,
         },

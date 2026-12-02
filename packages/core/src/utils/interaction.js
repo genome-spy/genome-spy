@@ -53,6 +53,12 @@ export default class Interaction {
      */
     markHit;
 
+    /**
+     * Cursor claimed by a gesture at this pointer location.
+     * @type {string | undefined}
+     */
+    cursor;
+
     /** @type {MouseEvent} */
     #primitiveMouseEventProxy;
 

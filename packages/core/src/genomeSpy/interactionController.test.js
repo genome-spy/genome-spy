@@ -208,22 +208,26 @@ describe("InteractionController", () => {
         dispose();
     });
 
-    it("maps pointer coordinates through CSS-scaled canvas bounds", () => {
+    it("maps pointer coordinates through CSS-scaled canvas bounds with borders", () => {
         installEventTargetDocument();
         globalThis.MouseEvent = /** @type {any} */ (class extends Event {});
         const canvas = new CanvasStub();
-        canvas.clientWidth = 100;
-        canvas.clientHeight = 80;
+        canvas.clientLeft = 4;
+        canvas.clientTop = 2;
+        const borderedCanvas = Object.assign(canvas, {
+            offsetWidth: 108,
+            offsetHeight: 84,
+        });
         canvas.getBoundingClientRect = () => ({
             left: 10,
             top: 20,
-            width: 50,
-            height: 40,
+            width: 54,
+            height: 42,
         });
 
         const route = vi.fn();
         const { controller } = createMinimalInteractionController({
-            canvas,
+            canvas: borderedCanvas,
             tooltip: { sticky: false, visible: false },
             propagateInteraction: route,
         });
@@ -231,8 +235,8 @@ describe("InteractionController", () => {
         const dispose = controller.registerInteractionEvents();
         canvas.dispatchEvent(
             createPointerEvent("pointermove", {
-                clientX: 35,
-                clientY: 40,
+                clientX: 37,
+                clientY: 41,
             })
         );
 

@@ -2,10 +2,7 @@ import { createGeneratedChromeOverlay } from "./generatedChromeOverlay.js";
 import { createSelectionRectSpec } from "./selectionRectSpec.js";
 import { createIntervalSelection } from "../../selection/selection.js";
 
-export {
-    INTERVAL_DRAG_ACTIVE_PARAM,
-    INTERVAL_RESIZE_CURSOR_PARAM,
-} from "./selectionRectSpec.js";
+export { INTERVAL_DRAG_ACTIVE_PARAM } from "./selectionRectSpec.js";
 
 /**
  * @typedef {import("../../spec/channel.js").PrimaryPositionalChannel} PrimaryPositionalChannel

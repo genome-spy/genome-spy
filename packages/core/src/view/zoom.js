@@ -171,11 +171,8 @@ export function interactionToZoom(
 
         const mouseEvent = event.mouseEvent;
         mouseEvent.preventDefault();
-        const dragTarget = /** @type {HTMLCanvasElement} */ (
-            mouseEvent.currentTarget
-        );
-        let prevPoint = Point.fromMouseEvent(mouseEvent, dragTarget);
-        const startPoint = prevPoint;
+        const startPoint = event.point;
+        let prevPoint = startPoint;
 
         /** @type {"x" | "y" | undefined} */
         let lockedAxis;
@@ -192,7 +189,7 @@ export function interactionToZoom(
         };
 
         const onMove = /** @param {PointerEvent} moveEvent */ (moveEvent) => {
-            const point = Point.fromMouseEvent(moveEvent, dragTarget);
+            const point = Point.fromCanvasEvent(moveEvent);
 
             if (lockAxis && !lockedAxis) {
                 const total = point.subtract(startPoint);

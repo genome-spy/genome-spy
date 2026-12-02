@@ -3,28 +3,39 @@
  * Maybe we should use a vector instead?
  */
 export default class Point {
-    /**
-     * @param {MouseEvent} event
-     * @param {HTMLCanvasElement} [canvas]
-     */
-    static fromMouseEvent(event, canvas) {
-        if (!canvas || typeof canvas.getBoundingClientRect !== "function") {
-            return new Point(event.clientX, event.clientY);
-        }
+    /** @param {MouseEvent} event */
+    static fromMouseEvent(event) {
+        return new Point(event.clientX, event.clientY);
+    }
 
+    /** @param {MouseEvent} event */
+    static fromCanvasEvent(event) {
+        const canvas = /** @type {HTMLCanvasElement} */ (event.currentTarget);
+        return canvas?.getBoundingClientRect
+            ? Point.fromCanvas(canvas, event.clientX, event.clientY)
+            : Point.fromMouseEvent(event);
+    }
+
+    /**
+     * Converts viewport coordinates to the canvas's unscaled CSS coordinates.
+     * @param {HTMLCanvasElement} canvas
+     * @param {number} clientX
+     * @param {number} clientY
+     */
+    static fromCanvas(canvas, clientX, clientY) {
         const rect = canvas.getBoundingClientRect();
         const scaleX =
-            rect.width > 0 && canvas.clientWidth > 0
-                ? canvas.clientWidth / rect.width
+            rect.width > 0 && canvas.offsetWidth > 0
+                ? canvas.offsetWidth / rect.width
                 : 1;
         const scaleY =
-            rect.height > 0 && canvas.clientHeight > 0
-                ? canvas.clientHeight / rect.height
+            rect.height > 0 && canvas.offsetHeight > 0
+                ? canvas.offsetHeight / rect.height
                 : 1;
 
         return new Point(
-            (event.clientX - rect.left - canvas.clientLeft) * scaleX,
-            (event.clientY - rect.top - canvas.clientTop) * scaleY
+            (clientX - rect.left) * scaleX - canvas.clientLeft,
+            (clientY - rect.top) * scaleY - canvas.clientTop
         );
     }
 
