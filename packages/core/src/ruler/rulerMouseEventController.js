@@ -219,11 +219,17 @@ export class RulerMouseEventController {
             this.channels,
             event.point
         );
-        const viewOffset = Point.fromMouseEvent(event.mouseEvent).subtract(
-            new Point(event.point.x, event.point.y)
+        const dragTarget = /** @type {HTMLCanvasElement} */ (
+            event.mouseEvent.currentTarget
         );
+        const viewOffset = Point.fromMouseEvent(
+            event.mouseEvent,
+            dragTarget
+        ).subtract(new Point(event.point.x, event.point.y));
         const onMove = (/** @type {MouseEvent} */ pointer) => {
-            const point = Point.fromMouseEvent(pointer).subtract(viewOffset);
+            const point = Point.fromMouseEvent(pointer, dragTarget).subtract(
+                viewOffset
+            );
             this.#setValue(this.#pointToRulerValue(point, projectionCoords));
         };
 

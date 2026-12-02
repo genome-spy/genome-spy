@@ -29,6 +29,15 @@ const EDGE_HIT_TOLERANCE = 5;
 const MIN_RESIZE_SPAN_PX = 1;
 
 /**
+ * Keeps a center zone available for translating narrow brushes.
+ *
+ * @param {number} size
+ */
+function getInwardResizeTolerance(size) {
+    return Math.min(EDGE_HIT_TOLERANCE, Math.max(0, (size - 1) / 2));
+}
+
+/**
  * @typedef {object} IntervalSelectionHost
  * @property {import("../view.js").default} view
  * @property {import("../containerView.js").default} layoutParent
@@ -477,28 +486,58 @@ export class IntervalSelectionController {
                 return null;
             }
 
-            /** @type {{ channel: "x" | "y", side: "start" | "end", cursor: "ew-resize" | "ns-resize", distance: number }[]} */
+            const xTolerance = getInwardResizeTolerance(rectangle.width);
+            const yTolerance = getInwardResizeTolerance(rectangle.height);
+
+            // Use an inclusive check for hit detection to allow edges to be resized.
+            // We allow a 2.0px outward tolerance to match the visual stroke width
+            // plus anti-aliasing padding (aaPadding) in the WebGL picking buffer.
+            // This prevents the default "move" cursor from flashing when the mouse
+            // touches the exact boundary of the rendered stroke.
+            const outwardTolerance = 2.0;
+
+            if (
+                point.x < rectangle.x - outwardTolerance ||
+                point.x > rectangle.x2 + outwardTolerance ||
+                point.y < rectangle.y - outwardTolerance ||
+                point.y > rectangle.y2 + outwardTolerance
+            ) {
+                return null;
+            }
+
+            /** @type {{ channel: "x" | "y", side: "start" | "end", intervalSide: "start" | "end", cursor: "ew-resize" | "ns-resize", distance: number }[]} */
             const hits = [];
 
             if (
                 channels.includes("x") &&
-                point.y >= rectangle.y - EDGE_HIT_TOLERANCE &&
-                point.y <= rectangle.y2 + EDGE_HIT_TOLERANCE
+                point.y >= rectangle.y - outwardTolerance &&
+                point.y <= rectangle.y2 + outwardTolerance
             ) {
                 const leftDistance = Math.abs(point.x - rectangle.x);
                 const rightDistance = Math.abs(point.x - rectangle.x2);
-                if (leftDistance <= EDGE_HIT_TOLERANCE) {
+                const isLeftOutward = point.x < rectangle.x;
+                const isRightOutward = point.x > rectangle.x2;
+
+                if (
+                    leftDistance <=
+                    (isLeftOutward ? outwardTolerance : xTolerance)
+                ) {
                     hits.push({
                         channel: "x",
                         side: "start",
+                        intervalSide: "start",
                         cursor: getResizeCursor("x"),
                         distance: leftDistance,
                     });
                 }
-                if (rightDistance <= EDGE_HIT_TOLERANCE) {
+                if (
+                    rightDistance <=
+                    (isRightOutward ? outwardTolerance : xTolerance)
+                ) {
                     hits.push({
                         channel: "x",
                         side: "end",
+                        intervalSide: "end",
                         cursor: getResizeCursor("x"),
                         distance: rightDistance,
                     });
@@ -507,23 +546,34 @@ export class IntervalSelectionController {
 
             if (
                 channels.includes("y") &&
-                point.x >= rectangle.x - EDGE_HIT_TOLERANCE &&
-                point.x <= rectangle.x2 + EDGE_HIT_TOLERANCE
+                point.x >= rectangle.x - outwardTolerance &&
+                point.x <= rectangle.x2 + outwardTolerance
             ) {
                 const topDistance = Math.abs(point.y - rectangle.y);
                 const bottomDistance = Math.abs(point.y - rectangle.y2);
-                if (topDistance <= EDGE_HIT_TOLERANCE) {
+                const isTopOutward = point.y < rectangle.y;
+                const isBottomOutward = point.y > rectangle.y2;
+
+                if (
+                    topDistance <=
+                    (isTopOutward ? outwardTolerance : yTolerance)
+                ) {
                     hits.push({
                         channel: "y",
                         side: "start",
+                        intervalSide: "end",
                         cursor: getResizeCursor("y"),
                         distance: topDistance,
                     });
                 }
-                if (bottomDistance <= EDGE_HIT_TOLERANCE) {
+                if (
+                    bottomDistance <=
+                    (isBottomOutward ? outwardTolerance : yTolerance)
+                ) {
                     hits.push({
                         channel: "y",
                         side: "end",
+                        intervalSide: "start",
                         cursor: getResizeCursor("y"),
                         distance: bottomDistance,
                     });
@@ -596,6 +646,50 @@ export class IntervalSelectionController {
             );
         };
 
+        /**
+         * @param {import("../../scales/scaleResolution.js").default} scaleResolution
+         * @param {[number, number]} interval
+         * @param {{ intervalSide: "start" | "end" }} edge
+         * @param {number} value
+         * @returns {[number, number] | undefined}
+         */
+        const resizeIntervalForChannel = (
+            scaleResolution,
+            interval,
+            edge,
+            value
+        ) => {
+            const normalized = normalizeIntervalForChannel(
+                scaleResolution,
+                edge.intervalSide === "start"
+                    ? [value, interval[1]]
+                    : [interval[0], value]
+            );
+            if (!normalized) {
+                return;
+            }
+
+            const scale = scaleResolution.getScale();
+            if (scale.type === "index" || scale.type === "locus") {
+                const [min, max] = scaleResolution.zoomExtent;
+                if (edge.intervalSide === "start") {
+                    return [
+                        Math.max(min, Math.min(normalized[0], interval[1] - 1)),
+                        interval[1],
+                    ];
+                }
+
+                return [
+                    interval[0],
+                    Math.min(max, Math.max(normalized[1], interval[0] + 1)),
+                ];
+            }
+
+            return edge.intervalSide === "start"
+                ? [normalized[0], interval[1]]
+                : [interval[0], normalized[1]];
+        };
+
         const updateResizeCursor = (/** @type {Point} */ point) => {
             if (dragging) {
                 return;
@@ -666,14 +760,20 @@ export class IntervalSelectionController {
                 clearSelection();
             }
 
-            const viewOffset = Point.fromMouseEvent(event.mouseEvent).subtract(
-                start
+            const dragTarget = /** @type {HTMLCanvasElement} */ (
+                event.mouseEvent.currentTarget
             );
+            const viewOffset = Point.fromMouseEvent(
+                event.mouseEvent,
+                dragTarget
+            ).subtract(start);
             let lastDragPoint = start;
 
             const onMove = (/** @type {PointerEvent} */ event) => {
                 let startPoint = start;
-                let endPoint = Point.fromMouseEvent(event).subtract(viewOffset);
+                let endPoint = Point.fromMouseEvent(event, dragTarget).subtract(
+                    viewOffset
+                );
                 lastDragPoint = endPoint;
 
                 if (resizeEdge && selectionRectangle) {
@@ -683,8 +783,46 @@ export class IntervalSelectionController {
                         endPoint,
                         projectionCoords
                     );
-                    startPoint = new Point(rect.x, rect.y);
-                    endPoint = new Point(rect.x2, rect.y2);
+                    const resizePoint =
+                        resizeEdge.channel === "x"
+                            ? new Point(
+                                  resizeEdge.side === "start"
+                                      ? rect.x
+                                      : rect.x2,
+                                  start.y
+                              )
+                            : new Point(
+                                  start.x,
+                                  resizeEdge.side === "start" ? rect.y : rect.y2
+                              );
+                    const resizeValue = invertPoint(
+                        resizePoint,
+                        projectionCoords
+                    )[resizeEdge.channel];
+                    const interval = selection.intervals[resizeEdge.channel];
+                    if (!interval) {
+                        return;
+                    }
+
+                    const resized = resizeIntervalForChannel(
+                        scaleResolutions[resizeEdge.channel],
+                        /** @type {[number, number]} */ (interval),
+                        resizeEdge,
+                        resizeValue
+                    );
+                    if (!resized) {
+                        return;
+                    }
+
+                    setter({
+                        ...selection,
+                        type: "interval",
+                        intervals: {
+                            ...selection.intervals,
+                            [resizeEdge.channel]: resized,
+                        },
+                    });
+                    return;
                 } else if (translatedRectangle) {
                     const offset = endPoint.subtract(start);
                     const rect = translatedRectangle.translate(

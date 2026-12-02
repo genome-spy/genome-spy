@@ -165,6 +165,18 @@ test("dragging a brush edge resizes only that side and updates the hover cursor"
             "ew-resize"
         );
 
+        listeners.get("mousemove")({
+            point: new Point(17, 25),
+            mouseEvent: canvas.event("pointermove", {
+                clientX: 17,
+                clientY: 25,
+            }),
+        });
+        expect(overlayParamRuntime.setValue).toHaveBeenLastCalledWith(
+            INTERVAL_RESIZE_CURSOR_PARAM,
+            ""
+        );
+
         expect(drag(22, 40)).toEqual([4, 6]);
         expect(drag(58, 80)).toEqual([4, 8]);
 
@@ -173,6 +185,265 @@ test("dragging a brush edge resizes only that side and updates the hover cursor"
             INTERVAL_RESIZE_CURSOR_PARAM,
             ""
         );
+    } finally {
+        controller.dispose();
+        view.disposeSubtree();
+    }
+});
+
+test("resizing preserves the fixed endpoint when the brush extends beyond the visible domain", async () => {
+    const { view, context } = await createHeadlessEngine({
+        params: [{ name: "brush", value: { type: "interval", intervals: {} } }],
+        data: { values: [{ x: 0 }, { x: 10 }] },
+        mark: "point",
+        encoding: {
+            x: {
+                field: "x",
+                type: "quantitative",
+                axis: null,
+                scale: {
+                    domain: [0, 10],
+                    zoom: true,
+                    clamp: true,
+                },
+            },
+        },
+    });
+    await view.getScaleResolution("x").zoomTo([0, 5], 0);
+
+    const coords = Rectangle.create(0, 0, 100, 50);
+    const listeners = new Map();
+    view.addInteractionListener = (type, listener) => {
+        listeners.set(type, listener);
+    };
+    const controller = new IntervalSelectionController(
+        {
+            view,
+            context,
+            layoutParent: /** @type {any} */ (view),
+            getInteractionCoords: () => coords,
+            getProjectionCoords: () => coords,
+        },
+        "brush",
+        { name: "brush", select: { type: "interval" } },
+        { type: "interval", encodings: ["x"], on: { type: "mousedown" } },
+        view.paramRuntime,
+        false
+    );
+    const canvas = new PointerCanvas();
+
+    try {
+        view.paramRuntime.setValue("brush", {
+            type: "interval",
+            intervals: { x: [2, 6] },
+        });
+
+        const pointerEvent = canvas.event("pointerdown", {
+            clientX: 40,
+            clientY: 25,
+        });
+        listeners.get("mousedown")({
+            point: new Point(40, 25),
+            mouseEvent: pointerEvent,
+            proxiedMouseEvent: {},
+            stopPropagation: vi.fn(),
+        });
+        canvas.dispatch("pointermove", { clientX: 80, clientY: 25 });
+        canvas.dispatch("pointerup", { clientX: 80, clientY: 25 });
+
+        expect(view.paramRuntime.getValue("brush").intervals.x).toEqual([4, 6]);
+    } finally {
+        controller.dispose();
+        view.disposeSubtree();
+    }
+});
+
+test("resizing an index brush keeps at least one snapped domain unit", async () => {
+    const { view, context } = await createHeadlessEngine({
+        params: [{ name: "brush", value: { type: "interval", intervals: {} } }],
+        data: { values: [{ x: 0 }, { x: 10 }] },
+        mark: "point",
+        encoding: {
+            x: {
+                field: "x",
+                type: "index",
+                axis: null,
+                scale: {
+                    domain: [0, 10],
+                },
+            },
+        },
+    });
+    const coords = Rectangle.create(0, 0, 100, 50);
+    const listeners = new Map();
+    view.addInteractionListener = (type, listener) => {
+        listeners.set(type, listener);
+    };
+    const controller = new IntervalSelectionController(
+        {
+            view,
+            context,
+            layoutParent: /** @type {any} */ (view),
+            getInteractionCoords: () => coords,
+            getProjectionCoords: () => coords,
+        },
+        "brush",
+        { name: "brush", select: { type: "interval" } },
+        { type: "interval", encodings: ["x"], on: { type: "mousedown" } },
+        view.paramRuntime,
+        false
+    );
+    const canvas = new PointerCanvas();
+
+    try {
+        view.paramRuntime.setValue("brush", {
+            type: "interval",
+            intervals: { x: [2, 6] },
+        });
+
+        const pointerEvent = canvas.event("pointerdown", {
+            clientX: 20,
+            clientY: 25,
+        });
+        listeners.get("mousedown")({
+            point: new Point(20, 25),
+            mouseEvent: pointerEvent,
+            proxiedMouseEvent: {},
+            stopPropagation: vi.fn(),
+        });
+        canvas.dispatch("pointermove", { clientX: 58, clientY: 25 });
+        canvas.dispatch("pointerup", { clientX: 58, clientY: 25 });
+
+        expect(view.paramRuntime.getValue("brush").intervals.x).toEqual([5, 6]);
+    } finally {
+        controller.dispose();
+        view.disposeSubtree();
+    }
+});
+
+test("resizing a y index brush keeps at least one snapped domain unit", async () => {
+    const { view, context } = await createHeadlessEngine({
+        params: [{ name: "brush", value: { type: "interval", intervals: {} } }],
+        data: { values: [{ y: 0 }, { y: 10 }] },
+        mark: "point",
+        encoding: {
+            y: {
+                field: "y",
+                type: "index",
+                axis: null,
+                scale: {
+                    domain: [0, 10],
+                },
+            },
+        },
+    });
+    const coords = Rectangle.create(0, 0, 100, 100);
+    const listeners = new Map();
+    view.addInteractionListener = (type, listener) => {
+        listeners.set(type, listener);
+    };
+    const controller = new IntervalSelectionController(
+        {
+            view,
+            context,
+            layoutParent: /** @type {any} */ (view),
+            getInteractionCoords: () => coords,
+            getProjectionCoords: () => coords,
+        },
+        "brush",
+        { name: "brush", select: { type: "interval" } },
+        { type: "interval", encodings: ["y"], on: { type: "mousedown" } },
+        view.paramRuntime,
+        false
+    );
+    const canvas = new PointerCanvas();
+
+    try {
+        view.paramRuntime.setValue("brush", {
+            type: "interval",
+            intervals: { y: [2, 6] },
+        });
+
+        const pointerEvent = canvas.event("pointerdown", {
+            clientX: 50,
+            clientY: 46,
+        });
+        listeners.get("mousedown")({
+            point: new Point(50, 46),
+            mouseEvent: pointerEvent,
+            proxiedMouseEvent: {},
+            stopPropagation: vi.fn(),
+        });
+        canvas.dispatch("pointermove", { clientX: 50, clientY: 80 });
+        canvas.dispatch("pointerup", { clientX: 50, clientY: 80 });
+
+        expect(view.paramRuntime.getValue("brush").intervals.y).toEqual([2, 3]);
+    } finally {
+        controller.dispose();
+        view.disposeSubtree();
+    }
+});
+
+test("narrow brushes still have a center handle for translation", async () => {
+    const { view, context } = await createHeadlessEngine({
+        params: [{ name: "brush", value: { type: "interval", intervals: {} } }],
+        data: { values: [{ x: 0 }, { x: 10 }] },
+        mark: "point",
+        encoding: {
+            x: {
+                field: "x",
+                type: "quantitative",
+                axis: null,
+                scale: {
+                    domain: [0, 10],
+                    zoom: false,
+                },
+            },
+        },
+    });
+    const coords = Rectangle.create(0, 0, 100, 50);
+    const listeners = new Map();
+    view.addInteractionListener = (type, listener) => {
+        listeners.set(type, listener);
+    };
+    const controller = new IntervalSelectionController(
+        {
+            view,
+            context,
+            layoutParent: /** @type {any} */ (view),
+            getInteractionCoords: () => coords,
+            getProjectionCoords: () => coords,
+        },
+        "brush",
+        { name: "brush", select: { type: "interval" } },
+        { type: "interval", encodings: ["x"], on: { type: "mousedown" } },
+        view.paramRuntime,
+        false
+    );
+    const canvas = new PointerCanvas();
+
+    try {
+        view.paramRuntime.setValue("brush", {
+            type: "interval",
+            intervals: { x: [2, 2.8] },
+        });
+
+        const pointerEvent = canvas.event("pointerdown", {
+            clientX: 24,
+            clientY: 25,
+        });
+        listeners.get("mousedown")({
+            point: new Point(24, 25),
+            mouseEvent: pointerEvent,
+            proxiedMouseEvent: {},
+            stopPropagation: vi.fn(),
+        });
+        canvas.dispatch("pointermove", { clientX: 34, clientY: 25 });
+        canvas.dispatch("pointerup", { clientX: 34, clientY: 25 });
+
+        expect(view.paramRuntime.getValue("brush").intervals.x).toEqual([
+            3, 3.8,
+        ]);
     } finally {
         controller.dispose();
         view.disposeSubtree();

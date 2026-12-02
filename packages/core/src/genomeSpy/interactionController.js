@@ -1352,8 +1352,17 @@ function getClientDistance(a, b) {
  */
 function toCanvasPoint(canvas, clientX, clientY) {
     const rect = canvas.getBoundingClientRect();
+    const scaleX =
+        rect.width > 0 && canvas.clientWidth > 0
+            ? canvas.clientWidth / rect.width
+            : 1;
+    const scaleY =
+        rect.height > 0 && canvas.clientHeight > 0
+            ? canvas.clientHeight / rect.height
+            : 1;
+
     return new Point(
-        clientX - rect.left - canvas.clientLeft,
-        clientY - rect.top - canvas.clientTop
+        (clientX - rect.left - canvas.clientLeft) * scaleX,
+        (clientY - rect.top - canvas.clientTop) * scaleY
     );
 }
