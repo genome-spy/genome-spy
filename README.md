@@ -13,8 +13,7 @@ Documentation and examples can be found at https://genomespy.app/
 
 ## Monorepo
 
-GenomeSpy is split into several [packages](./packages/), two of which, core and
-app, are the most important:
+GenomeSpy is organized into [npm workspaces](./packages/).
 
 ### Core
 
@@ -29,52 +28,88 @@ It provides a user interface for interactive analysis of the samples, which can
 be filtered, sorted, and grouped flexibly. The app includes session handling
 with provenance, URL hashes, and bookmarks.
 
+### Playground
+
+The [playground](./packages/playground/) is a browser-based editor for GenomeSpy
+Core specifications. Start from an example, edit the JSON, and preview your
+changes in the [hosted Playground](https://genomespy.app/playground/).
+
 ### Embed Examples
 
 The [embed-examples](./packages/embed-examples/) package contains examples of
 how to embed GenomeSpy in web applications and use the
 [API](https://genomespy.app/docs/api/) for advanced use cases.
 
+### WebGPU Renderer
+
+The experimental [webgpu-renderer](./packages/webgpu-renderer/) package will
+become the main renderer in GenomeSpy v2.0. It is designed to work independently
+of GenomeSpy and may move to a separate repository once it stabilizes.
+
 ## Contributing
 
 ### Bootstrapping and running
 
-1. `git clone git@github.com:genome-spy/genome-spy.git`
-2. `cd genome-spy`
-3. `npm ci`
-4. `npm run build:schemas` (enables schema-assisted example editing)
-5. `npm start` (starts a development server with the app package)
+#### Bootstrap the checkout
+
+Use Node.js 24 and npm 10.9 or newer. Clone the repository, install workspace
+dependencies, and generate the JSON Schemas used by the Playground and by
+editors for specification completion and validation.
+
+```sh
+git clone https://github.com/genome-spy/genome-spy.git
+cd genome-spy
+npm ci
+npm run build:schemas
+```
 
 VSCode users should open `genome-spy.code-workspace` to enable the shared JSON
 Schema associations and schema-generation task without changing personal
 `.vscode/` settings.
 
-The repo-root `examples/` directory contains curated shared example
-specifications that can be accessed through URLs like
-`http://localhost:8080/?spec=examples/core/first.json`.
+#### Local development servers
 
-Use repo-root `private/` for local experiments that should not go into version
-control. The dev server serves it at
-`http://localhost:8080/?spec=private/foo.json`.
+Run the command for your workspace from the repository root and open the URL
+printed in the terminal.
 
-If you want to use or develop the core library, launch a single-page app using:
-`npm -w @genome-spy/core run dev`
+| Workspace       | Command                                      | Page to open                                       |
+| --------------- | -------------------------------------------- | -------------------------------------------------- |
+| Cohort App      | `npm -w @genome-spy/app run dev`             | `/` to browse examples                             |
+| Core            | `npm -w @genome-spy/core run dev`            | `/?spec=examples/core/first.json`                  |
+| Playground      | `npm -w @genome-spy/playground run dev`      | `/`                                                |
+| Embed Examples  | `npm -w @genome-spy/embed-examples run dev`  | `/` to browse examples                             |
+| WebGPU Renderer | `npm -w @genome-spy/webgpu-renderer run dev` | `/examples/basic.html` in a WebGPU-capable browser |
+
+`npm start` also launches the Cohort App. App and Core both default to port
+`8080`. To run them together, set a different port on one command, for example
+`PORT=8081 npm -w @genome-spy/core run dev`.
+
+App and Core serve the shared `examples/` directory. Try
+[the first Core example](http://localhost:8080/?spec=examples/core/first.json).
+Keep local experiments in the repository-root `private/` directory and open them
+with a URL such as `http://localhost:8080/?spec=private/foo.json`.
+
+- Open the Inspector from the Playground toolbar or the Cohort App menu.
+- Preview the React Component at `/reactComponent/` on the Embed Examples
+  server.
+- Preview the Documentation Embed component on the [docs site](#building-docs).
+- List the command-line dataflow benchmark scripts with
+  `npm -w @genome-spy/dataflow-bench run`.
 
 ### Building Docs
 
 The docs toolchain uses [Zensical](https://zensical.org/) in a repo-local Python
-virtual environment managed by [`uv`](https://docs.astral.sh/uv/). Install `uv`
-once on your machine, then sync the docs dependencies into `.venv` from the
-repo root:
+virtual environment managed by [`uv`](https://docs.astral.sh/uv/). After
+bootstrapping the checkout and installing `uv`, run these commands from the
+repository root to install the docs dependencies and start a local preview.
 
-1. `brew install uv` on macOS, or install `uv` on Linux using the method from
-   the upstream docs
-2. `npm ci`
-3. `npm run docs:install`
-4. `npm run docs:serve` for local preview, or `npm run build:docs` for a full build
+```sh
+npm run docs:install
+npm run docs:serve
+```
 
-Zensical caches transformed Markdown in `.cache`. The full-build command clears
-that cache.
+Use `npm run build:docs` for a full build. It clears Zensical's Markdown cache
+in `.cache`.
 
 ### Contributing guidelines
 
@@ -106,10 +141,10 @@ decisions. All non-trivial code has been reviewed by a human developer.
 Copyright (c) 2018-2026 Kari Lavikka and contributors. See [LICENSE](LICENSE)
 for details.
 
-GenomeSpy was created by Kari Lavikka as an MSc student at the [University of
-Helsinki](https://www.helsinki.fi/en) and was subsequently developed further in
-the [Systems Biology of Drug Resistance in
-Cancer](https://www.helsinki.fi/en/researchgroups/systems-biology-of-drug-resistance-in-cancer)
+GenomeSpy was created by Kari Lavikka as an MSc student at the
+[University of Helsinki](https://www.helsinki.fi/en) and was subsequently
+developed further in the
+[Systems Biology of Drug Resistance in Cancer](https://www.helsinki.fi/en/researchgroups/systems-biology-of-drug-resistance-in-cancer)
 group.
 
 Development of GenomeSpy has been supported by funding from the European Union's
@@ -121,5 +156,6 @@ Finland, and Orion Research Foundation.
 
 Contains some code copied and adapted from the following projects:
 
-- Vega and Vega-Lite ([LICENSE](https://github.com/vega/vega-lite/blob/master/LICENSE))
+- Vega and Vega-Lite
+  ([LICENSE](https://github.com/vega/vega-lite/blob/master/LICENSE))
 - TWGL ([LICENSE](https://github.com/greggman/twgl.js/blob/master/LICENSE.md))
