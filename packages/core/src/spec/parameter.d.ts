@@ -350,8 +350,9 @@ export interface PointSelectionConfig extends BaseSelectionConfig<"point"> {
     type: "point";
 
     /**
-     * Select raw categories from one unconditional nominal or ordinal field
-     * encoding with a discrete scale. Omit to select individual records.
+     * Select raw categories from one nominal or ordinal field with a discrete
+     * scale. The field can be part of a conditional encoding. Omit to select
+     * individual records.
      */
     encodings?: [CategorySelectionChannel];
 

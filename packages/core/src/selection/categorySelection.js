@@ -1,4 +1,5 @@
 import { isDiscrete } from "vega-scale";
+import { findChannelDefWithScale, isFieldDef } from "../encoder/encoder.js";
 
 /** @param {unknown} value @returns {value is import("../spec/channel.js").Scalar} */
 export function isCategoryValue(value) {
@@ -96,19 +97,22 @@ export function testCategorySelection(selection, value, empty) {
  */
 export function resolveCategoryInput(encoding, component, getScale) {
     const entries = Object.entries(
-        /** @type {Record<string, import("../spec/channel.js").MarkPropFieldDef>} */ (
+        /** @type {Record<string, import("../spec/channel.js").ChannelDef>} */ (
             encoding
         )
+    ).map(
+        ([input, definition]) =>
+            /** @type {const} */ ([input, findChannelDefWithScale(definition)])
     );
     const [input, definition] =
-        entries.find(([channel]) => channel === component) ??
+        entries.find(([input]) => input === component) ??
         entries.find(
             ([, definition]) => definition?.resolutionChannel === component
         ) ??
         [];
-    if (!definition || !("field" in definition) || "condition" in definition) {
+    if (!isFieldDef(definition)) {
         throw new Error(
-            `Category selection input "${component}" must be an unconditional field encoding.`
+            `Category selection input "${component}" must encode a field.`
         );
     }
     const scaleChannel = definition.resolutionChannel ?? component;

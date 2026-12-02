@@ -41,6 +41,7 @@ import { thresholdScale } from "@genome-spy/webgpu-renderer/scales/threshold";
 import { isLargeIndexDomain } from "../../scales/indexLikeDomainUtils.js";
 import { isExprRef } from "../../paramRuntime/paramUtils.js";
 import {
+    getEncoderDataAccessor,
     getPrimaryChannel,
     isChannelWithScale,
     isDatumDef,
@@ -240,30 +241,37 @@ export function createWebGpuMarkConfig(mark, coords, data, placementIndex) {
         throw unsupported(mark, `Mark type "${markType}" is not supported.`);
     }
 
-    for (const input of mark.nonvisualInputs) {
-        const encoder =
-            mark.encoders[
-                /** @type {import("../../spec/channel.js").Channel} */ (input)
-            ];
-        config.inputs ??= {};
-        config.inputs[input] = {
-            data: toCategoricalArray(
-                mark,
-                input,
-                data,
-                encoder.branches[0].accessor,
-                encoder.scale
-            ).values,
-            type: "u32",
-        };
-    }
-
     addOccurrenceConfig(config, placementIndex, mark, coords);
     const order = mark.getOrder?.();
     if (order) {
         config.order = {
             when: createSelectionCondition(mark, order.predicate.selection),
             matching: order.passes[0] === "matching" ? "first" : "last",
+        };
+    }
+
+    const inputs = new Map(
+        Array.from(mark.nonvisualInputs, (input) => [input, input])
+    );
+    for (const { input, membership } of CATEGORY_SELECTION_BINDINGS.get(
+        mark
+    )?.values() ?? []) {
+        if (!membership) continue;
+        const name = conditionalCategoryInput(mark, input);
+        if (name) inputs.set(name, input);
+    }
+    for (const [name, input] of inputs) {
+        const encoder = requireEncoder(mark, input);
+        config.inputs ??= {};
+        config.inputs[name] = {
+            data: toCategoricalArray(
+                mark,
+                input,
+                data,
+                getEncoderDataAccessor(encoder),
+                encoder.scale
+            ).values,
+            type: "u32",
         };
     }
 
@@ -400,6 +408,21 @@ function createBranchEncoder(mark, encoder, branch) {
 }
 
 /**
+ * A conditional channel can have a constant fallback and lack a named raw
+ * series. Bind membership directly to its field in that case.
+ *
+ * @param {import("../../marks/mark.js").default} mark
+ * @param {string} input
+ */
+function conditionalCategoryInput(mark, input) {
+    if (mark instanceof RasterMark) return undefined;
+    const { branches } = requireEncoder(mark, input);
+    return branches.length > 1 && branches.at(-1).accessor.constant
+        ? input + "Category"
+        : undefined;
+}
+
+/**
  * Converts a Core selection predicate to the renderer's selection contract.
  *
  * @param {import("../../marks/mark.js").default} mark
@@ -469,7 +492,10 @@ function createSelectionCondition(mark, predicate, cellPositions = false) {
             ),
             type: "multi",
             input:
-                mark.getType() === "text" && input === "color" ? "fill" : input,
+                conditionalCategoryInput(mark, input) ??
+                (mark.getType() === "text" && input === "color"
+                    ? "fill"
+                    : input),
             empty: predicate.empty,
         };
     }

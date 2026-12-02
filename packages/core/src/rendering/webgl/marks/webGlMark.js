@@ -32,6 +32,7 @@ import {
 } from "../gl/glslScaleGenerator.js";
 import {
     findChannelDefWithScale,
+    getEncoderDataAccessor,
     getPrimaryChannel,
     getSecondaryChannel,
     isChannelWithScale,
@@ -522,7 +523,7 @@ export default class WebGLMark {
                     const encoder =
                         this.encoders[/** @type {Channel} */ (input)];
                     const resolution = this.unitView.getScaleResolution(
-                        encoder.branches[0].accessor.scaleChannel
+                        getEncoderDataAccessor(encoder).scaleChannel
                     );
                     const runtime = this.unitView.paramRuntime;
                     const ref = runtime.getParamRef(param);

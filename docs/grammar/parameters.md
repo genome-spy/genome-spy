@@ -172,17 +172,19 @@ EXAMPLE examples/docs/grammar/parameters/point-selection.json height=250
 `select: {"type": "point", "encodings": ["color"]}` selects all records with
 matching raw values in the color field. This is a subset of
 [Vega-Lite's selection projections](https://vega.github.io/vega-lite/docs/selection.html#project):
-GenomeSpy supports one unconditional nominal or ordinal field encoding with a
-discrete scale, using `x`, `y`, `color`, `fill`, `stroke`, or `shape`. Categorical
-positions use band or point scales. Direct `fields`
-projection and multi-channel projections are not supported.
+GenomeSpy supports one nominal or ordinal field with a discrete scale, using
+`x`, `y`, `color`, `fill`, `stroke`, or `shape`. Categorical positions use band
+or point scales. The field can be part of a conditional encoding. Direct
+`fields` projection and multi-channel projections are not supported.
 
 Category selections can link plots with different scales, for example a
 categorical x axis and a shape encoding. Map the selected component to the other
 plot's input with [`project`](conditional-encoding.md#matching-categories-across-views).
 
 Add [`bind: "legend"`](legend.md#interactive-legends) to select categories
-through a symbol legend. Plot input then requires an explicit `select.on`.
+through a symbol legend. The same channel can use that selection in a
+conditional encoding, for example to color selected categories and draw excluded
+categories in gray. Plot input requires an explicit `select.on`.
 
 Initial values use channel-keyed objects such as `value: [{"color": "activated"}]`.
 See the [selection API](../api/runtime-state.md#setting-categorical-point-selections)

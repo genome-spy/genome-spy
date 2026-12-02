@@ -122,11 +122,12 @@ the selected x categories to shapes in another plot. Likewise, categories select
 through color can be tested against a categorical y input with
 `"project": {"color": "y"}`.
 
-Each mapped input must be an unconditional nominal or ordinal field encoding
-with a discrete scale. Identity uses raw typed values, independently of scale
-domains, palettes, and shape codes. These rules also apply to conditional order
-and named/logical predicates. Interval mappings retain the same-axis endpoint
-and data-type requirements below.
+Each mapped input must encode a nominal or ordinal field with a discrete scale.
+For conditional encodings, membership uses the field even when a constant value
+is displayed. Identity uses raw typed values, independently of scale domains,
+palettes, and shape codes. These rules also apply to conditional order and
+named/logical predicates. Interval mappings retain the same-axis endpoint and
+data-type requirements below.
 
 ## Testing Different Link Endpoints
 
