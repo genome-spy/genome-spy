@@ -1,0 +1,52 @@
+{
+  "description": [
+    "Synthetic GWAS Manhattan plot",
+    "Colors points by chromosome parity from the locus scale's assembly."
+  ],
+
+  "assembly": "hg38",
+
+  "data": { "url": "data/gwas-manhattan.tsv" },
+
+  "transform": [
+    {
+      "type": "lookup",
+      "from": { "lazy": { "type": "axisGenome", "channel": "x" } },
+      "key": "name",
+      "fields": "chrom",
+      "values": ["odd"],
+      "description": "Lookup chromosome parity for coloring the points."
+    },
+    { "type": "formula", "expr": "-log(datum.p) / LN10", "as": "score" }
+  ],
+
+  "scales": {
+    "x": {
+      "domain": [{ "chrom": "chr1" }, { "chrom": "chr6" }],
+      "gapPositions": "chromosomes",
+      "gapWidth": 5
+    }
+  },
+
+  "mark": { "type": "point", "size": 8, "opacity": 0.7 },
+  "encoding": {
+    "x": {
+      "chrom": "chrom",
+      "pos": "pos",
+      "type": "locus",
+      "axis": { "domain": false }
+    },
+    "y": {
+      "field": "score",
+      "type": "quantitative",
+      "axis": { "title": "-log10(p)" }
+    },
+    "color": {
+      "field": "odd",
+      "type": "nominal",
+      "scale": { "domain": [false, true], "range": ["#c46c25", "#2568a4"] },
+      "legend": null
+    },
+    "tooltip": [{ "field": "score", "title": "-log10(p)", "format": ".2f" }]
+  }
+}

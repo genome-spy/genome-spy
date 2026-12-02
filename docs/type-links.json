@@ -205,6 +205,7 @@
   "LegendResolutionBehavior": "/grammar/types/#legendresolutionbehavior",
   "LegendTitleOrient": "/grammar/types/#legendtitleorient",
   "LerpTransition": "/grammar/types/#lerptransition",
+  "LookupAxisGenomeInput": "/grammar/types/#lookupaxisgenomeinput",
   "LookupSelfInput": "/grammar/types/#lookupselfinput",
   "MarkPropExprDef": "/grammar/types/#markpropexprdef",
   "MarkProps": "/grammar/types/#markprops",

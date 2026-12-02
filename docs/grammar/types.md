@@ -541,6 +541,10 @@ See the [LinkConfig documentation](mark/link.md#properties).
 
 See the [LinkProps documentation](mark/link.md#properties).
 
+## LookupAxisGenomeInput
+
+SCHEMA LookupAxisGenomeInput
+
 ## LookupParams
 
 See the [LookupParams documentation](transform/lookup.md#parameters).

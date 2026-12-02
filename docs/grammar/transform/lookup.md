@@ -1,13 +1,12 @@
 # Lookup
 
 The `"lookup"` transform performs a keyed, one-to-one left outer join: it
-retains every input row and adds values from a matching lookup-table
-row.
+retains every input row and adds values from a matching lookup-table row.
 
-The table can use an eager [`data`](../data/eager.md) descriptor. It can contain
-inline values, load a URL in any supported format such as CSV or Parquet, or
-refer to named data. Alternatively, `{ "source": "input" }` uses the current
-input data as the lookup table.
+The table can use an eager [`data`](../data/eager.md) descriptor, such as inline
+values, a URL, or named data. It can also use the chromosome table from
+[`axisGenome`](../data/lazy.md#axis-genome). `{ "source": "input" }` uses the
+current input data as the lookup table.
 
 ## Parameters
 
@@ -64,17 +63,17 @@ Use matching `fields` and `key` arrays for a composite key, for example
 
 When the key fields have the same names in both data sets, omit `fields`. When
 `values` is omitted, lookup copies every non-key field from the table. Use
-explicit `values` and `as` to select or rename copied fields. Copied fields
-must not have the same names as primary-data fields. Implicit values
-require top-level lookup key fields.
+explicit `values` and `as` to select or rename copied fields. Copied fields must
+not have the same names as primary-data fields. Implicit values require
+top-level lookup key fields.
 
-For an example that maps nucleotide complements and codons, see [Indexed FASTA
-Six-Frame Translation](../../examples/genomic-data/indexed-fasta-six-frame-translation.md).
+For an example that maps nucleotide complements and codons, see
+[Indexed FASTA Six-Frame Translation](../../examples/genomic-data/indexed-fasta-six-frame-translation.md).
 
 ## Lookup from the input
 
-Use `{ "source": "input" }` to match rows against other rows in the input
-data. For example, these rows refer to each other through `relatedId`:
+Use `{ "source": "input" }` to match rows against other rows in the input data.
+For example, these rows refer to each other through `relatedId`:
 
 | id  | relatedId | label |
 | --- | --------- | ----- |
@@ -110,10 +109,22 @@ in different files neither match nor conflict. Likewise, if upstream data has
 been divided into facets, each facet is indexed separately.
 
 With lazy or incrementally loaded genomic data, a self-input lookup can only
-match rows loaded together. For example, a structural-variant mate outside
-the loaded genomic window is unavailable and receives `default`.
+match rows loaded together. For example, a structural-variant mate outside the
+loaded genomic window is unavailable and receives `default`.
 
 When `values` is omitted for a self-input lookup, all non-key fields from the
-matching row replace the corresponding fields in the cloned input row.
-Use explicit `values` and `as` to retain the original fields and add renamed
-mate fields.
+matching row replace the corresponding fields in the cloned input row. Use
+explicit `values` and `as` to retain the original fields and add renamed mate
+fields.
+
+## Color points by chromosome
+
+This Manhattan plot shows 5,000 synthetic associations across the first six
+chromosomes of hg38. The lookup matches each point's `chrom` to the chromosome
+table's `name` and copies `odd` for alternating colors in assembly order.
+
+`axisGenome` reads the assembly of the `x` locus scale and supplies the full
+chromosome table at every zoom level. Lookup keys match exactly, so use the
+assembly's chromosome names, such as `chr1` for hg38.
+
+EXAMPLE examples/docs/grammar/transform/lookup/gwas-manhattan.json height=245

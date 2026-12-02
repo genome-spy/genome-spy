@@ -44,8 +44,10 @@ export function getAuxiliaryDataInput(params) {
         if (isSelfLookup(lookup)) {
             return;
         }
-        if ("lazy" in lookup.from) {
-            throw new Error("Lookup tables cannot use lazy data sources.");
+        if ("lazy" in lookup.from && lookup.from.lazy.type !== "axisGenome") {
+            throw new Error(
+                "Lookup tables cannot use lazy data sources other than axisGenome."
+            );
         }
         return {
             data: /** @type {import("../../spec/data.js").DataSource} */ (

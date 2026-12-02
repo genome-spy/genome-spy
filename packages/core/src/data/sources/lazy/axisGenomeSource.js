@@ -32,11 +32,16 @@ export default class AxisGenomeSource extends SingleAxisLazySource {
         void this.load();
     }
 
+    // The full assembly is ready for viewport requests on either axis.
+    isViewportReady() {
+        return this.#loaded;
+    }
+
     /**
      * @param {import("./singleAxisLazySource.js").DataReadinessRequest} _request
      */
     isDataReadyForDomain(_request) {
-        return this.#loaded;
+        return this.isViewportReady();
     }
 }
 

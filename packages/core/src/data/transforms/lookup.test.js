@@ -1,4 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
+import { isSubtreeLazyReady } from "../../view/dataReadiness.js";
 import { createHeadlessEngine } from "../../view/testUtils.js";
 
 afterEach(() => {
@@ -174,14 +175,50 @@ test("loads and parses each VCF once while matching within file batches", async 
     expect(context.dataFlow.dataSources).toHaveLength(1);
 });
 
-test("rejects lazy lookup tables", async () => {
+test("looks up chromosome metadata from the whole axis assembly", async () => {
+    const { view } = await createHeadlessEngine({
+        assembly: "hg38",
+        data: {
+            values: [
+                { chrom: "chr1", pos: 100, score: 1 },
+                { chrom: "chr2", pos: 200, score: 2 },
+            ],
+        },
+        transform: [
+            {
+                type: "lookup",
+                from: { lazy: { type: "axisGenome", channel: "x" } },
+                key: "name",
+                fields: "chrom",
+                values: ["odd"],
+            },
+        ],
+        // The viewport excludes chr2, but the lookup table covers the assembly.
+        scales: { x: { domain: [{ chrom: "chr1" }, { chrom: "chr1" }] } },
+        mark: "point",
+        encoding: {
+            x: { chrom: "chrom", pos: "pos", type: "locus" },
+            y: { field: "score", type: "quantitative" },
+            color: { field: "odd", type: "nominal" },
+        },
+    });
+
+    expect([...view.getDataReadout().getData()]).toMatchObject([
+        { chrom: "chr1", odd: true },
+        { chrom: "chr2", odd: false },
+    ]);
+    expect(isSubtreeLazyReady(view, { y: [0, 3] })).toBe(true);
+});
+
+test("rejects viewport-dependent lookup tables", async () => {
     await expect(
         createHeadlessEngine({
             data: { values: [{ codon: "ATG" }] },
             transform: [
                 {
                     type: "lookup",
-                    from: { lazy: { type: "axisGenome", channel: "x" } },
+                    // @ts-expect-error Runtime also rejects this authored spec.
+                    from: { lazy: { type: "axisTicks", channel: "x" } },
                     key: "name",
                     fields: ["codon"],
                     values: ["name"],

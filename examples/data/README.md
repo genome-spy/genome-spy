@@ -28,12 +28,22 @@ If a local fixture is adapted from an external public dataset, document the
 provenance in the consuming example or docs page instead of treating it as an
 opaque vendor drop.
 
+## Synthetic GWAS
+
+`gwas-manhattan.tsv` contains 5,000 unique zero-based positions sampled
+uniformly across hg38 chromosomes 1–6 with Python's `random.Random(7281)`. In
+genomic order, the same generator draws z-scores with unit variance and a zero
+mean except for Gaussian mean shifts near three simulated loci. Their center,
+width (standard deviation), and peak shift are 97 Mb, 1.5 Mb, and 5.1 on `chr2`,
+118 Mb, 1.1 Mb, and 6.4 on `chr4`, and 76 Mb, 1.7 Mb, and 4.5 on `chr6`. The `p`
+column stores two-sided normal p-values to four significant digits.
+
 ## Weighted network
 
-`weighted-network.json` contains 20 nodes and 48 undirected links, sampled without
-replacement from the 190 possible pairs using Python's `random.Random(657)`.
-The same generator assigns independent uniform weights between 0 and 1, rounded
-to three decimal places. Node positions were precomputed from the connected
-graph with NetworkX 3.7's weighted
+`weighted-network.json` contains 20 nodes and 48 undirected links, sampled
+without replacement from the 190 possible pairs using Python's
+`random.Random(657)`. The same generator assigns independent uniform weights
+between 0 and 1, rounded to three decimal places. Node positions were
+precomputed from the connected graph with NetworkX 3.7's weighted
 Fruchterman–Reingold layout (`spring_layout`, seed 657, 1,000 iterations), then
 uniformly scaled and centered within `[0.06, 0.94]`.

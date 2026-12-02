@@ -4,6 +4,7 @@ import {
     Scalar,
 } from "./channel.js";
 import {
+    AxisGenomeData,
     DataSource,
     Generator,
     InlineData,
@@ -239,6 +240,11 @@ export interface CrossParams extends TransformParamsBase {
     from: CrossInput;
 }
 
+export interface LookupAxisGenomeInput extends Omit<LazyData, "lazy"> {
+    /** Selects the locus scale that supplies the chromosome table. */
+    lazy: AxisGenomeData;
+}
+
 export interface LookupSelfInput {
     /**
      * Use the current input data as the lookup table. Lookup reads all records
@@ -252,10 +258,11 @@ export interface LookupParams extends TransformParamsBase, LookupMatchParams {
     type: "lookup";
 
     /**
-     * The non-lazy data source that provides the lookup table, or the current
-     * input data.
+     * The lookup table can use eager data, the full assembly from
+     * `axisGenome`, or the current input data.
      */
-    from: DataSource | LookupSelfInput;
+    from:
+        Exclude<DataSource, LazyData> | LookupAxisGenomeInput | LookupSelfInput;
 }
 
 export interface CoordinateLookupInput {
