@@ -9,6 +9,7 @@ import Tooltip from "@genome-spy/core/utils/ui/tooltip.js";
 import { createTestViewContext } from "@genome-spy/core/view/testUtils.js";
 import Rectangle from "@genome-spy/core/view/layout/rectangle.js";
 import ViewRenderingContext from "@genome-spy/core/view/renderingContext/viewRenderingContext.js";
+import { SampleLabelView } from "../sampleLabelView.js";
 import {
     createSampleViewStub,
     createStoreStub,
@@ -106,6 +107,7 @@ async function waitForCondition(condition) {
  *     entities: Record<string, any>,
  *   },
  *   sampleDataEntities?: Record<string, { indexNumber: number }>,
+ *   withSampleLabels?: boolean,
  * }} [options]
  */
 async function createMetadataViewTestHarness(options = {}) {
@@ -118,6 +120,7 @@ async function createMetadataViewTestHarness(options = {}) {
             /** @type {any} */ ({
                 transition,
                 requestRender,
+                cancelTransition: vi.fn(),
             })
         );
     context.requestLayoutReflow = () => undefined;
@@ -174,6 +177,14 @@ async function createMetadataViewTestHarness(options = {}) {
         /** @type {any} */ (sampleView)
     );
     sampleView.setChildren([metadataView]);
+    if (options.withSampleLabels) {
+        sampleView.appendChild(
+            new SampleLabelView(
+                /** @type {any} */ (sampleView),
+                /** @type {any} */ (sampleView)
+            )
+        );
+    }
     await initializeColumnarViewData(sampleView);
 
     sampleView.sampleHierarchy.sampleMetadata = sampleMetadata;
@@ -280,9 +291,17 @@ describe("MetadataView", () => {
         contextMenuMocks.contextMenu.mockReset();
     });
 
-    it("releases a pending rebuild and ignores store updates after disposal", async () => {
+    it.each(["finishes", "fails"])("rebuild %s after disposal", async (end) => {
         const { context, metadataView, sampleView, store } =
-            await createMetadataViewTestHarness();
+            await createMetadataViewTestHarness({ withSampleLabels: true });
+        const rowScale = metadataView.getScaleResolution("y");
+        const [labels] = sampleView.children.filter(
+            (view) => view instanceof SampleLabelView
+        );
+        const metadataSource = metadataView.getDataSource();
+        const rowMembers = () =>
+            new Set(rowScale.getOrderedMembers().map(({ view }) => view.name));
+        expect(rowScale.isScaleInitialized()).toBe(true);
         /** @type {PromiseWithResolvers<void>} */
         const constructionStarted = Promise.withResolvers();
         /** @type {PromiseWithResolvers<void>} */
@@ -293,31 +312,44 @@ describe("MetadataView", () => {
             .spyOn(context, "createOrImportView")
             .mockImplementation(async (...args) => {
                 const view = await createView(...args);
-                if (args[3] === "attribute-foo") {
+                if (view instanceof LayerView) {
                     view.registerDisposer(releaseResource);
+                }
+                if (args[3] === "attribute-bar") {
                     constructionStarted.resolve();
                     await releaseConstruction.promise;
+                    if (end === "fails") {
+                        view.disposeSubtree();
+                        throw new Error("Column construction failed");
+                    }
                 }
                 return view;
             });
 
         try {
-            const metadata = { ...sampleView.sampleHierarchy.sampleMetadata };
+            const metadata = {
+                ...sampleView.sampleHierarchy.sampleMetadata,
+            };
             store.setState({
                 provenance: {
                     present: { sampleView: { sampleMetadata: metadata } },
                 },
             });
             await constructionStarted.promise;
+            expect(metadataView.children).toHaveLength(1);
+            expect(rowMembers()).toEqual(new Set([labels.name]));
             metadataView.disposeSubtree();
             const settled = metadataView.whenMetadataSettled();
             releaseConstruction.resolve();
             await settled;
 
-            expect(releaseResource).toHaveBeenCalledOnce();
-            expect(metadataView.children).toHaveLength(0);
-            expect(context.dataFlow.dataSources).toHaveLength(0);
-            expect(store.getListenerCount()).toBe(0);
+            expect(releaseResource).toHaveBeenCalledTimes(2);
+            expect(rowMembers()).toEqual(new Set([labels.name]));
+            expect(context.dataFlow.dataSources).not.toContain(metadataSource);
+            expect(context.dataFlow.dataSources).toContain(
+                labels.getDataSource()
+            );
+            expect(store.getListenerCount()).toBe(1);
             const creations = createSpy.mock.calls.length;
             store.setState({
                 provenance: {
@@ -331,6 +363,7 @@ describe("MetadataView", () => {
         } finally {
             releaseConstruction.resolve();
             createSpy.mockRestore();
+            sampleView.disposeSubtree();
         }
     });
 
@@ -459,7 +492,10 @@ describe("MetadataView", () => {
                     s1: { indexNumber: 0 },
                     s2: { indexNumber: 1 },
                 },
+                withSampleLabels: true,
             });
+        const rowScale = metadataView.getScaleResolution("y");
+        const rowDomain = rowScale.getDomain().slice();
         expect(metadataView.getAttributeInfo("group").scale.domain()).toEqual([
             "A",
             "B",
@@ -515,10 +551,12 @@ describe("MetadataView", () => {
             expect(
                 metadataView.getAttributeInfo("score").scale.domain()
             ).toEqual([10, 20]);
+            expect(metadataView.getScaleResolution("y")).toBe(rowScale);
+            expect(rowScale.getDomain()).toEqual(rowDomain);
         } finally {
             publicationGate.resolve();
             syncSpy.mockRestore();
-            metadataView.disposeSubtree();
+            sampleView.disposeSubtree();
         }
     });
 

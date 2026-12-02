@@ -30,7 +30,15 @@ export interface Hover {
 export type DataLoadingStatus = "loading" | "complete" | "error";
 
 export interface ViewOptions {
-    /** Hold membership changes to live scales until insertion validation. @internal */
+    /**
+     * Batch registration when building several views that share existing scales.
+     * Seed one map with the initialized shared resolutions and empty arrays, and
+     * pass it to each child creation. Descendants inherit the map, and scales
+     * outside it register during construction. After construction and validation
+     * succeed, apply the batch with `ScaleResolution.registerInBatch(map, true)`
+     * before initializing the new views' data.
+     * @internal
+     */
     deferredScaleRegistrations?: Map<
         import("../scales/scaleResolution.js").default,
         import("../scales/scaleResolution.js").ScaleMemberRegistration[]
