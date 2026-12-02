@@ -948,18 +948,25 @@ export type RuleChannelName =
     | "x2Offset"
     | "yOffset"
     | "y2Offset"
+    /** Body thickness in logical pixels. Nonpositive sizes hide the rule. */
     | "size"
+    /** Paint for the rule's body. */
     | "fill"
     | "fillOpacity"
+    /** Paint for the rule's border. */
     | "stroke"
     | "strokeOpacity"
+    /** Border width in logical pixels. Defaults to zero. */
     | "strokeWidth"
     /** Alignment: 0 inside, 1 center, 2 outside (default). */
     | "strokeAlign"
+    /** Opacity of the combined fill and stroke. Defaults to 1. */
     | "opacity"
     | "minLength"
+    /** Use 0 for butt (default), 1 for square, or 2 for round endpoint caps. */
     | "strokeCap"
     | "strokeDash"
+    /** Dash phase in logical pixels. Negative values are allowed. Defaults to zero. */
     | "strokeDashOffset";
 
 export type RuleChannels = Partial<Record<RuleChannelName, ChannelConfigInput>>;
@@ -983,6 +990,10 @@ export type LinkChannelName =
 export type LinkChannels = Partial<Record<LinkChannelName, ChannelConfigInput>>;
 
 export type ArrowChannelName =
+    /**
+     * Opacity of the whole arrow, including repeated heads. Defaults to 1.
+     * Picking ignores this value.
+     */
     | "opacity"
     | "xClampRange"
     | "yClampRange"

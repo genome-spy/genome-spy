@@ -28,11 +28,16 @@ The renderer is still exploratory: there are guiding goals but the exact
 implementation is open to iteration. Prioritize a clear, extensible
 architecture while keeping render-time hot paths minimal and optimized.
 
-Keep `README.md` a concise introduction and getting-started guide, not an
-exhaustive API reference. Use `write-genomespy-docs` for package documentation.
-Do not add a paragraph for each mark or repeat shared channel behavior under
-different mark names. API types and examples already cover individual options;
-PRs and Changesets cover verification and delivery notes.
+## Documentation
+
+Keep `README.md` focused on the rendering model and one getting-started example.
+Add prose there only when a new reader needs it to understand the model or draw
+their first mark. Use `write-genomespy-docs` for package documentation.
+
+- Explain integration workflows in the [package guides](docs/).
+- Document individual options, defaults, and observable mark behavior in the
+  API types. Use Storybook for runnable examples.
+- Keep verification and delivery notes in PRs and Changesets.
 
 ## Coding style & conventions
 
@@ -57,7 +62,7 @@ Follow the monorepo-wide conventions in `AGENTS.md`.
   - `src/marks/shaders/channelAnalysis.js` and `channelIR.js` drive channel and
     scale wiring.
 - Program/resource layer:
-  - `src/marks/programs` contains `BaseProgram` plus
+  - `src/marks/programs/internal` contains `BaseProgram` plus
     `pipelineBuilder.js`, `bindGroupBuilder.js`, `channelConfigResolver.js`,
     `scaleResources.js`, `selectionResources.js`, `seriesBuffers.js`, and
     `packedSeriesLayout.js`.
