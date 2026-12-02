@@ -52,7 +52,7 @@ async function openBrush(page, renderer = "canvas") {
 }
 
 for (const renderer of /** @type {const} */ (["canvas", "webgl"])) {
-    test(`only the inside of a brush edge advertises and starts resizing in ${renderer}`, async ({
+    test(`brush resize handles are centered on the stroke in ${renderer}`, async ({
         page,
     }) => {
         const canvas = await openBrush(page, renderer);
@@ -82,7 +82,21 @@ for (const renderer of /** @type {const} */ (["canvas", "webgl"])) {
         await expect.poll(read).toEqual([4, 6]);
         await expect(canvas).toHaveCSS("cursor", "ew-resize");
 
-        await page.mouse.move(x + 158.5, centerY);
+        // The right edge is at x + 240. Check the same offset on both sides.
+        await page.mouse.move(x + 236.5, centerY);
+        await expect(canvas).not.toHaveCSS("cursor", "ew-resize");
+        for (const offset of [-2.5, 2.5]) {
+            await page.mouse.move(x + 240 + offset, centerY);
+            await expect(canvas).toHaveCSS("cursor", "ew-resize");
+        }
+        await page.mouse.click(x + 242.5, centerY);
+        expect(await read()).toEqual([4, 6]);
+        await page.mouse.down();
+        await page.mouse.move(x + 282.5, centerY);
+        await page.mouse.up();
+        await expect.poll(read).toEqual([4, expect.closeTo(7)]);
+
+        await page.mouse.move(x + 156.5, centerY);
         await expect(canvas).not.toHaveCSS("cursor", "ew-resize");
         await page.mouse.down();
         await page.mouse.move(x + 200, centerY);

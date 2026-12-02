@@ -26,7 +26,8 @@ import {
 } from "../../selection/selection.js";
 import { ViewInteractionListenerTracker } from "../viewInteractionListenerTracker.js";
 
-const EDGE_HIT_TOLERANCE = 5;
+const EDGE_HIT_RADIUS = 3;
+const EDGE_STROKE_OUTSET = 1;
 const MIN_RESIZE_SPAN_PX = 1;
 const MIN_TRANSLATE_SPAN_PX = 3;
 
@@ -361,8 +362,24 @@ export class IntervalSelectionController {
                     ),
             });
 
+        const brushContainsPoint = (
+            /** @type {Rectangle} */ rectangle,
+            /** @type {Point} */ point,
+            padding = EDGE_STROKE_OUTSET
+        ) => {
+            const outset =
+                !ramp && rectangle.width && rectangle.height ? padding : 0;
+            return (
+                point.x >= rectangle.x - outset &&
+                point.x < rectangle.x2 + outset &&
+                point.y >= rectangle.y - outset &&
+                point.y < rectangle.y2 + outset
+            );
+        };
+
         const brushAt = (
             /** @type {Point} */ point,
+            outset = EDGE_STROKE_OUTSET,
             projectionCoords = this.host.getProjectionCoords(
                 channels[0],
                 point
@@ -438,7 +455,7 @@ export class IntervalSelectionController {
                 Math.abs(upper.x - lower.x),
                 Math.abs(upper.y - lower.y)
             );
-            if (rectangle.containsPoint(point.x, point.y)) {
+            if (brushContainsPoint(rectangle, point, outset)) {
                 return { rectangle, lower, upper, intervals };
             }
         };
@@ -469,9 +486,11 @@ export class IntervalSelectionController {
                 const span = Math.abs(upper - lower);
                 // Reserve a pixel for moving only if each edge can keep a pixel too.
                 const sharedHandle = span < MIN_TRANSLATE_SPAN_PX;
-                const tolerance = Math.min(EDGE_HIT_TOLERANCE, (span - 1) / 2);
+                const tolerance = sharedHandle
+                    ? EDGE_HIT_RADIUS
+                    : Math.min(EDGE_HIT_RADIUS, (span - 1) / 2);
                 if (
-                    (sharedHandle || distance <= tolerance) &&
+                    distance < tolerance &&
                     (!nearest || distance < nearest.distance)
                 ) {
                     const bound = lowerDistance <= upperDistance ? 0 : 1;
@@ -549,7 +568,10 @@ export class IntervalSelectionController {
         const claimResizeCursor = (event) => {
             const point = event.point;
             if (showResizeCursor && ownsPoint(point)) {
-                const edge = resizeEdgeAt(point, brushAt(point));
+                const edge = resizeEdgeAt(
+                    point,
+                    brushAt(point, EDGE_HIT_RADIUS)
+                );
                 if (edge) event.cursor ??= resizeCursor(edge);
             }
         };
@@ -572,11 +594,20 @@ export class IntervalSelectionController {
                 start
             );
             pendingClearStart = undefined;
-            const brush = brushAt(start, projectionCoords, selection);
+            const brush = brushAt(
+                start,
+                touchEvent ? EDGE_STROKE_OUTSET : EDGE_HIT_RADIUS,
+                projectionCoords,
+                selection
+            );
             const resizeEdge = !touchEvent && resizeEdgeAt(start, brush);
             // Keep translation geometry in screen coordinates because scales
             // may be nonlinear.
-            const translatedRectangle = !resizeEdge && brush?.rectangle;
+            const rectangle = brush?.rectangle;
+            const translatedRectangle =
+                !resizeEdge && rectangle && brushContainsPoint(rectangle, start)
+                    ? rectangle
+                    : undefined;
 
             if (!touchEvent) {
                 const hasSelection = isActiveIntervalSelection(selection);

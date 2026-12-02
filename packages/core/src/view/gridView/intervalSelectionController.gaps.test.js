@@ -154,7 +154,7 @@ test("resizing preserves the opposite endpoint outside a clamped viewport", asyn
 
 test.each(
     /** @type {const} */ ([
-        ["x", [22, 50], [70, 50], [5, 6]],
+        ["x", [20, 50], [70, 50], [5, 6]],
         ["y", [50, 46], [50, 80], [2, 3]],
     ])
 )(
