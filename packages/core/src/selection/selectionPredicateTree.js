@@ -299,6 +299,33 @@ export function resolveSelectionPredicateTree(
         return undefined;
     };
 
+    /**
+     * @param {string} name
+     * @param {string} component
+     * @param {{field: string}} target
+     * @returns {SelectionProjection}
+     */
+    const resolveFieldTarget = (name, component, target) => {
+        if (
+            !target ||
+            typeof target !== "object" ||
+            Object.keys(target).length !== 1 ||
+            typeof target.field !== "string" ||
+            !target.field.trim()
+        ) {
+            throw new Error(
+                `Selection "${name}" project target for "${component}" must be a channel or a field object.`
+            );
+        }
+        return {
+            component,
+            input: component,
+            field: target.field,
+            fieldTarget: target,
+            location: runtime.getSpecLocation?.(target, ["field"]),
+        };
+    };
+
     /** @param {SelectionPredicateTree} node @returns {ResolvedSelectionPredicate} */
     const resolve = (node) => {
         if ("all" in node) {
@@ -366,28 +393,27 @@ export function resolveSelectionPredicateTree(
                 );
             }
             const target = project
-                ? /** @type {Record<string, import("../spec/parameter.js").CategorySelectionChannel>} */ (
+                ? /** @type {Record<string, import("../spec/parameter.js").CategorySelectionChannel | {field: string}>} */ (
                       project
                   )[component]
                 : component;
-            if (typeof target !== "string") {
-                throw new Error(
-                    `Selection "${name}" requires a categorical channel target.`
-                );
-            }
-            const input = resolveCategoryInput(
-                encoding,
-                /** @type {import("../spec/parameter.js").CategorySelectionChannel} */ (
-                    target
-                ),
-                getScale
-            );
             return {
                 param: name,
                 type: "categories",
                 empty: node.empty,
                 projections: [
-                    { component, input: input.input, field: input.field },
+                    typeof target === "string"
+                        ? {
+                              component,
+                              ...resolveCategoryInput(
+                                  encoding,
+                                  /** @type {import("../spec/parameter.js").CategorySelectionChannel} */ (
+                                      target
+                                  ),
+                                  getScale
+                              ),
+                          }
+                        : resolveFieldTarget(name, component, target),
                 ],
             };
         }
@@ -417,17 +443,7 @@ export function resolveSelectionPredicateTree(
                     project
                 )?.[component];
             if (project && typeof target !== "string") {
-                if (
-                    !target ||
-                    typeof target !== "object" ||
-                    Object.keys(target).length !== 1 ||
-                    typeof target.field !== "string" ||
-                    !target.field.trim()
-                ) {
-                    throw new Error(
-                        `Selection "${name}" project target for "${component}" must be a channel or a field object.`
-                    );
-                }
+                const projection = resolveFieldTarget(name, component, target);
                 if (
                     type !== "quantitative" ||
                     !["x", "y"].includes(component)
@@ -436,13 +452,7 @@ export function resolveSelectionPredicateTree(
                         `Selection "${name}" field targets require quantitative positional intervals.`
                     );
                 }
-                return {
-                    component,
-                    input: component,
-                    field: target.field,
-                    fieldTarget: target,
-                    location: runtime.getSpecLocation?.(target, ["field"]),
-                };
+                return projection;
             }
             const input = typeof target === "string" ? target : component;
             if (isGradientSelectionChannel(component)) {
@@ -555,7 +565,8 @@ export function compileSelectionPredicateTree(tree, getSelection) {
     }
     const { param, type, empty } = tree;
     if (type === "categories") {
-        const read = field(tree.projections[0].field);
+        const { field: input, location } = tree.projections[0];
+        const read = field(input, undefined, location);
         return (datum) =>
             testCategorySelection(
                 /** @type {import("../types/selectionTypes.js").CategoryPointSelection} */ (

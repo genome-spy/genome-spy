@@ -2,7 +2,7 @@ import { expect, test } from "playwright/test";
 import process from "node:process";
 
 for (const renderer of ["webgl", "webgpu"]) {
-    test(`${renderer} brushes linked points using fields outside their position encoding`, async ({
+    test(`${renderer} links brush and category selections through data fields`, async ({
         playwright,
         baseURL,
     }) => {
@@ -33,10 +33,10 @@ for (const renderer of ["webgl", "webgpu"]) {
             const result = await page.evaluate(async (renderer) => {
                 const { embed, intervalSelection } = await import("/index.js");
                 const rows = [
-                    { rnaX: 2, rnaY: 4, atacX: 10, atacY: 4 },
-                    { rnaX: 6, rnaY: 4, atacX: 4, atacY: 4 },
-                    { rnaX: 3, rnaY: 6, atacX: 7, atacY: 4 },
-                    { rnaX: null, rnaY: 4, atacX: 2, atacY: 4 },
+                    { rnaX: 2, rnaY: 4, atacX: 10, atacY: 4, cellType: "A" },
+                    { rnaX: 6, rnaY: 4, atacX: 4, atacY: 4, cellType: "B" },
+                    { rnaX: 3, rnaY: 6, atacX: 7, atacY: 4, cellType: "B" },
+                    { rnaX: null, rnaY: 4, atacX: 2, atacY: 4, cellType: null },
                 ];
                 const position = (field, hi) => ({
                     field,
@@ -54,47 +54,91 @@ for (const renderer of ["webgl", "webgpu"]) {
                         resolve: {
                             scale: { x: "independent", y: "independent" },
                         },
-                        params: [{ name: "brush" }],
-                        hconcat: ["atac", "rna"].map((name) => ({
-                            name,
-                            width: 120,
-                            height: 80,
-                            mark: { type: "point", filled: true, size: 64 },
-                            ...(name === "rna"
-                                ? {
-                                      params: [
-                                          {
-                                              name: "brush",
-                                              push: "outer",
-                                              select: {
-                                                  type: "interval",
-                                                  encodings: ["x", "y"],
-                                                  mark: {
-                                                      fillOpacity: 0,
-                                                      strokeOpacity: 0,
+                        params: [
+                            { name: "brush" },
+                            { name: "hoveredCellType" },
+                        ],
+                        hconcat: [
+                            ...["atac", "rna"].map((name) => ({
+                                name,
+                                width: 120,
+                                height: 80,
+                                mark: { type: "point", filled: true, size: 64 },
+                                ...(name === "rna"
+                                    ? {
+                                          params: [
+                                              {
+                                                  name: "brush",
+                                                  push: "outer",
+                                                  select: {
+                                                      type: "interval",
+                                                      encodings: ["x", "y"],
+                                                      mark: {
+                                                          fillOpacity: 0,
+                                                          strokeOpacity: 0,
+                                                      },
                                                   },
                                               },
-                                          },
-                                      ],
-                                  }
-                                : {}),
-                            encoding: {
-                                x: position(name + "X", 12),
-                                y: position(name + "Y", 8),
-                                color: {
-                                    condition: {
-                                        param: "brush",
-                                        ...(name === "atac"
-                                            ? {
-                                                  project: "source",
-                                              }
-                                            : {}),
-                                        value: "red",
+                                          ],
+                                      }
+                                    : {}),
+                                encoding: {
+                                    x: position(name + "X", 12),
+                                    y: position(name + "Y", 8),
+                                    color: {
+                                        condition: {
+                                            test: {
+                                                and: [
+                                                    name === "atac"
+                                                        ? {
+                                                              param: "brush",
+                                                              project: "source",
+                                                          }
+                                                        : { param: "brush" },
+                                                    {
+                                                        param: "hoveredCellType",
+                                                        project: {
+                                                            x: {
+                                                                field: "cellType",
+                                                            },
+                                                        },
+                                                    },
+                                                ],
+                                            },
+                                            value: "red",
+                                        },
+                                        value: "lightgray",
                                     },
-                                    value: "lightgray",
+                                },
+                            })),
+                            {
+                                name: "cellTypeBars",
+                                width: 40,
+                                height: 80,
+                                mark: "rect",
+                                data: {
+                                    values: [{ label: "A" }, { label: "B" }],
+                                },
+                                params: [
+                                    {
+                                        name: "hoveredCellType",
+                                        push: "outer",
+                                        select: {
+                                            type: "point",
+                                            encodings: ["x"],
+                                            on: "mouseover",
+                                        },
+                                    },
+                                ],
+                                encoding: {
+                                    x: {
+                                        field: "label",
+                                        type: "nominal",
+                                        axis: null,
+                                    },
                                 },
                             },
-                        })),
+                        ],
                     },
                     { renderer }
                 );
@@ -151,7 +195,13 @@ for (const renderer of ["webgl", "webgpu"]) {
                     const brushed = await capture();
                     brush.setValue(intervalSelection({ x: [1, 7], y: [0, 8] }));
                     const extended = await capture();
+                    const category = api.views
+                        .get({ scope: [], view: "cellTypeBars" })
+                        .params.getSelection("hoveredCellType");
+                    category.setValue([["A"]]);
+                    const hovered = await capture();
                     brush.setValue(intervalSelection({}));
+                    category.clear();
                     const cleared = await capture();
                     const after = revisions();
 
@@ -165,6 +215,7 @@ for (const renderer of ["webgl", "webgpu"]) {
                     return {
                         brushed,
                         extended,
+                        hovered,
                         cleared,
                         replaced,
                         stable: before.every(
@@ -184,6 +235,10 @@ for (const renderer of ["webgl", "webgpu"]) {
                 extended: {
                     rna: [true, true],
                     atac: [true, true, true, false],
+                },
+                hovered: {
+                    rna: [true, false],
+                    atac: [true, false, false, false],
                 },
                 cleared: { rna: [true, true], atac: [true, true, true, true] },
                 replaced: {

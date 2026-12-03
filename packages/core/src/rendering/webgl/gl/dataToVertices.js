@@ -101,16 +101,18 @@ export class GeometryBuilder {
                 discrete,
                 numComponents,
                 packedColor,
-            } = getAttributeAndArrayTypes(scale, channel);
+            } = getAttributeAndArrayTypes(scale, channel, !!ce.categoryIndexer);
             const largeHpArray = [0, 0];
 
             // Core owns categorical identity, including values encoded before
             // an asynchronous explicit domain becomes available.
-            const indexer = discrete
-                ? /** @type {ReturnType<import("../../../utils/indexer.js").default>} */ (
-                      /** @type {any} */ (scale.props).domainIndexer
-                  )
-                : undefined;
+            const indexer =
+                ce.categoryIndexer ??
+                (discrete
+                    ? /** @type {ReturnType<import("../../../utils/indexer.js").default>} */ (
+                          /** @type {any} */ (scale.props).domainIndexer
+                      )
+                    : undefined);
 
             /** @type {ConvertValue | undefined} */
             const convert = indexer

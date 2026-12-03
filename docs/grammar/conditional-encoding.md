@@ -122,7 +122,15 @@ the selected x categories to shapes in another plot. Likewise, categories select
 through color can be tested against a categorical y input with
 `"project": {"color": "y"}`.
 
-Each mapped input must encode a nominal or ordinal field with a discrete scale.
+To highlight scatterplot points by a category selected on a bar chart's x axis,
+project directly onto the field in the scatterplot's data.
+
+```json
+{ "param": "hoveredCellType", "project": { "x": { "field": "cell_type" } } }
+```
+
+Field targets are available for marks other than rasters. Channel targets must
+encode a nominal or ordinal field with a discrete scale.
 For conditional encodings, membership uses the field even when a constant value
 is displayed. Identity uses raw typed values, independently of scale domains,
 palettes, and shape codes. These rules also apply to conditional order and

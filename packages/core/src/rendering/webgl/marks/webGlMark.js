@@ -536,17 +536,20 @@ export default class WebGLMark {
                     scaleCode.push(`uniform highp usampler2D ${uniform};`);
                     const encoder =
                         this.encoders[/** @type {Channel} */ (input)];
-                    const resolution = this.unitView.getScaleResolution(
-                        getEncoderDataAccessor(encoder).scaleChannel
-                    );
+                    const resolution = encoder.categoryIndexer
+                        ? undefined
+                        : this.unitView.getScaleResolution(
+                              getEncoderDataAccessor(encoder).scaleChannel
+                          );
                     const runtime = this.unitView.paramRuntime;
                     const ref = runtime.getParamRef(param);
                     /** @type {WebGLTexture | undefined} */
                     let texture;
                     const update = () => {
-                        const indexer = /** @type {any} */ (
-                            resolution.getScale().props
-                        ).domainIndexer;
+                        const indexer =
+                            encoder.categoryIndexer ??
+                            /** @type {any} */ (resolution.getScale().props)
+                                .domainIndexer;
                         texture = this.glHelper.createIntegerSetTexture(
                             /** @type {import("../../../types/selectionTypes.js").CategoryPointSelection} */ (
                                 ref.get()
@@ -560,7 +563,9 @@ export default class WebGLMark {
                     update();
                     this.scaleResolutionDisposers.push(
                         runtime.effect(
-                            [ref, resolution.getMappingRef()],
+                            resolution
+                                ? [ref, resolution.getMappingRef()]
+                                : [ref],
                             update
                         ),
                         () => this.gl.deleteTexture(texture)
@@ -753,6 +758,18 @@ export default class WebGLMark {
             }
 
             const { branches, channelDef, scale } = encoder;
+
+            if (encoder.categoryIndexer) {
+                const { attributeType } = getAttributeAndArrayTypes(
+                    scale,
+                    channel,
+                    true
+                );
+                attributeCode.add(
+                    `in highp ${attributeType} ${makeAttributeName(channel)};`
+                );
+                continue;
+            }
 
             // Generate accessors, one for each condition -------------
 

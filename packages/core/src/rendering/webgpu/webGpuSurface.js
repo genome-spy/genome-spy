@@ -962,15 +962,17 @@ function updateRetainedSelections(retained, mark) {
                 retained.selections.set(name, id);
             }
         } else if (slot.type == "multi") {
-            const indexer = categoryBinding
-                ? /** @type {any} */ (
-                      mark.encoders[
-                          /** @type {import("../../spec/channel.js").Channel} */ (
-                              categoryBinding.input
-                          )
-                      ].scale.props
-                  ).domainIndexer
-                : undefined;
+            const encoder =
+                categoryBinding &&
+                mark.encoders[
+                    /** @type {import("../../spec/channel.js").Channel} */ (
+                        categoryBinding.input
+                    )
+                ];
+            const indexer =
+                encoder &&
+                (encoder.categoryIndexer ??
+                    /** @type {any} */ (encoder.scale.props).domainIndexer);
             const previous = /** @type {IntegerSetSnapshot | undefined} */ (
                 retained.selections.get(name)
             );

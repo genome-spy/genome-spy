@@ -340,6 +340,9 @@ export type ConditionalTemplate =
 export type Conditional<CD extends ConditionalTemplate> =
     ConditionalParameter<CD> | ConditionalTest<CD>;
 
+type SelectionFieldTarget = { field: FieldName };
+type CategoryProjectionTarget = CategorySelectionChannel | SelectionFieldTarget;
+
 // Source of ParameterPredicate: https://github.com/vega/vega-lite/blob/main/src/predicate.ts
 export interface ParameterPredicate {
     /**
@@ -355,7 +358,8 @@ export interface ParameterPredicate {
      * `"source"` to infer those fields from the single view that declares the
      * quantitative positional brush. An explicit mapping must cover every
      * selected component.
-     * Category components map to unconditional categorical channel inputs.
+     * Category components can map to a categorical channel or directly to a
+     * field, for example `{ "x": { "field": "cell_type" } }`.
      * Numeric color, fill, and stroke intervals map to unconditional quantitative
      * color inputs; omitted mappings use the same channel in this view.
      * This mapping does not change the stored selection component or values.
@@ -363,15 +367,15 @@ export interface ParameterPredicate {
     project?:
         | "source"
         | {
-              x?: "x" | "x2" | { field: FieldName };
-              y?: "y" | "y2" | { field: FieldName };
+              x?: "x" | "x2" | SelectionFieldTarget;
+              y?: "y" | "y2" | SelectionFieldTarget;
           }
-        | { x: CategorySelectionChannel }
-        | { y: CategorySelectionChannel }
-        | { color: CategorySelectionChannel }
-        | { fill: CategorySelectionChannel }
-        | { stroke: CategorySelectionChannel }
-        | { shape: CategorySelectionChannel };
+        | { x: CategoryProjectionTarget }
+        | { y: CategoryProjectionTarget }
+        | { color: CategoryProjectionTarget }
+        | { fill: CategoryProjectionTarget }
+        | { stroke: CategoryProjectionTarget }
+        | { shape: CategoryProjectionTarget };
 
     /**
      * For selection parameters, the predicate of empty selections returns true by default.

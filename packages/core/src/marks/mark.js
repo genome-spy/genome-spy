@@ -25,6 +25,7 @@ import { getConfiguredMarkDefaults } from "../config/markConfig.js";
 import { validatePositionalEndpointCoordinateSpaces } from "./markUtils.js";
 import { getSelectionPredicateParams } from "../selection/selection.js";
 import { normalizeOrderDefinition } from "../selection/order.js";
+import { createCategoryIndexer } from "../selection/categorySelection.js";
 import {
     expandNamedPredicateCondition,
     getSelectionPredicateTreeParams,
@@ -557,7 +558,8 @@ export default class Mark {
         const order = this.getOrder();
         if (order) predicates.push(order.predicate);
 
-        const inputs = new Map();
+        const numericInputs = new Map();
+        const categoryInputs = new Map();
         for (const channel of ["x", "y"]) {
             const { channelDef: definition, scale } = encoders[channel] ?? {};
             const scaleType = scale?.type;
@@ -568,28 +570,39 @@ export default class Mark {
                 !isDiscrete(scaleType) &&
                 !isIndexLikeDomainType(scaleType)
             ) {
-                inputs.set(definition.field, channel);
+                numericInputs.set(definition.field, channel);
             }
         }
         for (const predicate of predicates) {
             if (!predicate.selection) continue;
             for (const leaf of selectionPredicateLeaves(predicate.selection)) {
-                if (!("type" in leaf) || leaf.type !== "interval") continue;
+                if (
+                    !("type" in leaf) ||
+                    (leaf.type !== "interval" && leaf.type !== "categories")
+                )
+                    continue;
+                const categorical = leaf.type === "categories";
+                const inputs = categorical ? categoryInputs : numericInputs;
                 for (const projection of leaf.projections) {
                     if (!projection.fieldTarget) continue;
                     if (this.getType() === "raster") {
                         throw new Error(
-                            "Raster marks do not support interval field targets."
+                            "Raster marks do not support selection field targets."
                         );
                     }
                     let input = inputs.get(projection.field);
                     if (!input) {
-                        input = "selectionField" + inputs.size;
+                        input =
+                            (categorical
+                                ? "selectionCategory"
+                                : "selectionField") + inputs.size;
                         const definition = inheritSpecOrigin(
                             projection.fieldTarget,
                             {
                                 field: projection.field,
-                                type: /** @type {const} */ ("quantitative"),
+                                type: categorical
+                                    ? /** @type {const} */ ("nominal")
+                                    : /** @type {const} */ ("quantitative"),
                             }
                         );
                         const accessor = createAccessor(
@@ -601,6 +614,10 @@ export default class Mark {
                             accessor,
                             () => undefined
                         );
+                        if (categorical) {
+                            encoders[input].categoryIndexer =
+                                createCategoryIndexer();
+                        }
                         inputs.set(projection.field, input);
                         this.nonvisualInputs.add(input);
                     }

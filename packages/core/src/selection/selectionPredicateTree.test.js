@@ -52,6 +52,33 @@ const interval = (name) => ({
 });
 
 describe("logical selection predicates", () => {
+    test("category field projections compare raw values with their original types", () => {
+        const selected = {
+            type: /** @type {const} */ ("categories"),
+            component: /** @type {const} */ ("color"),
+            values: new Set(/** @type {Array<number | string>} */ ([1])),
+        };
+        const predicate = resolveSelectionPredicateTree(
+            normalizeSelectionPredicateTree({
+                param: "hover",
+                project: { color: { field: "cell.type" } },
+                empty: false,
+            }),
+            encoding,
+            { findValue: () => selected },
+            "intersects"
+        );
+        const matches = compileSelectionPredicateTree(
+            predicate,
+            () => selected
+        );
+        expect(matches({ cell: { type: 1 } })).toBe(true);
+        expect(matches({ cell: { type: "1" } })).toBe(false);
+        expect(matches({ cell: { type: null } })).toBe(false);
+        selected.values.clear();
+        expect(matches({ cell: { type: 1 } })).toBe(false);
+    });
+
     test("source projection rejects a selection shared by two declaring views", async () => {
         await expect(
             createAndInitialize(

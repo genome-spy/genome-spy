@@ -836,8 +836,9 @@ function makeFunctionCall(name, ...args) {
  *
  * @param {import("../../../types/encoder.js").VegaScale} scale
  * @param {import("../../../spec/channel.js").Channel} channel
+ * @param {boolean} [categoryIds]
  */
-export function getAttributeAndArrayTypes(scale, channel) {
+export function getAttributeAndArrayTypes(scale, channel, categoryIds = false) {
     const packedColor = scale?.type === "null" && isColorChannel(channel);
     const discrete = scale && isDiscrete(scale.type);
     const hp = scale && isIndexLikeDomainType(scale.type);
@@ -848,7 +849,7 @@ export function getAttributeAndArrayTypes(scale, channel) {
      */
     const props = largeHp
         ? { attributeType: "uvec2", arrayConstructor: Uint32Array }
-        : hp || discrete || packedColor || channel == "uniqueId"
+        : hp || discrete || categoryIds || packedColor || channel == "uniqueId"
           ? { attributeType: "uint", arrayConstructor: Uint32Array }
           : { attributeType: "float", arrayConstructor: Float32Array };
 

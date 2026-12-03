@@ -1,5 +1,6 @@
 import { isDiscrete } from "vega-scale";
 import { findChannelDefWithScale, isFieldDef } from "../encoder/encoder.js";
+import createIndexer from "../utils/indexer.js";
 
 /** @param {unknown} value @returns {value is import("../spec/channel.js").Scalar} */
 export function isCategoryValue(value) {
@@ -8,6 +9,12 @@ export function isCategoryValue(value) {
         typeof value === "boolean" ||
         (typeof value === "number" && Number.isFinite(value))
     );
+}
+
+export function createCategoryIndexer() {
+    const index = createIndexer();
+    return (/** @type {unknown} */ value) =>
+        index(isCategoryValue(value) ? value : null);
 }
 
 /**

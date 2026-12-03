@@ -127,6 +127,9 @@ export interface Encoder {
      */
     scale?: VegaScale;
 
+    /** Stable category IDs for a predicate field without a visual scale. */
+    categoryIndexer?: (value: Scalar) => number;
+
     /**
      * Ordered branches of this encoder. The last branch is the fallback branch.
      */
