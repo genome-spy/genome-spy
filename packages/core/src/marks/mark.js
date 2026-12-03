@@ -1,21 +1,26 @@
+import { isDiscrete } from "vega-scale";
 import { inheritSpecOrigin, cloneWithSpecOrigin } from "../utils/specOrigin.js";
 import createEncoders, {
+    createEncoder,
     findChannelDefWithScale,
     isChannelWithScale,
     isColorChannel,
     isDatumDef,
     isDiscreteChannel,
     isExprDef,
+    isFieldDef,
     isNestedDiscreteOffsetDef,
     isSecondaryChannel,
     isValueDef,
     resolveSecondaryOffset,
 } from "../encoder/encoder.js";
+import { createAccessor } from "../encoder/accessor.js";
 import { getCachedOrCall } from "../utils/propertyCacher.js";
 import { isScalar } from "../utils/variableTools.js";
 import { isExprRef } from "../paramRuntime/paramUtils.js";
 import { UNIQUE_ID_KEY } from "../data/columnar/kernels/identifierAllocator.js";
 import { hasGroupingGaps } from "../genome/indexGapMapping.js";
+import { isIndexLikeDomainType } from "../scales/indexLikeDomainUtils.js";
 import { getConfiguredMarkDefaults } from "../config/markConfig.js";
 import { validatePositionalEndpointCoordinateSpaces } from "./markUtils.js";
 import { getSelectionPredicateParams } from "../selection/selection.js";
@@ -24,6 +29,7 @@ import {
     expandNamedPredicateCondition,
     getSelectionPredicateTreeParams,
     normalizeSelectionPredicateTree,
+    selectionPredicateLeaves,
 } from "../selection/selectionPredicateTree.js";
 import { asArray } from "../utils/arrayUtils.js";
 import { isInChromeSubtree } from "../view/viewChrome.js";
@@ -85,7 +91,7 @@ export default class Mark {
 
     #requiresSelectionIdentity = false;
 
-    /** Nonvisual predicate input names; definitions live in the normalized encoding.
+    /** Nonvisual predicate input names, including generated legend inputs.
      * @type {Set<string>}
      */
     nonvisualInputs = new Set();
@@ -533,6 +539,75 @@ export default class Mark {
     initializeEncoders() {
         this.unitView.validatePointSelectionSources();
         this.encoders = createEncoders(this.unitView, this.encoding);
+        this.#bindSelectionFields();
+    }
+
+    #bindSelectionFields() {
+        const encoders =
+            /** @type {Record<string, import("../types/encoder.js").Encoder>} */ (
+                this.encoders
+            );
+        for (const input of this.nonvisualInputs) {
+            if (!encoders[input]) this.nonvisualInputs.delete(input);
+        }
+
+        const predicates = Object.values(encoders).flatMap(({ branches }) =>
+            branches.map(({ predicate }) => predicate)
+        );
+        const order = this.getOrder();
+        if (order) predicates.push(order.predicate);
+
+        const inputs = new Map();
+        for (const channel of ["x", "y"]) {
+            const { channelDef: definition, scale } = encoders[channel] ?? {};
+            const scaleType = scale?.type;
+            if (
+                isFieldDef(definition) &&
+                "type" in definition &&
+                definition.type === "quantitative" &&
+                !isDiscrete(scaleType) &&
+                !isIndexLikeDomainType(scaleType)
+            ) {
+                inputs.set(definition.field, channel);
+            }
+        }
+        for (const predicate of predicates) {
+            if (!predicate.selection) continue;
+            for (const leaf of selectionPredicateLeaves(predicate.selection)) {
+                if (!("type" in leaf) || leaf.type !== "interval") continue;
+                for (const projection of leaf.projections) {
+                    if (!projection.fieldTarget) continue;
+                    if (this.getType() === "raster") {
+                        throw new Error(
+                            "Raster marks do not support interval field targets."
+                        );
+                    }
+                    let input = inputs.get(projection.field);
+                    if (!input) {
+                        input = "selectionField" + inputs.size;
+                        const definition = inheritSpecOrigin(
+                            projection.fieldTarget,
+                            {
+                                field: projection.field,
+                                type: /** @type {const} */ ("quantitative"),
+                            }
+                        );
+                        const accessor = createAccessor(
+                            /** @type {Channel} */ (input),
+                            definition,
+                            this.unitView.paramRuntime
+                        );
+                        encoders[input] = createEncoder(
+                            accessor,
+                            () => undefined
+                        );
+                        inputs.set(projection.field, input);
+                        this.nonvisualInputs.add(input);
+                    }
+                    projection.input = input;
+                }
+            }
+        }
     }
 
     get selectionEncoding() {

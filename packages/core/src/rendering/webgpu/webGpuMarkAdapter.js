@@ -262,17 +262,19 @@ export function createWebGpuMarkConfig(mark, coords, data, placementIndex) {
     }
     for (const [name, input] of inputs) {
         const encoder = requireEncoder(mark, input);
+        const accessor = getEncoderDataAccessor(encoder);
+        const { scale } = encoder;
         config.inputs ??= {};
-        config.inputs[name] = {
-            data: toCategoricalArray(
-                mark,
-                input,
-                data,
-                getEncoderDataAccessor(encoder),
-                encoder.scale
-            ).values,
-            type: "u32",
-        };
+        config.inputs[name] = scale
+            ? {
+                  data: toCategoricalArray(mark, input, data, accessor, scale)
+                      .values,
+                  type: "u32",
+              }
+            : {
+                  data: toFloat32Array(mark, input, data, accessor),
+                  type: "f32",
+              };
     }
 
     const properties = config.retainedProperties ?? {};

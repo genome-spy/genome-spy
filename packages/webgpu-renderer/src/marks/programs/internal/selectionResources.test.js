@@ -389,7 +389,7 @@ describe("SelectionResourceManager", () => {
                     },
                     setUniformValue: vi.fn(),
                 })
-        ).toThrow("must keep one comparison representation");
+        ).toThrow("uses incompatible comparison types");
     });
 
     it("allocates independently typed fields for an N-target interval", () => {
@@ -526,6 +526,11 @@ describe("SelectionResourceManager", () => {
 
     it("rejects inconsistent duplicate interval declarations", () => {
         const channels = makeIntervalChannels([{ input: "x" }]);
+        channels.y = {
+            data: new Uint32Array([0, 1, 2, 3]),
+            type: "u32",
+            components: 2,
+        };
         channels.fill.conditions.push({
             when: {
                 selection: "brush",
@@ -542,7 +547,9 @@ describe("SelectionResourceManager", () => {
                     channels,
                     setUniformValue: vi.fn(),
                 })
-        ).toThrow("must keep one comparison representation");
+        ).toThrow(
+            'component "x" uses incompatible comparison types (f32 × 1 and u32 × 2)'
+        );
     });
 
     it("rejects unknown and non-scalar interval inputs", () => {

@@ -1,6 +1,7 @@
 import { expect, test, vi } from "vitest";
 import {
     createAggregate,
+    createCategoryFilter,
     createCoordinateLookup,
     createCross,
     createLinearizeGenomicCoordinate,
@@ -16,7 +17,6 @@ import {
     structColumn,
 } from "../../core/src/data/columnar/index.js";
 import { createCategorySelection } from "../../core/src/selection/categorySelection.js";
-import { makeSelectionTestExpression } from "../../core/src/selection/selection.js";
 import { compileExpression } from "../../core/src/paramRuntime/expressionCompiler.js";
 import { columnPipeline } from "./columnPipeline.js";
 import { ready } from "./firstSlice.js";
@@ -99,19 +99,10 @@ test("coordinate lookup distinguishes a pending viewport from ready clipped resu
     expect(accepted.readRow(0)).toEqual({ position: 2, score: 3 });
 });
 
-test("selection expressions retain field mapping and empty-selection policy", () => {
+test("category filters retain nested field mapping and empty-selection policy", () => {
     const selected = createCategorySelection("color", ["A"]);
-    const predicate = makeSelectionTestExpression(
-        {
-            type: "filter",
-            param: "selection",
-            fields: { color: "group.name" },
-            empty: false,
-        },
-        selected
-    );
     const pipeline = columnPipeline(
-        [createFilter({ expr: predicate }, compileExpression)],
+        [createCategoryFilter("selection", ["group", "name"], false)],
         { selection: selected }
     );
     pipeline.submit([

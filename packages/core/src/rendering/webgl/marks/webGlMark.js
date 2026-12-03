@@ -287,7 +287,7 @@ export default class WebGLMark {
                                   component
                               )
                           )
-                          .getScale(),
+                          ?.getScale(),
                 /** @type {Channel} */ (component)
             );
 
@@ -301,24 +301,62 @@ export default class WebGLMark {
         for (const param of order?.params ?? []) {
             selectionParams.add(param);
         }
-        if (
-            Array.from(selectionParams).some((param) => {
-                const selection = this.unitView.paramRuntime.findValue(param);
-                return (
-                    isIntervalSelection(selection) &&
-                    Object.keys(selection.intervals).some(
-                        (channel) => getIntervalAttributeTypes(channel).largeHp
-                    )
+
+        const intervalUniforms = new Set();
+
+        /**
+         * @param {string} param
+         * @param {import("../../../selection/selectionPredicateTree.js").SelectionProjection} projection
+         */
+        const bindIntervalBounds = (param, { component, fieldTarget }) => {
+            const encoded = getIntervalAttributeTypes(component);
+            const { attributeType, largeHp } = fieldTarget
+                ? getAttributeAndArrayTypes(
+                      undefined,
+                      /** @type {Channel} */ (component)
+                  )
+                : encoded;
+            const suffix =
+                attributeType === encoded.attributeType ? "" : "_float";
+            const uniform = PARAM_PREFIX + param + "_" + component + suffix;
+
+            if (!intervalUniforms.has(uniform)) {
+                if (largeHp && !hasWideInterval) {
+                    hasWideInterval = true;
+                    scaleCode.unshift(
+                        "bool selectionLeq(uvec2 a, uvec2 b) { return a.x < b.x || (a.x == b.x && a.y <= b.y); }",
+                        "bool selectionLt(uvec2 a, uvec2 b) { return a.x < b.x || (a.x == b.x && a.y < b.y); }"
+                    );
+                }
+                intervalUniforms.add(uniform);
+                dynamicMarkUniforms.push(
+                    `    uniform highp ${attributeType}[2] ${uniform};`
                 );
-            })
-        ) {
-            scaleCode.push(
-                "bool selectionLeq(uvec2 a, uvec2 b) { return a.x < b.x || (a.x == b.x && a.y <= b.y); }"
-            );
-            scaleCode.push(
-                "bool selectionLt(uvec2 a, uvec2 b) { return a.x < b.x || (a.x == b.x && a.y < b.y); }"
-            );
-        }
+                this.#callAfterShaderCompilation.push(() => {
+                    this.registerMarkUniformValue(
+                        uniform,
+                        { expr: param },
+                        (
+                            /** @type {import("../../../types/selectionTypes.js").IntervalSelection} */ value
+                        ) => {
+                            const bounds = value.intervals[
+                                /** @type {import("../../../spec/parameter.js").IntervalSelectionChannel} */ (
+                                    component
+                                )
+                            ] ?? [1, 0];
+                            return largeHp
+                                ? bounds.flatMap((bound) =>
+                                      splitLargeHighPrecision(bound)
+                                  )
+                                : bounds;
+                        }
+                    );
+                });
+            }
+
+            return { uniform, largeHp };
+        };
+        let hasWideInterval = false;
 
         if (order) {
             extraHeaders.push("#define CONDITIONAL_ORDER");
@@ -439,59 +477,35 @@ export default class WebGLMark {
                     `bool ${SELECTION_EMPTY_PREFIX}${param}() { return ${uniformName} == 0u; }`
                 );
             } else if (isIntervalSelection(selection)) {
-                const intervalChannels = Object.keys(selection.intervals);
-                if (intervalChannels.length == 0) {
+                const components =
+                    /** @type {import("../../../spec/parameter.js").IntervalSelectionChannel[]} */ (
+                        Object.keys(selection.intervals)
+                    );
+                if (components.length === 0) {
                     throw new ViewError(
                         `Interval selection "${param}" has no components.`,
                         this.unitView
                     );
                 }
 
-                /** @type {string[]} */
-                const emptySnippets = [];
-
-                // Handle both channels separately
-                for (const channel of intervalChannels) {
-                    const uniformName =
-                        PARAM_PREFIX +
-                        validateParameterName(param) +
-                        `_${channel}`;
-
-                    const { attributeType, largeHp } =
-                        getIntervalAttributeTypes(channel);
-                    dynamicMarkUniforms.push(`    // Selection parameter`);
-                    dynamicMarkUniforms.push(
-                        `    uniform highp ${attributeType}[2] ${uniformName};`
+                // Activity belongs to the brush, independent of how each leaf packs its bounds.
+                const active = PARAM_PREFIX + param + "_intervalActive";
+                dynamicMarkUniforms.push(`    uniform bool ${active};`);
+                this.#callAfterShaderCompilation.push(() => {
+                    this.registerMarkUniformValue(
+                        active,
+                        { expr: param },
+                        (
+                            /** @type {import("../../../types/selectionTypes.js").IntervalSelection} */ value
+                        ) =>
+                            components.every((component) => {
+                                const bounds = value.intervals[component];
+                                return bounds && bounds[0] <= bounds[1];
+                            })
                     );
-                    this.#callAfterShaderCompilation.push(() => {
-                        this.registerMarkUniformValue(
-                            uniformName,
-                            { expr: param },
-                            (
-                                /** @type {import("../../../types/selectionTypes.js").IntervalSelection} */ selection
-                            ) => {
-                                const bounds = selection.intervals[channel] ?? [
-                                    1, 0,
-                                ];
-                                return largeHp
-                                    ? bounds.flatMap((value) =>
-                                          splitLargeHighPrecision(value)
-                                      )
-                                    : bounds;
-                            }
-                        );
-                    });
-
-                    const u = uniformName + "[0]";
-                    const u2 = uniformName + "[1]";
-                    emptySnippets.push(
-                        largeHp ? `!selectionLeq(${u}, ${u2})` : `${u} > ${u2}`
-                    );
-                }
+                });
                 scaleCode.push(
-                    `bool ${SELECTION_EMPTY_PREFIX}${param}() {\n` +
-                        `    return ${emptySnippets.join(" || ")};\n` +
-                        `}`
+                    `bool ${SELECTION_EMPTY_PREFIX}${param}() { return !${active}; }`
                 );
             } else {
                 throw new ViewError(
@@ -562,17 +576,16 @@ export default class WebGLMark {
                 return `(${SELECTION_MEMBERSHIP_PREFIX}${param}() || (${empty} && ${SELECTION_EMPTY_PREFIX}${param}()))`;
             }
             const dimensions = leaf.projections.map((projection) => {
-                const uniform =
-                    PARAM_PREFIX + param + `_${projection.component}`;
+                const { uniform, largeHp } = bindIntervalBounds(
+                    param,
+                    projection
+                );
                 const lo = uniform + "[0]";
                 const hi = uniform + "[1]";
                 const first = getSelectionAttributeName(projection.input);
                 const second = projection.secondaryInput
                     ? getSelectionAttributeName(projection.secondaryInput)
                     : undefined;
-                const { largeHp } = getIntervalAttributeTypes(
-                    projection.component
-                );
                 const leq = (
                     /** @type {string} */ a,
                     /** @type {string} */ b

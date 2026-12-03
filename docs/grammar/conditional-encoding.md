@@ -126,8 +126,7 @@ Each mapped input must encode a nominal or ordinal field with a discrete scale.
 For conditional encodings, membership uses the field even when a constant value
 is displayed. Identity uses raw typed values, independently of scale domains,
 palettes, and shape codes. These rules also apply to conditional order and
-named/logical predicates. Interval mappings retain the same-axis endpoint and
-data-type requirements below.
+named/logical predicates.
 
 ## Testing Different Link Endpoints
 
@@ -136,9 +135,10 @@ marks, its second endpoint according to the mark's hit-test mode. Use
 `"project": { "x": "x2" }` to test the selected x interval against `x2` alone.
 Predicates may test the same selection against different endpoints.
 
-`project` is a GenomeSpy extension. Map every component declared by the
-selection to an unconditional field encoding on the same axis and of the same
-type. Quantitative, index, and locus types are supported.
+`project` is a GenomeSpy extension. For an endpoint target, use an unconditional
+field encoding on the same axis and of the same type. Quantitative, index, and
+locus types are supported. An explicit projection must map every component of
+the selection.
 
 In this example, the upper brush tests each link's `x2` (target), and the
 lower brush tests `x` (source). Links keep their color when they match both;
@@ -148,6 +148,29 @@ EXAMPLE examples/docs/grammar/conditional-encoding/endpoint-brushes.json height=
 
 For endpoint brushes, hover, and several conditional channels, see the
 [PISA Squid Plot](../examples/genomic-data/bpreveal-pisa-squid.md).
+
+## Linking Different Embeddings
+
+Use `"project": "source"` to test the coordinate fields of a quantitative
+positional brush in another view. The brush must be declared in one unit view,
+with an unconditional field encoding on each selected axis. Each receiving view
+needs those fields in its data. Cells with missing or nonnumeric values fall
+outside an active brush.
+
+To name the tested fields explicitly, use
+`"project": { "x": { "field": "rnaX" }, "y": { "field": "rnaY" } }`. Field
+projections are available for marks other than rasters.
+
+Declare both brush parameters in a common ancestor and use `"push": "outer"`
+on the view that owns each brush. Combine them with `test.and` to highlight the
+same cells across both views. Drag in either plot in the synthetic example. With
+both brushes active, cells keep their color when they fall inside both
+rectangles. Clearing either brush leaves the other in effect.
+
+If you replace a brush view with one that uses different coordinate fields,
+recreate its receiving views so they pick up the new mapping.
+
+EXAMPLE examples/docs/grammar/conditional-encoding/paired-scatterplots.json height=260
 
 ## Raster Cells
 

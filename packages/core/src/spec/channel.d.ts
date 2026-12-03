@@ -350,16 +350,21 @@ export interface ParameterPredicate {
     /**
      * Bind selection components to inputs of this consuming mark.
      * For example, `{ "x": "x2" }` tests the selected x interval against x2
-     * alone. Each selected component must be mapped when this is provided.
+     * alone. Use `{ "x": { "field": "rna_x" } }` to test a raw quantitative
+     * field in the consuming mark's rows, independent of its position. Use
+     * `"source"` to infer those fields from the single view that declares the
+     * quantitative positional brush. An explicit mapping must cover every
+     * selected component.
      * Category components map to unconditional categorical channel inputs.
      * Numeric color, fill, and stroke intervals map to unconditional quantitative
      * color inputs; omitted mappings use the same channel in this view.
      * This mapping does not change the stored selection component or values.
      */
     project?:
+        | "source"
         | {
-              x?: "x" | "x2";
-              y?: "y" | "y2";
+              x?: "x" | "x2" | { field: FieldName };
+              y?: "y" | "y2" | { field: FieldName };
           }
         | { x: CategorySelectionChannel }
         | { y: CategorySelectionChannel }

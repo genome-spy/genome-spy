@@ -297,7 +297,7 @@ function collectSelections(node, defs, getAnalysis, cellPredicates) {
                     current.inputComponents !== inputComponents)
             ) {
                 throw new Error(
-                    `Interval selection "${node.selection}" component "${component}" must keep one comparison representation.`
+                    `WebGPU interval selection "${node.selection}" component "${component}" uses incompatible comparison types (${current.scalarType} × ${current.inputComponents} and ${scalarType} × ${inputComponents}). Use inputs with the same type and component count on this mark.`
                 );
             }
             def.representations.set(component, { scalarType, inputComponents });

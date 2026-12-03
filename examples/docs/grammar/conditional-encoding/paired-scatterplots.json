@@ -1,0 +1,101 @@
+{
+  "description": [
+    "Brush paired scatterplots",
+    "Drag in either panel to highlight synthetic cells. With two active brushes, both panels highlight their intersection."
+  ],
+
+  "data": {
+    "values": [
+      { "rnaX": 1.4, "rnaY": 6.7, "atacX": 7.7, "atacY": 7.0, "group": "A" },
+      { "rnaX": 1.9, "rnaY": 7.3, "atacX": 7.2, "atacY": 7.7, "group": "A" },
+      { "rnaX": 2.5, "rnaY": 6.5, "atacX": 8.3, "atacY": 6.7, "group": "A" },
+      { "rnaX": 2.7, "rnaY": 7.5, "atacX": 8.0, "atacY": 8.0, "group": "A" },
+      { "rnaX": 3.2, "rnaY": 7.0, "atacX": 8.7, "atacY": 7.4, "group": "A" },
+      { "rnaX": 6.5, "rnaY": 2.8, "atacX": 2.1, "atacY": 3.0, "group": "B" },
+      { "rnaX": 7.1, "rnaY": 3.6, "atacX": 2.6, "atacY": 2.4, "group": "B" },
+      { "rnaX": 7.6, "rnaY": 3.0, "atacX": 3.0, "atacY": 3.6, "group": "B" },
+      { "rnaX": 8.1, "rnaY": 2.7, "atacX": 3.6, "atacY": 2.7, "group": "B" },
+      { "rnaX": 8.5, "rnaY": 3.4, "atacX": 3.9, "atacY": 3.3, "group": "B" }
+    ]
+  },
+
+  "params": [{ "name": "rnaBrush" }, { "name": "atacBrush" }],
+  "resolve": {
+    "scale": { "x": "independent", "y": "independent", "color": "shared" }
+  },
+  "scales": {
+    "color": { "domain": ["A", "B"], "range": ["#4477aa", "#aa4466"] }
+  },
+  "encoding": {
+    "color": {
+      "condition": {
+        "test": {
+          "and": [
+            { "param": "rnaBrush", "project": "source" },
+            { "param": "atacBrush", "project": "source" }
+          ]
+        },
+        "field": "group",
+        "type": "nominal"
+      },
+      "value": "lightgray"
+    }
+  },
+  "config": {
+    "legend": { "disable": true },
+    "point": { "filled": true, "size": 64 }
+  },
+
+  "hconcat": [
+    {
+      "title": "RNA",
+      "width": 200,
+      "height": 160,
+      "params": [
+        {
+          "name": "rnaBrush",
+          "push": "outer",
+          "select": { "type": "interval", "encodings": ["x", "y"] }
+        }
+      ],
+      "mark": "point",
+      "encoding": {
+        "x": {
+          "field": "rnaX",
+          "type": "quantitative",
+          "scale": { "domain": [0, 10] }
+        },
+        "y": {
+          "field": "rnaY",
+          "type": "quantitative",
+          "scale": { "domain": [0, 10] }
+        }
+      }
+    },
+    {
+      "title": "ATAC",
+      "width": 200,
+      "height": 160,
+      "params": [
+        {
+          "name": "atacBrush",
+          "push": "outer",
+          "select": { "type": "interval", "encodings": ["x", "y"] }
+        }
+      ],
+      "mark": "point",
+      "encoding": {
+        "x": {
+          "field": "atacX",
+          "type": "quantitative",
+          "scale": { "domain": [0, 10] }
+        },
+        "y": {
+          "field": "atacY",
+          "type": "quantitative",
+          "scale": { "domain": [0, 10] }
+        }
+      }
+    }
+  ]
+}
