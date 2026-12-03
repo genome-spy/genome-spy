@@ -52,6 +52,40 @@ const interval = (name) => ({
 });
 
 describe("logical selection predicates", () => {
+    test("source projection rejects a selection shared by two declaring views", async () => {
+        await expect(
+            createAndInitialize(
+                {
+                    data: { values: [{ rnaX: 2, atacX: 3 }] },
+                    params: [{ name: "brush" }],
+                    resolve: { scale: { x: "independent" } },
+                    hconcat: ["rnaX", "atacX"].map((field) => ({
+                        mark: "point",
+                        params: [
+                            {
+                                name: "brush",
+                                push: "outer",
+                                select: { type: "interval", encodings: ["x"] },
+                            },
+                        ],
+                        encoding: {
+                            x: { field, type: "quantitative" },
+                            color: {
+                                condition: {
+                                    param: "brush",
+                                    project: "source",
+                                    value: "red",
+                                },
+                                value: "gray",
+                            },
+                        },
+                    })),
+                },
+                View
+            )
+        ).rejects.toThrow("needs one unit view");
+    });
+
     test("a mixed interval projection reads the raw field and the encoded channel", () => {
         /** @type {import("../types/selectionTypes.js").IntervalSelection} */
         const brush = {

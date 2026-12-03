@@ -55,7 +55,7 @@ for (const renderer of ["webgl", "webgpu"]) {
                             scale: { x: "independent", y: "independent" },
                         },
                         params: [{ name: "brush" }],
-                        hconcat: ["rna", "atac"].map((name) => ({
+                        hconcat: ["atac", "rna"].map((name) => ({
                             name,
                             width: 120,
                             height: 80,
@@ -86,10 +86,7 @@ for (const renderer of ["webgl", "webgpu"]) {
                                         param: "brush",
                                         ...(name === "atac"
                                             ? {
-                                                  project: {
-                                                      x: { field: "rnaX" },
-                                                      y: { field: "rnaY" },
-                                                  },
+                                                  project: "source",
                                               }
                                             : {}),
                                         value: "red",

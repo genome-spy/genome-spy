@@ -151,16 +151,24 @@ For endpoint brushes, hover, and several conditional channels, see the
 
 ## Linking Different Embeddings
 
-A quantitative positional brush can test a data field directly. For example,
-`"project": { "x": { "field": "rnaX" }, "y": { "field": "rnaY" } }` tests RNA
-coordinates in a plot that positions the same cells by their ATAC coordinates.
-The consuming view needs both RNA fields in its data. Cells with missing or
-nonnumeric values in those fields fall outside an active brush. Raster marks use
-cell extents for interval tests.
+Use `"project": "source"` to test the coordinate fields of a quantitative
+positional brush in another view. The brush must be declared in one unit view,
+with an unconditional field encoding on each selected axis. Each receiving view
+needs those fields in its data. Cells with missing or nonnumeric values fall
+outside an active brush.
 
-Declare the brush parameter in a common ancestor and use `"push": "outer"` on
-the view that owns the brush. In the example, drag in the RNA plot to follow
-the same cells in the ATAC plot. The data are synthetic.
+To name the tested fields explicitly, use
+`"project": { "x": { "field": "rnaX" }, "y": { "field": "rnaY" } }`. Field
+projections are available for marks other than rasters.
+
+Declare both brush parameters in a common ancestor and use `"push": "outer"`
+on the view that owns each brush. Combine them with `test.and` to highlight the
+same cells across both views. Drag in either plot in the synthetic example. With
+both brushes active, cells keep their color when they fall inside both
+rectangles. Clearing either brush leaves the other in effect.
+
+If you replace a brush view with one that uses different coordinate fields,
+recreate its receiving views so they pick up the new mapping.
 
 EXAMPLE examples/docs/grammar/conditional-encoding/paired-scatterplots.json height=260
 

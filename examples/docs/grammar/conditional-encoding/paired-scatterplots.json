@@ -1,7 +1,7 @@
 {
   "description": [
     "Brush paired scatterplots",
-    "Drag in the RNA panel to highlight the same synthetic cells at their ATAC positions."
+    "Drag in either panel to highlight synthetic cells. With two active brushes, both panels highlight their intersection."
   ],
 
   "data": {
@@ -19,12 +19,27 @@
     ]
   },
 
-  "params": [{ "name": "brush" }],
+  "params": [{ "name": "rnaBrush" }, { "name": "atacBrush" }],
   "resolve": {
     "scale": { "x": "independent", "y": "independent", "color": "shared" }
   },
   "scales": {
     "color": { "domain": ["A", "B"], "range": ["#4477aa", "#aa4466"] }
+  },
+  "encoding": {
+    "color": {
+      "condition": {
+        "test": {
+          "and": [
+            { "param": "rnaBrush", "project": "source" },
+            { "param": "atacBrush", "project": "source" }
+          ]
+        },
+        "field": "group",
+        "type": "nominal"
+      },
+      "value": "lightgray"
+    }
   },
   "config": {
     "legend": { "disable": true },
@@ -38,7 +53,7 @@
       "height": 160,
       "params": [
         {
-          "name": "brush",
+          "name": "rnaBrush",
           "push": "outer",
           "select": { "type": "interval", "encodings": ["x", "y"] }
         }
@@ -54,14 +69,6 @@
           "field": "rnaY",
           "type": "quantitative",
           "scale": { "domain": [0, 10] }
-        },
-        "color": {
-          "condition": {
-            "param": "brush",
-            "field": "group",
-            "type": "nominal"
-          },
-          "value": "lightgray"
         }
       }
     },
@@ -69,6 +76,13 @@
       "title": "ATAC",
       "width": 200,
       "height": 160,
+      "params": [
+        {
+          "name": "atacBrush",
+          "push": "outer",
+          "select": { "type": "interval", "encodings": ["x", "y"] }
+        }
+      ],
       "mark": "point",
       "encoding": {
         "x": {
@@ -80,15 +94,6 @@
           "field": "atacY",
           "type": "quantitative",
           "scale": { "domain": [0, 10] }
-        },
-        "color": {
-          "condition": {
-            "param": "brush",
-            "project": { "x": { "field": "rnaX" }, "y": { "field": "rnaY" } },
-            "field": "group",
-            "type": "nominal"
-          },
-          "value": "lightgray"
         }
       }
     }

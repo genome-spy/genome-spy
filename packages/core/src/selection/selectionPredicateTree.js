@@ -14,6 +14,7 @@ import {
  * @typedef {SelectionLeaf | SelectionActivity | {all: readonly SelectionPredicateTree[]} | {any: readonly SelectionPredicateTree[]} | {not: SelectionPredicateTree}} SelectionPredicateTree
  * @typedef {{component: string, input: string, field: string, fieldTarget?: {field: string}, location?: import("../types/embedApi.js").SpecLocation, secondaryInput?: string, secondaryField?: string, hitTest?: "intersects" | "encloses" | "endpoints"}} SelectionProjection
  * @typedef {{param: string, type: "single" | "multi" | "interval" | "categories", empty: boolean, projections?: SelectionProjection[]} | {selectionActive: {param: string, type: "single" | "multi" | "interval" | "categories", components: string[]}} | {all: readonly ResolvedSelectionPredicate[]} | {any: readonly ResolvedSelectionPredicate[]} | {not: ResolvedSelectionPredicate}} ResolvedSelectionPredicate
+ * @typedef {{type: "single" | "multi" | "interval" | "categories", components: {component: string, type?: import("../spec/channel.js").Type}[], source?: import("../view/view.js").default}} SelectionCapability
  */
 
 /**
@@ -69,22 +70,31 @@ export function normalizeSelectionPredicateTree(condition) {
         const operator = operators[0];
         if (operator === "param") {
             if (typeof node.param === "string") {
+                const { project } = node;
                 if (
                     Object.keys(node).some(
                         (key) => !["param", "empty", "project"].includes(key)
                     ) ||
                     typeof (node.empty ?? true) !== "boolean" ||
                     ("project" in node &&
-                        (!node.project ||
-                            typeof node.project !== "object" ||
-                            Array.isArray(node.project)))
+                        project !== "source" &&
+                        (!project ||
+                            typeof project !== "object" ||
+                            Array.isArray(project)))
                 ) {
                     throw new Error("Invalid selection parameter predicate.");
                 }
                 return {
                     param: validateParameterName(node.param),
                     empty: node.empty ?? true,
-                    ...(node.project ? { project: { ...node.project } } : {}),
+                    ...(project
+                        ? {
+                              project:
+                                  project === "source"
+                                      ? project
+                                      : { ...project },
+                          }
+                        : {}),
                 };
             }
             if (
@@ -230,7 +240,7 @@ export function selectionPredicateMatchesWhenEmpty(tree) {
  *
  * @param {SelectionPredicateTree} tree
  * @param {import("../spec/channel.js").Encoding} encoding
- * @param {{findValue: (name: string) => any, findSelectionCapability?: (name: string) => {type: "single" | "multi" | "categories" | "interval", components: {component: string, type?: import("../spec/channel.js").Type}[]} | undefined, getSpecLocation?: import("../paramRuntime/viewParamRuntime.js").default["getSpecLocation"]}} runtime
+ * @param {{findValue: (name: string) => any, findSelectionCapability?: (name: string) => SelectionCapability | undefined, getSpecLocation?: import("../paramRuntime/viewParamRuntime.js").default["getSpecLocation"]}} runtime
  * @param {"intersects" | "encloses" | "endpoints"} hitTestMode
  * @param {(channel: "x" | "x2" | "y" | "y2") => import("../spec/channel.js").Type | undefined} [getType]
  * @param {(channel: import("../spec/channel.js").ChannelWithScale) => import("../types/encoder.js").VegaScale} [getScale]
@@ -244,7 +254,7 @@ export function resolveSelectionPredicateTree(
     getType,
     getScale
 ) {
-    /** @param {string} name @returns {{type: "single" | "multi" | "interval" | "categories", components: {component: string, type?: import("../spec/channel.js").Type}[]}} */
+    /** @param {string} name @returns {SelectionCapability} */
     const capability = (name) => {
         const registered = runtime.findSelectionCapability?.(name);
         if (registered) return registered;
@@ -313,20 +323,51 @@ export function resolveSelectionPredicateTree(
                 },
             };
         }
+        let { project } = node;
+        if (project === "source") {
+            const { source } = declared;
+            if (
+                declared.type !== "interval" ||
+                !source ||
+                !("mark" in source.spec)
+            ) {
+                throw new Error(
+                    `Selection "${name}" needs one unit view declaring an interval brush for project: "source".`
+                );
+            }
+            const sourceEncoding = source.getEncoding();
+            project = Object.fromEntries(
+                declared.components.map(({ component }) => {
+                    const definition =
+                        component === "x" || component === "y"
+                            ? sourceEncoding[component]
+                            : undefined;
+                    if (
+                        !definition ||
+                        !("field" in definition) ||
+                        "condition" in definition
+                    ) {
+                        throw new Error(
+                            `Selection "${name}" project: "source" requires an unconditional positional field for "${component}".`
+                        );
+                    }
+                    return [component, { field: definition.field }];
+                })
+            );
+        }
         if (declared.type === "categories") {
             const component = declared.components[0].component;
             if (
-                node.project &&
-                (Object.keys(node.project).length !== 1 ||
-                    !(component in node.project))
+                project &&
+                (Object.keys(project).length !== 1 || !(component in project))
             ) {
                 throw new Error(
                     `Selection "${name}" project must cover its declared component: ${component}.`
                 );
             }
-            const target = node.project
+            const target = project
                 ? /** @type {Record<string, import("../spec/parameter.js").CategorySelectionChannel>} */ (
-                      node.project
+                      project
                   )[component]
                 : component;
             if (typeof target !== "string") {
@@ -350,7 +391,7 @@ export function resolveSelectionPredicateTree(
                 ],
             };
         }
-        if (node.project && declared.type !== "interval") {
+        if (project && declared.type !== "interval") {
             throw new Error(
                 `Selection "${name}" is not an interval selection; project is invalid.`
             );
@@ -362,9 +403,9 @@ export function resolveSelectionPredicateTree(
             ({ component }) => component
         );
         if (
-            node.project &&
-            (Object.keys(node.project).length !== components.length ||
-                components.some((component) => !(component in node.project)))
+            project &&
+            (Object.keys(project).length !== components.length ||
+                components.some((component) => !(component in project)))
         ) {
             throw new Error(
                 `Selection "${name}" project must cover its declared components: ${components.join(", ")}.`
@@ -373,9 +414,9 @@ export function resolveSelectionPredicateTree(
         const projections = declared.components.map(({ component, type }) => {
             const target =
                 /** @type {Record<string, string | {field: string}>} */ (
-                    node.project
+                    project
                 )?.[component];
-            if (node.project && typeof target !== "string") {
+            if (project && typeof target !== "string") {
                 if (
                     !target ||
                     typeof target !== "object" ||
@@ -434,7 +475,7 @@ export function resolveSelectionPredicateTree(
                 );
             }
             const definition = definitions[input];
-            if (node.project && (!definition || !("field" in definition))) {
+            if (project && (!definition || !("field" in definition))) {
                 throw new Error(
                     `Selection "${name}" project target "${input}" must be an unconditional field encoding.`
                 );
@@ -445,7 +486,7 @@ export function resolveSelectionPredicateTree(
                     `Selection "${name}" has no field for "${input}".`
                 );
             }
-            if (node.project) {
+            if (project) {
                 const inputType =
                     getType?.(/** @type {"x" | "x2" | "y" | "y2"} */ (input)) ??
                     ("type" in definition ? definition.type : undefined) ??
@@ -462,7 +503,7 @@ export function resolveSelectionPredicateTree(
                 }
             }
             const secondaryInput = component + "2";
-            const secondaryField = node.project
+            const secondaryField = project
                 ? undefined
                 : fieldForInput(secondaryInput);
             // Band coverage may synthesize a second endpoint from the same

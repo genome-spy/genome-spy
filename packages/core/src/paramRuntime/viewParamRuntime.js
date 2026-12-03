@@ -215,6 +215,7 @@ export default class ViewParamRuntime {
                         : undefined,
             })),
             location: declaration.source?.name ?? name,
+            source: declarations.size === 1 ? declaration.source : undefined,
         }));
         const first = capabilities[0];
         const signature = JSON.stringify(first.components);

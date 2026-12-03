@@ -16,6 +16,20 @@ separately when tracing the gesture.
 ·
 [Picking dispatch](../../packages/core/src/genomeSpy/interactionController.js#L469)
 
+## Draft status
+
+The branch implements direct field projections on WebGL and WebGPU, including
+`"project": "source"` for a quantitative positional brush declared in a single
+unit view. The public paired example combines two brushes with `test.and`.
+
+Two renderer cases remain open before merge:
+
+- Reuse a positional attribute for a raw field only when its resolved
+  representation preserves the raw floating-point value. An explicit index
+  scale can pack a quantitative position as an integer.
+- Let WebGPU bind separate bounds when one brush component is tested against
+  both a raw floating-point field and a high-precision position in the same mark.
+
 ## Grammar and semantics
 
 Extend the destination mark's existing interval `project` mapping to accept an
@@ -66,11 +80,8 @@ contracts. Each consumer needs the relevant columns in its own published data.
   existing sampling path. Order-only predicates keep their current sampling
   behavior. Conditional order is optional for the paired spec and can paint the
   colored points last in dense overlaps.
-- For a spec that retains the clickable organ legend, preserve its existing
-  unconditional categorical field binding. A conditional organ-color branch
-  suffices for a static legend. Two retained GPU layers using complementary
-  opacity are an existing composition option when both interactions are needed.
-  Keep that composition decision outside the engine change.
+- A clickable organ legend can bind directly to the conditional organ-color
+  branch through the existing categorical legend support.
 
 ## Ownership and implementation
 
