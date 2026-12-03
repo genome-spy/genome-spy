@@ -227,7 +227,7 @@ for (const dpr of [1, 2]) {
             await check(
                 "tinyCircle",
                 pointMark,
-                tiny,
+                { ...tiny, size: { value: 0.01, dynamic: true } },
                 [
                     [36, 32],
                     [41, 41],

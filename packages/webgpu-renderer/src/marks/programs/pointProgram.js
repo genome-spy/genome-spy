@@ -4,6 +4,7 @@ import {
 } from "./positionClamping.js";
 import BaseProgram from "./internal/baseProgram.js";
 import { linearScale } from "../../scales/linear.js";
+import { isValueChannelConfig } from "../../types.js";
 
 /**
  * @typedef {import("../../index.js").ChannelConfigInput} ChannelConfigInput
@@ -34,7 +35,35 @@ export const POINT_CHANNEL_SPECS = {
     minPickingSize: { type: "f32", components: 1, default: 2.0 },
 };
 
-const POINT_SHADER_BODY = /* wgsl */ `
+/**
+ * Direct fragment reads use the same getter as the vertex shader. Restrict
+ * them to unscaled literals and uniforms with no per-point conditions, so
+ * the getter returns the same value for any instance index.
+ *
+ * @param {import("../../index.d.ts").ChannelConfigResolved} channel
+ * @returns {channel is import("../../index.d.ts").ValueChannelConfigWithoutScale}
+ */
+function isDrawWideValue(channel) {
+    return (
+        isValueChannelConfig(channel) &&
+        !channel.scale &&
+        !channel.conditions?.length
+    );
+}
+
+/** @param {import("../../index.d.ts").ChannelConfigResolved} channel */
+function isStaticZero(channel) {
+    return isDrawWideValue(channel) && channel.value === 0 && !channel.dynamic;
+}
+
+/**
+ * @param {boolean} hasStroke
+ * @param {boolean} sharedSize
+ * @param {(name: string) => string} fragmentValue
+ */
+function buildPointShader(hasStroke, sharedSize, fragmentValue) {
+    return /* wgsl */ `
+const HAS_STROKE = ${hasStroke};
 ${POSITION_CLAMP_WGSL}
 
 fn distanceToRatio(d: f32) -> f32 {
@@ -164,8 +193,18 @@ fn vs_main(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> VS
 }
 
 fn shade(in: VSOut) -> vec4<f32> {
-    let p = (in.local * 2.0 - vec2<f32>(1.0)) * in.radiusWithPadding;
-    let r = in.radius;
+    ${
+        sharedSize
+            ? /* wgsl */ `let diameter = sqrt(getScaled_size(0u));
+    let pixel = 1.0 / globals.dpr;
+    // Match the vertex shader's one-device-pixel minimum for picking,
+    // and add the same antialiasing padding to the reconstructed radius.
+    let r = select(diameter, max(diameter, pixel), pickingEnabled) * 0.5;
+    let radiusWithPadding = r + pixel * 0.5;`
+            : /* wgsl */ `let r = in.radius;
+    let radiusWithPadding = in.radiusWithPadding;`
+    }
+    let p = (in.local * 2.0 - vec2<f32>(1.0)) * radiusWithPadding;
     let d = circle(p, r);
 
     if (pickingEnabled) {
@@ -174,21 +213,21 @@ fn shade(in: VSOut) -> vec4<f32> {
     }
 
     var fillColor = in.fill;
-    var strokeColor = in.stroke;
+    fillColor.a = fillColor.a * ${fragmentValue("fillOpacity")};
 
-    fillColor.a = fillColor.a * in.fillOpacity;
-    strokeColor.a = strokeColor.a * in.strokeOpacity;
-
-    if (in.gradientStrength > 0.0) {
-        fillColor = mix(fillColor, vec4<f32>(vec3<f32>(1.0), fillColor.a), -d * in.gradientStrength / max(r, 0.0001));
+    let gradientStrength = ${fragmentValue("gradientStrength")};
+    if (gradientStrength > 0.0) {
+        fillColor = mix(fillColor, vec4<f32>(vec3<f32>(1.0), fillColor.a), -d * gradientStrength / max(r, 0.0001));
     }
 
     fillColor = premultiplyAlpha(fillColor);
-    strokeColor = premultiplyAlpha(strokeColor);
 
     let fillCoverage = distanceToRatio(-d);
     var color = fillColor * fillCoverage;
-    if (in.halfStrokeWidth > 0.0) {
+    if (HAS_STROKE && in.halfStrokeWidth > 0.0) {
+        var strokeColor = in.stroke;
+        strokeColor.a = strokeColor.a * in.strokeOpacity;
+        strokeColor = premultiplyAlpha(strokeColor);
         let outset = in.halfStrokeWidth * f32(in.strokeAlign);
         let inset = 2.0 * in.halfStrokeWidth - outset;
         let innerCoverage = distanceToRatio(-d - inset);
@@ -209,9 +248,10 @@ fn fs_main(in: VSOut) -> @location(0) vec4<f32> {
 #if defined(PLACEMENT_ENABLED)
     if (!isInsidePlacementClip(in.pos, in.placementClip)) { discard; }
 #endif
-    return shade(in) * select(in.opacity, 1.0, pickingEnabled);
+    return shade(in) * select(${fragmentValue("opacity")}, 1.0, pickingEnabled);
 }
 `;
+}
 
 export default class PointProgram extends BaseProgram {
     get usesPickingEnabledInVertex() {
@@ -239,7 +279,24 @@ export default class PointProgram extends BaseProgram {
      * @returns {string}
      */
     get shaderBody() {
-        return POINT_SHADER_BODY;
+        // A runtime width check keeps stroke varyings live even for fill-only
+        // circles. A compile-time guard lets the driver eliminate that overhead
+        // on dense scatterplot redraws (see #789).
+        const hasStroke =
+            !isStaticZero(this._channels.strokeWidth) &&
+            !isStaticZero(this._channels.strokeOpacity);
+
+        // Even shared values occupy interstage slots when read through VSOut.
+        // Direct reads let the compiler drop those slots. Removing multiple
+        // paint and radius varyings together cut GPU time on dense scatterplots.
+        // Fill-only geometry lets us reconstruct both radii from size and DPR.
+        const sharedSize = !hasStroke && isDrawWideValue(this._channels.size);
+        /** @param {string} name */
+        const fragmentValue = (name) =>
+            isDrawWideValue(this._channels[name])
+                ? `getScaled_${name}(0u)`
+                : `in.${name}`;
+        return buildPointShader(hasStroke, sharedSize, fragmentValue);
     }
 
     /**
