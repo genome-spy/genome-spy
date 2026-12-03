@@ -492,11 +492,11 @@ describe("generated shader snapshots", () => {
         );
     });
 
-    test("a shared brush can test a raw float field and a high-precision position", async () => {
+    test("a shared brush can test the same field as a raw float and a packed position", async () => {
         const large = 2 ** 32 + 20;
         /** @type {import("../../spec/root.js").RootSpec} */
         const spec = {
-            data: { values: [{ source: 2, position: large - 8 }] },
+            data: { values: [{ source: large - 8 }] },
             params: [{ name: "brush" }],
             resolve: { scale: { x: "independent" } },
             hconcat: [
@@ -518,9 +518,9 @@ describe("generated shader snapshots", () => {
                     mark: "point",
                     encoding: {
                         x: {
-                            field: "position",
-                            type: "index",
-                            scale: { domain: [0, large] },
+                            field: "source",
+                            type: "quantitative",
+                            scale: { type: "index", domain: [0, large] },
                         },
                         color: {
                             condition: {

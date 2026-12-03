@@ -1,3 +1,4 @@
+import { isDiscrete } from "vega-scale";
 import { inheritSpecOrigin, cloneWithSpecOrigin } from "../utils/specOrigin.js";
 import createEncoders, {
     createEncoder,
@@ -19,6 +20,7 @@ import { isScalar } from "../utils/variableTools.js";
 import { isExprRef } from "../paramRuntime/paramUtils.js";
 import { UNIQUE_ID_KEY } from "../data/columnar/kernels/identifierAllocator.js";
 import { hasGroupingGaps } from "../genome/indexGapMapping.js";
+import { isIndexLikeDomainType } from "../scales/indexLikeDomainUtils.js";
 import { getConfiguredMarkDefaults } from "../config/markConfig.js";
 import { validatePositionalEndpointCoordinateSpaces } from "./markUtils.js";
 import { getSelectionPredicateParams } from "../selection/selection.js";
@@ -557,11 +559,14 @@ export default class Mark {
 
         const inputs = new Map();
         for (const channel of ["x", "y"]) {
-            const definition = encoders[channel]?.channelDef;
+            const { channelDef: definition, scale } = encoders[channel] ?? {};
+            const scaleType = scale?.type;
             if (
                 isFieldDef(definition) &&
                 "type" in definition &&
-                definition.type === "quantitative"
+                definition.type === "quantitative" &&
+                !isDiscrete(scaleType) &&
+                !isIndexLikeDomainType(scaleType)
             ) {
                 inputs.set(definition.field, channel);
             }

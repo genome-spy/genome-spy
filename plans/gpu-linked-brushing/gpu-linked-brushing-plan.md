@@ -22,13 +22,9 @@ The branch implements direct field projections on WebGL and WebGPU, including
 `"project": "source"` for a quantitative positional brush declared in a single
 unit view. The public paired example combines two brushes with `test.and`.
 
-Two renderer cases remain open before merge:
-
-- Reuse a positional attribute for a raw field only when its resolved
-  representation preserves the raw floating-point value. An explicit index
-  scale can pack a quantitative position as an integer.
-- Let WebGPU bind separate bounds when one brush component is tested against
-  both a raw floating-point field and a high-precision position in the same mark.
+An integer-packed position uses a separate float attribute for raw field
+projections. WebGPU requires inputs for the same brush component on one mark to
+agree on their comparison type and reports the conflicting types during setup.
 
 ## Grammar and semantics
 
