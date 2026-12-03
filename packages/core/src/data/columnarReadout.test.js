@@ -127,6 +127,44 @@ test("reads record fields only for matching rows, in logical facet order", () =>
     expect(outsidePayload).not.toHaveBeenCalled();
 });
 
+test("samples numeric scores in logical order without reading other fields", () => {
+    const readPayload = vi.fn(() => "unrelated");
+    const payload = new Array(3);
+    for (let i = 0; i < payload.length; i++) {
+        Object.defineProperty(payload, i, { get: readPayload });
+    }
+    const readout = new ColumnarReadout();
+    readout.install({
+        status: "ready",
+        snapshot: snapshot(
+            [
+                {
+                    key: ["facet"],
+                    blocks: [
+                        {
+                            length: 3,
+                            columns: { score: [3, null, 9], payload },
+                            selection: Uint32Array.of(2, 1, 2),
+                        },
+                        { length: 1, columns: { score: Float64Array.of(5) } },
+                    ],
+                },
+            ],
+            1
+        ),
+    });
+    const score = createAccessor(
+        "semanticScore",
+        { field: "score", type: "quantitative" },
+        { createExpression: vi.fn() }
+    ).asNumberAccessor();
+
+    expect(readout.sampleNumericField(score, 10)).toEqual(
+        Float32Array.of(9, NaN, 9, 5)
+    );
+    expect(readPayload).not.toHaveBeenCalled();
+});
+
 test("finds composite keys and invalidates the index after a new publication", () => {
     const readout = new ColumnarReadout();
     publish(readout, [

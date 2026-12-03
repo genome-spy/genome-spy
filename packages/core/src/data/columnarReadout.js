@@ -16,6 +16,7 @@ import {
 } from "./columnar/fields.js";
 import { usedDictionaryValues } from "./columnar/dictionaryColumn.js";
 import { UNIQUE_ID_KEY } from "./columnar/kernels/identifierAllocator.js";
+import ReservoirSlots from "./columnar/kernels/reservoirSlots.js";
 import KeyIndex from "./keyIndex.js";
 import {
     matchesViewportValues,
@@ -213,6 +214,37 @@ export default class ColumnarReadout {
     /** @type {DataReadout["visitData"]} */
     visitData(visitor) {
         for (const row of this.getData()) visitor(row);
+    }
+
+    /** @type {DataReadout["sampleNumericField"]} */
+    sampleNumericField(accessor, size) {
+        const values = new Float32Array(Math.min(size, this.getItemCount()));
+        if (!values.length) return values;
+
+        const binding = accessor.fieldBinding;
+        if (!binding) throw new Error("Sampling requires a field accessor.");
+
+        const { field, normalize, location } = binding;
+        const path = fieldPath(field);
+        const slots = new ReservoirSlots(size);
+        for (const { blocks } of this.snapshot.facets) {
+            for (const block of blocks) {
+                const length = rowCount(block);
+                if (!length) continue;
+
+                const read = bindField(block, path, location);
+                for (let i = 0; i < length; i++) {
+                    const value = read(physicalIndex(block, i));
+                    const slot = slots.take();
+                    if (slot >= 0) {
+                        values[slot] = /** @type {number} */ (
+                            normalize ? normalize(value) : value
+                        );
+                    }
+                }
+            }
+        }
+        return values;
     }
 
     /** @type {DataReadout["getCachedDomain"]} */

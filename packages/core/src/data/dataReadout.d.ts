@@ -24,6 +24,7 @@ export interface DataReadout {
     getFacetIds(): Iterable<FacetId>;
     getData(): Iterable<Datum>;
     visitData(visitor: (datum: Datum) => void): void;
+    sampleNumericField(accessor: Accessor<number>, size: number): Float32Array;
     findDatumByUniqueId(uniqueId: number): Datum | undefined;
     findDatumByKey(
         keyFields: string[],

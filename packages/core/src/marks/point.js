@@ -2,7 +2,6 @@ import { quantileSorted } from "d3-array";
 import Mark from "./mark.js";
 import { getEncoderDataAccessor, isValueDef } from "../encoder/encoder.js";
 import { isExprRef } from "../paramRuntime/paramUtils.js";
-import { sampleIterable } from "../data/columnar/kernels/reservoirSlots.js";
 import { fixFill, fixStroke } from "./markUtils.js";
 import { collectAppearanceSelections } from "../selection/selection.js";
 import {
@@ -143,13 +142,9 @@ export default class PointMark extends Mark {
               )?.asNumberAccessor()
             : undefined;
         if (semanticScoreAccessor) {
-            this.sampledSemanticScores = Float32Array.from(
-                sampleIterable(
-                    10000,
-                    this.unitView.getDataReadout().getData(),
-                    semanticScoreAccessor
-                )
-            );
+            this.sampledSemanticScores = this.unitView
+                .getDataReadout()
+                .sampleNumericField(semanticScoreAccessor, 10000);
             this.sampledSemanticScores.sort((a, b) => a - b);
         }
     }

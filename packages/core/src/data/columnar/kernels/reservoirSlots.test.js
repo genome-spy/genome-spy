@@ -1,6 +1,6 @@
 import { extent } from "d3-array";
 import { expect, onTestFinished, test, vi } from "vitest";
-import { sampleIterable } from "./reservoirSlots.js";
+import ReservoirSlots from "./reservoirSlots.js";
 
 test("samples an iterable with a roughly uniform distribution", () => {
     // Fix the random sequence so normal sampling variation cannot fail CI.
@@ -17,13 +17,16 @@ test("samples an iterable with a roughly uniform distribution", () => {
     const n = 20;
     const rounds = 10000;
 
-    const values = Array.from({ length: n }, (_, i) => i);
     const frequencies = new Uint32Array(n);
+    const sample = new Uint32Array(size);
 
     for (let i = 0; i < rounds; i++) {
-        for (const value of sampleIterable(size, values, (value) => value)) {
-            frequencies[value]++;
+        const slots = new ReservoirSlots(size);
+        for (let value = 0; value < n; value++) {
+            const slot = slots.take();
+            if (slot >= 0) sample[slot] = value;
         }
+        for (const value of sample) frequencies[value]++;
     }
 
     const [min, max] = extent(frequencies);
