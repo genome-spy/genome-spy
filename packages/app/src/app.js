@@ -60,6 +60,7 @@ import {
     setupAppKeyboardShortcuts,
 } from "./appKeyboardShortcuts.js";
 import AppUiRegistry from "./appUiRegistry.js";
+import { createAgentApi } from "./agentApi/index.js";
 
 /**
  * A wrapper for the GenomeSpy core. Provides SampleView, provenance, a toolbar, etc.
@@ -453,22 +454,14 @@ export default class App {
     }
 
     /**
-     * Returns the app-owned agent boundary.
-     *
-     * The module is loaded lazily so the boundary stays out of the default app
-     * path when the agent feature is unused.
+     * Creates and caches the app-owned agent boundary on first use.
      *
      * @returns {Promise<import("./agentApi/index.js").AgentApi>}
      */
     getAgentApi() {
         if (!this.#agentApiPromise) {
-            this.#agentApiPromise = import("./agentApi/index.js").then(
-                (module) =>
-                    /** @type {{
-                     *     createAgentApi(app: import("./app.js").default): import("./agentApi/index.js").AgentApi;
-                     * }} */ (/** @type {unknown} */ (module)).createAgentApi(
-                        this
-                    )
+            this.#agentApiPromise = Promise.resolve().then(() =>
+                createAgentApi(this)
             );
         }
 

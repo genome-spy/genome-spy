@@ -75,6 +75,10 @@ describe("bundled package split", () => {
     it("loads the packaged app and agent bundles together", async () => {
         const appEntry = resolve(repoRoot, "packages/app/dist/app.es.js");
         const appModule = await import(pathToFileURL(appEntry).href);
+        const agentApiModule = await import(
+            pathToFileURL(resolve(repoRoot, "packages/app/dist/agentApi.es.js"))
+                .href
+        );
         const dialogModule = await import(
             pathToFileURL(resolve(repoRoot, "packages/app/dist/dialog.es.js"))
                 .href
@@ -93,7 +97,10 @@ describe("bundled package split", () => {
         );
 
         expect(appModule.embed).toBeTypeOf("function");
-        expect(appModule.createAgentApi).toBeTypeOf("function");
+        expect(agentApiModule.createAgentApi).toBeTypeOf("function");
+        expect(appModule.embedRenderablePlot).toBe(
+            agentApiModule.embedRenderablePlot
+        );
         expect(appModule.BaseDialog).toBe(dialogModule.BaseDialog);
         expect(appModule.BaseDialog).toBe(uiModule.default);
 

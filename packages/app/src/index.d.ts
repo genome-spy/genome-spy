@@ -1,7 +1,8 @@
 import type { AppEmbedFunction } from "./embedTypes.d.ts";
 
 export { GenomeSpy, GenomeSpyApp, icon, html } from "./index.js";
-export * from "./agentApi/index.js";
+export { embedRenderablePlot } from "./agentApi/index.js";
+export type * from "./agentApi/index.js";
 export * from "./agentShared/index.js";
 export { BaseDialog, showDialog, showMessageDialog } from "./dialog/index.js";
 

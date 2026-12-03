@@ -1,3 +1,5 @@
+import InspectorSession from "./inspectorSession.js";
+
 /**
  * @typedef {object} InspectorHost
  * @prop {() => any | undefined} getViewRoot
@@ -17,11 +19,7 @@
  */
 export async function createInspectorPanel(host, options = {}) {
     options.signal?.throwIfAborted();
-    const [{ default: InspectorSession }, { GsInspectorPanel }] =
-        await Promise.all([
-            import("./inspectorSession.js"),
-            import("./components/inspectorPanel.js"),
-        ]);
+    const { GsInspectorPanel } = await import("./components/inspectorPanel.js");
 
     options.signal?.throwIfAborted();
     const session = new InspectorSession(host);

@@ -7,7 +7,7 @@ import { createEmbedErrorHandler } from "@genome-spy/core/embedError.js";
 import App from "./app.js";
 import icon from "@genome-spy/core/img/bowtie.svg";
 import { html } from "lit";
-export { createAgentApi, embedRenderablePlot } from "./agentApi/index.js";
+export { embedRenderablePlot } from "./charts/chartDialogUtils.js";
 
 export { GenomeSpy, App as GenomeSpyApp, icon, html };
 export * from "./agentShared/index.js";

@@ -289,7 +289,8 @@ test("a URL bookmark defers Coverage and leaves Detail under parameter control",
     expect(
         root.findDescendantByName("hostOnly").getDataReadout().completed
     ).toBe(true);
-    const api = createAgentApi(app);
+    const api = await app.getAgentApi();
+    expect(await app.getAgentApi()).toBe(api);
     expect(() => api.setViewVisibility(detailSelector, true)).toThrow(
         /expression/
     );
