@@ -292,6 +292,70 @@ test("PathPoint ignores stroke color when stroke width is zero", async ({
     expect(result.maximumDifference).toBe(0);
 });
 
+test("PathPoint preserves picking for subpixel fills and live strokes", async ({
+    page,
+}) => {
+    await ensureWebGPU(page);
+
+    const result = await page.evaluate(async () => {
+        const [{ createRenderer }, { pointMark }, { identityScale }] =
+            await Promise.all([
+                import("/src/index.js"),
+                import("/src/marks/point.js"),
+                import("/src/scales/identity.js"),
+            ]);
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 128;
+        document.body.appendChild(canvas);
+        const renderer = await createRenderer(canvas);
+        renderer.updateGlobals({ width: 64, height: 64, dpr: 2 });
+
+        const channels = {
+            x: { value: 32.25, scale: identityScale() },
+            y: { value: 32.25, scale: identityScale() },
+            uniqueId: { value: 7, type: "u32" },
+            strokeWidth: { value: 4 },
+            strokeAlign: { value: 2 },
+            minPickingSize: { value: 12 },
+        };
+        const fill = renderer.createMark(pointMark, {
+            shape: "square",
+            channels: {
+                ...channels,
+                size: { value: 0.09 },
+                strokeOpacity: { value: 0 },
+            },
+        });
+        const outline = renderer.createMark(pointMark, {
+            shape: "square",
+            channels: {
+                ...channels,
+                size: { value: 400 },
+                strokeOpacity: { value: 0, dynamic: true },
+            },
+        });
+
+        renderer.render({ draws: [{ mark: fill }] });
+        const enlarged = await renderer.pick(34.75, 32.25);
+        const outside = await renderer.pick(36.25, 32.25);
+        renderer.render({ draws: [{ mark: outline }] });
+        const hiddenStroke = await renderer.pick(44.25, 32.25);
+        outline.values.strokeOpacity.set(1);
+        renderer.render({ draws: [{ mark: outline }] });
+        const visibleStroke = await renderer.pick(44.25, 32.25);
+        renderer.destroy();
+        canvas.remove();
+        return { enlarged, outside, hiddenStroke, visibleStroke };
+    });
+
+    expect(result).toEqual({
+        enlarged: 7,
+        outside: null,
+        hiddenStroke: null,
+        visibleStroke: 7,
+    });
+});
+
 test("PathPoint marks share an exact renderer-owned GPU atlas", async ({
     page,
 }) => {

@@ -43,7 +43,7 @@ export const POINT_CHANNEL_SPECS = {
  * @param {import("../../index.d.ts").ChannelConfigResolved} channel
  * @returns {channel is import("../../index.d.ts").ValueChannelConfigWithoutScale}
  */
-function isDrawWideValue(channel) {
+export function isDrawWideValue(channel) {
     return (
         isValueChannelConfig(channel) &&
         !channel.scale &&
@@ -52,7 +52,7 @@ function isDrawWideValue(channel) {
 }
 
 /** @param {import("../../index.d.ts").ChannelConfigResolved} channel */
-function isStaticZero(channel) {
+export function isStaticZero(channel) {
     return isDrawWideValue(channel) && channel.value === 0 && !channel.dynamic;
 }
 
