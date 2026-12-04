@@ -7,6 +7,14 @@ import {
 
 const LEGEND_ZINDEX = 1;
 
+/** @param {import("./gridChildLegends.js").GridChildLegends} legends */
+export function getSideLegendHeight(legends) {
+    return Math.max(
+        legends.left?.isActive() ? legends.left.getHeight() : 0,
+        legends.right?.isActive() ? legends.right.getHeight() : 0
+    );
+}
+
 /**
  * @param {Partial<Record<import("../../spec/axis.js").AxisOrient, import("../axisView.js").default>>} axes
  * @param {import("./gridChildLegends.js").GridChildLegends} legends
@@ -116,6 +124,7 @@ export function translateLegendCoords(
  * @param {import("../../types/rendering.js").RenderingOptions} options
  * @param {(zindex: number, order: number, callback: () => void) => void} queueDecoration
  * @param {number} order
+ * @param {boolean} [fitSideLegends]
  */
 export function arrangeLocalLegends(
     legends,
@@ -124,7 +133,8 @@ export function arrangeLocalLegends(
     context,
     options,
     queueDecoration,
-    order
+    order,
+    fitSideLegends
 ) {
     for (const [orient, legendView] of Object.entries(legends)) {
         if (!legendView.isActive()) {
@@ -137,8 +147,17 @@ export function arrangeLocalLegends(
             ]
         );
 
+        const coords =
+            fitSideLegends && (orient === "left" || orient === "right")
+                ? viewportCoords.modify({
+                      height: Math.max(
+                          viewportCoords.height,
+                          legendView.getHeight()
+                      ),
+                  })
+                : viewportCoords;
         const legendCoords = translateLegendCoords(
-            viewportCoords,
+            coords,
             /** @type {import("../../spec/legend.js").LegendOrient} */ (orient),
             legendView,
             offset

@@ -77,6 +77,22 @@ following example.
 
 EXAMPLE examples/docs/grammar/composition/concat/sizedef-layout.json height=150
 
+### Aspect ratio
+
+Set `aspectRatio` to derive a plot's height from its allocated width. For
+example, `"width": "container", "aspectRatio": 1` makes a responsive square
+plot. Put those properties on each plot in an `hconcat` to make the plots share
+the width and grow vertically. A separate chart below them in a `vconcat` can
+still specify its own fixed height. Use an auto-height embed container to let
+the page grow with the plots.
+
+The ratio is plot width divided by plot height. Axes, legends, titles, and
+padding have their own space. Vertically arranged side legend groups stack in
+one column beside ratio plots and their enclosing grids. Set an explicit
+`width` and leave `height` out. For layered or multiscale plots, set the ratio
+on the outer plot. The layout supports standalone plots and plots nested in
+concatenations without scrollable viewports.
+
 ### Step sizing
 
 For a view with a discrete positional scale, `width` or `height` can specify a

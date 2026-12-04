@@ -138,6 +138,8 @@ export default class View {
     // TODO: Consider replacing param-backed layout size with built-in layout
     // signals. That would avoid width/height shadowing rules altogether.
 
+    #aspectRatioHeight = 0;
+
     /** @type {(value: number) => void} */
     #triangleAspectSetter;
 
@@ -557,6 +559,21 @@ export default class View {
         );
     }
 
+    get aspectRatio() {
+        return "aspectRatio" in this.spec ? this.spec.aspectRatio : undefined;
+    }
+
+    /** @param {number} height Plot height measured from the allocated width. */
+    setAspectRatioHeight(height) {
+        if (height === this.#aspectRatioHeight) {
+            return false;
+        }
+
+        this.#aspectRatioHeight = height;
+        this.invalidateSizeCache();
+        return true;
+    }
+
     /**
      * Returns the configured size, if present. Otherwise a computed or default
      * height is returned.
@@ -568,7 +585,9 @@ export default class View {
             this.isConfiguredVisible()
                 ? new FlexDimensions(
                       this.#getDimensionSize("width"),
-                      this.#getDimensionSize("height")
+                      this.aspectRatio === undefined
+                          ? this.#getDimensionSize("height")
+                          : { px: this.#aspectRatioHeight, grow: 0 }
                   )
                 : ZERO_FLEXDIMENSIONS
         );

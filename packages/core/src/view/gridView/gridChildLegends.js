@@ -598,11 +598,22 @@ export function addLegendView(legends, legend, resolution) {
  * @param {GridChildLegends} legends
  * @param {number} width
  * @param {number} height
+ * @param {boolean} [stackSideLegends]
  */
-export function prepareLegendLayoutSize(legends, width, height) {
+export function prepareLegendLayoutSize(
+    legends,
+    width,
+    height,
+    stackSideLegends
+) {
     let changed = false;
     for (const regionView of Object.values(legends)) {
-        const regionChanged = regionView.prepareLayoutSize(width, height);
+        const side =
+            regionView.orient === "left" || regionView.orient === "right";
+        const regionChanged = regionView.prepareLayoutSize(
+            width,
+            stackSideLegends && side ? Infinity : height
+        );
         changed ||= regionChanged;
     }
     return changed;

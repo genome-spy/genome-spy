@@ -16,6 +16,7 @@ import InputBindingManager from "./genomeSpy/inputBindingManager.js";
 import { calculateCanvasSize } from "./view/viewUtils.js";
 import { refreshVisibility } from "./genomeSpy/viewDataInit.js";
 import UnitView from "./view/unitView.js";
+import GridView from "./view/gridView/gridView.js";
 
 import Animator from "./utils/animator.js";
 import DataFlow from "./data/dataFlow.js";
@@ -290,12 +291,16 @@ export default class GenomeSpy {
             this.dpr
         );
 
+        const resizeLayout = () => {
+            this.#surface.invalidateSize();
+            this.dpr = this.#surface.getDevicePixelRatio();
+            dprSetter(this.dpr);
+            this.computeLayout();
+        };
+
         const resizeCallback = () => {
             try {
-                this.#surface.invalidateSize();
-                this.dpr = this.#surface.getDevicePixelRatio();
-                dprSetter(this.dpr);
-                this.computeLayout();
+                resizeLayout();
                 // Render immediately, without RAF
                 this.renderAll();
             } catch (error) {
@@ -306,7 +311,20 @@ export default class GenomeSpy {
         this.#onCanvasResize = resizeCallback;
 
         const resizeObserver = new ResizeObserver(() => {
-            if (this.viewRoot.getSize().isGrowing()) resizeCallback();
+            if (!this.viewRoot.getSize().isGrowing()) {
+                return;
+            }
+
+            if (
+                this.viewRoot instanceof GridView &&
+                this.viewRoot.hasAspectRatioPlots()
+            ) {
+                // A width change can resize the observed container vertically.
+                // Apply the layout before the next frame, outside observer delivery.
+                this.animator.requestTransition(resizeLayout);
+            } else {
+                resizeCallback();
+            }
         });
         resizeObserver.observe(this.container);
         this.#destructionCallbacks.push(() => resizeObserver.disconnect());

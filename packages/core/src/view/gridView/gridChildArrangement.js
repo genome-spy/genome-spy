@@ -17,6 +17,7 @@ import {
  * @prop {import("../layout/rectangle.js").default} viewportCoords
  * @prop {import("../layout/rectangle.js").default} viewCoords
  * @prop {import("./gridChild.js").default["axes"]} [axes] Axes drawn for this placement.
+ * @prop {boolean} [fitSideLegends]
  */
 
 // Secondary ordering within a z-index bucket for grid and facet decorations.
@@ -303,7 +304,8 @@ export function queueGridChild(
         context,
         options,
         queueDecoration,
-        DECORATION_ORDER.legend
+        DECORATION_ORDER.legend,
+        item.fitSideLegends
     );
 
     if (selectionRect) {
