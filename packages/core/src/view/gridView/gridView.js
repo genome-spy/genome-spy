@@ -37,8 +37,8 @@ export { translateAxisCoords } from "./gridChildArrangement.js";
 import KeyboardZoomController from "./keyboardZoomController.js";
 import {
     arrangeLocalLegends,
+    fitSideLegendHeight,
     getGuideOverhang,
-    getSideLegendHeight,
 } from "./legendLayout.js";
 import {
     createLegendViews,
@@ -919,12 +919,8 @@ export default class GridView extends ContainerView {
                       child.view.getViewportSize()[dim],
                       -child.getViewOverhang()[dim]
                   );
-            const legendHeight =
-                direction === "row" && GridView.#isAspectRatioChild(child.view)
-                    ? getSideLegendHeight(child.legends)
-                    : 0;
-            return legendHeight > 0
-                ? getLargestSize([size, { px: legendHeight }])
+            return direction === "row" && child.view.hasAspectRatioPlots()
+                ? fitSideLegendHeight(size, child.legends)
                 : size;
         };
 
@@ -1343,35 +1339,22 @@ export default class GridView extends ContainerView {
     getSize() {
         return this._cache("size", () => {
             const height = this.#getFlexSize("row");
-            const legendHeight = this.hasAspectRatioPlots()
-                ? getSideLegendHeight(this.#sharedLegends)
-                : 0;
             return new FlexDimensions(
                 this.#getFlexSize("column"),
-                legendHeight > 0
-                    ? getLargestSize([height, { px: legendHeight }])
+                this.hasAspectRatioPlots()
+                    ? fitSideLegendHeight(height, this.#sharedLegends)
                     : height
             ).addPadding(this.#getSharedGuideOverhang());
         });
     }
 
     /**
-     * @internal
+     * @override
      * @returns {boolean}
      */
     hasAspectRatioPlots() {
         return this._cache("size/aspectRatioPlots", () =>
-            this.visibleChildren.some(({ view }) =>
-                GridView.#isAspectRatioChild(view)
-            )
-        );
-    }
-
-    /** @param {import("../view.js").default} view */
-    static #isAspectRatioChild(view) {
-        return (
-            view.aspectRatio !== undefined ||
-            (view instanceof GridView && view.hasAspectRatioPlots())
+            this.visibleChildren.some(({ view }) => view.hasAspectRatioPlots())
         );
     }
 
@@ -1389,29 +1372,22 @@ export default class GridView extends ContainerView {
         // shorter. Keep its width independent of the derived plot height.
         const fitSideLegends = this.hasAspectRatioPlots();
         let changed = false;
-        let sharedGuideOverhang = this.#getSharedGuideOverhang();
+        let plotCoords = coords.shrink(this.#getSharedGuideOverhang());
         let remainingSharedLayoutPasses = MAX_CONSTRAINT_LAYOUT_PASSES;
-        while (true) {
-            const plotCoords = coords.shrink(sharedGuideOverhang);
-            if (
-                !prepareLegendLayoutSize(
-                    this.#sharedLegends,
-                    plotCoords.width,
-                    plotCoords.height,
-                    fitSideLegends
-                )
-            ) {
-                coords = plotCoords;
-                break;
-            }
-
-            changed = true;
-            remainingSharedLayoutPasses--;
-            if (!remainingSharedLayoutPasses) {
+        while (
+            prepareLegendLayoutSize(
+                this.#sharedLegends,
+                plotCoords.width,
+                plotCoords.height,
+                fitSideLegends
+            )
+        ) {
+            if (--remainingSharedLayoutPasses === 0) {
                 throw new Error("Shared legend layout did not settle.");
             }
+            changed = true;
             this.invalidateSizeCache();
-            sharedGuideOverhang = this.#getSharedGuideOverhang();
+            plotCoords = coords.shrink(this.#getSharedGuideOverhang());
         }
 
         const flexOpts = {
@@ -1432,23 +1408,20 @@ export default class GridView extends ContainerView {
                 growth,
             };
         };
-        let columnLayout = allocate("column", coords.width);
-        let rowLayout = allocate("row", coords.height);
-
         const grid = this.layoutGrid;
 
-        let remainingLayoutPasses = MAX_CONSTRAINT_LAYOUT_PASSES;
-        while (true) {
+        for (let pass = 0; pass < MAX_CONSTRAINT_LAYOUT_PASSES; pass++) {
+            const columnLayout = allocate("column", plotCoords.width);
+            const rowLayout = allocate("row", plotCoords.height);
             let layoutChanged = false;
             for (const [i, gridChild] of this.visibleChildren.entries()) {
                 const { view } = gridChild;
-                const fitChildSideLegends = GridView.#isAspectRatioChild(view);
                 const [col, row] = grid.getCellCoords(i);
                 const colLocSize = columnLayout.coords[this.getViewSlot(col)];
                 const rowLocSize = rowLayout.coords[this.getViewSlot(row)];
                 const availableWidth = getVisibleSlotSize(
                     colLocSize,
-                    coords.width
+                    plotCoords.width
                 );
                 const ratio = view.aspectRatio;
                 const plotHeight =
@@ -1457,7 +1430,7 @@ export default class GridView extends ContainerView {
                         : colLocSize.size / ratio;
                 const availableHeight = getVisibleSlotSize(
                     rowLocSize,
-                    coords.height,
+                    plotCoords.height,
                     plotHeight
                 );
 
@@ -1470,15 +1443,15 @@ export default class GridView extends ContainerView {
 
                 // Measure nested grids before placing the parent's rows. Use
                 // the same outer bounds the child gets during arrangement.
-                if (fitChildSideLegends && view instanceof GridView) {
+                if (view instanceof GridView && view.hasAspectRatioPlots()) {
                     const overhang = gridChild.getViewOverhang();
                     const nested = view.#prepareGridLayout(
                         Rectangle.create(
                             0,
                             0,
-                            colLocSize.size,
-                            rowLocSize.size
-                        ).expand(overhang),
+                            colLocSize.size + overhang.width,
+                            rowLocSize.size + overhang.height
+                        ),
                         devicePixelRatio
                     );
                     layoutChanged ||= nested.changed;
@@ -1498,35 +1471,26 @@ export default class GridView extends ContainerView {
                     ) === true;
                 const legendLayoutChanged = gridChild.prepareLegendLayoutSize(
                     availableWidth,
-                    availableHeight,
-                    fitChildSideLegends
+                    availableHeight
                 );
                 layoutChanged ||= viewLayoutChanged || legendLayoutChanged;
             }
 
             if (!layoutChanged) {
-                break;
+                return {
+                    coords: plotCoords,
+                    columnLayout,
+                    rowLayout,
+                    grid,
+                    changed,
+                };
             }
 
             changed = true;
-            remainingLayoutPasses--;
-            if (!remainingLayoutPasses) {
-                throw new Error("Grid layout did not settle.");
-            }
-
             this.invalidateSizeCache();
-            columnLayout = allocate("column", coords.width);
-            rowLayout = allocate("row", coords.height);
         }
 
-        return {
-            coords,
-            columnLayout,
-            rowLayout,
-            grid,
-            fitSideLegends,
-            changed,
-        };
+        throw new Error("Grid layout did not settle.");
     }
 
     /**
@@ -1544,7 +1508,7 @@ export default class GridView extends ContainerView {
 
         const devicePixelRatio = context.getDevicePixelRatio();
         const layout = this.#prepareGridLayout(coords, devicePixelRatio);
-        const { columnLayout, rowLayout, grid, fitSideLegends } = layout;
+        const { columnLayout, rowLayout, grid } = layout;
         coords = layout.coords;
         context.pushView(this, coords);
 
@@ -1563,71 +1527,49 @@ export default class GridView extends ContainerView {
             const colLocSize = columnLayout.coords[this.getViewSlot(col)];
             const rowLocSize = rowLayout.coords[this.getViewSlot(row)];
 
-            const viewportSize = view.getViewportSize();
-            const viewSize = view.getSize();
-
             const overhang = gridChild.getViewOverhang();
-
-            const x = colLocSize.location - overhang.left;
-            const y = rowLocSize.location - overhang.top;
-
-            // TODO: Optimize for cases where viewportSize and viewSize have equal identity
+            const plotHeight =
+                view.aspectRatio === undefined
+                    ? rowLocSize.size
+                    : view.getSize().height.px;
 
             /**
              * @param {FlexDimensions} size
              * @param {"width" | "height"} dimension
              * @param {boolean} explicitViewport
              */
-            const getLen = (size, dimension, explicitViewport = false) =>
+            const getLen = (size, dimension, explicitViewport) =>
                 explicitViewport
                     ? size[dimension].grow
                         ? (dimension == "width" ? colLocSize : rowLocSize).size
                         : size[dimension].px
-                    : (dimension === "width"
-                          ? colLocSize.size
-                          : view.aspectRatio !== undefined
-                            ? viewSize.height.px
-                            : rowLocSize.size) + overhang[dimension];
+                    : (dimension === "width" ? colLocSize.size : plotHeight) +
+                      overhang[dimension];
 
-            const viewportWidth = getLen(
-                viewportSize,
-                "width",
-                view.spec.viewportWidth != null
-            );
-            const viewportHeight = getLen(
-                viewportSize,
-                "height",
-                view.spec.viewportHeight != null
-            );
-            const viewWidth = getLen(
-                viewSize,
-                "width",
-                view.spec.viewportWidth != null
-            );
-            const viewHeight = getLen(
-                viewSize,
-                "height",
-                view.spec.viewportHeight != null
-            );
+            /** @param {FlexDimensions} size */
+            const getDimensions = (size) => ({
+                width: getLen(size, "width", view.spec.viewportWidth != null),
+                height: getLen(
+                    size,
+                    "height",
+                    view.spec.viewportHeight != null
+                ),
+            });
 
-            const hScrollbar = gridChild.scrollbars.horizontal;
-            const vScrollbar = gridChild.scrollbars.vertical;
-
+            const { width, height } = getDimensions(view.getViewportSize());
             const viewportCoords = Rectangle.create(
-                x,
-                y,
-                viewportWidth,
-                viewportHeight
+                colLocSize.location - overhang.left,
+                rowLocSize.location - overhang.top,
+                width,
+                height
             ).translateBy(coords);
-
-            const scrollable = view.isScrollable();
-
-            const viewCoords = scrollable
+            const { horizontal, vertical } = gridChild.scrollbars;
+            const viewCoords = view.isScrollable()
                 ? viewportCoords
-                      .modify({ width: viewWidth, height: viewHeight })
+                      .modify(getDimensions(view.getSize()))
                       .translate(
-                          () => round(hScrollbar?.contentTranslation ?? 0),
-                          () => round(vScrollbar?.contentTranslation ?? 0)
+                          () => round(horizontal?.contentTranslation ?? 0),
+                          () => round(vertical?.contentTranslation ?? 0)
                       )
                 : viewportCoords;
 
@@ -1646,7 +1588,6 @@ export default class GridView extends ContainerView {
                 viewCoords,
                 containerCoords: coords,
                 gridChild,
-                fitSideLegends: GridView.#isAspectRatioChild(view),
             });
         }
 
@@ -1765,7 +1706,7 @@ export default class GridView extends ContainerView {
             options,
             queueDecoration,
             DECORATION_ORDER.legend,
-            fitSideLegends
+            this.hasAspectRatioPlots()
         );
 
         arrangement.arrange();

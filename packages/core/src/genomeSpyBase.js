@@ -16,7 +16,6 @@ import InputBindingManager from "./genomeSpy/inputBindingManager.js";
 import { calculateCanvasSize } from "./view/viewUtils.js";
 import { refreshVisibility } from "./genomeSpy/viewDataInit.js";
 import UnitView from "./view/unitView.js";
-import GridView from "./view/gridView/gridView.js";
 
 import Animator from "./utils/animator.js";
 import DataFlow from "./data/dataFlow.js";
@@ -315,10 +314,7 @@ export default class GenomeSpy {
                 return;
             }
 
-            if (
-                this.viewRoot instanceof GridView &&
-                this.viewRoot.hasAspectRatioPlots()
-            ) {
+            if (this.viewRoot.hasAspectRatioPlots()) {
                 // A width change can resize the observed container vertically.
                 // Apply the layout before the next frame, outside observer delivery.
                 this.animator.requestTransition(resizeLayout);

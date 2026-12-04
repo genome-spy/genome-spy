@@ -1,5 +1,6 @@
 import { createLayoutResult } from "../../view/layout/layoutResult.js";
 import Rectangle from "../../view/layout/rectangle.js";
+import { settleCanvasLayout } from "../canvasSizeHelper.js";
 import {
     getPerformanceProfiler,
     measurePerformance,
@@ -34,28 +35,14 @@ export default class WebGpuRenderCoordinator {
 
     computeLayout() {
         this.broadcast("layout");
-        this.surface.invalidateSize();
-        let remainingPasses = 5;
-        while (true) {
-            const layoutResult = this.#createLayoutResult();
-            if (!layoutResult) {
-                return;
-            }
-
-            if (!this.surface.invalidateSize()) {
-                this.#framePlan = this.#compileFramePlan(layoutResult);
-                this.#dirtyPickingBuffer = true;
-                this.onLayoutComputed(layoutResult);
-                this.broadcast("layoutComputed");
-                return;
-            }
-
-            remainingPasses--;
-            if (remainingPasses == 0) {
-                throw new Error(
-                    "Layout did not settle: canvas size kept changing."
-                );
-            }
+        const layoutResult = settleCanvasLayout(this.surface, () =>
+            this.#createLayoutResult()
+        );
+        if (layoutResult) {
+            this.#framePlan = this.#compileFramePlan(layoutResult);
+            this.#dirtyPickingBuffer = true;
+            this.onLayoutComputed(layoutResult);
+            this.broadcast("layoutComputed");
         }
     }
 

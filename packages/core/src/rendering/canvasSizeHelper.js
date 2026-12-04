@@ -1,4 +1,20 @@
 /**
+ * Arrange against the canvas size applied by the previous pass. Only the
+ * settled pass can be published because arrangement can resize the canvas.
+ * @template T
+ * @param {Pick<import("./renderingBackend.js").RenderingSurface, "invalidateSize">} surface
+ * @param {() => T | undefined} arrange
+ */
+export function settleCanvasLayout(surface, arrange) {
+    surface.invalidateSize();
+    for (let pass = 0; pass < 5; pass++) {
+        const layout = arrange();
+        if (layout === undefined || !surface.invalidateSize()) return layout;
+    }
+    throw new Error("Layout did not settle: canvas size kept changing.");
+}
+
+/**
  * Handles logical/physical canvas size calculations and optional
  * device-pixel-content-box observation.
  */

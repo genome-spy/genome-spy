@@ -2,6 +2,7 @@ import BufferedViewRenderingContext from "./bufferedViewRenderingContext.js";
 import CompositeViewRenderingContext from "../../view/renderingContext/compositeViewRenderingContext.js";
 import { createLayoutResult } from "../../view/layout/layoutResult.js";
 import Rectangle from "../../view/layout/rectangle.js";
+import { settleCanvasLayout } from "../canvasSizeHelper.js";
 import {
     getPerformanceProfiler,
     measurePerformance,
@@ -67,30 +68,13 @@ export default class RenderCoordinator {
 
         this.#broadcast("layout");
 
-        // Layout may change the root-derived canvas size. Start with a fresh
-        // size, then repeat only if the pass caused the applied canvas size to
-        // change so buffered render commands use current dimensions.
-        this.#glHelper.invalidateSize();
-        let remainingPasses = 5;
-        while (true) {
-            const pass = this.#computeLayoutPass();
-            if (!pass) {
-                return;
-            }
-
-            if (!this.#glHelper.invalidateSize()) {
-                this.#collectLayout(pass);
-                this.#onLayoutComputed(pass.layoutResult);
-                this.#broadcast("layoutComputed");
-                return;
-            }
-
-            remainingPasses--;
-            if (remainingPasses == 0) {
-                throw new Error(
-                    "Layout did not settle: canvas size kept changing."
-                );
-            }
+        const pass = settleCanvasLayout(this.#glHelper, () =>
+            this.#computeLayoutPass()
+        );
+        if (pass) {
+            this.#collectLayout(pass);
+            this.#onLayoutComputed(pass.layoutResult);
+            this.#broadcast("layoutComputed");
         }
     }
 
@@ -103,7 +87,7 @@ export default class RenderCoordinator {
             console.log(
                 `NaN in canvas size: ${canvasSize.width}x${canvasSize.height}. Skipping computeLayout().`
             );
-            return false;
+            return;
         }
 
         const devicePixelRatio = this.#glHelper.getDevicePixelRatio(canvasSize);

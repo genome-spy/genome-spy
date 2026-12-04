@@ -563,6 +563,11 @@ export default class View {
         return "aspectRatio" in this.spec ? this.spec.aspectRatio : undefined;
     }
 
+    /** @internal */
+    hasAspectRatioPlots() {
+        return this.aspectRatio !== undefined;
+    }
+
     /** @param {number} height Plot height measured from the allocated width. */
     setAspectRatioHeight(height) {
         if (height === this.#aspectRatioHeight) {
@@ -1773,7 +1778,6 @@ export default class View {
 
     invalidateSizeCache() {
         // Clear both "size" and "size/*" cache keys.
-        invalidatePrefix(this, "size");
         this._invalidateCacheByPrefix("size", "ancestors");
     }
 
