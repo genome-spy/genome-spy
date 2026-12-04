@@ -119,3 +119,12 @@ renderer.render({ draws: [{ mark }] });
 Pass an empty `Uint32Array` to the same slot to clear the set. A visibility
 predicate affects drawing and picking.
 [Selection predicates example](../examples/selectionPredicateScene.js)
+
+### Ordering large circle marks
+
+GPU compaction can apply when `order` is active and an unplaced circle mark
+appears once in the frame as a draw of its full instance range. The current
+cutoff is 100,000 instances, subject to the device's compute and buffer limits.
+The renderer classifies each point once and draws both partitions together,
+preserving each partition's paint order. This reduces redraw work during
+brushing and highlighting, especially when viewport culling is enabled.

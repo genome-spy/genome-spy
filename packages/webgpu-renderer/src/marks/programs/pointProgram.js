@@ -119,7 +119,16 @@ fn vs_main(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> VS
     if (!isInstanceVisible(i) || !isPlacementVisible(i)) {
         return culledPoint();
     }
+    return pointVertex(v, i);
+}
 
+fn pointCenter(i: u32) -> vec2<f32> {
+    return projectClampedPosition(
+        vec2<f32>(getScaled_x(i), getScaled_y(i)),
+        vec2<f32>(getScaled_xOffset(i) + getScaled_dx(i), getScaled_yOffset(i) + getScaled_dy(i)), i);
+}
+
+fn pointVertex(v: u32, i: u32) -> VSOut {
     var quad = array<vec2<f32>, 4>(
         vec2<f32>(0.0, 0.0),
         vec2<f32>(1.0, 0.0),
@@ -152,9 +161,7 @@ fn vs_main(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> VS
     let total = select(diameter + padding,
         max(diameter + padding, getScaled_minPickingSize(i)), pickingEnabled);
     let local = quad[v];
-    let center = projectClampedPosition(
-        vec2<f32>(getScaled_x(i), getScaled_y(i)),
-        vec2<f32>(getScaled_xOffset(i) + getScaled_dx(i), getScaled_yOffset(i) + getScaled_dy(i)), i);
+    let center = pointCenter(i);
     let centerX = center.x;
     let centerY = center.y;
     let px = centerX + (local.x - 0.5) * total;

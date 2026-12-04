@@ -369,7 +369,7 @@ export class Renderer {
         this.pickFormat = /** @type {GPUTextureFormat} */ ("rgba8unorm");
 
         /**
-         * @type {Map<MarkId, import("./index.d.ts").MarkProgram<any, any>>}
+         * @type {Map<MarkId, RetainedMarkProgram>}
          * @internal Development GPU checks and benchmarks inspect mark programs.
          */
         this._marks = new Map();
@@ -1196,6 +1196,8 @@ export class Renderer {
         };
         /** @type {NormalizedDraw[]} */
         const draws = [];
+        /** @type {Map<MarkId, [NormalizedDraw, NormalizedDraw] | null> | undefined} */
+        let compactionCandidates;
         let groupCount = 0;
 
         /**
@@ -1260,6 +1262,25 @@ export class Renderer {
                             };
                             draws.push(secondDraw);
                             normalized.push(secondDraw);
+
+                            const compaction = mark._orderCompaction;
+                            if (compaction) {
+                                compactionCandidates ??= new Map();
+                                const singleCompleteDraw =
+                                    !compactionCandidates.has(draw.markId) &&
+                                    draw.requiredSampleCount === 1 &&
+                                    draw.firstInstance === 0 &&
+                                    draw.instanceCount === mark.drawCount &&
+                                    compaction.supportsCount(
+                                        draw.instanceCount
+                                    );
+                                compactionCandidates.set(
+                                    draw.markId,
+                                    singleCompleteDraw
+                                        ? [draw, secondDraw]
+                                        : null
+                                );
+                            }
                         }
                     }
                 }
@@ -1356,8 +1377,15 @@ export class Renderer {
             return normalized;
         };
 
+        const normalized = normalize(items, RENDERER_GPU_OWNER);
+        if (compactionCandidates) {
+            for (const pair of compactionCandidates.values()) {
+                if (!pair) continue;
+                pair[0].orderCompacted = pair[1].orderCompacted = true;
+            }
+        }
         const normalizedItems = layerize(
-            normalize(items, RENDERER_GPU_OWNER),
+            normalized,
             1,
             canvas,
             RENDERER_GPU_OWNER
@@ -1518,6 +1546,31 @@ export class Renderer {
      * @param {GPUColor} [clearValue]
      */
     #encodeDrawPass(commandEncoder, target, draws, clearValue) {
+        /** @type {GPUComputePassEncoder | undefined} */
+        let compute;
+        for (const draw of draws) {
+            if (!draw.orderCompacted || draw.orderPass & 4) continue;
+            const scissor = toPhysicalScissor(
+                draw.scissor,
+                this._globals.dpr,
+                target
+            );
+            if (scissor.width <= 0 || scissor.height <= 0) continue;
+            compute ??= commandEncoder.beginComputePass({
+                label: gpuLabel(RENDERER_GPU_OWNER, "point order compaction"),
+            });
+            this.#stageDrawGlobals(draw, target, false);
+            this._marks
+                .get(draw.markId)
+                ._orderCompaction.encode(
+                    compute,
+                    this.#globalBindGroup,
+                    draw.uniformIndex * this.#globalUniformStride,
+                    draw.instanceCount
+                );
+        }
+        compute?.end();
+
         const pass = commandEncoder.beginRenderPass({
             label: gpuLabel(target.label, "main render pass"),
             colorAttachments: [
@@ -1588,7 +1641,12 @@ export class Renderer {
         const state = new RenderPassState(pass);
         pass.setViewport(0, 0, target.width, target.height, 0, 1);
         for (const draw of draws) {
-            if (draw.instanceCount === 0 || (picking && draw.orderPass & 4)) {
+            const compactOrder =
+                !picking && sampleCount === 1 && draw.orderCompacted;
+            if (
+                draw.instanceCount === 0 ||
+                ((picking || compactOrder) && draw.orderPass & 4)
+            ) {
                 continue;
             }
             const mark = this._marks.get(draw.markId);
@@ -1609,6 +1667,10 @@ export class Renderer {
             state.setBindGroup(0, this.#globalBindGroup, [
                 draw.uniformIndex * this.#globalUniformStride,
             ]);
+            if (compactOrder) {
+                mark._orderCompaction.draw(state, pass);
+                continue;
+            }
             /** @type {import("./index.d.ts").ProgramDrawOptions} */
             const options = {
                 firstInstance: draw.firstInstance,
@@ -1793,9 +1855,12 @@ function wrapMethod(target, name, before) {
  *   firstInstance: number,
  *   instanceCount: number,
  *   orderPass: number,
+ *   orderCompacted?: boolean,
  *   placement?: { bindGroup: GPUBindGroup, count: number, index?: number, clipToPlacement?: "x"|"y"|"xy", clipMode?: number },
  * }} NormalizedDraw
  */
+
+/** @typedef {import("./index.d.ts").MarkProgram<any, any> & { readonly _orderCompaction?: import("./marks/programs/internal/orderCompaction.js").OrderCompaction }} RetainedMarkProgram */
 
 /**
  * @typedef {object} NormalizedRenderGroup

@@ -243,8 +243,7 @@ export function buildMarkShader({
         order || hasGaps
             ? /* wgsl */ `
 fn isInstanceVisible(i: u32) -> bool {
-    if (!isInstanceVisibleBase(i)) { return false; }
-    ${hasGaps ? `if (!(${gapChecks.join(" && ")})) { return false; }` : ""}
+    if (!isInstanceVisibleUnordered(i)) { return false; }
     ${
         order
             ? /* wgsl */ `
@@ -255,6 +254,12 @@ fn isInstanceVisible(i: u32) -> bool {
     `
             : "return true;"
     }
+}
+
+fn isInstanceVisibleUnordered(i: u32) -> bool {
+    if (!isInstanceVisibleBase(i)) { return false; }
+    ${hasGaps ? `if (!(${gapChecks.join(" && ")})) { return false; }` : ""}
+    return true;
 }
 `
             : "";
@@ -954,12 +959,16 @@ fn applyPlacementPixel(pixel: vec2<f32>, i: u32) -> vec2<f32> {
 #endif
 
 fn isOutsideVisibleRange(pos: vec2<f32>) -> bool {
+    return isOutsideVisibleRangePadded(pos, 0.0);
+}
+
+fn isOutsideVisibleRangePadded(pos: vec2<f32>, padding: f32) -> bool {
     return (globals.cullByVisibleRange.x > 0.5 &&
-                (pos.x < globals.logicalVisibleRect.x ||
-                 pos.x > globals.logicalVisibleRect.z)) ||
+                (pos.x < globals.logicalVisibleRect.x - padding ||
+                 pos.x > globals.logicalVisibleRect.z + padding)) ||
            (globals.cullByVisibleRange.y > 0.5 &&
-                (pos.y < globals.logicalVisibleRect.y ||
-                 pos.y > globals.logicalVisibleRect.w));
+                (pos.y < globals.logicalVisibleRect.y - padding ||
+                 pos.y > globals.logicalVisibleRect.w + padding));
 }
 
 ${scalesWgsl}

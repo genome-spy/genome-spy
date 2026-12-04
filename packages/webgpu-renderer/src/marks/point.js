@@ -1,5 +1,6 @@
 import PointProgram from "./programs/pointProgram.js";
 import PathPointProgram from "./programs/pathPointProgram.js";
+import { OrderCompaction } from "./programs/internal/orderCompaction.js";
 import { resolvePointShape } from "../symbols/pointShapes.js";
 
 /** @param {import("../index.d.ts").PointMarkConfig} config */
@@ -54,7 +55,8 @@ export const pointMark = Object.freeze({
         return new Program(
             /** @type {any} */ (renderer),
             pathConfig ?? config,
-            context
+            context,
+            pathConfig ? undefined : OrderCompaction
         );
     },
 });

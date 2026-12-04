@@ -198,6 +198,13 @@ function assertTreeShaking(result) {
                 "Custom TrueType bundle unexpectedly includes Default Font."
             );
         }
+        if (
+            result.modules.has("src/marks/programs/internal/orderCompaction.js")
+        ) {
+            throw new Error(
+                "Custom-font bundle unexpectedly includes point order compaction."
+            );
+        }
         return;
     }
 
@@ -209,6 +216,7 @@ function assertTreeShaking(result) {
         "src/renderer.js",
         "src/marks/point.js",
         "src/marks/programs/pointProgram.js",
+        "src/marks/programs/internal/orderCompaction.js",
         "src/scales/linear.js",
         "src/marks/scales/defs/linear.js",
     ];

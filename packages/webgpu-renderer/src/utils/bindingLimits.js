@@ -4,7 +4,7 @@ export const globalUniformByteSize = 96;
 export const globalBindings = [
     {
         binding: 0,
-        visibility: 3,
+        visibility: 7,
         buffer: {
             type: "uniform",
             hasDynamicOffset: true,

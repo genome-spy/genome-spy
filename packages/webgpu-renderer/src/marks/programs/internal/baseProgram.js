@@ -209,6 +209,9 @@ export function setDebugResourcesEnabled(enabled) {
 export default class BaseProgram {
     #destroyed = false;
 
+    /** @type {import("./orderCompaction.js").OrderCompaction | undefined} @internal */
+    _orderCompaction;
+
     /** @type {Record<string, import("../../../index.d.ts").ScalarSlotConfig>} */
     #scalarSlots;
 
@@ -268,8 +271,14 @@ export default class BaseProgram {
      * @param {import("../../../renderer.js").Renderer} renderer
      * @param {{ channels: Record<string, ChannelConfigInput>, count?: number, [key: string]: unknown }} config
      * @param {import("../../../index.d.ts").MarkProgramCreationContext} [context]
+     * @param {typeof import("./orderCompaction.js").OrderCompaction} [OrderCompaction]
      */
-    constructor(renderer, config, context = { label: "mark" }) {
+    constructor(
+        renderer,
+        config,
+        context = { label: "mark" },
+        OrderCompaction
+    ) {
         this.renderer = renderer;
         this.device = renderer.device;
         this.label = context.label;
@@ -448,6 +457,7 @@ export default class BaseProgram {
             bindGroupLayout,
             getPipeline,
             getPickPipeline,
+            getOrderCompactionPipelines,
             diagnostics,
             resourceLayout,
         } = buildPipelines({
@@ -463,6 +473,7 @@ export default class BaseProgram {
                 this.#selectionResources.selectionDefs
             ),
             usesPickingEnabledInVertex: this.usesPickingEnabledInVertex,
+            orderCompaction: OrderCompaction,
             packedSeriesLayout:
                 this._seriesBuffers.packedSeriesLayoutEntries ?? undefined,
             selectionDefs: this.#selectionResources.selectionDefs,
@@ -498,6 +509,14 @@ export default class BaseProgram {
         this.#bindGroupLayout = bindGroupLayout;
         this.#getPipeline = getPipeline;
         this.#getPickPipeline = getPickPipeline;
+        if (OrderCompaction && getOrderCompactionPipelines) {
+            this._orderCompaction = new OrderCompaction(
+                this.device,
+                this.label,
+                getOrderCompactionPipelines,
+                () => this.#bindGroup
+            );
+        }
 
         this._applyPreparedSeries(initialSeries, this.count, false);
         this.#scaleResources.subscribeSharedScales((rebind) =>
@@ -1333,6 +1352,7 @@ export default class BaseProgram {
             return;
         }
         this.#destroyed = true;
+        this._orderCompaction?.destroy();
         this.#uniformBuffer.destroy();
         this._seriesBuffers.destroy();
         this.#scaleResources.destroy();

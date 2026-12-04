@@ -17,6 +17,7 @@ import { gpuLabel, RENDERER_GPU_OWNER } from "../../../utils/gpuLabel.js";
  * @property {Array<{ name: string, type: import("../../../types.js").ScalarType, components: 1|2|4, arrayLength?: number }>} uniformLayout
  * @property {string} shaderBody
  * @property {boolean} [usesPickingEnabledInVertex] Whether the vertex shader uses the pickingEnabled WGSL override.
+ * @property {typeof import("./orderCompaction.js").OrderCompaction} [orderCompaction]
  * @property {Map<string, import("./packedSeriesLayout.js").PackedSeriesLayoutEntry>} [packedSeriesLayout]
  * @property {Array<{ name: string, type: import("../../../index.d.ts").SelectionType, targets?: Array<{ input: string, secondaryInput?: string, hitTest?: "intersects"|"encloses"|"endpoints", scalarType?: import("../../../types.js").ScalarType, secondaryScalarType?: import("../../../types.js").ScalarType }> }>} [selectionDefs]
  * @property {import("../../../index.d.ts").VisibilityPredicate} [visibleWhen]
@@ -32,6 +33,7 @@ import { gpuLabel, RENDERER_GPU_OWNER } from "../../../utils/gpuLabel.js";
  * @property {GPUBindGroupLayout} bindGroupLayout
  * @property {(sampleCount: 1 | 4) => GPURenderPipeline} getPipeline
  * @property {() => GPURenderPipeline} getPickPipeline
+ * @property {() => import("./orderCompaction.js").OrderCompactionPipelines} [getOrderCompactionPipelines]
  * @property {{ id: number, firstBorrowerLabel: string, borrowerLabels: Set<string> }} diagnostics
  *
  * @typedef {ProgramTemplate & { resourceLayout: { name: string, role: "series"|"scaleTables"|"rangeTexture"|"rangeSampler"|"extraTexture"|"extraSampler"|"extraBuffer" }[] }} PipelineBuildResult
@@ -80,6 +82,7 @@ export function buildPipelines({
     uniformLayout,
     shaderBody,
     usesPickingEnabledInVertex = false,
+    orderCompaction,
     packedSeriesLayout,
     selectionDefs,
     visibleWhen,
@@ -121,6 +124,16 @@ export function buildPipelines({
             name: resourceLayout[index].role + " " + resourceLayout[index].name,
         })),
     ];
+    const entries = markBindings.map(({ entry }) => entry);
+    const compaction =
+        order &&
+        !placementIndex &&
+        orderCompaction?.supportsLayout(device.limits, entries)
+            ? orderCompaction
+            : undefined;
+    if (compaction) {
+        for (const entry of entries) entry.visibility |= 4;
+    }
     validateBindingCounts(
         device,
         [
@@ -147,7 +160,8 @@ export function buildPipelines({
         usesPickingEnabledInVertex
     );
 
-    const template = cache.getOrCreate(shaderCode, descriptorKey, (id) => {
+    const code = compaction ? shaderCode + compaction.shader : shaderCode;
+    const template = cache.getOrCreate(code, descriptorKey, (id) => {
         const diagnostics = {
             id,
             firstBorrowerLabel: label,
@@ -158,12 +172,12 @@ export function buildPipelines({
             `(first used by ${label})`;
         const bindGroupLayout = device.createBindGroupLayout({
             label: gpuLabel(labelOwner, "bind group layout"),
-            entries: markBindings.map(({ entry }) => entry),
+            entries,
         });
 
         const module = device.createShaderModule({
             label: gpuLabel(labelOwner, "shader"),
-            code: shaderCode,
+            code,
         });
         // Match WebGL helper behavior: premultiplied alpha blending.
         /** @type {GPUBlendState} */
@@ -179,22 +193,26 @@ export function buildPipelines({
                 operation: "add",
             },
         };
-        const pipelineLayout = device.createPipelineLayout({
-            label: gpuLabel(labelOwner, "pipeline layout"),
-            bindGroupLayouts: [
-                globalBindGroupLayout,
-                bindGroupLayout,
-                ...(usesPlacementLayout ? [placementBindGroupLayout] : []),
-            ],
-        });
+        const bindGroupLayouts = [globalBindGroupLayout, bindGroupLayout];
+        if (usesPlacementLayout)
+            bindGroupLayouts.push(placementBindGroupLayout);
+        /** @type {GPURenderPipelineDescriptor} */
         const common = {
-            layout: pipelineLayout,
+            layout: device.createPipelineLayout({
+                label: gpuLabel(labelOwner, "pipeline layout"),
+                bindGroupLayouts,
+            }),
             vertex: {
                 module,
                 entryPoint: "vs_main",
             },
             primitive: {
                 topology: primitiveTopology,
+            },
+            fragment: {
+                module,
+                entryPoint: "fs_main",
+                targets: [{ format, blend: blendState }],
             },
         };
         /** @type {Map<1 | 4, GPURenderPipeline>} */
@@ -211,16 +229,6 @@ export function buildPipelines({
                             : `${sampleCount}x render pipeline`
                     ),
                     ...common,
-                    fragment: {
-                        module,
-                        entryPoint: "fs_main",
-                        targets: [
-                            {
-                                format,
-                                blend: blendState,
-                            },
-                        ],
-                    },
                     multisample: { count: sampleCount },
                 });
                 pipelines.set(sampleCount, pipeline);
@@ -253,10 +261,21 @@ export function buildPipelines({
             });
             return pickPipeline;
         };
+        /** @type {import("./orderCompaction.js").OrderCompactionPipelines | undefined} */
+        let orderPipelines;
         return {
             bindGroupLayout,
             getPipeline,
             getPickPipeline,
+            getOrderCompactionPipelines: compaction
+                ? () =>
+                      (orderPipelines ??= compaction.createPipelines(
+                          device,
+                          labelOwner,
+                          bindGroupLayouts,
+                          common
+                      ))
+                : undefined,
             diagnostics,
         };
     });
