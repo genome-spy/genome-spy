@@ -117,6 +117,7 @@ for (const dpr of [1, 2]) {
                 const restored = await capture(items);
                 return {
                     visible: full.some(Boolean),
+                    centerAlpha: pixel(full, 32 * dpr, 32 * dpr)[3],
                     shadow: pixel(full, 54 * dpr, 32 * dpr)[3],
                     error: half.reduce(
                         (m, v, i) => Math.max(m, Math.abs(v - full[i] * 0.5)),
@@ -287,13 +288,19 @@ for (const dpr of [1, 2]) {
                     cornerRadiusBottomRight: 6,
                 });
                 const common = await checkOpacity(mark);
-                // Static plain edges retain multisample coverage with dynamic opacity.
+                // Adjacent plain cells share a subpixel edge under multisampling.
                 const plain = renderer.createMark(rectMark, {
-                    count: 1,
+                    count: 2,
                     channels: {
                         uniqueId: { value: 19, type: "u32" },
-                        x: { value: 16.25, scale: identityScale() },
-                        x2: { value: 48.25, scale: identityScale() },
+                        x: {
+                            data: new Float32Array([16.25, 32.25]),
+                            scale: identityScale(),
+                        },
+                        x2: {
+                            data: new Float32Array([32.25, 48.25]),
+                            scale: identityScale(),
+                        },
                         y: { value: 16.25, scale: identityScale() },
                         y2: { value: 48.25, scale: identityScale() },
                         fill: { value: [1, 0, 0, 0.6] },
@@ -449,6 +456,7 @@ for (const dpr of [1, 2]) {
             expect(common.pick).toBe(pick);
             expect(common.restored).toBe(true);
         }
+        expect(result.plainCommon.centerAlpha).toBe(153);
         expect(result.common.shadow).toBeGreaterThan(0);
         expect(Math.max(...result.transparentErrors)).toBeLessThanOrEqual(2);
         const close = (actual, expected) =>

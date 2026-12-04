@@ -421,9 +421,9 @@ fn shade(in: VSOut) -> vec4<f32> {
 
     // Adjacent plain rectangles must share an exact rasterized edge. Applying
     // SDF coverage here would introduce translucent seams in dense heatmaps.
-    if (USE_MULTISAMPLE_EDGE_COVERAGE &&
-            all(in.cornerRadii <= vec4<f32>(0.0)) && all(in.strokeExtents <= vec2<f32>(0.0)) &&
-            in.shadowOpacity <= 0.0) {
+    // This mode is selected only for statically undecorated rectangles.
+    // The compile-time check lets the compiler drop the decoration varyings.
+    if (USE_MULTISAMPLE_EDGE_COVERAGE) {
         return select(fillColor * in.opacityFactors.x, vec4<f32>(1.0), pickingEnabled);
     }
 
