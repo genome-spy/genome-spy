@@ -57,16 +57,31 @@ function filterIntervalBlock(
     const { selection } = block;
     const output = new Uint32Array(count);
     let size = 0;
-    for (let i = 0; i < count; i++) {
-        const row = selection ? selection[i] : i;
-        const value = first[row];
-        if (
-            lower <= value &&
-            value <= upper &&
-            (!second ||
-                (secondLower <= second[row] && second[row] <= secondUpper))
-        )
-            output[size++] = row;
+    if (second && !selection) {
+        // A rejected row leaves the write index in place. The next row can
+        // overwrite that slot without branching on the comparisons.
+        for (let row = 0; row < count; row++) {
+            const x = first[row];
+            const y = second[row];
+            output[size] = row;
+            size +=
+                +(lower <= x) &
+                +(x <= upper) &
+                +(secondLower <= y) &
+                +(y <= secondUpper);
+        }
+    } else {
+        for (let i = 0; i < count; i++) {
+            const row = selection ? selection[i] : i;
+            const value = first[row];
+            if (
+                lower <= value &&
+                value <= upper &&
+                (!second ||
+                    (secondLower <= second[row] && second[row] <= secondUpper))
+            )
+                output[size++] = row;
+        }
     }
     return size === count
         ? block

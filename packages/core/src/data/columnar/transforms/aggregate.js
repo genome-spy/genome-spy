@@ -11,7 +11,7 @@ import {
 } from "d3-array";
 import { physicalIndex, rowCount } from "../block.js";
 import { getDictionaryGroup } from "../kernels/partitionRows.js";
-import { isValidCode } from "../dictionaryColumn.js";
+import { isDictionaryColumn, isValidCode } from "../dictionaryColumn.js";
 import {
     bindField,
     commonPrimitiveRunWidth,
@@ -44,6 +44,49 @@ const reducers = {
 /** @typedef {{width: number, runs: OrderedRuns | undefined}} FixedRuns */
 /** @type {any[]} */
 const emptyValues = [];
+
+/**
+ * @param {import("../dictionaryColumn.js").DictionaryCodes} codes
+ * @param {Uint32Array} selection
+ * @param {import("../dictionaryColumn.js").Dictionary} [dictionary]
+ */
+function countSelectedCodes(codes, selection, dictionary) {
+    const counts = new Uint32Array(dictionary?.length ?? 256);
+    /** @type {number[]} */
+    const used = [];
+    for (let i = 0; i < selection.length; i++) {
+        const code = codes[selection[i]];
+        const previous = counts[code]++;
+        if (previous) continue;
+        // Use the general path for codes outside this histogram.
+        if (previous !== 0) return;
+        used.push(code);
+    }
+    if (!dictionary) return [used, used.map((code) => counts[code])];
+
+    // Merge aliases in first-use order after counting the physical codes.
+    /** @type {Map<string | null, number>} */
+    const groups = new Map();
+    for (const code of used) {
+        const label = dictionary[code];
+        groups.set(label, (groups.get(label) ?? 0) + counts[code]);
+    }
+    return [Array.from(groups.keys()), Array.from(groups.values())];
+}
+
+/** @param {Column} column @param {Uint32Array} selection */
+function countSelectedKeys(column, selection) {
+    if (column instanceof Uint8Array) {
+        return countSelectedCodes(column, selection);
+    }
+    if (
+        isDictionaryColumn(column) &&
+        !column.validity &&
+        column.dictionary.length <= 65_536
+    ) {
+        return countSelectedCodes(column.codes, selection, column.dictionary);
+    }
+}
 
 /**
  * Continue from a numeric prefix. D3 coerces each buffered value in emission
@@ -159,8 +202,10 @@ export function createAggregate({ groupby = [], fields, ops, as }, location) {
         };
     });
     const paths = Array.from(inputs.keys(), fieldPath);
-    const dictionaryCount =
-        paths.length === 0 && keys.length === 1 && keys[0].length === 1;
+    const countKey =
+        paths.length === 0 && keys.length === 1 && keys[0].length === 1
+            ? keys[0][0]
+            : undefined;
     const fieldNames = [...groupby, ...names];
     /** @type {WeakMap<Column, WeakMap<Column, FixedRuns>> | undefined} */
     let fixedRuns;
@@ -244,16 +289,33 @@ export function createAggregate({ groupby = [], fields, ops, as }, location) {
 
     return {
         name: "aggregate",
-        dictionaryKey: dictionaryCount ? keys[0][0] : undefined,
+        dictionaryKey: countKey,
         run(table) {
             return table.map((facet) => {
+                const block = facet.blocks[0];
+                const selection = block?.selection;
+                if (
+                    countKey !== undefined &&
+                    names.length === 1 &&
+                    facet.blocks.length === 1 &&
+                    selection &&
+                    selection.length <= 0xffffffff
+                ) {
+                    const column = getColumn(block, countKey);
+                    if (column?.length === block.length) {
+                        const columns = countSelectedKeys(column, selection);
+                        if (columns)
+                            return publish(facet, columns, columns[0].length);
+                    }
+                }
+
                 const root = newGroup();
                 /** @type {Map<import("../dictionaryColumn.js").Dictionary, Group[]> | undefined} */
                 let codeGroups;
                 for (const block of facet.blocks) {
                     const encoded =
-                        dictionaryCount &&
-                        getDictionaryColumn(block, keys[0][0]);
+                        countKey !== undefined &&
+                        getDictionaryColumn(block, countKey);
                     if (encoded) {
                         const { codes, dictionary, validity } = encoded;
                         const selection = block.selection;

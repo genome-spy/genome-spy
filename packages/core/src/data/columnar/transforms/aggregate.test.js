@@ -57,6 +57,53 @@ test("counts dictionary and ordinary keys together in first-use order", () => {
     ]);
 });
 
+test("counts numeric byte keys in first-use order, including repeated rows", () => {
+    const block = {
+        length: 4,
+        selection: Uint32Array.of(3, 0, 3, 2, 1),
+        columns: { section: Uint8Array.of(0, 255, 42, 255) },
+    };
+    const aggregate = createAggregate({
+        groupby: ["section"],
+        fields: ["section"],
+        ops: ["count"],
+        as: ["selected"],
+    });
+
+    const [result] = aggregate.run([{ key: null, blocks: [block] }], {}, {});
+    expect(Array.from(materializeRows(result.blocks))).toEqual([
+        { section: 255, selected: 3 },
+        { section: 0, selected: 1 },
+        { section: 42, selected: 1 },
+    ]);
+});
+
+test("counts dictionary aliases and null labels in selected first-use order", () => {
+    const block = {
+        length: 6,
+        selection: Uint32Array.of(3, 0, 1, 2, 3, 4, 2),
+        columns: {
+            sample: dictionaryColumn(Int16Array.of(0, 3, 1, 2, 0, 4), [
+                "a",
+                "b",
+                "b",
+                null,
+                "unused",
+            ]),
+        },
+    };
+    const [result] = createAggregate({ groupby: ["sample"] }).run(
+        [{ key: null, blocks: [block] }],
+        {},
+        {}
+    );
+    expect(Array.from(materializeRows(result.blocks))).toEqual([
+        { sample: "b", count: 4 },
+        { sample: "a", count: 2 },
+        { sample: null, count: 1 },
+    ]);
+});
+
 test("groups across files, interns keys, and preserves nested first-seen order within a facet", () => {
     const date = new Date("2000-01-01");
     const first = packRows(

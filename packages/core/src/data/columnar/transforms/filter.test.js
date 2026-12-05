@@ -1,10 +1,39 @@
 import { expect, test, vi } from "vitest";
 import { compileExpression } from "../../../paramRuntime/expressionCompiler.js";
+import { intervalSelection } from "../../../selection/index.js";
+import { makeSelectionTestExpression } from "../../../selection/selection.js";
 import { createCategoryFilter, createFilter } from "./filter.js";
 import { packRows } from "../fromRows.js";
 import { snapshot } from "../collector.js";
 import { dictionaryColumn } from "../dictionaryColumn.js";
 import { structColumn } from "../nestedColumns.js";
+
+test("keeps the edges of a rectangular brush and excludes NaN coordinates", () => {
+    const block = {
+        length: 7,
+        columns: {
+            x: Float32Array.of(0, 3, 2, NaN, 1, 1, 1),
+            y: Float32Array.of(2, 1, 0, 1, NaN, 1, 3),
+        },
+    };
+    const brush = intervalSelection({ x: [0, 2], y: [0, 2] });
+    const interval = {
+        type: /** @type {const} */ ("filter"),
+        param: "brush",
+        fields: { x: "x", y: "y" },
+    };
+    const filter = createFilter(
+        { interval, expr: makeSelectionTestExpression(interval, brush) },
+        compileExpression
+    );
+
+    const [result] = filter.run(
+        [{ key: null, blocks: [block] }],
+        { brush },
+        {}
+    );
+    expect(result.blocks[0].selection).toEqual(Uint32Array.of(0, 2, 5));
+});
 
 test("filters a selection in logical order using GenomeSpy helpers", () => {
     const block = {
