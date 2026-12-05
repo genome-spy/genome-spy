@@ -204,6 +204,41 @@ function getHeuristicExtent(axis) {
 }
 
 describe("Axis extent measurement", () => {
+    test("labelLimit shortens categorical labels before measuring the axis", async () => {
+        const short = "Short";
+        const long = "Long categorical label with a descriptive suffix";
+        const labelLimit = 72;
+        /** @param {number} limit */
+        const measure = (limit) =>
+            getSettledAxisSnapshot(
+                {
+                    height: 100,
+                    data: { values: [{ category: short }, { category: long }] },
+                    mark: "point",
+                    encoding: {
+                        y: {
+                            field: "category",
+                            type: "nominal",
+                            scale: { domain: [short, long] },
+                            axis: { title: null, labelLimit: limit },
+                        },
+                    },
+                },
+                "left"
+            );
+
+        const limited = await measure(labelLimit);
+        const unlimited = await measure(0);
+
+        expect(limited.domain).toEqual([short, long]);
+        expect(limited.rows.map(({ value }) => value)).toEqual([short, long]);
+        expect(limited.rows[0].label).toBe(short);
+        expect(limited.rows[1].label).toMatch(/\.\.\.$/);
+        expect(limited.rows[1].width).toBeLessThanOrEqual(labelLimit);
+        expect(unlimited.rows[1].label).toBe(long);
+        expect(limited.extent).toBeLessThan(unlimited.extent);
+    });
+
     test("endpoint labels stay inside a short y axis without changing its scale", async () => {
         /** @type {import("../spec/root.js").RootSpec} */
         const spec = {
@@ -405,14 +440,17 @@ describe("Axis extent measurement", () => {
         }
 
         const transforms =
-            /** @type {import("../spec/transform.js").MeasureTextParams[]} */ (
+            /** @type {import("../spec/transform.js").TransformParams[]} */ (
                 ticksAndLabelsView.spec.transform
             );
         const numericMeasure = transforms.find(
-            (transform) => transform.field === "label"
+            (transform) =>
+                transform.type === "measureText" && transform.field === "label"
         );
         const chromosomeMeasure = transforms.find(
-            (transform) => transform.field === "chromLabel"
+            (transform) =>
+                transform.type === "measureText" &&
+                transform.field === "chromLabel"
         );
 
         expect(labelsView.spec.mark).toMatchObject({

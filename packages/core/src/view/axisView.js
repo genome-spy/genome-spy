@@ -761,18 +761,28 @@ function createAxis(
      * @return {import("../spec/transform.js").TransformParams[]}
      */
     const createLabelTransforms = () => {
+        const labelFont = {
+            fontSize: labelTextStyle.size,
+            font: labelTextStyle.font,
+            fontStyle: labelTextStyle.fontStyle,
+            fontWeight: labelTextStyle.fontWeight,
+        };
         /** @type {import("../spec/transform.js").TransformParams[]} */
-        const transform = [
-            {
-                type: "measureText",
+        const transform = [];
+        if ((ap.labelLimit ?? 0) > 0) {
+            transform.push({
+                type: "truncateText",
                 field: "label",
-                as: LABEL_WIDTH_FIELD,
-                fontSize: labelTextStyle.size,
-                font: labelTextStyle.font,
-                fontStyle: labelTextStyle.fontStyle,
-                fontWeight: labelTextStyle.fontWeight,
-            },
-        ];
+                limit: ap.labelLimit,
+                ...labelFont,
+            });
+        }
+        transform.push({
+            type: "measureText",
+            field: "label",
+            as: LABEL_WIDTH_FIELD,
+            ...labelFont,
+        });
 
         if (chromLabelLayout) {
             const style = chromLabelLayout.textStyle;

@@ -548,7 +548,9 @@ export interface BaseAxis {
     labelFontWeight?: FontWeight;
 
     /**
-     * Maximum allowed pixel width of axis tick labels.
+     * Maximum text width of axis tick labels in pixels. Labels that exceed this
+     * width are shortened with an ellipsis before layout. Set `0` to disable
+     * truncation.
      *
      * __Default value:__ `180`
      */
