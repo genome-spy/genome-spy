@@ -1,6 +1,8 @@
 import { isSeriesChannelConfig } from "../../../types.js";
 import { packHighPrecisionU32ArrayInto } from "../../../utils/highPrecision.js";
 
+const WORD_ARRAYS = { f32: Float32Array, i32: Int32Array, u32: Uint32Array };
+
 /**
  * @typedef {import("../../../index.d.ts").ChannelConfigResolved} ChannelConfigResolved
  * @typedef {import("../../../index.d.ts").TypedArray} TypedArray
@@ -15,6 +17,8 @@ import { packHighPrecisionU32ArrayInto } from "../../../utils/highPrecision.js";
  *   Element offset within a packed per-instance struct.
  * @prop {number} stride
  *   Total element width of the packed per-instance struct.
+ * @prop {{width: 8|16, shift: number}} [bits]
+ *   Sub-word location of a narrow unsigned scalar.
  *
  * @typedef {object} PackedSeriesLayout
  * @prop {Map<string, PackedSeriesLayoutEntry>} entries
@@ -39,6 +43,8 @@ export function buildPackedSeriesLayout(
     const entries = new Map();
     /** @type {Map<string, PackedSeriesLayoutEntry>} */
     const entriesByAlias = new Map();
+    /** @type {Record<8|16, PackedSeriesLayoutEntry[]>} */
+    const narrowEntries = { 8: [], 16: [] };
     let offset = 0;
 
     for (const [name, channel] of Object.entries(channels)) {
@@ -80,6 +86,7 @@ export function buildPackedSeriesLayout(
             entries.set(name, existing);
             continue;
         }
+        /** @type {PackedSeriesLayoutEntry} */
         const entry = {
             name,
             scalarType,
@@ -89,9 +96,28 @@ export function buildPackedSeriesLayout(
         };
         entries.set(name, entry);
         entriesByAlias.set(aliasKey, entry);
-        offset += components;
+        const array = channel.data;
+        if (
+            scalarType === "u32" &&
+            components === 1 &&
+            (array instanceof Uint8Array || array instanceof Uint16Array)
+        ) {
+            narrowEntries[array instanceof Uint8Array ? 8 : 16].push(entry);
+        } else {
+            offset += components;
+        }
     }
 
+    // Place half-words before bytes so either can fill the last partial word.
+    let bitOffset = offset * 32;
+    for (const width of /** @type {const} */ ([16, 8])) {
+        for (const entry of narrowEntries[width]) {
+            entry.offset = Math.floor(bitOffset / 32);
+            entry.bits = { width, shift: bitOffset % 32 };
+            bitOffset += width;
+        }
+    }
+    offset = Math.ceil(bitOffset / 32);
     for (const entry of entries.values()) entry.stride = offset;
     return { entries, stride: offset };
 }
@@ -128,10 +154,9 @@ export function packSeriesArrays({ channels, arrays, layout, count }) {
             throw new Error(`Missing data for "${entry.name}".`);
         }
 
-        const scaleType = channel.scale?.type ?? "identity";
         if (
             entry.scalarType === "u32" &&
-            scaleType === "index" &&
+            channel.scale?.type === "index" &&
             source instanceof Float64Array
         ) {
             if (inputComponents !== 2) {
@@ -144,19 +169,16 @@ export function packSeriesArrays({ channels, arrays, layout, count }) {
             source = packed;
         }
 
-        if (entry.scalarType === "f32" && !(source instanceof Float32Array)) {
+        const { stride, offset, components, bits, scalarType } = entry;
+        const ArrayType = bits
+            ? bits.width === 8
+                ? Uint8Array
+                : Uint16Array
+            : WORD_ARRAYS[scalarType];
+        if (!(source instanceof ArrayType)) {
+            const article = scalarType === "i32" ? "an" : "a";
             throw new Error(
-                `Channel "${entry.name}" expects a Float32Array for f32 data`
-            );
-        }
-        if (entry.scalarType === "u32" && !(source instanceof Uint32Array)) {
-            throw new Error(
-                `Channel "${entry.name}" expects a Uint32Array for u32 data`
-            );
-        }
-        if (entry.scalarType === "i32" && !(source instanceof Int32Array)) {
-            throw new Error(
-                `Channel "${entry.name}" expects an Int32Array for i32 data`
+                `Channel "${entry.name}" expects ${article} ${ArrayType.name} for ${scalarType} data`
             );
         }
         if (source.length < required) {
@@ -165,13 +187,14 @@ export function packSeriesArrays({ channels, arrays, layout, count }) {
             );
         }
 
-        const sourceWords = new Uint32Array(
-            source.buffer,
-            source.byteOffset,
-            source.length
-        );
-        const { stride, offset, components } = entry;
-        if (components === 1) {
+        const sourceWords = bits
+            ? source
+            : new Uint32Array(source.buffer, source.byteOffset, source.length);
+        if (bits) {
+            for (let i = 0, target = offset; i < count; i++, target += stride) {
+                words[target] |= sourceWords[i] << bits.shift;
+            }
+        } else if (components === 1) {
             for (let i = 0, target = offset; i < count; i++, target += stride) {
                 words[target] = sourceWords[i * inputComponents];
             }

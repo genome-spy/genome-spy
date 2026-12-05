@@ -77,7 +77,7 @@ export class SeriesBufferManager {
     }
 
     /**
-     * @returns {Map<string, { stride: number, channels: Array<{ name: string, scalarType: "f32"|"u32"|"i32", alias: string, offset: number, components: 1|2|4, stride: number }> }>}
+     * @returns {Map<string, { stride: number, channels: Array<import("./packedSeriesLayout.js").PackedSeriesLayoutEntry & { alias: string }> }>}
      */
     getPackedSeriesInfo() {
         const layout = this.#packedSeriesLayout;
@@ -87,12 +87,9 @@ export class SeriesBufferManager {
                 {
                     stride: layout.stride,
                     channels: Array.from(layout.entries, ([name, entry]) => ({
+                        ...entry,
                         name,
-                        scalarType: entry.scalarType,
                         alias: this.#seriesBufferAliases.get(name) ?? name,
-                        offset: entry.offset,
-                        components: entry.components,
-                        stride: entry.stride,
                     })),
                 },
             ],

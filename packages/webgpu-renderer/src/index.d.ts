@@ -98,7 +98,8 @@ export type SelectionPredicate = BooleanPredicate<SelectionPredicateAtom>;
 
 /** A non-visual, per-instance scalar series available to visibility predicates. */
 export type ScalarInputConfig = Readonly<{
-    /** Per-instance values in mark-series order. */
+    /** Per-instance values in mark-series order. Scalar `u32` series may use
+     * `Uint8Array` or `Uint16Array` for packed storage. */
     data: TypedArray;
     /** WGSL scalar type used to pack and read the values. */
     type: ScalarType;
@@ -268,6 +269,8 @@ export type SeriesSlotHandle<
     /**
      * Replace every series-backed logical channel configured on the mark.
      * Mark definitions may preprocess logical inputs before uploading them.
+     * A scalar `u32` series keeps its original array width for the handle's
+     * lifetime. Create a new mark handle to switch widths.
      */
     replace(series: TSeries, count?: number): void;
 };
@@ -750,7 +753,8 @@ export type RequireKeys<T, K extends keyof T> = T & Required<Pick<T, K>>;
 
 /** Input shape for series-backed channels; data/type may be supplied later. */
 export type SeriesChannelConfigInput = {
-    /** Columnar data for this channel when using series. */
+    /** Columnar data for this channel. Scalar `u32` series may use
+     * `Uint8Array` or `Uint16Array` for packed storage. */
     data?: TypedArray;
 
     /** Scalar element type for series data. */

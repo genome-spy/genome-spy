@@ -54,3 +54,33 @@ test("packing preserves exact floating-point bits, including NaN payloads and ne
     const layout = buildPackedSeriesLayout(channels, {});
     expect(packSeriesArrays({ channels, layout, count: 2 })).toEqual(bits);
 });
+
+test("packs mixed-width categorical fields across words and preserves aliases", () => {
+    const groups = new Uint8Array([0x11, 0xcc]);
+    /** @type {Record<string, import("../../../index.d.ts").ChannelConfigResolved>} */
+    const channels = {
+        group: { data: groups, type: "u32" },
+        alias: { data: groups, type: "u32" },
+        subclass: { data: new Uint16Array([0x1234, 0x5678]), type: "u32" },
+        cohort: { data: new Uint8Array([0x22, 0xbb]), type: "u32" },
+        region: { data: new Uint8Array([0x33, 0xdd]), type: "u32" },
+    };
+    const layout = buildPackedSeriesLayout(
+        channels,
+        {},
+        new Map([["alias", "group"]])
+    );
+
+    expect(layout.entries.get("alias")).toBe(layout.entries.get("group"));
+    expect(packSeriesArrays({ channels, layout, count: 2 })).toEqual(
+        new Uint32Array([0x22111234, 0x33, 0xbbcc5678, 0xdd])
+    );
+    expect(() =>
+        packSeriesArrays({
+            channels,
+            layout,
+            count: 2,
+            arrays: { group: new Uint16Array([256, 1]) },
+        })
+    ).toThrow("expects a Uint8Array");
+});

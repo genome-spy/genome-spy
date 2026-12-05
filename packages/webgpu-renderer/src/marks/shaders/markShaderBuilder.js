@@ -554,7 +554,7 @@ ${clauses.join("\n")}
                 `Packed series component mismatch for "${name}". Expected ${channelIR.inputComponents}, got ${layoutEntry.components}.`
             );
         }
-        const { offset, stride, components, scalarType } = layoutEntry;
+        const { offset, stride, components, scalarType, bits } = layoutEntry;
         const type =
             components === 1 ? scalarType : `vec${components}<${scalarType}>`;
         const loads = Array.from(
@@ -565,9 +565,14 @@ ${clauses.join("\n")}
             components === 1
                 ? loads[0]
                 : `vec${components}<u32>(${loads.join(", ")})`;
+        const value = bits
+            ? `extractBits(${words}, ${bits.shift}u, ${bits.width}u)`
+            : scalarType === "u32"
+              ? words
+              : `bitcast<${type}>(${words})`;
         bufferReaders.push(`fn read_${name}(i: u32) -> ${type} {
     let base = ${offset}u + i * ${stride}u;
-    return ${scalarType === "u32" ? words : `bitcast<${type}>(${words})`};
+    return ${value};
 }`);
     }
 

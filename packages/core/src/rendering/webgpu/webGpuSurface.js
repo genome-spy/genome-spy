@@ -361,6 +361,7 @@ export default class WebGpuSurface {
         this.#registerMarkOwner(mark);
         let retained = this.#marks.get(mark);
         const configChanged = retained?.config !== config;
+        const series = configChanged ? collectSeries(config) : retained.series;
         const sharedMappings = configChanged
             ? this.#resolveSharedScales(mark, config, layout)
             : retained.sharedMappings;
@@ -375,6 +376,8 @@ export default class WebGpuSurface {
             !retained ||
             retained.definition !== definition ||
             !Object.is(retained.programKey, programKey) ||
+            (configChanged &&
+                narrowSeriesFormatChanged(retained.series, series)) ||
             (configChanged &&
                 positionalChannels.some(
                     (channel) =>
@@ -392,14 +395,14 @@ export default class WebGpuSurface {
             retained.config.placementIndex?.source !==
                 config.placementIndex?.source
         ) {
-            if (retained) {
-                this.#renderer.destroyMark(retained.handle.markId);
-            }
             const handle = this.#renderer.createMark(
                 definition,
                 bindSharedScales(config, sharedMappings),
                 { label: getGpuMarkLabel(mark) }
             );
+            if (retained) {
+                this.#renderer.destroyMark(retained.handle.markId);
+            }
             for (const shared of sharedMappings.values()) shared.users++;
             for (const shared of retained?.sharedMappings.values() ?? []) {
                 this.#releaseSharedScale(shared);
@@ -412,7 +415,7 @@ export default class WebGpuSurface {
                 sharedMappings,
                 properties,
                 bindings: compileResourceBindings(handle, config, properties),
-                series: collectSeries(config),
+                series,
                 count: config.count,
                 selections: new Map(),
                 resourceExpressionsRevision: undefined,
@@ -430,7 +433,6 @@ export default class WebGpuSurface {
                 retained.resourceExpressionsRevision ===
                     resourceExpressionsRevision;
             if (configChanged) {
-                const series = collectSeries(config);
                 const seriesChanged = config.data
                     ? config.data !== retained.config.data ||
                       config.placementIndex?.data !==
@@ -1058,6 +1060,22 @@ function collectSeries(config) {
         series.__placementIndex = config.placementIndex.data;
     }
     return series;
+}
+
+/**
+ * Narrow scalar formats are part of the renderer handle's shader layout.
+ * @param {ReturnType<typeof collectSeries>} previous
+ * @param {ReturnType<typeof collectSeries>} next
+ */
+function narrowSeriesFormatChanged(previous, next) {
+    /** @param {import("@genome-spy/webgpu-renderer").SeriesData} data */
+    const narrowWidth = (data) =>
+        data instanceof Uint8Array || data instanceof Uint16Array
+            ? data.BYTES_PER_ELEMENT
+            : undefined;
+    return Object.entries(next).some(
+        ([name, data]) => narrowWidth(previous[name]) !== narrowWidth(data)
+    );
 }
 
 /** @param {any} channel */

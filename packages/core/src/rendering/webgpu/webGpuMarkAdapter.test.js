@@ -409,7 +409,7 @@ describe("WebGPU mark adapter", () => {
         const translated = createWebGpuMarkConfig(mark, Rectangle.ZERO);
         const xOffset = /** @type {any} */ (translated).config.channels.xOffset;
 
-        expect(xOffset.data).toEqual(new Uint32Array([0, 1]));
+        expect(xOffset.data).toEqual(new Uint8Array([0, 1]));
         expect(xOffset.type).toBe("u32");
         expect(xOffset.scale).toMatchObject({
             type: "band",
@@ -1069,7 +1069,7 @@ describe("WebGPU mark adapter", () => {
             );
             const x = /** @type {any} */ (translated).config.channels.x;
 
-            expect(x.data).toEqual(new Uint32Array([0, 1]));
+            expect(x.data).toEqual(new Uint8Array([0, 1]));
             expect(x.type).toBe("u32");
             expect(x.scale).toEqual({
                 type: "band",
@@ -1267,7 +1267,7 @@ describe("WebGPU mark adapter", () => {
         expect(config.channels.xOffset.value).toBe(2);
         expect(config.channels.y2Offset.value).toBe(5);
         expect(config.channels.direction).toEqual({
-            data: new Uint32Array([0, 1, 2]),
+            data: new Uint8Array([0, 1, 2]),
             type: "u32",
         });
         expect(config.headAngle).toBe(45);
@@ -1359,7 +1359,7 @@ describe("WebGPU mark adapter", () => {
         const config = /** @type {any} */ (translated).config;
 
         expect(config.shapes.at(-1)).toBe(path);
-        expect(config.channels.shape.data).toEqual(new Uint32Array([1, 14]));
+        expect(config.channels.shape.data).toEqual(new Uint8Array([1, 14]));
     });
 
     test("maps regular index positions to a single u32 component", () => {
@@ -1520,7 +1520,7 @@ describe("WebGPU mark adapter", () => {
 
         expect(/** @type {any} */ (translated).config.channels.y).toEqual(
             expect.objectContaining({
-                data: new Uint32Array([0, 2]),
+                data: new Uint8Array([0, 2]),
                 type: "u32",
                 scale: expect.objectContaining({
                     type: "ordinal",
@@ -1590,7 +1590,7 @@ describe("WebGPU mark adapter", () => {
 
         expect(/** @type {any} */ (translated).config.channels.fill).toEqual(
             expect.objectContaining({
-                data: new Uint32Array([0, 1]),
+                data: new Uint8Array([0, 1]),
                 type: "u32",
                 inputComponents: 1,
                 scale: expect.objectContaining({
@@ -1600,6 +1600,80 @@ describe("WebGPU mark adapter", () => {
                 }),
             })
         );
+    });
+
+    test("widens categorical series without truncating IDs or shrinking after filtering", () => {
+        const mark = createMark("point", [], {
+            fill: createEncoder((datum) => datum.category, {
+                scale: {
+                    type: "ordinal",
+                    domain: () => ["A"],
+                    range: () => ["red"],
+                    props: {
+                        domainIndexer: (/** @type {string} */ value) =>
+                            value === "A" ? 0 : Number(value),
+                    },
+                },
+                channelDef: { field: "category", type: "nominal" },
+            }),
+        });
+        const read = (/** @type {string[]} */ categories) => {
+            const block = packRows(
+                categories.map((category) => ({ category }))
+            );
+            const data = new ColumnarMarkData(
+                [block],
+                block.length,
+                mark.unitView
+            );
+            return /** @type {any} */ (
+                createWebGpuMarkConfig(mark, Rectangle.ZERO, data)
+            ).config.channels.fill.data;
+        };
+
+        expect(read(["A", "255"])).toEqual(new Uint8Array([0, 255]));
+        expect(read(["A", "256", "65535"])).toEqual(
+            new Uint16Array([0, 256, 65535])
+        );
+        expect(read(["A"])).toEqual(new Uint16Array([0]));
+        expect(read(["65536", "A"])).toEqual(new Uint32Array([65536, 0]));
+    });
+
+    test("keeps raster strip band endpoints in the tile buffer format", async () => {
+        const { view } = await createHeadlessEngine({
+            data: {
+                values: [
+                    {
+                        sequence: "S1",
+                        dimensions: {
+                            column: { origin: 0, step: 1, count: 2 },
+                        },
+                        fields: { base: "AC" },
+                    },
+                ],
+            },
+            mark: "raster",
+            encoding: {
+                x: { dimension: "column", type: "index" },
+                y: {
+                    field: "sequence",
+                    type: "nominal",
+                    scale: { type: "band" },
+                },
+                color: {
+                    field: "base",
+                    type: "nominal",
+                    scale: { domain: ["A", "C"], range: ["red", "blue"] },
+                },
+            },
+        });
+        onTestFinished(() => view.disposeSubtree());
+        const unit = /** @type {UnitView} */ (view);
+        const { config } = /** @type {any} */ (
+            createWebGpuMarkConfig(unit.mark, Rectangle.ZERO)
+        );
+        expect(config.data.tiles.y0).toEqual(new Uint32Array([0]));
+        expect(config.data.tiles.y1).toBe(config.data.tiles.y0);
     });
 
     test.each([3, 20000])("forwards exact picking ids for %i rows", (count) => {
@@ -2044,7 +2118,7 @@ describe("WebGPU mark adapter", () => {
         const channels = /** @type {any} */ (translated).config.channels;
 
         expect(translated?.definition.type).toBe("rect");
-        expect(channels.x.data).toEqual(new Uint32Array([0, 1]));
+        expect(channels.x.data).toEqual(new Uint8Array([0, 1]));
         expect(channels.x.scale.band).toBe(0);
         expect(channels.x2.scale.band).toBe(1);
         expect(channels.y.data).toEqual(new Float32Array([28, 55]));

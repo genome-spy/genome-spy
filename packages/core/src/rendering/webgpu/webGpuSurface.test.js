@@ -680,6 +680,39 @@ describe("WebGpuSurface", () => {
         expect(mocks.renderer.destroyMark).toHaveBeenCalledWith(7);
     });
 
+    test("replaces a retained program when a categorical input widens", async () => {
+        const surface = new WebGpuSurface(
+            /** @type {any} */ ({
+                container: document.body,
+                sizeSource: {},
+                onCanvasResize: vi.fn(),
+                onRenderInvalidated: vi.fn(),
+            })
+        );
+        await surface.initialize();
+        onTestFinished(() => surface.finalize());
+        const mark = /** @type {any} */ ({});
+        const definition = /** @type {any} */ ({ type: "point" });
+        configureMockMark(mark, definition);
+        const config = createConfig(0);
+        const update = (/** @type {Uint8Array | Uint16Array} */ data) =>
+            surface.updateMark(mark, definition, {
+                ...config,
+                inputs: { category: { data, type: "u32" } },
+            });
+
+        update(new Uint8Array([0, 1]));
+        update(new Uint8Array([2, 3]));
+        expect(mocks.handle.series.replace).toHaveBeenCalledExactlyOnceWith(
+            { x: config.channels.x.data, category: new Uint8Array([2, 3]) },
+            2
+        );
+        update(new Uint16Array([0, 256]));
+        expect(mocks.renderer.createMark).toHaveBeenCalledTimes(2);
+        expect(mocks.renderer.destroyMark).toHaveBeenCalledExactlyOnceWith(7);
+        expect(mocks.handle.series.replace).toHaveBeenCalledOnce();
+    });
+
     test("recreates placement programs when one occurrence becomes many and back", async () => {
         const { view } = await createHeadlessEngine({
             config: { mark: { color: "black" } },

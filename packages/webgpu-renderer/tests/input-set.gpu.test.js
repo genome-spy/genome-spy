@@ -1,17 +1,22 @@
 import { expect, test } from "@playwright/test";
 import { ensureWebGPU } from "./gpuTestUtils.js";
 
-test("integer input sets retain zero, typed inputs, and series across updates", async ({
+test("packed categorical color and selection inputs retain their values across updates", async ({
     page,
 }) => {
     await ensureWebGPU(page);
     const result = await page.evaluate(async () => {
-        const [{ createRenderer }, { pointMark }, { linearScale }] =
-            await Promise.all([
-                import("/src/index.js"),
-                import("/src/marks/point.js"),
-                import("/src/scales/linear.js"),
-            ]);
+        const [
+            { createRenderer },
+            { pointMark },
+            { linearScale },
+            { ordinalScale },
+        ] = await Promise.all([
+            import("/src/index.js"),
+            import("/src/marks/point.js"),
+            import("/src/scales/linear.js"),
+            import("/src/scales/ordinal.js"),
+        ]);
         const canvas = document.createElement("canvas");
         canvas.width = canvas.height = 128;
         document.body.appendChild(canvas);
@@ -24,7 +29,7 @@ test("integer input sets retain zero, typed inputs, and series across updates", 
         });
         renderer.updateGlobals({ width: 128, height: 128, dpr: 1 });
         renderer.device.pushErrorScope("validation");
-        const groups = new Uint32Array([0, 1, 0]);
+        const groups = new Uint8Array([0, 1, 0]);
         const writes = [];
         let pipelineBuilds = 0;
         const createPipeline = renderer.device.createRenderPipeline.bind(
@@ -69,7 +74,14 @@ test("integer input sets retain zero, typed inputs, and series across updates", 
                                 input: "group",
                                 empty: false,
                             },
-                            value: [1, 0, 0, 1],
+                            channel: {
+                                data: new Uint16Array([512, 513, 513]),
+                                type: "u32",
+                                scale: ordinalScale({
+                                    domain: [512, 513],
+                                    range: ["red", "lime"],
+                                }),
+                            },
                         },
                     ],
                 },
@@ -140,11 +152,11 @@ test("integer input sets retain zero, typed inputs, and series across updates", 
     expect(result.zero).toEqual([
         [255, 0, 0, 255],
         [0, 0, 255, 255],
-        [255, 0, 0, 255],
+        [0, 255, 0, 255],
     ]);
     expect(result.one).toEqual([
         [0, 0, 255, 255],
-        [255, 0, 0, 255],
+        [0, 255, 0, 255],
         [0, 0, 255, 255],
     ]);
     expect(result.cleared).toEqual(result.empty);

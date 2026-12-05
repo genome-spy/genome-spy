@@ -60,6 +60,9 @@ import { measurePerformance } from "../../debug/performanceProfiler.js";
 /** @type {WeakMap<import("../../marks/mark.js").default, Map<string, {param: string, input: string, membership: boolean}>>} */
 const CATEGORY_SELECTION_BINDINGS = new WeakMap();
 
+/** @type {WeakMap<import("../../marks/mark.js").default, Map<string, 1|2|4>>} */
+const CATEGORY_SERIES_WIDTHS = new WeakMap();
+
 /** Values evaluated by Core can depend on scales without a renderer scale slot.
  * @type {WeakMap<object, import("../../scales/scaleResolution.js").default | undefined>}
  */
@@ -271,13 +274,13 @@ export function createWebGpuMarkConfig(mark, coords, data, placementIndex) {
         config.inputs ??= {};
         if (categoryIndexer) {
             config.inputs[name] = {
-                data: getCachedSeries(mark, input, data, accessor, () =>
-                    toUint32Array(
-                        data,
-                        accessor,
-                        categoryIndexer,
-                        categoryIndexer
-                    )
+                data: toCategorySeries(
+                    mark,
+                    name,
+                    data,
+                    accessor,
+                    categoryIndexer,
+                    categoryIndexer
                 ),
                 type: "u32",
             };
@@ -717,13 +720,15 @@ function createRasterConfig(mark, data, coords, placementIndex) {
                 )
                     continue;
                 const inputEncoder = requireEncoder(mark, input);
-                cellInputs[input] = toCategoricalArray(
-                    mark,
-                    input,
-                    data,
-                    inputEncoder.branches[0].accessor,
-                    inputEncoder.scale
-                ).values;
+                cellInputs[input] = /** @type {Uint32Array} */ (
+                    toCategoricalArray(
+                        mark,
+                        input,
+                        data,
+                        inputEncoder.branches[0].accessor,
+                        inputEncoder.scale
+                    ).values
+                );
             }
             cached = {
                 data,
@@ -1428,8 +1433,13 @@ function createPositionBranch(
         const input = encoder.constant
             ? liveValue(() => intern(data.readFirst(accessor)), "u32")
             : {
-                  data: getCachedSeries(mark, channel, data, accessor, () =>
-                      toUint32Array(data, accessor, intern, indexer)
+                  data: toCategorySeries(
+                      mark,
+                      channel,
+                      data,
+                      accessor,
+                      intern,
+                      indexer
                   ),
                   type: /** @type {const} */ ("u32"),
               };
@@ -1803,10 +1813,8 @@ function createEnumBranch(mark, channel, data, values, encoder) {
     }
 
     return {
-        data: getCachedSeries(mark, channel, data, accessor, () =>
-            toUint32Array(data, accessor, (value) =>
-                getEnumValue(mark, channel, values, value)
-            )
+        data: toCategorySeries(mark, channel, data, accessor, (value) =>
+            getEnumValue(mark, channel, values, value)
         ),
         type: "u32",
     };
@@ -2367,6 +2375,42 @@ function toUint32Array(data, accessor, convert, indexer) {
 }
 
 /**
+ * @param {import("../../marks/mark.js").default} mark
+ * @param {string} channel
+ * @param {MarkData} data
+ * @param {Accessor} accessor
+ * @param {(value: Scalar) => number} convert
+ * @param {import("../dictionaryIds.js").CategoryIndexer} [indexer]
+ */
+function toCategorySeries(mark, channel, data, accessor, convert, indexer) {
+    return getCachedSeries(mark, channel, data, accessor, () => {
+        const values = toUint32Array(data, accessor, convert, indexer);
+        // Raster strip endpoints go into the tile buffer's full-word layout.
+        if (mark instanceof RasterMark) return values;
+
+        let widths = CATEGORY_SERIES_WIDTHS.get(mark);
+        if (!widths) CATEGORY_SERIES_WIDTHS.set(mark, (widths = new Map()));
+
+        // Keep the format across filtering and updates that happen to omit large IDs.
+        let width = widths.get(channel) ?? 1;
+        if (width === 4) return values;
+        for (const id of values) {
+            if (id > 0xffff) {
+                width = 4;
+                break;
+            }
+            if (id > 0xff) width = 2;
+        }
+        widths.set(channel, width);
+        return width === 1
+            ? new Uint8Array(values)
+            : width === 2
+              ? new Uint16Array(values)
+              : values;
+    });
+}
+
+/**
  * The renderer accepts Float64 index data as a request to pack each safe
  * integer into two u32 components. Always use that path so scale-domain updates
  * cannot change the series representation.
@@ -2449,8 +2493,13 @@ function toCategoricalArray(mark, channel, data, accessor, scale) {
         channel,
         scale
     );
-    const values = getCachedSeries(mark, channel, data, accessor, () =>
-        toUint32Array(data, accessor, intern, indexer)
+    const values = toCategorySeries(
+        mark,
+        channel,
+        data,
+        accessor,
+        intern,
+        indexer
     );
     return { values, readDomain, readViewport };
 }
