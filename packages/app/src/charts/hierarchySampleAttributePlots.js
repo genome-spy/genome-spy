@@ -195,6 +195,7 @@ export function buildHierarchyBoxplot(request) {
         valueField: escapeFieldName(valueFieldName),
         sampleField: "sample",
         groupTitle: groupTitle ?? "Group",
+        groupLabels: groupDomain,
         valueTitle: axisTitle,
     });
 
