@@ -9,6 +9,7 @@ const DEFAULT_OPTIONS = Object.freeze({
     bandPadding: 0.3,
     groupTitle: undefined,
     groupLabels: undefined,
+    groupLabelAngle: undefined,
     valueTitle: undefined,
     width: undefined,
     height: undefined,
@@ -28,6 +29,7 @@ const DEFAULT_OPTIONS = Object.freeze({
  * @prop {number} [bandPadding]
  * @prop {string} [groupTitle]
  * @prop {import("@genome-spy/core/spec/channel.js").Scalar[]} [groupLabels]
+ * @prop {number} [groupLabelAngle] Override the automatic label rotation.
  * @prop {string | null} [valueTitle]
  * @prop {number} [width]
  * @prop {number} [height]
@@ -91,8 +93,11 @@ function buildBoxplotSpec(options) {
     // Estimate the space occupied by the longest label at each tick. The
     // dialog plot has no fixed width when its specification is constructed.
     const labelWidth = longestLabel * 7 + 8;
-    const estimatedPlotWidth = options.width ?? 560;
-    const groupLabelAngle =
+    const estimatedPlotWidth =
+        typeof options.width === "number" && Number.isFinite(options.width)
+            ? options.width
+            : 560;
+    const automaticGroupLabelAngle =
         isCategorical && groupLabels.length * labelWidth > estimatedPlotWidth
             ? -90
             : 0;
@@ -219,7 +224,7 @@ function buildBoxplotSpec(options) {
                 band: 0,
                 title: options.groupTitle,
                 axis: {
-                    labelAngle: groupLabelAngle,
+                    labelAngle: options.groupLabelAngle ?? automaticGroupLabelAngle,
                 },
             },
             x2: {
