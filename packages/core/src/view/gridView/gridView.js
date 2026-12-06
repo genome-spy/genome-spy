@@ -1125,31 +1125,22 @@ export default class GridView extends ContainerView {
                 footprints.push({ view, coords, chrome });
 
             const grid = this.layoutGrid;
+            const sharedAxes = Object.values(this.#sharedAxes);
             for (const [i, child] of this.visibleChildren.entries()) {
                 footprints.push(...child.view.getLayoutFootprints());
                 const [column, row] = grid.getCellCoords(i);
                 const axes = {
-                    ...getOuterAxes(
-                        Object.values(this.#sharedAxes),
-                        column,
-                        row,
-                        grid
-                    ),
+                    ...getOuterAxes(sharedAxes, column, row, grid),
                     ...child.axes,
                 };
-                for (const [orient, axis] of Object.entries(axes)) {
-                    const chrome = getGuideOverhang({ [orient]: axis }, {});
-                    for (const coords of edgeBands(
-                        child.getAxisCoords(),
-                        chrome
-                    )) {
-                        addFootprint(child.view, coords);
-                    }
-                }
+                const plot = child.getAxisCoords();
                 for (const coords of edgeBands(
-                    child.coords.shrink(child.getViewOverhang()),
-                    child.view.getPadding()
+                    plot,
+                    getGuideOverhang(axes, {})
                 )) {
+                    addFootprint(child.view, coords);
+                }
+                for (const coords of edgeBands(plot, child.view.getPadding())) {
                     addFootprint(child.view, coords);
                 }
                 for (const legend of Object.values(child.legends).filter(
@@ -2278,16 +2269,15 @@ function getCrossTrackBounds(gridChildren, sharedAxes, channel) {
         perpendicularMax = Math.max(perpendicularMax, coords[perpendicularEnd]);
     }
 
-    const alignedIndex = aligned == "x" ? 0 : 1;
-    const min = [perpendicularMin, perpendicularMin];
-    const max = [perpendicularMax, perpendicularMax];
-    min[alignedIndex] = alignedMin;
-    max[alignedIndex] = alignedMax;
-    if (min[0] >= max[0] || min[1] >= max[1]) {
+    if (alignedMin >= alignedMax || perpendicularMin >= perpendicularMax) {
         return undefined;
     }
 
-    return Rectangle.create(min[0], min[1], max[0] - min[0], max[1] - min[1]);
+    const span = alignedMax - alignedMin;
+    const crossSpan = perpendicularMax - perpendicularMin;
+    return channel === "x"
+        ? Rectangle.create(alignedMin, perpendicularMin, span, crossSpan)
+        : Rectangle.create(perpendicularMin, alignedMin, crossSpan, span);
 }
 
 /** @param {Rectangle} rect @param {Padding} padding */

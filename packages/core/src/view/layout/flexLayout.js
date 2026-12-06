@@ -409,10 +409,8 @@ export function parseSizeDef(size) {
         return createSizeDef(size);
     } else if (isNumber(size)) {
         return { px: size, grow: 0 };
-    } else if (size === "container") {
+    } else if (size === "container" || !size) {
         // https://vega.github.io/vega-lite/docs/size.html#specifying-responsive-width-and-height
-        return { px: 0, grow: 1 };
-    } else if (!size) {
         return { px: 0, grow: 1 };
     }
 

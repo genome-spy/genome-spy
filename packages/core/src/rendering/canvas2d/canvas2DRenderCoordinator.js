@@ -1,6 +1,4 @@
-import { createLayoutResult } from "../../view/layout/layoutResult.js";
-import Rectangle from "../../view/layout/rectangle.js";
-import { settleCanvasLayout } from "../canvasSizeHelper.js";
+import { settleCanvasLayout } from "../canvasLayout.js";
 import {
     getPerformanceProfiler,
     measurePerformance,
@@ -44,13 +42,11 @@ export default class Canvas2DRenderCoordinator {
 
     computeLayout() {
         this.broadcast("layout");
-        const layoutResult = settleCanvasLayout(this.surface, () =>
-            this.#createLayoutResult()
-        );
-        if (layoutResult) {
-            this.layoutResult = layoutResult;
+        const pass = settleCanvasLayout(this.viewRoot, this.surface);
+        if (pass) {
+            this.layoutResult = pass.layoutResult;
             this.dirtyPickingBuffer = true;
-            this.onLayoutComputed(layoutResult);
+            this.onLayoutComputed(pass.layoutResult);
             this.broadcast("layoutComputed");
         }
     }
@@ -145,23 +141,6 @@ export default class Canvas2DRenderCoordinator {
         this.dirtyPickingBuffer = true;
         this.renderPickingFramebuffer();
         return this.surface.createPickingBufferVisualization();
-    }
-
-    /** @returns {import("../../view/layout/layoutResult.js").default | undefined} */
-    #createLayoutResult() {
-        const size = this.surface.getLogicalCanvasSize();
-        if (isNaN(size.width) || isNaN(size.height)) {
-            return undefined;
-        }
-
-        return createLayoutResult(
-            this.viewRoot,
-            Rectangle.create(0, 0, size.width, size.height),
-            {
-                devicePixelRatio: this.surface.getDevicePixelRatio(),
-                renderingOptions: { firstFacet: true },
-            }
-        );
     }
 }
 

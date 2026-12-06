@@ -1,8 +1,6 @@
 import BufferedViewRenderingContext from "./bufferedViewRenderingContext.js";
 import CompositeViewRenderingContext from "../../view/renderingContext/compositeViewRenderingContext.js";
-import { createLayoutResult } from "../../view/layout/layoutResult.js";
-import Rectangle from "../../view/layout/rectangle.js";
-import { settleCanvasLayout } from "../canvasSizeHelper.js";
+import { settleCanvasLayout } from "../canvasLayout.js";
 import {
     getPerformanceProfiler,
     measurePerformance,
@@ -61,16 +59,20 @@ export default class RenderCoordinator {
     }
 
     computeLayout() {
-        const root = this.#viewRoot;
-        if (!root) {
+        if (!this.#viewRoot) {
             return;
         }
 
         this.#broadcast("layout");
 
-        const pass = settleCanvasLayout(this.#glHelper, () =>
-            this.#computeLayoutPass()
-        );
+        const pass = settleCanvasLayout(this.#viewRoot, this.#glHelper, {
+            renderingOptions: {},
+            profile: true,
+            onInvalidSize: ({ width, height }) =>
+                console.log(
+                    `NaN in canvas size: ${width}x${height}. Skipping computeLayout().`
+                ),
+        });
         if (pass) {
             this.#collectLayout(pass);
             this.#onLayoutComputed(pass.layoutResult);
@@ -78,31 +80,7 @@ export default class RenderCoordinator {
         }
     }
 
-    #computeLayoutPass() {
-        const root = this.#viewRoot;
-        const canvasSize = this.#glHelper.getLogicalCanvasSize();
-
-        if (isNaN(canvasSize.width) || isNaN(canvasSize.height)) {
-            // TODO: Figure out what causes this
-            console.log(
-                `NaN in canvas size: ${canvasSize.width}x${canvasSize.height}. Skipping computeLayout().`
-            );
-            return;
-        }
-
-        const devicePixelRatio = this.#glHelper.getDevicePixelRatio(canvasSize);
-        const layoutResult = measurePerformance("layout", () =>
-            createLayoutResult(
-                root,
-                Rectangle.create(0, 0, canvasSize.width, canvasSize.height),
-                { devicePixelRatio }
-            )
-        );
-
-        return { layoutResult, canvasSize, devicePixelRatio };
-    }
-
-    /** @param {CompletedLayoutPass} pass */
+    /** @param {NonNullable<ReturnType<typeof settleCanvasLayout>>} pass */
     #collectLayout({ layoutResult, canvasSize, devicePixelRatio }) {
         const commonOptions = {
             webGLHelper: this.#glHelper,
@@ -161,10 +139,3 @@ export default class RenderCoordinator {
         profiler?.endFrame();
     }
 }
-
-/**
- * @typedef {object} CompletedLayoutPass
- * @prop {import("../../view/layout/layoutResult.js").default} layoutResult
- * @prop {{width: number, height: number}} canvasSize
- * @prop {number} devicePixelRatio
- */
