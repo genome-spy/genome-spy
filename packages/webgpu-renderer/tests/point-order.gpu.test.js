@@ -8,12 +8,17 @@ test("large circle draws preserve visibility and stable paint order", async ({
 }) => {
     await ensureWebGPU(page);
     const result = await page.evaluate(async () => {
-        const [{ createRenderer }, { pointMark }, { identityScale }] =
-            await Promise.all([
-                import("/src/index.js"),
-                import("/src/marks/point.js"),
-                import("/src/scales/identity.js"),
-            ]);
+        const [
+            { createRenderer },
+            { pointMark },
+            { identityScale },
+            { linearScale },
+        ] = await Promise.all([
+            import("/src/index.js"),
+            import("/src/marks/point.js"),
+            import("/src/scales/identity.js"),
+            import("/src/scales/linear.js"),
+        ]);
         const size = 64;
         // Removing the final row also removes the final workgroup.
         const count = 100_097;
@@ -89,6 +94,13 @@ test("large circle draws preserve visibility and stable paint order", async ({
             indirect++;
             drawIndirect.apply(this, args);
         };
+        const computePrototype = GPUComputePassEncoder.prototype;
+        const dispatch = computePrototype.dispatchWorkgroups;
+        let dispatches = 0;
+        computePrototype.dispatchWorkgroups = function (...args) {
+            dispatches++;
+            dispatch.apply(this, args);
+        };
 
         /** @param {import("../src/index.js").DrawCommand[]} draws */
         const render = async (draws) => {
@@ -96,7 +108,7 @@ test("large circle draws preserve visibility and stable paint order", async ({
             renderer.render({ draws, clearColor: [0, 0, 0, 0] });
             const encoder = device.createCommandEncoder();
             const texture = renderer.context.getCurrentTexture();
-            for (const [index, px] of [32, 44, 58].entries()) {
+            for (const [index, px] of [32, 44, 55].entries()) {
                 encoder.copyTextureToBuffer(
                     { texture, origin: [px, 32] },
                     { buffer: readback, offset: index * 4 },
@@ -125,6 +137,9 @@ test("large circle draws preserve visibility and stable paint order", async ({
                 const draw = { mark, visibleRange };
                 mark.selections.highlight.set(new Uint32Array([1, 3]));
                 const compact = await render([draw]);
+                renderer.renderPicking({
+                    draws: [{ ...draw, compactVisibility: true }],
+                });
                 const pick = await renderer.pick(32, 32);
                 const fallback = await render([{ ...draw, firstInstance: 1 }]);
                 const repeated = await render([draw, draw]);
@@ -147,10 +162,103 @@ test("large circle draws preserve visibility and stable paint order", async ({
                     inactive: inactive.indirect,
                 });
             }
+
+            const xScale = renderer.createSharedScale(
+                linearScale({ domain: [0, size], range: [0, size] })
+            );
+            if (!xScale) throw new Error("Expected a shared linear scale.");
+            const minPickingSize = new Float32Array(count).fill(2);
+            minPickingSize[6] = 20;
+            const mark = renderer.createMark(pointMark, {
+                ...config,
+                channels: {
+                    ...config.channels,
+                    x: { data: x, type: "f32", scale: xScale },
+                    minPickingSize: { data: minPickingSize, type: "f32" },
+                },
+            });
+            const draw = { mark, visibleRange, compactVisibility: true };
+            const direct = await render([
+                { ...draw, compactVisibility: false },
+            ]);
+            dispatches = 0;
+            const compact = await render([draw]);
+            const firstBuild = dispatches;
+            const cached = await render([draw]);
+            renderer.renderPicking({ draws: [draw] });
+            const picked = await renderer.pick(32, 32);
+            const afterPicking = dispatches;
+
+            // Only the enlarged picking quad reaches the viewport. The visual
+            // draw must build a list that the pick pass can reuse.
+            const edgeDraw = {
+                ...draw,
+                visibleRange: { ...visibleRange, x2: 50 },
+                scissor: { x: 0, y: 0, width: 50, height: size },
+            };
+            await render([edgeDraw]);
+            const beforeEdgePicking = dispatches;
+            renderer.renderPicking({ draws: [edgeDraw] });
+            const edgePick = await renderer.pick(49, 32);
+            const edgePickBuild = dispatches - beforeEdgePicking;
+
+            // Pan at the same zoom and viewport so the edge point moves inward.
+            xScale.update({ domain: [14, size + 14] });
+            const panned = await render([draw]);
+            const pannedDirect = await render([
+                { ...draw, compactVisibility: false },
+            ]);
+            xScale.update({ domain: [0, size] });
+
+            const beforeViewport = dispatches;
+            renderer.renderPicking({
+                draws: [{ ...draw, visibleRange: { ...visibleRange, x2: 38 } }],
+            });
+            const viewportPick = await renderer.pick(44, 32);
+            const viewportBuild = dispatches - beforeViewport;
+
+            mark.scalarSlots.minimum.set(2);
+            const thresholdPick = await renderer.pick(32, 32);
+            mark.scalarSlots.minimum.set(0.5);
+            const restored = await renderer.pick(32, 32);
+            mark.series.replace({
+                x,
+                uniqueId,
+                fill,
+                minPickingSize,
+                score: new Float32Array(count),
+            });
+            const changedData = await renderer.pick(32, 32);
+            const repeated = await render([
+                draw,
+                { mark, firstInstance: 1, instanceCount: 2 },
+            ]);
             const validation = await device.popErrorScope();
-            return { comparisons, validation: validation?.message };
+            return {
+                comparisons,
+                visibility: {
+                    direct,
+                    compact,
+                    cached,
+                    picked,
+                    firstBuild,
+                    afterPicking,
+                    edgePick,
+                    edgePickBuild,
+                    panned,
+                    pannedDirect,
+                    viewportPick,
+                    viewportBuild,
+                    thresholdPick,
+                    restored,
+                    changedData,
+                    repeated: repeated.indirect,
+                },
+                validation: validation?.message,
+            };
         } finally {
             prototype.drawIndirect = drawIndirect;
+            computePrototype.dispatchWorkgroups = dispatch;
             readback.destroy();
             renderer.destroy();
             canvas.remove();
@@ -168,9 +276,19 @@ test("large circle draws preserve visibility and stable paint order", async ({
     } of result.comparisons) {
         expect(compact).toEqual({ pixels: fallback.pixels, indirect: 1 });
         expect(fallback.indirect).toBe(0);
-        expect(compact.pixels.slice(4)).toEqual([128, 0, 0, 128, 0, 0, 0, 0]);
+        // The cyan circle's center is beyond x2, and its visible edge remains.
+        expect(compact.pixels.slice(4)).toEqual([
+            128, 0, 0, 128, 0, 128, 128, 128,
+        ]);
         expect(shrunk).toEqual({
-            pixels: [...compact.pixels.slice(0, 4), 0, 0, 0, 0, 0, 0, 0, 0],
+            pixels: [
+                ...compact.pixels.slice(0, 4),
+                0,
+                0,
+                0,
+                0,
+                ...compact.pixels.slice(8),
+            ],
             indirect: 1,
         });
         expect(pick).toBe(4);
@@ -180,4 +298,26 @@ test("large circle draws preserve visibility and stable paint order", async ({
     expect(result.comparisons[0].compact.pixels).not.toEqual(
         result.comparisons[1].compact.pixels
     );
+    expect(result.visibility).toMatchObject({
+        compact: { pixels: result.visibility.direct.pixels, indirect: 1 },
+        cached: { pixels: result.visibility.direct.pixels, indirect: 1 },
+        picked: 4,
+        firstBuild: 3,
+        afterPicking: 3,
+        edgePick: 6,
+        edgePickBuild: 0,
+        viewportPick: null,
+        viewportBuild: 3,
+        thresholdPick: null,
+        restored: 4,
+        changedData: null,
+        repeated: 0,
+    });
+    expect(result.visibility.panned).toEqual({
+        pixels: result.visibility.pannedDirect.pixels,
+        indirect: 1,
+    });
+    expect(result.visibility.pannedDirect.pixels.slice(4, 8)).toEqual([
+        0, 128, 128, 128,
+    ]);
 });

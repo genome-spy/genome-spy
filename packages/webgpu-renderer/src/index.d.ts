@@ -1297,12 +1297,14 @@ export type DrawCommand = {
     viewport?: DrawRect;
     /** Logical-pixel clipping rectangle in canvas coordinates. Defaults to the full canvas. */
     scissor?: DrawRect;
-    /** Optional directional anchor-culling bounds in logical pixels. */
+    /** Optional directional culling bounds in logical pixels. Point marks use quad overlap. */
     visibleRange?: DrawVisibleRange;
     /** First logical retained instance to draw. Defaults to zero. */
     firstInstance?: number;
     /** Number of logical instances to draw. Defaults to the remaining count. */
     instanceCount?: number;
+    /** Hint that a large point draw has many invisible instances. */
+    compactVisibility?: boolean;
     placement?: DrawPlacement;
 };
 

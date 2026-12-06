@@ -1697,6 +1697,7 @@ describe("WebGPU mark adapter", () => {
     });
 
     test("translates point semantic zoom into generic visibility predicates", () => {
+        const selected = new Map();
         const data = [
             { id: 4, score: 0.25 },
             { id: 9, score: 0.75 },
@@ -1732,7 +1733,7 @@ describe("WebGPU mark adapter", () => {
             unitView: {
                 ...mark.unitView,
                 paramRuntime: {
-                    findValue: () => ({ type: "multi" }),
+                    findValue: () => ({ type: "multi", data: selected }),
                 },
             },
         });
@@ -1758,6 +1759,14 @@ describe("WebGPU mark adapter", () => {
                 },
             ],
         });
+        /** @type {[number, number]} */
+        const range = [0, 0];
+        expect(translated.pointVisibility.resolveRange(range)).toBe(true);
+        expect(range).toEqual([1, 2]);
+        selected.set(4, data[0]);
+        expect(translated.pointVisibility.resolveRange(range)).toBe(false);
+        selected.clear();
+        expect(translated.pointVisibility.resolveRange(range)).toBe(true);
     });
 
     test("omits semantic selection bypasses when unique ids are unavailable", () => {

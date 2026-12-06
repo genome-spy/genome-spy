@@ -147,6 +147,9 @@ export default class WebGpuViewRenderingContext extends ViewRenderingContext {
                 mark,
                 occurrences: [],
                 packed: undefined,
+                semanticRange: [0, 0],
+                semanticRangeActive: false,
+                sparsePointVisibility: false,
                 source: undefined,
                 generatedSource: false,
                 xQueryDomain: [0, 0],
@@ -465,6 +468,11 @@ export default class WebGpuViewRenderingContext extends ViewRenderingContext {
                 );
             }
         }
+        const visibility = state.translation?.pointVisibility;
+        state.semanticRangeActive =
+            visibility?.resolveRange(state.semanticRange) ?? false;
+        state.sparsePointVisibility =
+            !state.semanticRangeActive && (visibility?.isSparse() ?? false);
         state.resourcesDirty ||= configChanged || resourcesChanged;
         state.resourceRevision = resourceRevision ?? -1;
         state.active = !!state.translation?.config;
@@ -557,7 +565,33 @@ export default class WebGpuViewRenderingContext extends ViewRenderingContext {
             countPerformance("webgpuXIndexFallbackQueries");
         }
 
+        if (state.semanticRangeActive) {
+            const end = Math.min(
+                firstInstance + instanceCount,
+                state.semanticRange[1]
+            );
+            firstInstance = Math.max(firstInstance, state.semanticRange[0]);
+            instanceCount = end - firstInstance;
+            if (instanceCount <= 0) return undefined;
+        }
+
         refreshVisibleRange(occurrence, state, draw);
+        if (state.mark.getType() === "point") {
+            const view = state.mark.unitView;
+            // Zoom on a culling axis is a second hint that compute can skip
+            // many quads, even when semantic zoom makes most scores visible.
+            draw.compactVisibility =
+                !draw.placement &&
+                firstInstance === 0 &&
+                instanceCount === state.packed.data.length &&
+                (state.sparsePointVisibility ||
+                    (draw.visibleRange?.cullX === true &&
+                        (view.getScaleResolution("x")?.getZoomLevel() ?? 1) >=
+                            2) ||
+                    (draw.visibleRange?.cullY === true &&
+                        (view.getScaleResolution("y")?.getZoomLevel() ?? 1) >=
+                            2));
+        }
 
         let resourceWrites;
         if (!state.updated) {
@@ -930,6 +964,9 @@ function writeScopeBounds(command, target) {
  * @property {import("../../marks/mark.js").default} mark
  * @property {Occurrence[]} occurrences
  * @property {import("./webGpuMarkData.js").PackedMarkData | undefined} packed
+ * @property {[number, number]} semanticRange
+ * @property {boolean} semanticRangeActive
+ * @property {boolean} sparsePointVisibility
  * @property {import("../../view/layout/placementSource.js").default | undefined} source
  * @property {boolean} generatedSource
  * @property {[number, number]} xQueryDomain

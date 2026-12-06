@@ -128,6 +128,19 @@ fn pointCenter(i: u32) -> vec2<f32> {
         vec2<f32>(getScaled_xOffset(i) + getScaled_dx(i), getScaled_yOffset(i) + getScaled_dy(i)), i);
 }
 
+fn pointQuadPadding(i: u32, strokeWidth: f32) -> f32 {
+    return strokeWidth * f32(getScaled_strokeAlign(i)) + 1.0 / globals.dpr;
+}
+
+fn pointCullRadius(i: u32) -> f32 {
+    // The draw list is shared with picking. Bound the enlarged picking quad
+    // and allow the full stroke width even when a particular row hides it.
+    let pixel = 1.0 / globals.dpr;
+    let diameter = sqrt(max(getScaled_size(i), pixel * pixel));
+    let strokeWidth = select(0.0, abs(getScaled_strokeWidth(i)), HAS_STROKE);
+    return 0.5 * max(diameter + pointQuadPadding(i, strokeWidth), getScaled_minPickingSize(i));
+}
+
 fn pointVertex(v: u32, i: u32) -> VSOut {
     var quad = array<vec2<f32>, 4>(
         vec2<f32>(0.0, 0.0),
@@ -152,29 +165,19 @@ fn pointVertex(v: u32, i: u32) -> VSOut {
         diameter = max(diameter, 1.0 / globals.dpr);
     }
 
-    let aaPadding = 1.0 / globals.dpr;
-    let strokePadding = strokeWidth * f32(getScaled_strokeAlign(i));
-    let padding = strokePadding + aaPadding;
+    let padding = pointQuadPadding(i, strokeWidth);
 
     // Match WebGL's enlarged point sprite without expanding its silhouette
     // into the corners of the bounding quad.
     let total = select(diameter + padding,
         max(diameter + padding, getScaled_minPickingSize(i)), pickingEnabled);
-    let local = quad[v];
     let center = pointCenter(i);
-    let centerX = center.x;
-    let centerY = center.y;
-    let px = centerX + (local.x - 0.5) * total;
-    let py = centerY + (local.y - 0.5) * total;
-
-    if (isOutsideVisibleRange(vec2<f32>(
-        centerX,
-        centerY
-    ))) {
+    if (isOutsideVisibleRangePadded(center, 0.5 * abs(total))) {
         return culledPoint();
     }
 
-    let clip = localPixelToClip(vec2<f32>(px, py));
+    let local = quad[v];
+    let clip = localPixelToClip(center + (local - vec2<f32>(0.5)) * total);
 
     var out: VSOut;
 #if defined(PLACEMENT_ENABLED)

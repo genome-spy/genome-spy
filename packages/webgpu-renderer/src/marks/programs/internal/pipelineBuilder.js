@@ -126,7 +126,6 @@ export function buildPipelines({
     ];
     const entries = markBindings.map(({ entry }) => entry);
     const compaction =
-        order &&
         !placementIndex &&
         orderCompaction?.supportsLayout(device.limits, entries)
             ? orderCompaction
@@ -160,7 +159,9 @@ export function buildPipelines({
         usesPickingEnabledInVertex
     );
 
-    const code = compaction ? shaderCode + compaction.shader : shaderCode;
+    const code = compaction
+        ? shaderCode + compaction.shader(!!order)
+        : shaderCode;
     const template = cache.getOrCreate(code, descriptorKey, (id) => {
         const diagnostics = {
             id,
@@ -237,17 +238,24 @@ export function buildPipelines({
         };
         /** @type {GPURenderPipeline | undefined} */
         let pickPipeline;
-        const getPickPipeline = () => {
+        /** @param {GPUPipelineLayout | "auto"} layout @param {string} entryPoint */
+        const createPick = (layout, entryPoint) => {
             // Safari fails native compilation when a stage receives an unused
             // specialization constant. All pick fragments use it, but vertex
             // geometry/culling only needs it for some marks.
             const constants = usesPickingEnabledInVertex
                 ? { pickingEnabled: 1 }
                 : undefined;
-            pickPipeline ??= device.createRenderPipeline({
-                label: gpuLabel(labelOwner, "picking pipeline"),
+            return device.createRenderPipeline({
+                label: gpuLabel(
+                    labelOwner,
+                    entryPoint === "vs_main"
+                        ? "picking pipeline"
+                        : "compacted picking pipeline"
+                ),
                 ...common,
-                vertex: { ...common.vertex, constants },
+                layout,
+                vertex: { ...common.vertex, entryPoint, constants },
                 fragment: {
                     module,
                     constants: { pickingEnabled: 1 },
@@ -259,8 +267,9 @@ export function buildPipelines({
                     ],
                 },
             });
-            return pickPipeline;
         };
+        const getPickPipeline = () =>
+            (pickPipeline ??= createPick(common.layout, "vs_main"));
         /** @type {import("./orderCompaction.js").OrderCompactionPipelines | undefined} */
         let orderPipelines;
         return {
@@ -273,7 +282,8 @@ export function buildPipelines({
                           device,
                           labelOwner,
                           bindGroupLayouts,
-                          common
+                          common,
+                          createPick
                       ))
                 : undefined,
             diagnostics,

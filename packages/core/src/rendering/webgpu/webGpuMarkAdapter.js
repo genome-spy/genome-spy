@@ -4,7 +4,10 @@ import { readNumericRasterCell } from "../../data/rasterTile.js";
 import { physicalIndex, rowCount } from "../../data/columnar/block.js";
 import { bindField } from "../../data/columnar/fields.js";
 import { getResolvedTriangleDirection } from "../../view/triangleProjection.js";
-import { collectAppearanceSelections } from "../../selection/selection.js";
+import {
+    collectAppearanceSelections,
+    isSelectionActive,
+} from "../../selection/selection.js";
 import { resolveCategoryInput } from "../../selection/categorySelection.js";
 import { collectSamplingSelections } from "../../selection/selectionPredicateTree.js";
 import { cssColorToRgba, packCssColor } from "../color.js";
@@ -40,6 +43,7 @@ import { thresholdScale } from "@genome-spy/webgpu-renderer/scales/threshold";
 
 import { isLargeIndexDomain } from "../../scales/indexLikeDomainUtils.js";
 import { isExprRef } from "../../paramRuntime/paramUtils.js";
+import { resolveSemanticPointRange } from "./semanticPointRange.js";
 import {
     getEncoderDataAccessor,
     getPrimaryChannel,
@@ -198,7 +202,7 @@ const SERIES_CACHE = new WeakMap();
  * @param {import("../../view/layout/rectangle.js").default} coords
  * @param {MarkData} data
  * @param {import("@genome-spy/webgpu-renderer").MarkConfig["placementIndex"]} [placementIndex]
- * @returns {{definition: import("@genome-spy/webgpu-renderer").MarkDefinition<any, any>, config: object, properties: Record<string, {value: any, dynamic?: boolean}>} | undefined}
+ * @returns {{definition: import("@genome-spy/webgpu-renderer").MarkDefinition<any, any>, config: object, properties: Record<string, {value: any, dynamic?: boolean}>, pointVisibility?: {resolveRange: (range: [number, number]) => boolean, isSparse: () => boolean}} | undefined}
  */
 export function createWebGpuMarkConfig(mark, coords, data, placementIndex) {
     mark.initializeRenderingRevisions([]);
@@ -292,8 +296,15 @@ export function createWebGpuMarkConfig(mark, coords, data, placementIndex) {
     }
 
     const properties = config.retainedProperties ?? {};
+    const pointVisibility = config.pointVisibility;
     delete config.retainedProperties;
-    return { definition, config, properties };
+    delete config.pointVisibility;
+    return {
+        definition,
+        config,
+        properties,
+        ...(pointVisibility && { pointVisibility }),
+    };
 }
 
 /**
@@ -1032,7 +1043,14 @@ function createPointVisibilityConfig(mark, data) {
 
     const accessor = encoder.branches[0].accessor;
     const scoreData = toFloat32Array(mark, "semanticScore", data, accessor);
-    const selections = createPointVisibilitySelections(mark);
+    const overrides = collectSamplingSelections(
+        collectAppearanceSelections(mark.encoders)
+    );
+    const selections = overrides.map((leaf) =>
+        createSelectionCondition(mark, leaf)
+    );
+    const point = /** @type {import("../../marks/point.js").default} */ (mark);
+    const threshold = liveValue(() => point.getSemanticThreshold(), "f32");
     const scorePredicate = {
         compare: ">=",
         left: { input: "semanticScoreInput" },
@@ -1051,26 +1069,27 @@ function createPointVisibilityConfig(mark, data) {
             },
         },
         scalarSlots: {
-            semanticThreshold: liveValue(
-                () =>
-                    /** @type {import("../../marks/point.js").default} */ (
-                        mark
-                    ).getSemanticThreshold(),
-                "f32"
-            ),
+            semanticThreshold: threshold,
         },
         visibleWhen,
+        pointVisibility: {
+            // A brush can restore points anywhere in the draw. Narrow the
+            // score range only when every visibility override is known empty.
+            /** @param {[number, number]} range */
+            resolveRange: (range) =>
+                !overrides.some((leaf) => {
+                    if (!("param" in leaf)) return true;
+                    const value = mark.unitView.paramRuntime.findValue(
+                        leaf.param
+                    );
+                    return value == null || isSelectionActive(value);
+                }) &&
+                resolveSemanticPointRange(scoreData, threshold.value, range),
+            // The scan pays off when it replaces enough vertex work. This
+            // estimate counts score survivors before a brush restores points.
+            isSparse: () => point.getSemanticVisibleFraction() <= 0.5,
+        },
     };
-}
-
-/**
- * @param {import("../../marks/mark.js").default} mark
- * @returns {object[]}
- */
-function createPointVisibilitySelections(mark) {
-    return collectSamplingSelections(
-        collectAppearanceSelections(mark.encoders)
-    ).map((leaf) => createSelectionCondition(mark, leaf));
 }
 
 /**

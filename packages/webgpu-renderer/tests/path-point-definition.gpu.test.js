@@ -40,7 +40,7 @@ test("PathPoint renders and picks an MSDF path with an outline", async ({
                 fill: { value: [0.2, 0.4, 0.8, 1] },
                 stroke: { value: [0, 0, 0, 1] },
                 strokeWidth: { value: 4 },
-                angle: { value: 30 },
+                angle: { value: 45 },
             },
         });
 
@@ -48,12 +48,36 @@ test("PathPoint renders and picks an MSDF path with an outline", async ({
         await renderer.device.queue.onSubmittedWorkDone();
         const center = await renderer.pick(32, 32);
         const outside = await renderer.pick(4, 4);
+        // The rotated corner crosses the scissor with its center outside.
+        renderer.renderPicking({
+            draws: [
+                {
+                    mark: handle,
+                    visibleRange: {
+                        x1: 0,
+                        y1: 0,
+                        x2: 20,
+                        y2: 64,
+                        cullX: true,
+                        cullY: false,
+                    },
+                    scissor: { x: 0, y: 0, width: 20, height: 64 },
+                },
+            ],
+        });
+        const overlapping = await renderer.pick(19, 32);
+        const clipped = await renderer.pick(22, 32);
         renderer.destroy();
         canvas.remove();
-        return { center, outside };
+        return { center, outside, overlapping, clipped };
     });
 
-    expect(result).toEqual({ center: 7, outside: null });
+    expect(result).toEqual({
+        center: 7,
+        outside: null,
+        overlapping: 7,
+        clipped: null,
+    });
 });
 
 test("PathPoint aligns strokes around the nominal shape", async ({ page }) => {

@@ -776,7 +776,7 @@ export class ScaleResourceManager {
         writeGeometry(geometry);
     }
 
-    /** @param {(needsRebind: boolean) => void} onUpdate */
+    /** @param {(needsRebind: boolean, localResourcesChanged: boolean) => void} onUpdate */
     subscribeSharedScales(onUpdate) {
         for (const [shared, channels] of this.#sharedScales) {
             /** @param {boolean} domainChanged @param {boolean} cutsChanged */
@@ -789,7 +789,7 @@ export class ScaleResourceManager {
                             rebind;
                     }
                 }
-                onUpdate(rebind);
+                onUpdate(rebind, domainChanged || cutsChanged);
             };
             shared.listeners.add(refresh);
             this.#sharedScaleDisposers.push(() =>

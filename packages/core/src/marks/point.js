@@ -1,4 +1,5 @@
 import { quantileSorted } from "d3-array";
+import clamp from "../utils/clamp.js";
 import Mark from "./mark.js";
 import { getEncoderDataAccessor, isValueDef } from "../encoder/encoder.js";
 import { isExprRef } from "../paramRuntime/paramUtils.js";
@@ -149,6 +150,12 @@ export default class PointMark extends Mark {
         }
     }
 
+    getSemanticVisibleFraction() {
+        return clamp(
+            this.#semanticZoomFraction() * this.unitView.getZoomLevel()
+        );
+    }
+
     getSemanticThreshold() {
         if (!this.sampledSemanticScores) {
             return -1;
@@ -156,10 +163,7 @@ export default class PointMark extends Mark {
             return -1;
         }
 
-        const p = Math.max(
-            0,
-            1 - this.#semanticZoomFraction() * this.unitView.getZoomLevel()
-        );
+        const p = 1 - this.getSemanticVisibleFraction();
         if (p <= 0) {
             return -Infinity;
         } else if (p >= 1) {

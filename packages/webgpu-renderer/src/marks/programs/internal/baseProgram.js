@@ -519,8 +519,16 @@ export default class BaseProgram {
         }
 
         this._applyPreparedSeries(initialSeries, this.count, false);
-        this.#scaleResources.subscribeSharedScales((rebind) =>
-            this._queueSlotUpdate(rebind)
+        this.#scaleResources.subscribeSharedScales(
+            (rebind, localResourcesChanged) => {
+                if (localResourcesChanged) {
+                    this._queueSlotUpdate(rebind);
+                } else {
+                    // A shared mapping can move points without changing any mark
+                    // uniforms. Rebuild the list before drawing with the new scale.
+                    this._orderCompaction?.invalidate();
+                }
+            }
         );
     }
 
@@ -721,6 +729,7 @@ export default class BaseProgram {
     _applyPreparedSeries(prepared, count, boundResourcesChanged) {
         const packedBuffersChanged = this._seriesBuffers.applySeries(prepared);
         this.count = count;
+        this._orderCompaction?.invalidate();
 
         if (packedBuffersChanged || boundResourcesChanged || !this.#bindGroup) {
             this._rebuildBindGroup();
@@ -1174,6 +1183,7 @@ export default class BaseProgram {
         if (this.#slotBindingsDirty) {
             this._rebuildBindGroup();
         }
+        this._orderCompaction?.invalidate();
         this.renderer.markPickingDirty();
         this.#slotUniformsDirty = false;
         this.#slotBindingsDirty = false;

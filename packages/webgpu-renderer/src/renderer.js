@@ -323,6 +323,9 @@ export class Renderer {
     /** @type {{ x: number, y: number, resolve: (value: number|null) => void, reject: (reason: unknown) => void } | null} */
     #activePick = null;
 
+    /** @type {import("./marks/programs/internal/orderCompaction.js").OrderCompaction[]} */
+    #stagedCompactions = [];
+
     /** @type {number} */
     #globalUniformStride;
 
@@ -738,29 +741,41 @@ export class Renderer {
         const commandEncoder = this.device.createCommandEncoder({
             label: gpuLabel(RENDERER_GPU_OWNER, "picking command encoder"),
         });
-        const pass = commandEncoder.beginRenderPass({
-            label: gpuLabel(RENDERER_GPU_OWNER, "picking render pass"),
-            colorAttachments: [
-                {
-                    view: this.#pickTextureView,
-                    loadOp: "clear",
-                    storeOp: "store",
-                    clearValue: { r: 0, g: 0, b: 0, a: 0 },
-                },
-            ],
-        });
-
         const draws =
             this._pickingFrame ??
             this._renderFrame ??
             this.#normalizeDraws(this._marks.keys());
         this.#ensureGlobalUniformCapacity(draws.length);
-        this.#encodeDraws(pass, draws, true);
-
-        pass.end();
-        this.#uploadDrawGlobals(draws.length);
-        this.device.queue.submit([commandEncoder.finish()]);
+        const target = {
+            view: this.#pickTextureView,
+            ...this.#pickTextureSize,
+            x: 0,
+            y: 0,
+            label: RENDERER_GPU_OWNER,
+        };
+        try {
+            this.#encodeDrawPass(
+                commandEncoder,
+                target,
+                draws,
+                TRANSPARENT,
+                true
+            );
+            this.#submitDraws(commandEncoder, draws.length);
+        } finally {
+            this.#stagedCompactions.length = 0;
+        }
         this.#pickingDirty = false;
+    }
+
+    /** @param {GPUCommandEncoder} encoder @param {number} count */
+    #submitDraws(encoder, count) {
+        this.#uploadDrawGlobals(count);
+        const start = startPhase();
+        this.device.queue.submit([encoder.finish()]);
+        // Publish each draw list for reuse once its compute work is queued.
+        for (const compaction of this.#stagedCompactions) compaction.commit();
+        finishPhase("submission", start);
     }
 
     /**
@@ -998,11 +1013,9 @@ export class Renderer {
             );
             this.#textureCompositor.flush();
             finishPhase("commandEncoding", encodingStart);
-            this.#uploadDrawGlobals(draws.length);
-            const submissionStart = startPhase();
-            this.device.queue.submit([commandEncoder.finish()]);
-            finishPhase("submission", submissionStart);
+            this.#submitDraws(commandEncoder, draws.length);
         } finally {
+            this.#stagedCompactions.length = 0;
             this.#transientTextures.endFrame();
         }
         if (rememberFrame) {
@@ -1173,6 +1186,7 @@ export class Renderer {
             visibleRange: normalizeVisibleRange(command.visibleRange, canvas),
             firstInstance: resolvedRange.firstInstance,
             instanceCount: resolvedRange.instanceCount,
+            compactVisibility: !!command.compactVisibility,
             // Low bits select the partition; bit 2 identifies the second visual pass.
             orderPass: 0,
             placement,
@@ -1196,8 +1210,6 @@ export class Renderer {
         };
         /** @type {NormalizedDraw[]} */
         const draws = [];
-        /** @type {Map<MarkId, [NormalizedDraw, NormalizedDraw] | null> | undefined} */
-        let compactionCandidates;
         let groupCount = 0;
 
         /**
@@ -1262,25 +1274,6 @@ export class Renderer {
                             };
                             draws.push(secondDraw);
                             normalized.push(secondDraw);
-
-                            const compaction = mark._orderCompaction;
-                            if (compaction) {
-                                compactionCandidates ??= new Map();
-                                const singleCompleteDraw =
-                                    !compactionCandidates.has(draw.markId) &&
-                                    draw.requiredSampleCount === 1 &&
-                                    draw.firstInstance === 0 &&
-                                    draw.instanceCount === mark.drawCount &&
-                                    compaction.supportsCount(
-                                        draw.instanceCount
-                                    );
-                                compactionCandidates.set(
-                                    draw.markId,
-                                    singleCompleteDraw
-                                        ? [draw, secondDraw]
-                                        : null
-                                );
-                            }
                         }
                     }
                 }
@@ -1378,10 +1371,10 @@ export class Renderer {
         };
 
         const normalized = normalize(items, RENDERER_GPU_OWNER);
-        if (compactionCandidates) {
-            for (const pair of compactionCandidates.values()) {
-                if (!pair) continue;
-                pair[0].orderCompacted = pair[1].orderCompacted = true;
+        const compactions = this.#findPointCompactions(draws, false);
+        if (compactions?.size) {
+            for (const draw of draws) {
+                if (compactions.has(draw.markId)) draw.compacted = true;
             }
         }
         const normalizedItems = layerize(
@@ -1393,6 +1386,41 @@ export class Renderer {
         addCount("normalizedDraws", draws.length);
         finishPhase("drawNormalization", phaseStart);
         return { items: normalizedItems, draws, groupCount };
+    }
+
+    /** @param {NormalizedDraw[]} draws @param {boolean} picking */
+    #findPointCompactions(draws, picking) {
+        /** @type {Map<MarkId, NormalizedDraw> | undefined} */
+        let candidates;
+        for (const draw of draws) {
+            if (
+                draw.orderPass & 4 ||
+                (!draw.compactVisibility && (picking || !draw.orderPass))
+            )
+                continue;
+            // The scan processes one complete retained series per draw list.
+            if (draw.requiredSampleCount !== 1 || draw.firstInstance !== 0)
+                continue;
+            const mark = this._marks.get(draw.markId);
+            if (
+                mark &&
+                draw.instanceCount === mark.drawCount &&
+                mark._orderCompaction?.supportsCount(draw.instanceCount)
+            ) {
+                candidates ??= new Map();
+                candidates.set(draw.markId, draw);
+            }
+        }
+        if (!candidates) return;
+        // A mark owns one list. Count every occurrence, even direct partial
+        // draws, and ignore the second pass of conditional paint ordering.
+        for (const draw of draws) {
+            const candidate = candidates.get(draw.markId);
+            if (candidate && candidate !== draw && !(draw.orderPass & 4)) {
+                candidates.delete(draw.markId);
+            }
+        }
+        return candidates;
     }
 
     /**
@@ -1544,35 +1572,34 @@ export class Renderer {
      * @param {RenderTarget} target
      * @param {NormalizedDraw[]} draws
      * @param {GPUColor} [clearValue]
+     * @param {boolean} [picking]
      */
-    #encodeDrawPass(commandEncoder, target, draws, clearValue) {
-        /** @type {GPUComputePassEncoder | undefined} */
-        let compute;
-        for (const draw of draws) {
-            if (!draw.orderCompacted || draw.orderPass & 4) continue;
-            const scissor = toPhysicalScissor(
-                draw.scissor,
-                this._globals.dpr,
-                target
+    #encodeDrawPass(
+        commandEncoder,
+        target,
+        draws,
+        clearValue,
+        picking = false
+    ) {
+        // Picking builds a list in source order. Visual passes already have
+        // their candidates from frame normalization, including ordered draws.
+        const pickCompactions = picking
+            ? this.#findPointCompactions(draws, true)
+            : undefined;
+        const candidates = picking ? pickCompactions?.values() : draws;
+        if (candidates)
+            this.#encodePointCompactions(
+                commandEncoder,
+                target,
+                candidates,
+                picking
             );
-            if (scissor.width <= 0 || scissor.height <= 0) continue;
-            compute ??= commandEncoder.beginComputePass({
-                label: gpuLabel(RENDERER_GPU_OWNER, "point order compaction"),
-            });
-            this.#stageDrawGlobals(draw, target, false);
-            this._marks
-                .get(draw.markId)
-                ._orderCompaction.encode(
-                    compute,
-                    this.#globalBindGroup,
-                    draw.uniformIndex * this.#globalUniformStride,
-                    draw.instanceCount
-                );
-        }
-        compute?.end();
 
         const pass = commandEncoder.beginRenderPass({
-            label: gpuLabel(target.label, "main render pass"),
+            label: gpuLabel(
+                target.label,
+                picking ? "picking render pass" : "main render pass"
+            ),
             colorAttachments: [
                 {
                     view: target.view,
@@ -1582,8 +1609,46 @@ export class Renderer {
                 },
             ],
         });
-        this.#encodeDraws(pass, draws, false, target);
+        this.#encodeDraws(pass, draws, picking, target, 1, pickCompactions);
         pass.end();
+    }
+
+    /**
+     * @param {GPUCommandEncoder} commandEncoder
+     * @param {RenderTarget} target
+     * @param {Iterable<NormalizedDraw>} draws
+     * @param {boolean} picking Draws are already filtered to compaction candidates for picking.
+     */
+    #encodePointCompactions(commandEncoder, target, draws, picking) {
+        /** @type {GPUComputePassEncoder | undefined} */
+        let compute;
+        for (const draw of draws) {
+            if (!picking && (!draw.compacted || draw.orderPass & 4)) continue;
+            const scissor = toPhysicalScissor(
+                draw.scissor,
+                this._globals.dpr,
+                target
+            );
+            if (scissor.width <= 0 || scissor.height <= 0) continue;
+            const compaction = this._marks.get(draw.markId)._orderCompaction;
+            this.#stageDrawGlobals(draw, target, picking);
+            const offset = draw.uniformIndex * this.#globalUniformStride;
+            const words = this.#globalUniformStaging.integers;
+            if (!compaction.needsEncode(draw.instanceCount, words, offset))
+                continue;
+            compute ??= commandEncoder.beginComputePass({
+                label: gpuLabel(RENDERER_GPU_OWNER, "point order compaction"),
+            });
+            compaction.encode(
+                compute,
+                this.#globalBindGroup,
+                offset,
+                draw.instanceCount,
+                words
+            );
+            this.#stagedCompactions.push(compaction);
+        }
+        compute?.end();
     }
 
     /**
@@ -1619,33 +1684,22 @@ export class Renderer {
      * @param {GPURenderPassEncoder} pass
      * @param {NormalizedDraw[]} draws
      * @param {boolean} picking
-     * @param {RenderTarget} [target]
-     * @param {1 | 4} [sampleCount]
+     * @param {RenderTarget} target
+     * @param {1 | 4} sampleCount
+     * @param {Map<MarkId, NormalizedDraw>} [pickCompactions]
      * @returns {void}
      */
-    #encodeDraws(
-        pass,
-        draws,
-        picking,
-        target = {
-            view: /** @type {GPUTextureView | undefined} */ (undefined),
-            width: this.canvas.width,
-            height: this.canvas.height,
-            x: 0,
-            y: 0,
-            label: RENDERER_GPU_OWNER,
-        },
-        sampleCount = 1
-    ) {
+    #encodeDraws(pass, draws, picking, target, sampleCount, pickCompactions) {
         const dpr = this._globals.dpr;
         const state = new RenderPassState(pass);
         pass.setViewport(0, 0, target.width, target.height, 0, 1);
         for (const draw of draws) {
-            const compactOrder =
-                !picking && sampleCount === 1 && draw.orderCompacted;
+            const compact = picking
+                ? pickCompactions?.has(draw.markId)
+                : sampleCount === 1 && draw.compacted;
             if (
                 draw.instanceCount === 0 ||
-                ((picking || compactOrder) && draw.orderPass & 4)
+                ((picking || compact) && draw.orderPass & 4)
             ) {
                 continue;
             }
@@ -1667,8 +1721,8 @@ export class Renderer {
             state.setBindGroup(0, this.#globalBindGroup, [
                 draw.uniformIndex * this.#globalUniformStride,
             ]);
-            if (compactOrder) {
-                mark._orderCompaction.draw(state, pass);
+            if (compact) {
+                mark._orderCompaction.draw(state, pass, picking);
                 continue;
             }
             /** @type {import("./index.d.ts").ProgramDrawOptions} */
@@ -1854,8 +1908,9 @@ function wrapMethod(target, name, before) {
  *   uniformIndex: number,
  *   firstInstance: number,
  *   instanceCount: number,
+ *   compactVisibility: boolean,
  *   orderPass: number,
- *   orderCompacted?: boolean,
+ *   compacted?: boolean,
  *   placement?: { bindGroup: GPUBindGroup, count: number, index?: number, clipToPlacement?: "x"|"y"|"xy", clipMode?: number },
  * }} NormalizedDraw
  */

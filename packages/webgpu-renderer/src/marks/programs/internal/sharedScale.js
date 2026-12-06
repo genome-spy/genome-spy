@@ -180,15 +180,16 @@ export function createSharedScale(renderer, config, release) {
                 align,
             });
             resources.cuts = cuts;
-            if (cutsChanged || domainChanged) {
-                for (const refresh of resources.listeners)
-                    refresh(domainChanged, cutsChanged);
-                renderer.markPickingDirty();
-            }
-            if (!written || words.some((word, i) => word !== uploaded[i])) {
+            const mappingChanged =
+                !written || words.some((word, i) => word !== uploaded[i]);
+            if (mappingChanged) {
                 device.queue.writeBuffer(buffer, 0, data);
                 uploaded.set(words);
                 written = true;
+            }
+            if (mappingChanged || cutsChanged || domainChanged) {
+                for (const refresh of resources.listeners)
+                    refresh(domainChanged, cutsChanged);
                 renderer.markPickingDirty();
             }
         },

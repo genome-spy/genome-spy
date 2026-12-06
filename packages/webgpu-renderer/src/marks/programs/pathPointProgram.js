@@ -135,31 +135,28 @@ fn vs_main(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> VS
         entry.strokePadding.xy * coverageRadius - rasterSafety;
     let localMax = entry.localBounds.zw * diameter +
         entry.strokePadding.zw * coverageRadius + rasterSafety;
-    let localScreen = mix(localMin, localMax, quad[v]);
+    // WebGL enlarges the padded sprite while retaining its local silhouette.
+    let paddedDiameter = diameter + strokeWidth * f32(strokeAlign) + 1.0 / globals.dpr;
+    let pickingScale = select(1.0,
+        max(1.0, getScaled_minPickingSize(i) / paddedDiameter), pickingEnabled);
+    let center = projectClampedPosition(
+        vec2<f32>(getScaled_x(i), getScaled_y(i)),
+        vec2<f32>(getScaled_xOffset(i) + getScaled_dx(i), getScaled_yOffset(i) + getScaled_dy(i)), i);
 
+    // The farthest quad corner bounds every rotation, including 45° for a square.
+    if (any(globals.cullByVisibleRange.xy > vec2<f32>(0.5)) &&
+        isOutsideVisibleRangePadded(center, length(max(abs(localMin), abs(localMax))) * pickingScale)) {
+        return culledPoint();
+    }
+
+    let localScreen = mix(localMin, localMax, quad[v]);
     // Local point coordinates use screen-space axes, so positive angles rotate
     // clockwise, matching Canvas, SVG, and the WebGPU text mark.
     let angle = getScaled_angle(i) * PI / 180.0;
     let sinTheta = sin(angle);
     let cosTheta = cos(angle);
     let rot = mat2x2<f32>(cosTheta, sinTheta, -sinTheta, cosTheta);
-    // WebGL enlarges the padded sprite while retaining its local silhouette.
-    let paddedDiameter = diameter + strokeWidth * f32(strokeAlign) + 1.0 / globals.dpr;
-    let pickingScale = select(1.0,
-        max(1.0, getScaled_minPickingSize(i) / paddedDiameter), pickingEnabled);
-    let screenOffset = rot * localScreen * pickingScale;
-    let center = projectClampedPosition(
-        vec2<f32>(getScaled_x(i), getScaled_y(i)),
-        vec2<f32>(getScaled_xOffset(i) + getScaled_dx(i), getScaled_yOffset(i) + getScaled_dy(i)), i);
-    let centerX = center.x;
-    let centerY = center.y;
-
-    if (isOutsideVisibleRange(vec2<f32>(centerX, centerY))) {
-        return culledPoint();
-    }
-
-    let pixel = vec2<f32>(centerX, centerY) + screenOffset;
-    let clip = localPixelToClip(pixel);
+    let clip = localPixelToClip(center + rot * localScreen * pickingScale);
 
     let atlasPixelsPerScreen = params.uShapePixels / max(diameter, 0.001);
     let tileCenter = vec2<f32>(params.uTileSize * 0.5);

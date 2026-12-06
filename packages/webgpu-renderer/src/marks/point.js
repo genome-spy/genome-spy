@@ -52,6 +52,9 @@ export const pointMark = Object.freeze({
     createProgram(renderer, config, context) {
         const pathConfig = resolvePathConfig(config);
         const Program = pathConfig ? PathPointProgram : PointProgram;
+        // TODO: Extend stable GPU draw lists to atlas-backed points for
+        // viewport culling, semantic zoom, and conditional paint order.
+        // Compute can use the atlas bounds to test overlap before quad expansion.
         return new Program(
             /** @type {any} */ (renderer),
             pathConfig ?? config,

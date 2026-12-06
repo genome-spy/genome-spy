@@ -1,10 +1,11 @@
 import { gpuLabel } from "../../../utils/gpuLabel.js";
+import { globalUniformByteSize } from "../../../utils/bindingLimits.js";
 
 const WORKGROUP_SIZE = 256;
 
 // A conservative heuristic to amortize the compute dispatches and scratch
 // buffer traffic. The break-even point depends on the GPU and workload.
-const MIN_ORDERED_INSTANCES = 100_000;
+const MIN_COMPACTION_INSTANCES = 100_000;
 
 const COMPUTE_BINDINGS = Array.from({ length: 4 }, (_, binding) => ({
     binding,
@@ -12,7 +13,13 @@ const COMPUTE_BINDINGS = Array.from({ length: 4 }, (_, binding) => ({
     buffer: { type: /** @type {const} */ ("storage") },
 }));
 
-const ORDER_COMPACTION_WGSL = /* wgsl */ `
+/**
+ * Test visibility once per point before expanding quads. Scan and scatter
+ * preserve paint order within each partition for blending and picking. Use a
+ * single partition for visibility and two for conditional paint ordering.
+ * @param {boolean} ordered
+ */
+const compactionShader = (ordered) => /* wgsl */ `
 @group(2) @binding(0) var<storage, read_write> orderRanks: array<u32>;
 @group(2) @binding(1) var<storage, read_write> orderGroups: array<vec2<u32>>;
 @group(2) @binding(2) var<storage, read_write> orderOutput: array<u32>;
@@ -41,12 +48,20 @@ fn classifyOrder(@builtin(global_invocation_id) global: vec3<u32>,
     let i = global.x;
     var bucket = 0u;
     // Keep a device pixel of headroom for rounding differences between stages.
-    // The vertex shader still applies the exact center cull.
+    // The vertex shader still tests the quad for its specific pass.
     if (i < arrayLength(&orderRanks) &&
-        !isOutsideVisibleRangePadded(pointCenter(i), 1.0 / globals.dpr) &&
-        isInstanceVisibleUnordered(i)) {
-        let matches = isInstanceOrderMatch(i);
-        bucket = select(2u, 1u, matches == (globals.orderPass == 1u));
+        ${ordered ? "isInstanceVisibleUnordered" : "isInstanceVisible"}(i) &&
+        ((globals.cullByVisibleRange.x <= 0.5 && globals.cullByVisibleRange.y <= 0.5) ||
+            !isOutsideVisibleRangePadded(pointCenter(i), pointCullRadius(i) + 1.0 / globals.dpr))) {
+        bucket = 1u;
+        ${
+            ordered
+                ? /* wgsl */ `if (globals.orderPass != 0u) {
+            let matches = isInstanceOrderMatch(i);
+            bucket = select(2u, 1u, matches == (globals.orderPass == 1u));
+        }`
+                : ""
+        }
     }
     let count = vec2<u32>(u32(bucket == 1u), u32(bucket == 2u));
     let sum = scanOrderCounts(lane, ${WORKGROUP_SIZE}u, count);
@@ -121,8 +136,9 @@ function supportsLayout(limits, entries) {
  * @param {string} label
  * @param {GPUBindGroupLayout[]} layouts
  * @param {GPURenderPipelineDescriptor} drawDescriptor
+ * @param {(layout: GPUPipelineLayout, entryPoint: string) => GPURenderPipeline} createPick
  */
-function createPipelines(device, label, layouts, drawDescriptor) {
+function createPipelines(device, label, layouts, drawDescriptor, createPick) {
     const scratch = device.createBindGroupLayout({ entries: COMPUTE_BINDINGS });
     const rows = device.createBindGroupLayout({
         entries: [
@@ -144,22 +160,31 @@ function createPipelines(device, label, layouts, drawDescriptor) {
                 compute: { module: drawDescriptor.vertex.module, entryPoint },
             })
     );
+    const renderLayout = device.createPipelineLayout({
+        bindGroupLayouts: [...layouts, rows],
+    });
     const render = device.createRenderPipeline({
         ...drawDescriptor,
         label: gpuLabel(label, "compacted order pipeline"),
-        layout: device.createPipelineLayout({
-            bindGroupLayouts: [...layouts, rows],
-        }),
+        layout: renderLayout,
         vertex: { ...drawDescriptor.vertex, entryPoint: "vs_compacted" },
     });
-    return { scratch, rows, compute, render };
+    /** @type {GPURenderPipeline | undefined} */
+    let pick;
+    return {
+        scratch,
+        rows,
+        compute,
+        render,
+        getPick: () => (pick ??= createPick(renderLayout, "vs_compacted")),
+    };
 }
 
 /** @typedef {ReturnType<typeof createPipelines>} OrderCompactionPipelines */
 
 /** Per-mark resources for one complete, single-occurrence draw. */
 export class OrderCompaction {
-    static shader = ORDER_COMPACTION_WGSL;
+    static shader = compactionShader;
     static supportsLayout = supportsLayout;
     static createPipelines = createPipelines;
 
@@ -176,6 +201,8 @@ export class OrderCompaction {
     #pipelines;
 
     #boundCount = 0;
+    #cached = false;
+    #globals = new Uint32Array(globalUniformByteSize / 4);
 
     /**
      * @param {GPUDevice} device
@@ -194,7 +221,7 @@ export class OrderCompaction {
     supportsCount(count) {
         const limits = this.device.limits;
         return (
-            count >= MIN_ORDERED_INSTANCES &&
+            count >= MIN_COMPACTION_INSTANCES &&
             count * 4 <=
                 Math.min(
                     limits.maxBufferSize,
@@ -247,10 +274,26 @@ export class OrderCompaction {
         this.#boundCount = count;
     }
 
-    /** @param {GPUComputePassEncoder} pass @param {GPUBindGroup} globals @param {number} offset @param {number} count */
-    encode(pass, globals, offset, count) {
+    /** @param {number} count @param {Uint32Array} words @param {number} offset In bytes. */
+    needsEncode(count, words, offset) {
+        // The same staged inputs let drawing and picking share a list. A new
+        // viewport, DPR, or partition order changes these words. Changes to
+        // retained mark data and uniforms invalidate the list separately.
+        return (
+            !this.#cached ||
+            this.#boundCount !== count ||
+            this.#globals.some((word, i) => word !== words[offset / 4 + i])
+        );
+    }
+
+    /** @param {GPUComputePassEncoder} pass @param {GPUBindGroup} globals @param {number} offset @param {number} count @param {Uint32Array} words */
+    encode(pass, globals, offset, count, words) {
         const groups = Math.ceil(count / WORKGROUP_SIZE);
         this.#prepare(count, groups);
+        this.invalidate();
+        this.#globals.set(
+            words.subarray(offset / 4, offset / 4 + this.#globals.length)
+        );
         pass.setBindGroup(0, globals, [offset]);
         pass.setBindGroup(1, this.getMarkBindGroup());
         pass.setBindGroup(2, this.#scratch);
@@ -260,15 +303,26 @@ export class OrderCompaction {
         }
     }
 
-    /** @param {import("../../../index.d.ts").RenderPassState} state @param {GPURenderPassEncoder} pass */
-    draw(state, pass) {
-        state.setPipeline(this.#pipelines.render);
+    commit() {
+        this.#cached = true;
+    }
+
+    invalidate() {
+        this.#cached = false;
+    }
+
+    /** @param {import("../../../index.d.ts").RenderPassState} state @param {GPURenderPassEncoder} pass @param {boolean} picking */
+    draw(state, pass, picking) {
+        state.setPipeline(
+            picking ? this.#pipelines.getPick() : this.#pipelines.render
+        );
         state.setBindGroup(1, this.getMarkBindGroup());
         state.setBindGroup(2, this.#rows);
         pass.drawIndirect(this.#buffers[3], 0);
     }
 
     destroy() {
+        this.invalidate();
         for (const buffer of this.#buffers) buffer.destroy();
         this.#buffers = [];
         this.#boundCount = 0;

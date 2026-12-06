@@ -402,6 +402,18 @@ describe("WebGpuViewRenderingContext", () => {
 
     test("refreshes visible and picking ranges without mark uploads", () => {
         const domain = [20, 30];
+        /** @type {any} */ (mocks.createWebGpuMarkConfig).mockReturnValueOnce({
+            definition: {},
+            config: {},
+            pointVisibility: {
+                /** @param {[number, number]} range */
+                resolveRange: (range) => {
+                    range[0] = 125;
+                    range[1] = 143;
+                    return true;
+                },
+            },
+        });
         mocks.packed.xIndexSpec = { domain };
         const xIndex = vi.fn((start, end, target) => {
             target[0] = start + 100;
@@ -446,9 +458,9 @@ describe("WebGpuViewRenderingContext", () => {
         expect(surface.updateMark).toHaveBeenCalledOnce();
         expect(surface.prepareDraw).toHaveBeenCalledTimes(3);
         expect(drawRanges).toEqual([
-            [120, 10],
-            [140, 5],
-            [140, 5],
+            [125, 5],
+            [140, 3],
+            [140, 3],
         ]);
         expect(xIndex).toHaveBeenCalledTimes(3);
     });
@@ -573,6 +585,7 @@ describe("WebGpuViewRenderingContext", () => {
             properties: { clip: "never", cullByVisibleRange: "y" },
             unitView: {
                 getEffectiveOpacity: () => 1,
+                getScaleResolution: () => ({ getZoomLevel: () => 2 }),
             },
         };
         const coords = Rectangle.create(20, 30, 100, 80);
@@ -601,6 +614,7 @@ describe("WebGpuViewRenderingContext", () => {
             expect.objectContaining({
                 firstInstance: 0,
                 instanceCount: 1,
+                compactVisibility: true,
                 visibleRange: {
                     x1: -20.5,
                     y1: 9.5,
@@ -651,7 +665,10 @@ describe("WebGpuViewRenderingContext", () => {
             getType: () => "point",
             isPickingParticipant: () => true,
             properties: { clip: true, cullByVisibleRange: "x" },
-            unitView: { getEffectiveOpacity: () => 1 },
+            unitView: {
+                getEffectiveOpacity: () => 1,
+                getScaleResolution: () => ({ getZoomLevel: () => 1 }),
+            },
         };
 
         context.pushView(/** @type {any} */ (view), coords);
