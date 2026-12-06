@@ -3,21 +3,16 @@ import createDomain from "../utils/domainArray.js";
 import { annotateSpecError } from "../utils/specError.js";
 import { isFieldDef } from "../encoder/encoder.js";
 import { bindColumnarAccessor, bindRecord } from "./columnar/accessors.js";
-import {
-    materializeRow,
-    materializeRows,
-    physicalIndex,
-    rowCount,
-} from "./columnar/block.js";
+import { materializeRows, physicalIndex, rowCount } from "./columnar/block.js";
 import {
     bindField,
     fieldPath,
     getDictionaryColumn,
 } from "./columnar/fields.js";
 import { usedDictionaryValues } from "./columnar/dictionaryColumn.js";
-import { UNIQUE_ID_KEY } from "./columnar/kernels/identifierAllocator.js";
 import ReservoirSlots from "./columnar/kernels/reservoirSlots.js";
 import KeyIndex from "./keyIndex.js";
+import { findPickingRow } from "./pickingIndex.js";
 import {
     matchesViewportValues,
     normalizeViewportConstraint,
@@ -364,22 +359,14 @@ export default class ColumnarReadout {
     findDatumByUniqueId(id) {
         if (!this.completed) return;
         if (this.#lastPick?.id === id) return this.#lastPick.row;
-        for (const { blocks } of this.snapshot.facets) {
-            for (const block of blocks) {
-                const length = rowCount(block);
-                if (length && block.columns[UNIQUE_ID_KEY]) {
-                    const read = bindField(block, [UNIQUE_ID_KEY]);
-                    for (let i = 0; i < length; i++) {
-                        const position = physicalIndex(block, i);
-                        if (read(position) === id) {
-                            const row = materializeRow(block, position);
-                            this.#lastPick = { id, row };
-                            return row;
-                        }
-                    }
-                }
-            }
-        }
+
+        const snapshot = this.snapshot;
+        const position = findPickingRow(snapshot, id);
+        if (position === undefined) return;
+
+        const row = snapshot.readRow(position);
+        this.#lastPick = { id, row };
+        return row;
     }
 
     /** @type {DataReadout["findDatumByKey"]} */

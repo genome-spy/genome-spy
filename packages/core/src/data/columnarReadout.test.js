@@ -202,30 +202,94 @@ test("rejects duplicate and nullish keys in the accepted publication", () => {
 
 test("finds only selected picking IDs and invalidates the last hit on replacement", () => {
     const readout = new ColumnarReadout();
-    const first = { id: "visible", [UNIQUE_ID_KEY]: 10 };
-    const second = { id: "excluded", [UNIQUE_ID_KEY]: 20 };
+    const first = { id: "first physical row", [UNIQUE_ID_KEY]: 10 };
+    const excluded = { id: "excluded", [UNIQUE_ID_KEY]: 11 };
+    const firstSelected = { id: "first selected row", [UNIQUE_ID_KEY]: 10 };
+    const last = { id: "last", [UNIQUE_ID_KEY]: 12 };
+    const block = packRows([
+        first,
+        excluded,
+        firstSelected,
+        last,
+        { id: "string", [UNIQUE_ID_KEY]: "12" },
+    ]);
+    /** @param {Uint32Array} selection @param {number} revision */
+    const install = (selection, revision) =>
+        readout.install({
+            status: "ready",
+            snapshot: snapshot(
+                [{ key: ["facet"], blocks: [{ ...block, selection }] }],
+                revision
+            ),
+        });
+
+    install(Uint32Array.of(2, 0, 4, 3), 1);
+    expect(readout.findDatumByUniqueId(10)).toEqual(firstSelected);
+    expect(readout.findDatumByUniqueId(11)).toBeUndefined();
+    expect(readout.findDatumByUniqueId(12)).toEqual(last);
+
+    install(Uint32Array.of(0, 1), 2);
+    expect(readout.findDatumByUniqueId(12)).toBeUndefined();
+    expect(readout.findDatumByUniqueId(10)).toEqual(first);
+    expect(readout.findDatumByUniqueId(11)).toEqual(excluded);
+});
+
+test("finds sparse picking IDs in logical order across blocks and facets", () => {
+    const readout = new ColumnarReadout();
+    const early = { id: "early", [UNIQUE_ID_KEY]: 2 ** 40 + 20 };
+    const late = { id: "late", [UNIQUE_ID_KEY]: 20 };
     readout.install({
         status: "ready",
         snapshot: snapshot(
             [
                 {
-                    key: ["facet"],
+                    key: ["first"],
                     blocks: [
-                        {
-                            ...packRows([first, second]),
-                            selection: Uint32Array.of(0),
-                        },
+                        packRows([{ id: "no picking ID" }]),
+                        packRows([
+                            early,
+                            { id: "unset", [UNIQUE_ID_KEY]: undefined },
+                            { id: "missing" },
+                            late,
+                        ]),
                     ],
+                },
+                {
+                    key: ["second"],
+                    blocks: [packRows([{ ...early, id: "duplicate" }])],
                 },
             ],
             1
         ),
     });
 
-    expect(readout.findDatumByUniqueId(10)).toEqual(first);
-    expect(readout.findDatumByUniqueId(20)).toBeUndefined();
-    publish(readout, [{ ...second, [UNIQUE_ID_KEY]: 10 }], 2);
-    expect(readout.findDatumByUniqueId(10)).toMatchObject({ id: "excluded" });
+    expect(readout.findDatumByUniqueId(early[UNIQUE_ID_KEY])).toEqual(early);
+    expect(readout.findDatumByUniqueId(20)).toEqual(late);
+    expect(readout.findDatumByUniqueId(21)).toBeUndefined();
+});
+
+test("reuses picking lookups across publications that share a block", () => {
+    const readUnpickedId = vi.fn(() => 11);
+    const ids = [10, 11, 12];
+    // Hovering over other IDs must not reread this row, even in a sibling view.
+    Object.defineProperty(ids, 1, { get: readUnpickedId });
+    const block = { length: ids.length, columns: { [UNIQUE_ID_KEY]: ids } };
+    const first = new ColumnarReadout();
+    const second = new ColumnarReadout();
+    for (const [index, readout] of [first, second].entries()) {
+        readout.install({
+            status: "ready",
+            snapshot: snapshot([{ key: null, blocks: [block] }], index + 1),
+        });
+    }
+
+    expect(first.findDatumByUniqueId(10)?.[UNIQUE_ID_KEY]).toBe(10);
+    readUnpickedId.mockClear();
+
+    expect(first.findDatumByUniqueId(12)?.[UNIQUE_ID_KEY]).toBe(12);
+    expect(second.findDatumByUniqueId(12)?.[UNIQUE_ID_KEY]).toBe(12);
+    expect(second.findDatumByUniqueId(13)).toBeUndefined();
+    expect(readUnpickedId).not.toHaveBeenCalled();
 });
 
 test.each([
