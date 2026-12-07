@@ -39,17 +39,24 @@ Put the cache beside the preparation code in the
 Use weak keys for column and selection identity and a weak value for the
 prepared array. A live mark configuration retains its arrays. The reuse cache
 can then release the derived data even if a source publication stays alive.
-Publish to the cache only once preparation succeeds. Cache hits need no contents
-comparison or scan.
+Publish to the cache only once preparation succeeds. Cache hits use identity
+alone.
+
+Preserve each mark's existing series alias partition. The renderer fixes that
+partition when it creates a mark and checks it on replacement. During config
+preparation, if two otherwise independent lanes would get the same cached array,
+let one borrow it and keep the other on its own prepared array. Existing
+intentional aliases retain their current behavior. This lets the CPU milestone
+use the current renderer replacement API even if a later encoding change makes
+two lanes read different fields.
 
 This cache is independent of collectors, field names, and mark-specific scales.
 Each [packed mark](../../packages/core/src/rendering/webgpu/webGpuMarkData.js)
-still owns its placement ranges and x index. Multiple blocks, different
-selections, expression accessors, categorical IDs, and format-specific storage
-use the ordinary path. For example, two marks with the same collector may pack
-its facets in different placement orders. A row-order change requires a separate
-prepared array. A brush or zoom that changes only renderer state can reuse the
-current array.
+still owns its placement ranges and x index. Multiple blocks, expression
+accessors, categorical IDs, and format-specific storage use the ordinary path.
+For example, two marks with the same collector may pack its facets in different
+placement orders. A row-order change requires a separate prepared array. A brush
+or zoom that changes only renderer state can reuse the current array.
 
 ## Share immutable series in the renderer
 
@@ -111,32 +118,42 @@ const bc = renderer.createMark(pointMark, {
 });
 ```
 
-The handle belongs to one renderer. Validate group ownership, channel format and
-components, and a common instance count across shared and local series. The
-renderer chooses the local packing path for a mark if its complete layout lacks
-a spare storage binding. A column reference retains its source array so that
-fallback can use the same normalized values. Check the actual buffer size,
-binding size, and per-stage binding budget under
-[WebGPU limits](https://www.w3.org/TR/webgpu/#limits).
+The handle belongs to one renderer. Validate group ownership and channel format
+and components. For the initial shared path, require the mark's instance count
+to equal the shared row count. Per-draw instance ranges can still select a
+subset. Preserve the existing count rules for marks using only local arrays.
 
-Use a fixed source layout for each retained program, including the shared
-channel-to-slot mapping and the local packed layout. A compatible replacement
-can change the group and row count. The shader must derive each column offset
-using the current row count and slot, while the binding exposes the exact shared
-range. Changes to source layout go through existing retained mark recreation in
-Core. Validate the entire replacement before changing bindings, count, or
-resource ownership.
+Check the device's buffer size, binding size, and per-stage binding budget under
+[WebGPU limits](https://www.w3.org/TR/webgpu/#limits). Plan the complete layout
+for normal rendering, picking, and compute before allocating shared storage. Use
+local packing if sharing would exceed a limit or displace point compaction that
+otherwise fits. The group retains its input arrays while owned so fallback uses
+the same normalized data.
+
+Use a fixed source layout for each retained program. Its shape includes shared
+versus local inputs, group width, channel-to-slot mapping, and the local layout
+and alias partition. A compatible replacement can change the group and row
+count. The shader addresses each column by its slot and the replacement group's
+backing row count. Bind the exact shared byte range. Rebuild the bind group for
+a shared storage swap even when the local buffer stays the same. Changes to
+source layout go through existing retained mark recreation in Core. Validate the
+entire replacement synchronously before changing bindings, count, or resource
+ownership. Device failures follow the renderer’s existing error handling.
 
 ### Resource lifetime and Core integration
 
 The shared group holds immutable arrays and uploads once when first used by a
 GPU consumer. The creator owns one reference, and each retaining mark owns one
 reference per group. `release()` relinquishes the creator's reference and is
-idempotent. Existing marks may keep their current bindings. A released handle is
-unavailable for new bindings. The renderer destroys the allocation on the last
-release once encoded work is submitted or discarded. WebGPU preserves
+idempotent. After creator release, a retaining mark can keep an identical column
+reference in its existing lane when it replaces private series. Reject new
+consumers or new lane assignments using those references. The renderer destroys
+the allocation on the last release once encoded work is submitted or discarded.
+WebGPU preserves
 [previously submitted uses](https://www.w3.org/TR/webgpu/#buffer-destruction).
-Renderer teardown disposes its groups and invalidates their handles.
+Clear array and device references on final release so a stale column token can
+outlive the group without retaining its resources. Renderer teardown disposes
+its groups and invalidates their handles.
 
 Core's
 [WebGPU surface](../../packages/core/src/rendering/webgpu/webGpuSurface.js)
@@ -148,7 +165,9 @@ during configuration and map each input to its slot. A mark with a new data or
 packing revision acquires the replacement before releasing the old group. Remove
 the surface's lookup and release its creator reference when the last retaining
 mark leaves. A surviving view keeps its reference even if the first mark to draw
-is removed.
+is removed. Update Core's series collection to pass opaque references through to
+complete replacements for ordinary channels, conditional branches, and brush
+inputs. Recognize them through the renderer's public contract.
 
 The renderer API supports a mark binding a subset of a group. That supports a
 matrix of pairs independently of Core. Automatic grouping across partially
@@ -167,20 +186,23 @@ behavior.
 
 1. **Share prepared arrays in the Core adapter.** Verify that two marks with the
    same block and permutation reuse one normalized series, and that another
-   order of the same rows produces the correct distinct series. Compare
-   missing-value and picking behavior with the ordinary path. Measure yearbook
-   startup and CPU allocations independently of upload. Commit as
+   order of the same rows produces the correct distinct series. Rebind one of
+   two same-field lanes within a mark and verify independent replacement.
+   Compare missing-value and picking behavior with the ordinary path. Measure
+   yearbook startup and CPU allocations independently of upload. Commit as
    `perf(core): reuse prepared WebGPU coordinate columns`.
 2. **Add the renderer resource and adopt it in Core.** Test two point marks
    binding different subsets from the same group under default WebGPU limits.
-   Verify compatible replacement, capacity fallback, picking and compute
-   visibility, and correct release for early creator release, view removal, and
-   failed replacement. Document the renderer's input and ownership contract and
-   show a small matrix of pairs using the public API. Exercise the yearbook with
-   a brush, zoom, source replacement, and an inserted mark. Remove the original
-   uploader while the remaining marks draw and pick. Verify byte counts and that
-   adding or removing compatible consumers performs zero additional coordinate
-   uploads. Compare first GPU completion, subsequent brush frames, and peak
-   memory during replacement with the CPU-only milestone. Include a layout with
-   different packed row orders and smoke-check the existing WebGL path. Commit
-   as `perf(webgpu-renderer): share immutable coordinate buffers`.
+   Test a shared-only swap and a grow and shrink at a nonzero column slot.
+   Verify private updates after creator release and cleanup after view removal
+   or failed replacement. Compare picking and compute visibility and exercise
+   fallback when a device can fit compaction or sharing. Document the renderer's
+   input and ownership contract and show a small matrix of pairs using the
+   public API. Exercise the yearbook with a brush, zoom, source replacement, and
+   an inserted mark. Remove the original uploader while the remaining marks draw
+   and pick. Verify byte counts and that adding or removing compatible consumers
+   performs zero additional coordinate uploads. Compare first GPU completion,
+   subsequent brush frames, and peak memory during replacement with the CPU-only
+   milestone. Include a layout with different packed row orders and smoke-check
+   the existing WebGL path. Commit as
+   `perf(webgpu-renderer): share immutable coordinate buffers`.
