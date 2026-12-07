@@ -1,8 +1,5 @@
 import deepEqual from "../../utils/deepEqual.js";
-import {
-    createRenderer,
-    isSharedSeriesColumn,
-} from "@genome-spy/webgpu-renderer";
+import { createRenderer } from "@genome-spy/webgpu-renderer";
 import {
     isPrimaryPositionalChannel,
     positionalChannels,
@@ -16,7 +13,7 @@ import {
 import CanvasSizeHelper from "../canvasSizeHelper.js";
 import PlacementSource from "../../view/layout/placementSource.js";
 import WebGpuViewRenderingContext from "./webGpuViewRenderingContext.js";
-import WebGpuSharedSeries from "./webGpuSharedSeries.js";
+import WebGpuSharedSeries, { bindPackedSeries } from "./webGpuSharedSeries.js";
 
 /** @type {Readonly<Record<string, {value: any, dynamic?: boolean}>>} */
 const EMPTY_PROPERTIES = Object.freeze({});
@@ -89,10 +86,6 @@ export default class WebGpuSurface {
     #renderer;
 
     #sharedSeries = new WebGpuSharedSeries();
-
-    get supportsSharedSeries() {
-        return typeof this.#renderer?.createSharedSeries === "function";
-    }
 
     #finalized = false;
 
@@ -370,10 +363,11 @@ export default class WebGpuSurface {
 
         this.#registerMarkOwner(mark);
         const previous = this.#marks.get(mark);
-        const binding =
-            previous?.config === config
-                ? previous.seriesBinding
-                : this.#sharedSeries.prepare(this.#renderer, config);
+        const configChanged = previous?.config !== config;
+        const series = configChanged ? collectSeries(config) : previous.series;
+        const group = configChanged
+            ? this.#sharedSeries.prepare(this.#renderer, config, series)
+            : previous.seriesGroup;
         try {
             return this.#updateMark(
                 mark,
@@ -381,10 +375,11 @@ export default class WebGpuSurface {
                 config,
                 properties,
                 layout,
-                binding
+                series,
+                group
             );
         } finally {
-            this.#sharedSeries.discardUnused(binding.group);
+            this.#sharedSeries.discardUnused(group);
         }
     }
 
@@ -394,14 +389,23 @@ export default class WebGpuSurface {
      * @param {any} config
      * @param {Record<string, {value: any, dynamic?: boolean}>} properties
      * @param {symbol} layout
-     * @param {import("./webGpuSharedSeries.js").SharedSeriesBinding} binding
+     * @param {ReturnType<typeof collectSeries>} series
+     * @param {ReturnType<WebGpuSharedSeries["prepare"]>} group
      */
-    #updateMark(mark, definition, config, properties, layout, binding) {
+    #updateMark(mark, definition, config, properties, layout, series, group) {
         let retained = this.#marks.get(mark);
         const configChanged = retained?.config !== config;
-        const series = configChanged
-            ? collectSeries(binding.config)
-            : retained.series;
+        const seriesChanged =
+            retained &&
+            configChanged &&
+            (config.data
+                ? config.data !== retained.config.data ||
+                  config.placementIndex?.data !==
+                      retained.config.placementIndex?.data
+                : config.count !== retained.count ||
+                  Object.entries(series).some(
+                      ([name, data]) => data !== retained.series[name]
+                  ));
         const sharedMappings = configChanged
             ? this.#resolveSharedScales(mark, config, layout)
             : retained.sharedMappings;
@@ -416,7 +420,8 @@ export default class WebGpuSurface {
             !retained ||
             retained.definition !== definition ||
             !Object.is(retained.programKey, programKey) ||
-            retained.seriesBinding.shape !== binding.shape ||
+            retained.seriesGroup !== group ||
+            (group && seriesChanged) ||
             (configChanged &&
                 narrowSeriesFormatChanged(retained.series, series)) ||
             (configChanged &&
@@ -438,14 +443,17 @@ export default class WebGpuSurface {
         ) {
             const handle = this.#renderer.createMark(
                 definition,
-                bindSharedScales(binding.config, sharedMappings),
+                bindSharedScales(
+                    bindPackedSeries(config, group),
+                    sharedMappings
+                ),
                 { label: getGpuMarkLabel(mark) }
             );
             if (retained) {
                 this.#renderer.destroyMark(retained.handle.markId);
             }
-            this.#sharedSeries.retain(binding.group);
-            this.#sharedSeries.release(retained?.seriesBinding.group);
+            if (group) group.users++;
+            this.#sharedSeries.release(retained?.seriesGroup);
             for (const shared of sharedMappings.values()) shared.users++;
             for (const shared of retained?.sharedMappings.values() ?? []) {
                 this.#releaseSharedScale(shared);
@@ -459,7 +467,7 @@ export default class WebGpuSurface {
                 properties,
                 bindings: compileResourceBindings(handle, config, properties),
                 series,
-                seriesBinding: binding,
+                seriesGroup: group,
                 count: config.count,
                 selections: new Map(),
                 resourceExpressionsRevision: undefined,
@@ -476,26 +484,11 @@ export default class WebGpuSurface {
                 resourceExpressionsRevision !== undefined &&
                 retained.resourceExpressionsRevision ===
                     resourceExpressionsRevision;
-            if (configChanged) {
-                const seriesChanged = config.data
-                    ? config.data !== retained.config.data ||
-                      config.placementIndex?.data !==
-                          retained.config.placementIndex?.data
-                    : config.count !== retained.count ||
-                      Object.entries(series).some(
-                          ([name, data]) => data !== retained.series[name]
-                      );
-                if (seriesChanged) {
-                    retained.handle.series.replace(series, config.count);
-                    retained.series = series;
-                    retained.count = config.count;
-                    writes++;
-                }
-                if (retained.seriesBinding !== binding) {
-                    this.#sharedSeries.retain(binding.group);
-                    this.#sharedSeries.release(retained.seriesBinding.group);
-                    retained.seriesBinding = binding;
-                }
+            if (retained.config !== config && seriesChanged) {
+                retained.handle.series.replace(series, config.count);
+                retained.series = series;
+                retained.count = config.count;
+                writes++;
             }
             if (configChanged || retained.properties !== properties) {
                 // Renderer slot shape is immutable for one definition.
@@ -709,7 +702,7 @@ export default class WebGpuSurface {
         if (retained) {
             this.#renderer?.destroyMark(retained.handle.markId);
             this.#marks.delete(mark);
-            this.#sharedSeries.release(retained.seriesBinding.group);
+            this.#sharedSeries.release(retained.seriesGroup);
             for (const shared of retained.sharedMappings.values())
                 this.#releaseSharedScale(shared);
         }
@@ -1024,7 +1017,9 @@ function updateRetainedSelections(retained, mark) {
                 ];
             const indexer =
                 encoder &&
-                (encoder.categoryIndexer ??
+                (retained.config.inputs?.[categoryBinding.input]
+                    ?.categoryIndexer ??
+                    encoder.categoryIndexer ??
                     /** @type {any} */ (encoder.scale.props).domainIndexer);
             const previous = /** @type {IntegerSetSnapshot | undefined} */ (
                 retained.selections.get(name)
@@ -1134,11 +1129,7 @@ function getChannelSeries(channel) {
     if (!channel) {
         return undefined;
     }
-    if (
-        ArrayBuffer.isView(channel.data) ||
-        Array.isArray(channel.data) ||
-        isSharedSeriesColumn(channel.data)
-    ) {
+    if (ArrayBuffer.isView(channel.data) || Array.isArray(channel.data)) {
         return channel.data;
     } else if (typeof channel.value == "string") {
         return channel.value;
@@ -1198,7 +1189,7 @@ function getLogicalChannelSeries(channel) {
  * @prop {Record<string, {value: any, dynamic?: boolean}>} properties
  * @prop {ResourceBindings} bindings
  * @prop {Record<string, import("@genome-spy/webgpu-renderer").SeriesData>} series
- * @prop {import("./webGpuSharedSeries.js").SharedSeriesBinding} seriesBinding
+ * @prop {ReturnType<WebGpuSharedSeries["prepare"]>} seriesGroup
  * @prop {number} count
  * @prop {Map<string, number | import("../../types/selectionTypes.js").IntervalSelection | IntegerSetSnapshot>} selections
  * @prop {number | undefined} resourceExpressionsRevision

@@ -1,157 +1,63 @@
-import { isShareableCategorySeries } from "./webGpuMarkAdapter.js";
-import {
-    POINT_SERIES_SHARING_MIN_COUNT,
-    prepareCoordinate,
-} from "./webGpuMarkData.js";
+import { POINT_SERIES_SHARING_MIN_COUNT } from "./webGpuMarkAdapter.js";
 
-/** @typedef {import("@genome-spy/webgpu-renderer").Float32SeriesSource} Coordinate */
 /** @typedef {import("@genome-spy/webgpu-renderer").SharedSeriesInput} Source */
-/** @typedef {import("@genome-spy/webgpu-renderer").SharedSeries<string>} Handle */
-/** @typedef {{ key: string, handle: Handle, users: number }} Group */
-/** @typedef {{ config: any, group?: Group, shape?: string }} SharedSeriesBinding */
+/** @typedef {import("@genome-spy/webgpu-renderer").SharedSeriesColumn} Column */
+/** @typedef {{ columns: Map<Source, Column>, release: () => void, users: number }} Group */
 
-/** @param {unknown} value @returns {value is Coordinate} */
-function isWriter(value) {
+/** @param {import("@genome-spy/webgpu-renderer").SeriesData} data @returns {data is Source} */
+function isScalarArray(data) {
     return (
-        typeof value === "object" &&
-        value !== null &&
-        "writeTo" in value &&
-        typeof value.writeTo === "function"
+        data instanceof Float32Array ||
+        data instanceof Uint32Array ||
+        data instanceof Uint16Array ||
+        data instanceof Uint8Array
     );
 }
 
-/**
- * Visit visual, conditional, and predicate inputs. Scale metadata belongs to
- * the original Core config, so only translated renderer configs are copied.
- * @param {any} config
- * @param {(value: any, name: string) => any} map
- */
-function visitSeries(config, map) {
-    /** @param {any} channel @param {string} name @returns {any} */
-    function visit(channel, name) {
-        if (!channel) return channel;
-        const data = map(channel.data, name);
-        const conditions =
-            /** @type {import("@genome-spy/webgpu-renderer").ChannelConfigInput["conditions"]} */ (
-                channel.conditions
-            )?.map((condition, i) => {
-                if (!condition.channel) return condition;
-                const input = visit(condition.channel, name + "." + i);
-                return input === condition.channel
-                    ? condition
-                    : { ...condition, channel: input };
-            });
-        if (
-            data === channel.data &&
-            (!conditions ||
-                conditions.every(
-                    (condition, i) => condition === channel.conditions[i]
-                ))
-        ) {
-            return channel;
-        }
-        return { ...channel, data, conditions };
-    }
-    /** @param {Record<string, any>} entries @param {string} prefix */
-    function visitEntries(entries, prefix) {
-        return Object.fromEntries(
-            Object.entries(entries).map(([name, channel]) => [
-                name,
-                visit(channel, prefix + name),
-            ])
-        );
-    }
-    return {
-        ...config,
-        channels: visitEntries(config.channels, "channel."),
-        ...(config.inputs && { inputs: visitEntries(config.inputs, "input.") }),
-    };
-}
-
-/** Renderer-local ownership for groups shared by retained marks. */
+/** Renderer-local lookup for immutable buffers covering every series of a mark. */
 export default class WebGpuSharedSeries {
-    /** @type {WeakMap<Source, number>} */
-    #identities = new WeakMap();
-
-    /** @type {Map<string, Group>} */
-    #groups = new Map();
-
-    #nextId = 0;
+    /** @type {Set<Group>} */
+    #groups = new Set();
 
     /**
      * @param {import("@genome-spy/webgpu-renderer").Renderer} renderer
      * @param {any} config
-     * @returns {SharedSeriesBinding}
+     * @param {Record<string, import("@genome-spy/webgpu-renderer").SeriesData>} series
      */
-    prepare(renderer, config) {
+    prepare(renderer, config, series) {
         if (
             config.shape !== "circle" ||
             config.count < POINT_SERIES_SHARING_MIN_COUNT ||
+            config.placementIndex ||
             typeof renderer.createSharedSeries !== "function"
         )
-            return { config };
+            return;
 
-        /** @type {Map<Source, number>} */
-        const sources = new Map();
-        let writer = false;
-        visitSeries(config, (value) => {
-            const coordinate = isWriter(value);
-            writer ||= coordinate;
-            if (coordinate || isShareableCategorySeries(value)) {
-                let id = this.#identities.get(value);
-                if (id === undefined) {
-                    id = this.#nextId++;
-                    this.#identities.set(value, id);
-                }
-                sources.set(value, id);
-            }
-            return value;
-        });
-        if (!writer) return { config };
+        const arrays = [...new Set(Object.values(series))];
+        if (
+            !arrays.length ||
+            !arrays.every(isScalarArray) ||
+            arrays.some((array) => array.length !== config.count)
+        )
+            return;
 
-        const ordered = [...sources].sort((a, b) => a[1] - b[1]);
-        const key = ordered.map(([, id]) => id).join(",");
-        let group = this.#groups.get(key);
-        if (!group) {
-            const handle = renderer.createSharedSeries(
-                Object.fromEntries(ordered.map(([source], i) => [i, source]))
-            );
-            if (handle) {
-                group = { key, handle, users: 0 };
-                this.#groups.set(key, group);
-            }
+        for (const group of this.#groups) {
+            if (arrays.every((array) => group.columns.has(array))) return group;
         }
 
-        if (!group) {
-            // Preserve mark-local alias partitions on a device size fallback.
-            const used = new Set();
-            return {
-                config: visitSeries(config, (value) => {
-                    if (!isWriter(value)) return value;
-                    const array = prepareCoordinate(value);
-                    if (used.has(array)) return array.slice();
-                    used.add(array);
-                    return array;
-                }),
-            };
-        }
-
-        const slots = new Map(ordered.map(([source], i) => [source, i]));
-        const shape = ordered.map(([source]) =>
-            isWriter(source) ? "f4" : "u" + source.BYTES_PER_ELEMENT
+        const packed = renderer.createSharedSeries(
+            Object.fromEntries(arrays.map((array, i) => [String(i), array]))
         );
-        const bound = visitSeries(config, (value, name) => {
-            const slot = slots.get(value);
-            if (slot === undefined) return value;
-            shape.push(name + ":" + slot);
-            return group.handle.column(String(slot));
-        });
-        return { config: bound, group, shape: JSON.stringify(shape) };
-    }
-
-    /** @param {Group | undefined} group */
-    retain(group) {
-        if (group) group.users++;
+        if (!packed) return;
+        const group = {
+            columns: new Map(
+                arrays.map((array, i) => [array, packed.column(String(i))])
+            ),
+            release: packed.release,
+            users: 0,
+        };
+        this.#groups.add(group);
+        return group;
     }
 
     /** @param {Group | undefined} group */
@@ -162,14 +68,48 @@ export default class WebGpuSharedSeries {
 
     /** @param {Group | undefined} group */
     discardUnused(group) {
-        if (group?.users === 0 && this.#groups.get(group.key) === group) {
-            this.#groups.delete(group.key);
-            group.handle.release();
-        }
+        if (group?.users === 0 && this.#groups.delete(group)) group.release();
     }
 
     clear() {
-        for (const group of this.#groups.values()) group.handle.release();
+        for (const group of this.#groups) group.release();
         this.#groups.clear();
     }
+}
+
+/** @param {any} config @param {Group | undefined} group */
+export function bindPackedSeries(config, group) {
+    if (!group) return config;
+
+    /** @param {any} channel @returns {any} */
+    const bind = (channel) => {
+        if (!channel) return channel;
+        const data = group.columns.get(channel.data);
+        if (!data && !channel.conditions) return channel;
+        return {
+            ...channel,
+            ...(data && { data }),
+            ...(channel.conditions && {
+                conditions: channel.conditions.map(
+                    (/** @type {any} */ condition) =>
+                        condition.channel
+                            ? { ...condition, channel: bind(condition.channel) }
+                            : condition
+                ),
+            }),
+        };
+    };
+    /** @param {Record<string, any>} entries */
+    const bindEntries = (entries) =>
+        Object.fromEntries(
+            Object.entries(entries).map(([name, channel]) => [
+                name,
+                bind(channel),
+            ])
+        );
+    return {
+        ...config,
+        channels: bindEntries(config.channels),
+        ...(config.inputs && { inputs: bindEntries(config.inputs) }),
+    };
 }

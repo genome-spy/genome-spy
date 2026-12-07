@@ -1,6 +1,5 @@
 import { isSeriesChannelConfig } from "../../../types.js";
 import { packHighPrecisionU32ArrayInto } from "../../../utils/highPrecision.js";
-import { getSharedSeriesColumn } from "./sharedSeries.js";
 
 const WORD_ARRAYS = { f32: Float32Array, i32: Int32Array, u32: Uint32Array };
 
@@ -20,8 +19,6 @@ const WORD_ARRAYS = { f32: Float32Array, i32: Int32Array, u32: Uint32Array };
  *   Total element width of the packed per-instance struct.
  * @prop {{width: 8|16, shift: number}} [bits]
  *   Sub-word location of a narrow unsigned scalar.
- * @prop {{slot: number, bytes: 1|2|4}} [shared]
- *   Column slot in a separately bound shared series group.
  *
  * @typedef {object} PackedSeriesLayout
  * @prop {Map<string, PackedSeriesLayoutEntry>} entries
@@ -103,14 +100,9 @@ export function buildPackedSeriesLayout(
         if (
             scalarType === "u32" &&
             components === 1 &&
-            (array instanceof Uint8Array ||
-                array instanceof Uint16Array ||
-                getSharedSeriesColumn(array)?.bytes < 4)
+            (array instanceof Uint8Array || array instanceof Uint16Array)
         ) {
-            const narrow =
-                array instanceof Uint8Array ||
-                getSharedSeriesColumn(array)?.bytes === 1;
-            narrowEntries[narrow ? 8 : 16].push(entry);
+            narrowEntries[array instanceof Uint8Array ? 8 : 16].push(entry);
         } else {
             offset += components;
         }
@@ -138,11 +130,16 @@ export function buildPackedSeriesLayout(
  * @param {Record<string, TypedArray>} [params.arrays]
  * @param {PackedSeriesLayout} params.layout
  * @param {number} params.count
+ * @param {Uint32Array} [params.words] Zeroed storage to pack into.
  * @returns {Uint32Array}
  */
-export function packSeriesArrays({ channels, arrays, layout, count }) {
-    const words = new Uint32Array(count * layout.stride);
-
+export function packSeriesArrays({
+    channels,
+    arrays,
+    layout,
+    count,
+    words = new Uint32Array(count * layout.stride),
+}) {
     const packedEntries = new Set();
 
     for (const entry of layout.entries.values()) {

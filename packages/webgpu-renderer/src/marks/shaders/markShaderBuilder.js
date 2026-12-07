@@ -80,7 +80,7 @@ import {
 /**
  * Resource list used for debug output and validation.
  *
- * @typedef {{ name: string, role: "series"|"sharedSeries"|"scaleTables"|"rangeTexture"|"rangeSampler"|"extraTexture"|"extraSampler"|"extraBuffer" }} ResourceLayoutEntry
+ * @typedef {{ name: string, role: "series"|"scaleTables"|"rangeTexture"|"rangeSampler"|"extraTexture"|"extraSampler"|"extraBuffer" }} ResourceLayoutEntry
  */
 
 /**
@@ -511,28 +511,7 @@ ${clauses.join("\n")}
         );
     }
 
-    if (
-        seriesChannelIRs.some(
-            ({ name }) => packedSeriesEntries.get(name)?.shared
-        )
-    ) {
-        const binding = bindingIndex++;
-        resourceBindings.push({
-            binding,
-            visibility: vertexComputeVisibility,
-            buffer: { type: "read-only-storage" },
-        });
-        resourceLayout.push({ name: "sharedSeries", role: "sharedSeries" });
-        bufferDecls.push(
-            `@group(1) @binding(${binding}) var<storage, read> sharedSeries: array<u32>;`
-        );
-    }
-
-    if (
-        seriesChannelIRs.some(
-            ({ name }) => !packedSeriesEntries.get(name)?.shared
-        )
-    ) {
+    if (seriesChannelIRs.length) {
         const binding = bindingIndex++;
         resourceBindings.push({
             binding,
@@ -575,23 +554,7 @@ ${clauses.join("\n")}
                 `Packed series component mismatch for "${name}". Expected ${channelIR.inputComponents}, got ${layoutEntry.components}.`
             );
         }
-        const { offset, stride, components, scalarType, bits, shared } =
-            layoutEntry;
-        if (shared) {
-            const perWord = 4 / shared.bytes;
-            const width = shared.bytes * 8;
-            const word = `sharedSeries[sharedSeries[${shared.slot}u] + i / ${perWord}u]`;
-            const value =
-                scalarType === "f32"
-                    ? `bitcast<f32>(${word})`
-                    : perWord === 1
-                      ? word
-                      : `extractBits(${word}, (i % ${perWord}u) * ${width}u, ${width}u)`;
-            bufferReaders.push(`fn read_${name}(i: u32) -> ${scalarType} {
-    return ${value};
-}`);
-            continue;
-        }
+        const { offset, stride, components, scalarType, bits } = layoutEntry;
         const type =
             components === 1 ? scalarType : `vec${components}<${scalarType}>`;
         const loads = Array.from(

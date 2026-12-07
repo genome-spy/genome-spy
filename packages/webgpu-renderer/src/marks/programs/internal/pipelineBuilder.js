@@ -19,7 +19,6 @@ import { gpuLabel, RENDERER_GPU_OWNER } from "../../../utils/gpuLabel.js";
  * @property {boolean} [usesPickingEnabledInVertex] Whether the vertex shader uses the pickingEnabled WGSL override.
  * @property {typeof import("./orderCompaction.js").OrderCompaction} [orderCompaction]
  * @property {Map<string, import("./packedSeriesLayout.js").PackedSeriesLayoutEntry>} [packedSeriesLayout]
- * @property {PipelineBuildParams["packedSeriesLayout"]} [localSeriesFallback]
  * @property {Array<{ name: string, type: import("../../../index.d.ts").SelectionType, targets?: Array<{ input: string, secondaryInput?: string, hitTest?: "intersects"|"encloses"|"endpoints", scalarType?: import("../../../types.js").ScalarType, secondaryScalarType?: import("../../../types.js").ScalarType }> }>} [selectionDefs]
  * @property {import("../../../index.d.ts").VisibilityPredicate} [visibleWhen]
  * @property {import("../../../index.d.ts").MarkOrder} [order]
@@ -37,7 +36,7 @@ import { gpuLabel, RENDERER_GPU_OWNER } from "../../../utils/gpuLabel.js";
  * @property {() => import("./orderCompaction.js").OrderCompactionPipelines} [getOrderCompactionPipelines]
  * @property {{ id: number, firstBorrowerLabel: string, borrowerLabels: Set<string> }} diagnostics
  *
- * @typedef {ProgramTemplate & { resourceLayout: import("../../shaders/markShaderBuilder.js").ResourceLayoutEntry[], usesSharedSeries: boolean }} PipelineBuildResult
+ * @typedef {ProgramTemplate & { resourceLayout: { name: string, role: "series"|"scaleTables"|"rangeTexture"|"rangeSampler"|"extraTexture"|"extraSampler"|"extraBuffer" }[] }} PipelineBuildResult
  */
 
 /**
@@ -85,7 +84,6 @@ export function buildPipelines({
     usesPickingEnabledInVertex = false,
     orderCompaction,
     packedSeriesLayout,
-    localSeriesFallback,
     selectionDefs,
     visibleWhen,
     order,
@@ -96,103 +94,61 @@ export function buildPipelines({
     placementIndex,
     label,
 }) {
+    const { shaderCode, resourceBindings, resourceLayout } = buildMarkShader({
+        compiledChannels,
+        uniformLayout,
+        shaderBody,
+        packedSeriesLayout,
+        selectionDefs,
+        visibleWhen,
+        order,
+        scalarSlots,
+        extraResources,
+        placementIndex,
+    });
+
     const usesPlacementLayout = Boolean(
         placementIndex && placementBindGroupLayout
     );
-    /** @param {PipelineBuildParams["packedSeriesLayout"]} layout */
-    const describe = (layout) => {
-        const shader = buildMarkShader({
-            compiledChannels,
-            uniformLayout,
-            shaderBody,
-            packedSeriesLayout: layout,
-            selectionDefs,
-            visibleWhen,
-            order,
-            scalarSlots,
-            extraResources,
-            placementIndex,
-        });
-        const markBindings = [
-            {
-                entry: {
-                    binding: 0,
-                    visibility: 3,
-                    buffer: { type: /** @type {const} */ ("uniform") },
-                },
-                name: "mark uniforms",
+    const markBindings = [
+        {
+            entry: {
+                binding: 0,
+                visibility: 3,
+                buffer: { type: /** @type {const} */ ("uniform") },
             },
-            ...shader.resourceBindings.map((entry, index) => ({
-                entry,
-                name:
-                    shader.resourceLayout[index].role +
-                    " " +
-                    shader.resourceLayout[index].name,
-            })),
-        ];
-        const entries = markBindings.map(({ entry }) => entry);
-        const compaction =
-            !placementIndex &&
-            orderCompaction?.supportsLayout(device.limits, entries)
-                ? orderCompaction
-                : undefined;
-        return { ...shader, markBindings, entries, compaction };
-    };
-
-    /** @param {ReturnType<typeof describe>} layout */
-    const validate = ({ markBindings, entries, compaction }) => {
-        if (compaction) {
-            for (const entry of entries) entry.visibility |= 4;
-        }
-        validateBindingCounts(
-            device,
-            [
-                globalBindings.map((entry) => ({
-                    entry,
-                    name: "global uniforms",
-                })),
-                markBindings,
-                ...(usesPlacementLayout
-                    ? [
-                          placementBindings.map((entry) => ({
-                              entry,
-                              name: "placement rectangles",
-                          })),
-                      ]
-                    : []),
-            ],
-            label
-        );
-    };
-
-    let plan = describe(packedSeriesLayout);
-    if (localSeriesFallback) {
-        try {
-            validate(plan);
-        } catch {
-            plan = describe(localSeriesFallback);
-        }
-
-        // Preserve the existing compute path when the extra storage binding
-        // consumes a slot reserved for compaction scratch.
-        if (
-            !plan.compaction &&
-            orderCompaction &&
-            plan.resourceLayout.some(({ role }) => role === "sharedSeries") &&
-            plan.resourceLayout.some(({ role }) => role === "series")
-        ) {
-            const local = describe(localSeriesFallback);
-            if (local.compaction) plan = local;
-        }
+            name: "mark uniforms",
+        },
+        ...resourceBindings.map((entry, index) => ({
+            entry,
+            name: resourceLayout[index].role + " " + resourceLayout[index].name,
+        })),
+    ];
+    const entries = markBindings.map(({ entry }) => entry);
+    const compaction =
+        !placementIndex &&
+        orderCompaction?.supportsLayout(device.limits, entries)
+            ? orderCompaction
+            : undefined;
+    if (compaction) {
+        for (const entry of entries) entry.visibility |= 4;
     }
-    validate(plan);
-    const {
-        shaderCode,
-        resourceBindings,
-        resourceLayout,
-        entries,
-        compaction,
-    } = plan;
+    validateBindingCounts(
+        device,
+        [
+            globalBindings.map((entry) => ({ entry, name: "global uniforms" })),
+            markBindings,
+            ...(usesPlacementLayout
+                ? [
+                      placementBindings.map((entry) => ({
+                          entry,
+                          name: "placement rectangles",
+                      })),
+                  ]
+                : []),
+        ],
+        label
+    );
 
     const descriptorKey = createDescriptorKey(
         resourceBindings,
@@ -339,11 +295,5 @@ export function buildPipelines({
     );
     Object.freeze(immutableResourceLayout);
 
-    return {
-        ...template,
-        resourceLayout: immutableResourceLayout,
-        usesSharedSeries: resourceLayout.some(
-            ({ role }) => role === "sharedSeries"
-        ),
-    };
+    return { ...template, resourceLayout: immutableResourceLayout };
 }

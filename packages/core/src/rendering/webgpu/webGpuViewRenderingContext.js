@@ -453,8 +453,7 @@ export default class WebGpuViewRenderingContext extends ViewRenderingContext {
                     state.mark,
                     state.ownerCoords,
                     packed.data,
-                    createPlacementIndexConfig(state),
-                    this.surface.supportsSharedSeries
+                    createPlacementIndexConfig(state)
                 )
             );
             state.packed = packed;

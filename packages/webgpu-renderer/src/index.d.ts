@@ -268,15 +268,8 @@ export interface SharedSeriesColumn {
     readonly [sharedSeriesColumnBrand]: true;
 }
 
-/** Supplies an immutable column in instance order. A fallback can replay it. */
-export interface Float32SeriesSource {
-    readonly count: number;
-    /** Fill every element synchronously, without calling the renderer. The destination is scoped to this call. */
-    writeTo(target: Float32Array): undefined;
-}
-
 export type SharedSeriesInput =
-    Float32Array | Uint8Array | Uint16Array | Uint32Array | Float32SeriesSource;
+    Float32Array | Uint8Array | Uint16Array | Uint32Array;
 
 export interface SharedSeries<K extends string> {
     readonly count: number;
@@ -285,13 +278,8 @@ export interface SharedSeries<K extends string> {
     release(): void;
 }
 
-/** Test for an opaque shared series column reference. */
-export function isSharedSeriesColumn(
-    value: unknown
-): value is SharedSeriesColumn;
-
 export type NumericSeriesData = TypedArray | SharedSeriesColumn;
-export type SeriesData = NumericSeriesData | string | string[];
+export type SeriesData = TypedArray | string | string[];
 
 export type SeriesSlotHandle<
     TSeries extends object = Record<string, SeriesData>,
@@ -1428,7 +1416,7 @@ export type MarkProgram<
 
 export type MarkDefinition<
     TConfig = MarkConfig,
-    TSeries extends object = Record<string, NumericSeriesData>,
+    TSeries extends object = Record<string, TypedArray>,
     TProperties extends object = Record<never, never>,
 > = Readonly<{
     /** Diagnostic name; dispatch uses the definition value, not this string. */
@@ -1476,6 +1464,7 @@ export class Renderer {
      * Share immutable scalar columns in the same instance order across analytic
      * point marks. Returns undefined when the group exceeds a device byte limit.
      * Each mark may bind a subset through its channel or input `data` properties.
+     * Every series of a borrowing mark comes from the same immutable group.
      */
     createSharedSeries<K extends string>(
         columns: Readonly<Record<K, SharedSeriesInput>>

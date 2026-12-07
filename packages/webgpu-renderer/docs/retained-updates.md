@@ -47,27 +47,19 @@ required and available capacity when the packed data exceeds the limit.
 
 ### Sharing columns across circle marks
 
-Use `renderer.createSharedSeries({ x, y, groupId })` when several fixed-circle
-marks use immutable data in the same instance order. Each mark can bind any
-subset through `data: shared.column("x")` on a scalar channel or predicate
-input, and can supply its own arrays for other channels. For example, a scatter
-plot matrix can bind a different pair of columns in each cell.
+Use `renderer.createSharedSeries({ x, y, groupId })` when fixed-circle marks
+read the same rows. Bind any subset through `data: shared.column("x")` on scalar
+channels and predicate inputs. Each series on a borrowing mark comes from that
+group. Scales, constant channels, and selections belong to each mark.
 
-All columns need the same positive row count. The group accepts `Float32Array`,
-`Uint8Array`, `Uint16Array`, and `Uint32Array`. A float column can also use
-`{ count, writeTo(target) { … } }`. Fill every element synchronously, leave the
-return value undefined, and use the destination only during the call. Keep the
-arrays and the writer's source data unchanged while the group is in use. The
-renderer can replay a writer to pack a column locally when a mark has no spare
-storage binding. If the group itself exceeds the device's byte limit,
-`createSharedSeries()` returns `undefined` and callers can supply arrays
-directly.
+The renderer packs the arrays during creation. Supply the same positive row
+count in each `Float32Array`, `Uint8Array`, `Uint16Array`, or `Uint32Array`. If
+the packed buffer exceeds the device's byte limit, the factory returns
+`undefined` and callers can supply arrays directly.
 
-Replace a publication by creating a new group and passing its columns and any
-mark-local arrays to `mark.series.replace()`. Keep the group layout and column
-slots compatible. Call `shared.release()` when no new marks or replacements will
-bind that group. Already-bound marks keep their references until replaced or
-destroyed. For a new renderer, create a group from the source data again.
+Create a new group and new marks when replacing shared data. Call
+`shared.release()` when all borrowers have been created. Existing marks hold the
+buffer until they are destroyed.
 [Scatter plot matrix example](../examples/sharedSeriesScene.js)
 
 ### Text strings
