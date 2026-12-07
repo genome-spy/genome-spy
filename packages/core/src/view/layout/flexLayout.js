@@ -409,10 +409,8 @@ export function parseSizeDef(size) {
         return createSizeDef(size);
     } else if (isNumber(size)) {
         return { px: size, grow: 0 };
-    } else if (size === "container") {
+    } else if (size === "container" || !size) {
         // https://vega.github.io/vega-lite/docs/size.html#specifying-responsive-width-and-height
-        return { px: 0, grow: 1 };
-    } else if (!size) {
         return { px: 0, grow: 1 };
     }
 
@@ -490,7 +488,6 @@ export function resolveItemSizes(items, containerSize, spacing = 0) {
             for (const index of flexIndices) {
                 if (!frozen.has(index)) {
                     sizes[index] = clampSize(z(items[index].px), items[index]);
-                    frozen.add(index);
                 }
             }
             break;
@@ -530,20 +527,13 @@ export function resolveItemSizes(items, containerSize, spacing = 0) {
             }
         }
 
-        if (!minViolations.length && !maxViolations.length) {
+        if (!totalViolation) {
             break;
-        } else if (totalViolation > 0) {
-            for (const index of minViolations) {
-                frozen.add(index);
-            }
-        } else if (totalViolation < 0) {
-            for (const index of maxViolations) {
-                frozen.add(index);
-            }
-        } else {
-            for (const index of flexIndices) {
-                frozen.add(index);
-            }
+        }
+        for (const index of totalViolation > 0
+            ? minViolations
+            : maxViolations) {
+            frozen.add(index);
         }
     }
 

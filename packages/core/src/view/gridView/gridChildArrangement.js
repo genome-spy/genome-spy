@@ -261,8 +261,7 @@ export function queueGridChild(
 
         const translatedCoords = translateAxisCoords(coords, orient, axisView);
 
-        let clip = normalizeClipOptions(options);
-        let clipRect = clip?.rect;
+        let clip = parentClip;
 
         // Scrollable axes must be clipped along the scroll direction.
         if (scrollable) {
@@ -272,7 +271,6 @@ export function queueGridChild(
                 direction == "vertical"
             );
             clip = combineClipOptions(clip, axisClip);
-            clipRect = clip?.rect;
         }
 
         if (clip && axisView.labelClipPolicy === "anchor") {
@@ -281,7 +279,6 @@ export function queueGridChild(
                 ORIENT_CHANNELS[orient] === "x",
                 ORIENT_CHANNELS[orient] === "y"
             );
-            clipRect = clip?.rect;
         }
 
         queueDecoration(
@@ -290,7 +287,7 @@ export function queueGridChild(
             () =>
                 axisView.arrange(context, translatedCoords, {
                     ...options,
-                    clipRect,
+                    clipRect: clip?.rect,
                     clip,
                 })
         );
@@ -303,7 +300,8 @@ export function queueGridChild(
         context,
         options,
         queueDecoration,
-        DECORATION_ORDER.legend
+        DECORATION_ORDER.legend,
+        view.hasAspectRatioPlots()
     );
 
     if (selectionRect) {

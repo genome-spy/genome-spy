@@ -1,5 +1,13 @@
-import { specToLayout } from "./src/view/testUtils";
+import {
+    createAndInitialize,
+    createHeadlessEngine,
+    renderToLayout,
+    specToLayout,
+} from "./src/view/testUtils";
 import { describe, expect, test } from "vitest";
+import Rectangle from "./src/view/layout/rectangle.js";
+import ConcatView from "./src/view/concatView.js";
+import { calculateCanvasSize } from "./src/view/viewUtils.js";
 
 import specPoint2D from "../../examples/core/marks/point/point2d.json";
 import specComplexGridLayout from "../../examples/core/layout/grid/complex_grid_layout.json";
@@ -58,6 +66,291 @@ function bounds(node) {
 }
 
 describe("example layout", () => {
+    test("paired square plots fill the width above a fixed-height chart", async () => {
+        // Match the nesting and spacing of the paired UMAP page.
+        const { view } = await createHeadlessEngine(
+            {
+                title: "Paired plots",
+                padding: 10,
+                spacing: 20,
+                config: { legend: { disable: false } },
+                data: {
+                    values: [
+                        { group: "A", score: 0 },
+                        { group: "B", score: 100 },
+                    ],
+                },
+                vconcat: [
+                    {
+                        spacing: 15,
+                        resolve: {
+                            scale: { color: "shared", size: "shared" },
+                            legend: { color: "shared", size: "shared" },
+                        },
+                        legends: {
+                            color: {
+                                orient: "top",
+                                title: "Cell groups used in the RNA analysis",
+                            },
+                            size: {
+                                orient: "top",
+                                title: "Absolute difference in classification scores",
+                            },
+                        },
+                        hconcat: ["rna", "atac"].map((name) => ({
+                            name,
+                            mark: "point",
+                            width: "container",
+                            aspectRatio: 1,
+                            encoding: {
+                                color: {
+                                    field: "group",
+                                    type: "nominal",
+                                    scale: { domain: ["A", "B"] },
+                                },
+                                size: {
+                                    field: "score",
+                                    type: "quantitative",
+                                    scale: { domain: [0, 100] },
+                                },
+                            },
+                        })),
+                    },
+                    {
+                        name: "counts",
+                        mark: "rect",
+                        width: "container",
+                        height: 160,
+                    },
+                ],
+            },
+            { contextOptions: { viewFactoryOptions: { wrapRoot: true } } }
+        );
+
+        const legendHeights = [];
+        for (const width of [635, 1035, 195]) {
+            const layout = renderToLayout(
+                view,
+                Rectangle.create(0, 0, width, calculateCanvasSize(view).height)
+            );
+            const rna = bounds(findLayoutNode(layout, "rna"));
+            const atac = bounds(findLayoutNode(layout, "atac"));
+            const counts = bounds(findLayoutNode(layout, "counts"));
+            legendHeights.push(
+                bounds(findLayoutNode(layout, "legend_region_top")).height
+            );
+            const side = (width - 20 - 15) / 2;
+
+            expect(rna).toMatchObject({ width: side, height: side });
+            expect(atac).toMatchObject({
+                x: rna.x + side + 15,
+                y: rna.y,
+                width: side,
+                height: side,
+            });
+            expect(counts).toMatchObject({
+                y: rna.y + side + 20,
+                width: width - 20,
+                height: 160,
+            });
+            expect(calculateCanvasSize(view).height).toBe(counts.y + 170);
+        }
+        expect(legendHeights.at(-1)).toBeGreaterThan(legendHeights[1]);
+    });
+
+    test("a shorter ratio plot keeps its height in a shared row", async () => {
+        const layout = await specToLayout({
+            spacing: 10,
+            hconcat: [
+                { name: "square", mark: "point", width: 120, aspectRatio: 1 },
+                {
+                    name: "wideLayer",
+                    layer: [{ name: "points", mark: "point" }],
+                    width: 180,
+                    aspectRatio: 2,
+                },
+            ],
+        });
+
+        const square = bounds(findLayoutNode(layout, "square"));
+        const layer = bounds(findLayoutNode(layout, "wideLayer"));
+        expect(square).toMatchObject({ width: 120, height: 120 });
+        expect(layer).toMatchObject({ y: square.y, width: 180, height: 90 });
+        expect(bounds(findLayoutNode(layout, "points"))).toEqual(layer);
+    });
+
+    test.each(["independent", "shared"])(
+        "%s side legends leave room for the square on initial layout and resize",
+        async (resolution) => {
+            const view = await createAndInitialize(
+                {
+                    config: { legend: { disable: false } },
+                    resolve: {
+                        scale: { color: resolution, size: resolution },
+                        legend: { color: resolution, size: resolution },
+                    },
+                    data: {
+                        values: [
+                            { group: "A long categorical label", score: 1 },
+                            { group: "B", score: 20 },
+                        ],
+                    },
+                    vconcat: [
+                        {
+                            name: "square",
+                            width: "container",
+                            aspectRatio: 1,
+                            mark: "point",
+                            encoding: {
+                                color: { field: "group", type: "nominal" },
+                                size: {
+                                    field: "score",
+                                    type: "quantitative",
+                                    legend: {
+                                        title: "Absolute difference in classification scores",
+                                    },
+                                },
+                            },
+                        },
+                    ],
+                },
+                ConcatView
+            );
+
+            // A short plot still needs space for both side legends. Verify
+            // that neither the initial canvas height nor a resize can wrap
+            // them into columns that consume the plot's width.
+            for (const width of [350, 235, 350]) {
+                const layout = renderToLayout(
+                    view,
+                    Rectangle.create(
+                        0,
+                        0,
+                        width,
+                        calculateCanvasSize(view).height
+                    )
+                );
+                const square = bounds(findLayoutNode(layout, "square"));
+                const legend = bounds(
+                    findLayoutNode(layout, "legend_region_right")
+                );
+                expect(square.width).toBeGreaterThan(0);
+                expect(square.width).toBeCloseTo(square.height);
+                expect(legend.x).toBeGreaterThan(square.x + square.width);
+                expect(calculateCanvasSize(view).height).toBeGreaterThanOrEqual(
+                    legend.y + legend.height
+                );
+            }
+        }
+    );
+
+    test("a fixed-height sibling keeps its height with side legends", async () => {
+        const layout = await specToLayout(
+            {
+                config: { legend: { disable: false } },
+                vconcat: [
+                    { mark: "point", width: "container", aspectRatio: 1 },
+                    {
+                        name: "fixed",
+                        mark: "point",
+                        width: "container",
+                        height: 40,
+                        encoding: {
+                            color: {
+                                field: "group",
+                                type: "nominal",
+                                scale: { domain: ["A", "B", "C"] },
+                            },
+                            size: { field: "score", type: "quantitative" },
+                        },
+                    },
+                ],
+            },
+            {},
+            Rectangle.create(0, 0, 750, 900)
+        );
+
+        expect(bounds(findLayoutNode(layout, "fixed")).height).toBe(40);
+    });
+
+    test("aspect-ratio plots keep their full size in vertical viewports", async () => {
+        /** @type {import("./src/spec/view.js").UnitSpec} */
+        const square = { mark: "point", width: "container", aspectRatio: 1 };
+        const { view } = await createHeadlessEngine({
+            padding: 0,
+            spacing: 0,
+            data: { values: [{}] },
+            vconcat: [
+                { ...square, name: "direct", viewportHeight: 65 },
+                {
+                    name: "scrolling",
+                    viewportHeight: 75,
+                    padding: 0,
+                    spacing: 0,
+                    vconcat: [
+                        { ...square, name: "nested" },
+                        { mark: "rect", width: "container", height: 30 },
+                    ],
+                },
+                { name: "below", mark: "rect", width: "container", height: 20 },
+            ],
+        });
+
+        for (const width of [40, 120, 200]) {
+            const layout = renderToLayout(
+                view,
+                Rectangle.create(0, 0, width, 160)
+            );
+            expect(bounds(findLayoutNode(layout, "direct"))).toMatchObject({
+                width,
+                height: width,
+            });
+            expect(bounds(findLayoutNode(layout, "nested"))).toMatchObject({
+                y: 65,
+                width,
+                height: width,
+            });
+            expect(bounds(findLayoutNode(layout, "scrolling")).height).toBe(
+                width + 30
+            );
+            expect(bounds(findLayoutNode(layout, "below")).y).toBe(140);
+        }
+    });
+
+    test("aspect ratio requires a valid ratio and an independently arranged plot", async () => {
+        await expect(
+            specToLayout({ mark: "point", width: 100, aspectRatio: 0 })
+        ).rejects.toThrow("aspectRatio must be a positive, finite number");
+        await expect(
+            specToLayout({
+                mark: "point",
+                width: 100,
+                height: 50,
+                aspectRatio: 1,
+            })
+        ).rejects.toThrow(
+            "aspectRatio requires an explicit width and an omitted height"
+        );
+        await expect(
+            specToLayout({
+                layer: [{ mark: "point", width: 100, aspectRatio: 1 }],
+            })
+        ).rejects.toThrow(
+            "aspectRatio requires a plot nested only in concatenations"
+        );
+    });
+
+    test("aspect-ratio plots reject horizontal viewports", async () => {
+        /** @type {import("./src/spec/view.js").UnitSpec} */
+        const square = { mark: "point", width: 120, aspectRatio: 1 };
+        await expect(
+            specToLayout({ ...square, viewportWidth: 60 })
+        ).rejects.toThrow("without viewportWidth on the plot or its ancestors");
+        await expect(
+            specToLayout({ viewportWidth: 60, vconcat: [square] })
+        ).rejects.toThrow("without viewportWidth on the plot or its ancestors");
+    });
+
     test("point plot reserves space beside the plot for its legend", async () => {
         const layout = await specToLayout(specPoint2D);
         const plot = bounds(findLayoutNode(layout, "grid0"));

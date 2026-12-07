@@ -79,6 +79,93 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
+test("canvas height settles for fractional width and device pixel ratio", async () => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const style = document.createElement("style");
+    style.textContent = ".canvas-wrapper { padding: 0; border: 0 solid; }";
+    document.head.appendChild(style);
+    let width = 801.25;
+    /** @type {() => void} */
+    let resizeHost;
+    vi.stubGlobal("devicePixelRatio", 1.25);
+    vi.stubGlobal(
+        "ResizeObserver",
+        class {
+            /** @param {() => void} callback */
+            constructor(callback) {
+                this.callback = callback;
+            }
+            /** @param {Element} element */
+            observe(element) {
+                if (element === container) resizeHost = this.callback;
+            }
+            disconnect() {}
+        }
+    );
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+        () => new DOMRect(0, 0, width, 0)
+    );
+
+    const api = await embed(
+        container,
+        {
+            data: { values: [{}] },
+            padding: 0,
+            spacing: 20,
+            vconcat: [
+                {
+                    spacing: 15,
+                    hconcat: ["rna", "atac"].map((name) => ({
+                        name,
+                        mark: "point",
+                        width: "container",
+                        aspectRatio: 1,
+                    })),
+                },
+                {
+                    name: "counts",
+                    mark: "rect",
+                    width: "container",
+                    height: 160,
+                },
+            ],
+        },
+        { renderer: "canvas" }
+    );
+
+    try {
+        for (const hostWidth of [801.25, 551.5]) {
+            const previousWidth = api.getLogicalCanvasSize().width;
+            width = hostWidth;
+            resizeHost();
+            expect(api.getLogicalCanvasSize().width).toBe(previousWidth);
+            flushAnimationFrames(1);
+
+            const side = (width - 15) / 2;
+            expect(
+                api.views.getLayoutBounds({ scope: [], view: "rna" })
+            ).toMatchObject({
+                width: side,
+                height: side,
+            });
+            expect(
+                api.views.getLayoutBounds({ scope: [], view: "counts" })
+            ).toMatchObject({
+                y: side + 20,
+                height: 160,
+            });
+            expect(container.querySelector("canvas").style.height).toBe(
+                `${side + 20 + 160}px`
+            );
+        }
+    } finally {
+        api.finalize();
+        style.remove();
+        container.remove();
+    }
+});
+
 test("restores saved visibility before layout and retains data and selection through later toggles", async () => {
     /** @type {import("./view/viewUtilTypes.js").ViewSelector} */
     const coverage = { scope: [], view: "coverage" };

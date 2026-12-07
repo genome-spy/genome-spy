@@ -440,7 +440,24 @@ export type ViewProjection =
       }
     | null;
 
-export interface UnitSpec extends ViewSpecBase, DynamicOpacitySpec {
+export interface PlotAspectRatioSpec {
+    /**
+     * Width divided by height of the plotting area. Set `width` and omit
+     * `height` to derive the height from the allocated width. A ratio of `1`
+     * produces a square. Guides and padding occupy their own space.
+     *
+     * Supported on standalone plots and plots nested only in concatenations.
+     * Use `viewportHeight` on the plot or a nested concat to scroll vertically.
+     * Omit `viewportWidth` on the plot and all enclosing concats. On an
+     * overlaid plot, set the ratio on the outer view.
+     *
+     * @exclusiveMinimum 0
+     */
+    aspectRatio?: number;
+}
+
+export interface UnitSpec
+    extends ViewSpecBase, DynamicOpacitySpec, PlotAspectRatioSpec {
     /**
      * Define a selection test once instead of repeating it across this unit's
      * conditional encodings, including conditional draw order. Use
@@ -467,7 +484,8 @@ export interface UnitSpec extends ViewSpecBase, DynamicOpacitySpec {
     projection?: ViewProjection;
 }
 
-export interface LayerSpec extends ViewSpecBase, DynamicOpacitySpec {
+export interface LayerSpec
+    extends ViewSpecBase, DynamicOpacitySpec, PlotAspectRatioSpec {
     view?: ViewBackground;
 
     /**
@@ -546,7 +564,8 @@ export type MultiscaleStops =
 
 export type MultiscaleStopsDef = NumericStopDef[] | MultiscaleStops;
 
-export interface MultiscaleSpec extends ViewSpecBase, DynamicOpacitySpec {
+export interface MultiscaleSpec
+    extends ViewSpecBase, DynamicOpacitySpec, PlotAspectRatioSpec {
     view?: ViewBackground;
 
     /**

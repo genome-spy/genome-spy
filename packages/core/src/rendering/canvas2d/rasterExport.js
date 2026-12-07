@@ -1,6 +1,7 @@
-import { createLayoutResult } from "../../view/layout/layoutResult.js";
-import Rectangle from "../../view/layout/rectangle.js";
-import { RasterizationUnavailableError } from "../rasterization.js";
+import {
+    getRasterExportLayout,
+    RasterizationUnavailableError,
+} from "../rasterization.js";
 import renderCanvas2D from "./renderCanvas2D.js";
 import { prepareTextMetrics } from "../nativeTextMetrics.js";
 
@@ -82,16 +83,13 @@ function renderToCanvas(options) {
         );
     }
 
-    const layoutResult = createLayoutResult(
-        options.viewRoot,
-        Rectangle.create(0, 0, logicalWidth, logicalHeight),
-        {
-            devicePixelRatio: pixelRatio,
-            renderingOptions: { firstFacet: true },
-        }
-    );
     renderCanvas2D({
-        layoutResult,
+        layoutResult: getRasterExportLayout({
+            viewRoot: options.viewRoot,
+            logicalWidth,
+            logicalHeight,
+            pixelRatio,
+        }),
         context,
         width: logicalWidth,
         height: logicalHeight,

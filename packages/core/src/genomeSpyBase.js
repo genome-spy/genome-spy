@@ -12,6 +12,7 @@ import { createViewHighlighter } from "./genomeSpy/viewHighlight.js";
 import KeyboardListenerManager from "./genomeSpy/keyboardListenerManager.js";
 import EventListenerRegistry from "./genomeSpy/eventListenerRegistry.js";
 import InputBindingManager from "./genomeSpy/inputBindingManager.js";
+import { createScrollbarOscillationGuard } from "./genomeSpy/scrollbarOscillationGuard.js";
 
 import { calculateCanvasSize } from "./view/viewUtils.js";
 import { refreshVisibility } from "./genomeSpy/viewDataInit.js";
@@ -99,6 +100,7 @@ export default class GenomeSpy {
     #renderedPublicationRevision;
 
     #layoutReflowRequested = false;
+
     /** @type {unknown} */
     #launchRuntimeError;
     /** @type {Set<unknown>} */
@@ -290,12 +292,16 @@ export default class GenomeSpy {
             this.dpr
         );
 
+        const resizeLayout = () => {
+            this.#surface.invalidateSize();
+            this.dpr = this.#surface.getDevicePixelRatio();
+            dprSetter(this.dpr);
+            this.computeLayout();
+        };
+
         const resizeCallback = () => {
             try {
-                this.#surface.invalidateSize();
-                this.dpr = this.#surface.getDevicePixelRatio();
-                dprSetter(this.dpr);
-                this.computeLayout();
+                resizeLayout();
                 // Render immediately, without RAF
                 this.renderAll();
             } catch (error) {
@@ -306,7 +312,17 @@ export default class GenomeSpy {
         this.#onCanvasResize = resizeCallback;
 
         const resizeObserver = new ResizeObserver(() => {
-            if (this.viewRoot.getSize().isGrowing()) resizeCallback();
+            if (!this.viewRoot.getSize().isGrowing()) {
+                return;
+            }
+
+            if (this.viewRoot.hasAspectRatioPlots()) {
+                // A width change can resize the observed container vertically.
+                // Apply the layout before the next frame, outside observer delivery.
+                this.animator.requestTransition(resizeLayout);
+            } else {
+                resizeCallback();
+            }
         });
         resizeObserver.observe(this.container);
         this.#destructionCallbacks.push(() => resizeObserver.disconnect());
@@ -334,14 +350,34 @@ export default class GenomeSpy {
     async #prepareContainer() {
         const { canvasWrapper, loadingIndicatorsElement, tooltip } =
             createContainerUi(this.container);
+        /** @type {ReturnType<typeof createScrollbarOscillationGuard> | undefined} */
+        let scrollbarGuard;
+        this.#destructionCallbacks.push(() => scrollbarGuard?.finalize());
 
         const renderingBackend = await createRenderingBackend({
             renderer: this.options.renderer ?? "auto",
             container: canvasWrapper,
-            sizeSource: () =>
-                this.viewRoot
-                    ? calculateCanvasSize(this.viewRoot)
-                    : { width: undefined, height: undefined },
+            sizeSource: () => {
+                const root = this.viewRoot;
+                const size = root
+                    ? calculateCanvasSize(root)
+                    : { width: undefined, height: undefined };
+                const coords = root?.layoutCoords;
+                if (
+                    coords &&
+                    size.width === undefined &&
+                    Number.isFinite(size.height) &&
+                    root.hasAspectRatioPlots()
+                ) {
+                    scrollbarGuard ??=
+                        createScrollbarOscillationGuard(canvasWrapper);
+                    scrollbarGuard.update(coords.width, size.height);
+                } else if (scrollbarGuard) {
+                    scrollbarGuard.finalize();
+                    scrollbarGuard = undefined;
+                }
+                return size;
+            },
             powerPreference: this.options.powerPreference ?? "default",
             // Buffered drawing and picking commands capture DPR during layout.
             // A backing-store resize must rebuild them before repainting.

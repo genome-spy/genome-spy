@@ -1,4 +1,5 @@
 import { getExternalAxisOverhang } from "../axisView.js";
+import { getLargestSize } from "../layout/flexLayout.js";
 import Padding from "../layout/padding.js";
 import {
     getLegendOverhang,
@@ -6,6 +7,18 @@ import {
 } from "./gridChildLegends.js";
 
 const LEGEND_ZINDEX = 1;
+
+/**
+ * @param {import("../layout/flexLayout.js").SizeDef} height
+ * @param {import("./gridChildLegends.js").GridChildLegends} legends
+ */
+export function fitSideLegendHeight(height, legends) {
+    const minHeight = Math.max(
+        legends.left?.getHeight() ?? 0,
+        legends.right?.getHeight() ?? 0
+    );
+    return minHeight > 0 ? getLargestSize([height, { px: minHeight }]) : height;
+}
 
 /**
  * @param {Partial<Record<import("../../spec/axis.js").AxisOrient, import("../axisView.js").default>>} axes
@@ -67,17 +80,12 @@ export function translateLegendCoords(
     const offset = legendView.getOffset();
     const horizontalEdge = orient == "top" || orient == "bottom";
     const availableParallelSize = horizontalEdge ? coords.width : coords.height;
-    const parallelSize =
-        legendView.getParallelSize?.() ?? availableParallelSize;
+    const preferredParallelSize = legendView.getParallelSize?.();
+    const parallelSize = preferredParallelSize ?? availableParallelSize;
     const anchor = legendView.getAnchor?.() ?? "start";
     const parallelOffset =
         getLegendAnchorFactor(anchor) * (availableParallelSize - parallelSize);
-    const cornerParallelSize =
-        legendView.getParallelSize?.() ?? coords.height - 2 * offset;
-    const cornerWidth = legendView.getWidth?.() ?? ps;
-    const cornerHeight = legendView.getHeight?.() ?? cornerParallelSize;
-
-    if (orient == "bottom" || orient == "top") {
+    if (horizontalEdge) {
         const y =
             orient == "bottom"
                 ? coords.height + axisOffset + offset
@@ -85,7 +93,7 @@ export function translateLegendCoords(
         return coords
             .translate(parallelOffset, y)
             .modify({ width: parallelSize, height: ps });
-    } else if (orient == "left" || orient == "right") {
+    } else if (orient === "left" || orient === "right") {
         const x =
             orient == "right"
                 ? coords.width + axisOffset + offset
@@ -94,6 +102,11 @@ export function translateLegendCoords(
             .translate(x, parallelOffset)
             .modify({ width: ps, height: parallelSize });
     } else if (INSIDE_LEGEND_ORIENTS.has(orient)) {
+        const cornerWidth = legendView.getWidth?.() ?? ps;
+        const cornerHeight =
+            legendView.getHeight?.() ??
+            preferredParallelSize ??
+            coords.height - 2 * offset;
         const x = orient.endsWith("right")
             ? coords.width - cornerWidth - axisOffset - offset
             : axisOffset + offset;
@@ -116,6 +129,7 @@ export function translateLegendCoords(
  * @param {import("../../types/rendering.js").RenderingOptions} options
  * @param {(zindex: number, order: number, callback: () => void) => void} queueDecoration
  * @param {number} order
+ * @param {boolean} [fitSideLegends]
  */
 export function arrangeLocalLegends(
     legends,
@@ -124,22 +138,29 @@ export function arrangeLocalLegends(
     context,
     options,
     queueDecoration,
-    order
+    order,
+    fitSideLegends
 ) {
-    for (const [orient, legendView] of Object.entries(legends)) {
+    for (const legendView of Object.values(legends)) {
         if (!legendView.isActive()) {
             continue;
         }
 
+        const { orient } = legendView;
         const offset = getExternalAxisOverhang(
             axes[
                 /** @type {import("../../spec/axis.js").AxisOrient} */ (orient)
             ]
         );
 
+        let coords = viewportCoords;
+        if (fitSideLegends && (orient === "left" || orient === "right")) {
+            const height = legendView.getHeight();
+            if (height > coords.height) coords = coords.modify({ height });
+        }
         const legendCoords = translateLegendCoords(
-            viewportCoords,
-            /** @type {import("../../spec/legend.js").LegendOrient} */ (orient),
+            coords,
+            orient,
             legendView,
             offset
         );

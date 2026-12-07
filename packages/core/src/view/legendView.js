@@ -1075,17 +1075,13 @@ export class LegendRegionView extends ContainerView {
         const cross = sizes.map((size) =>
             horizontal ? size.height : size.width
         );
-        const sumWithSpacing = (
-            /** @type {import("./layout/flexLayout.js").SizeDef[]} */ sizes
-        ) =>
+        // Negative gaps change the base size while the content keeps its bounds.
+        /** @param {import("./layout/flexLayout.js").SizeDef[]} sizes */
+        const sumWithSpacing = (sizes) =>
             sumSizeDefs([
                 ...sizes,
-                {
-                    px: this.#stackSpacing * Math.max(0, sizes.length - 1),
-                    grow: 0,
-                },
+                { px: (sizes.length - 1) * this.#stackSpacing },
             ]);
-
         const wrapped = this.#wrap && this.#lines && this.#lines.length > 1;
         const mainSize = wrapped ? { grow: 1, minPx: 0 } : sumWithSpacing(main);
         const crossSize = wrapped
@@ -1102,12 +1098,9 @@ export class LegendRegionView extends ContainerView {
     }
 
     getPerpendicularSize() {
-        const size = this.getSize();
-        return getSizeDefMinPx(
-            this.orient == "top" || this.orient == "bottom"
-                ? size.height
-                : size.width
-        );
+        return this.orient === "top" || this.orient === "bottom"
+            ? this.getHeight()
+            : this.getWidth();
     }
 
     getWidth() {
@@ -1174,14 +1167,13 @@ export class LegendRegionView extends ContainerView {
         context.pushView(this, coords);
         const legendViews = this.#getVisibleLegendViews();
         const horizontal = this.#direction == "horizontal";
-        const mainSizes = legendViews.map((legendView) => {
-            const size = legendView.getSize();
-            return horizontal ? size.width : size.height;
-        });
-        const crossSizes = legendViews.map((legendView) => {
-            const size = legendView.getSize();
-            return horizontal ? size.height : size.width;
-        });
+        const sizes = legendViews.map((legendView) => legendView.getSize());
+        const mainSizes = sizes.map((size) =>
+            horizontal ? size.width : size.height
+        );
+        const crossSizes = sizes.map((size) =>
+            horizontal ? size.height : size.width
+        );
         const lines = this.#lines ?? [legendViews.map((_, index) => index)];
         const lineCrossSizes = lines.map((line) =>
             getLargestSize(line.map((index) => crossSizes[index]))

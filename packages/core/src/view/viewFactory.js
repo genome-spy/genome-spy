@@ -352,6 +352,8 @@ export class ViewFactory {
         );
 
         try {
+            validatePlotAspectRatio(view);
+
             const data = view.spec.data;
             if (data && "lazy" in data) {
                 const preparation = prepareLazyDataSource(data.lazy);
@@ -392,6 +394,44 @@ export class ViewFactory {
         } finally {
             delete view.options.deferredScaleRegistrations;
         }
+    }
+}
+
+/** @param {View} view */
+function validatePlotAspectRatio(view) {
+    const { spec, layoutParent, aspectRatio } = view;
+    if (aspectRatio === undefined) {
+        return;
+    }
+
+    const fail = (/** @type {string} */ message) => {
+        throw new ViewError(message, view).withSpecLocation(spec, [
+            "aspectRatio",
+        ]);
+    };
+
+    if (!Number.isFinite(aspectRatio) || aspectRatio <= 0) {
+        fail("aspectRatio must be a positive, finite number.");
+    }
+    if (!(view instanceof UnitView || view instanceof LayerView)) {
+        fail("Set aspectRatio on a unit, layer, or multiscale plot.");
+    }
+    if (spec.width == null || spec.height !== undefined) {
+        fail("aspectRatio requires an explicit width and an omitted height.");
+    }
+    if (
+        spec.viewportWidth != null ||
+        !layoutParent
+            ?.getLayoutAncestors()
+            .every(
+                (view) =>
+                    view instanceof ConcatView &&
+                    view.spec.viewportWidth == null
+            )
+    ) {
+        fail(
+            "aspectRatio requires a plot nested only in concatenations, without viewportWidth on the plot or its ancestors."
+        );
     }
 }
 

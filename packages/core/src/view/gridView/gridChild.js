@@ -820,7 +820,12 @@ export default class GridChild {
      * @returns {boolean}
      */
     prepareLegendLayoutSize(width, height) {
-        return prepareLegendLayoutSize(this.legends, width, height);
+        return prepareLegendLayoutSize(
+            this.legends,
+            width,
+            height,
+            this.view.hasAspectRatioPlots()
+        );
     }
 
     /**

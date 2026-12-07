@@ -156,6 +156,25 @@ The following grid opens at its bottom-right corner:
 
 EXAMPLE examples/docs/grammar/composition/concat/viewport-anchors.json height=200
 
+## Aspect ratio
+
+Set an explicit `width` and omit `height` to let `aspectRatio` derive the
+plotting area's height from its width. Set
+`"width": "container", "aspectRatio": 1` on each plot in an `hconcat` to keep
+the plots square as they resize. An auto-height embed lets the page grow, and a
+chart below in a `vconcat` can keep a fixed height.
+
+The ratio is width divided by height. Axes, legends, titles, and padding reserve
+their own space. Vertical side legend groups stack in one column beside
+aspect-ratio plots and their enclosing grids.
+
+Use `aspectRatio` on standalone plots or plots inside concatenations. For
+layered or multiscale plots, set it on the outer plot.
+
+Set `viewportHeight` on the plot or a nested concat to scroll vertically.
+The ratio still applies to the full plotting area. Omit `viewportWidth` on
+the plot and all enclosing concats.
+
 ## Collapsed overhang
 
 Axes, titles, and legends normally reserve space outside the plot area. A view

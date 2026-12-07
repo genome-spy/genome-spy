@@ -1,5 +1,4 @@
-import { createLayoutResult } from "../../view/layout/layoutResult.js";
-import Rectangle from "../../view/layout/rectangle.js";
+import { settleCanvasLayout } from "../canvasLayout.js";
 import {
     getPerformanceProfiler,
     measurePerformance,
@@ -34,28 +33,14 @@ export default class WebGpuRenderCoordinator {
 
     computeLayout() {
         this.broadcast("layout");
-        this.surface.invalidateSize();
-        let remainingPasses = 5;
-        while (true) {
-            const layoutResult = this.#createLayoutResult();
-            if (!layoutResult) {
-                return;
-            }
-
-            if (!this.surface.invalidateSize()) {
-                this.#framePlan = this.#compileFramePlan(layoutResult);
-                this.#dirtyPickingBuffer = true;
-                this.onLayoutComputed(layoutResult);
-                this.broadcast("layoutComputed");
-                return;
-            }
-
-            remainingPasses--;
-            if (remainingPasses == 0) {
-                throw new Error(
-                    "Layout did not settle: canvas size kept changing."
-                );
-            }
+        const pass = settleCanvasLayout(this.viewRoot, this.surface, {
+            profile: true,
+        });
+        if (pass) {
+            this.#framePlan = this.#compileFramePlan(pass.layoutResult);
+            this.#dirtyPickingBuffer = true;
+            this.onLayoutComputed(pass.layoutResult);
+            this.broadcast("layoutComputed");
         }
     }
 
@@ -92,25 +77,6 @@ export default class WebGpuRenderCoordinator {
         );
         this.#dirtyPickingBuffer = false;
         profiler?.endFrame();
-    }
-
-    /** @returns {import("../../view/layout/layoutResult.js").default | undefined} */
-    #createLayoutResult() {
-        const size = this.surface.getLogicalCanvasSize();
-        if (isNaN(size.width) || isNaN(size.height)) {
-            return undefined;
-        }
-
-        return measurePerformance("layout", () =>
-            createLayoutResult(
-                this.viewRoot,
-                Rectangle.create(0, 0, size.width, size.height),
-                {
-                    devicePixelRatio: this.surface.getDevicePixelRatio(),
-                    renderingOptions: { firstFacet: true },
-                }
-            )
-        );
     }
 
     /**
