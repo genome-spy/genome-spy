@@ -200,7 +200,7 @@ accept either `Float32Array` or a synchronous column writer:
 ```ts
 interface Float32SeriesSource {
     readonly count: number;
-    writeTo(target: Float32Array): void;
+    writeTo(target: Float32Array): undefined;
 }
 
 // On Renderer
@@ -210,26 +210,31 @@ createSharedSeries<K extends string>(
 ```
 
 Core binds the writer to the immutable source column and row permutation of an
-accepted publication. It captures those inputs before creating the group. The
-writer applies the same quantitative normalization and `f32` narrowing as the
-prepared array path. Identify writer-backed groups by source column,
-permutation, logical count, and conversion. A data update creates a new
+accepted publication. Choose the writer path before materializing or caching
+prepared arrays. The writer applies the same quantitative normalization and
+`f32` narrowing as the array path. Identify writer-backed groups by source
+column, permutation, logical count, and conversion. A data update creates a new
 descriptor for any changed input.
 
-Validate the count, layout, and binding budget before filling GPU storage. Call
-the writer synchronously with a contiguous view of exactly `count` elements in
-the mapped upload range. The writer fills every element and the destination is
-valid for the duration of the call. If writing throws, release the unpublished
-allocation and leave the existing mark and group installed. Keep ordinary typed
-arrays as the other input form.
+Validate and capture the count, layout, and binding budget before filling GPU
+storage. The writer produces the same values on every permitted call, including
+fallback. During the call it reads its captured inputs and fills the contiguous
+destination of exactly `count` elements. The destination is scoped to the call
+and renderer calls from inside the writer are unsupported. An `undefined` return
+enforces synchronous writers in TypeScript. Check the return at runtime before
+publishing the upload. A thrown error or invalid return releases any staged
+allocation during mark creation or replacement. Prepare the upload before
+changing live bindings or leases.
 
 After a successful upload, a writer-backed group holds its GPU allocation and
 layout. Keep a small writer with the group while it can serve late local
-fallback. A mark that falls back can materialize its local series from that
-writer. The writer captures only the columns and permutation it needs. Release
-it when the last user leaves. Core supplies a fresh writer from the accepted
-publication when it recreates the group. Keep prepared arrays selectively where
-Core reads them, such as semantic-score range resolution.
+fallback. If the factory returns `undefined` for a device size limit, Core uses
+ordinary prepared arrays for just the columns the mark needs. If an accepted
+group later falls back at mark creation, materialize just that mark's referenced
+columns. Reuse its local arrays until the corresponding shared reference changes
+or the mark is disposed. Release the group's writer when the last user leaves.
+Keep prepared arrays selectively where Core reads them, such as semantic-score
+range resolution.
 
 ### Device loss
 
@@ -238,8 +243,9 @@ The renderer currently
 and the
 [Core surface reports the error](../../packages/core/src/rendering/webgpu/webGpuSurface.js).
 Keep shared handles tied to one renderer and device. An invalidated device's
-handles must be rejected even if the source columns are still available.
-[WebGPU device lifetime](https://www.w3.org/TR/webgpu/#devices)
+handles must be rejected even if the source columns are still available. Destroy
+the lost renderer before replay so its groups release their writers and source
+arrays. [WebGPU device lifetime](https://www.w3.org/TR/webgpu/#devices)
 
 Preserve the ability for Core to create a fresh writer from its latest accepted
 publication. A future recovery path could request a new device, rebuild the
@@ -248,6 +254,29 @@ Core's views, data, scales, and brushes. That path can regenerate shared
 coordinates from the dataflow without retaining prepared arrays for recovery.
 The milestones below cover replay on a fresh renderer. Automatic recovery
 belongs to separate work.
+
+## Extend sharing to categorical columns
+
+Once the shared `f32` path is verified, accept pre-encoded category IDs as
+`Uint8Array`, `Uint16Array`, or `Uint32Array` in the same factory. Marks still
+bind columns through `shared.column(name)`. Core can reuse a prepared category
+series when the source column, logical row order, category indexer, missing
+value handling, and integer width agree. A shared `cellGroup` color scale is a
+yearbook candidate. Check the `subclass` brush inputs separately because
+selection inputs can use their own indexers.
+[Dictionary ID mapping](../../packages/core/src/rendering/dictionaryIds.js) and
+[category series preparation](../../packages/core/src/rendering/webgpu/webGpuMarkAdapter.js)
+already define those IDs.
+
+Store `f32` coordinates and compact integer lanes in one read-only binding.
+Align each column's start to a word and pad its tail as needed. Put the byte
+offset and format in the group's layout so shader readers can extract narrow IDs
+from the backing words. Keep each mark's palette, scale, and selection lookups
+separate. A domain or palette change can reuse the binding when the encoded IDs
+stay the same. If an update widens a column, create a group with the new layout
+and use the existing mark recreation path for that shape change. Add matching
+typed writers only after measuring the value of avoiding prepared category
+arrays.
 
 ## Milestones and acceptance
 
@@ -275,11 +304,21 @@ belongs to separate work.
    `perf(webgpu-renderer): share immutable coordinate buffers`.
 3. **Write ordinary coordinates directly into upload storage.** Verify that a
    shared group produces identical coordinate bits and picks with arrays or
-   writers. Check that later marks reuse the shared upload, capacity fallback
-   can regenerate local values, and a failed writer leaves the previous binding
-   usable. Verify that updates use their accepted publication and a fresh
-   renderer can regenerate a group while rejecting handles from the old
-   renderer. Document when writers run and which inputs the renderer retains. On
-   the yearbook, compare first GPU completion, retained CPU coordinate bytes,
-   and source replacement against array-backed sharing. Commit as
+   writers. Check both fallback cases and that later shared marks reuse the
+   upload. Test failed writers during creation and replacement, including an
+   async callback, and verify that the previous binding still works. Verify that
+   updates use their accepted publication and that a fresh renderer can replay
+   it. Check stale handles both on the lost renderer and on the new one, and
+   confirm cleanup on destruction. Document writer replay and input ownership.
+   On the yearbook, compare first GPU completion, retained CPU coordinate bytes
+   in Core and the renderer, and source replacement against array-backed
+   sharing. Commit as
    `perf(webgpu): write shared coordinate columns directly to upload storage`.
+4. **Share compact category IDs after milestone 2.** Use the array-backed API.
+   Verify that a group with both coordinate and category inputs packs narrow
+   lanes when the row count is odd. Verify identical colors and brush membership
+   for a shared mapping and independent results for different mappings of the
+   same source column. Check a missing value and an update that widens an ID
+   column. Compare yearbook upload bytes and rendering with coordinates alone
+   shared, then document the accepted integer formats. Commit as
+   `perf(webgpu): share packed categorical columns`.
