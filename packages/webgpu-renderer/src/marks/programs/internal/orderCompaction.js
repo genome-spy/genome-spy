@@ -45,11 +45,12 @@ fn scanOrderCounts(lane: u32, width: u32, count: vec2<u32>) -> vec2<u32> {
 fn classifyOrder(@builtin(global_invocation_id) global: vec3<u32>,
                  @builtin(workgroup_id) group: vec3<u32>,
                  @builtin(local_invocation_index) lane: u32) {
-    let i = global.x;
+    let relative = global.x;
+    let i = globals.firstInstance + relative;
     var bucket = 0u;
     // Keep a device pixel of headroom for rounding differences between stages.
     // The vertex shader still tests the quad for its specific pass.
-    if (i < arrayLength(&orderRanks) &&
+    if (relative < arrayLength(&orderRanks) &&
         ${ordered ? "isInstanceVisibleUnordered" : "isInstanceVisible"}(i) &&
         ((globals.cullByVisibleRange.x <= 0.5 && globals.cullByVisibleRange.y <= 0.5) ||
             !isOutsideVisibleRangePadded(pointCenter(i), pointCullRadius(i) + 1.0 / globals.dpr))) {
@@ -66,9 +67,9 @@ fn classifyOrder(@builtin(global_invocation_id) global: vec3<u32>,
     let count = vec2<u32>(u32(bucket == 1u), u32(bucket == 2u));
     let sum = scanOrderCounts(lane, ${WORKGROUP_SIZE}u, count);
     if (lane == ${WORKGROUP_SIZE - 1}u) { orderGroups[group.x] = sum; }
-    if (i < arrayLength(&orderRanks)) {
+    if (relative < arrayLength(&orderRanks)) {
         let rank = select(sum.x - count.x, sum.y - count.y, bucket == 2u);
-        orderRanks[i] = (bucket << 30u) | rank;
+        orderRanks[relative] = (bucket << 30u) | rank;
     }
 }
 
@@ -104,7 +105,8 @@ fn scatterOrder(@builtin(global_invocation_id) global: vec3<u32>,
     if (bucket == 0u) { return; }
     let offsets = orderGroups[group.x];
     let offset = select(offsets.x, offsets.y, bucket == 2u);
-    orderOutput[offset + (rank & 0x3fffffffu)] = i;
+    // The scan is relative to the draw. Vertex access uses retained row indices.
+    orderOutput[offset + (rank & 0x3fffffffu)] = globals.firstInstance + i;
 }
 
 @vertex
@@ -182,7 +184,12 @@ function createPipelines(device, label, layouts, drawDescriptor, createPick) {
 
 /** @typedef {ReturnType<typeof createPipelines>} OrderCompactionPipelines */
 
-/** Per-mark resources for one complete, single-occurrence draw. */
+/** @param {number} count */
+function scratchSizes(count) {
+    return [count * 4, Math.ceil(count / WORKGROUP_SIZE) * 8, count * 4, 16];
+}
+
+/** Per-mark resources for one single-occurrence draw. */
 export class OrderCompaction {
     static shader = compactionShader;
     static supportsLayout = supportsLayout;
@@ -232,15 +239,23 @@ export class OrderCompaction {
         );
     }
 
-    /** @param {number} count @param {number} groups */
-    #prepare(count, groups) {
+    /** @param {number} count @param {number} seriesCount */
+    #prepare(count, seriesCount) {
         if (this.#boundCount === count) return;
         const { device, label } = this;
         this.#pipelines ??= this.getPipelines();
-        const sizes = [count * 4, groups * 8, count * 4, 16];
-        if (!this.#buffers.length || this.#buffers[0].size < sizes[0]) {
+        const sizes = scratchSizes(count);
+        const previousCapacity = (this.#buffers[0]?.size ?? 0) / 4;
+        if (count > previousCapacity) {
+            // Growing a range on each zoom step should reuse the allocation.
+            // Bind only the active range so the shader still scans that slice.
+            const capacity = Math.min(seriesCount, previousCapacity * 2);
+            const bufferSizes =
+                capacity > count && this.supportsCount(capacity)
+                    ? scratchSizes(capacity)
+                    : sizes;
             this.destroy();
-            this.#buffers = sizes.map((size, binding) =>
+            this.#buffers = bufferSizes.map((size, binding) =>
                 device.createBuffer({
                     label: gpuLabel(
                         label,
@@ -277,8 +292,8 @@ export class OrderCompaction {
     /** @param {number} count @param {Uint32Array} words @param {number} offset In bytes. */
     needsEncode(count, words, offset) {
         // The same staged inputs let drawing and picking share a list. A new
-        // viewport, DPR, or partition order changes these words. Changes to
-        // retained mark data and uniforms invalidate the list separately.
+        // viewport, DPR, range start, or partition order changes these words.
+        // Retained mark data and uniforms invalidate the list separately.
         return (
             !this.#cached ||
             this.#boundCount !== count ||
@@ -286,10 +301,10 @@ export class OrderCompaction {
         );
     }
 
-    /** @param {GPUComputePassEncoder} pass @param {GPUBindGroup} globals @param {number} offset @param {number} count @param {Uint32Array} words */
-    encode(pass, globals, offset, count, words) {
+    /** @param {GPUComputePassEncoder} pass @param {GPUBindGroup} globals @param {number} offset @param {number} count @param {number} seriesCount @param {Uint32Array} words */
+    encode(pass, globals, offset, count, seriesCount, words) {
         const groups = Math.ceil(count / WORKGROUP_SIZE);
-        this.#prepare(count, groups);
+        this.#prepare(count, seriesCount);
         this.invalidate();
         this.#globals.set(
             words.subarray(offset / 4, offset / 4 + this.#globals.length)

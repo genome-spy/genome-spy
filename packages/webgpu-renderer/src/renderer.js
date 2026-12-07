@@ -599,6 +599,7 @@ export class Renderer {
         floats[offset + 7] = y2;
         floats[offset + 8] = cullX ? 1 : 0;
         floats[offset + 9] = cullY ? 1 : 0;
+        integers[offset + 10] = draw.firstInstance;
         floats[offset + 12] = viewport.x;
         floats[offset + 13] = viewport.y;
         floats[offset + 14] = width;
@@ -1417,13 +1418,15 @@ export class Renderer {
                 (!draw.compactVisibility && (picking || !draw.orderPass))
             )
                 continue;
-            // The scan processes one complete retained series per draw list.
-            if (draw.requiredSampleCount !== 1 || draw.firstInstance !== 0)
-                continue;
+            if (draw.requiredSampleCount !== 1) continue;
             const mark = this._marks.get(draw.markId);
+            // Keep automatic order compaction on full draws. An explicit
+            // visibility hint lets a partial draw use the same scan.
             if (
                 mark &&
-                draw.instanceCount === mark.drawCount &&
+                (draw.compactVisibility ||
+                    (draw.firstInstance === 0 &&
+                        draw.instanceCount === mark.drawCount)) &&
                 mark._orderCompaction?.supportsCount(draw.instanceCount)
             ) {
                 candidates ??= new Map();
@@ -1649,7 +1652,8 @@ export class Renderer {
                 target
             );
             if (scissor.width <= 0 || scissor.height <= 0) continue;
-            const compaction = this._marks.get(draw.markId)._orderCompaction;
+            const mark = this._marks.get(draw.markId);
+            const compaction = mark._orderCompaction;
             this.#stageDrawGlobals(draw, target, picking, scissor);
             const offset = draw.uniformIndex * this.#globalUniformStride;
             const words = this.#globalUniformStaging.integers;
@@ -1663,6 +1667,7 @@ export class Renderer {
                 this.#globalBindGroup,
                 offset,
                 draw.instanceCount,
+                mark.drawCount,
                 words
             );
             this.#stagedCompactions.push(compaction);

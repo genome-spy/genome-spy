@@ -631,6 +631,25 @@ describe("WebGpuViewRenderingContext", () => {
 
     test("requests point compaction when the clipped axis is zoomed", () => {
         let zoomX = 1;
+        let scoreRangeActive = false;
+        mocks.getPackedMarkData.mockReturnValue({ data: [{}, {}, {}] });
+        mocks.getPackedMarkRange.mockReturnValue({
+            firstInstance: 0,
+            instanceCount: 3,
+        });
+        /** @type {any} */ (mocks.createWebGpuMarkConfig).mockReturnValueOnce({
+            definition: {},
+            config: {},
+            pointVisibility: {
+                /** @param {[number, number]} bounds */
+                resolveRange(bounds) {
+                    bounds[0] = 1;
+                    bounds[1] = 3;
+                    return scoreRangeActive;
+                },
+                isSparse: () => false,
+            },
+        });
         const surface = {
             getDevicePixelRatio: () => 1,
             getLogicalCanvasSize: () => ({ width: 300, height: 200 }),
@@ -667,6 +686,22 @@ describe("WebGpuViewRenderingContext", () => {
         expect(surface.prepareDraw.mock.calls[1][1]).toMatchObject({
             compactVisibility: "scissor",
             scissor: { x: 20, y: 0, width: 100, height: 200 },
+        });
+
+        scoreRangeActive = true;
+        context.render();
+        expect(surface.prepareDraw.mock.calls[2][1]).toMatchObject({
+            firstInstance: 1,
+            instanceCount: 2,
+            compactVisibility: "scissor",
+        });
+
+        zoomX = 1;
+        context.render();
+        expect(surface.prepareDraw.mock.calls[3][1]).toMatchObject({
+            firstInstance: 1,
+            instanceCount: 2,
+            compactVisibility: false,
         });
     });
 

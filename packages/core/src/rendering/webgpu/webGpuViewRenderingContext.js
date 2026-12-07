@@ -576,12 +576,7 @@ export default class WebGpuViewRenderingContext extends ViewRenderingContext {
         }
 
         refreshVisibleRange(occurrence, state, draw);
-        if (
-            state.mark.getType() === "point" &&
-            !draw.placement &&
-            firstInstance === 0 &&
-            instanceCount === state.packed.data.length
-        ) {
+        if (state.mark.getType() === "point" && !draw.placement) {
             const view = state.mark.unitView;
             const { clip, markClip } = occurrence;
             const clippedX =
@@ -590,8 +585,8 @@ export default class WebGpuViewRenderingContext extends ViewRenderingContext {
             const clippedY =
                 !!draw.scissor &&
                 (clip?.clipY || markClip === true || markClip === "y");
-            // Zoom on a clipped axis suggests that many quads fall outside
-            // the scissor, even when semantic zoom admits most scores.
+            // A score or index range can still contain many offscreen quads.
+            // Let the renderer cull within that range on a zoomed, clipped axis.
             const zoomedX =
                 (clippedX || draw.visibleRange?.cullX === true) &&
                 (view.getScaleResolution("x")?.getZoomLevel() ?? 1) >= 2;
@@ -601,7 +596,9 @@ export default class WebGpuViewRenderingContext extends ViewRenderingContext {
             draw.compactVisibility =
                 (clippedX && zoomedX) || (clippedY && zoomedY)
                     ? "scissor"
-                    : state.sparsePointVisibility || zoomedX || zoomedY;
+                    : firstInstance === 0 &&
+                      instanceCount === state.packed.data.length &&
+                      (state.sparsePointVisibility || zoomedX || zoomedY);
         } else if (draw.compactVisibility) {
             draw.compactVisibility = false;
         }

@@ -155,6 +155,36 @@ test("large circle draws preserve visibility and stable paint order", async ({
                 });
                 const pick = await renderer.pick(32, 32);
                 const fallback = await render([{ ...draw, firstInstance: 1 }]);
+
+                // This slice starts after a visible point and ends in a
+                // partial workgroup with a visible point in its last lane.
+                const range = {
+                    ...draw,
+                    firstInstance: 2,
+                    instanceCount: count - 2,
+                };
+                const compactRange = {
+                    ...range,
+                    compactVisibility: /** @type {const} */ ("scissor"),
+                };
+                const rangeDirect = await render([range]);
+                const ranged = await render([compactRange]);
+                const beforeShift = dispatches;
+                const shifted = await render([
+                    { ...compactRange, firstInstance: 1 },
+                ]);
+                const shiftBuild = dispatches - beforeShift;
+                const shiftedDirect = await render([
+                    { ...range, firstInstance: 1 },
+                ]);
+                renderer.renderPicking({ draws: [range] });
+                const rangeDirectPick = await renderer.pick(44, 32);
+                renderer.renderPicking({ draws: [compactRange] });
+                const rangePick = await renderer.pick(44, 32);
+                const small = await render([
+                    { ...compactRange, instanceCount: 4 },
+                ]);
+
                 const repeated = await render([draw, draw]);
                 // Reuse the allocated scratch buffers after discarding the last visible row.
                 mark.series.replace({
@@ -171,6 +201,14 @@ test("large circle draws preserve visibility and stable paint order", async ({
                     pick,
                     fallback,
                     shrunk,
+                    rangeDirect,
+                    ranged,
+                    shiftedDirect,
+                    shifted,
+                    shiftBuild,
+                    rangeDirectPick,
+                    rangePick,
+                    small: small.indirect,
                     repeated: repeated.indirect,
                     inactive: inactive.indirect,
                 });
@@ -206,6 +244,7 @@ test("large circle draws preserve visibility and stable paint order", async ({
             // draw must build a list that the pick pass can reuse.
             const edgeDraw = {
                 ...draw,
+                firstInstance: 1,
                 visibleRange: undefined,
                 compactVisibility: /** @type {const} */ ("scissor"),
                 viewport: { x: 5, y: 2, width: size, height: size },
@@ -297,11 +336,29 @@ test("large circle draws preserve visibility and stable paint order", async ({
         fallback,
         shrunk,
         pick,
+        rangeDirect,
+        ranged,
+        shiftedDirect,
+        shifted,
+        shiftBuild,
+        rangeDirectPick,
+        rangePick,
+        small,
         repeated,
         inactive,
     } of result.comparisons) {
         expect(compact).toEqual({ pixels: fallback.pixels, indirect: 1 });
         expect(fallback.indirect).toBe(0);
+        expect(ranged).toEqual({ pixels: rangeDirect.pixels, indirect: 1 });
+        expect(shifted).toEqual({
+            pixels: shiftedDirect.pixels,
+            indirect: 1,
+        });
+        expect(shifted.pixels).not.toEqual(ranged.pixels);
+        expect(shiftBuild).toBe(3);
+        expect(rangePick).toBe(rangeDirectPick);
+        expect(rangePick).toBe(7);
+        expect(small).toBe(0);
         // The cyan circle's center is beyond x2, and its visible edge remains.
         expect(compact.pixels.slice(4)).toEqual([
             128, 0, 0, 128, 0, 128, 128, 128,

@@ -122,9 +122,13 @@ predicate affects drawing and picking.
 
 ### Ordering large circle marks
 
-GPU compaction can apply when `order` is active and an unplaced circle mark
-appears once in the frame as a draw of its full instance range. The current
-cutoff is 100,000 instances, subject to the device's compute and buffer limits.
-The renderer classifies each point once and draws both partitions together,
-preserving each partition's paint order. This reduces redraw work during
-brushing and highlighting, especially when viewport culling is enabled.
+GPU compaction can apply to an unplaced circle mark that appears once in the
+frame. Active `order` can trigger it for a full draw. Use `compactVisibility` to
+request compaction for a draw with many invisible points, including a draw with
+a partial instance range. With `"scissor"`, the scan skips quads whose padded
+bounds miss the draw's clip. The cutoff is 100,000 candidate instances, subject
+to the device's compute and buffer limits.
+
+The renderer classifies each candidate once and draws the survivors together,
+preserving each partition's paint order. This reduces redraw work when both a
+score cutoff and the viewport limit which points are visible.
