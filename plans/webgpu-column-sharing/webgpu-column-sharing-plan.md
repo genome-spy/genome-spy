@@ -338,4 +338,18 @@ arrays.
   view API kept the shared upload count at one. The inserted mark remained
   pickable.
 
-Yearbook-specific verification is deferred while its specification is broken.
+### Yearbook on master `711ae4bea`
+
+Six interleaved Chrome 158 runs per build, with the HTTP cache disabled, loaded
+all 3,936,337 rows. The median time from navigation to first GPU completion fell
+from 2.08 s to 1.68 s. From the start of the first render, the corresponding
+medians were 813 ms and 539 ms.
+
+Point-series GPU buffers fell from 220,434,872 to 161,389,840 bytes. The branch
+uploaded one 66,917,752-byte shared buffer for four coordinates and the packed
+category column. The expression and tissue marks each used 47,236,044 bytes for
+their private series.
+
+Sampled row IDs and summary tables matched across builds. The same expression
+brush selected 556,167 cells on both builds and produced identical summary
+tables. Repeated canvas captures varied within each build.
