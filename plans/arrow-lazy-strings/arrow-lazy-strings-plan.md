@@ -35,13 +35,24 @@ Existing URL and in-memory Arrow callers use the same publication contract.
 
 Bind logical string values through the existing field and row helpers. Treat a
 null as a present cell and keep logical selection and repeated rows. Projection
-and ordinary reorderings should share storage. Physical gathers may use a shared
-row mapping where that fits the existing operator. Keep dense-array fast paths
-restricted to storage that supports direct indexing. Audit RegexFold and
-MergeFacets, which currently bind some columns by direct index. Also check
-expressions, domain reads, and collector/picking readback. A bulk string sort is
-the first consumer that needs explicit materialization or a sort-local cache.
-Preserve comparator semantics and avoid decoding repeatedly during comparisons.
+and ordinary reorderings should share storage. A same-column gather may use a
+shared row mapping, including the existing present-null padding used by gathers.
+Keep eager gathers where an existing multi-block operator coalesces interleaved
+runs into new storage. In particular, `selectOrderedRows` can coalesce
+interleaved dictionary-backed IPC batches and copy other selected fields.
+Include an ordered multi-batch readback case to protect that boundary.
+
+Expose an already-decoded dense backing to array-based consumers, including the
+expression compiler, when it directly describes the column's physical rows. This
+inspection must leave an unread backing lazy. Audit RegexFold and MergeFacets,
+which currently bind some columns by direct index.
+
+For a bulk string sort, decode the physical string column once when the sort
+covers the whole backing. For a partial selection, cache values only when the
+comparator reads them. Consider sorting paths with nested and secondary keys
+separately from decoding the root string, since pre-evaluating a comparison
+could read a property the comparator never visits. Use `numeric: false` for the
+single-field string-sort benchmark.
 
 ## Scope and compatibility
 
@@ -61,12 +72,15 @@ operators.
 ## Implementation and verification
 
 1. Add lazy backing and Arrow publication. Exercise a mixed Arrow IPC fixture
-   with direct and dictionary strings, nulls, numeric row ordering, projection,
-   and a collector read. Cover the plain Arrow path across batches.
+   with direct and dictionary strings, nulls, numeric row ordering, aliased
+   projection, and picking readback. Cover the plain Arrow path across batches
+   and the mixed IPC coalescing path, including nullable strings in output
+   order.
 2. Handle bulk string reads in Collect and audit the existing direct-index
-   adapters. Verify string sort ordering, selected or repeated rows, and
-   representative composed Arrow readback. Run the focused Core suites,
-   typecheck, and dataflow boundary check.
+   adapters. Verify string sort ordering, repeated rows, gather padding, and a
+   reader bound before the backing switch. Check dense access after the switch
+   and the expression fallback while a column is lazy. Run the focused Core
+   suites, typecheck, and dataflow boundary check.
 3. Compare the yearbook built from the same base and candidate in desktop Chrome
    with the same local dataset, cache policy, viewport, and WebGPU renderer.
    Record first-frame submission and embed time across multiple runs, verify the
