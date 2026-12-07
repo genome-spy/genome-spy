@@ -107,6 +107,25 @@ export function radixSortIntoLookupArray(arr, descending = false) {
     }
 
     let buffer = new Uint32Array(n);
+    // When the maximum is n, distinct positive ranks map directly to slots.
+    // Reserve row zero's slot with n so zero still marks unwritten slots.
+    // If a rank is zero or repeated, radix sort overwrites the same buffer.
+    if (max === n && arr instanceof Uint32Array && arr[0] !== 0) {
+        const firstSlot = descending ? n - arr[0] : arr[0] - 1;
+        buffer[firstSlot] = n;
+        let row = 1;
+        for (; row < n; row++) {
+            const rank = arr[row];
+            const slot = descending ? n - rank : rank - 1;
+            if (rank === 0 || buffer[slot] !== 0) break;
+            buffer[slot] = row;
+        }
+        if (row === n) {
+            buffer[firstSlot] = 0;
+            return buffer;
+        }
+    }
+
     const counts = new Uint32Array(2048);
     const firstDigit = descending ? counts.length - 1 : 0;
     const endDigit = descending ? -1 : counts.length;

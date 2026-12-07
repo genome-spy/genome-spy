@@ -72,6 +72,23 @@ test.each(cases)(
     }
 );
 
+test.each([
+    { keys: [3, 5, 1, 2, 4] },
+    { keys: [3, 5, 1, 2, 3] },
+    { keys: [3, 5, 1, 0, 4] },
+])("sorts Uint32 ranks stably in both directions: $keys", ({ keys }) => {
+    const ranks = Uint32Array.from(keys);
+    for (const descending of [false, true]) {
+        const expected = Array.from(ranks.keys()).sort((a, b) =>
+            descending ? keys[b] - keys[a] : keys[a] - keys[b]
+        );
+        expect(radixSortIntoLookupArray(ranks, descending)).toEqual(
+            Uint32Array.from(expected)
+        );
+    }
+    expect(Array.from(ranks)).toEqual(keys);
+});
+
 test("Both sorts match reference sorts across mixed safe-integer keys", () => {
     for (let seed = 1; seed <= 20; seed++) {
         const arr = generateArray(1000, seed).map((value, i) =>
