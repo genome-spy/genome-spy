@@ -1,14 +1,21 @@
 import {
     Column,
+    dictionary,
+    int8,
     tableFromArrays,
     tableFromColumns,
     tableToIPC,
+    utf8,
 } from "@uwdata/flechette";
 import { assert, expect, test } from "vitest";
 import arrow from "./arrow.js";
 import { makeReplacementDictionaryStream } from "./arrow.test.fixture.js";
 import { materializeRow, materializeRows } from "../columnar/block.js";
 import { isDictionaryColumn } from "../columnar/dictionaryColumn.js";
+import { snapshot } from "../columnar/collector.js";
+import { UNIQUE_ID_KEY } from "../columnar/kernels/identifierAllocator.js";
+import ColumnarReadout from "../columnarReadout.js";
+import { createCollect } from "../columnar/transforms/collect.js";
 import { createProject } from "../columnar/transforms/project.js";
 import { createMergeFacets } from "../columnar/transforms/mergeFacets.js";
 
@@ -32,14 +39,23 @@ test.each(/** @type {("file" | "stream")[]} */ (["file", "stream"]))(
 );
 
 test("publishes Arrow batches as typed columns with row-equivalent nested values", async () => {
-    const first = tableFromArrays({
-        position: Int32Array.of(4, 7),
-        bands: [[1, 3], null],
-    });
-    const second = tableFromArrays({
-        position: Int32Array.of(10),
-        bands: [[5]],
-    });
+    const types = { sample: utf8() };
+    const first = tableFromArrays(
+        {
+            position: Int32Array.of(4, 7),
+            bands: [[1, 3], null],
+            sample: ["Å", null],
+        },
+        { types }
+    );
+    const second = tableFromArrays(
+        {
+            position: Int32Array.of(10),
+            bands: [[5]],
+            sample: ["漢字"],
+        },
+        { types }
+    );
     const ipc = tableToIPC(
         tableFromColumns(
             first.names.map((name, index) => [
@@ -59,6 +75,58 @@ test("publishes Arrow batches as typed columns with row-equivalent nested values
     expect(
         Array.from({ length: block.length }, (_, i) => materializeRow(block, i))
     ).toEqual(await arrow(ipc));
+});
+
+test("reads aliased Arrow strings after sorting interleaved dictionary batches", async () => {
+    // Alternate rows from two IPC batches to exercise the mixed-column gather.
+    const ranks = Uint32Array.from({ length: 64 }, (_, i) =>
+        i < 32 ? 2 * i : 2 * (i - 32) + 1
+    );
+    const cell = (/** @type {number} */ rank) =>
+        rank % 8 ? `cell-${rank}` : null;
+    const group = (/** @type {number} */ rank) => (rank % 2 ? "b" : "a");
+    const table = tableFromArrays(
+        {
+            rank: ranks,
+            cell: Array.from(ranks, cell),
+            group: Array.from(ranks, group),
+            [UNIQUE_ID_KEY]: Uint32Array.from(ranks, (rank) => rank + 1),
+        },
+        {
+            maxBatchRows: 32,
+            types: { cell: utf8(), group: dictionary(utf8(), int8()) },
+        }
+    );
+    const ipc = tableToIPC(table, { format: "stream" });
+    const blocks = await arrow.readColumns(Uint8Array.from(ipc).buffer);
+    assert(Array.isArray(blocks));
+    expect(blocks).toHaveLength(2);
+    const file = { type: "file", url: "cells.arrow" };
+    const sort = createCollect({ sort: { field: "rank" } });
+    const project = createProject({
+        fields: ["cell", "group", UNIQUE_ID_KEY],
+        as: ["label", "group", UNIQUE_ID_KEY],
+    });
+    const sorted = sort.run(
+        [{ key: null, blocks: blocks.map((block) => ({ ...block, file })) }],
+        {},
+        {}
+    );
+    const readout = new ColumnarReadout();
+    readout.install({
+        status: "ready",
+        snapshot: snapshot(project.run(sorted, {}, {}), 1),
+    });
+
+    expect(Array.from(readout.getData(), ({ label }) => label)).toEqual(
+        Array.from({ length: 64 }, (_, rank) => cell(rank))
+    );
+    expect(readout.findDatumByUniqueId(10)).toEqual({
+        label: "cell-9",
+        group: "b",
+        [UNIQUE_ID_KEY]: 10,
+    });
+    expect(readout.findDatumByUniqueId(9)?.label).toBeNull();
 });
 
 test("preserves replacement dictionaries across IPC batches and logical reads", async () => {

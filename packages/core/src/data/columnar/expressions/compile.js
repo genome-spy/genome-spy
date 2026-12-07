@@ -8,6 +8,7 @@ import {
     getColumn,
     getDictionaryColumn,
 } from "../fields.js";
+import { decodedStringValues } from "../lazyStringColumn.js";
 import { hasCell } from "../nestedColumns.js";
 
 /** @typedef {import("estree").Node} Node */
@@ -393,6 +394,7 @@ export function compileColumnExpression(
                     )
                         return false;
                 }
+                column = decodedStringValues(column) ?? column;
                 if (!Array.isArray(column) && !ArrayBuffer.isView(column))
                     return false;
                 globals[read.slot] = column;

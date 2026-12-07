@@ -89,3 +89,33 @@ operators.
    comparable metric. Keep the measurements with the plan for review.
 
 Tentative implementation commit `perf(core): defer Arrow string decoding`.
+
+## Results
+
+Compared the default App development server on `origin/master` at `6570c8c9e`
+with the implementation. Used desktop Chrome 158, WebGPU, a 1600 × 900 viewport
+at 2× device scale, the same private yearbook asset, and disabled HTTP caching.
+Five paired runs alternated order. The frame milestone is the end of Core's
+first WebGPU frame submission on the CPU.
+
+| Median across five runs              | Baseline  | Lazy strings |
+| ------------------------------------ | --------- | ------------ |
+| Navigation to embed resolution       | 2.87 s    | 1.65 s       |
+| Navigation to first frame submission | 3.54 s    | 2.33 s       |
+| JS heap at embed resolution          | 542 MiB   | 379 MiB      |
+| JS heap at first frame submission    | 1,040 MiB | 628 MiB      |
+
+First-frame submission improved by 1.21 s (34%). Heap numbers are point-in-time
+Chrome measurements and are sensitive to GC timing. Both variants consumed the
+same 104 MiB gzip payload and published 3,936,337 cells. The candidate rendered
+the complete yearbook and returned the same IDs as the baseline for three
+reordered rows via both the collector and picking readout.
+
+In a separate CPU sampling pair, stacks under `readArrowColumns` accounted for
+1,157 ms before and 3 ms after. A separate diagnostic load counted zero `cellId`
+decodes through the first frame and six single-row decodes across the subsequent
+collector and picking checks.
+
+For a 100,000-row lexicographic sort of plain UTF-8 Arrow keys, median in-memory
+load plus sort was 35.1 ms before and 34.6 ms after over 11 alternating measured
+pairs in Node. Sort selections matched in every run.

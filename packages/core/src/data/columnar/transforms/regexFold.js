@@ -6,6 +6,7 @@ import {
     isDictionaryColumn,
 } from "../dictionaryColumn.js";
 import { getColumn, markDenseColumn } from "../fields.js";
+import { isLazyStringColumn } from "../lazyStringColumn.js";
 import { hasCell, isList, isStruct, readCell } from "../nestedColumns.js";
 
 /**
@@ -101,7 +102,11 @@ export function createRegexFold(
                     if (!column) return () => undefined;
                     if (isDictionaryColumn(column))
                         return bindDictionaryField(column);
-                    if (isList(column) || isStruct(column))
+                    if (
+                        isList(column) ||
+                        isStruct(column) ||
+                        isLazyStringColumn(column)
+                    )
                         return (row) => readCell(column, row);
                     return (row) => column[row];
                 };

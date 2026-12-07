@@ -2,7 +2,8 @@ import FlatQueue from "flatqueue";
 import { physicalIndex, rowCount } from "../block.js";
 import { bindSharedField } from "../blockRows.js";
 import { fieldPath, firstMissingCell, markDenseColumn } from "../fields.js";
-import { isList, isStruct } from "../nestedColumns.js";
+import { isLazyStringColumn } from "../lazyStringColumn.js";
+import { isList, isStruct, readCell } from "../nestedColumns.js";
 import {
     bindDictionaryField,
     isDictionaryColumn,
@@ -33,11 +34,13 @@ function describeBlock(block) {
         block,
         names,
         columns,
-        readers: columns.some(isDictionaryColumn)
+        readers: columns.some(
+            (column) => isDictionaryColumn(column) || isLazyStringColumn(column)
+        )
             ? columns.map((column) =>
                   isDictionaryColumn(column)
                       ? bindDictionaryField(column)
-                      : (/** @type {number} */ row) => column[row]
+                      : (/** @type {number} */ row) => readCell(column, row)
               )
             : undefined,
         shape: complete ? JSON.stringify(names) : undefined,

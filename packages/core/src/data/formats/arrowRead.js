@@ -2,6 +2,7 @@ import { Column, tableFromIPC, Type } from "@uwdata/flechette";
 import { dictionaryColumn } from "../columnar/dictionaryColumn.js";
 import { markDenseColumn } from "../columnar/fields.js";
 import { packRows } from "../columnar/fromRows.js";
+import { lazyStringColumn } from "../columnar/lazyStringColumn.js";
 
 /** @typedef {import("../columnar/block.js").Block} Block */
 /** @typedef {import("../columnar/dictionaryColumn.js").Dictionary} Dictionary */
@@ -40,9 +41,31 @@ export function readArrowColumns(buffer) {
         return readDictionaryBatches(table);
     }
 
-    const columns = table.toColumns();
-    for (const column of Object.values(columns)) markDenseColumn(column);
+    const columns = Object.fromEntries(
+        table.names.map((name, i) => [name, readColumn(table.getChildAt(i))])
+    );
     return { length, columns };
+}
+
+/** @param {Column<unknown>} column @returns {Block["columns"][string]} */
+function readColumn(column) {
+    const type = column.type.typeId;
+    if (
+        type === Type.Utf8 ||
+        type === Type.LargeUtf8 ||
+        type === Type.Utf8View
+    ) {
+        const strings = /** @type {Column<string>} */ (column);
+        return lazyStringColumn(strings.length, {
+            read: (row) => strings.at(row),
+            decodeAll: () =>
+                /** @type {(string | null)[]} */ (strings.toArray()),
+        });
+    }
+
+    const values = column.toArray();
+    markDenseColumn(values);
+    return values;
 }
 
 /** @param {Column<unknown>["type"]} type */
@@ -84,9 +107,7 @@ function readDictionaryBatches(table) {
                     ];
                 }
 
-                const values = new Column([batch], column.type).toArray();
-                markDenseColumn(values);
-                return [name, values];
+                return [name, readColumn(new Column([batch], column.type))];
             })
         );
         return { length, columns };
