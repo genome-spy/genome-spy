@@ -1198,14 +1198,28 @@ describe("WebGpuSurface", () => {
 
     test("scale-only updates retain unrelated values while style transactions and replacements stay live", async () => {
         const { view } = await createHeadlessEngine({
-            params: [{ name: "dotSize", value: 4 }],
+            params: [
+                { name: "dotSize", value: 4 },
+                { name: "baseFraction", value: 0.25 },
+                { name: "selectedFraction", value: 0.25 },
+                {
+                    name: "brush",
+                    select: { type: "interval", encodings: ["x"] },
+                },
+            ],
             data: {
                 values: [
                     { x: 0, score: 0.25 },
                     { x: 4, score: 0.75 },
                 ],
             },
-            mark: { type: "point", semanticZoomFraction: 0.25 },
+            mark: {
+                type: "point",
+                semanticZoomFraction: {
+                    base: { expr: "baseFraction" },
+                    selected: { expr: "selectedFraction" },
+                },
+            },
             encoding: {
                 x: {
                     field: "x",
@@ -1214,7 +1228,10 @@ describe("WebGpuSurface", () => {
                     axis: null,
                 },
                 y: { value: 0.5 },
-                fill: { value: "black" },
+                fill: {
+                    condition: { param: "brush", value: "red" },
+                    value: "black",
+                },
                 stroke: { value: null },
                 size: { value: { expr: "dotSize" } },
                 semanticScore: {
@@ -1232,9 +1249,13 @@ describe("WebGpuSurface", () => {
         const translated = createWebGpuMarkConfig(point.mark, coords);
         const config = /** @type {any} */ (translated.config);
         const thresholdSet = vi.fn();
+        const selectedThresholdSet = vi.fn();
         const ySet = vi.fn();
         Object.assign(mocks.handle.values, { y: { default: { set: ySet } } });
-        mocks.handle.scalarSlots = { semanticThreshold: { set: thresholdSet } };
+        mocks.handle.scalarSlots = {
+            semanticThreshold: { set: thresholdSet },
+            selectedSemanticThreshold: { set: selectedThresholdSet },
+        };
         const surface = new WebGpuSurface(
             /** @type {any} */ ({
                 container: document.body,
@@ -1269,6 +1290,31 @@ describe("WebGpuSurface", () => {
             0, 2,
         ]);
         expect(thresholdSet).toHaveBeenCalledExactlyOnceWith(0.5);
+        expect(selectedThresholdSet).toHaveBeenLastCalledWith(0.5);
+
+        const revision = point.mark.getRenderingRevision("resources");
+        view.paramRuntime.setValue("selectedFraction", 0.375);
+        await view.paramRuntime.whenPropagated();
+        expect(point.mark.getRenderingRevision("resources")).toBeGreaterThan(
+            revision
+        );
+        surface.updateMark(
+            point.mark,
+            translated.definition,
+            config,
+            translated.properties
+        );
+        expect(selectedThresholdSet).toHaveBeenLastCalledWith(0.375);
+
+        view.paramRuntime.setValue("baseFraction", 0.375);
+        await view.paramRuntime.whenPropagated();
+        surface.updateMark(
+            point.mark,
+            translated.definition,
+            config,
+            translated.properties
+        );
+        expect(thresholdSet).toHaveBeenLastCalledWith(0.375);
 
         view.paramRuntime.runInTransaction(() => {
             view.paramRuntime.setValue("dotSize", 8);

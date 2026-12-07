@@ -937,7 +937,6 @@ function createPointConfig(mark, data, coords) {
         "fillGradientStrength",
         "inwardStroke",
         "minPickingSize",
-        "semanticZoomFraction",
     ]);
     const visibility = createPointVisibilityConfig(mark, data);
     const shape = createPointShapeConfig(mark, data);
@@ -1048,23 +1047,37 @@ function createPointVisibilityConfig(mark, data) {
 
     const accessor = encoder.branches[0].accessor;
     const scoreData = toFloat32Array(mark, "semanticScore", data, accessor);
-    const overrides = collectSamplingSelections(
-        collectAppearanceSelections(mark.encoders)
-    );
-    const selections = overrides.map((leaf) =>
-        createSelectionCondition(mark, leaf)
-    );
     const point = /** @type {import("../../marks/point.js").default} */ (mark);
+    const appearance = collectAppearanceSelections(mark.encoders);
+    const overrides = collectSamplingSelections(appearance);
+    const selections = (
+        point.hasSemanticSelectionFraction
+            ? collectSamplingSelections(appearance, true)
+            : overrides
+    ).map((selection) => createSelectionCondition(mark, selection));
     const threshold = liveValue(() => point.getSemanticThreshold(), "f32");
+    const selectedThreshold =
+        point.hasSemanticSelectionFraction && selections.length
+            ? liveValue(() => point.getSemanticThreshold("selected"), "f32")
+            : undefined;
     const scorePredicate = {
         compare: ">=",
         left: { input: "semanticScoreInput" },
         right: { slot: "semanticThreshold" },
     };
-    const visibleWhen =
-        selections.length > 0
-            ? { any: [...selections, scorePredicate] }
-            : scorePredicate;
+    const boosted = selectedThreshold && {
+        all: [
+            { ...scorePredicate, right: { slot: "selectedSemanticThreshold" } },
+            { any: selections },
+        ],
+    };
+    const visibleWhen = selections.length
+        ? {
+              any: boosted
+                  ? [scorePredicate, boosted]
+                  : [...selections, scorePredicate],
+          }
+        : scorePredicate;
 
     return {
         inputs: {
@@ -1075,21 +1088,37 @@ function createPointVisibilityConfig(mark, data) {
         },
         scalarSlots: {
             semanticThreshold: threshold,
+            ...(selectedThreshold && {
+                selectedSemanticThreshold: selectedThreshold,
+            }),
         },
         visibleWhen,
         pointVisibility: {
-            // A brush can restore points anywhere in the draw. Narrow the
-            // score range only when every visibility override is known empty.
             /** @param {[number, number]} range */
-            resolveRange: (range) =>
-                !overrides.some((leaf) => {
-                    if (!("param" in leaf)) return true;
-                    const value = mark.unitView.paramRuntime.findValue(
-                        leaf.param
-                    );
-                    return value == null || isSelectionActive(value);
-                }) &&
-                resolveSemanticPointRange(scoreData, threshold.value, range),
+            resolveRange: (range) => {
+                const active =
+                    selections.length > 0 &&
+                    overrides.some((leaf) => {
+                        if (!("param" in leaf)) return true;
+                        const value = mark.unitView.paramRuntime.findValue(
+                            leaf.param
+                        );
+                        return value == null || isSelectionActive(value);
+                    });
+                // Bound the draw by the lower cutoff. An unrestricted
+                // selection still needs the full draw-list fallback.
+                const selected = active
+                    ? (selectedThreshold?.value ?? -Infinity)
+                    : Infinity;
+                return (
+                    selected !== -Infinity &&
+                    resolveSemanticPointRange(
+                        scoreData,
+                        Math.min(threshold.value, selected),
+                        range
+                    )
+                );
+            },
             // The scan pays off when it replaces enough vertex work. This
             // estimate counts score survivors before a brush restores points.
             isSparse: () => point.getSemanticVisibleFraction() <= 0.5,

@@ -109,14 +109,17 @@ export default class WebGLPointMark extends WebGLMark {
      */
     prepareRender(options) {
         const ops = super.prepareRender(options);
+        const mark = /** @type {import("../../../marks/point.js").default} */ (
+            this.mark
+        );
 
         ops.push(() => {
             // TODO: Use bindUniformBlock if none of the uniform has changed
             setBlockUniforms(this.markUniformInfo, {
                 uScaleFactor: this.#getGeometricScaleFactor(),
-                uSemanticThreshold: /** @type {any} */ (
-                    this.mark
-                ).getSemanticThreshold(),
+                uSemanticThreshold: mark.getSemanticThreshold(),
+                uSelectedSemanticThreshold:
+                    mark.getSemanticThreshold("selected"),
             });
             this.markUniformsAltered = true;
         });

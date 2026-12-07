@@ -10,6 +10,7 @@ layout(std140) uniform Mark {
 
     uniform mediump float uZoomLevel;
     uniform highp float uSemanticThreshold;
+    uniform highp float uSelectedSemanticThreshold;
 
     uniform mediump float uGradientStrength;
 

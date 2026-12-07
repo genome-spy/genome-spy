@@ -909,10 +909,13 @@ export default class WebGLMark {
             );
         }
 
-        // Check membership in any selection referenced by conditional encoders.
-        const conditions = collectSamplingSelections(appearanceSelections).map(
-            (leaf) => emitSelectionPredicateGlsl(leaf, emitSelectionLeaf)
-        );
+        const conditions = collectSamplingSelections(
+            appearanceSelections,
+            this.mark.getType() === "point" &&
+                /** @type {import("../../../marks/point.js").default} */ (
+                    this.mark
+                ).hasSemanticSelectionFraction
+        ).map((leaf) => emitSelectionPredicateGlsl(leaf, emitSelectionLeaf));
 
         scaleCode.push(
             "bool isDatumSelected() {\n" +

@@ -61,20 +61,13 @@ EXAMPLE examples/docs/grammar/mark/point/geometric-zoom.json
 
 ### Semantic zoom
 
-The score-based semantic zoom adjusts the point visibility by coupling a score
-threshold to current zoom level. The `semanticScore` channel enables the
-semantic zoom and specifies the score field. The `semanticZoomFraction` property
-controls the fraction of rows to show in the fully zoomed-out view, i.e.,
-it specifies the threshold score. The fraction is scaled as the viewport is
-zoomed. Thus, if the data is distributed roughly uniformly along the zoomed
-axis, roughly constant number of points are visible at all zoom levels. The
-score can be _arbitrarily distributed_, as the threshold is computed using
-_p_-quantiles.
+Encode a score field in `semanticScore` to reveal lower-scoring points as you
+zoom in. The `semanticZoomFraction` property sets the fraction eligible to draw
+at the initial zoom. GenomeSpy converts that fraction to a score cutoff using
+the mark's score distribution. As you zoom in, the cutoff relaxes.
 
-The example below has 200 000 semi-randomly generated points with an
-exponentially distributed score. As the view is zoomed in, new points appear.
-Their number in the viewport stays approximately constant until the lowest
-possible score has been reached.
+The example below starts with about 0.2% of 200,000 points, ranked by score.
+Zoom in to reveal more points.
 
 EXAMPLE examples/docs/grammar/mark/point/semantic-zoom.json
 
@@ -83,3 +76,28 @@ EXAMPLE examples/docs/grammar/mark/point/semantic-zoom.json
     The score-based semantic zoom is great for filtering point mutations and
     indels that are scored using [CADD](https://cadd.gs.washington.edu/),
     for example.
+
+#### Baseline and selected fractions
+
+Use the object form of `semanticZoomFraction` to show more detail in an active
+[appearance selection](../parameters.md#selection-and-semantic-zoom). Both
+fractions use the whole mark's score distribution and scale with zoom.
+
+SCHEMA SemanticZoomFractions
+
+At the initial zoom, this mark can draw the highest-scoring 8% of its points.
+It can also draw selected points whose scores fall in the top 12%.
+
+```json
+{
+  "type": "point",
+  "semanticZoomFraction": {
+    "base": 0.08,
+    "selected": 0.12
+  }
+}
+```
+
+Set both fractions to the same value below 1 to give all points the same
+cutoff. Use an [expression reference](../expressions.md) for either fraction to
+make it respond to a parameter, such as a brush-size estimate.

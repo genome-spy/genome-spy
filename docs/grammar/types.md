@@ -129,6 +129,10 @@ SCHEMA BuiltInThemeName
 
 See the [CategoricalCoverageParams documentation](transform/categorical-coverage.md#parameters).
 
+## CategoryProjectionTarget
+
+SCHEMA CategoryProjectionTarget
+
 ## CategorySelectionChannel
 
 SCHEMA CategorySelectionChannel
@@ -901,6 +905,10 @@ See the [SelectionDomainRef documentation](scale.md#properties).
 
 SCHEMA SelectionExtent
 
+## SelectionFieldTarget
+
+SCHEMA SelectionFieldTarget
+
 ## SelectionFilterParams
 
 See the [SelectionFilterParams documentation](transform/filter.md#selection-predicate).
@@ -924,6 +932,10 @@ SCHEMA SelectionPredicateOperand
 ## SelectionUnionTest
 
 SCHEMA SelectionUnionTest
+
+## SemanticZoomFractions
+
+See the [SemanticZoomFractions documentation](mark/point.md#baseline-and-selected-fractions).
 
 ## SeparatorProps
 

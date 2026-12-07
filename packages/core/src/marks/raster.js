@@ -307,7 +307,7 @@ export default class RasterMark extends Mark {
                 .values()
                 .map(({ tree }) => tree)
                 .filter((tree) => tree !== undefined)
-                .flatMap(selectionPredicateLeaves)
+                .flatMap((tree) => selectionPredicateLeaves(tree))
                 .filter((leaf) => "type" in leaf)
                 .toArray();
             for (const { type, projections } of memberships) {

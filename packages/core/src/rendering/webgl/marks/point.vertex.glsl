@@ -23,11 +23,6 @@ const float TICK_LEFT = 11.0;
 const float X = 12.0;
 const float PLUS = 13.0;
 
-float computeSemanticThresholdFactor() {
-    // TODO: add smooth transition
-    return getScaled_semanticScore() >= uSemanticThreshold ? 1.0 : 0.0;
-}
-
 // TODO: Move this into common.glsl or something
 vec2 getDxDy() {
 #if defined(dx_DEFINED) || defined(dy_DEFINED)
@@ -42,12 +37,10 @@ void main(void) {
 
     float shapeAngle = 0.0;
 
-    // Selected points should always be visible
-    float semanticThresholdFactor = isDatumSelected()
-        ? 1.0
-        : computeSemanticThresholdFactor();
-
-    if (semanticThresholdFactor <= 0.0) {
+    float score = getScaled_semanticScore();
+    bool allowSelected = score >= uSelectedSemanticThreshold ||
+        (isinf(uSelectedSemanticThreshold) && uSelectedSemanticThreshold < 0.0);
+    if (!(score >= uSemanticThreshold || (allowSelected && isDatumSelected()))) {
         gl_PointSize = 0.0;
         // Place the vertex outside the viewport. The default (0, 0) makes this super-slow
         // on Apple Silicon. Probably related to the tile-based GPU architecture.
@@ -92,9 +85,7 @@ void main(void) {
     }
 
     float align = lineShape ? (uInwardStroke ? 0.0 : 1.0) : uStrokeAlign;
-    float diameter = sqrt(size) *
-        uScaleFactor *
-        semanticThresholdFactor;
+    float diameter = sqrt(size) * uScaleFactor;
 
     // Clamp minimum size and adjust opacity instead. Yields more pleasing result,
     // no flickering etc.

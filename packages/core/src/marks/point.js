@@ -21,15 +21,34 @@ export function pointStrokeAlign(value) {
 
 /** @extends {Mark<import("../spec/mark.js").PointProps>} */
 export default class PointMark extends Mark {
-    #semanticZoomFraction = () => 0;
+    /** @type {(() => number) | undefined} */
+    #semanticZoomFraction;
+
+    /** @type {(() => number) | undefined} */
+    #selectedSemanticZoomFraction;
+
+    #semanticResourceRevision = 0;
 
     /** @type {((datum: import("../data/dataReadout.js").Datum) => boolean)[]} */
     #samplingSelections = [];
 
     initializeEncoders() {
         super.initializeEncoders();
+        if (!this.#semanticZoomFraction) {
+            const fraction = this.properties.semanticZoomFraction ?? 0;
+            if (typeof fraction === "number" || isExprRef(fraction)) {
+                this.#semanticZoomFraction = this.#bindFraction(fraction);
+            } else {
+                this.#semanticZoomFraction = this.#bindFraction(fraction.base);
+                this.#selectedSemanticZoomFraction = this.#bindFraction(
+                    fraction.selected
+                );
+            }
+        }
+
         this.#samplingSelections = collectSamplingSelections(
-            collectAppearanceSelections(this.encoders)
+            collectAppearanceSelections(this.encoders),
+            this.hasSemanticSelectionFraction
         ).map((leaf) =>
             compileSelectionPredicateTree(leaf, (name) =>
                 this.unitView.paramRuntime.findValue(name)
@@ -49,23 +68,34 @@ export default class PointMark extends Mark {
     /** @param {import("../view/unitView.js").default} unitView */
     constructor(unitView) {
         super(unitView);
-        const szf = this.properties.semanticZoomFraction;
-        if (szf != null) {
-            if (isExprRef(szf)) {
-                const fn = this.unitView.paramRuntime.watchExpression(szf, () =>
-                    this.unitView.context.animator.requestRender()
-                );
-                this.#semanticZoomFraction = fn;
-            } else {
-                this.#semanticZoomFraction = () => szf;
-            }
-        }
 
         if ("geometricZoomBound" in this.properties) {
             console.warn(
                 'geometricZoomBound is deprecated. Use something like the following instead: "size": { "expr": "min(0.5 * pow(zoomLevel, 2), 200)" }.'
             );
         }
+    }
+
+    /** @param {number | import("../spec/parameter.js").ExprRef} fraction */
+    #bindFraction(fraction) {
+        return isExprRef(fraction)
+            ? this.unitView.paramRuntime.watchExpression(fraction, () => {
+                  this.#semanticResourceRevision++;
+                  this.unitView.context.animator.requestRender();
+              })
+            : () => fraction;
+    }
+
+    /** @param {Parameters<Mark["getRenderingRevision"]>[0]} kind */
+    getRenderingRevision(kind) {
+        return (
+            super.getRenderingRevision(kind) +
+            (kind === "configuration" ? 0 : this.#semanticResourceRevision)
+        );
+    }
+
+    get hasSemanticSelectionFraction() {
+        return this.#selectedSemanticZoomFraction !== undefined;
     }
 
     /** @returns {import("../spec/channel.js").Channel[]} */
@@ -150,31 +180,31 @@ export default class PointMark extends Mark {
         }
     }
 
-    getSemanticVisibleFraction() {
-        return clamp(
-            this.#semanticZoomFraction() * this.unitView.getZoomLevel()
-        );
+    /** @param {"base" | "selected"} [kind] */
+    getSemanticVisibleFraction(kind = "base") {
+        const selected = kind === "selected";
+        const read = selected
+            ? this.#selectedSemanticZoomFraction
+            : this.#semanticZoomFraction;
+        if (!read) return selected ? 1 : 0;
+        const fraction = read() ?? 0;
+        return selected && fraction >= 1
+            ? 1
+            : clamp(fraction * this.unitView.getZoomLevel());
     }
 
-    getSemanticThreshold() {
-        if (!this.sampledSemanticScores) {
-            return -1;
-        } else if (this.sampledSemanticScores.length === 0) {
-            return -1;
-        }
-
-        const p = 1 - this.getSemanticVisibleFraction();
-        if (p <= 0) {
+    /** @param {"base" | "selected"} [kind] */
+    getSemanticThreshold(kind = "base") {
+        if (kind === "selected" && !this.hasSemanticSelectionFraction)
             return -Infinity;
-        } else if (p >= 1) {
-            return Infinity;
-        } else {
-            return quantileSorted(
-                /** @type {number[]} */ (
-                    /** @type {unknown} */ (this.sampledSemanticScores)
-                ),
-                p
-            );
-        }
+        if (!this.sampledSemanticScores?.length) return -1;
+
+        const p = 1 - this.getSemanticVisibleFraction(kind);
+        if (p <= 0) return -Infinity;
+        if (p >= 1) return Infinity;
+        const scores = /** @type {number[]} */ (
+            /** @type {unknown} */ (this.sampledSemanticScores)
+        );
+        return quantileSorted(scores, p);
     }
 }

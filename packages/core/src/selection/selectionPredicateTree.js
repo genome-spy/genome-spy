@@ -152,16 +152,20 @@ export function normalizeSelectionPredicateTree(condition) {
 /**
  * Walks membership and activity predicates in authored order.
  * @param {SelectionPredicateTree | ResolvedSelectionPredicate} tree
+ * @param {boolean} [positive] When supplied, track polarity through negation.
  * @returns {Generator<Extract<SelectionPredicateTree | ResolvedSelectionPredicate, {param: string} | {selectionActive: unknown}>>}
  */
-export function* selectionPredicateLeaves(tree) {
+export function* selectionPredicateLeaves(tree, positive) {
     if ("not" in tree) {
-        yield* selectionPredicateLeaves(tree.not);
+        yield* selectionPredicateLeaves(
+            tree.not,
+            positive === undefined ? undefined : !positive
+        );
     } else if ("all" in tree || "any" in tree) {
         for (const child of "all" in tree ? tree.all : tree.any) {
-            yield* selectionPredicateLeaves(child);
+            yield* selectionPredicateLeaves(child, positive);
         }
-    } else {
+    } else if (positive !== false) {
         yield tree;
     }
 }
@@ -196,15 +200,39 @@ export function isGradientIntervalPredicate(node) {
 }
 
 /**
- * Appearance references preserve each active record/positional match independently
- * of Boolean operators. Category and activity-only leaves do not bypass sampling.
+ * The scalar fraction admits each active record or positional match. The
+ * object form also requires the enclosing appearance condition to match.
  *
  * @param {readonly ResolvedSelectionPredicate[]} roots
+ * @param {boolean} [matchAppearance] Require the full appearance condition.
  * @returns {ResolvedSelectionPredicate[]}
  */
-export function collectSamplingSelections(roots) {
+export function collectSamplingSelections(roots, matchAppearance = false) {
+    if (matchAppearance) {
+        return roots.flatMap((root) => {
+            const matches = collectSamplingMatches(
+                selectionPredicateLeaves(root, true)
+            );
+            if (!matches.length || "type" in root) return matches;
+
+            // An empty selection can match an appearance condition. Require
+            // real membership in a positive branch before admitting extra rows.
+            return [{ all: [root, { any: matches }] }];
+        });
+    }
+
+    return collectSamplingMatches(
+        roots.values().flatMap((root) => selectionPredicateLeaves(root))
+    );
+}
+
+/**
+ * @param {Iterable<ResolvedSelectionPredicate | SelectionPredicateTree>} predicates
+ * @returns {ResolvedSelectionPredicate[]}
+ */
+function collectSamplingMatches(predicates) {
     const leaves = new Map();
-    for (const node of roots.values().flatMap(selectionPredicateLeaves)) {
+    for (const node of predicates) {
         if (
             "type" in node &&
             node.type !== "categories" &&

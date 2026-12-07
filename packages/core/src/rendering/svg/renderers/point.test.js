@@ -10,6 +10,78 @@ import { createEmbedParamNamespace } from "../../../paramRuntime/embedParamApi.j
 import { intervalSelection } from "../../../selection/index.js";
 
 describe("SVG point renderer", () => {
+    test("selected semantic zoom uses both brushes and reacts to both fractions", async () => {
+        const { view } = await createHeadlessEngine({
+            params: [
+                { name: "baseline", value: 0.25 },
+                { name: "detail", value: 0.75 },
+                {
+                    name: "brushX",
+                    select: { type: "interval", encodings: ["x"] },
+                },
+                {
+                    name: "brushY",
+                    select: { type: "interval", encodings: ["y"] },
+                },
+            ],
+            data: {
+                values: [
+                    { x: 0.2, y: 0.8, score: 1 },
+                    { x: 0.4, y: 0.8, score: 2 },
+                    { x: 0.6, y: 0.6, score: 3 },
+                    { x: 0.8, y: 0.8, score: 4 },
+                ],
+            },
+            mark: {
+                type: "point",
+                semanticZoomFraction: {
+                    base: { expr: "baseline" },
+                    selected: { expr: "detail" },
+                },
+            },
+            encoding: {
+                x: {
+                    field: "x",
+                    type: "quantitative",
+                    scale: { domain: [0, 1] },
+                },
+                y: {
+                    field: "y",
+                    type: "quantitative",
+                    scale: { domain: [0, 1] },
+                },
+                semanticScore: { field: "score" },
+                color: {
+                    condition: {
+                        test: {
+                            and: [{ param: "brushX" }, { param: "brushY" }],
+                        },
+                        value: "red",
+                    },
+                    value: "black",
+                },
+            },
+        });
+        const params = createEmbedParamNamespace(view);
+        const symbols = () =>
+            createSvg({
+                viewRoot: view,
+                logicalWidth: 200,
+                logicalHeight: 100,
+            }).svg.querySelectorAll('[data-mark-type="point"] circle');
+
+        expect(symbols()).toHaveLength(1);
+        params.get("brushX").setValue(intervalSelection({ x: [0.3, 0.7] }));
+        expect(symbols()).toHaveLength(3);
+        params.get("brushY").setValue(intervalSelection({ y: [0.7, 0.9] }));
+        expect(symbols()).toHaveLength(2);
+        params.get("detail").setValue(0.25);
+        expect(symbols()).toHaveLength(1);
+        params.get("baseline").setValue(0.5);
+        expect(symbols()).toHaveLength(2);
+        view.disposeSubtree();
+    });
+
     test("category focus preserves the sample while record and brush leaves retain their matches", async () => {
         const { view } = await createHeadlessEngine({
             params: [

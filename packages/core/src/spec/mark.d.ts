@@ -717,6 +717,17 @@ export interface TextProps
     logoLetters?: boolean | ExprRef;
 }
 
+export interface SemanticZoomFractions {
+    /** Baseline fraction of points to display at the initial zoom. */
+    base: number | ExprRef;
+
+    /**
+     * Fraction of points eligible for display through a matching active
+     * appearance selection. A value of `1` admits matching points at any zoom.
+     */
+    selected: number | ExprRef;
+}
+
 export interface PointProps
     extends
         MarkPropsBase,
@@ -797,11 +808,14 @@ export interface PointProps
     semanticScore?: number | ExprRef;
 
     /**
-     * TODO
+     * Fraction of points to display at the initial zoom, ranked by semantic
+     * score. A number or expression sets the baseline fraction and admits
+     * points that match an active appearance selection. The object form lets
+     * you set separate baseline and selected fractions.
      *
-     * **Default value:** `0.02`
+     * __Default value:__ `0.02`
      */
-    semanticZoomFraction?: number | ExprRef;
+    semanticZoomFraction?: number | ExprRef | SemanticZoomFractions;
 
     /**
      * Enables geometric zooming. The value is the base two logarithmic zoom level where the maximum

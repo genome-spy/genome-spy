@@ -83,6 +83,7 @@ export function visitPointInstances(mark, properties, options, visitor) {
     const xRange = /** @type {[number, number]} */ ([0, 0]);
     const yRange = /** @type {[number, number]} */ ([0, 0]);
     const semanticThreshold = mark.getSemanticThreshold();
+    const selectedSemanticThreshold = mark.getSemanticThreshold("selected");
     /** @type {PointInstance} */
     const instance = {
         datum: {},
@@ -102,9 +103,11 @@ export function visitPointInstances(mark, properties, options, visitor) {
 
     for (let i = start; i < end; i++) {
         const datum = data[i];
+        const score = encodeNumber(encoders.semanticScore, datum);
         if (
-            encodeNumber(encoders.semanticScore, datum) < semanticThreshold &&
-            !mark.isPreservedBySelection(datum)
+            score < semanticThreshold &&
+            (score < selectedSemanticThreshold ||
+                !mark.isPreservedBySelection(datum))
         ) {
             continue;
         }

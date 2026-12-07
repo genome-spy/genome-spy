@@ -205,6 +205,10 @@ independently of enclosing `and`, `or`, or `not` operators. Category selections,
 empty selections, and conditions used only for drawing order preserve no extra
 rows.
 
+With the object form of [point semantic zoom](mark/point.md#semantic-zoom),
+the selected cutoff applies to points that match the full appearance
+condition and a positive, active record or positional selection within it.
+
 ### Interval Selection
 
 Interval selections allow for selecting a range of rows along one or two
