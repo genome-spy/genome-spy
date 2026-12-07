@@ -119,3 +119,23 @@ collector and picking checks.
 For a 100,000-row lexicographic sort of plain UTF-8 Arrow keys, median in-memory
 load plus sort was 35.1 ms before and 34.6 ms after over 11 alternating measured
 pairs in Node. Sort selections matched in every run.
+
+## Implementation review follow-up
+
+Share cell-reader binding between field access, RegexFold, and MergeFacets.
+Parameter-selected expressions now use the field readers when the selected
+fields are known and present. An ungrouped sort can decode the primary flat
+string key in bulk when its selection has a full block's worth of rows. Sparse
+and secondary keys are decoded as the comparator reads them.
+
+A fresh five-pair Chrome run used the same baseline (`6570c8c9e`), data,
+viewport and cache policy. Median first-frame submission was 3.40 s with eager
+strings and 2.09 s with the follow-up. Median embed resolution was 2.71 s and
+1.46 s, respectively. The diagnostic load again counted zero `cellId` decodes
+before the frame and returned matching sampled picking IDs.
+
+In 11 alternating Node pairs for a 100,000-string Arrow payload, the eager
+baseline and follow-up took 7.1 ms and 0.6 ms for a 1,000-row selection. For a
+full permutation, they took 43.6 ms and 51.5 ms when the two sizes were
+interleaved. A run warmed with the full permutation first took 41.8 ms and 41.7
+ms. Sorted selections matched for both sizes.

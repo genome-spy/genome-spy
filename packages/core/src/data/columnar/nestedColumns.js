@@ -1,9 +1,11 @@
 import {
+    bindDictionaryField,
     gatherDictionaryColumn,
     isDictionaryColumn,
     isValidCode,
 } from "./dictionaryColumn.js";
 import {
+    decodedStringValues,
     gatherLazyStrings,
     isLazyStringColumn,
     readLazyString,
@@ -121,6 +123,21 @@ export function readFields(entries, row) {
         if (hasCell(column, row)) fields.push([name, readCell(column, row)]);
     }
     return Object.fromEntries(fields);
+}
+
+/** @param {Column | undefined} column @returns {(row: number) => unknown} */
+export function bindCellReader(column) {
+    if (!column) return () => undefined;
+    if (isDictionaryColumn(column)) return bindDictionaryField(column);
+    if (isLazyStringColumn(column)) {
+        const values = decodedStringValues(column);
+        return values
+            ? (row) => values[row]
+            : (row) => readLazyString(column, row);
+    }
+    if (isList(column) || isStruct(column))
+        return (row) => readCell(column, row);
+    return (row) => column[row];
 }
 
 /** @param {Column} column @param {number} row @returns {unknown} */

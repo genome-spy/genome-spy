@@ -13,7 +13,12 @@ test("decodes selected sort keys once and shares the decoded backing after a ful
     const label = lazyStringColumn(values.length, { read: decode, decodeAll });
     const block = { length: values.length, columns: { label } };
     /** @type {import("./block.js").Table} */
-    const input = [{ key: null, blocks: [block] }];
+    const input = [
+        {
+            key: null,
+            blocks: [{ ...block, selection: Uint32Array.of(3, 0, 1, 2) }],
+        },
+    ];
     const gather = gatherColumn(label, [2, -1, 2, 1]);
     const bound = bindField(
         { length: gather.length, columns: { label: gather } },
@@ -36,7 +41,8 @@ test("decodes selected sort keys once and shares the decoded backing after a ful
     expect(getDenseFlatColumn(block, "label")).toBeUndefined();
     expect(hasCell(gather, 1)).toBe(true);
 
-    sort.run(input, {}, {});
+    const [full] = sort.run(input, {}, {});
+    expect(Array.from(full.blocks[0].selection)).toEqual([1, 2, 0, 3]);
     expect(decodeAll).toHaveBeenCalledTimes(1);
     expect(getDenseFlatColumn(block, "label")).toBe(values);
     decode.mockClear();
@@ -79,9 +85,11 @@ test("expressions evaluate against both lazy and materialized strings", () => {
 });
 
 test("sorting keeps property access on secondary keys inside the comparator", () => {
+    const read = vi.fn(() => null);
+    const decodeAll = vi.fn(() => [null, null]);
     const label = lazyStringColumn(2, {
-        read: () => null,
-        decodeAll: () => [null, null],
+        read,
+        decodeAll,
     });
     const block = {
         length: 2,
@@ -91,4 +99,40 @@ test("sorting keeps property access on secondary keys inside the comparator", ()
     const [facet] = sort.run([{ key: null, blocks: [block] }], {}, {});
 
     expect(Array.from(facet.blocks[0].selection)).toEqual([1, 0]);
+    expect(read).not.toHaveBeenCalled();
+    expect(decodeAll).not.toHaveBeenCalled();
+});
+
+test("a parameter-selected field leaves unrelated strings unread", () => {
+    const values = ["one", null, "three"];
+    const tooltip = vi.fn(() => "details");
+    const block = {
+        length: values.length,
+        columns: {
+            label: lazyStringColumn(values.length, {
+                read: (row) => values[row],
+                decodeAll: () => values,
+            }),
+            tooltip: lazyStringColumn(values.length, {
+                read: tooltip,
+                decodeAll: () => values.map(tooltip),
+            }),
+        },
+    };
+    const formula = createFormula(
+        { expr: "datum[key]", as: "picked" },
+        compileExpression
+    );
+    const evaluate = (/** @type {string} */ key) => {
+        const [facet] = formula.run(
+            [{ key: null, blocks: [block] }],
+            { key },
+            {}
+        );
+        return Array.from(facet.blocks[0].columns.picked);
+    };
+
+    expect(evaluate("label")).toEqual(values);
+    expect(tooltip).not.toHaveBeenCalled();
+    expect(evaluate("absent")).toEqual([undefined, undefined, undefined]);
 });

@@ -3,11 +3,8 @@ import { physicalIndex, rowCount } from "../block.js";
 import { bindSharedField } from "../blockRows.js";
 import { fieldPath, firstMissingCell, markDenseColumn } from "../fields.js";
 import { isLazyStringColumn } from "../lazyStringColumn.js";
-import { isList, isStruct, readCell } from "../nestedColumns.js";
-import {
-    bindDictionaryField,
-    isDictionaryColumn,
-} from "../dictionaryColumn.js";
+import { bindCellReader, isList, isStruct } from "../nestedColumns.js";
+import { isDictionaryColumn } from "../dictionaryColumn.js";
 
 /** @typedef {import("../block.js").Block} Block */
 /** @typedef {Readonly<{key: readonly unknown[], members: readonly (readonly unknown[])[]}>} MergeGroup */
@@ -37,11 +34,7 @@ function describeBlock(block) {
         readers: columns.some(
             (column) => isDictionaryColumn(column) || isLazyStringColumn(column)
         )
-            ? columns.map((column) =>
-                  isDictionaryColumn(column)
-                      ? bindDictionaryField(column)
-                      : (/** @type {number} */ row) => readCell(column, row)
-              )
+            ? columns.map(bindCellReader)
             : undefined,
         shape: complete ? JSON.stringify(names) : undefined,
     };

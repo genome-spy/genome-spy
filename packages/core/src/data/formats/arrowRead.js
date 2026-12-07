@@ -49,12 +49,7 @@ export function readArrowColumns(buffer) {
 
 /** @param {Column<unknown>} column @returns {Block["columns"][string]} */
 function readColumn(column) {
-    const type = column.type.typeId;
-    if (
-        type === Type.Utf8 ||
-        type === Type.LargeUtf8 ||
-        type === Type.Utf8View
-    ) {
+    if (isUtf8(column.type)) {
         const strings = /** @type {Column<string>} */ (column);
         return lazyStringColumn(strings.length, {
             read: (row) => strings.at(row),
@@ -69,15 +64,15 @@ function readColumn(column) {
 }
 
 /** @param {Column<unknown>["type"]} type */
+function isUtf8(type) {
+    const id = type.typeId;
+    return id === Type.Utf8 || id === Type.LargeUtf8 || id === Type.Utf8View;
+}
+
+/** @param {Column<unknown>["type"]} type */
 function isStringDictionary(type) {
     if (type.typeId !== Type.Dictionary) return false;
-    const { dictionary, indices } = type;
-    return (
-        (dictionary.typeId === Type.Utf8 ||
-            dictionary.typeId === Type.LargeUtf8 ||
-            dictionary.typeId === Type.Utf8View) &&
-        indices.bitWidth <= 32
-    );
+    return type.indices.bitWidth <= 32 && isUtf8(type.dictionary);
 }
 
 /** @param {ReturnType<typeof tableFromIPC>} table @returns {Block[]} */

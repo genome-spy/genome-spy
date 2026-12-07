@@ -1,13 +1,10 @@
 import { mapBlocks, physicalIndex, rowCount } from "../block.js";
 import {
     allocateDictionaryCodes,
-    bindDictionaryField,
     dictionaryColumn,
-    isDictionaryColumn,
 } from "../dictionaryColumn.js";
 import { getColumn, markDenseColumn } from "../fields.js";
-import { isLazyStringColumn } from "../lazyStringColumn.js";
-import { hasCell, isList, isStruct, readCell } from "../nestedColumns.js";
+import { bindCellReader, hasCell, isList, isStruct } from "../nestedColumns.js";
 
 /**
  * @param {{columnRegex: string | string[], asValue: string | string[], skipRegex?: string, asKey?: string}} spec
@@ -97,19 +94,6 @@ export function createRegexFold(
                         Array.from(layout.samples.keys())
                     );
                 const sampleValues = codes ?? columns[sampleIndex];
-                /** @param {import("../block.js").Column | undefined} column @returns {(row: number) => unknown} */
-                const bind = (column) => {
-                    if (!column) return () => undefined;
-                    if (isDictionaryColumn(column))
-                        return bindDictionaryField(column);
-                    if (
-                        isList(column) ||
-                        isStruct(column) ||
-                        isLazyStringColumn(column)
-                    )
-                        return (row) => readCell(column, row);
-                    return (row) => column[row];
-                };
                 /** @type {{values: unknown[], read: (row: number) => unknown}[]} */
                 const retained = [];
                 /** @type {typeof retained} */
@@ -118,14 +102,17 @@ export function createRegexFold(
                     const column = getColumn(block, field);
                     const target =
                         isList(column) || isStruct(column) ? nested : retained;
-                    target.push({ values: columns[i], read: bind(column) });
+                    target.push({
+                        values: columns[i],
+                        read: bindCellReader(column),
+                    });
                 }
                 const samples = Array.from(
                     layout.samples,
                     ([sample, sources], code) => ({
                         key: codes ? code : sample,
                         reads: names.map((_, i) =>
-                            bind(getColumn(block, sources[i]))
+                            bindCellReader(getColumn(block, sources[i]))
                         ),
                     })
                 );

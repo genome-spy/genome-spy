@@ -372,32 +372,26 @@ export function compileColumnExpression(
             };
         }
 
+        /** @param {unknown} name */
+        const completeColumn = (name) => {
+            if (typeof name !== "string") return;
+            const column = getColumn(block, name);
+            if (column && firstMissingCell(block, column) === undefined)
+                return column;
+        };
         const complete =
-            !observesRecord &&
-            required.values().every((name) => {
-                const column = getColumn(block, name);
-                return column && firstMissingCell(block, column) === undefined;
-            });
+            !observesRecord && required.values().every(completeColumn);
         const indexed =
             complete &&
             columns.values().every((read) => {
-                let column;
-                if ("path" in read) {
-                    column = findColumnPath(block, read.path);
-                } else {
-                    const name = globals[read.parameter];
-                    if (typeof name !== "string") return false;
-                    column = getColumn(block, name);
-                    if (
-                        !column ||
-                        firstMissingCell(block, column) !== undefined
-                    )
-                        return false;
-                }
-                column = decodedStringValues(column) ?? column;
-                if (!Array.isArray(column) && !ArrayBuffer.isView(column))
+                const column =
+                    "path" in read
+                        ? findColumnPath(block, read.path)
+                        : completeColumn(globals[read.parameter]);
+                const storage = decodedStringValues(column) ?? column;
+                if (!Array.isArray(storage) && !ArrayBuffer.isView(storage))
                     return false;
-                globals[read.slot] = column;
+                globals[read.slot] = storage;
                 return true;
             });
         if (indexed) {
@@ -432,10 +426,28 @@ export function compileColumnExpression(
         // errors at the original evaluation point, in logical row order.
         authoredEvaluator ??= compileEvaluator(expr);
         const evaluate = authoredEvaluator.createEvaluator(globals);
+        let fields = required;
+        if (computedReads.size) {
+            // A resolved parameter can use the same field readers as static
+            // access, including when its string column has not been decoded.
+            fields = complete ? new Set(required) : undefined;
+            for (const parameter of computedReads.values()) {
+                const name = globals[parameter];
+                if (
+                    !fields ||
+                    typeof name !== "string" ||
+                    !completeColumn(name)
+                ) {
+                    fields = undefined;
+                    break;
+                }
+                fields.add(name);
+            }
+        }
         const readDatum =
-            observesRecord || computedReads.size
+            observesRecord || !fields
                 ? (/** @type {number} */ row) => materializeRow(block, row)
-                : bindStaticDatum(block, required, location);
+                : bindStaticDatum(block, fields, location);
         return {
             evaluate: (/** @type {number} */ row) => evaluate(readDatum(row)),
         };
