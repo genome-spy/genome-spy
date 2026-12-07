@@ -180,6 +180,7 @@ describe("generated core schema", () => {
         }
         for (const project of [
             { color: "shape" },
+            { color: { field: "state" } },
             { fill: "color" },
             { x: "x2" },
             { color: "x" },
@@ -200,7 +201,7 @@ describe("generated core schema", () => {
             ).toBe(true);
         }
         for (const project of [
-            { color: { field: "state" } },
+            { color: { field: 1 } },
             { encoding: "color" },
             { color: "x2" },
             { x: "size" },
