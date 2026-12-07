@@ -77,22 +77,6 @@ following example.
 
 EXAMPLE examples/docs/grammar/composition/concat/sizedef-layout.json height=150
 
-### Aspect ratio
-
-Set `aspectRatio` to derive a plot's height from its allocated width. For
-example, `"width": "container", "aspectRatio": 1` makes a responsive square
-plot. Put those properties on each plot in an `hconcat` to make the plots share
-the width and grow vertically. A separate chart below them in a `vconcat` can
-still specify its own fixed height. Use an auto-height embed container to let
-the page grow with the plots.
-
-The ratio is plot width divided by plot height. Axes, legends, titles, and
-padding have their own space. Vertically arranged side legend groups stack in
-one column beside ratio plots and their enclosing grids. Set an explicit
-`width` and leave `height` out. For layered or multiscale plots, set the ratio
-on the outer plot. The layout supports standalone plots and plots nested in
-concatenations without scrollable viewports.
-
 ### Step sizing
 
 For a view with a discrete positional scale, `width` or `height` can specify a
@@ -171,6 +155,21 @@ changes the number of label lanes.
 The following grid opens at its bottom-right corner:
 
 EXAMPLE examples/docs/grammar/composition/concat/viewport-anchors.json height=200
+
+## Aspect ratio
+
+Set an explicit `width` and omit `height` to let `aspectRatio` derive the
+plotting area's height from its width. Set
+`"width": "container", "aspectRatio": 1` on each plot in an `hconcat` to keep
+the plots square as they resize. An auto-height embed lets the page grow, and a
+chart below in a `vconcat` can keep a fixed height.
+
+The ratio is width divided by height. Axes, legends, titles, and padding reserve
+their own space. Vertical side legend groups stack in one column beside
+aspect-ratio plots and their enclosing grids.
+
+Use `aspectRatio` on standalone plots or plots inside non-scrollable
+concatenations. For layered or multiscale plots, set it on the outer plot.
 
 ## Collapsed overhang
 
