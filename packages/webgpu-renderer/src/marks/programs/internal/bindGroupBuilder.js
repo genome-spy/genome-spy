@@ -1,7 +1,7 @@
 import { gpuLabel } from "../../../utils/gpuLabel.js";
 
 /**
- * @typedef {{ name: string, role: "series"|"scaleTables"|"rangeTexture"|"rangeSampler"|"extraTexture"|"extraSampler"|"extraBuffer" }} ResourceLayoutEntry
+ * @typedef {import("../../shaders/markShaderBuilder.js").ResourceLayoutEntry} ResourceLayoutEntry
  *
  * @typedef {object} BindGroupBuildParams
  * @prop {GPUDevice} device
@@ -10,6 +10,7 @@ import { gpuLabel } from "../../../utils/gpuLabel.js";
  * @prop {GPUBuffer} uniformBuffer
  * @prop {ResourceLayoutEntry[]} resourceLayout
  * @prop {() => GPUBuffer | null} getSeriesBuffer
+ * @prop {() => GPUBuffer | undefined} [getSharedSeriesBuffer]
  * @prop {(name: string) => ReturnType<import("./scaleResources.js").ScaleResourceManager["getChannelResources"]>} getScaleResources
  * @prop {() => GPUBuffer | null} getScaleTableBuffer
  * @prop {Map<string, { texture: GPUTexture, sampler?: GPUSampler, width: number, height: number, format: GPUTextureFormat }>} extraTextures
@@ -29,6 +30,7 @@ export function buildBindGroup({
     uniformBuffer,
     resourceLayout,
     getSeriesBuffer,
+    getSharedSeriesBuffer,
     getScaleResources,
     getScaleTableBuffer,
     extraTextures,
@@ -44,8 +46,11 @@ export function buildBindGroup({
 
     let bindingIndex = 1;
     for (const entry of resourceLayout) {
-        if (entry.role === "series") {
-            const buffer = getSeriesBuffer();
+        if (entry.role === "series" || entry.role === "sharedSeries") {
+            const buffer =
+                entry.role === "series"
+                    ? getSeriesBuffer()
+                    : getSharedSeriesBuffer?.();
             if (!buffer) {
                 throw new Error(`Missing buffer binding for "${entry.name}".`);
             }

@@ -2,7 +2,11 @@ import { pointStrokeAlign } from "../../marks/point.js";
 import RasterMark from "../../marks/raster.js";
 import { readNumericRasterCell } from "../../data/rasterTile.js";
 import { physicalIndex, rowCount } from "../../data/columnar/block.js";
-import { bindField } from "../../data/columnar/fields.js";
+import {
+    bindField,
+    fieldPath,
+    getDictionaryColumn,
+} from "../../data/columnar/fields.js";
 import { getResolvedTriangleDirection } from "../../view/triangleProjection.js";
 import {
     collectAppearanceSelections,
@@ -52,6 +56,10 @@ import {
     isValueDef,
 } from "../../encoder/encoder.js";
 import { measurePerformance } from "../../debug/performanceProfiler.js";
+import {
+    POINT_SERIES_SHARING_MIN_COUNT,
+    prepareCoordinate,
+} from "./webGpuMarkData.js";
 
 /** @typedef {import("./webGpuMarkData.js").ColumnarMarkData} MarkData */
 /** @typedef {import("../../types/encoder.js").Accessor} Accessor */
@@ -62,6 +70,21 @@ const CATEGORY_SELECTION_BINDINGS = new WeakMap();
 
 /** @type {WeakMap<import("../../marks/mark.js").default, Map<string, 1|2|4>>} */
 const CATEGORY_SERIES_WIDTHS = new WeakMap();
+
+/** @typedef {Uint8Array | Uint16Array | Uint32Array} CategorySeries */
+/** @type {WeakMap<object, WeakMap<object, WeakMap<object, WeakRef<CategorySeries>>>>} */
+const sharedCategories = new WeakMap();
+/** @type {WeakSet<object>} */
+const shareableCategories = new WeakSet();
+
+/** @param {unknown} value @returns {value is CategorySeries} */
+export function isShareableCategorySeries(value) {
+    return (
+        typeof value === "object" &&
+        value !== null &&
+        shareableCategories.has(value)
+    );
+}
 
 /** Values evaluated by Core can depend on scales without a renderer scale slot.
  * @type {WeakMap<object, import("../../scales/scaleResolution.js").default | undefined>}
@@ -81,6 +104,45 @@ export function getWebGpuChannelResolution(channel) {
 /** @param {import("../../marks/mark.js").default} mark @param {string} slot */
 export function getWebGpuCategorySelectionBinding(mark, slot) {
     return CATEGORY_SELECTION_BINDINGS.get(mark)?.get(slot);
+}
+
+/**
+ * @param {import("../../marks/mark.js").default} mark
+ * @param {string} channel
+ * @param {MarkData} data
+ * @param {Accessor} accessor
+ * @param {boolean} [shared]
+ * @returns {Float32Array | import("@genome-spy/webgpu-renderer").Float32SeriesSource}
+ */
+function toCoordinateInput(mark, channel, data, accessor, shared) {
+    const source =
+        mark.getType() === "point" &&
+        data.length >= POINT_SERIES_SHARING_MIN_COUNT
+            ? data.coordinateSource(accessor)
+            : undefined;
+    if (!source) return toFloat32Array(mark, channel, data, accessor);
+    if (shared) return source;
+    return getCachedSeries(mark, channel, data, accessor, () =>
+        independentSeries(mark, channel, prepareCoordinate(source))
+    );
+}
+
+/**
+ * Keep cross-mark sharing from introducing new aliases within a retained mark.
+ * @template {Float32Array | CategorySeries} T
+ * @param {import("../../marks/mark.js").default} mark
+ * @param {string} channel
+ * @param {T} array
+ * @returns {T}
+ */
+function independentSeries(mark, channel, array) {
+    const previous = SERIES_CACHE.get(mark)?.channels;
+    for (const [name, entry] of previous ?? []) {
+        if (name !== channel && entry.series === array) {
+            return /** @type {T} */ (array.slice());
+        }
+    }
+    return array;
 }
 
 /**
@@ -205,9 +267,16 @@ const SERIES_CACHE = new WeakMap();
  * @param {import("../../view/layout/rectangle.js").default} coords
  * @param {MarkData} data
  * @param {import("@genome-spy/webgpu-renderer").MarkConfig["placementIndex"]} [placementIndex]
+ * @param {boolean} [shareCoordinates]
  * @returns {{definition: import("@genome-spy/webgpu-renderer").MarkDefinition<any, any>, config: object, properties: Record<string, {value: any, dynamic?: boolean}>, pointVisibility?: {resolveRange: (range: [number, number]) => boolean, isSparse: () => boolean}} | undefined}
  */
-export function createWebGpuMarkConfig(mark, coords, data, placementIndex) {
+export function createWebGpuMarkConfig(
+    mark,
+    coords,
+    data,
+    placementIndex,
+    shareCoordinates = false
+) {
     mark.initializeRenderingRevisions([]);
     if (data.length == 0) {
         return undefined;
@@ -231,7 +300,7 @@ export function createWebGpuMarkConfig(mark, coords, data, placementIndex) {
         config = createRectConfig(mark, data, coords);
     } else if (markType == "point") {
         definition = pointMark;
-        config = createPointConfig(mark, data, coords);
+        config = createPointConfig(mark, data, coords, shareCoordinates);
     } else if (markType == "rule" || markType == "tick") {
         definition = ruleMark;
         config = createRuleConfig(mark, data, coords);
@@ -293,7 +362,13 @@ export function createWebGpuMarkConfig(mark, coords, data, placementIndex) {
                   type: "u32",
               }
             : {
-                  data: toFloat32Array(mark, input, data, accessor),
+                  data: toCoordinateInput(
+                      mark,
+                      input,
+                      data,
+                      accessor,
+                      shareCoordinates && config.shape === "circle"
+                  ),
                   type: "f32",
               };
     }
@@ -926,9 +1001,10 @@ function packRasterTiles(mark, data, intern, cellInputs) {
  * @param {import("../../marks/mark.js").default} mark
  * @param {MarkData} data
  * @param {import("../../view/layout/rectangle.js").default} coords
+ * @param {boolean} shareCoordinates
  * @returns {object}
  */
-function createPointConfig(mark, data, coords) {
+function createPointConfig(mark, data, coords, shareCoordinates) {
     const explicitAlign =
         "strokeAlign" in mark.properties && mark.properties.strokeAlign != null;
     const alignProperty = explicitAlign ? "strokeAlign" : "inwardStroke";
@@ -940,13 +1016,30 @@ function createPointConfig(mark, data, coords) {
     ]);
     const visibility = createPointVisibilityConfig(mark, data);
     const shape = createPointShapeConfig(mark, data);
+    const shared = shareCoordinates && shape.config.shape === "circle";
     return {
         ...shape.config,
         count: data.length,
         channels: {
             ...createUniqueIdChannel(mark, data),
-            x: createPositionChannel(mark, "x", data, coords),
-            y: createPositionChannel(mark, "y", data, coords),
+            x: createPositionChannel(
+                mark,
+                "x",
+                data,
+                coords,
+                undefined,
+                undefined,
+                shared
+            ),
+            y: createPositionChannel(
+                mark,
+                "y",
+                data,
+                coords,
+                undefined,
+                undefined,
+                shared
+            ),
             size: createNumericChannel(mark, "size", data),
             ...shape.channel,
             strokeWidth: createNumericChannel(mark, "strokeWidth", data),
@@ -1397,6 +1490,7 @@ function createArrowConfig(mark, data, coords) {
  * @param {import("../../view/layout/rectangle.js").default} coords
  * @param {number} [bandOverride]
  * @param {boolean} [packedIndex]
+ * @param {boolean} [shared]
  * @returns {import("@genome-spy/webgpu-renderer").ChannelConfigInput}
  */
 function createPositionChannel(
@@ -1405,7 +1499,8 @@ function createPositionChannel(
     data,
     coords,
     bandOverride,
-    packedIndex
+    packedIndex,
+    shared
 ) {
     return createConditionalChannel(mark, channel, (encoder) =>
         createPositionBranch(
@@ -1415,7 +1510,8 @@ function createPositionChannel(
             coords,
             encoder,
             bandOverride,
-            packedIndex
+            packedIndex,
+            shared
         )
     );
 }
@@ -1428,6 +1524,7 @@ function createPositionChannel(
  * @param {import("../../types/encoder.js").Encoder} encoder
  * @param {number} [bandOverride]
  * @param {boolean} [packedIndex]
+ * @param {boolean} [shared]
  * @returns {import("@genome-spy/webgpu-renderer").ChannelConfigInput}
  */
 function createPositionBranch(
@@ -1437,7 +1534,8 @@ function createPositionBranch(
     coords,
     encoder,
     bandOverride,
-    packedIndex
+    packedIndex,
+    shared
 ) {
     const accessor = encoder.branches[0].accessor;
     // Value definitions are viewport-relative even when another conditional
@@ -1537,12 +1635,15 @@ function createPositionBranch(
               return value;
           }, "f32")
         : {
-              data: toFloat32Array(mark, channel, data, accessor),
+              data: toCoordinateInput(mark, channel, data, accessor, shared),
               type: /** @type {const} */ ("f32"),
           };
-    return Object.assign(input, {
-        scale: createPositionScale(mark, channel, scale, range),
-    });
+    // The surface resolves pending coordinate writers before renderer binding.
+    return /** @type {import("@genome-spy/webgpu-renderer").ChannelConfigInput} */ (
+        Object.assign(input, {
+            scale: createPositionScale(mark, channel, scale, range),
+        })
+    );
 }
 
 /**
@@ -2413,29 +2514,70 @@ function toUint32Array(data, accessor, convert, indexer) {
  */
 function toCategorySeries(mark, channel, data, accessor, convert, indexer) {
     return getCachedSeries(mark, channel, data, accessor, () => {
-        const values = toUint32Array(data, accessor, convert, indexer);
         // Raster strip endpoints go into the tile buffer's full-word layout.
-        if (mark instanceof RasterMark) return values;
+        if (mark instanceof RasterMark) {
+            return toUint32Array(data, accessor, convert, indexer);
+        }
 
         let widths = CATEGORY_SERIES_WIDTHS.get(mark);
         if (!widths) CATEGORY_SERIES_WIDTHS.set(mark, (widths = new Map()));
 
         // Keep the format across filtering and updates that happen to omit large IDs.
         let width = widths.get(channel) ?? 1;
-        if (width === 4) return values;
-        for (const id of values) {
-            if (id > 0xffff) {
-                width = 4;
-                break;
+        const block = data.blocks.length === 1 && data.blocks[0];
+        const binding = accessor.fieldBinding;
+        const path = binding && !binding.normalize && fieldPath(binding.field);
+        const column =
+            indexer &&
+            path?.length === 1 &&
+            block &&
+            data.length >= POINT_SERIES_SHARING_MIN_COUNT &&
+            channel === "fill" &&
+            mark.getType() === "point" &&
+            getDictionaryColumn(block, path[0]);
+        /** @type {WeakMap<object, WeakRef<CategorySeries>> | undefined} */
+        let byOrder;
+        /** @type {object | undefined} */
+        let order;
+        if (column && block) {
+            let byIndexer = sharedCategories.get(column);
+            if (!byIndexer)
+                sharedCategories.set(column, (byIndexer = new WeakMap()));
+            byOrder = byIndexer.get(indexer);
+            if (!byOrder) byIndexer.set(indexer, (byOrder = new WeakMap()));
+            order = block.selection ?? column;
+            const cached = byOrder.get(order)?.deref();
+            if (cached && cached.BYTES_PER_ELEMENT >= width) {
+                widths.set(
+                    channel,
+                    /** @type {1|2|4} */ (cached.BYTES_PER_ELEMENT)
+                );
+                return independentSeries(mark, channel, cached);
             }
-            if (id > 0xff) width = 2;
+        }
+
+        const values = toUint32Array(data, accessor, convert, indexer);
+        if (width !== 4) {
+            for (const id of values) {
+                if (id > 0xffff) {
+                    width = 4;
+                    break;
+                }
+                if (id > 0xff) width = 2;
+            }
         }
         widths.set(channel, width);
-        return width === 1
-            ? new Uint8Array(values)
-            : width === 2
-              ? new Uint16Array(values)
-              : values;
+        const prepared =
+            width === 1
+                ? new Uint8Array(values)
+                : width === 2
+                  ? new Uint16Array(values)
+                  : values;
+        if (byOrder) {
+            byOrder.set(order, new WeakRef(prepared));
+            shareableCategories.add(prepared);
+        }
+        return prepared;
     });
 }
 

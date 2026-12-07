@@ -6,10 +6,14 @@ import {
 import { asGpuBufferSource } from "../../../utils/webgpuTextureUtils.js";
 import { validateStorageBufferSize } from "../../../utils/bufferLimits.js";
 import { gpuLabel } from "../../../utils/gpuLabel.js";
+import { getSharedSeriesColumn } from "./sharedSeries.js";
 
 /**
  * @typedef {import("../../../index.d.ts").ChannelConfigResolved} ChannelConfigResolved
  * @typedef {import("../../../index.d.ts").TypedArray} TypedArray
+ * @typedef {import("../../../index.d.ts").NumericSeriesData} NumericSeriesData
+ * @typedef {NonNullable<ReturnType<typeof getSharedSeriesColumn>>} SharedColumn
+ * @typedef {NonNullable<import("../../../index.d.ts").SharedSeriesColumn>} SharedSeriesColumn
  * @typedef {import("../../utils/channelSpecUtils.js").ChannelSpec} ChannelSpec
  */
 
@@ -39,6 +43,21 @@ export class SeriesBufferManager {
      */
     #packedSeriesLayout;
 
+    /** @type {Map<string, SharedColumn>} */
+    #sharedColumns = new Map();
+
+    /** @type {import("./packedSeriesLayout.js").PackedSeriesLayout | undefined} */
+    #fallback;
+
+    /** @type {SharedColumn["group"] | undefined} */
+    #group;
+
+    /** @type {Map<SharedSeriesColumn, TypedArray>} */
+    #localCopies = new Map();
+
+    /** @type {import("../../../renderer.js").Renderer | undefined} */
+    #renderer;
+
     /** @type {GPUBuffer | null} */
     #buffer = null;
 
@@ -48,32 +67,86 @@ export class SeriesBufferManager {
      * @param {Record<string, ChannelSpec>} channelSpecs
      * @param {string} [label]
      * @param {boolean} [aliasByIdentity]
+     * @param {import("../../../renderer.js").Renderer} [renderer] Shared series owner for analytic points.
      */
     constructor(
         device,
         channels,
         channelSpecs,
         label = "mark",
-        aliasByIdentity = true
+        aliasByIdentity = true,
+        renderer
     ) {
         this.#device = device;
         this.#channels = channels;
 
         this.#label = label;
+        this.#renderer = renderer;
 
         if (aliasByIdentity) this.#initializeSeriesAliases();
+        let local = channels;
+        for (const [name, channel] of Object.entries(channels)) {
+            const shared = getSharedSeriesColumn(channel.data);
+            if (!shared) continue;
+            if (!renderer)
+                throw new Error(
+                    "Shared series requires an analytic point mark."
+                );
+            if (
+                channel.type !== shared.type ||
+                (channel.inputComponents ?? channel.components) !== 1
+            ) {
+                throw new Error(`Invalid shared series format for "${name}".`);
+            }
+            if (local === channels) local = { ...channels };
+            this.#sharedColumns.set(name, shared);
+            delete local[name];
+        }
         this.#packedSeriesLayout = buildPackedSeriesLayout(
-            channels,
+            local,
             channelSpecs,
             this.#seriesBufferAliases
         );
+        if (local !== channels)
+            this.#fallback = buildPackedSeriesLayout(
+                channels,
+                channelSpecs,
+                this.#seriesBufferAliases
+            );
     }
 
     /**
      * @returns {Map<string, import("./packedSeriesLayout.js").PackedSeriesLayoutEntry>}
      */
     get packedSeriesLayoutEntries() {
-        return this.#packedSeriesLayout.entries;
+        const entries = this.#packedSeriesLayout.entries;
+        if (!this.#fallback) return entries;
+        const mixed = new Map(entries);
+        for (const [name, { slot, bytes, type }] of this.#sharedColumns) {
+            mixed.set(name, {
+                name,
+                components: 1,
+                scalarType: type,
+                offset: 0,
+                stride: 0,
+                shared: { slot, bytes },
+            });
+        }
+        return mixed;
+    }
+
+    get fallbackLayoutEntries() {
+        return this.#fallback?.entries;
+    }
+
+    useLocalPacking() {
+        if (!this.#fallback) return;
+        this.#packedSeriesLayout = this.#fallback;
+        this.#fallback = undefined;
+    }
+
+    getSharedBuffer() {
+        return this.#group?.buffer;
     }
 
     /**
@@ -104,7 +177,7 @@ export class SeriesBufferManager {
     /**
      * Infer the instance count from series buffers when possible.
      *
-     * @param {Record<string, TypedArray>} [channels]
+     * @param {Record<string, NumericSeriesData>} [channels]
      * @returns {number | null}
      */
     inferCount(channels) {
@@ -130,12 +203,15 @@ export class SeriesBufferManager {
             if (divisor <= 0) {
                 throw new Error(`Invalid input component count for "${name}"`);
             }
-            if (data.length % divisor !== 0) {
+            const length = ArrayBuffer.isView(data)
+                ? data.length
+                : getSharedSeriesColumn(data)?.group.count;
+            if (length === undefined || length % divisor !== 0) {
                 throw new Error(
-                    `Channel "${name}" length (${data.length}) must be divisible by ${divisor}.`
+                    `Channel "${name}" length (${length}) must be divisible by ${divisor}.`
                 );
             }
-            const count = data.length / divisor;
+            const count = length / divisor;
             if (inferred === null) {
                 inferred = count;
             } else if (count !== inferred) {
@@ -174,13 +250,12 @@ export class SeriesBufferManager {
     }
 
     /**
-     * @param {Record<string, TypedArray>} channels
+     * @param {Record<string, NumericSeriesData>} channels
      * @param {number} count
-     * @returns {{ arrays: Record<string, TypedArray>, words: Uint32Array } | undefined}
      */
     prepareSeries(channels, count) {
         const layout = this.#packedSeriesLayout;
-        if (!layout.stride) {
+        if (!layout.stride && !this.#sharedColumns.size) {
             return;
         }
 
@@ -190,10 +265,16 @@ export class SeriesBufferManager {
             this.#label + " series"
         );
 
-        /** @type {Map<string, TypedArray>} */
+        /** @type {Map<string, NumericSeriesData>} */
         const groupArrays = new Map();
         /** @type {Record<string, TypedArray>} */
         const arrays = {};
+        /** @type {Record<string, NumericSeriesData>} */
+        const inputs = {};
+        /** @type {Map<SharedSeriesColumn, TypedArray>} */
+        const copies = new Map();
+        /** @type {SharedColumn["group"] | undefined} */
+        let sharedGroup;
 
         for (const [name, channel] of Object.entries(this.#channels)) {
             if (!isSeriesChannelConfig(channel)) {
@@ -214,16 +295,65 @@ export class SeriesBufferManager {
                 );
             }
             groupArrays.set(group, sourceArray);
-            arrays[name] = sourceArray;
+            inputs[name] = sourceArray;
+
+            const shared = getSharedSeriesColumn(sourceArray);
+            const expected = this.#sharedColumns.get(name);
+            if (shared) {
+                const owner = shared.group;
+                if (
+                    !expected ||
+                    expected.slot !== shared.slot ||
+                    expected.group.layoutKey !== owner.layoutKey
+                ) {
+                    throw new Error(
+                        `Shared series layout changed for "${name}". Recreate the mark.`
+                    );
+                }
+                if (
+                    owner.renderer !== this.#renderer ||
+                    (owner.released &&
+                        (owner !== this.#group || sourceArray !== channel.data))
+                ) {
+                    throw new Error(
+                        "Shared series belongs to a different renderer or was released."
+                    );
+                }
+                if (sharedGroup && sharedGroup !== owner)
+                    throw new Error("A mark can use one shared series group.");
+                if (owner.count !== count)
+                    throw new Error(
+                        "Mark count must match the shared series row count."
+                    );
+                sharedGroup = owner;
+                if (this.#fallback) continue;
+                const token = /** @type {SharedSeriesColumn} */ (sourceArray);
+                const local =
+                    copies.get(token) ??
+                    this.#localCopies.get(token) ??
+                    owner.materialize(shared.slot);
+                copies.set(token, local);
+                arrays[name] = local;
+            } else {
+                if (expected || !ArrayBuffer.isView(sourceArray)) {
+                    throw new Error(
+                        `Series layout changed for "${name}". Recreate the mark.`
+                    );
+                }
+                arrays[name] = sourceArray;
+            }
         }
 
-        const words = packSeriesArrays({
-            channels: this.#channels,
-            arrays,
-            layout,
-            count,
-        });
-        return { arrays, words };
+        const words = layout.stride
+            ? packSeriesArrays({
+                  channels: this.#channels,
+                  arrays,
+                  layout,
+                  count,
+              })
+            : undefined;
+        if (this.#fallback) sharedGroup?.upload();
+        return { inputs, words, sharedGroup, copies };
     }
 
     /**
@@ -232,15 +362,24 @@ export class SeriesBufferManager {
      */
     applySeries(prepared) {
         if (!prepared) return false;
-        const changed = this.#ensurePackedBuffer(prepared.words);
-        for (const [name, data] of Object.entries(prepared.arrays)) {
+        const changed = prepared.words
+            ? this.#ensurePackedBuffer(prepared.words)
+            : false;
+        const sharedChanged = this.#group !== prepared.sharedGroup;
+        if (sharedChanged) {
+            prepared.sharedGroup?.retain();
+            this.#group?.drop();
+            this.#group = prepared.sharedGroup;
+        }
+        this.#localCopies = prepared.copies;
+        for (const [name, data] of Object.entries(prepared.inputs)) {
             this.#channels[name].data = data;
         }
-        return changed;
+        return changed || sharedChanged;
     }
 
     /**
-     * @param {Record<string, TypedArray>} channels
+     * @param {Record<string, NumericSeriesData>} channels
      * @param {number} count
      */
     updateSeries(channels, count) {
@@ -289,5 +428,8 @@ export class SeriesBufferManager {
     destroy() {
         this.#buffer?.destroy();
         this.#buffer = null;
+        this.#group?.drop();
+        this.#group = undefined;
+        this.#localCopies.clear();
     }
 }

@@ -69,7 +69,8 @@ const mocks = vi.hoisted(() => {
     };
 });
 
-vi.mock("@genome-spy/webgpu-renderer", () => ({
+vi.mock("@genome-spy/webgpu-renderer", async (importOriginal) => ({
+    ...(await importOriginal()),
     createRenderer: mocks.createRenderer,
 }));
 

@@ -139,9 +139,9 @@ export function createAccessor(
     }
 }
 
-/** @param {import("../spec/channel.js").Scalar} value */
-function finiteNumber(value) {
-    return Number.isFinite(value) ? value : NaN;
+/** @param {unknown} value */
+export function finiteNumber(value) {
+    return Number.isFinite(value) ? /** @type {number} */ (value) : NaN;
 }
 
 /**

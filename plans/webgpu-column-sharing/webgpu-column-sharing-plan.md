@@ -322,3 +322,20 @@ arrays.
    column. Compare yearbook upload bytes and rendering with coordinates alone
    shared, then document the accepted integer formats. Commit as
    `perf(webgpu): share packed categorical columns`.
+
+## Implementation verification
+
+- Chromium tests cover shared positions and narrow category IDs, picking,
+  replacement across row counts, failed writers, creator release, and local
+  packing when sharing would displace point compaction.
+- A synthetic Arrow block with 1,000,001 rows and two circle marks used
+  32,000,032 bytes of point-series buffers with local packing. The shared
+  configuration used 17,000,032 bytes, including one mapped buffer for x, y, and
+  packed category IDs. The control used the same build with shared uploads
+  disabled, so it still reused prepared CPU columns. Four paired runs showed
+  variable first GPU completion times.
+- Inserting a third compatible mark and removing the first mark through Core's
+  view API kept the shared upload count at one. The inserted mark remained
+  pickable.
+
+Yearbook-specific verification is deferred while its specification is broken.

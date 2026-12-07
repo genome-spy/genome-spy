@@ -1,10 +1,16 @@
-import { describe, expect, test, vi } from "vitest";
+import { assert, describe, expect, test, vi } from "vitest";
 
 import { packRows } from "../../data/columnar/fromRows.js";
 import { snapshot } from "../../data/columnar/collector.js";
 import ColumnarReadout from "../../data/columnarReadout.js";
 import PlacementSource from "../../view/layout/placementSource.js";
-import { getPackedMarkData, getPackedMarkRange } from "./webGpuMarkData.js";
+import {
+    ColumnarMarkData,
+    getPackedMarkData,
+    getPackedMarkRange,
+    prepareCoordinate,
+} from "./webGpuMarkData.js";
+import { createAccessor } from "../../encoder/accessor.js";
 
 /** @param {number} value */
 function constantEncoder(value) {
@@ -89,6 +95,41 @@ function createIndexedMark(facetBatches) {
 }
 
 describe("WebGPU mark data", () => {
+    test("shares prepared coordinates by physical column and logical order", () => {
+        const { mark } = createIndexedMark(new Map());
+        const block = packRows([{ x: 1.1 }, { x: null }, { x: Infinity }]);
+        const accessor = createAccessor(
+            "x",
+            { field: "x", type: "quantitative" },
+            mark.unitView.paramRuntime
+        );
+        const ordinary = new ColumnarMarkData([block], 3, mark.unitView);
+        const selection = Uint32Array.of(1, 0, 2);
+        const selected = new ColumnarMarkData(
+            [{ ...block, selection }],
+            3,
+            mark.unitView
+        );
+        const otherView = new ColumnarMarkData(
+            [{ ...block, selection }],
+            3,
+            mark.unitView
+        );
+        const source = selected.coordinateSource(accessor);
+        const natural = ordinary.coordinateSource(accessor);
+        assert(source && natural);
+        const values = prepareCoordinate(source);
+
+        expect(otherView.coordinateSource(accessor)).toBe(source);
+        expect(prepareCoordinate(source)).toBe(values);
+        expect(values).toEqual(
+            selected.writeSeries(accessor, new Float32Array(3), Number)
+        );
+        expect(prepareCoordinate(natural)).toEqual(
+            Float32Array.of(1.1, NaN, NaN)
+        );
+    });
+
     test("indexes matching endpoints in logical facet order", () => {
         const firstFacet = ["first"];
         const secondFacet = ["second"];

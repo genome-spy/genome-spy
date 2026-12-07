@@ -45,6 +45,31 @@ Packed series data can exceed the device's storage binding limit even when each
 source array fits individually. Mark creation and replacement report the
 required and available capacity when the packed data exceeds the limit.
 
+### Sharing columns across circle marks
+
+Use `renderer.createSharedSeries({ x, y, groupId })` when several fixed-circle
+marks use immutable data in the same instance order. Each mark can bind any
+subset through `data: shared.column("x")` on a scalar channel or predicate
+input, and can supply its own arrays for other channels. For example, a scatter
+plot matrix can bind a different pair of columns in each cell.
+
+All columns need the same positive row count. The group accepts `Float32Array`,
+`Uint8Array`, `Uint16Array`, and `Uint32Array`. A float column can also use
+`{ count, writeTo(target) { … } }`. Fill every element synchronously, leave the
+return value undefined, and use the destination only during the call. Keep the
+arrays and the writer's source data unchanged while the group is in use. The
+renderer can replay a writer to pack a column locally when a mark has no spare
+storage binding. If the group itself exceeds the device's byte limit,
+`createSharedSeries()` returns `undefined` and callers can supply arrays
+directly.
+
+Replace a publication by creating a new group and passing its columns and any
+mark-local arrays to `mark.series.replace()`. Keep the group layout and column
+slots compatible. Call `shared.release()` when no new marks or replacements will
+bind that group. Already-bound marks keep their references until replaced or
+destroyed. For a new renderer, create a group from the source data again.
+[Scatter plot matrix example](../examples/sharedSeriesScene.js)
+
 ### Text strings
 
 Text marks take strings, and each position or style series has one entry per

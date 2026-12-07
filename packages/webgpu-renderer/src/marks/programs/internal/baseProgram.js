@@ -9,6 +9,7 @@ import {
     isValueChannelConfig,
 } from "../../../types.js";
 import { UniformBuffer } from "../../../utils/uniformBuffer.js";
+import { isSharedSeriesColumn } from "./sharedSeries.js";
 import { SeriesBufferManager } from "./seriesBuffers.js";
 import { buildBindGroup } from "./bindGroupBuilder.js";
 import { ScaleResourceManager } from "./scaleResources.js";
@@ -76,6 +77,7 @@ function normalizeScalarInputs(inputs, channelNames) {
             !config ||
             typeof config !== "object" ||
             (!getFragmentInput(config) &&
+                !isSharedSeriesColumn(config.data) &&
                 (!ArrayBuffer.isView(config.data) ||
                     config.data instanceof DataView))
         ) {
@@ -355,10 +357,14 @@ export default class BaseProgram {
             this._channels,
             this.channelSpecs,
             this.label,
-            !cellPredicates
+            !cellPredicates,
+            OrderCompaction ? renderer : undefined
         );
         this.count = config.count ?? this._seriesBuffers.inferCount() ?? 1;
-        const initialSeries = this._seriesBuffers.prepareSeries({}, this.count);
+        const fallbackLayout = this._seriesBuffers.fallbackLayoutEntries;
+        const initialSeries = fallbackLayout
+            ? undefined
+            : this._seriesBuffers.prepareSeries({}, this.count);
         this.#scaleResources = new ScaleResourceManager({
             device: this.device,
             analysisByChannel: compiledChannels.analysisByChannel,
@@ -460,6 +466,7 @@ export default class BaseProgram {
             getOrderCompactionPipelines,
             diagnostics,
             resourceLayout,
+            usesSharedSeries,
         } = buildPipelines({
             device: this.device,
             cache: renderer._programTemplateCache,
@@ -476,6 +483,7 @@ export default class BaseProgram {
             orderCompaction: OrderCompaction,
             packedSeriesLayout:
                 this._seriesBuffers.packedSeriesLayoutEntries ?? undefined,
+            localSeriesFallback: fallbackLayout,
             selectionDefs: this.#selectionResources.selectionDefs,
             visibleWhen: visibleWhen,
             order: this._order,
@@ -518,7 +526,21 @@ export default class BaseProgram {
             );
         }
 
-        this._applyPreparedSeries(initialSeries, this.count, false);
+        if (fallbackLayout) {
+            if (!usesSharedSeries) this._seriesBuffers.useLocalPacking();
+            try {
+                this._applyPreparedSeries(
+                    this._seriesBuffers.prepareSeries({}, this.count),
+                    this.count,
+                    false
+                );
+            } catch (error) {
+                BaseProgram.prototype.destroy.call(this);
+                throw error;
+            }
+        } else {
+            this._applyPreparedSeries(initialSeries, this.count, false);
+        }
         this.#scaleResources.subscribeSharedScales(
             (rebind, localResourcesChanged) => {
                 if (localResourcesChanged) {
@@ -702,7 +724,7 @@ export default class BaseProgram {
     }
 
     /**
-     * @param {Record<string, TypedArray>} channels
+     * @param {Record<string, import("../../../index.d.ts").NumericSeriesData>} channels
      * @param {number} [count]
      * @param {boolean} [boundResourcesChanged]
      * @returns {void}
@@ -759,10 +781,10 @@ export default class BaseProgram {
      * Translate the complete public series set before changing GPU resources.
      * @protected
      * @param {Record<string, import("../../../index.d.ts").SeriesData>} channels
-     * @returns {Record<string, TypedArray>}
+     * @returns {Record<string, import("../../../index.d.ts").NumericSeriesData>}
      */
     _resolveSeries(channels) {
-        /** @type {Record<string, TypedArray>} */
+        /** @type {Record<string, import("../../../index.d.ts").NumericSeriesData>} */
         const resolved = {};
         for (const [name, targets] of this.#logicalSeriesTargets) {
             if (targets.length > 1) {
@@ -776,7 +798,10 @@ export default class BaseProgram {
                     `Series replacement is missing channel "${name}".`
                 );
             }
-            resolved[targets[0]] = /** @type {TypedArray} */ (data);
+            resolved[targets[0]] =
+                /** @type {import("../../../index.d.ts").NumericSeriesData} */ (
+                    data
+                );
         }
         return resolved;
     }
@@ -842,6 +867,7 @@ export default class BaseProgram {
             resourceLayout: this.#resourceLayout,
             getScaleTableBuffer: () => this.#scaleResources.tableBuffer,
             getSeriesBuffer: () => this._seriesBuffers.getBuffer(),
+            getSharedSeriesBuffer: () => this._seriesBuffers.getSharedBuffer(),
             getScaleResources: (name) =>
                 this.#scaleResources.getChannelResources(name),
             extraTextures: this._extraTextures,

@@ -3,6 +3,7 @@ import ColumnarReadout from "../../data/columnarReadout.js";
 import { compileColumnExpression } from "../../data/columnar/expressions/compile.js";
 import { compileExpression } from "../../paramRuntime/expressionCompiler.js";
 import { isDatumDef, isExprDef, isValueDef } from "../../encoder/encoder.js";
+import { finiteNumber } from "../../encoder/accessor.js";
 import { isExprRef } from "../../paramRuntime/paramUtils.js";
 import { fieldPath, getDenseFlatColumn } from "../../data/columnar/fields.js";
 import {
@@ -28,6 +29,15 @@ import {
 /** @typedef {(column: import("../../data/columnar/block.js").Column, selection: Uint32Array | undefined, count: number, offset: number, target: SeriesArray, convert: SeriesConversion) => void} DenseSeriesWriter */
 
 let nextDenseWriterId = 0;
+
+export const POINT_SERIES_SHARING_MIN_COUNT = 10_001;
+
+/** @typedef {import("@genome-spy/webgpu-renderer").Float32SeriesSource} Float32SeriesSource */
+/** @typedef {import("../../data/columnar/block.js").Column} Column */
+/** @type {WeakMap<Column, { natural?: Float32SeriesSource, selected: WeakMap<Uint32Array, Float32SeriesSource> }>} */
+const coordinateSources = new WeakMap();
+/** @type {WeakMap<Float32SeriesSource, WeakRef<Float32Array>>} */
+const preparedCoordinates = new WeakMap();
 
 const emptyDatum = Object.freeze({});
 
@@ -107,6 +117,49 @@ export class ColumnarMarkData {
         this.blocks = blocks;
         this.length = length;
         this.view = view;
+    }
+
+    /**
+     * Bind one immutable quantitative column in packed row order.
+     * @param {Accessor} accessor
+     * @returns {Float32SeriesSource | undefined}
+     */
+    coordinateSource(accessor) {
+        const binding = accessor.fieldBinding;
+        if (binding?.normalize !== finiteNumber || this.blocks.length !== 1)
+            return;
+        const path = fieldPath(binding.field);
+        const block = this.blocks[0];
+        const column = path.length === 1 && getDenseFlatColumn(block, path[0]);
+        if (!column) return;
+
+        const { selection } = block;
+        let entry = coordinateSources.get(column);
+        if (!entry) {
+            entry = { selected: new WeakMap() };
+            coordinateSources.set(column, entry);
+        }
+        let source = selection ? entry.selected.get(selection) : entry.natural;
+        if (!source) {
+            source = {
+                count: rowCount(block),
+                writeTo(target) {
+                    if (selection) {
+                        for (let i = 0; i < target.length; i++) {
+                            target[i] = finiteNumber(column[selection[i]]);
+                        }
+                    } else {
+                        for (let i = 0; i < target.length; i++) {
+                            target[i] = finiteNumber(column[i]);
+                        }
+                    }
+                    return undefined;
+                },
+            };
+            if (selection) entry.selected.set(selection, source);
+            else entry.natural = source;
+        }
+        return source;
     }
 
     /** @param {Accessor} accessor */
@@ -198,6 +251,17 @@ export class ColumnarMarkData {
         }
         return target;
     }
+}
+
+/** @param {Float32SeriesSource} source */
+export function prepareCoordinate(source) {
+    let array = preparedCoordinates.get(source)?.deref();
+    if (!array) {
+        array = new Float32Array(source.count);
+        source.writeTo(array);
+        preparedCoordinates.set(source, new WeakRef(array));
+    }
+    return array;
 }
 
 /** @type {WeakMap<import("../../marks/mark.js").default, PackedMarkData>} */

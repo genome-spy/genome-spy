@@ -90,7 +90,9 @@ test("large circle draws preserve visibility and stable paint order", async ({
         const prototype = GPURenderPassEncoder.prototype;
         const drawIndirect = prototype.drawIndirect;
         const createBuffer = device.createBuffer;
+        let sharedUploads = 0;
         device.createBuffer = function (descriptor) {
+            if (descriptor.label === "renderer: shared series") sharedUploads++;
             if (descriptor.label?.endsWith("order draw arguments")) {
                 descriptor = {
                     ...descriptor,
@@ -257,9 +259,61 @@ test("large circle draws preserve visibility and stable paint order", async ({
                 draw,
                 { mark, firstInstance: 1, instanceCount: 2 },
             ]);
+            // With five storage bindings, one local buffer still leaves the
+            // four scratch bindings that point compaction requires.
+            const limits = device.limits;
+            const constrainedLimits = new Proxy(limits, {
+                get(target, key) {
+                    return key === "maxStorageBuffersPerShaderStage"
+                        ? 5
+                        : Reflect.get(target, key, target);
+                },
+            });
+            let sourceWrites = 0;
+            const shared = renderer.createSharedSeries({
+                x: {
+                    count,
+                    writeTo(target) {
+                        sourceWrites++;
+                        target.set(x);
+                        return undefined;
+                    },
+                },
+            });
+            const sharedConfig = {
+                ...config,
+                channels: {
+                    ...config.channels,
+                    x: { ...config.channels.x, data: shared.column("x") },
+                },
+            };
+            const sharedResults = [];
+            for (const constrained of [false, true]) {
+                if (constrained) {
+                    Object.defineProperty(device, "limits", {
+                        value: constrainedLimits,
+                        configurable: true,
+                    });
+                }
+                const borrower = renderer.createMark(pointMark, sharedConfig);
+                sharedResults.push(
+                    await render([
+                        {
+                            mark: borrower,
+                            visibleRange,
+                            compactVisibility: true,
+                        },
+                    ])
+                );
+                renderer.destroyMark(borrower.markId);
+            }
+            shared.release();
             const validation = await device.popErrorScope();
             return {
                 comparisons,
+                sharedResults,
+                sharedUploads,
+                sourceWrites,
                 visibility: {
                     direct,
                     compact,
@@ -292,6 +346,12 @@ test("large circle draws preserve visibility and stable paint order", async ({
     });
 
     expect(result.validation).toBeUndefined();
+    expect(result.sharedUploads).toBe(1);
+    expect(result.sourceWrites).toBe(2);
+    expect(result.sharedResults).toEqual([
+        result.visibility.compact,
+        result.visibility.compact,
+    ]);
     for (const {
         compact,
         fallback,
