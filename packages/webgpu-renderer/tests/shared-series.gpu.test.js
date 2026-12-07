@@ -91,6 +91,7 @@ test("circle marks draw and pick different subsets of one immutable interleaved 
             const first = renderer.createMark(pointMark, configX);
             const second = renderer.createMark(pointMark, config("y", 66));
             group.release();
+            group.release();
 
             const visibleRange = {
                 x1: 0,

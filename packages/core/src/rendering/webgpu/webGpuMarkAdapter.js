@@ -108,42 +108,40 @@ function preparedColumn(data, column) {
 }
 
 /**
- * Keep the ordinary renderer's mark-local alias layout stable.
  * @template {SharedArray} T
  * @param {import("../../marks/mark.js").default} mark
  * @param {string} channel
- * @param {T} array
- * @returns {T}
- */
-function independentSeries(mark, channel, array) {
-    for (const [name, entry] of SERIES_CACHE.get(mark)?.channels ?? []) {
-        if (name !== channel && entry.series === array) {
-            return /** @type {T} */ (array.slice());
-        }
-    }
-    return array;
-}
-
-/**
- * @template {Float32Array | Uint32Array} T
- * @param {import("../../marks/mark.js").default} mark
- * @param {string} channel
  * @param {MarkData} data
- * @param {Accessor} accessor
- * @param {object} format
+ * @param {object | undefined} column
+ * @param {object} encoding
  * @param {() => T} create
+ * @param {number} [minimumWidth]
  * @returns {T}
  */
-function prepareScalarSeries(mark, channel, data, accessor, format, create) {
-    const column = shareableColumn(mark, data, accessor, getDenseFlatColumn);
+function prepareSharedSeries(
+    mark,
+    channel,
+    data,
+    column,
+    encoding,
+    create,
+    minimumWidth = 0
+) {
     if (!column) return create();
     const cache = preparedColumn(data, column);
-    let array = /** @type {T | undefined} */ (cache.get(format)?.deref());
-    if (!array) {
-        array = create();
-        cache.set(format, new WeakRef(array));
+    const cached = /** @type {T | undefined} */ (cache.get(encoding)?.deref());
+    if (cached && cached.BYTES_PER_ELEMENT >= minimumWidth) {
+        // Preserve the ordinary renderer's mark-local alias layout.
+        for (const [name, entry] of SERIES_CACHE.get(mark)?.channels ?? []) {
+            if (name !== channel && entry.series === cached) {
+                return /** @type {T} */ (cached.slice());
+            }
+        }
+        return cached;
     }
-    return independentSeries(mark, channel, array);
+    const array = create();
+    cache.set(encoding, new WeakRef(array));
+    return array;
 }
 
 /** Values evaluated by Core can depend on scales without a renderer scale slot.
@@ -2405,11 +2403,16 @@ function createUniqueIdChannel(mark, data) {
                     );
                 return accessor.fieldBinding?.normalize
                     ? create()
-                    : prepareScalarSeries(
+                    : prepareSharedSeries(
                           mark,
                           "uniqueId",
                           data,
-                          accessor,
+                          shareableColumn(
+                              mark,
+                              data,
+                              accessor,
+                              getDenseFlatColumn
+                          ),
                           Uint32Array,
                           create
                       );
@@ -2490,11 +2493,11 @@ function toFloat32Array(mark, channel, data, accessor) {
                 }
             );
         return !normalize || normalize === finiteNumber
-            ? prepareScalarSeries(
+            ? prepareSharedSeries(
                   mark,
                   channel,
                   data,
-                  accessor,
+                  shareableColumn(mark, data, accessor, getDenseFlatColumn),
                   normalize ?? Float32Array,
                   create
               )
@@ -2546,37 +2549,32 @@ function toCategorySeries(mark, channel, data, accessor, convert, indexer) {
             indexer &&
             !accessor.fieldBinding?.normalize &&
             shareableColumn(mark, data, accessor, getDictionaryColumn);
-        const cache = column && preparedColumn(data, column);
-        const cached =
-            /** @type {Uint8Array | Uint16Array | Uint32Array | undefined} */ (
-                cache && cache.get(indexer)?.deref()
-            );
-        if (cached && cached.BYTES_PER_ELEMENT >= width) {
-            widths.set(
-                channel,
-                /** @type {1 | 2 | 4} */ (cached.BYTES_PER_ELEMENT)
-            );
-            return independentSeries(mark, channel, cached);
-        }
-
-        const values = toUint32Array(data, accessor, convert, indexer);
-        if (width !== 4) {
-            for (const id of values) {
-                if (id > 0xffff) {
-                    width = 4;
-                    break;
+        const prepared = prepareSharedSeries(
+            mark,
+            channel,
+            data,
+            column || undefined,
+            indexer,
+            () => {
+                const values = toUint32Array(data, accessor, convert, indexer);
+                if (width !== 4) {
+                    for (const id of values) {
+                        if (id > 0xffff) return values;
+                        if (id > 0xff) width = 2;
+                    }
                 }
-                if (id > 0xff) width = 2;
-            }
-        }
-        widths.set(channel, width);
-        const prepared =
-            width === 1
-                ? new Uint8Array(values)
-                : width === 2
-                  ? new Uint16Array(values)
-                  : values;
-        if (cache) cache.set(indexer, new WeakRef(prepared));
+                return width === 1
+                    ? new Uint8Array(values)
+                    : width === 2
+                      ? new Uint16Array(values)
+                      : values;
+            },
+            width
+        );
+        widths.set(
+            channel,
+            /** @type {1 | 2 | 4} */ (prepared.BYTES_PER_ELEMENT)
+        );
         return prepared;
     });
 }

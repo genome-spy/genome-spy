@@ -13,13 +13,14 @@ import {
 import CanvasSizeHelper from "../canvasSizeHelper.js";
 import PlacementSource from "../../view/layout/placementSource.js";
 import WebGpuViewRenderingContext from "./webGpuViewRenderingContext.js";
-import WebGpuSharedSeries, { bindPackedSeries } from "./webGpuSharedSeries.js";
+import { bindPackedSeries, preparePackedSeries } from "./webGpuSharedSeries.js";
 
 /** @type {Readonly<Record<string, {value: any, dynamic?: boolean}>>} */
 const EMPTY_PROPERTIES = Object.freeze({});
 const DEFAULT_LAYOUT = Symbol();
 
 /** @typedef {import("@genome-spy/webgpu-renderer").SharedScaleHandle} SharedScaleHandle */
+/** @typedef {import("./webGpuSharedSeries.js").Group} SharedSeriesGroup */
 /** @typedef {import("../../scales/scaleInstanceManager.js").MappingConfiguration} MappingConfiguration */
 
 /**
@@ -84,8 +85,6 @@ export default class WebGpuSurface {
 
     /** @type {import("@genome-spy/webgpu-renderer").Renderer | undefined} */
     #renderer;
-
-    #sharedSeries = new WebGpuSharedSeries();
 
     #finalized = false;
 
@@ -362,39 +361,9 @@ export default class WebGpuSurface {
         }
 
         this.#registerMarkOwner(mark);
-        const previous = this.#marks.get(mark);
-        const configChanged = previous?.config !== config;
-        const series = configChanged ? collectSeries(config) : previous.series;
-        const group = configChanged
-            ? this.#sharedSeries.prepare(this.#renderer, config, series)
-            : previous.seriesGroup;
-        try {
-            return this.#updateMark(
-                mark,
-                definition,
-                config,
-                properties,
-                layout,
-                series,
-                group
-            );
-        } finally {
-            this.#sharedSeries.discardUnused(group);
-        }
-    }
-
-    /**
-     * @param {import("../../marks/mark.js").default} mark
-     * @param {import("@genome-spy/webgpu-renderer").MarkDefinition<any, any>} definition
-     * @param {any} config
-     * @param {Record<string, {value: any, dynamic?: boolean}>} properties
-     * @param {symbol} layout
-     * @param {ReturnType<typeof collectSeries>} series
-     * @param {ReturnType<WebGpuSharedSeries["prepare"]>} group
-     */
-    #updateMark(mark, definition, config, properties, layout, series, group) {
         let retained = this.#marks.get(mark);
         const configChanged = retained?.config !== config;
+        const series = configChanged ? collectSeries(config) : retained.series;
         const seriesChanged =
             retained &&
             configChanged &&
@@ -420,8 +389,7 @@ export default class WebGpuSurface {
             !retained ||
             retained.definition !== definition ||
             !Object.is(retained.programKey, programKey) ||
-            retained.seriesGroup !== group ||
-            (group && seriesChanged) ||
+            (retained.seriesGroup && seriesChanged) ||
             (configChanged &&
                 narrowSeriesFormatChanged(retained.series, series)) ||
             (configChanged &&
@@ -441,19 +409,30 @@ export default class WebGpuSurface {
             retained.config.placementIndex?.source !==
                 config.placementIndex?.source
         ) {
-            const handle = this.#renderer.createMark(
-                definition,
-                bindSharedScales(
-                    bindPackedSeries(config, group),
-                    sharedMappings
-                ),
-                { label: getGpuMarkLabel(mark) }
+            const group = preparePackedSeries(
+                this.#renderer,
+                config,
+                series,
+                this.#marks.values()
             );
+            const previousGroup = retained?.seriesGroup;
+            let handle;
+            try {
+                handle = this.#renderer.createMark(
+                    definition,
+                    bindSharedScales(
+                        bindPackedSeries(config, group),
+                        sharedMappings
+                    ),
+                    { label: getGpuMarkLabel(mark) }
+                );
+            } catch (error) {
+                this.#releaseSeriesGroup(group);
+                throw error;
+            }
             if (retained) {
                 this.#renderer.destroyMark(retained.handle.markId);
             }
-            if (group) group.users++;
-            this.#sharedSeries.release(retained?.seriesGroup);
             for (const shared of sharedMappings.values()) shared.users++;
             for (const shared of retained?.sharedMappings.values() ?? []) {
                 this.#releaseSharedScale(shared);
@@ -473,6 +452,7 @@ export default class WebGpuSurface {
                 resourceExpressionsRevision: undefined,
             };
             this.#marks.set(mark, retained);
+            this.#releaseSeriesGroup(previousGroup);
         }
         let writes = 0;
         retained.handle.batchUpdates(() => {
@@ -484,7 +464,7 @@ export default class WebGpuSurface {
                 resourceExpressionsRevision !== undefined &&
                 retained.resourceExpressionsRevision ===
                     resourceExpressionsRevision;
-            if (retained.config !== config && seriesChanged) {
+            if (configChanged && seriesChanged) {
                 retained.handle.series.replace(series, config.count);
                 retained.series = series;
                 retained.count = config.count;
@@ -676,7 +656,6 @@ export default class WebGpuSurface {
             source.dispose();
         }
         this.#renderer?.destroy();
-        this.#sharedSeries.clear();
         this.#sharedScales.clear();
         this.#renderer = undefined;
         this.#marks.clear();
@@ -685,6 +664,16 @@ export default class WebGpuSurface {
         this.#registeredMarkOwners = new WeakSet();
         this.#sizeHelper.finalize();
         this.canvas.remove();
+    }
+
+    /** @param {SharedSeriesGroup | undefined} group */
+    #releaseSeriesGroup(group) {
+        if (
+            group &&
+            !this.#marks.values().some((mark) => mark.seriesGroup === group)
+        ) {
+            group.release();
+        }
     }
 
     /** @param {import("../../marks/mark.js").default} mark */
@@ -702,7 +691,7 @@ export default class WebGpuSurface {
         if (retained) {
             this.#renderer?.destroyMark(retained.handle.markId);
             this.#marks.delete(mark);
-            this.#sharedSeries.release(retained.seriesGroup);
+            this.#releaseSeriesGroup(retained.seriesGroup);
             for (const shared of retained.sharedMappings.values())
                 this.#releaseSharedScale(shared);
         }
@@ -1189,7 +1178,7 @@ function getLogicalChannelSeries(channel) {
  * @prop {Record<string, {value: any, dynamic?: boolean}>} properties
  * @prop {ResourceBindings} bindings
  * @prop {Record<string, import("@genome-spy/webgpu-renderer").SeriesData>} series
- * @prop {ReturnType<WebGpuSharedSeries["prepare"]>} seriesGroup
+ * @prop {SharedSeriesGroup | undefined} seriesGroup
  * @prop {number} count
  * @prop {Map<string, number | import("../../types/selectionTypes.js").IntervalSelection | IntegerSetSnapshot>} selections
  * @prop {number | undefined} resourceExpressionsRevision

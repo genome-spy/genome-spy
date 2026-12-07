@@ -2,7 +2,7 @@ import { POINT_SERIES_SHARING_MIN_COUNT } from "./webGpuMarkAdapter.js";
 
 /** @typedef {import("@genome-spy/webgpu-renderer").SharedSeriesInput} Source */
 /** @typedef {import("@genome-spy/webgpu-renderer").SharedSeriesColumn} Column */
-/** @typedef {{ columns: Map<Source, Column>, release: () => void, users: number }} Group */
+/** @typedef {{ columns: Map<Source, Column>, release: () => void }} Group */
 
 /** @param {import("@genome-spy/webgpu-renderer").SeriesData} data @returns {data is Source} */
 function isScalarArray(data) {
@@ -14,66 +14,46 @@ function isScalarArray(data) {
     );
 }
 
-/** Renderer-local lookup for immutable buffers covering every series of a mark. */
-export default class WebGpuSharedSeries {
-    /** @type {Set<Group>} */
-    #groups = new Set();
+/**
+ * Borrow a buffer from a retained mark or pack a new one for this mark.
+ * @param {import("@genome-spy/webgpu-renderer").Renderer} renderer
+ * @param {any} config
+ * @param {Record<string, import("@genome-spy/webgpu-renderer").SeriesData>} series
+ * @param {Iterable<{seriesGroup?: Group}>} marks
+ * @returns {Group | undefined}
+ */
+export function preparePackedSeries(renderer, config, series, marks) {
+    if (
+        config.shape !== "circle" ||
+        config.count < POINT_SERIES_SHARING_MIN_COUNT ||
+        config.placementIndex ||
+        typeof renderer.createSharedSeries !== "function"
+    )
+        return;
 
-    /**
-     * @param {import("@genome-spy/webgpu-renderer").Renderer} renderer
-     * @param {any} config
-     * @param {Record<string, import("@genome-spy/webgpu-renderer").SeriesData>} series
-     */
-    prepare(renderer, config, series) {
-        if (
-            config.shape !== "circle" ||
-            config.count < POINT_SERIES_SHARING_MIN_COUNT ||
-            config.placementIndex ||
-            typeof renderer.createSharedSeries !== "function"
-        )
-            return;
+    const arrays = [...new Set(Object.values(series))];
+    if (
+        !arrays.length ||
+        !arrays.every(isScalarArray) ||
+        arrays.some((array) => array.length !== config.count)
+    )
+        return;
 
-        const arrays = [...new Set(Object.values(series))];
-        if (
-            !arrays.length ||
-            !arrays.every(isScalarArray) ||
-            arrays.some((array) => array.length !== config.count)
-        )
-            return;
+    for (const { seriesGroup: group } of marks) {
+        if (group && arrays.every((array) => group.columns.has(array)))
+            return group;
+    }
 
-        for (const group of this.#groups) {
-            if (arrays.every((array) => group.columns.has(array))) return group;
-        }
-
-        const packed = renderer.createSharedSeries(
-            Object.fromEntries(arrays.map((array, i) => [String(i), array]))
-        );
-        if (!packed) return;
-        const group = {
+    const packed = renderer.createSharedSeries(
+        Object.fromEntries(arrays.map((array, i) => [i, array]))
+    );
+    if (packed) {
+        return {
             columns: new Map(
                 arrays.map((array, i) => [array, packed.column(String(i))])
             ),
             release: packed.release,
-            users: 0,
         };
-        this.#groups.add(group);
-        return group;
-    }
-
-    /** @param {Group | undefined} group */
-    release(group) {
-        if (group) group.users--;
-        this.discardUnused(group);
-    }
-
-    /** @param {Group | undefined} group */
-    discardUnused(group) {
-        if (group?.users === 0 && this.#groups.delete(group)) group.release();
-    }
-
-    clear() {
-        for (const group of this.#groups) group.release();
-        this.#groups.clear();
     }
 }
 
@@ -83,21 +63,16 @@ export function bindPackedSeries(config, group) {
 
     /** @param {any} channel @returns {any} */
     const bind = (channel) => {
-        if (!channel) return channel;
-        const data = group.columns.get(channel.data);
-        if (!data && !channel.conditions) return channel;
-        return {
-            ...channel,
-            ...(data && { data }),
-            ...(channel.conditions && {
-                conditions: channel.conditions.map(
-                    (/** @type {any} */ condition) =>
-                        condition.channel
-                            ? { ...condition, channel: bind(condition.channel) }
-                            : condition
-                ),
-            }),
-        };
+        const data = group.columns.get(channel?.data);
+        const conditions = channel?.conditions?.map(
+            (/** @type {any} */ condition) =>
+                condition.channel
+                    ? { ...condition, channel: bind(condition.channel) }
+                    : condition
+        );
+        return data || conditions
+            ? { ...channel, data: data ?? channel.data, conditions }
+            : channel;
     };
     /** @param {Record<string, any>} entries */
     const bindEntries = (entries) =>

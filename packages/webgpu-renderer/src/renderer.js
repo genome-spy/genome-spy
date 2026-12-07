@@ -685,9 +685,7 @@ export class Renderer {
      */
     createSharedSeries(columns) {
         this._assertAlive();
-        return createSharedSeries(this, columns, (group) =>
-            this.#ownedResources.delete(group)
-        );
+        return createSharedSeries(this, columns);
     }
 
     /**
@@ -727,6 +725,11 @@ export class Renderer {
         this._assertAlive();
         this.#ownedResources.add(resource);
         return resource;
+    }
+
+    /** @param {{ destroy: () => void }} resource @internal */
+    _disownResource(resource) {
+        this.#ownedResources.delete(resource);
     }
 
     /**

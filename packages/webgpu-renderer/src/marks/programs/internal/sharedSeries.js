@@ -20,43 +20,32 @@ export function getSharedSeriesColumn(value) {
 }
 
 class SharedSeriesGroup {
-    #users = 0;
+    #users = 1;
     released = false;
 
     /**
      * @param {import("../../../renderer.js").Renderer} renderer
      * @param {GPUBuffer} buffer
      * @param {number} count
-     * @param {(group: SharedSeriesGroup) => void} onDestroy
      */
-    constructor(renderer, buffer, count, onDestroy) {
+    constructor(renderer, buffer, count) {
         this.renderer = /** @type {typeof renderer | undefined} */ (renderer);
         this.buffer = /** @type {GPUBuffer | undefined} */ (buffer);
         this.count = count;
-        this.onDestroy = /** @type {typeof onDestroy | undefined} */ (
-            onDestroy
-        );
     }
 
     retain() {
         this.#users++;
-        return () => {
-            this.#users--;
-            if (this.#users === 0 && this.released) this.destroy();
-        };
     }
 
-    release() {
-        this.released = true;
-        if (this.#users === 0) this.destroy();
+    drop() {
+        if (--this.#users === 0) this.destroy();
     }
 
     destroy() {
         this.buffer?.destroy();
-        this.buffer = undefined;
-        this.renderer = undefined;
-        this.onDestroy?.(this);
-        this.onDestroy = undefined;
+        this.renderer?._disownResource(this);
+        this.buffer = this.renderer = undefined;
     }
 }
 
@@ -64,10 +53,9 @@ class SharedSeriesGroup {
  * @template {string} K
  * @param {import("../../../renderer.js").Renderer} renderer
  * @param {Readonly<Record<K, Source>>} data
- * @param {(group: SharedSeriesGroup) => void} onDestroy
  * @returns {import("../../../index.d.ts").SharedSeries<K> | undefined}
  */
-export function createSharedSeries(renderer, data, onDestroy) {
+export function createSharedSeries(renderer, data) {
     const inputs = /** @type {Array<[K, Source]>} */ (Object.entries(data));
     const count = inputs[0]?.[1].length;
     if (!count || inputs.some(([, source]) => source.length !== count)) {
@@ -113,7 +101,7 @@ export function createSharedSeries(renderer, data, onDestroy) {
     }
 
     const group = renderer._ownResource(
-        new SharedSeriesGroup(renderer, buffer, count, onDestroy)
+        new SharedSeriesGroup(renderer, buffer, count)
     );
     const tokens = new Map(
         inputs.map(([name]) => {
@@ -133,8 +121,10 @@ export function createSharedSeries(renderer, data, onDestroy) {
             return token;
         },
         release() {
+            if (group.released) return;
+            group.released = true;
             tokens.clear();
-            group.release();
+            group.drop();
         },
     });
 }

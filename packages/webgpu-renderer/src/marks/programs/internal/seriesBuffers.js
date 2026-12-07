@@ -43,9 +43,6 @@ export class SeriesBufferManager {
     /** @type {NonNullable<ReturnType<typeof getSharedSeriesColumn>>["group"] | undefined} */
     #shared;
 
-    /** @type {(() => void) | undefined} */
-    #releaseShared;
-
     /** @type {GPUBuffer | null} */
     #buffer = null;
 
@@ -111,7 +108,7 @@ export class SeriesBufferManager {
     }
 
     retainSharedSeries() {
-        this.#releaseShared = this.#shared?.retain();
+        this.#shared?.retain();
     }
 
     /**
@@ -342,8 +339,8 @@ export class SeriesBufferManager {
 
     /** @returns {void} */
     destroy() {
-        this.#releaseShared?.();
-        this.#releaseShared = undefined;
+        this.#shared?.drop();
+        this.#shared = undefined;
         this.#buffer?.destroy();
         this.#buffer = null;
     }
