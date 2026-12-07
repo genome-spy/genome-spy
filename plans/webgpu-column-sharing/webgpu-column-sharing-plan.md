@@ -16,6 +16,11 @@ The current renderer packs each mark separately. Sharing the same lanes on the
 GPU would also avoid uploading and storing about 60 MiB of duplicate coordinate
 data. Measure the effect on frame completion when that path exists.
 
+For ordinary coordinates, aim for a published CPU column and a shared GPU
+column. Preparing and retaining a second CPU array is useful as a first step. A
+later upload writer can remove that intermediate where GPU drawing is its only
+consumer.
+
 A scatterplot matrix is a second use case. Each panel can bind two columns from
 one table of shared coordinates. Ten variables across 90 off-diagonal panels
 require 180 column copies with per-panel packing and 10 in an ideal shared
@@ -91,9 +96,10 @@ createSharedSeries<K extends string>(
 
 `createSharedSeries` accepts a nonempty set of equally sized, nonempty arrays.
 The caller supplies columns that share one row order and keeps those arrays
-immutable for the lifetime of the handle and its consumers. The renderer returns
-`undefined` when the shared allocation would exceed a device size limit, so the
-caller can use ordinary arrays. Invalid input is an error.
+immutable while a shared handle or a consuming mark can use them for upload or
+local packing. The renderer returns `undefined` when the shared allocation would
+exceed a device size limit, so the caller can use ordinary arrays. Invalid input
+is an error.
 
 Extend numeric series channel `data` and the existing complete
 [`mark.series.replace(series, count?)`](../../packages/webgpu-renderer/src/index.d.ts)
@@ -169,6 +175,10 @@ is removed. Update Core's series collection to pass opaque references through to
 complete replacements for ordinary channels, conditional branches, and brush
 inputs. Recognize them through the renderer's public contract.
 
+Prepared arrays support the first array-based implementation and its local
+fallback. The Core adapter's writer path below replaces that retention with
+access to the published source data for any later fallback.
+
 The renderer API supports a mark binding a subset of a group. That supports a
 matrix of pairs independently of Core. Automatic grouping across partially
 overlapping sets in Core can follow once there is a measured workload for it.
@@ -181,6 +191,63 @@ Keep the dataflow, specification, collector lifetime, and picking row semantics
 in their existing owners. Sharing is removable from the WebGPU adapter and
 renderer, with the local array and packing paths providing the existing
 behavior.
+
+## Fill shared upload storage directly
+
+After measuring buffer sharing with arrays, extend `createSharedSeries` to
+accept either `Float32Array` or a synchronous column writer:
+
+```ts
+interface Float32SeriesSource {
+    readonly count: number;
+    writeTo(target: Float32Array): void;
+}
+
+// On Renderer
+createSharedSeries<K extends string>(
+    columns: Readonly<Record<K, Float32Array | Float32SeriesSource>>
+): SharedSeries<K> | undefined;
+```
+
+Core binds the writer to the immutable source column and row permutation of an
+accepted publication. It captures those inputs before creating the group. The
+writer applies the same quantitative normalization and `f32` narrowing as the
+prepared array path. Identify writer-backed groups by source column,
+permutation, logical count, and conversion. A data update creates a new
+descriptor for any changed input.
+
+Validate the count, layout, and binding budget before filling GPU storage. Call
+the writer synchronously with a contiguous view of exactly `count` elements in
+the mapped upload range. The writer fills every element and the destination is
+valid for the duration of the call. If writing throws, release the unpublished
+allocation and leave the existing mark and group installed. Keep ordinary typed
+arrays as the other input form.
+
+After a successful upload, a writer-backed group holds its GPU allocation and
+layout. Keep a small writer with the group while it can serve late local
+fallback. A mark that falls back can materialize its local series from that
+writer. The writer captures only the columns and permutation it needs. Release
+it when the last user leaves. Core supplies a fresh writer from the accepted
+publication when it recreates the group. Keep prepared arrays selectively where
+Core reads them, such as semantic-score range resolution.
+
+### Device loss
+
+The renderer currently
+[reports device loss and rejects queued picks](../../packages/webgpu-renderer/src/renderer.js)
+and the
+[Core surface reports the error](../../packages/core/src/rendering/webgpu/webGpuSurface.js).
+Keep shared handles tied to one renderer and device. An invalidated device's
+handles must be rejected even if the source columns are still available.
+[WebGPU device lifetime](https://www.w3.org/TR/webgpu/#devices)
+
+Preserve the ability for Core to create a fresh writer from its latest accepted
+publication. A future recovery path could request a new device, rebuild the
+renderer and its GPU resources, and replay the current scene while preserving
+Core's views, data, scales, and brushes. That path can regenerate shared
+coordinates from the dataflow without retaining prepared arrays for recovery.
+The milestones below cover replay on a fresh renderer. Automatic recovery
+belongs to separate work.
 
 ## Milestones and acceptance
 
@@ -206,3 +273,13 @@ behavior.
    milestone. Include a layout with different packed row orders and smoke-check
    the existing WebGL path. Commit as
    `perf(webgpu-renderer): share immutable coordinate buffers`.
+3. **Write ordinary coordinates directly into upload storage.** Verify that a
+   shared group produces identical coordinate bits and picks with arrays or
+   writers. Check that later marks reuse the shared upload, capacity fallback
+   can regenerate local values, and a failed writer leaves the previous binding
+   usable. Verify that updates use their accepted publication and a fresh
+   renderer can regenerate a group while rejecting handles from the old
+   renderer. Document when writers run and which inputs the renderer retains. On
+   the yearbook, compare first GPU completion, retained CPU coordinate bytes,
+   and source replacement against array-backed sharing. Commit as
+   `perf(webgpu): write shared coordinate columns directly to upload storage`.
