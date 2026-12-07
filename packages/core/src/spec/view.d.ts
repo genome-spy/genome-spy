@@ -446,9 +446,10 @@ export interface PlotAspectRatioSpec {
      * `height` to derive the height from the allocated width. A ratio of `1`
      * produces a square. Guides and padding occupy their own space.
      *
-     * Supported on standalone plots and plots nested only in concatenations
-     * without scrollable viewports. On an overlaid plot, set the ratio on
-     * the outer view.
+     * Supported on standalone plots and plots nested only in concatenations.
+     * Use `viewportHeight` on the plot or a nested concat to scroll vertically.
+     * Omit `viewportWidth` on the plot and all enclosing concats. On an
+     * overlaid plot, set the ratio on the outer view.
      *
      * @exclusiveMinimum 0
      */

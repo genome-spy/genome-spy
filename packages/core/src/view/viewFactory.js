@@ -420,13 +420,17 @@ function validatePlotAspectRatio(view) {
         fail("aspectRatio requires an explicit width and an omitted height.");
     }
     if (
-        view.isScrollable() ||
+        spec.viewportWidth != null ||
         !layoutParent
             ?.getLayoutAncestors()
-            .every((view) => view instanceof ConcatView && !view.isScrollable())
+            .every(
+                (view) =>
+                    view instanceof ConcatView &&
+                    view.spec.viewportWidth == null
+            )
     ) {
         fail(
-            "aspectRatio requires a plot nested only in non-scrollable concatenations."
+            "aspectRatio requires a plot nested only in concatenations, without viewportWidth on the plot or its ancestors."
         );
     }
 }

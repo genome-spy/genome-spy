@@ -273,6 +273,50 @@ describe("example layout", () => {
         expect(bounds(findLayoutNode(layout, "fixed")).height).toBe(40);
     });
 
+    test("aspect-ratio plots keep their full size in vertical viewports", async () => {
+        /** @type {import("./src/spec/view.js").UnitSpec} */
+        const square = { mark: "point", width: "container", aspectRatio: 1 };
+        const { view } = await createHeadlessEngine({
+            padding: 0,
+            spacing: 0,
+            data: { values: [{}] },
+            vconcat: [
+                { ...square, name: "direct", viewportHeight: 65 },
+                {
+                    name: "scrolling",
+                    viewportHeight: 75,
+                    padding: 0,
+                    spacing: 0,
+                    vconcat: [
+                        { ...square, name: "nested" },
+                        { mark: "rect", width: "container", height: 30 },
+                    ],
+                },
+                { name: "below", mark: "rect", width: "container", height: 20 },
+            ],
+        });
+
+        for (const width of [40, 120, 200]) {
+            const layout = renderToLayout(
+                view,
+                Rectangle.create(0, 0, width, 160)
+            );
+            expect(bounds(findLayoutNode(layout, "direct"))).toMatchObject({
+                width,
+                height: width,
+            });
+            expect(bounds(findLayoutNode(layout, "nested"))).toMatchObject({
+                y: 65,
+                width,
+                height: width,
+            });
+            expect(bounds(findLayoutNode(layout, "scrolling")).height).toBe(
+                width + 30
+            );
+            expect(bounds(findLayoutNode(layout, "below")).y).toBe(140);
+        }
+    });
+
     test("aspect ratio requires a valid ratio and an independently arranged plot", async () => {
         await expect(
             specToLayout({ mark: "point", width: 100, aspectRatio: 0 })
@@ -292,8 +336,19 @@ describe("example layout", () => {
                 layer: [{ mark: "point", width: 100, aspectRatio: 1 }],
             })
         ).rejects.toThrow(
-            "aspectRatio requires a plot nested only in non-scrollable concatenations"
+            "aspectRatio requires a plot nested only in concatenations"
         );
+    });
+
+    test("aspect-ratio plots reject horizontal viewports", async () => {
+        /** @type {import("./src/spec/view.js").UnitSpec} */
+        const square = { mark: "point", width: 120, aspectRatio: 1 };
+        await expect(
+            specToLayout({ ...square, viewportWidth: 60 })
+        ).rejects.toThrow("without viewportWidth on the plot or its ancestors");
+        await expect(
+            specToLayout({ viewportWidth: 60, vconcat: [square] })
+        ).rejects.toThrow("without viewportWidth on the plot or its ancestors");
     });
 
     test("point plot reserves space beside the plot for its legend", async () => {

@@ -168,8 +168,12 @@ The ratio is width divided by height. Axes, legends, titles, and padding reserve
 their own space. Vertical side legend groups stack in one column beside
 aspect-ratio plots and their enclosing grids.
 
-Use `aspectRatio` on standalone plots or plots inside non-scrollable
-concatenations. For layered or multiscale plots, set it on the outer plot.
+Use `aspectRatio` on standalone plots or plots inside concatenations. For
+layered or multiscale plots, set it on the outer plot.
+
+Set `viewportHeight` on the plot or a nested concat to scroll vertically.
+The ratio still applies to the full plotting area. Omit `viewportWidth` on
+the plot and all enclosing concats.
 
 ## Collapsed overhang
 
