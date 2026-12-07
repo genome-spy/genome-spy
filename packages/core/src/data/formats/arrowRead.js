@@ -2,6 +2,7 @@ import { Column, tableFromIPC, Type } from "@uwdata/flechette";
 import { dictionaryColumn } from "../columnar/dictionaryColumn.js";
 import { markDenseColumn } from "../columnar/fields.js";
 import { packRows } from "../columnar/fromRows.js";
+import { lazyStringColumn } from "../columnar/lazyStringColumn.js";
 
 /** @typedef {import("../columnar/block.js").Block} Block */
 /** @typedef {import("../columnar/dictionaryColumn.js").Dictionary} Dictionary */
@@ -40,21 +41,38 @@ export function readArrowColumns(buffer) {
         return readDictionaryBatches(table);
     }
 
-    const columns = table.toColumns();
-    for (const column of Object.values(columns)) markDenseColumn(column);
+    const columns = Object.fromEntries(
+        table.names.map((name, i) => [name, readColumn(table.getChildAt(i))])
+    );
     return { length, columns };
+}
+
+/** @param {Column<unknown>} column @returns {Block["columns"][string]} */
+function readColumn(column) {
+    if (isUtf8(column.type)) {
+        const strings = /** @type {Column<string>} */ (column);
+        return lazyStringColumn(strings.length, {
+            read: (row) => strings.at(row),
+            decodeAll: () =>
+                /** @type {(string | null)[]} */ (strings.toArray()),
+        });
+    }
+
+    const values = column.toArray();
+    markDenseColumn(values);
+    return values;
+}
+
+/** @param {Column<unknown>["type"]} type */
+function isUtf8(type) {
+    const id = type.typeId;
+    return id === Type.Utf8 || id === Type.LargeUtf8 || id === Type.Utf8View;
 }
 
 /** @param {Column<unknown>["type"]} type */
 function isStringDictionary(type) {
     if (type.typeId !== Type.Dictionary) return false;
-    const { dictionary, indices } = type;
-    return (
-        (dictionary.typeId === Type.Utf8 ||
-            dictionary.typeId === Type.LargeUtf8 ||
-            dictionary.typeId === Type.Utf8View) &&
-        indices.bitWidth <= 32
-    );
+    return type.indices.bitWidth <= 32 && isUtf8(type.dictionary);
 }
 
 /** @param {ReturnType<typeof tableFromIPC>} table @returns {Block[]} */
@@ -84,9 +102,7 @@ function readDictionaryBatches(table) {
                     ];
                 }
 
-                const values = new Column([batch], column.type).toArray();
-                markDenseColumn(values);
-                return [name, values];
+                return [name, readColumn(new Column([batch], column.type))];
             })
         );
         return { length, columns };

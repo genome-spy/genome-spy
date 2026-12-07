@@ -7,11 +7,17 @@ import {
 } from "../blockRows.js";
 import {
     fieldPath,
+    getColumn,
     getDenseFlatColumn,
     getDictionaryColumn,
 } from "../fields.js";
 import { isValidCode } from "../dictionaryColumn.js";
 import partitionRows, { getDictionaryGroup } from "../kernels/partitionRows.js";
+import {
+    decodedStringValues,
+    isLazyStringColumn,
+    materializeStringBacking,
+} from "../lazyStringColumn.js";
 import { hasNumericOrder } from "../ordering.js";
 import { radixSortIntoLookupArray } from "../../../utils/radixSort.js";
 
@@ -184,6 +190,29 @@ function hasOrderedNumericRows(rows, read, descending) {
     return true;
 }
 
+/** @param {readonly string[]} path @param {boolean} bulk */
+function bindSortField(path, bulk) {
+    const bind = bindSharedField(path);
+    return (/** @type {Block} */ block) => {
+        const column = getColumn(block, path[0]);
+        if (!isLazyStringColumn(column)) return bind(block);
+
+        if (bulk && !column.selection && rowCount(block) === block.length) {
+            const values = materializeStringBacking(column);
+            return (/** @type {number} */ row) => values[row];
+        }
+
+        // Sparse sorts revisit rows, and secondary keys may never be compared.
+        const read = bind(block);
+        if (decodedStringValues(column)) return read;
+        const keys = new Map();
+        return (/** @type {number} */ row) => {
+            if (!keys.has(row)) keys.set(row, read(row));
+            return keys.get(row);
+        };
+    };
+}
+
 /**
  * Compare the same keys as Core's Collector. The single top-level field path
  * uses its numeric subtraction rule, including comparisons that produce NaN.
@@ -196,11 +225,14 @@ function hasOrderedNumericRows(rows, read, descending) {
  * The lexicographic comparator can also use homogeneous string columns.
  * @param {Sort} sort
  * @param {import("../fields.js").LocateField} locate
+ * @param {boolean} wholeFacet
  */
-function compileSort(sort, locate) {
+function compileSort(sort, locate, wholeFacet) {
     const fields = Array.isArray(sort.field) ? sort.field : [sort.field];
     const paths = fields.map((field, i) => locate(field, "field", i, sort));
-    const readers = paths.map(bindSharedField);
+    const readers = paths.map((path, i) =>
+        bindSortField(path, wholeFacet && i === 0 && path.length === 1)
+    );
     const firstOrder = Array.isArray(sort.order) ? sort.order[0] : sort.order;
     const numericOrder =
         sort.numeric !== false &&
@@ -247,7 +279,7 @@ function bindGroupSort(order, bind) {
  * @returns {import("../graph.js").Operator}
  */
 export function createCollect({ groupby = [], sort } = {}, locate = fieldPath) {
-    const order = sort && compileSort(sort, locate);
+    const order = sort && compileSort(sort, locate, !groupby.length);
     const groupPaths = groupby.map((name, i) => locate(name, "groupby", i));
     const groupReaders = groupPaths.map(bindSharedField);
     const dictionaryKey =

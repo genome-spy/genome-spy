@@ -1,8 +1,15 @@
 import {
+    bindDictionaryField,
     gatherDictionaryColumn,
     isDictionaryColumn,
     isValidCode,
 } from "./dictionaryColumn.js";
+import {
+    decodedStringValues,
+    gatherLazyStrings,
+    isLazyStringColumn,
+    readLazyString,
+} from "./lazyStringColumn.js";
 
 /** @typedef {import("./block.js").Column} Column */
 /** @typedef {import("./block.js").Columns} Columns */
@@ -75,7 +82,8 @@ export function isStruct(column) {
 
 /** @param {Column} column @param {number} row */
 export function hasCell(column, row) {
-    if (isDictionaryColumn(column)) return row >= 0 && row < column.length;
+    if (isDictionaryColumn(column) || isLazyStringColumn(column))
+        return row >= 0 && row < column.length;
     if (isList(column) || isStruct(column)) {
         return column.presence
             ? Object.hasOwn(column.presence, row)
@@ -117,8 +125,24 @@ export function readFields(entries, row) {
     return Object.fromEntries(fields);
 }
 
+/** @param {Column | undefined} column @returns {(row: number) => unknown} */
+export function bindCellReader(column) {
+    if (!column) return () => undefined;
+    if (isDictionaryColumn(column)) return bindDictionaryField(column);
+    if (isLazyStringColumn(column)) {
+        const values = decodedStringValues(column);
+        return values
+            ? (row) => values[row]
+            : (row) => readLazyString(column, row);
+    }
+    if (isList(column) || isStruct(column))
+        return (row) => readCell(column, row);
+    return (row) => column[row];
+}
+
 /** @param {Column} column @param {number} row @returns {unknown} */
 export function readCell(column, row) {
+    if (isLazyStringColumn(column)) return readLazyString(column, row);
     if (isDictionaryColumn(column)) {
         return !column.validity || isValidCode(column.validity, row)
             ? column.dictionary[column.codes[row]]
@@ -160,6 +184,7 @@ export function readCell(column, row) {
  * @returns {Column}
  */
 export function gatherColumn(column, order, missingAsUndefined = false) {
+    if (isLazyStringColumn(column)) return gatherLazyStrings(column, order);
     if (isDictionaryColumn(column))
         return gatherDictionaryColumn(column, order);
     if (isList(column) || isStruct(column)) {
