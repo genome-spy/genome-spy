@@ -566,22 +566,41 @@ export class Renderer {
      * @param {NormalizedDraw} draw
      * @param {RenderTarget} target
      * @param {boolean} picking
+     * @param {import("./index.d.ts").DrawRect} [compactionScissor] Physical-pixel bounds for a compacted draw.
      */
-    #stageDrawGlobals(draw, target, picking) {
+    #stageDrawGlobals(draw, target, picking, compactionScissor) {
         const { floats, integers } = this.#globalUniformStaging;
         const { width, height, dpr } = this._globals;
+        const { viewport, visibleRange } = draw;
         const offset = (draw.uniformIndex * this.#globalUniformStride) / 4;
-        floats[offset] = draw.viewport.width;
-        floats[offset + 1] = draw.viewport.height;
+        floats[offset] = viewport.width;
+        floats[offset + 1] = viewport.height;
         floats[offset + 2] = dpr;
-        floats[offset + 4] = draw.visibleRange.x1;
-        floats[offset + 5] = draw.visibleRange.y1;
-        floats[offset + 6] = draw.visibleRange.x2;
-        floats[offset + 7] = draw.visibleRange.y2;
-        floats[offset + 8] = draw.visibleRange.cullX ? 1 : 0;
-        floats[offset + 9] = draw.visibleRange.cullY ? 1 : 0;
-        floats[offset + 12] = draw.viewport.x;
-        floats[offset + 13] = draw.viewport.y;
+        let { x1, y1, x2, y2, cullX, cullY } = visibleRange;
+        if (compactionScissor && draw.compactVisibility === "scissor") {
+            // Match the rounded scissor used by the pass, with a device pixel
+            // of headroom for the projection and local-coordinate conversion.
+            const { x, y, width, height } = compactionScissor;
+            x1 = Math.max(cullX ? x1 : -Infinity, (x - 1) / dpr - viewport.x);
+            y1 = Math.max(cullY ? y1 : -Infinity, (y - 1) / dpr - viewport.y);
+            x2 = Math.min(
+                cullX ? x2 : Infinity,
+                (x + width + 1) / dpr - viewport.x
+            );
+            y2 = Math.min(
+                cullY ? y2 : Infinity,
+                (y + height + 1) / dpr - viewport.y
+            );
+            cullX = cullY = true;
+        }
+        floats[offset + 4] = x1;
+        floats[offset + 5] = y1;
+        floats[offset + 6] = x2;
+        floats[offset + 7] = y2;
+        floats[offset + 8] = cullX ? 1 : 0;
+        floats[offset + 9] = cullY ? 1 : 0;
+        floats[offset + 12] = viewport.x;
+        floats[offset + 13] = viewport.y;
         floats[offset + 14] = width;
         floats[offset + 15] = height;
         integers[offset + 16] = draw.placement?.index ?? 0;
@@ -1186,7 +1205,7 @@ export class Renderer {
             visibleRange: normalizeVisibleRange(command.visibleRange, canvas),
             firstInstance: resolvedRange.firstInstance,
             instanceCount: resolvedRange.instanceCount,
-            compactVisibility: !!command.compactVisibility,
+            compactVisibility: command.compactVisibility ?? false,
             // Low bits select the partition; bit 2 identifies the second visual pass.
             orderPass: 0,
             placement,
@@ -1631,7 +1650,7 @@ export class Renderer {
             );
             if (scissor.width <= 0 || scissor.height <= 0) continue;
             const compaction = this._marks.get(draw.markId)._orderCompaction;
-            this.#stageDrawGlobals(draw, target, picking);
+            this.#stageDrawGlobals(draw, target, picking, scissor);
             const offset = draw.uniformIndex * this.#globalUniformStride;
             const words = this.#globalUniformStaging.integers;
             if (!compaction.needsEncode(draw.instanceCount, words, offset))
@@ -1708,16 +1727,18 @@ export class Renderer {
                 continue;
             }
 
-            const { x, y, width, height } = toPhysicalScissor(
-                draw.scissor,
-                dpr,
-                target
-            );
+            const scissor = toPhysicalScissor(draw.scissor, dpr, target);
+            const { x, y, width, height } = scissor;
             if (width <= 0 || height <= 0) {
                 continue;
             }
             state.setScissorRect(x - target.x, y - target.y, width, height);
-            this.#stageDrawGlobals(draw, target, picking);
+            this.#stageDrawGlobals(
+                draw,
+                target,
+                picking,
+                compact ? scissor : undefined
+            );
             state.setBindGroup(0, this.#globalBindGroup, [
                 draw.uniformIndex * this.#globalUniformStride,
             ]);
@@ -1908,7 +1929,7 @@ function wrapMethod(target, name, before) {
  *   uniformIndex: number,
  *   firstInstance: number,
  *   instanceCount: number,
- *   compactVisibility: boolean,
+ *   compactVisibility: boolean | "scissor",
  *   orderPass: number,
  *   compacted?: boolean,
  *   placement?: { bindGroup: GPUBindGroup, count: number, index?: number, clipToPlacement?: "x"|"y"|"xy", clipMode?: number },

@@ -576,21 +576,34 @@ export default class WebGpuViewRenderingContext extends ViewRenderingContext {
         }
 
         refreshVisibleRange(occurrence, state, draw);
-        if (state.mark.getType() === "point") {
+        if (
+            state.mark.getType() === "point" &&
+            !draw.placement &&
+            firstInstance === 0 &&
+            instanceCount === state.packed.data.length
+        ) {
             const view = state.mark.unitView;
-            // Zoom on a culling axis is a second hint that compute can skip
-            // many quads, even when semantic zoom makes most scores visible.
+            const { clip, markClip } = occurrence;
+            const clippedX =
+                !!draw.scissor &&
+                (clip?.clipX || markClip === true || markClip === "x");
+            const clippedY =
+                !!draw.scissor &&
+                (clip?.clipY || markClip === true || markClip === "y");
+            // Zoom on a clipped axis suggests that many quads fall outside
+            // the scissor, even when semantic zoom admits most scores.
+            const zoomedX =
+                (clippedX || draw.visibleRange?.cullX === true) &&
+                (view.getScaleResolution("x")?.getZoomLevel() ?? 1) >= 2;
+            const zoomedY =
+                (clippedY || draw.visibleRange?.cullY === true) &&
+                (view.getScaleResolution("y")?.getZoomLevel() ?? 1) >= 2;
             draw.compactVisibility =
-                !draw.placement &&
-                firstInstance === 0 &&
-                instanceCount === state.packed.data.length &&
-                (state.sparsePointVisibility ||
-                    (draw.visibleRange?.cullX === true &&
-                        (view.getScaleResolution("x")?.getZoomLevel() ?? 1) >=
-                            2) ||
-                    (draw.visibleRange?.cullY === true &&
-                        (view.getScaleResolution("y")?.getZoomLevel() ?? 1) >=
-                            2));
+                (clippedX && zoomedX) || (clippedY && zoomedY)
+                    ? "scissor"
+                    : state.sparsePointVisibility || zoomedX || zoomedY;
+        } else if (draw.compactVisibility) {
+            draw.compactVisibility = false;
         }
 
         let resourceWrites;

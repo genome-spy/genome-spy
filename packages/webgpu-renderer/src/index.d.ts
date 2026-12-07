@@ -1307,8 +1307,8 @@ export type DrawCommand = {
     firstInstance?: number;
     /** Number of logical instances to draw. Defaults to the remaining count. */
     instanceCount?: number;
-    /** Hint that a large point draw has many invisible instances. */
-    compactVisibility?: boolean;
+    /** Hint that a large point draw has many invisible instances. `"scissor"` also culls to its clip. */
+    compactVisibility?: boolean | "scissor";
     placement?: DrawPlacement;
 };
 

@@ -518,6 +518,7 @@ describe("WebGpuViewRenderingContext", () => {
                 properties: { clip: "x" },
                 unitView: {
                     getEffectiveOpacity: () => 0.25,
+                    getScaleResolution: () => ({ getZoomLevel: () => 1 }),
                 },
             };
             const coords = Rectangle.create(20, 30, 100, 80);
@@ -628,6 +629,47 @@ describe("WebGpuViewRenderingContext", () => {
         );
     });
 
+    test("requests point compaction when the clipped axis is zoomed", () => {
+        let zoomX = 1;
+        const surface = {
+            getDevicePixelRatio: () => 1,
+            getLogicalCanvasSize: () => ({ width: 300, height: 200 }),
+            updateMark: vi.fn(),
+            prepareDraw: vi.fn(),
+        };
+        const context = createContext(surface);
+        const view = createView();
+        const mark = {
+            encoders: {},
+            getType: () => "point",
+            properties: { clip: "x" },
+            unitView: {
+                getEffectiveOpacity: () => 1,
+                getScaleResolution: (/** @type {string} */ axis) => ({
+                    getZoomLevel: () => (axis === "x" ? zoomX : 2),
+                }),
+            },
+        };
+        context.pushView(
+            /** @type {any} */ (view),
+            Rectangle.create(20, 30, 100, 80)
+        );
+        context.renderMark(/** @type {any} */ (mark), {});
+        context.popView(/** @type {any} */ (view));
+        context.finish();
+
+        context.render();
+        expect(surface.prepareDraw.mock.calls[0][1].compactVisibility).toBe(
+            false
+        );
+        zoomX = 2;
+        context.render();
+        expect(surface.prepareDraw.mock.calls[1][1]).toMatchObject({
+            compactVisibility: "scissor",
+            scissor: { x: 20, y: 0, width: 100, height: 200 },
+        });
+    });
+
     test("refreshes closure-backed geometry through stable draw records", () => {
         let offset = 0;
         /** @type {{x: number, height: number}[]} */
@@ -730,6 +772,7 @@ describe("WebGpuViewRenderingContext", () => {
             unitView: {
                 getEffectiveOpacity: () => 1,
                 getCollector: () => ({}),
+                getScaleResolution: () => ({ getZoomLevel: () => 1 }),
             },
         };
         const view = {

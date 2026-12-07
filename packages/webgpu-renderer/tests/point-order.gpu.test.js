@@ -89,9 +89,22 @@ test("large circle draws preserve visibility and stable paint order", async ({
 
         const prototype = GPURenderPassEncoder.prototype;
         const drawIndirect = prototype.drawIndirect;
+        const createBuffer = device.createBuffer;
+        device.createBuffer = function (descriptor) {
+            if (descriptor.label?.endsWith("order draw arguments")) {
+                descriptor = {
+                    ...descriptor,
+                    usage: descriptor.usage | GPUBufferUsage.COPY_SRC,
+                };
+            }
+            return createBuffer.call(this, descriptor);
+        };
+        /** @type {GPUBuffer | undefined} */
+        let indirectArgs;
         let indirect = 0;
         prototype.drawIndirect = function (...args) {
             indirect++;
+            indirectArgs = args[0];
             drawIndirect.apply(this, args);
         };
         const computePrototype = GPUComputePassEncoder.prototype;
@@ -193,13 +206,24 @@ test("large circle draws preserve visibility and stable paint order", async ({
             // draw must build a list that the pick pass can reuse.
             const edgeDraw = {
                 ...draw,
-                visibleRange: { ...visibleRange, x2: 50 },
-                scissor: { x: 0, y: 0, width: 50, height: size },
+                visibleRange: undefined,
+                compactVisibility: /** @type {const} */ ("scissor"),
+                viewport: { x: 5, y: 2, width: size, height: size },
+                scissor: { x: 5, y: 2, width: 50, height: size - 2 },
             };
             await render([edgeDraw]);
+            if (!indirectArgs) throw new Error("Expected a compacted draw.");
+            const encoder = device.createCommandEncoder();
+            encoder.copyBufferToBuffer(indirectArgs, 4, readback, 0, 4);
+            device.queue.submit([encoder.finish()]);
+            await readback.mapAsync(GPUMapMode.READ, 0, 4);
+            const edgeInstances = new Uint32Array(
+                readback.getMappedRange(0, 4)
+            )[0];
+            readback.unmap();
             const beforeEdgePicking = dispatches;
             renderer.renderPicking({ draws: [edgeDraw] });
-            const edgePick = await renderer.pick(49, 32);
+            const edgePick = await renderer.pick(54, 34);
             const edgePickBuild = dispatches - beforeEdgePicking;
 
             // Pan at the same zoom and viewport so the edge point moves inward.
@@ -243,6 +267,7 @@ test("large circle draws preserve visibility and stable paint order", async ({
                     picked,
                     firstBuild,
                     afterPicking,
+                    edgeInstances,
                     edgePick,
                     edgePickBuild,
                     panned,
@@ -257,6 +282,7 @@ test("large circle draws preserve visibility and stable paint order", async ({
                 validation: validation?.message,
             };
         } finally {
+            device.createBuffer = createBuffer;
             prototype.drawIndirect = drawIndirect;
             computePrototype.dispatchWorkgroups = dispatch;
             readback.destroy();
@@ -304,6 +330,7 @@ test("large circle draws preserve visibility and stable paint order", async ({
         picked: 4,
         firstBuild: 3,
         afterPicking: 3,
+        edgeInstances: 6,
         edgePick: 6,
         edgePickBuild: 0,
         viewportPick: null,
