@@ -104,6 +104,37 @@ test("counts dictionary aliases and null labels in selected first-use order", ()
     ]);
 });
 
+test.each([
+    ["unique labels", Uint8Array.of(0, 1, 0, 1, 1), ["a", "b"]],
+    ["aliased labels", Uint8Array.of(0, 1, 0, 2, 1), ["a", "b", "b"]],
+])(
+    "counts dictionary pairs with %s in nested selection order",
+    (_, codes, labels) => {
+        const block = {
+            length: 5,
+            selection: Uint32Array.of(3, 0, 4, 2, 1, 3),
+            columns: {
+                sample: dictionaryColumn(codes, labels),
+                impact: dictionaryColumn(Uint8Array.of(0, 1, 0, 1, 0), [
+                    "low",
+                    "high",
+                ]),
+            },
+        };
+        const aggregate = createAggregate({ groupby: ["sample", "impact"] });
+        const [result] = aggregate.run(
+            [{ key: null, blocks: [block] }],
+            {},
+            {}
+        );
+        expect(Array.from(materializeRows(result.blocks))).toEqual([
+            { sample: "b", impact: "high", count: 3 },
+            { sample: "b", impact: "low", count: 1 },
+            { sample: "a", impact: "low", count: 2 },
+        ]);
+    }
+);
+
 test("groups across files, interns keys, and preserves nested first-seen order within a facet", () => {
     const date = new Date("2000-01-01");
     const first = packRows(

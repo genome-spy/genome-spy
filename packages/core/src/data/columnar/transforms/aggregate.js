@@ -47,15 +47,15 @@ const emptyValues = [];
 
 /**
  * @param {import("../dictionaryColumn.js").DictionaryCodes} codes
- * @param {Uint32Array} selection
+ * @param {Uint32Array | undefined} selection
  * @param {import("../dictionaryColumn.js").Dictionary} [dictionary]
  */
-function countSelectedCodes(codes, selection, dictionary) {
+function countCodes(codes, selection, dictionary) {
     const counts = new Uint32Array(dictionary?.length ?? 256);
     /** @type {number[]} */
     const used = [];
-    for (let i = 0; i < selection.length; i++) {
-        const code = codes[selection[i]];
+    for (let i = 0, count = selection?.length ?? codes.length; i < count; i++) {
+        const code = codes[selection ? selection[i] : i];
         const previous = counts[code]++;
         if (previous) continue;
         // Use the general path for codes outside this histogram.
@@ -74,18 +74,68 @@ function countSelectedCodes(codes, selection, dictionary) {
     return [Array.from(groups.keys()), Array.from(groups.values())];
 }
 
-/** @param {Column} column @param {Uint32Array} selection */
-function countSelectedKeys(column, selection) {
-    if (column instanceof Uint8Array) {
-        return countSelectedCodes(column, selection);
-    }
+/**
+ * @param {import("../block.js").Block} block
+ * @param {string} key
+ * @returns {{codes: import("../dictionaryColumn.js").DictionaryCodes, dictionary?: import("../dictionaryColumn.js").Dictionary} | undefined}
+ */
+function getCountCodes(block, key) {
+    const column = getColumn(block, key);
+    if (column?.length !== block.length) return;
+    if (column instanceof Uint8Array) return { codes: column };
+    if (isDictionaryColumn(column) && !column.validity) return column;
+}
+
+/**
+ * Count compact code pairs in a bounded histogram to avoid two map lookups
+ * per row. Record each pair once in nested first-use order so emitting the
+ * labels gives the same order as the general aggregate.
+ * @param {import("../block.js").Block} block
+ * @param {string} outerKey
+ * @param {string} innerKey
+ */
+function countPairs(block, outerKey, innerKey) {
+    const outer = getCountCodes(block, outerKey);
+    const inner = getCountCodes(block, innerKey);
+    if (!outer || !inner) return;
+
+    const outerWidth = outer.dictionary?.length ?? 256;
+    const innerWidth = inner.dictionary?.length ?? 256;
+    const size = outerWidth * innerWidth;
+    const count = rowCount(block);
+    if (!size || size > Math.min(65_536, count)) return;
     if (
-        isDictionaryColumn(column) &&
-        !column.validity &&
-        column.dictionary.length <= 65_536
-    ) {
-        return countSelectedCodes(column.codes, selection, column.dictionary);
+        (outer.dictionary && new Set(outer.dictionary).size !== outerWidth) ||
+        (inner.dictionary && new Set(inner.dictionary).size !== innerWidth)
+    )
+        return;
+
+    const counts = new Uint32Array(size);
+    /** @type {Map<number, number[]>} */
+    const groups = new Map();
+    const { selection } = block;
+    for (let i = 0; i < count; i++) {
+        const row = selection ? selection[i] : i;
+        const a = outer.codes[row];
+        const b = inner.codes[row];
+        if (!(a >= 0 && a < outerWidth && b >= 0 && b < innerWidth)) return;
+        if (counts[a * innerWidth + b]++) continue;
+
+        let children = groups.get(a);
+        if (!children) groups.set(a, (children = []));
+        children.push(b);
     }
+
+    /** @type {unknown[][]} */
+    const columns = [[], [], []];
+    for (const [a, children] of groups) {
+        for (const b of children) {
+            columns[0].push(outer.dictionary ? outer.dictionary[a] : a);
+            columns[1].push(inner.dictionary ? inner.dictionary[b] : b);
+            columns[2].push(counts[a * innerWidth + b]);
+        }
+    }
+    return columns;
 }
 
 /**
@@ -202,10 +252,11 @@ export function createAggregate({ groupby = [], fields, ops, as }, location) {
         };
     });
     const paths = Array.from(inputs.keys(), fieldPath);
-    const countKey =
-        paths.length === 0 && keys.length === 1 && keys[0].length === 1
-            ? keys[0][0]
-            : undefined;
+    const countKeys =
+        paths.length === 0 && keys.every((key) => key.length === 1)
+            ? keys.map(([key]) => key)
+            : [];
+    const countKey = countKeys.length === 1 ? countKeys[0] : undefined;
     const fieldNames = [...groupby, ...names];
     /** @type {WeakMap<Column, WeakMap<Column, FixedRuns>> | undefined} */
     let fixedRuns;
@@ -293,20 +344,32 @@ export function createAggregate({ groupby = [], fields, ops, as }, location) {
         run(table) {
             return table.map((facet) => {
                 const block = facet.blocks[0];
-                const selection = block?.selection;
+                // Preserve the existing shortcuts that can count whole runs.
                 if (
-                    countKey !== undefined &&
+                    (countKey !== undefined || countKeys.length === 2) &&
                     names.length === 1 &&
                     facet.blocks.length === 1 &&
-                    selection &&
-                    selection.length <= 0xffffffff
+                    rowCount(block) <= 0xffffffff &&
+                    commonPrimitiveRunWidth(block, keys) === 1 &&
+                    !getContiguousGroups(facet, keys)?.ends
                 ) {
-                    const column = getColumn(block, countKey);
-                    if (column?.length === block.length) {
-                        const columns = countSelectedKeys(column, selection);
-                        if (columns)
-                            return publish(facet, columns, columns[0].length);
+                    let columns;
+                    if (countKey !== undefined) {
+                        const column = getCountCodes(block, countKey);
+                        if (
+                            column &&
+                            (column.dictionary?.length ?? 0) <= 65_536
+                        )
+                            columns = countCodes(
+                                column.codes,
+                                block.selection,
+                                column.dictionary
+                            );
+                    } else {
+                        columns = countPairs(block, countKeys[0], countKeys[1]);
                     }
+                    if (columns)
+                        return publish(facet, columns, columns[0].length);
                 }
 
                 const root = newGroup();
