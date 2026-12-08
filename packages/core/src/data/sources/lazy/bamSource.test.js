@@ -1,4 +1,12 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import {
+    afterEach,
+    beforeEach,
+    describe,
+    expect,
+    onTestFinished,
+    test,
+    vi,
+} from "vitest";
 import { createHeadlessEngine } from "../../../genomeSpy/headlessBootstrap.js";
 import { createViewMutationApi } from "../../../view/viewMutationApi.js";
 import ViewParamRuntime from "../../../paramRuntime/viewParamRuntime.js";
@@ -428,22 +436,38 @@ describe("BamSource", () => {
         }
     );
 
-    function useQualityRecord() {
-        const readQuality = vi.fn(() => Uint8Array.of(30, 31));
+    function useBamRecord() {
+        /** @type {string[]} */
+        const decoded = [];
+        /** @type {Record<string, string | number>} */
+        const tags = { MD: "0A1", HP: 1 };
         /** @type {FakeBamRecord} */
         const record = {
             start: 100,
             end: 102,
-            name: "read1",
-            CIGAR: "2M",
+            get name() {
+                decoded.push("name");
+                return "read1";
+            },
+            get CIGAR() {
+                decoded.push("cigar");
+                return "2M";
+            },
             mq: 60,
             strand: 1,
-            seq: "TC",
+            get seq() {
+                decoded.push("seq");
+                return "TC";
+            },
             get qual() {
-                return readQuality();
+                decoded.push("qual");
+                return Uint8Array.of(30, 31);
             },
             flags: 0,
-            getTag: (tag) => (tag === "MD" ? "0A1" : undefined),
+            getTag(tag) {
+                decoded.push(tag === "MD" ? "md" : "tag_" + tag);
+                return tags[tag];
+            },
             isPaired: () => false,
             isProperlyPaired: () => false,
             isDuplicate: () => false,
@@ -456,16 +480,40 @@ describe("BamSource", () => {
                 /** @type {unknown} */ (record)
             ),
         ];
-        return readQuality;
+        return decoded;
     }
 
     test.each(
-        /** @type {{name: string, transform?: import("../../../spec/transform.js").TransformParams[], read: boolean, output?: object}[]} */ ([
-            { name: "unprojected row", read: true, output: { qual: [30, 31] } },
+        /** @type {{name: string, transform: import("../../../spec/transform.js").TransformParams[], decoded: string[], output?: object}[]} */ ([
             {
-                name: "projected row",
+                name: "coordinate projection",
                 transform: [{ type: "project", fields: ["chrom", "start"] }],
-                read: false,
+                decoded: [],
+            },
+            {
+                name: "projection with read details and a tag",
+                transform: [
+                    {
+                        type: "project",
+                        fields: [
+                            "chrom",
+                            "start",
+                            "name",
+                            "cigar",
+                            "seq",
+                            "md",
+                            "tag_HP",
+                        ],
+                    },
+                ],
+                decoded: ["name", "cigar", "seq", "md", "tag_HP"],
+                output: {
+                    name: "read1",
+                    cigar: "2M",
+                    seq: "TC",
+                    md: "0A1",
+                    tag_HP: 1,
+                },
             },
             {
                 name: "nested quality projection",
@@ -476,7 +524,7 @@ describe("BamSource", () => {
                         as: ["chrom", "start", "baseScore"],
                     },
                 ],
-                read: true,
+                decoded: ["qual"],
                 output: { baseScore: 30 },
             },
             {
@@ -485,16 +533,26 @@ describe("BamSource", () => {
                     { type: "filter", expr: "datum.qual[0] === 30" },
                     { type: "project", fields: ["chrom", "start"] },
                 ],
-                read: true,
+                decoded: [
+                    "name",
+                    "cigar",
+                    "seq",
+                    "qual",
+                    "md",
+                    "tag_HP",
+                    "tag_XX",
+                ],
             },
         ])
     )(
         "honors field requirements for a $name",
-        async ({ transform, read, output }) => {
-            const readQuality = useQualityRecord();
+        async ({ transform, decoded, output }) => {
+            const reads = useBamRecord();
             const { view } = await createHeadlessEngine({
                 assembly: "hg38",
-                data: { lazy: { type: "bam", url: "reads.bam" } },
+                data: {
+                    lazy: { type: "bam", url: "reads.bam", tags: ["HP", "XX"] },
+                },
                 transform,
                 mark: "point",
                 encoding: {
@@ -506,26 +564,17 @@ describe("BamSource", () => {
                     },
                 },
             });
-            try {
-                const source = /** @type {BamSource} */ (view.getDataSource());
-                await source.requestInterval([90, 150]);
-                const [row] = view.getDataReadout().getData();
-                expect(row).toMatchObject({
-                    chrom: "chr1",
-                    start: 100,
-                    ...output,
-                });
-                expect(readQuality).toHaveBeenCalledTimes(read ? 1 : 0);
-                if (!output || !("qual" in output))
-                    expect(row).not.toHaveProperty("qual");
-            } finally {
-                view.disposeSubtree();
-            }
+            onTestFinished(() => view.disposeSubtree());
+            const source = /** @type {BamSource} */ (view.getDataSource());
+            await source.requestInterval([90, 150]);
+            const [row] = view.getDataReadout().getData();
+            expect(row).toMatchObject({ chrom: "chr1", start: 100, ...output });
+            expect(reads.toSorted()).toEqual(decoded.toSorted());
         }
     );
 
-    test("reloads an accepted BAM window when a new view requests quality", async () => {
-        const readQuality = useQualityRecord();
+    test("keeps shared BAM rows ready when a new view requests quality", async () => {
+        useBamRecord();
         const { view } = await createHeadlessEngine({
             assembly: "hg38",
             data: { lazy: { type: "bam", url: "reads.bam", debounce: 0 } },
@@ -547,27 +596,26 @@ describe("BamSource", () => {
                 },
             ],
         });
-        try {
-            const source = /** @type {BamSource} */ (view.getDataSource());
-            await source.requestInterval([90, 150]);
-            expect(readQuality).not.toHaveBeenCalled();
-            const views = createViewMutationApi({ viewRoot: view });
-            await views.insert("root", {
-                name: "scores",
-                mark: "point",
-                transform: [{ type: "filter", expr: "datum.qual[0] === 30" }],
-            });
-            const scores = view
+        onTestFinished(() => view.disposeSubtree());
+        const source = /** @type {BamSource} */ (view.getDataSource());
+        await source.requestInterval([90, 150]);
+        const readout = (/** @type {string} */ name) =>
+            view
                 .getDescendants()
-                .find((child) => child.name === "scores");
-            await vi.waitFor(() => {
-                const [row] = scores.getDataReadout().getData();
-                expect(row?.qual).toEqual([30, 31]);
-            });
-            expect(readQuality).toHaveBeenCalledOnce();
-        } finally {
-            view.disposeSubtree();
-        }
+                .find((child) => child.name === name)
+                .getDataReadout();
+        const [read] = readout("reads").getData();
+
+        await createViewMutationApi({ viewRoot: view }).insert("root", {
+            name: "scores",
+            mark: "point",
+            transform: [{ type: "filter", expr: "datum.qual[0] === 30" }],
+        });
+
+        expect(Array.from(readout("reads").getData())).toEqual([read]);
+        const [score] = readout("scores").getData();
+        expect(score.qual).toEqual([30, 31]);
+        expect(requestedIntervals).toHaveLength(1);
     });
 
     test("maps reverse strand and missing mapping quality", () => {

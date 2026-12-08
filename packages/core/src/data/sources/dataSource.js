@@ -77,14 +77,6 @@ export default class DataSource {
         // override
     }
 
-    /**
-     * Supply the fields consumers can read from this source, if known.
-     * @param {import("../columnar/graph.js").FieldRequirements} fields
-     */
-    setFieldRequirements(fields) {
-        // Sources without selective readers continue to publish all fields.
-    }
-
     initializeOnce() {
         if (!this.#initialized) {
             this.initialize();

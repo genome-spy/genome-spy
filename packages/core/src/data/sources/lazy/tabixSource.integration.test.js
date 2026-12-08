@@ -345,6 +345,30 @@ it.each([false, true])(
     }
 );
 
+it("rejects VCF descriptor fields that collide with projected-out samples", async () => {
+    const { source, statuses } = createSource(VcfSource, {
+        type: "vcf",
+        url: {
+            template: "{SAMPLES}.vcf.gz",
+            values: ["variants"],
+            field: "SAMPLES",
+        },
+        addChrPrefix: true,
+    });
+    source.setFieldProjection([["POS"]]);
+    const logError = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await source.requestInterval([100, 101]);
+
+    expect(statuses.at(-1)).toEqual({
+        status: "error",
+        detail: expect.stringContaining(
+            'Descriptor field "SAMPLES" conflicts with loaded datum.'
+        ),
+    });
+    expect(logError).toHaveBeenCalledOnce();
+});
+
 it("preserves GFF3 hierarchy and original feature chromosome names", async () => {
     const { source, rows, statuses } = createSource(Gff3Source, {
         type: "gff3",

@@ -68,11 +68,8 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
 
     #abortController = new AbortController();
 
-    /** @type {Set<string> | null} */
-    #requestedFields = null;
-
-    /** @type {Set<string>} */
-    #skippedFields = new Set();
+    /** @type {Set<string> | undefined} */
+    #projectedFields;
 
     /** @type {Map<string, Promise<H>>} */
     #handleCache = new Map();
@@ -118,36 +115,20 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
         });
     }
 
-    /** @param {import("../../columnar/graph.js").FieldRequirements} fields */
-    setFieldRequirements(fields) {
-        this.#requestedFields = fields && new Set(fields.map(([name]) => name));
-        if (
-            this.#skippedFields
-                .values()
-                .some(
-                    (name) =>
-                        this.#requestedFields === null ||
-                        this.#requestedFields.has(name)
-                )
-        ) {
-            this.#skippedFields.clear();
-            this.invalidateData();
-            this.reloadLastDomain();
-        }
+    /**
+     * Configure the owning view's first projection before loading.
+     * @param {readonly import("../../columnar/fields.js").FieldPath[]} fields
+     */
+    setFieldProjection(fields) {
+        this.#projectedFields = new Set(fields.map(([name]) => name));
     }
 
     /**
-     * Track omissions while assembling a window, including partially parsed
-     * windows that would become incomplete if a new consumer attaches.
      * @protected
      * @param {string} name
      */
     shouldLoadField(name) {
-        if (this.#requestedFields === null || this.#requestedFields.has(name)) {
-            return true;
-        }
-        this.#skippedFields.add(name);
-        return false;
+        return !this.#projectedFields || this.#projectedFields.has(name);
     }
 
     /**

@@ -303,10 +303,10 @@ format in GenomeSpy 2.0.
 The tabix-based `"vcf"` source retrieves variant data from bgzip-compressed,
 tabix-indexed VCF files based on the visible genomic region.
 
-A [`project`](../transform/project.md) directly after the indexed VCF source
-lets GenomeSpy skip materializing `SAMPLES` when every consumer projects it
-out. Include `SAMPLES` or a path such as `SAMPLES.sample1.GT` when the view
-needs per-sample values.
+When [`project`](../transform/project.md) is the first transform on the view
+that declares the indexed VCF source, GenomeSpy skips materializing `SAMPLES`
+if the projection excludes it. Include `SAMPLES` or a path such as
+`SAMPLES.sample1.GT` when the view needs per-sample values.
 
 For partitioned VCF files, use the same multi-file mechanism as Tabix. Complex
 multi-sample VCF row shaping may still require additional transforms.
@@ -416,10 +416,11 @@ listed tag, such as haplotype (`HP`) or cell barcode (`CB`), becomes a field nam
 }
 ```
 
-A [`project`](../transform/project.md) directly after the BAM source lets
-GenomeSpy skip extracting `qual` when every consumer projects it out. Include
-`qual` in the projection if a later `alignmentMismatches` transform needs
-base-quality scores.
+When [`project`](../transform/project.md) is the first transform on the view
+that declares the BAM source, GenomeSpy skips extracting read names, CIGAR
+strings, sequences, base qualities, and SAM tags (including `md`) that the
+projection excludes. Include `qual` if a later `alignmentMismatches` transform
+needs base-quality scores.
 
 The default tooltip shows the hovered row's fields, including any aliases
 from `project`. Set [`encoding.tooltip`](../mark/index.md#other-channels) to

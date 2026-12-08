@@ -179,33 +179,30 @@ ${formatValue(node.first)}</pre>`
     #renderFields(fields) {
         if (!fields) return nothing;
         const { available, loaded, complete, requested } = fields;
+        const entries = [
+            ["Schema", complete ? "Complete" : "Partial"],
+            [
+                "Available",
+                available.join(", ") || (complete ? "None" : "Unknown"),
+            ],
+            ["Loaded", loaded.join(", ") || "None"],
+        ];
+        if (requested !== undefined) {
+            entries.push([
+                "Requested",
+                requested === null
+                    ? "Whole row"
+                    : requested.map(formatFieldPath).join(", ") || "None",
+            ]);
+        }
         return html`
             <h3>Fields</h3>
             <dl>
-                <dt>Schema</dt>
-                <dd>${complete ? "Complete" : "Partial"}</dd>
-                <dt>Available</dt>
-                <dd>
-                    ${available.join(", ") || (complete ? "None" : "Unknown")}
-                </dd>
-                <dt>Loaded</dt>
-                <dd>${loaded.join(", ") || "None"}</dd>
-                ${
-                    requested === undefined
-                        ? nothing
-                        : html`
-                              <dt>Requested</dt>
-                              <dd>
-                                  ${
-                                      requested === null
-                                          ? "Whole row"
-                                          : requested
-                                                .map(formatFieldPath)
-                                                .join(", ") || "None"
-                                  }
-                              </dd>
-                          `
-                }
+                ${entries.map(
+                    ([label, value]) =>
+                        html`<dt>${label}</dt>
+                            <dd>${value}</dd>`
+                )}
             </dl>
         `;
     }

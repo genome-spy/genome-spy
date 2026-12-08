@@ -79,7 +79,6 @@ function snapshotColumnarDataflow(
         const parent = topology.get(node.parent);
         let count = 0;
         let first = null;
-        const available = new Set(node.outputFields);
         const loaded = new Set();
         /** @type {Map<import("../types/flowBatch.js").FileBatch, Set<string>> | undefined} */
         const fileColumns = node.kind === "source" ? new Map() : undefined;
@@ -93,10 +92,7 @@ function snapshotColumnarDataflow(
                 count += length;
 
                 const names = Object.keys(block.columns);
-                for (const name of names) {
-                    loaded.add(name);
-                    available.add(name);
-                }
+                for (const name of names) loaded.add(name);
                 if (fileColumns) {
                     const file =
                         /** @type {import("../types/flowBatch.js").FileBatch} */ (
@@ -106,8 +102,6 @@ function snapshotColumnarDataflow(
                     if (!namesInFile) {
                         namesInFile = new Set();
                         fileColumns.set(file, namesInFile);
-                        for (const name of file.fieldNames ?? [])
-                            available.add(name);
                     }
                     for (const name of names) namesInFile.add(name);
                 }
@@ -122,6 +116,10 @@ function snapshotColumnarDataflow(
                 loaded: [...names],
             }))
             .toArray();
+        const declared =
+            node.outputFields ??
+            files?.flatMap((file) => file.declared ?? []) ??
+            [];
         const requested = node.requestedFields;
         const { view } = node;
         nodes.set(handle, {
@@ -143,7 +141,7 @@ function snapshotColumnarDataflow(
             domainSensitiveScaleChannels:
                 node.domainSensitiveScaleChannels.slice(),
             fields: {
-                available: [...available],
+                available: [...new Set([...declared, ...loaded])],
                 loaded: [...loaded],
                 complete:
                     node.outputFields !== undefined ||

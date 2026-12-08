@@ -36,12 +36,17 @@ export default class VcfSource extends TabixSource {
         return await createVcfParser(header);
     }
 
-    /** @returns {(lines: string[], parser: import("@gmod/vcf").default) => ReturnType<import("@gmod/vcf").Variant["toJSON"]>[]} */
-    _createWindowParser() {
-        return this.shouldLoadField("SAMPLES")
-            ? parseVcfLines
-            : (lines, parser) =>
-                  lines.map((line) => parser.parseLine(line).toJSON());
+    /**
+     * @param {string[]} lines
+     * @param {import("@gmod/vcf").default} parser
+     * @param {import("../urlDescriptor.js").UrlDescriptor["fields"]} [fields]
+     */
+    _parseFeatures(lines, parser, fields) {
+        // Keep the loaded field when checking descriptor collisions.
+        return this.shouldLoadField("SAMPLES") ||
+            (fields && Object.hasOwn(fields, "SAMPLES"))
+            ? parseVcfLines(lines, parser)
+            : lines.map((line) => parser.parseLine(line).toJSON());
     }
 }
 

@@ -21,6 +21,7 @@ import {
 import { toSourceUpdate } from "./sources/sourcePublication.js";
 import { NamedDataBinding } from "./namedDataScope.js";
 import createDataSource from "./sources/dataSourceFactory.js";
+import IntervalUrlSource from "./sources/lazy/intervalUrlSource.js";
 import SingleAxisLazySource from "./sources/lazy/singleAxisLazySource.js";
 import NamedSource, { isNamedData } from "./sources/namedSource.js";
 import UrlSource from "./sources/urlSource.js";
@@ -188,7 +189,6 @@ export default class ColumnarViewBinding {
         const { dataFlow, textMetrics } = root.context;
         initializeBoundViews(bound);
         this.#refreshDictionaryHints();
-        this.#refreshSourceFieldRequirements();
         onDataFlowBuilt?.(dataFlow);
         const sources = this.#initializing
             ? this.#sources.values()
@@ -577,6 +577,16 @@ export default class ColumnarViewBinding {
                     this.#facetBindings(relation, view),
                     dictionaryHint
                 );
+                const source = owner.dataSource;
+                if (
+                    operator.inputProjection &&
+                    source instanceof IntervalUrlSource &&
+                    source.shareKey == null &&
+                    spec === view.spec.transform?.[0]
+                ) {
+                    // Current and future consumers inherit this projection.
+                    source.setFieldProjection(operator.inputProjection);
+                }
                 const sides = auxiliary && {
                     [spec.type]: this.#bindTransforms(
                         input,
@@ -879,13 +889,6 @@ export default class ColumnarViewBinding {
             .find((binding) => binding.handle === handle)?.source;
     }
 
-    #refreshSourceFieldRequirements() {
-        const requirements = this.#graph.sourceFieldRequirements();
-        for (const { handle, source } of this.#sources.values()) {
-            source.setFieldRequirements(requirements.get(handle) ?? null);
-        }
-    }
-
     #refreshDictionaryHints() {
         this.#dictionaryHints.clear();
         for (const { view, relation } of this.#views.values()) {
@@ -1027,7 +1030,6 @@ export default class ColumnarViewBinding {
             if (handles.has(handle)) this.#produced.delete(output);
         }
         this.#refreshDictionaryHints();
-        this.#refreshSourceFieldRequirements();
         if (!this.#views.size) {
             this.runtime.cancelUpdate(this.#settle);
             this.#clearPending();

@@ -5,7 +5,7 @@
 Use field requirements from bound operators to avoid source work and provide
 inputs to field validation. Start with the explicit Project boundary in issue
 [#787](https://github.com/genome-spy/genome-spy/issues/787), then use the same
-requirements for BAM qualities and VCF samples. Retire the BAM-specific spec
+requirements for BAM read details and VCF samples. Retire the BAM-specific spec
 scanner in the prototype.
 
 ## Contract
@@ -60,9 +60,11 @@ dictionary encoding hints.
 
 ## Prototype
 
-1. Propagate Project requirements through the existing graph and apply the
-   result to BAM quality and VCF sample extraction. Exercise shared sources,
-   whole-row branches, nested access and dynamic expansion.
+1. Propagate Project requirements through the existing graph for inspection.
+   Limit BAM read-detail and VCF sample pruning to a Project that starts the
+   declaring view's transforms. Later consumers inherit that projection.
+   Shared inputs used by separate branch projections keep full rows, so
+   adding a consumer can reuse an accepted window.
 2. Use a footer-backed Parquet experiment to test the same field paths for chunk
    selection, missing fields, and empty rows. Keep production HTTP range
    integration in #787. Compare transfer, decoding, and semantics from a
@@ -97,8 +99,9 @@ decoding the fields its parser uses for layout and grouping.
   measured about 0.1 ms for fixed fields and about 89 ms when also materializing
   `SAMPLES`. This excludes transport, decompression, Core packing and rendering.
 
-Deleting the optimization removes the source hook and its graph traversal.
-Project, format parsers, and row readers still own their existing behavior.
+Removing pruning would remove the binding's source hook and the two readers'
+conditional extraction. The Inspector can use the graph traversal and file
+schemas independently.
 
 Tentative commit message for a production version
 `perf(core): push proven field requirements into source reads`.

@@ -28,6 +28,7 @@ const bamFieldNames = [
     "isSecondary",
     "isSupplementary",
 ];
+const prunableBamFields = new Set(["name", "cigar", "seq", "qual", "md"]);
 
 /** @extends {IntervalUrlSource<BamHandle, WindowData>} */
 export default class BamSource extends IntervalUrlSource {
@@ -134,11 +135,11 @@ export default class BamSource extends IntervalUrlSource {
         signal.throwIfAborted();
 
         const acceptColumns = !!this.acceptColumnBlock;
-        const qualityMode = acceptColumns ? "pack" : "copy";
         const block = packBamReads(
             chunks,
             this.tagFields,
-            this.shouldLoadField("qual") ? qualityMode : "omit"
+            acceptColumns,
+            (field) => this.shouldLoadField(field)
         );
         if (acceptColumns) return { interval, data: block };
 
@@ -244,28 +245,37 @@ function packReadQualities(reads) {
 /**
  * @param {ReadChunk[]} chunks
  * @param {[string, string][]} tagFields
- * @param {"pack" | "copy" | "omit"} [qualityMode]
+ * @param {boolean} [packQuality]
+ * @param {(field: string) => boolean} [shouldLoadField]
  * @returns {import("../../columnar/block.js").Block}
  */
-function packBamReads(chunks, tagFields, qualityMode = "copy") {
+function packBamReads(
+    chunks,
+    tagFields,
+    packQuality = false,
+    shouldLoadField = () => true
+) {
     const length = chunks.reduce(
         (total, { records }) => total + records.length,
         0
     );
     if (!length) return { length, columns: {} };
 
+    const includedTags = tagFields.filter(([field]) => shouldLoadField(field));
     /** @type {Record<string, unknown[]>} */
     const columns = Object.fromEntries(
         [
             ...bamFieldNames.filter(
-                (name) => qualityMode !== "omit" || name !== "qual"
+                (field) =>
+                    !prunableBamFields.has(field) || shouldLoadField(field)
             ),
-            ...tagFields.map(([field]) => field),
+            ...includedTags.map(([field]) => field),
         ].map((name) => [name, new Array(length)])
     );
-    const tags = tagFields.map(
+    const tags = includedTags.map(
         ([field, tag]) => /** @type {const} */ ([columns[field], tag])
     );
+    const { name, cigar, seq, qual: qualities, md } = columns;
 
     let row = 0;
     for (const { chrom, records } of chunks) {
@@ -273,19 +283,18 @@ function packBamReads(chunks, tagFields, qualityMode = "copy") {
         for (const record of records) {
             columns.start[row] = record.start;
             columns.end[row] = record.end;
-            columns.name[row] = record.name;
-            columns.cigar[row] = record.CIGAR || "*";
+            if (name) name[row] = record.name;
+            if (cigar) cigar[row] = record.CIGAR || "*";
             columns.mapq[row] = record.mq;
             columns.strand[row] = record.strand === 1 ? "+" : "-";
-            columns.seq[row] = record.seq;
-            if (qualityMode !== "omit") {
+            if (seq) seq[row] = record.seq;
+            if (qualities) {
                 const quality = record.qual ?? undefined;
-                columns.qual[row] =
-                    qualityMode === "pack"
-                        ? quality
-                        : copyReadQualities(quality);
+                qualities[row] = packQuality
+                    ? quality
+                    : copyReadQualities(quality);
             }
-            columns.md[row] = record.getTag("MD");
+            if (md) md[row] = record.getTag("MD");
             columns.flags[row] = record.flags;
             columns.isPaired[row] = record.isPaired();
             columns.isProperPair[row] = record.isProperlyPaired();
@@ -300,11 +309,11 @@ function packBamReads(chunks, tagFields, qualityMode = "copy") {
 
     // The reader exposes borrowed views. Copy them before publishing the block.
     const output =
-        qualityMode === "pack"
+        packQuality && qualities
             ? {
                   ...columns,
                   qual: packReadQualities(
-                      /** @type {(Uint8Array | undefined)[]} */ (columns.qual)
+                      /** @type {(Uint8Array | undefined)[]} */ (qualities)
                   ),
               }
             : columns;

@@ -4,5 +4,5 @@
 
 <!-- category: improvement -->
 
-Skip extracting BAM base qualities and indexed VCF samples when every consumer
-projects out those fields.
+Skip extracting unused BAM read details and indexed VCF samples when the
+source's declaring view starts with a `project` that excludes those fields.

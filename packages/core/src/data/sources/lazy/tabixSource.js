@@ -109,7 +109,6 @@ export default class TabixSource extends IntervalUrlSource {
      * @returns {Promise<{interval: number[], data: [TabixHandle, T[]][][]}>}
      */
     async loadWindow(interval, handles, signal, progress) {
-        const parseFeatures = this._createWindowParser();
         return {
             interval,
             data: await this.discretizeAndLoad(
@@ -142,7 +141,11 @@ export default class TabixSource extends IntervalUrlSource {
                             return /** @type {[TabixHandle, T[]]} */ ([
                                 handle,
                                 attachDescriptorFieldsToData(
-                                    parseFeatures(lines, handle.parserContext),
+                                    this._parseFeatures(
+                                        lines,
+                                        handle.parserContext,
+                                        handle.fields
+                                    ),
                                     handle.fields
                                 ),
                             ]);
@@ -152,16 +155,6 @@ export default class TabixSource extends IntervalUrlSource {
                 handles.length === 1 ? progress : undefined
             ),
         };
-    }
-
-    /**
-     * Bind parsing for an entire window so all of its chunks expose the same
-     * fields, even if a consumer narrows its requirements during loading.
-     * @protected
-     * @returns {(lines: string[], parserContext: P) => T[]}
-     */
-    _createWindowParser() {
-        return this._parseFeatures.bind(this);
     }
 
     /**
@@ -230,9 +223,10 @@ export default class TabixSource extends IntervalUrlSource {
      * @protected
      * @param {string[]} lines
      * @param {P} parserContext
+     * @param {TabixHandle["fields"]} [fields]
      * @returns {T[]}
      */
-    _parseFeatures(lines, parserContext) {
+    _parseFeatures(lines, parserContext, fields) {
         // Override me
         return [];
     }
