@@ -2,12 +2,30 @@ import TabixSource from "./tabixSource.js";
 import { registerBuiltInLazyDataSource } from "./lazyDataSourceRegistry.js";
 import { createVcfParser, parseVcfLines } from "../../formats/vcfParser.js";
 
+/** @type {readonly (keyof import("../../formats/vcfTypes.js").ParsedVariant)[]} */
+const vcfFieldNames = [
+    "CHROM",
+    "POS",
+    "ID",
+    "REF",
+    "ALT",
+    "QUAL",
+    "FILTER",
+    "INFO",
+    "FORMAT",
+    "SAMPLES",
+];
+
 /**
- * @extends {TabixSource<import("../../formats/vcfTypes.js").ParsedVariant, import("@gmod/vcf").default>}
+ * @extends {TabixSource<ReturnType<import("@gmod/vcf").Variant["toJSON"]>, import("@gmod/vcf").default>}
  */
 export default class VcfSource extends TabixSource {
     get label() {
         return "vcfSource";
+    }
+
+    get declaredFieldNames() {
+        return vcfFieldNames;
     }
 
     /**
@@ -18,12 +36,12 @@ export default class VcfSource extends TabixSource {
         return await createVcfParser(header);
     }
 
-    /**
-     * @param {string[]} lines
-     * @param {import("@gmod/vcf").default} parser
-     */
-    _parseFeatures(lines, parser) {
-        return parseVcfLines(lines, parser);
+    /** @returns {(lines: string[], parser: import("@gmod/vcf").default) => ReturnType<import("@gmod/vcf").Variant["toJSON"]>[]} */
+    _createWindowParser() {
+        return this.shouldLoadField("SAMPLES")
+            ? parseVcfLines
+            : (lines, parser) =>
+                  lines.map((line) => parser.parseLine(line).toJSON());
     }
 }
 

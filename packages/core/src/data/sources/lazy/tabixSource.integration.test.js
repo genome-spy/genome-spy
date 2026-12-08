@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
+import { createDataflowDebugSnapshot } from "../../../debug/dataflowDebugSnapshot.js";
 import ViewParamRuntime from "../../../paramRuntime/viewParamRuntime.js";
 import { captureSource } from "../../columnar/tests/sourceFixtures.js";
 import Gff3Source from "./gff3Source.js";
@@ -283,6 +284,66 @@ it("preserves VCF overlap and half-open query boundaries", async () => {
     expect(ids()).toEqual([]);
     expect(statuses.at(-1).status).toBe("complete");
 });
+
+it.each([false, true])(
+    "materializes VCF samples only when a Project requires them (%s)",
+    async (withSamples) => {
+        const { Variant } = await import("@gmod/vcf");
+        const parseSamples = vi.spyOn(Variant.prototype, "SAMPLES");
+        onTestFinished(() => parseSamples.mockRestore());
+        const fields = ["CHROM", "POS", "ID"];
+        if (withSamples) fields.push("SAMPLES.TUMOR.GT");
+        const { view, context } = await createHeadlessEngine({
+            name: "variants",
+            assembly: "hg38",
+            baseUrl: "https://tabix.test/",
+            data: {
+                lazy: {
+                    type: "vcf",
+                    url: "variants.vcf.gz",
+                    addChrPrefix: true,
+                },
+            },
+            transform: [
+                {
+                    type: "project",
+                    fields,
+                    ...(withSamples && { as: ["CHROM", "POS", "ID", "gt"] }),
+                },
+            ],
+            mark: "point",
+            encoding: {
+                x: {
+                    field: "POS",
+                    type: "locus",
+                    scale: { domain: [100, 101] },
+                },
+            },
+        });
+        onTestFinished(() => view.disposeSubtree());
+
+        const source = /** @type {VcfSource} */ (view.getDataSource());
+        await source.requestInterval([100, 101]);
+        let id = 0;
+        const snapshot = createDataflowDebugSnapshot(context.dataFlow, {
+            rootView: view,
+            getDebugId: () => String(++id),
+            includeValues: false,
+        });
+        const sourceNode = snapshot.nodes.find(
+            (node) => node.id === snapshot.sourceIds[0]
+        );
+        expect(sourceNode.fields.available).toContain("SAMPLES");
+        expect(sourceNode.fields.loaded.includes("SAMPLES")).toBe(withSamples);
+        expect(sourceNode.fields.complete).toBe(true);
+        expect(parseSamples).toHaveBeenCalledTimes(withSamples ? 1 : 0);
+        const [row] = view.getDataReadout().getData();
+        expect(row).toMatchObject({
+            POS: 101,
+            ...(withSamples && { gt: ["0/1"] }),
+        });
+    }
+);
 
 it("preserves GFF3 hierarchy and original feature chromosome names", async () => {
     const { source, rows, statuses } = createSource(Gff3Source, {

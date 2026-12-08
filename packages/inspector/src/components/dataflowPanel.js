@@ -157,6 +157,7 @@ export class GsInspectorDataflowPanel extends LitElement {
                     ? html`<pre>${formatValue(node.params)}</pre>`
                     : html`<p class="empty">No flow node parameters.</p>`
             }
+            ${this.#renderFields(node.fields)}
 
             <h3>First Datum</h3>
             ${
@@ -171,6 +172,41 @@ ${formatValue(node.first)}</pre>`
                           }
                       </p>`
             }
+        `;
+    }
+
+    /** @param {DataflowDebugNode["fields"]} fields */
+    #renderFields(fields) {
+        if (!fields) return nothing;
+        const { available, loaded, complete, requested } = fields;
+        return html`
+            <h3>Fields</h3>
+            <dl>
+                <dt>Schema</dt>
+                <dd>${complete ? "Complete" : "Partial"}</dd>
+                <dt>Available</dt>
+                <dd>
+                    ${available.join(", ") || (complete ? "None" : "Unknown")}
+                </dd>
+                <dt>Loaded</dt>
+                <dd>${loaded.join(", ") || "None"}</dd>
+                ${
+                    requested === undefined
+                        ? nothing
+                        : html`
+                              <dt>Requested</dt>
+                              <dd>
+                                  ${
+                                      requested === null
+                                          ? "Whole row"
+                                          : requested
+                                                .map(formatFieldPath)
+                                                .join(", ") || "None"
+                                  }
+                              </dd>
+                          `
+                }
+            </dl>
         `;
     }
 
@@ -227,6 +263,17 @@ ${formatValue(node.first)}</pre>`
             })
         );
     }
+}
+
+/** @param {readonly string[]} path */
+function formatFieldPath(path) {
+    return path
+        .map((key, index) =>
+            /^[A-Za-z_$][\w$]*$/.test(key)
+                ? (index ? "." : "") + key
+                : "[" + JSON.stringify(key) + "]"
+        )
+        .join("");
 }
 
 customElements.define("gs-inspector-dataflow-panel", GsInspectorDataflowPanel);

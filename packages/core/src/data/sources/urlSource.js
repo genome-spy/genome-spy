@@ -25,7 +25,8 @@ import {
 } from "./urlDescriptor.js";
 
 /** @typedef {import("../columnar/block.js").Block} Block */
-/** @typedef {{readColumns?: (content: ArrayBuffer) => Promise<Block | Block[]>}} ColumnarFormat */
+/** @typedef {import("../../types/flowBatch.js").FileBatch} FileBatch */
+/** @typedef {{readColumns?: (content: ArrayBuffer, file: FileBatch) => Promise<Block | Block[]>}} ColumnarFormat */
 /** @typedef {{file: import("../../types/flowBatch.js").FileBatch, blocks: Block[]} | {file: import("../../types/flowBatch.js").FileBatch, chunks: readonly (readonly import("../dataReadout.js").Datum[])[]}} ParsedFile */
 /** @typedef {NonNullable<import("../../types/embedApi.js").DataLoadingEntry["activity"]>} Activity */
 /** @typedef {{report: (activity: Activity) => void, beginProcessing: () => Promise<void>}} DownloadActivity */
@@ -141,7 +142,7 @@ export default class UrlSource extends DataSource {
                 encodeCategories =
                     builtInDelimited ||
                     (format.type === "json" && reader === builtInJsonReader);
-                /** @type {((content: string | ArrayBuffer) => Block | Promise<Block | Block[]>) | undefined} */
+                /** @type {((content: string | ArrayBuffer, file: FileBatch) => Block | Promise<Block | Block[]>) | undefined} */
                 let readColumns;
                 if (
                     this.acceptColumnBlock &&
@@ -170,7 +171,7 @@ export default class UrlSource extends DataSource {
                             url: descriptor.url,
                         };
                         if (readColumns) {
-                            const data = await readColumns(content);
+                            const data = await readColumns(content, file);
                             return {
                                 file,
                                 blocks: Array.isArray(data) ? data : [data],

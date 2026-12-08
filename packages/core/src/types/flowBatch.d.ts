@@ -21,6 +21,12 @@ export interface FileBatch {
      * An absolute or relative url where the file was loaded from.
      */
     url?: string;
+
+    /**
+     * Complete set of top-level field names declared for this file, when known.
+     * A source can publish only a subset of these fields.
+     */
+    fieldNames?: readonly string[];
 }
 
 /**

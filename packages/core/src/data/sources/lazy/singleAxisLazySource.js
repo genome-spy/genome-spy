@@ -169,6 +169,15 @@ export default class SingleAxisLazySource extends DataSource {
     }
 
     /**
+     * The declared top-level output before field requirements are applied.
+     * @protected
+     * @returns {readonly string[] | undefined}
+     */
+    get declaredFieldNames() {
+        return undefined;
+    }
+
+    /**
      * Publish one file batch as row chunks or an owned column block.
      * @param {WindowData} data
      * @param {number[]} [loadedDomain] Continuous interval covered by the batch.
@@ -178,8 +187,9 @@ export default class SingleAxisLazySource extends DataSource {
         this._lastLoadedDomain = Array.from(loadedDomain);
         this.reset();
 
+        const fieldNames = this.declaredFieldNames;
         /** @type {import("../../../types/flowBatch.js").FileBatch} */
-        const file = { type: "file" };
+        const file = { type: "file", ...(fieldNames && { fieldNames }) };
         if (Array.isArray(data)) {
             this.publishFileRows(file, data);
         } else {

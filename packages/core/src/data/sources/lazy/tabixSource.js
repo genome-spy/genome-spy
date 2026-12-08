@@ -109,6 +109,7 @@ export default class TabixSource extends IntervalUrlSource {
      * @returns {Promise<{interval: number[], data: [TabixHandle, T[]][][]}>}
      */
     async loadWindow(interval, handles, signal, progress) {
+        const parseFeatures = this._createWindowParser();
         return {
             interval,
             data: await this.discretizeAndLoad(
@@ -141,10 +142,7 @@ export default class TabixSource extends IntervalUrlSource {
                             return /** @type {[TabixHandle, T[]]} */ ([
                                 handle,
                                 attachDescriptorFieldsToData(
-                                    this._parseFeatures(
-                                        lines,
-                                        handle.parserContext
-                                    ),
+                                    parseFeatures(lines, handle.parserContext),
                                     handle.fields
                                 ),
                             ]);
@@ -157,12 +155,23 @@ export default class TabixSource extends IntervalUrlSource {
     }
 
     /**
+     * Bind parsing for an entire window so all of its chunks expose the same
+     * fields, even if a consumer narrows its requirements during loading.
+     * @protected
+     * @returns {(lines: string[], parserContext: P) => T[]}
+     */
+    _createWindowParser() {
+        return this._parseFeatures.bind(this);
+    }
+
+    /**
      * @param {[TabixHandle, T[]][][]} featureChunksByHandle
      * @param {number[]} interval
      * @param {TabixHandle[]} handles
      */
     publishInterval(featureChunksByHandle, interval, handles) {
         this.reset();
+        const fieldNames = this.declaredFieldNames;
         for (const [handleIndex, handle] of handles.entries()) {
             const chunks = featureChunksByHandle.map((featureChunks) => {
                 const [chunkHandle, data] = featureChunks[handleIndex];
@@ -170,7 +179,19 @@ export default class TabixSource extends IntervalUrlSource {
                     throw new Error("Tabix feature chunks are out of order.");
                 return data;
             });
-            this.publishFileRows({ type: "file", url: handle.url }, chunks);
+            this.publishFileRows(
+                {
+                    type: "file",
+                    url: handle.url,
+                    ...(fieldNames && {
+                        fieldNames: [
+                            ...fieldNames,
+                            ...Object.keys(handle.fields ?? {}),
+                        ],
+                    }),
+                },
+                chunks
+            );
         }
         this.complete();
     }

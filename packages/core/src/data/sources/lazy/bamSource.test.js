@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { createHeadlessEngine } from "../../../genomeSpy/headlessBootstrap.js";
+import { createViewMutationApi } from "../../../view/viewMutationApi.js";
 import ViewParamRuntime from "../../../paramRuntime/viewParamRuntime.js";
 import { isList } from "../../columnar/nestedColumns.js";
 import { readoutForSource } from "../../columnar/tests/sourceFixtures.js";
@@ -425,6 +427,148 @@ describe("BamSource", () => {
             source.dispose();
         }
     );
+
+    function useQualityRecord() {
+        const readQuality = vi.fn(() => Uint8Array.of(30, 31));
+        /** @type {FakeBamRecord} */
+        const record = {
+            start: 100,
+            end: 102,
+            name: "read1",
+            CIGAR: "2M",
+            mq: 60,
+            strand: 1,
+            seq: "TC",
+            get qual() {
+                return readQuality();
+            },
+            flags: 0,
+            getTag: (tag) => (tag === "MD" ? "0A1" : undefined),
+            isPaired: () => false,
+            isProperlyPaired: () => false,
+            isDuplicate: () => false,
+            isFailedQc: () => false,
+            isSecondary: () => false,
+            isSupplementary: () => false,
+        };
+        records = [
+            /** @type {import("@gmod/bam").BamRecord} */ (
+                /** @type {unknown} */ (record)
+            ),
+        ];
+        return readQuality;
+    }
+
+    test.each(
+        /** @type {{name: string, transform?: import("../../../spec/transform.js").TransformParams[], read: boolean, output?: object}[]} */ ([
+            { name: "unprojected row", read: true, output: { qual: [30, 31] } },
+            {
+                name: "projected row",
+                transform: [{ type: "project", fields: ["chrom", "start"] }],
+                read: false,
+            },
+            {
+                name: "nested quality projection",
+                transform: [
+                    {
+                        type: "project",
+                        fields: ["chrom", "start", "qual[0]"],
+                        as: ["chrom", "start", "baseScore"],
+                    },
+                ],
+                read: true,
+                output: { baseScore: 30 },
+            },
+            {
+                name: "filter before projection",
+                transform: [
+                    { type: "filter", expr: "datum.qual[0] === 30" },
+                    { type: "project", fields: ["chrom", "start"] },
+                ],
+                read: true,
+            },
+        ])
+    )(
+        "honors field requirements for a $name",
+        async ({ transform, read, output }) => {
+            const readQuality = useQualityRecord();
+            const { view } = await createHeadlessEngine({
+                assembly: "hg38",
+                data: { lazy: { type: "bam", url: "reads.bam" } },
+                transform,
+                mark: "point",
+                encoding: {
+                    x: {
+                        chrom: "chrom",
+                        pos: "start",
+                        type: "locus",
+                        scale: { domain: [90, 150] },
+                    },
+                },
+            });
+            try {
+                const source = /** @type {BamSource} */ (view.getDataSource());
+                await source.requestInterval([90, 150]);
+                const [row] = view.getDataReadout().getData();
+                expect(row).toMatchObject({
+                    chrom: "chr1",
+                    start: 100,
+                    ...output,
+                });
+                expect(readQuality).toHaveBeenCalledTimes(read ? 1 : 0);
+                if (!output || !("qual" in output))
+                    expect(row).not.toHaveProperty("qual");
+            } finally {
+                view.disposeSubtree();
+            }
+        }
+    );
+
+    test("reloads an accepted BAM window when a new view requests quality", async () => {
+        const readQuality = useQualityRecord();
+        const { view } = await createHeadlessEngine({
+            assembly: "hg38",
+            data: { lazy: { type: "bam", url: "reads.bam", debounce: 0 } },
+            encoding: {
+                x: {
+                    chrom: "chrom",
+                    pos: "start",
+                    type: "locus",
+                    scale: { domain: [90, 150] },
+                },
+            },
+            layer: [
+                {
+                    name: "reads",
+                    mark: "point",
+                    transform: [
+                        { type: "project", fields: ["chrom", "start"] },
+                    ],
+                },
+            ],
+        });
+        try {
+            const source = /** @type {BamSource} */ (view.getDataSource());
+            await source.requestInterval([90, 150]);
+            expect(readQuality).not.toHaveBeenCalled();
+            const views = createViewMutationApi({ viewRoot: view });
+            await views.insert("root", {
+                name: "scores",
+                mark: "point",
+                transform: [{ type: "filter", expr: "datum.qual[0] === 30" }],
+            });
+            const scores = view
+                .getDescendants()
+                .find((child) => child.name === "scores");
+            await vi.waitFor(() => {
+                const [row] = scores.getDataReadout().getData();
+                expect(row?.qual).toEqual([30, 31]);
+            });
+            expect(readQuality).toHaveBeenCalledOnce();
+        } finally {
+            view.disposeSubtree();
+        }
+    });
 
     test("maps reverse strand and missing mapping quality", () => {
         /** @type {FakeBamRecord} */

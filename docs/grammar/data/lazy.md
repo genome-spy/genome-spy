@@ -303,6 +303,11 @@ format in GenomeSpy 2.0.
 The tabix-based `"vcf"` source retrieves variant data from bgzip-compressed,
 tabix-indexed VCF files based on the visible genomic region.
 
+A [`project`](../transform/project.md) directly after the indexed VCF source
+lets GenomeSpy skip materializing `SAMPLES` when every consumer projects it
+out. Include `SAMPLES` or a path such as `SAMPLES.sample1.GT` when the view
+needs per-sample values.
+
 For partitioned VCF files, use the same multi-file mechanism as Tabix. Complex
 multi-sample VCF row shaping may still require additional transforms.
 
@@ -396,10 +401,9 @@ Returned fields:
 | `isSupplementary` | boolean  | Whether the alignment is supplementary.                                          |
 | `tag_<TAG>`       | any      | Value of each SAM tag listed in the `tags` parameter, e.g. `tag_HP`.             |
 
-Additional SAM auxiliary tags, such as haplotype (`HP`), cell barcode (`CB`), or
-tags written by analysis tools, can be exposed with the `tags` parameter. Each
-listed tag becomes a field named `tag_` plus the tag name, and is `undefined` for
-reads that lack it:
+The source decodes additional SAM tags only when requested in `tags`. Each
+listed tag, such as haplotype (`HP`) or cell barcode (`CB`), becomes a field named
+`tag_` plus the tag name, and is `undefined` for reads that lack it:
 
 ```json
 {
@@ -411,6 +415,15 @@ reads that lack it:
   }
 }
 ```
+
+A [`project`](../transform/project.md) directly after the BAM source lets
+GenomeSpy skip extracting `qual` when every consumer projects it out. Include
+`qual` in the projection if a later `alignmentMismatches` transform needs
+base-quality scores.
+
+The default tooltip shows the hovered row's fields, including any aliases
+from `project`. Set [`encoding.tooltip`](../mark/index.md#other-channels) to
+choose which of those fields to display.
 
 Use [`flattenCigar`](../transform/flatten-cigar.md) and
 [`alignmentMismatches`](../transform/alignment-mismatches.md) when reshaping BAM

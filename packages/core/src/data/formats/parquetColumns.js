@@ -5,14 +5,16 @@ import { markDenseColumn } from "../columnar/fields.js";
  * Assemble the decoder's top-level chunks in file order. A chunk spanning the
  * whole file can be published as-is, including any typed array storage.
  * @param {ArrayBuffer} file
+ * @param {import("../../types/flowBatch.js").FileBatch} [batch]
  * @returns {Promise<import("../columnar/block.js").Block>}
  */
-export async function readParquetColumns(file) {
+export async function readParquetColumns(file, batch) {
     const metadata = parquetMetadata(file);
     const length = Number(metadata.num_rows);
     const fields = parquetSchema(metadata).children.map(
         ({ element }) => element.name
     );
+    if (batch) batch.fieldNames = fields;
     /** @type {Record<string, {values: import("hyparquet").DecodedArray, written: number}>} */
     const chunks = Object.create(null);
 

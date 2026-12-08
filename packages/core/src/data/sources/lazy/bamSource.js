@@ -9,6 +9,26 @@ import IntervalUrlSource from "./intervalUrlSource.js";
 /** @typedef {import("@gmod/bam").BamRecord} BamRecord */
 /** @typedef {{chrom: string, records: BamRecord[]}} ReadChunk */
 
+const bamFieldNames = [
+    "chrom",
+    "start",
+    "end",
+    "name",
+    "cigar",
+    "mapq",
+    "strand",
+    "seq",
+    "qual",
+    "md",
+    "flags",
+    "isPaired",
+    "isProperPair",
+    "isDuplicate",
+    "isQcFail",
+    "isSecondary",
+    "isSupplementary",
+];
+
 /** @extends {IntervalUrlSource<BamHandle, WindowData>} */
 export default class BamSource extends IntervalUrlSource {
     /**
@@ -56,6 +76,10 @@ export default class BamSource extends IntervalUrlSource {
 
     get label() {
         return "bamSource";
+    }
+
+    get declaredFieldNames() {
+        return [...bamFieldNames, ...this.tagFields.map(([field]) => field)];
     }
 
     /**
@@ -109,12 +133,14 @@ export default class BamSource extends IntervalUrlSource {
         await progress.beginProcessing();
         signal.throwIfAborted();
 
+        const acceptColumns = !!this.acceptColumnBlock;
+        const qualityMode = acceptColumns ? "pack" : "copy";
         const block = packBamReads(
             chunks,
             this.tagFields,
-            !!this.acceptColumnBlock
+            this.shouldLoadField("qual") ? qualityMode : "omit"
         );
-        if (this.acceptColumnBlock) return { interval, data: block };
+        if (acceptColumns) return { interval, data: block };
 
         let row = 0;
         return {
@@ -218,10 +244,10 @@ function packReadQualities(reads) {
 /**
  * @param {ReadChunk[]} chunks
  * @param {[string, string][]} tagFields
- * @param {boolean} [packQuality]
+ * @param {"pack" | "copy" | "omit"} [qualityMode]
  * @returns {import("../../columnar/block.js").Block}
  */
-function packBamReads(chunks, tagFields, packQuality = false) {
+function packBamReads(chunks, tagFields, qualityMode = "copy") {
     const length = chunks.reduce(
         (total, { records }) => total + records.length,
         0
@@ -231,23 +257,9 @@ function packBamReads(chunks, tagFields, packQuality = false) {
     /** @type {Record<string, unknown[]>} */
     const columns = Object.fromEntries(
         [
-            "chrom",
-            "start",
-            "end",
-            "name",
-            "cigar",
-            "mapq",
-            "strand",
-            "seq",
-            "qual",
-            "md",
-            "flags",
-            "isPaired",
-            "isProperPair",
-            "isDuplicate",
-            "isQcFail",
-            "isSecondary",
-            "isSupplementary",
+            ...bamFieldNames.filter(
+                (name) => qualityMode !== "omit" || name !== "qual"
+            ),
             ...tagFields.map(([field]) => field),
         ].map((name) => [name, new Array(length)])
     );
@@ -266,10 +278,13 @@ function packBamReads(chunks, tagFields, packQuality = false) {
             columns.mapq[row] = record.mq;
             columns.strand[row] = record.strand === 1 ? "+" : "-";
             columns.seq[row] = record.seq;
-            const quality = record.qual ?? undefined;
-            columns.qual[row] = packQuality
-                ? quality
-                : copyReadQualities(quality);
+            if (qualityMode !== "omit") {
+                const quality = record.qual ?? undefined;
+                columns.qual[row] =
+                    qualityMode === "pack"
+                        ? quality
+                        : copyReadQualities(quality);
+            }
             columns.md[row] = record.getTag("MD");
             columns.flags[row] = record.flags;
             columns.isPaired[row] = record.isPaired();
@@ -284,14 +299,15 @@ function packBamReads(chunks, tagFields, packQuality = false) {
     }
 
     // The reader exposes borrowed views. Copy them before publishing the block.
-    const output = packQuality
-        ? {
-              ...columns,
-              qual: packReadQualities(
-                  /** @type {(Uint8Array | undefined)[]} */ (columns.qual)
-              ),
-          }
-        : columns;
+    const output =
+        qualityMode === "pack"
+            ? {
+                  ...columns,
+                  qual: packReadQualities(
+                      /** @type {(Uint8Array | undefined)[]} */ (columns.qual)
+                  ),
+              }
+            : columns;
     for (const column of Object.values(output)) markDenseColumn(column);
     return { length, columns: output };
 }

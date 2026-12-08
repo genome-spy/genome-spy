@@ -137,6 +137,7 @@ export default class ColumnarViewBinding {
     }
 
     *debugNodes() {
+        const fieldRequirements = this.#graph.sourceFieldRequirements();
         /** @type {Map<Handle, View>} */
         const owners = new Map();
         /** @type {Map<Handle, DataSource>} */
@@ -156,6 +157,7 @@ export default class ColumnarViewBinding {
             const source = sources.get(node.handle);
             yield {
                 ...node,
+                requestedFields: fieldRequirements.get(node.handle),
                 view: owners.get(node.handle),
                 params:
                     this.#transformOrigins.get(node.handle)?.spec ??
@@ -186,6 +188,7 @@ export default class ColumnarViewBinding {
         const { dataFlow, textMetrics } = root.context;
         initializeBoundViews(bound);
         this.#refreshDictionaryHints();
+        this.#refreshSourceFieldRequirements();
         onDataFlowBuilt?.(dataFlow);
         const sources = this.#initializing
             ? this.#sources.values()
@@ -876,6 +879,13 @@ export default class ColumnarViewBinding {
             .find((binding) => binding.handle === handle)?.source;
     }
 
+    #refreshSourceFieldRequirements() {
+        const requirements = this.#graph.sourceFieldRequirements();
+        for (const { handle, source } of this.#sources.values()) {
+            source.setFieldRequirements(requirements.get(handle) ?? null);
+        }
+    }
+
     #refreshDictionaryHints() {
         this.#dictionaryHints.clear();
         for (const { view, relation } of this.#views.values()) {
@@ -1017,6 +1027,7 @@ export default class ColumnarViewBinding {
             if (handles.has(handle)) this.#produced.delete(output);
         }
         this.#refreshDictionaryHints();
+        this.#refreshSourceFieldRequirements();
         if (!this.#views.size) {
             this.runtime.cancelUpdate(this.#settle);
             this.#clearPending();

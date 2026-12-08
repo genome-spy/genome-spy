@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { packRows } from "./fromRows.js";
 import { Graph } from "./graph.js";
+import { createProject } from "./transforms/project.js";
 import { createValues } from "./transforms/values.js";
 
 /** @param {number} value @returns {import("./graph.js").SourceUpdate} */
@@ -33,6 +34,56 @@ test("finds unique sources through side relations and produced values", () => {
     const sources = [...graph.sourceDependencies(output)];
     expect(sources).toHaveLength(3);
     expect(sources).toEqual(expect.arrayContaining([rows, lookup, settings]));
+});
+
+test("unions projections on a shared source and honors an unprojected consumer", () => {
+    const graph = new Graph();
+    const rows = graph.source("rows");
+    const first = graph.transform(
+        rows,
+        createProject({
+            fields: ["left", "samples.sample.GT"],
+            as: ["x", "gt"],
+        })
+    );
+    const second = graph.transform(rows, createProject({ fields: ["right"] }));
+    graph.collect(first, "one");
+    graph.collect(second, "two");
+
+    expect(graph.sourceFieldRequirements().get(rows)).toEqual(
+        expect.arrayContaining([
+            ["left"],
+            ["samples", "sample", "GT"],
+            ["right"],
+        ])
+    );
+    const fullRow = graph.collect(rows, "full row");
+    expect(graph.sourceFieldRequirements().get(rows)).toBeNull();
+    graph.dispose(new Set([fullRow]));
+    expect(graph.sourceFieldRequirements().get(rows)).toHaveLength(3);
+});
+
+test("retains fields in side inputs and unattached value outputs", () => {
+    const graph = new Graph();
+    const rows = graph.source("rows");
+    const side = graph.source("side");
+    const values = graph.source("values");
+    const project = graph.transform(rows, createProject({ fields: [] }));
+    const selected = graph.transform(
+        project,
+        { name: "opaque", run: (table) => table },
+        { sides: { side } }
+    );
+    graph.collect(selected, "output");
+    graph.transform(values, createValues({ field: "value" }));
+
+    expect(graph.sourceFieldRequirements()).toEqual(
+        new Map([
+            [rows, []],
+            [side, null],
+            [values, null],
+        ])
+    );
 });
 
 test("settles a successful sibling when a child fails, and invalidates both on shared failure", () => {

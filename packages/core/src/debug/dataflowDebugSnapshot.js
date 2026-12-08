@@ -9,6 +9,7 @@ import {
  * @typedef {object} DataflowDebugSnapshotOptions
  * @prop {(object: object) => string} getDebugId
  * @prop {import("../view/view.js").default} [rootView]
+ * @prop {boolean} [includeValues] Include datum and parameter previews. Defaults to true.
  */
 
 /**
@@ -33,6 +34,16 @@ import {
  * @prop {string | undefined} viewId
  * @prop {string | undefined} viewPath
  * @prop {string[]} domainSensitiveScaleChannels
+ * @prop {DataflowDebugFields} fields
+ */
+
+/**
+ * @typedef {object} DataflowDebugFields
+ * @prop {string[]} available Declared fields and fields observed in published columns.
+ * @prop {string[]} loaded Fields present in the current publication's column blocks.
+ * @prop {boolean} complete Whether the available names come from a complete declaration.
+ * @prop {string[][] | null} [requested] Source input paths. Null means the whole row.
+ * @prop {{id: string, url?: string, declared?: string[], loaded: string[]}[]} [files] Physical inputs on a source node.
  */
 
 /**
@@ -43,16 +54,19 @@ import {
 export function createDataflowDebugSnapshot(_dataFlow, options) {
     const binding = options.rootView?.context.columnarBinding;
     return binding
-        ? snapshotColumnarDataflow(binding, options.getDebugId)
+        ? snapshotColumnarDataflow(binding, options)
         : { sourceIds: [], nodes: [], collectorCount: 0 };
 }
 
 /**
  * @param {import("../data/columnarViewBinding.js").default} binding
- * @param {DataflowDebugSnapshotOptions["getDebugId"]} getDebugId
+ * @param {DataflowDebugSnapshotOptions} options
  * @returns {DataflowDebugSnapshot}
  */
-function snapshotColumnarDataflow(binding, getDebugId) {
+function snapshotColumnarDataflow(
+    binding,
+    { getDebugId, includeValues = true }
+) {
     const topology = new Map(
         binding.debugNodes().map((node) => [node.handle, node])
     );
@@ -65,16 +79,50 @@ function snapshotColumnarDataflow(binding, getDebugId) {
         const parent = topology.get(node.parent);
         let count = 0;
         let first = null;
+        const available = new Set(node.outputFields);
+        const loaded = new Set();
+        /** @type {Map<import("../types/flowBatch.js").FileBatch, Set<string>> | undefined} */
+        const fileColumns = node.kind === "source" ? new Map() : undefined;
         for (const { blocks } of node.table ?? []) {
             for (const block of blocks) {
                 const length = rowCount(block);
-                if (!count && length)
+                if (includeValues && first === null && length && !block.root)
                     first = previewValue(
                         materializeRow(block, physicalIndex(block, 0))
                     );
                 count += length;
+
+                const names = Object.keys(block.columns);
+                for (const name of names) {
+                    loaded.add(name);
+                    available.add(name);
+                }
+                if (fileColumns) {
+                    const file =
+                        /** @type {import("../types/flowBatch.js").FileBatch} */ (
+                            block.file
+                        );
+                    let namesInFile = fileColumns.get(file);
+                    if (!namesInFile) {
+                        namesInFile = new Set();
+                        fileColumns.set(file, namesInFile);
+                        for (const name of file.fieldNames ?? [])
+                            available.add(name);
+                    }
+                    for (const name of names) namesInFile.add(name);
+                }
             }
         }
+        const files = fileColumns
+            ?.entries()
+            .map(([file, names]) => ({
+                id: getDebugId(file),
+                ...(file.url !== undefined && { url: file.url }),
+                ...(file.fieldNames && { declared: [...file.fieldNames] }),
+                loaded: [...names],
+            }))
+            .toArray();
+        const requested = node.requestedFields;
         const { view } = node;
         nodes.set(handle, {
             id,
@@ -86,11 +134,25 @@ function snapshotColumnarDataflow(binding, getDebugId) {
             completed: !!node.table,
             initialized: true,
             disposed: false,
-            params: node.params && previewValue(node.params),
+            params:
+                includeValues && node.params
+                    ? previewValue(node.params)
+                    : undefined,
             viewId: view && getDebugId(view),
             viewPath: view?.getPathString(),
             domainSensitiveScaleChannels:
                 node.domainSensitiveScaleChannels.slice(),
+            fields: {
+                available: [...available],
+                loaded: [...loaded],
+                complete:
+                    node.outputFields !== undefined ||
+                    (!!files?.length && files.every((file) => !!file.declared)),
+                ...(requested !== undefined && {
+                    requested: requested?.map((path) => [...path]) ?? null,
+                }),
+                ...(files && { files }),
+            },
         });
         if (node.kind === "source") sourceIds.push(id);
         if (node.kind === "collector") collectorCount++;

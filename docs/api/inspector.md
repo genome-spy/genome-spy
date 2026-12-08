@@ -85,3 +85,28 @@ for a complete Core embed.
 The inspector reads internal runtime objects through small debug hooks. Debug
 ids are session-local and should not be stored in application state or shared
 links.
+
+The Dataflow panel lists available and loaded fields separately, along with
+requested paths on source nodes. A source schema can reveal fields that were
+skipped or that belong to an empty file. A partial schema combines known
+declarations with the fields seen in the current publication. Project nodes can
+show their output names before they produce rows.
+
+Developer tools can read the same metadata through the debug snapshot. Set
+`includeValues` to `false` to inspect fields without reading row values.
+
+```js
+const rootView = api.debug.getViewRoot();
+const { createDataflowDebugSnapshot } = await api.debug.getModules();
+const ids = new WeakMap();
+let nextId = 0;
+const snapshot = createDataflowDebugSnapshot(undefined, {
+    rootView,
+    includeValues: false,
+    getDebugId(object) {
+        if (!ids.has(object)) ids.set(object, String(++nextId));
+        return ids.get(object);
+    },
+});
+console.log(snapshot.nodes.map(({ label, fields }) => ({ label, fields })));
+```
