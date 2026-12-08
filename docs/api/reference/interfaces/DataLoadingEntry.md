@@ -46,9 +46,9 @@ Specification location or identifier returned by `EmbedOptions.getSpecOrigin`.
 
 ### activity?
 
-> `optional` **activity?**: \{ `phase`: `"download"`; `bytes?`: \{ `received`: `number`; `total`: `number`; \}; \} \| \{ `phase`: `"processing"`; \}
+> `optional` **activity?**: \{ `phase`: `"index"`; \} \| \{ `phase`: `"download"`; `bytes?`: \{ `received`: `number`; `total`: `number`; \}; \} \| \{ `phase`: `"processing"`; \}
 
-Download progress or processing phase, when available while loading.
+Index setup, download progress, or processing, when available while loading.
 
 ***
 

@@ -12,10 +12,14 @@ import {
     UrlLimitExceededError,
     urlDescriptorKey,
 } from "../urlDescriptor.js";
-import { createDownloadProgress } from "../downloadProgress.js";
+import {
+    createDownloadProgress,
+    loadingProgressDelay,
+} from "../downloadProgress.js";
 import SingleAxisLazySource from "./singleAxisLazySource.js";
 
 /** @typedef {Uint32Array | Float64Array} CoordinateColumn */
+/** @typedef {import("../downloadProgress.js").Activity} Activity */
 
 /**
  * @typedef {object} WindowProgress
@@ -91,7 +95,7 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
     /** @type {any} */
     params;
 
-    /** @type {{ loadModules: () => Promise<any>, createHandle: (descriptor: import("../urlDescriptor.js").UrlDescriptor, modules: any) => Promise<H>, disposeHandle?: (handle: H) => void | Promise<void>, cacheKey?: (descriptor: import("../urlDescriptor.js").UrlDescriptor) => string, singleUrl?: boolean }} */
+    /** @type {{ loadModules: () => Promise<any>, createHandle: (descriptor: import("../urlDescriptor.js").UrlDescriptor, modules: any) => Promise<H>, disposeHandle?: (handle: H) => void | Promise<void>, cacheKey?: (descriptor: import("../urlDescriptor.js").UrlDescriptor) => string, singleUrl?: boolean, loadsIndex?: boolean }} */
     #options;
 
     /**
@@ -180,6 +184,7 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
      *     disposeHandle?: (handle: H) => void | Promise<void>,
      *     cacheKey?: (descriptor: import("../urlDescriptor.js").UrlDescriptor) => string,
      *     singleUrl?: boolean,
+     *     loadsIndex?: boolean,
      * }} options
      * @protected
      */
@@ -319,7 +324,7 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
         this.setLoadingStatus("loading");
 
         const { loadingStatusRegistry } = this.view.context.dataFlow;
-        /** @param {import("../downloadProgress.js").Activity} activity */
+        /** @param {Activity} activity */
         const report = (activity) =>
             loadingStatusRegistry.setSourceActivity(this, activity);
         const meter = createDownloadProgress(performance.now(), signal, report);
@@ -337,7 +342,7 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
         /** @type {import("../../../types/embedApi.js").DataLoadingEntry["errorPhase"]} */
         let errorPhase;
         try {
-            const handles = await this.#getHandles(signal);
+            const handles = await this.#getHandles(signal, report);
             signal.throwIfAborted();
 
             if (!handles.length) {
@@ -466,22 +471,36 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
             : undefined;
     }
 
-    /** @param {AbortSignal} signal */
-    async #getHandles(signal) {
+    /** @param {AbortSignal} signal @param {(activity: Activity) => void} report */
+    async #getHandles(signal, report) {
         const descriptors = await this.#normalize();
         signal.throwIfAborted();
         if (!descriptors.length) return [];
 
         const modules = await this.#options.loadModules();
         signal.throwIfAborted();
-        const handles = await Promise.all(
-            descriptors.map((descriptor) =>
-                loadUrlDescriptorOrSkip(descriptor, () =>
-                    this.#getHandle(descriptor, modules)
+        let showedIndex = false;
+        const timer = this.#options.loadsIndex
+            ? setTimeout(() => {
+                  if (signal.aborted) return;
+                  showedIndex = true;
+                  report({ phase: "index" });
+              }, loadingProgressDelay)
+            : undefined;
+        try {
+            const handles = await Promise.all(
+                descriptors.map((descriptor) =>
+                    loadUrlDescriptorOrSkip(descriptor, () =>
+                        this.#getHandle(descriptor, modules)
+                    )
                 )
-            )
-        );
-        return handles.filter((handle) => handle !== undefined);
+            );
+            signal.throwIfAborted();
+            if (showedIndex) report({ phase: "download" });
+            return handles.filter((handle) => handle !== undefined);
+        } finally {
+            clearTimeout(timer);
+        }
     }
 
     /**

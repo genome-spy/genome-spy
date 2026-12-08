@@ -1,6 +1,6 @@
 /** @typedef {NonNullable<import("../../types/embedApi.js").DataLoadingEntry["activity"]>} Activity */
 
-const revealDelay = 500;
+export const loadingProgressDelay = 500;
 const updateInterval = 100;
 
 /**
@@ -14,7 +14,7 @@ const updateInterval = 100;
 export function createDownloadProgress(startedAt, signal, report) {
     let received = 0;
     let total = 0;
-    let nextUpdate = startedAt + revealDelay;
+    let nextUpdate = startedAt + loadingProgressDelay;
     let lastPercent = -1;
     let finished = false;
     /** @type {ReturnType<typeof setTimeout> | undefined} */

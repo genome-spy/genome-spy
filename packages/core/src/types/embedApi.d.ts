@@ -1128,8 +1128,9 @@ export interface DataLoadingEntry {
     /** Specification location or identifier returned by `EmbedOptions.getSpecOrigin`. */
     origin?: string;
     status: "loading" | "complete" | "error";
-    /** Download progress or processing phase, when available while loading. */
+    /** Index setup, download progress, or processing, when available while loading. */
     activity?:
+        | { phase: "index" }
         | { phase: "download"; bytes?: { received: number; total: number } }
         | { phase: "processing" };
     /** Present only for errors. */

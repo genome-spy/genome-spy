@@ -17,7 +17,8 @@ const fullCanvas = { left: "0px", top: "0px", width: "100%", height: "100%" };
  */
 function summarize(entries) {
     let active = 0;
-    let processing = 0;
+    /** @type {NonNullable<DataLoadingEntry["activity"]>["phase"] | undefined} */
+    let sharedPhase;
     /** @type {DataLoadingEntry["activity"]} */
     let activity;
     let complete = false;
@@ -32,9 +33,10 @@ function summarize(entries) {
             };
         }
         if (entry.status === "loading") {
-            active++;
             activity = entry.activity;
-            if (activity?.phase === "processing") processing++;
+            if (!active) sharedPhase = activity?.phase;
+            else if (sharedPhase !== activity?.phase) sharedPhase = undefined;
+            active++;
         } else {
             complete = true;
         }
@@ -43,13 +45,17 @@ function summarize(entries) {
     if (!active) return complete ? { status: "complete" } : undefined;
 
     if (active > 1) {
-        activity = processing === active ? { phase: "processing" } : undefined;
+        activity =
+            sharedPhase === "index" || sharedPhase === "processing"
+                ? { phase: sharedPhase }
+                : undefined;
     }
     return { status: "loading", activity };
 }
 
 /** @param {LoadingStatus["activity"]} activity */
 function loadingLabel(activity) {
+    if (activity?.phase === "index") return "Loading index...";
     if (activity?.phase === "processing") return "Processing...";
     if (!activity?.bytes) return "Loading...";
 

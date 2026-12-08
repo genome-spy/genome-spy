@@ -518,12 +518,18 @@ test("keeps main and lookup outcomes independent and replaces errors after a new
                 .querySelector(".loading-indicators .loading span")
                 .textContent.trim();
         registry.setSource(side, "loading");
+        registry.setSourceActivity(side, { phase: "index" });
+        expect(label()).toBe("Loading index...");
         registry.setSourceActivity(side, {
             phase: "download",
             bytes: { received: 46, total: 100 },
         });
         expect(label()).toBe("Loading (46%)");
         registry.setSource(main, "loading");
+        registry.setSourceActivity(side, { phase: "index" });
+        expect(label()).toBe("Loading...");
+        registry.setSourceActivity(main, { phase: "index" });
+        expect(label()).toBe("Loading index...");
         registry.setSourceActivity(side, { phase: "processing" });
         expect(label()).toBe("Loading...");
         registry.setSourceActivity(main, { phase: "processing" });

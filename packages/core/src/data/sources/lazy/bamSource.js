@@ -47,6 +47,7 @@ export default class BamSource extends IntervalUrlSource {
 
         this.setupUrlLoading({
             singleUrl: true,
+            loadsIndex: true,
             loadModules: loadBamModules,
             createHandle: (descriptor, { BamFile, RemoteFile }) =>
                 this.#createHandle(descriptor, BamFile, RemoteFile),

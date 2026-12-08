@@ -48,6 +48,7 @@ export default class TabixSource extends IntervalUrlSource {
         }
 
         this.setupUrlLoading({
+            loadsIndex: true,
             cacheKey: (descriptor) =>
                 urlDescriptorKey(descriptor) +
                 "\n" +

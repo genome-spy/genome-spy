@@ -37,8 +37,9 @@ deferred batch settlement is outside this release.
 BigWig, BigBed, BAM, and Tabix readers already supply byte counts for a viewport
 query. Forward those counts when one reader call covers the load, including
 BigWig's multi-region call for a single file. Reuse the eager download delay and
-throttling. Descriptor and index setup and windows with independent reader calls
-use the indeterminate label.
+throttling. BAM and Tabix show `Loading index...` if index and header setup is
+still pending after the delay. Cached handles skip that label. Descriptor setup
+and windows with independent reader calls use `Loading...`.
 
 FigWig uses the same callback for raw reads, including streaming within a
 coalesced range. Summary queries keep the spinner while discovering ranges.

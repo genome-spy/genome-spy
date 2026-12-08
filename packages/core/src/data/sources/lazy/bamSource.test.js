@@ -10,6 +10,8 @@ const requestedIntervals = [];
 const openedFiles = [];
 /** @type {import("@gmod/bam").BamRecord[]} */
 let records;
+/** @type {Promise<void> | undefined} */
+let pendingHeader;
 
 vi.mock("generic-filehandle2", () => ({
     RemoteFile: class RemoteFile {
@@ -33,6 +35,7 @@ vi.mock("@gmod/bam", () => ({
         }
 
         async getHeader() {
+            await pendingHeader;
             return {};
         }
 
@@ -141,6 +144,7 @@ function createViewStub(initialWindowSize = 300) {
             dataFlow: {
                 loadingStatusRegistry: {
                     setSource: /** @returns {undefined} */ () => undefined,
+                    setSourceActivity: vi.fn(),
                 },
             },
         },
@@ -152,11 +156,50 @@ describe("BamSource", () => {
         requestedIntervals.length = 0;
         openedFiles.length = 0;
         records = [];
+        pendingHeader = undefined;
     });
 
     afterEach(() => {
         vi.useRealTimers();
         vi.unstubAllGlobals();
+    });
+
+    test("shows index loading only while the current viewport waits for setup", async () => {
+        vi.useFakeTimers();
+        const view = createViewStub();
+        const { setSourceActivity } =
+            view.context.dataFlow.loadingStatusRegistry;
+        const source = new BamSource(
+            { type: "bam", url: "reads.bam" },
+            /** @type {any} */ (view)
+        );
+        readoutForSource(source);
+        const header = Promise.withResolvers();
+        pendingHeader = header.promise;
+
+        const superseded = source.requestInterval([0, 100]);
+        await vi.advanceTimersByTimeAsync(200);
+        const current = source.requestInterval([100, 200]);
+        await vi.advanceTimersByTimeAsync(499);
+        expect(setSourceActivity).not.toHaveBeenCalled();
+
+        await vi.advanceTimersByTimeAsync(1);
+        expect(setSourceActivity).toHaveBeenCalledExactlyOnceWith(source, {
+            phase: "index",
+        });
+
+        header.resolve();
+        await Promise.all([superseded, current]);
+        expect(setSourceActivity).toHaveBeenLastCalledWith(source, {
+            phase: "download",
+        });
+        setSourceActivity.mockClear();
+
+        await source.requestInterval([200, 300]);
+        await vi.advanceTimersByTimeAsync(500);
+        expect(openedFiles).toHaveLength(1);
+        expect(setSourceActivity).not.toHaveBeenCalled();
+        source.dispose();
     });
 
     test("reloads when expression-driven window size changes", async () => {
