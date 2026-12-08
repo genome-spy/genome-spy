@@ -541,7 +541,9 @@ recommended over delimited text formats because it can be processed much more
 quickly. As with [Arrow IPC](#arrow), URL sources can use decoded columns
 directly.
 
-The type of _Parquet_ format is `"parquet"`:
+The format type is `"parquet"`. For a wide table, put
+[`project`](../transform/project.md) first in the transforms on the view that
+declares the source to limit decoding to the selected columns.
 
 ```json
 {
@@ -550,15 +552,15 @@ The type of _Parquet_ format is `"parquet"`:
     "format": {
       "type": "parquet"
     }
-  }
+  },
+  "transform": [{ "type": "project", "fields": ["x", "y"] }]
 }
 ```
 
-A leading [`project`](../transform/project.md) on the view that declares the
-source can limit decoding to the selected columns. When the server supports
-HTTP range requests and exposes the `Content-Range` header, GenomeSpy can fetch
-the footer and selected chunks separately. The projection still determines which
-fields are available to downstream views and their default tooltips.
+When the server supports HTTP range requests and exposes the `Content-Range`
+header, GenomeSpy can fetch the footer and the selected column chunks. If
+range reads are unavailable, GenomeSpy downloads the full file and still
+decodes only the selected columns.
 
 Current constraints:
 
