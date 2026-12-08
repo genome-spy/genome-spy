@@ -26,7 +26,6 @@ export function createViewContext(options) {
         textMetrics: options.textMetrics ?? missing("textMetrics"),
         reportError: options.reportError,
         waitForDataProcessingPaint: options.waitForDataProcessingPaint,
-        beforeInitialDataSettlement: options.beforeInitialDataSettlement,
         getSpecOrigin: options.getSpecOrigin,
         createOrImportView: async function (
             spec,

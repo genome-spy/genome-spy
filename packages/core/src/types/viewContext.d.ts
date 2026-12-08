@@ -110,9 +110,6 @@ export default interface ViewContext {
         signal: AbortSignal
     ) => Promise<void> | undefined;
 
-    /** Marks the handoff from eager URL loading to initial graph settlement. */
-    beforeInitialDataSettlement?: () => Promise<void>;
-
     /**
      * Renders the current scene immediately without scheduling an animation frame.
      *

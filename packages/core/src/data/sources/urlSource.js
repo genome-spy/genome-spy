@@ -28,7 +28,7 @@ import {
 /** @typedef {{readColumns?: (content: ArrayBuffer) => Promise<Block | Block[]>}} ColumnarFormat */
 /** @typedef {{file: import("../../types/flowBatch.js").FileBatch, blocks: Block[]} | {file: import("../../types/flowBatch.js").FileBatch, chunks: readonly (readonly import("../dataReadout.js").Datum[])[]}} ParsedFile */
 /** @typedef {NonNullable<import("../../types/embedApi.js").DataLoadingEntry["activity"]>} Activity */
-/** @typedef {{report: (activity: Activity) => void, beginProcessing: () => Promise<void> | undefined}} DownloadActivity */
+/** @typedef {{report: (activity: Activity) => void, beginProcessing: () => Promise<void>}} DownloadActivity */
 
 const gzipMimeTypes = new Set(["application/gzip", "application/x-gzip"]);
 const textDecoder = new TextDecoder();
@@ -208,27 +208,20 @@ export default class UrlSource extends DataSource {
 
                 const registry =
                     this.view.context.dataFlow.loadingStatusRegistry;
-                const beginProcessing = () => {
-                    if (!isCurrent()) return;
-
-                    registry.setSourceActivity(this, { phase: "processing" });
-                    return this.view.context.waitForDataProcessingPaint?.(
+                /** @param {Activity} activity */
+                const report = (activity) => {
+                    if (isCurrent()) registry.setSourceActivity(this, activity);
+                };
+                const beginProcessing = async () => {
+                    report({ phase: "processing" });
+                    await this.view.context.waitForDataProcessingPaint?.(
                         signal
                     );
+                    signal.throwIfAborted();
                 };
-                /** @type {DownloadActivity | undefined} */
                 const activity =
                     descriptors.length === 1
-                        ? {
-                              report: (activity) => {
-                                  if (isCurrent())
-                                      registry.setSourceActivity(
-                                          this,
-                                          activity
-                                      );
-                              },
-                              beginProcessing,
-                          }
+                        ? { report, beginProcessing }
                         : undefined;
                 const loaded = await Promise.all(
                     descriptors.map((descriptor) =>
@@ -251,9 +244,7 @@ export default class UrlSource extends DataSource {
                 if (!isCurrent()) return;
 
                 if (!activity && loaded.some(Boolean)) {
-                    const paint = beginProcessing();
-                    if (paint) await paint;
-                    if (!isCurrent()) return;
+                    await beginProcessing();
                 }
 
                 const files = await Promise.all(
@@ -326,30 +317,6 @@ export default class UrlSource extends DataSource {
 }
 
 /**
- * @param {string} url
- * @param {string} type
- * @param {AbortSignal} signal
- * @param {DownloadActivity} [activity]
- */
-async function loadResponse(url, type, signal, activity) {
-    const startedAt = activity ? performance.now() : 0;
-    let result;
-    try {
-        result = await fetch(url, { signal });
-        if (!result.ok)
-            throw new Error(`${result.status} ${result.statusText}`);
-    } catch (cause) {
-        throw Object.assign(
-            new Error(`Could not load data: ${url}. Reason: ${cause.message}`, {
-                cause,
-            }),
-            { errorPhase: "request" }
-        );
-    }
-    return readResponseBody(result, url, type, signal, startedAt, activity);
-}
-
-/**
  * @param {Partial<import("../../spec/data.js").Data>} data
  * @returns {data is import("../../spec/data.js").UrlData}
  */
@@ -416,21 +383,27 @@ function decompressGzip(bytes) {
 }
 
 /**
- * @param {Response} response
  * @param {string} url
  * @param {string} type
  * @param {AbortSignal} signal
- * @param {number} startedAt
  * @param {DownloadActivity} [activity]
  */
-async function readResponseBody(
-    response,
-    url,
-    type,
-    signal,
-    startedAt,
-    activity
-) {
+async function loadResponse(url, type, signal, activity) {
+    const startedAt = activity ? performance.now() : 0;
+    let response;
+    try {
+        response = await fetch(url, { signal });
+        if (!response.ok)
+            throw new Error(`${response.status} ${response.statusText}`);
+    } catch (cause) {
+        throw Object.assign(
+            new Error(`Could not load data: ${url}. Reason: ${cause.message}`, {
+                cause,
+            }),
+            { errorPhase: "request" }
+        );
+    }
+
     const gzipHint =
         hasGzipExtension(url) ||
         isGzipMimeType(response.headers.get("content-type")) ||
@@ -449,11 +422,7 @@ async function readResponseBody(
           )
         : await readResponseUsingType(response, bodyType);
 
-    if (activity) {
-        const paint = activity.beginProcessing();
-        if (paint) await paint;
-        signal.throwIfAborted();
-    }
+    if (activity) await activity.beginProcessing();
 
     if (!gzipHint) return parseJson ? JSON.parse(content) : content;
 

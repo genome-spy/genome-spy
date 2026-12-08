@@ -3,9 +3,9 @@
 ## Goal
 
 Show meaningful progress for a long eager URL download and keep the user
-informed while GenomeSpy prepares the downloaded data. Apply the same behavior
-to the startup overlay and to track overlays when already initialized views
-reload a URL.
+informed while GenomeSpy prepares the downloaded data. Show the indicator in its
+track after layout and use a full-canvas fallback before track coordinates are
+available.
 
 | Stage                                             | Label                                 |
 | ------------------------------------------------- | ------------------------------------- |
@@ -71,23 +71,14 @@ is outside this release.
   lookup side inputs. Keep error precedence. Show a percentage when exactly one
   source is active and has byte counts. When several sources are active, show
   `Processing...` if all are processing and `Loading...` otherwise.
-- While the launch indicator is active, use a single full-canvas overlay and
-  evaluate the same rule across unique dependencies of visible consumers. A
-  source error takes precedence when selecting that overlay's content. Early
-  layouts may give tracks coordinates before launch finishes. Continue using the
-  full-canvas placement until launch completes, then resume track-local
-  indicators, including any persisting source errors. Keep the existing fatal
-  launch error path.
-- At startup,
-  [ColumnarViewBinding](../../packages/core/src/data/columnarViewBinding.js)
-  awaits loaders before settling the initial graph. Send the existing
-  [GenomeSpyBase](../../packages/core/src/genomeSpyBase.js) startup indicator a
-  processing phase immediately before settlement and keep it through launch
-  layout. Later downloads during launch take precedence over that phase. Live
-  URL reloads for already initialized endpoints normally settle in the
-  publication transaction. First-show and insertion batches suspend new
-  endpoints until all their loaders finish. Keep their completion tied to the
-  existing batch boundary and leave source status and `awaitVisibleLazyData()`
+- The full-canvas fallback summarizes the unique sources of unpositioned tracks.
+  It gives way to track overlays when they can display an active label. The
+  existing fatal launch error path handles engine errors.
+- [ColumnarViewBinding](../../packages/core/src/data/columnarViewBinding.js)
+  awaits loaders before settling the initial graph. Live URL reloads for
+  initialized endpoints normally settle in the publication transaction.
+  First-show and insertion batches suspend new endpoints until all their loaders
+  finish. Source activity leaves those boundaries and `awaitVisibleLazyData()`
   semantics in place.
 - Public listeners can receive additional updates with `status: "loading"`. Keep
   readiness checks on status or error transitions and removals, so progress-only
@@ -136,26 +127,23 @@ response stream and treat `Processing...` as an indeterminate phase.
 
 ### 2. Present progress at startup and on track reloads
 
-- Render the labels from existing registry state. Pass an internal startup
-  processing signal from the initial graph settlement boundary. Let the browser
-  host offer one bounded rendering opportunity per visible transition to
-  `Processing...` before synchronous parsing or startup settlement. This
-  includes fast or unknown-length downloads. Give the first animation frame time
-  to render the label and resume on the next frame, with a timed fallback for
-  stalled frames. Share the wait between overlapping processing steps for the
-  same visible label transition and skip it if the overlay cannot paint. Allow
-  cancellation or replacement during the wait and keep headless callers
-  independent of the browser host.
-- Verify both overlay placements in the browser with a small paced response.
-  Force an early startup layout while the source is still loading and check that
-  the full-canvas indicator remains the only loading indicator. Use a frame
-  probe and a parser-start marker to check for a `Processing...` frame before
-  deliberately synchronous parsing, including after a sub-500 ms or
-  unknown-length transfer. Exercise a lookup with a separately loading side
-  input, a shared URL used by two visible tracks, and replacement during a
-  download. Confirm an aborted attempt cannot republish a delayed percentage.
-  Check that inserting or first showing a view still waits for its batch
-  transforms. Use the existing overlay path across renderers.
+- Render the labels from source activity. Let the browser host offer a bounded
+  rendering opportunity per visible transition to `Processing...` before
+  synchronous parsing, including after fast or unknown-length downloads. Give
+  the first animation frame time to render the label and resume on the next
+  frame. Rearm the frames when another label becomes visible and keep the
+  original timeout in effect. Skip the wait if the overlay cannot paint and
+  allow cancellation or replacement during the wait.
+- Verify both overlay placements in the browser with a paced response. Force an
+  early layout while the source is still loading and check that the full-canvas
+  indicator gives way to the track overlays. Use a frame probe and a
+  parser-start marker to check for a `Processing...` frame before deliberately
+  synchronous parsing, including after a sub-500 ms or unknown-length transfer.
+  Exercise a lookup with a separately loading side input, a shared URL used by
+  two visible tracks, and replacement during a download. Confirm an aborted
+  attempt cannot republish a delayed percentage. Check that inserting or first
+  showing a view still waits for its batch transforms. Use the existing overlay
+  path across renderers.
 - Describe the delay, labels, and when progress is available. Add one Core
   changeset for the implemented feature. Tentative commit
   `feat(core): show download and processing progress`.
@@ -190,6 +178,5 @@ S96 to S17 reloaded the data and cleared the indicator. Core and App integration
 tests also cover shared and lookup inputs, replacement, and source outcomes.
 
 Removing the feature would drop the optional registry metadata, URL stream
-meter, startup stage, and label selection. The dataflow publication and
-readiness contracts, specifications, and renderer paths need no dependencies on
-progress.
+meter, and label selection. The dataflow publication and readiness contracts,
+specifications, and renderer paths need no dependencies on progress.

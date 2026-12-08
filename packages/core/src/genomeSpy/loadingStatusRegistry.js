@@ -6,22 +6,15 @@ import { getViewIdentityRegistry } from "../view/viewIdentityRegistry.js";
  * @typedef {import("../types/viewContext.js").DataLoadingStatus} DataLoadingStatus
  * @typedef {import("../types/embedApi.js").DataLoadingEntry} DataLoadingEntry
  * @typedef {import("../types/embedApi.js").DataLoadingChange} DataLoadingChange
- * @typedef {{status: DataLoadingStatus, detail?: string, activity?: DataLoadingEntry["activity"]}} LoadingStatus
  */
 
-/** Source outcomes and separate root initialization/runtime indicators. */
+/** Source outcomes for loading observers and indicators. */
 export default class LoadingStatusRegistry {
-    /** @type {Map<View, LoadingStatus>} */
-    #statuses = new Map();
-
     /** @type {Map<DataSource, DataLoadingEntry>} */
     #sources = new Map();
 
-    /** @type {Set<(change: DataLoadingChange) => void>} */
-    #listeners = new Set();
-
-    /** @type {Set<() => void>} */
-    #outcomeListeners = new Set();
+    /** @type {Map<(change: DataLoadingChange) => void, boolean>} */
+    #listeners = new Map();
 
     /** @type {Set<() => void>} */
     #observers = new Set();
@@ -55,7 +48,6 @@ export default class LoadingStatusRegistry {
             source.registerDisposer(() => {
                 this.#sources.delete(source);
                 this.#publish({ type: "remove", sourceId });
-                this.#notifySourceOutcomes();
             });
         }
 
@@ -68,7 +60,6 @@ export default class LoadingStatusRegistry {
             Object.assign(entry, { message, errorPhase, errorLocation });
         this.#sources.set(source, entry);
         this.#publish({ type: "update", entry });
-        this.#notifySourceOutcomes();
     }
 
     /**
@@ -81,16 +72,13 @@ export default class LoadingStatusRegistry {
 
         const entry = { ...current, activity };
         this.#sources.set(source, entry);
-        this.#publish({ type: "update", entry });
+        this.#publish({ type: "update", entry }, true);
     }
 
-    #notifySourceOutcomes() {
-        for (const listener of this.#outcomeListeners) listener();
-    }
-
-    /** @param {DataLoadingChange} change */
-    #publish(change) {
-        for (const listener of this.#listeners) {
+    /** @param {DataLoadingChange} change @param {boolean} [activityOnly] */
+    #publish(change, activityOnly = false) {
+        for (const [listener, outcomesOnly] of this.#listeners) {
+            if (activityOnly && outcomesOnly) continue;
             try {
                 listener(structuredClone(change));
             } catch (error) {
@@ -98,10 +86,10 @@ export default class LoadingStatusRegistry {
                 queueMicrotask(() => reportError(error));
             }
         }
-        this.#notify();
+        this.invalidateIndicators();
     }
 
-    #notify() {
+    invalidateIndicators() {
         for (const observer of this.#observers) observer();
     }
 
@@ -118,43 +106,14 @@ export default class LoadingStatusRegistry {
     }
 
     /**
-     * @param {View} view
-     * @param {DataLoadingStatus} status
-     * @param {string} [detail]
-     * @param {LoadingStatus["activity"]} [activity]
+     * @param {(change: DataLoadingChange) => void} listener
+     * @param {{outcomesOnly?: boolean}} [options]
      */
-    set(view, status, detail, activity) {
-        this.#statuses.set(view, { status, detail, activity });
-        this.#notify();
-    }
-
-    /** @param {View} view */
-    get(view) {
-        return this.#statuses.get(view);
-    }
-
-    /** @param {View} view */
-    delete(view) {
-        this.#statuses.delete(view);
-        this.#notify();
-    }
-
-    entries() {
-        return this.#statuses.entries();
-    }
-
-    /** @param {(change: DataLoadingChange) => void} listener */
-    subscribe(listener) {
-        this.#listeners.add(listener);
+    subscribe(listener, { outcomesOnly = false } = {}) {
+        this.#listeners.set(listener, outcomesOnly);
         return () => {
             this.#listeners.delete(listener);
         };
-    }
-
-    /** @param {() => void} listener */
-    observeSourceOutcomes(listener) {
-        this.#outcomeListeners.add(listener);
-        return () => this.#outcomeListeners.delete(listener);
     }
 
     /** @param {() => void} observer */
@@ -167,9 +126,7 @@ export default class LoadingStatusRegistry {
 
     clear() {
         this.#listeners.clear();
-        this.#outcomeListeners.clear();
         this.#observers.clear();
         this.#sources.clear();
-        this.#statuses.clear();
     }
 }

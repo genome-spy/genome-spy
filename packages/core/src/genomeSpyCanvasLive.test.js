@@ -537,6 +537,59 @@ test("keeps main and lookup outcomes independent and replaces errors after a new
     }
 });
 
+test("overlapping processing indicators wait for the newest label to paint", async () => {
+    const container = document.body.appendChild(document.createElement("div"));
+    const api = await embed(
+        container,
+        {
+            vconcat: [1, 2].map((x) => ({
+                data: { values: [{ x }] },
+                mark: "point",
+            })),
+        },
+        { renderer: "canvas" }
+    );
+    try {
+        vi.useFakeTimers({
+            toFake: [
+                "requestAnimationFrame",
+                "cancelAnimationFrame",
+                "setTimeout",
+                "clearTimeout",
+            ],
+        });
+        const { context } = /** @type {import("./view/view.js").default} */ (
+            api.debug.getViewRoot()
+        );
+        const {
+            loadingStatusRegistry: registry,
+            dataSources: [first, second],
+        } = context.dataFlow;
+        const signal = new AbortController().signal;
+        registry.setSource(first, "loading");
+        registry.setSourceActivity(first, { phase: "processing" });
+        vi.advanceTimersToNextFrame();
+
+        registry.setSource(second, "loading");
+        registry.setSourceActivity(second, { phase: "processing" });
+        const painted = vi.fn();
+        const handoff = context
+            .waitForDataProcessingPaint(signal)
+            .then(painted);
+        vi.advanceTimersToNextFrame();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(painted).not.toHaveBeenCalled();
+
+        vi.advanceTimersToNextFrame();
+        await handoff;
+        expect(painted).toHaveBeenCalledOnce();
+    } finally {
+        api.finalize();
+        container.remove();
+        vi.useRealTimers();
+    }
+});
+
 test.each([
     {
         phase: "formula evaluation",

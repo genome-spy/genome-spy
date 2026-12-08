@@ -12,6 +12,7 @@ import process from "node:process";
 import { expect, test } from "playwright/test";
 
 const json = '{"measuredRows":[{"x":3}]}';
+const processing = [{ painted: true, label: "Processing..." }];
 /** @type {import("node:http").Server[]} */
 const servers = [];
 test.afterEach(() => {
@@ -54,16 +55,19 @@ async function serve() {
                 response.end(json);
                 break;
             case "/cors-gzip": {
-                const encoded = gzipSync(json + " ".repeat(100_000));
+                // Leave enough decoded data pending that an incorrect meter could show a percentage.
+                const encoded = gzipSync(json + " ".repeat(100_000), {
+                    level: 0,
+                });
                 response.writeHead(200, {
                     "access-control-allow-origin": "*",
                     "content-type": "application/json",
                     "content-encoding": "gzip",
                     "content-length": encoded.length,
                 });
-                response.write(encoded.subarray(0, encoded.length - 8));
+                response.write(encoded.subarray(0, 32_000));
                 const timer = setTimeout(
-                    () => response.end(encoded.subarray(-8)),
+                    () => response.end(encoded.subarray(32_000)),
                     700
                 );
                 response.on("close", () => clearTimeout(timer));
@@ -97,8 +101,7 @@ async function launch(page, coreOrigin, url) {
                     .querySelector(".loading-indicators .loading span")
                     ?.textContent.trim();
             const frames = new Set();
-            const processingBeforeParse = [];
-            const labelsAtParse = [];
+            const parses = [];
             const sample = () => {
                 const label = readLabel();
                 if (label) frames.add(label);
@@ -112,8 +115,10 @@ async function launch(page, coreOrigin, url) {
                     typeof source === "string" &&
                     source.startsWith('{"measuredRows"')
                 ) {
-                    processingBeforeParse.push(frames.has("Processing..."));
-                    labelsAtParse.push(readLabel());
+                    parses.push({
+                        painted: frames.has("Processing..."),
+                        label: readLabel(),
+                    });
                     const until = globalThis.performance.now() + 60;
                     while (globalThis.performance.now() < until) {
                         // Simulate a synchronous format reader that occupies a frame.
@@ -146,18 +151,21 @@ async function launch(page, coreOrigin, url) {
                 { renderer: "canvas" }
             );
             globalThis.loadingTest = {
-                frames,
-                processingBeforeParse,
-                labelsAtParse,
+                parses,
                 engine,
                 launched: engine.launch(),
+                take() {
+                    const labels = [...frames];
+                    frames.clear();
+                    return { labels, parses: parses.splice(0) };
+                },
             };
         },
         { coreOrigin, url }
     );
 }
 
-test("shows one startup percentage and paints processing before parsing a fast reload", async ({
+test("moves progress from the canvas fallback to tracks and paints before parsing", async ({
     page,
     baseURL,
 }) => {
@@ -165,60 +173,34 @@ test("shows one startup percentage and paints processing before parsing a fast r
     await page.goto(origin);
     await launch(page, baseURL, origin + "/paced");
     const overlay = page.locator(".loading-indicators .loading");
+    await expect(overlay).toHaveCount(1);
     await expect(overlay).toHaveText("Loading...");
     await page.evaluate(() => globalThis.loadingTest.engine.computeLayout());
-    await expect(overlay).toHaveCount(1);
-    await expect(overlay).toHaveText(/^\s*Loading \(\d+%\)\s*$/);
+    await expect(overlay).toHaveCount(2);
+    await expect(overlay.first()).toHaveText(/^\s*Loading \(\d+%\)\s*$/);
     expect(await page.evaluate(() => globalThis.loadingTest.launched)).toBe(
         true
     );
 
-    const initial = await page.evaluate(() => {
-        const { frames, processingBeforeParse, labelsAtParse } =
-            globalThis.loadingTest;
-        const result = {
-            percentages: [...frames].filter((label) =>
-                label.startsWith("Loading (")
-            ).length,
-            processingBeforeParse: processingBeforeParse[0],
-            labelAtParse: labelsAtParse[0],
-        };
-        frames.clear();
-        return result;
-    });
-    expect(initial.percentages).toBeGreaterThan(1);
-    expect(initial.processingBeforeParse).toBe(true);
-    expect(initial.labelAtParse).toBe("Processing...");
+    const initial = await page.evaluate(() => globalThis.loadingTest.take());
+    expect(
+        initial.labels.filter((label) => label.startsWith("Loading (")).length
+    ).toBeGreaterThan(1);
+    expect(initial.parses).toEqual(processing);
 
     await page.evaluate(
         (url) => globalThis.loadingTest.engine.getParam("url").setValue(url),
         origin + "/fast"
     );
     await expect
-        .poll(() =>
-            page.evaluate(() => globalThis.loadingTest.labelsAtParse.length)
-        )
-        .toBe(2);
+        .poll(() => page.evaluate(() => globalThis.loadingTest.parses.length))
+        .toBe(1);
     await expect(overlay).toHaveCount(0);
-    expect(
-        await page.evaluate(() => ({
-            labels: [...globalThis.loadingTest.frames],
-            processingBeforeParse:
-                globalThis.loadingTest.processingBeforeParse[1],
-            labelAtParse: globalThis.loadingTest.labelsAtParse[1],
-        }))
-    ).toEqual({
-        labels: expect.arrayContaining(["Processing..."]),
-        processingBeforeParse: true,
-        labelAtParse: "Processing...",
-    });
-    expect(
-        await page.evaluate(() =>
-            [...globalThis.loadingTest.frames].some((label) =>
-                label.startsWith("Loading (")
-            )
-        )
-    ).toBe(false);
+    const reload = await page.evaluate(() => globalThis.loadingTest.take());
+    expect(reload.parses).toEqual(processing);
+    expect(reload.labels.some((label) => label.startsWith("Loading ("))).toBe(
+        false
+    );
     await page.evaluate(() => globalThis.loadingTest.engine.destroy());
 });
 
@@ -237,13 +219,9 @@ test("keeps a CORS-decoded download indeterminate when its encoding is hidden", 
         true
     );
 
-    const result = await page.evaluate(() => {
-        const { frames, processingBeforeParse, labelsAtParse, engine } =
-            globalThis.loadingTest;
-        engine.destroy();
-        return { frames: [...frames], processingBeforeParse, labelsAtParse };
+    const result = await page.evaluate(() => globalThis.loadingTest.take());
+    expect(result).toEqual({
+        labels: ["Loading...", "Processing..."],
+        parses: processing,
     });
-    expect(result.frames).toEqual(["Loading...", "Processing..."]);
-    expect(result.processingBeforeParse).toEqual([true]);
-    expect(result.labelsAtParse).toEqual(["Processing..."]);
 });

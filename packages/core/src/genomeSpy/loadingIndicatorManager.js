@@ -6,15 +6,10 @@ import { formatSpecLocation } from "../utils/errorPresentation.js";
 import SPINNER from "../img/90-ring-with-bg.svg";
 
 /** @typedef {import("../view/view.js").default} View */
-/** @typedef {import("./loadingStatusRegistry.js").LoadingStatus} LoadingStatus */
 /** @typedef {import("../types/embedApi.js").DataLoadingEntry} DataLoadingEntry */
+/** @typedef {Pick<DataLoadingEntry, "status" | "activity"> & {detail?: string}} LoadingStatus */
 
 const fullCanvas = { left: "0px", top: "0px", width: "100%", height: "100%" };
-/** @type {LoadingStatus} */
-const startupProcessing = {
-    status: "loading",
-    activity: { phase: "processing" },
-};
 
 /**
  * @param {Iterable<DataLoadingEntry>} entries
@@ -81,11 +76,8 @@ export default class LoadingIndicatorManager {
     /** @type {Set<View>} */
     #processing = new Set();
 
-    /** @type {Promise<void> | undefined} */
+    /** @type {{ promise: Promise<void>, restart: () => void, finish: () => void } | undefined} */
     #processingPaint;
-
-    /** @type {(() => void) | undefined} */
-    #finishProcessingPaint;
 
     /**
      * @param {HTMLElement} element
@@ -103,81 +95,57 @@ export default class LoadingIndicatorManager {
     destroy() {
         this.#unsubscribe();
         clearTimeout(this.#hideTimeout);
-        this.#finishProcessingPaint?.();
+        this.#processingPaint?.finish();
     }
 
-    /** Derive placement from live consumers, never the source's original owner. */
-    #getStatuses() {
+    updateLayout() {
         const root = this.#getRoot();
-        const startup = root && this.#registry.get(root);
-        const launching = startup?.status === "loading";
-        const statuses = launching ? [] : Array.from(this.#registry.entries());
         /** @type {Set<DataLoadingEntry>} */
-        const startupSources = new Set();
+        const unplaced = new Set();
+        /** @type {import("lit").TemplateResult[]} */
+        const indicators = [];
+        /** @type {Set<View>} */
+        const processing = new Set();
+        let visible = false;
 
+        /** @param {View} view @param {LoadingStatus} status @param {Record<string, string>} style */
+        const place = (view, status, style) => {
+            indicators.push(this.#indicator(status, style));
+            visible ||= status.status !== "complete";
+            if (status.activity?.phase === "processing") processing.add(view);
+        };
+
+        // Use the live consumers to place an indicator for shared sources.
         root?.visit((view) => {
             if (!(view instanceof UnitView) || !view.isVisible()) return;
             const entries = iterateViewDataDependencies(view)
                 .map((source) => this.#registry.getSource(source))
                 .filter((entry) => entry !== undefined);
-            if (launching) {
-                for (const entry of entries) startupSources.add(entry);
-            } else {
-                const status = summarize(entries);
-                if (status) statuses.push([view, status]);
+            const coords = view.coords;
+            if (!coords) {
+                for (const entry of entries) unplaced.add(entry);
+                return;
             }
+
+            const status = summarize(entries);
+            if (!status) return;
+            place(view, status, {
+                left: `${coords.x}px`,
+                top: `${coords.y}px`,
+                width: `${coords.width}px`,
+                height: `${coords.height}px`,
+            });
         });
 
-        if (launching) {
-            const summary = summarize(startupSources);
-            // The final source can complete just before the startup graph settles.
-            const fallback = this.#processing.has(root)
-                ? startupProcessing
-                : startup;
-            statuses.push([
-                root,
-                summary && summary.status !== "complete" ? summary : fallback,
-            ]);
-        }
-        return { statuses, launching };
-    }
-
-    updateLayout() {
-        const { statuses, launching } = this.#getStatuses();
-        /** @type {import("lit").TemplateResult[]} */
-        const indicators = [];
-        /** @type {Set<View>} */
-        const processing = new Set();
-        /** @type {[View, LoadingStatus] | undefined} */
-        let fallback;
-        let hasVisibleWithCoords = false;
-
-        for (const [view, status] of statuses) {
-            const visible = status.status !== "complete";
-            if (!launching && view.coords) {
-                hasVisibleWithCoords ||= visible;
-                if (status.activity?.phase === "processing")
-                    processing.add(view);
-                indicators.push(
-                    this.#indicator(status, {
-                        left: `${view.coords.x}px`,
-                        top: `${view.coords.y}px`,
-                        width: `${view.coords.width}px`,
-                        height: `${view.coords.height}px`,
-                    })
-                );
-            } else if (visible && (!fallback || status.status === "error")) {
-                fallback = [view, status];
+        if (root && !visible) {
+            const fallback = summarize(unplaced);
+            if (fallback && fallback.status !== "complete") {
+                place(root, fallback, fullCanvas);
             }
-        }
-        if (fallback && !hasVisibleWithCoords) {
-            const [view, status] = fallback;
-            if (status.activity?.phase === "processing") processing.add(view);
-            indicators.push(this.#indicator(status, fullCanvas));
         }
 
         clearTimeout(this.#hideTimeout);
-        if (statuses.some(([, status]) => status.status !== "complete")) {
+        if (visible) {
             this.#element.style.display = "block";
         } else {
             // Stop invisible spinner animations after their fade-out transition.
@@ -196,44 +164,46 @@ export default class LoadingIndicatorManager {
     #scheduleProcessingPaint() {
         const document = this.#element.ownerDocument;
         const window = document.defaultView;
-        if (
-            this.#processingPaint ||
-            document.visibilityState !== "visible" ||
-            !this.#element.isConnected ||
-            !window
-        )
+        if (!window || document.hidden || !this.#element.isConnected) return;
+        if (this.#processingPaint) {
+            this.#processingPaint.restart();
             return;
+        }
 
-        this.#processingPaint = new Promise((resolve) => {
-            const finish = () => {
-                window.cancelAnimationFrame(frame);
-                clearTimeout(deadline);
-                document.removeEventListener(
-                    "visibilitychange",
-                    onVisibilityChange
-                );
-                this.#processingPaint = undefined;
-                this.#finishProcessingPaint = undefined;
-                resolve();
-            };
-            let frame = window.requestAnimationFrame(() => {
-                // Frame callbacks run before paint. Leave one frame for the label.
+        /** @type {PromiseWithResolvers<void>} */
+        const { promise, resolve } = Promise.withResolvers();
+        let frame = 0;
+        const onVisibilityChange = () => {
+            if (document.hidden) finish();
+        };
+        const finish = () => {
+            window.cancelAnimationFrame(frame);
+            clearTimeout(deadline);
+            document.removeEventListener(
+                "visibilitychange",
+                onVisibilityChange
+            );
+            this.#processingPaint = undefined;
+            resolve();
+        };
+        const restart = () => {
+            window.cancelAnimationFrame(frame);
+            // Each newly visible label needs a frame, including overlapping transitions.
+            frame = window.requestAnimationFrame(() => {
                 frame = window.requestAnimationFrame(finish);
             });
-            const deadline = setTimeout(finish, 75);
-            const onVisibilityChange = () => {
-                if (document.hidden) finish();
-            };
-            document.addEventListener("visibilitychange", onVisibilityChange);
-            this.#finishProcessingPaint = finish;
-        });
+        };
+        const deadline = setTimeout(finish, 75);
+        this.#processingPaint = { promise, restart, finish };
+        document.addEventListener("visibilitychange", onVisibilityChange);
+        restart();
     }
 
     /** @param {AbortSignal} [signal] */
     waitForProcessingPaint(signal) {
-        if (!this.#processing.size || signal?.aborted || !this.#processingPaint)
-            return;
-        if (!signal) return this.#processingPaint;
+        const paint = this.#processingPaint?.promise;
+        if (!this.#processing.size || signal?.aborted || !paint) return;
+        if (!signal) return paint;
 
         return new Promise((resolve) => {
             const finish = () => {
@@ -241,12 +211,12 @@ export default class LoadingIndicatorManager {
                 resolve();
             };
             signal.addEventListener("abort", finish, { once: true });
-            this.#processingPaint.then(finish);
+            paint.then(finish);
         });
     }
 
     /**
-     * @param {import("./loadingStatusRegistry.js").LoadingStatus} status
+     * @param {LoadingStatus} status
      * @param {Record<string, string>} style
      */
     #indicator(status, style) {

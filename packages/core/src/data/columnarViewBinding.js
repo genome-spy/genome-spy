@@ -209,19 +209,6 @@ export default class ColumnarViewBinding {
                 )
         );
 
-        if (
-            this.#initializing &&
-            root.context.beforeInitialDataSettlement &&
-            this.#sources
-                .values()
-                .some(
-                    ({ source }) =>
-                        source instanceof UrlSource && source.isDataReady()
-                )
-        ) {
-            await root.context.beforeInitialDataSettlement();
-        }
-
         // Evaluate the new endpoints together as part of the initiating
         // operation, so its caller receives processing errors and can roll back.
         for (const view of bound) {

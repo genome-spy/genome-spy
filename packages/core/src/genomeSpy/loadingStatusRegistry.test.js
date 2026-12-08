@@ -30,7 +30,7 @@ test("publishes detached activity without reporting a new source outcome", async
             }
         }
     );
-    registry.observeSourceOutcomes(onOutcome);
+    registry.subscribe(onOutcome, { outcomesOnly: true });
     registry.subscribe(onChange);
 
     registry.setSource(source, "loading");
