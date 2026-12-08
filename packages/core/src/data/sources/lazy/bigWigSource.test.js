@@ -11,6 +11,11 @@ const requestedIntervals = [];
 const openedUrls = [];
 /** @type {Set<string>} */
 const failingHeaderUrls = new Set();
+const waitForFeatures = vi.fn(
+    async (
+        /** @type {import("@gmod/bbi").RequestOptions2["onProgress"]} */ _onProgress
+    ) => {}
+);
 
 vi.mock("generic-filehandle2", () => ({
     RemoteFile: class RemoteFile {
@@ -38,9 +43,13 @@ vi.mock("@gmod/bbi", () => ({
             };
         }
 
-        /** @param {{ refName: string, start: number, end: number }[]} intervals */
-        async getFeaturesMulti(intervals) {
+        /**
+         * @param {{ refName: string, start: number, end: number }[]} intervals
+         * @param {import("@gmod/bbi").RequestOptions2} options
+         */
+        async getFeaturesMulti(intervals, options) {
             requestedIntervals.push(...intervals);
+            await waitForFeatures(options.onProgress);
             return intervals.map((interval) =>
                 interval.end > interval.start
                     ? (featuresByUrl.get(this.url) ?? [])
@@ -116,6 +125,7 @@ function createViewStub(initialVisibleSamples = ["A", "B"]) {
                     undefined,
                 dataFlow: {
                     loadingStatusRegistry: {
+                        setSourceActivity: vi.fn(),
                         setSource: (
                             /** @type {any} */ _view,
                             /** @type {import("../../../types/viewContext.js").DataLoadingStatus} */ status,
@@ -165,6 +175,7 @@ describe("BigWigSource", () => {
         requestedIntervals.length = 0;
         openedUrls.length = 0;
         failingHeaderUrls.clear();
+        waitForFeatures.mockReset();
         featuresByUrl.set("signals/A.bw", [{ start: 1, end: 2, score: 3 }]);
         featuresByUrl.set("signals/B.bw", [{ start: 4, end: 5, score: 6 }]);
         featuresByUrl.set("signals/C.bw", [{ start: 7, end: 8, score: 9 }]);
@@ -173,6 +184,59 @@ describe("BigWigSource", () => {
     afterEach(() => {
         vi.useRealTimers();
         vi.unstubAllGlobals();
+    });
+
+    it("reports delayed progress and processing only for the current viewport read", async () => {
+        vi.useFakeTimers();
+        const { view, loadingStatuses } = createViewStub();
+        const { setSourceActivity } =
+            view.context.dataFlow.loadingStatusRegistry;
+        const source = new BigWigSource(
+            { type: "bigwig", url: "signals/A.bw" },
+            /** @type {any} */ (view)
+        );
+        const rows = captureRows(source);
+        const first = Promise.withResolvers();
+        const second = Promise.withResolvers();
+        waitForFeatures
+            .mockImplementationOnce(async (report) => {
+                report?.(10, 100);
+                await first.promise;
+                report?.(90, 100);
+            })
+            .mockImplementationOnce(async (report) => {
+                report?.(40, 100);
+                await second.promise;
+                report?.(100, 100);
+            });
+
+        const superseded = source.requestInterval([0, 100]);
+        await vi.advanceTimersByTimeAsync(250);
+        const current = source.requestInterval([100, 200]);
+        await vi.advanceTimersByTimeAsync(250);
+        first.resolve();
+        await superseded;
+        expect(setSourceActivity).not.toHaveBeenCalled();
+
+        await vi.advanceTimersByTimeAsync(250);
+        expect(setSourceActivity).toHaveBeenCalledExactlyOnceWith(source, {
+            phase: "download",
+            bytes: { received: 40, total: 100 },
+        });
+
+        second.resolve();
+        await current;
+        expect(setSourceActivity).toHaveBeenCalledTimes(2);
+        expect(setSourceActivity).toHaveBeenLastCalledWith(source, {
+            phase: "processing",
+        });
+        expect(loadingStatuses.map(({ status }) => status)).toEqual([
+            "loading",
+            "loading",
+            "complete",
+        ]);
+        expect(rows()).toEqual([{ chrom: "chr1", start: 1, end: 2, score: 3 }]);
+        source.dispose();
     });
 
     it("publishes multiple descriptors in order with descriptor fields", async () => {
@@ -196,6 +260,7 @@ describe("BigWigSource", () => {
 
         await source.requestInterval([0, 100]);
 
+        expect(waitForFeatures.mock.calls).toEqual([[undefined], [undefined]]);
         expect(rows()).toEqual([
             { sample: "A", chrom: "chr1", start: 1, end: 2, score: 3 },
             { sample: "B", chrom: "chr1", start: 4, end: 5, score: 6 },

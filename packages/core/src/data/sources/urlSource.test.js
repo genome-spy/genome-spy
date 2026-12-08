@@ -20,6 +20,7 @@ vegaFormats("bedpe", bedpe);
 let originalFetch = global.fetch;
 
 afterEach(() => {
+    vi.useRealTimers();
     if (originalFetch) {
         global.fetch = originalFetch;
     }
@@ -40,7 +41,8 @@ async function gzip(data) {
     return await new Response(stream).arrayBuffer();
 }
 
-function createViewStub() {
+/** @param {(activity: import("../../types/embedApi.js").DataLoadingEntry["activity"]) => void} [onActivity] */
+function createViewStub(onActivity = () => {}) {
     /** @type {{ status?: string, detail?: string }} */
     const loadingStatus = {};
     /** @type {import("../../view/view.js").default} */
@@ -62,6 +64,10 @@ function createViewStub() {
                             loadingStatus.status = status;
                             loadingStatus.detail = detail;
                         },
+                        setSourceActivity: (
+                            /** @type {UrlSource} */ _source,
+                            /** @type {Parameters<typeof onActivity>[0]} */ activity
+                        ) => onActivity(activity),
                     },
                 },
             },
@@ -70,6 +76,79 @@ function createViewStub() {
     /** @type {any} */ (view).loadingStatus = loadingStatus;
     return view;
 }
+
+test("reports the open download after 500 ms and clears its percentage before parsing", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    const body = new TransformStream();
+    const writer = body.writable.getWriter();
+    const response = new Response(body.readable, {
+        headers: { "content-length": "10" },
+    });
+    // A constructed Response is "default", whereas same-origin Fetch is "basic".
+    Object.defineProperty(response, "type", { value: "basic" });
+    global.fetch = vi.fn(async () => response);
+
+    const onActivity = vi.fn();
+    const view = createViewStub(onActivity);
+    const source = new UrlSource({ url: "data.csv" }, view);
+    const loading = collectSource(source);
+    const encoder = new TextEncoder();
+
+    await writer.write(encoder.encode("x\n1\n"));
+    await vi.advanceTimersByTimeAsync(499);
+    expect(onActivity).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(onActivity).toHaveBeenLastCalledWith({
+        phase: "download",
+        bytes: { received: 4, total: 10 },
+    });
+
+    await writer.write(encoder.encode("2\n"));
+    await vi.advanceTimersByTimeAsync(99);
+    expect(onActivity).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(onActivity).toHaveBeenLastCalledWith({
+        phase: "download",
+        bytes: { received: 6, total: 10 },
+    });
+
+    await writer.write(encoder.encode("3\n4\n"));
+    await writer.close();
+    expect(await loading).toEqual([{ x: 1 }, { x: 2 }, { x: 3 }, { x: 4 }]);
+    expect(onActivity).toHaveBeenLastCalledWith({ phase: "processing" });
+    expect(onActivity).toHaveBeenCalledTimes(3);
+    expect(vi.getTimerCount()).toBe(0);
+});
+
+test("a replacement clears the old download's delayed progress", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    const body = new TransformStream();
+    const writer = body.writable.getWriter();
+    const first = new Response(body.readable, {
+        headers: { "content-length": "8" },
+    });
+    Object.defineProperty(first, "type", { value: "basic" });
+    global.fetch = vi
+        .fn()
+        .mockResolvedValueOnce(first)
+        .mockResolvedValueOnce(new Response("x\n2\n"));
+    const onActivity = vi.fn();
+    const source = new UrlSource(
+        { url: "data.csv" },
+        createViewStub(onActivity)
+    );
+    const publications = captureSource(source);
+
+    const obsolete = source.load();
+    await writer.write(new TextEncoder().encode("x\n1\n"));
+    await source.load();
+    await vi.advanceTimersByTimeAsync(600);
+    await writer.close();
+    await obsolete;
+
+    expect(onActivity.mock.calls).toEqual([[{ phase: "processing" }]]);
+    expect(readSourceRows(publications)).toEqual([{ x: 2 }]);
+});
 
 /**
  * @param {UrlSource} source

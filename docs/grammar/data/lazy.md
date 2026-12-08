@@ -32,6 +32,15 @@ Some lazy sources also support advanced
 [URL templates and multiple files](multi-url.md), which are useful in complex
 cohort visualizations that load per-sample signal or partitioned variant files.
 
+## Loading progress
+
+BigWig, BigBed, BAM, Tabix-backed sources, and raw FigWig reads can show a
+percentage when one reader call for the viewport reports intermediate byte
+counts and a total.
+BAM and Tabix show `Loading index...` when index and header setup is still
+pending after half a second. FigWig summaries and windows that need multiple
+independent reads show `Loading...`.
+
 ## Indexed FASTA
 
 The `"indexedFasta"` source enable fast random access to a reference sequence.

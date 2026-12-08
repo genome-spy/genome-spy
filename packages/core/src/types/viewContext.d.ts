@@ -105,6 +105,11 @@ export default interface ViewContext {
 
     requestLayoutReflow: () => void;
 
+    /** Lets the browser paint the visible processing indicator before parsing. */
+    waitForDataProcessingPaint?: (
+        signal: AbortSignal
+    ) => Promise<void> | undefined;
+
     /**
      * Renders the current scene immediately without scheduling an animation frame.
      *

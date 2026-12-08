@@ -10,6 +10,52 @@ afterEach(() => {
     for (const dispose of disposers.splice(0)) dispose();
 });
 
+test("publishes detached activity without reporting a new source outcome", async () => {
+    const view = await createAndInitialize(
+        { data: { values: [] }, mark: "point" },
+        UnitView
+    );
+    disposers.push(() => view.disposeSubtree());
+    const registry = view.context.dataFlow.loadingStatusRegistry;
+    const source = view.getDataSource();
+    const onOutcome = vi.fn();
+    const onChange = vi.fn(
+        /** @param {import("../types/embedApi.js").DataLoadingChange} change */
+        (change) => {
+            if (
+                change.type === "update" &&
+                change.entry.activity?.phase === "download"
+            ) {
+                change.entry.activity.bytes.received = 99;
+            }
+        }
+    );
+    registry.subscribe(onOutcome, { outcomesOnly: true });
+    registry.subscribe(onChange);
+
+    registry.setSource(source, "loading");
+    registry.setSourceActivity(source, {
+        phase: "download",
+        bytes: { received: 46, total: 100 },
+    });
+    expect(registry.getSnapshot()[0].activity).toEqual({
+        phase: "download",
+        bytes: { received: 46, total: 100 },
+    });
+    expect(onChange).toHaveBeenCalledTimes(2);
+    expect(onOutcome).toHaveBeenCalledTimes(1);
+
+    registry.setSource(source, "error", "Read failed");
+    registry.setSourceActivity(source, { phase: "processing" });
+    expect(registry.getSnapshot()[0]).toMatchObject({
+        status: "error",
+        message: "Read failed",
+    });
+    expect(registry.getSnapshot()[0]).not.toHaveProperty("activity");
+    expect(onChange).toHaveBeenCalledTimes(3);
+    expect(onOutcome).toHaveBeenCalledTimes(2);
+});
+
 test("reports a later lazy failure and suppresses publication after disposal", async () => {
     const consoleError = vi
         .spyOn(console, "error")

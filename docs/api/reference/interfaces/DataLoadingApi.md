@@ -24,9 +24,12 @@ readonly [`DataLoadingEntry`](DataLoadingEntry.md)[]
 > **subscribe**: (`listener`) => () => `void`
 
 Observes future changes. Subscribe, then read the snapshot synchronously
-for initial state and subsequent changes. Finalization unsubscribes all
-listeners. Listener exceptions are reported asynchronously to the browser
-and cannot change loading outcomes or prevent delivery to other listeners.
+for initial state and subsequent changes. A source can emit multiple
+loading updates as its activity changes.
+
+Finalization unsubscribes all listeners. Listener exceptions are reported
+asynchronously to the browser and cannot change loading outcomes or
+prevent delivery to other listeners.
 
 #### Parameters
 

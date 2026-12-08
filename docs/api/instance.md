@@ -47,6 +47,14 @@ a `status` (`"loading"`, `"complete"`, or `"error"`), and an error `message` whe
 available. A new loading attempt replaces the previous error. Unrequested hidden
 views and future lazy windows have no certified outcome.
 
+A source can emit several updates with `status: "loading"` as its optional
+`activity` changes. Its `phase` can be `"index"`, `"download"`, or
+`"processing"`. During a download, `activity.bytes` can provide `received`
+and `total` byte counts. Use `status` for completion and errors. For the
+built-in indicator's behavior and hosting requirements, see
+[eager download progress](../grammar/data/eager.md#download-progress) and
+[lazy loading progress](../grammar/data/lazy.md#loading-progress).
+
 Equivalent declarations may share one source and one entry. `viewId` and `viewPath`
 describe its original declaring view, even if that view is later removed. The
 optional `getSpecOrigin(fragment)` embed option receives each data definition and

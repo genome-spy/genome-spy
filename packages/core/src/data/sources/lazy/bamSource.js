@@ -47,6 +47,7 @@ export default class BamSource extends IntervalUrlSource {
 
         this.setupUrlLoading({
             singleUrl: true,
+            loadsIndex: true,
             loadModules: loadBamModules,
             createHandle: (descriptor, { BamFile, RemoteFile }) =>
                 this.#createHandle(descriptor, BamFile, RemoteFile),
@@ -86,23 +87,26 @@ export default class BamSource extends IntervalUrlSource {
      * @param {number[]} interval linearized domain
      * @param {BamHandle[]} handles
      * @param {AbortSignal} signal
+     * @param {import("./intervalUrlSource.js").WindowProgress} progress
      * @returns {Promise<{interval: number[], data: WindowData}>}
      */
-    async loadWindow(interval, handles, signal) {
+    async loadWindow(interval, handles, signal, progress) {
         const handle = handles[0];
         const chunks = await this.discretizeAndLoad(
             interval,
-            async (d, signal) => ({
+            async (d, signal, progress) => ({
                 chrom: d.chrom,
                 records: await handle.bam.getRecordsForRange(
                     handle.fixChrPrefix(d.chrom),
                     d.startPos,
                     d.endPos,
-                    { signal }
+                    { signal, onProgress: progress?.onProgress }
                 ),
             }),
-            signal
+            signal,
+            progress
         );
+        await progress.beginProcessing();
         signal.throwIfAborted();
 
         const block = packBamReads(

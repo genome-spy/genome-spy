@@ -246,7 +246,9 @@ export function awaitSubtreeLazyReady(
         try {
             attachReadouts();
             unregisters.add(
-                context.dataFlow.loadingStatusRegistry.subscribe(checkReady)
+                context.dataFlow.loadingStatusRegistry.subscribe(checkReady, {
+                    outcomesOnly: true,
+                })
             );
             // Observation must not retry an already failed source.
             if (checkReady()) return;

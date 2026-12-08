@@ -96,9 +96,10 @@ export default class BigWigSource extends IntervalUrlSource {
      * @param {number[]} domain
      * @param {BigWigHandle[]} handles
      * @param {AbortSignal} signal
+     * @param {import("./intervalUrlSource.js").WindowProgress} progress
      * @returns {Promise<{interval: number[], data: WindowData, windowSize: number} | undefined>}
      */
-    async loadWindow(domain, handles, signal) {
+    async loadWindow(domain, handles, signal, progress) {
         // TODO: Postpone the initial load until layout is computed and remove 700.
         const length = this.scaleResolution.getAxisLength() || 700;
 
@@ -133,9 +134,12 @@ export default class BigWigSource extends IntervalUrlSource {
                         pixelsPerBin
                     ),
                     signal,
+                    onProgress:
+                        handles.length === 1 ? progress.onProgress : undefined,
                 })
             )
         );
+        await progress.beginProcessing();
         signal.throwIfAborted();
         const data = writeFeatureBlock(handles, regions, chunksByHandle);
         return { interval, windowSize, data };

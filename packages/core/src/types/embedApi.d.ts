@@ -1128,6 +1128,11 @@ export interface DataLoadingEntry {
     /** Specification location or identifier returned by `EmbedOptions.getSpecOrigin`. */
     origin?: string;
     status: "loading" | "complete" | "error";
+    /** Index setup, download progress, or processing, when available while loading. */
+    activity?:
+        | { phase: "index" }
+        | { phase: "download"; bytes?: { received: number; total: number } }
+        | { phase: "processing" };
     /** Present only for errors. */
     message?: string;
     /** Confirmed failure boundary; absent when attribution is ambiguous. */
@@ -1150,9 +1155,12 @@ export interface DataLoadingApi {
     getSnapshot: () => readonly DataLoadingEntry[];
     /**
      * Observes future changes. Subscribe, then read the snapshot synchronously
-     * for initial state and subsequent changes. Finalization unsubscribes all
-     * listeners. Listener exceptions are reported asynchronously to the browser
-     * and cannot change loading outcomes or prevent delivery to other listeners.
+     * for initial state and subsequent changes. A source can emit multiple
+     * loading updates as its activity changes.
+     *
+     * Finalization unsubscribes all listeners. Listener exceptions are reported
+     * asynchronously to the browser and cannot change loading outcomes or
+     * prevent delivery to other listeners.
      */
     subscribe: (listener: (change: DataLoadingChange) => void) => () => void;
 }

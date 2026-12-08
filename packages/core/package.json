@@ -56,9 +56,9 @@
     "postpack": "node scripts/postpack.mjs"
   },
   "dependencies": {
-    "@genome-spy/figwig": "^0.3.0",
-    "@gmod/bam": "^7.1.19",
-    "@gmod/bbi": "^9.2.0",
+    "@genome-spy/figwig": "^0.4.0",
+    "@gmod/bam": "^7.3.1",
+    "@gmod/bbi": "^9.3.1",
     "@gmod/bed": "^2.1.10",
     "@gmod/bgzf-filehandle": "^6.7.0",
     "@gmod/hic": "^3.0.0",

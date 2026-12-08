@@ -495,6 +495,8 @@ export default class GenomeSpy {
             genomeStore: this.genomeStore,
             textMetrics: this.#renderingBackend.textMetrics,
             reportError: this.#reportRuntimeError.bind(this),
+            waitForDataProcessingPaint: (signal) =>
+                this.#loadingIndicatorManager.waitForProcessingPaint(signal),
             getSpecOrigin: this.options.getSpecOrigin,
             updateTooltip: this.updateTooltip.bind(this),
             getNamedDataFromProvider: this.getNamedDataFromProvider.bind(this),
@@ -594,8 +596,6 @@ export default class GenomeSpy {
         // (e.g. step-based sizes, dynamic opacity, encoder initialization).
         await initializeViewGuides(this.viewRoot);
 
-        this.#loadingStatusRegistry.set(this.viewRoot, "loading");
-
         this.#initializeParameterBindings();
 
         prepareViewHierarchy(this.viewRoot);
@@ -682,7 +682,6 @@ export default class GenomeSpy {
      * @returns {Promise<boolean>} true if the launch was successful
      */
     async launch() {
-        let launched = false;
         this.#launchPending = true;
         this.#launchRuntimeError = undefined;
         try {
@@ -699,7 +698,6 @@ export default class GenomeSpy {
             this.computeLayout();
             this.animator.requestRender();
 
-            launched = true;
             return true;
         } catch (reason) {
             this.#reportError(this.#launchRuntimeError ?? reason);
@@ -710,9 +708,6 @@ export default class GenomeSpy {
             this.#canvasWrapper?.classList.remove("loading");
             if (this.#destroyed) {
                 this.#disposeInitializedResources();
-            }
-            if (launched) {
-                this.#loadingStatusRegistry.set(this.viewRoot, "complete");
             }
         }
     }
@@ -753,11 +748,6 @@ export default class GenomeSpy {
         }
         if (!handled) {
             createMessageBox(this.container, message);
-        }
-
-        if (this.viewRoot && this.#loadingStatusRegistry) {
-            // Fatal UI belongs to the message box or host, not a loading indicator.
-            this.#loadingStatusRegistry.delete(this.viewRoot);
         }
     }
 

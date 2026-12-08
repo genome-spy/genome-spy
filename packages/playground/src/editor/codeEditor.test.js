@@ -218,6 +218,20 @@ test("keeps loading diagnostics with schema errors and follows the matching docu
     validation.release();
     await vi.waitFor(() => expect(diagnostics()).toHaveLength(1));
 
+    const revision = editor._diagnosticsRevision;
+    second.emit({
+        type: "update",
+        entry: {
+            ...second.entry,
+            status: "loading",
+            activity: {
+                phase: "download",
+                bytes: { received: 46, total: 100 },
+            },
+        },
+    });
+    expect(editor._diagnosticsRevision).toBe(revision);
+
     second.emit({ type: "update", entry: second.entry });
     await vi.waitFor(() => expect(loadingDiagnostics()).toHaveLength(1));
     second.emit({ type: "remove", sourceId: second.entry.sourceId });

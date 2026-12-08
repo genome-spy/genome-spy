@@ -633,6 +633,7 @@ describe("sample data and metadata wiring", () => {
                         dataFlow: {
                             loadingStatusRegistry: {
                                 setSource: () => undefined,
+                                setSourceActivity: () => undefined,
                             },
                         },
                     },

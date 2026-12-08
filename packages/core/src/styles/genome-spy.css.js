@@ -102,6 +102,14 @@ white-space: pre-line;
 overflow-wrap: anywhere;
 }
 
+.percentage {
+display: inline-block;
+inline-size: 2ch;
+text-align: end;
+white-space: nowrap;
+font-variant-numeric: tabular-nums;
+}
+
 img {
 width: 1.5em;
 height: 1.5em;

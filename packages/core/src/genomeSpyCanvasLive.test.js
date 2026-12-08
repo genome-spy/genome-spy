@@ -492,12 +492,11 @@ test("keeps main and lookup outcomes independent and replaces errors after a new
         const updates = changed.mock.calls
             .map(([change]) => change)
             .filter((change) => change.entry.sourceId === sideId);
-        expect(updates.map((change) => change.entry.status)).toEqual([
-            "loading",
-            "complete",
-        ]);
-        expect(updates[1].entry).not.toHaveProperty("message");
-        expect(updates[1].entry).not.toHaveProperty("errorPhase");
+        expect(
+            updates.map(({ entry }) => entry.activity?.phase ?? entry.status)
+        ).toEqual(["loading", "processing", "complete"]);
+        expect(updates.at(-1).entry).not.toHaveProperty("message");
+        expect(updates.at(-1).entry).not.toHaveProperty("errorPhase");
         expect(
             container.querySelector(".loading-indicators .error")
         ).toBeNull();
@@ -510,11 +509,90 @@ test("keeps main and lookup outcomes independent and replaces errors after a new
                 .getSnapshot()
                 .every((entry) => entry.status === "complete")
         ).toBe(true);
+
+        const { loadingStatusRegistry: registry, dataSources } =
+            root.context.dataFlow;
+        const main = dataSources.find((source) => source !== side);
+        const label = () =>
+            container
+                .querySelector(".loading-indicators .loading span")
+                .textContent.trim();
+        registry.setSource(side, "loading");
+        registry.setSourceActivity(side, { phase: "index" });
+        expect(label()).toBe("Loading index...");
+        registry.setSourceActivity(side, {
+            phase: "download",
+            bytes: { received: 46, total: 100 },
+        });
+        expect(label()).toBe("Loading (46%)");
+        registry.setSource(main, "loading");
+        registry.setSourceActivity(side, { phase: "index" });
+        expect(label()).toBe("Loading...");
+        registry.setSourceActivity(main, { phase: "index" });
+        expect(label()).toBe("Loading index...");
+        registry.setSourceActivity(side, { phase: "processing" });
+        expect(label()).toBe("Loading...");
+        registry.setSourceActivity(main, { phase: "processing" });
+        expect(label()).toBe("Processing...");
+
         changed.mockClear();
         api.finalize();
         expect(changed).not.toHaveBeenCalled();
     } finally {
         api.finalize();
+    }
+});
+
+test("overlapping processing indicators wait for the newest label to paint", async () => {
+    const container = document.body.appendChild(document.createElement("div"));
+    const api = await embed(
+        container,
+        {
+            vconcat: [1, 2].map((x) => ({
+                data: { values: [{ x }] },
+                mark: "point",
+            })),
+        },
+        { renderer: "canvas" }
+    );
+    try {
+        vi.useFakeTimers({
+            toFake: [
+                "requestAnimationFrame",
+                "cancelAnimationFrame",
+                "setTimeout",
+                "clearTimeout",
+            ],
+        });
+        const { context } = /** @type {import("./view/view.js").default} */ (
+            api.debug.getViewRoot()
+        );
+        const {
+            loadingStatusRegistry: registry,
+            dataSources: [first, second],
+        } = context.dataFlow;
+        const signal = new AbortController().signal;
+        registry.setSource(first, "loading");
+        registry.setSourceActivity(first, { phase: "processing" });
+        vi.advanceTimersToNextFrame();
+
+        registry.setSource(second, "loading");
+        registry.setSourceActivity(second, { phase: "processing" });
+        const painted = vi.fn();
+        const handoff = context
+            .waitForDataProcessingPaint(signal)
+            .then(painted);
+        vi.advanceTimersToNextFrame();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(painted).not.toHaveBeenCalled();
+
+        vi.advanceTimersToNextFrame();
+        await handoff;
+        expect(painted).toHaveBeenCalledOnce();
+    } finally {
+        api.finalize();
+        container.remove();
+        vi.useRealTimers();
     }
 });
 
@@ -613,8 +691,10 @@ test.each([
             api.dataLoading.subscribe(outcomes);
             await source.load();
             expect(
-                outcomes.mock.calls.map(([change]) => change.entry.status)
-            ).toEqual(["loading", "error"]);
+                outcomes.mock.calls.map(
+                    ([{ entry }]) => entry.activity?.phase ?? entry.status
+                )
+            ).toEqual(["loading", "processing", "error"]);
             expect(consoleError).toHaveBeenCalledTimes(2);
         } finally {
             api.finalize();

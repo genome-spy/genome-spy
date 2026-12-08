@@ -1369,7 +1369,7 @@ export default class View {
         }
         this.flowOutputs.clear();
 
-        this.context.dataFlow.loadingStatusRegistry.delete(this);
+        this.context.dataFlow.loadingStatusRegistry.invalidateIndicators();
     }
 
     /**

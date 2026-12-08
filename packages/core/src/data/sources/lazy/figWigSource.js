@@ -84,8 +84,9 @@ export default class FigWigSource extends IntervalUrlSource {
      * @param {number[]} domain
      * @param {FigWigHandle[]} handles
      * @param {AbortSignal} signal
+     * @param {import("./intervalUrlSource.js").WindowProgress} progress
      */
-    async loadWindow(domain, [handle], signal) {
+    async loadWindow(domain, [handle], signal, progress) {
         const pixelsPerBin = withoutExprRef(this.params.pixelsPerBin);
         if (!Number.isFinite(pixelsPerBin) || pixelsPerBin <= 0) {
             throw new Error("Figwig pixelsPerBin must be a positive number.");
@@ -151,7 +152,8 @@ export default class FigWigSource extends IntervalUrlSource {
                       tracks,
                       binSize,
                       useSummaries,
-                      signal
+                      signal,
+                      progress
                   );
         return { interval, windowSize, data };
     }
@@ -176,9 +178,18 @@ export default class FigWigSource extends IntervalUrlSource {
      * @param {number} binSize
      * @param {boolean} useSummaries
      * @param {AbortSignal} signal
+     * @param {import("./intervalUrlSource.js").WindowProgress} progress
      * @returns {Promise<Block>}
      */
-    async #loadBlock(intervals, handle, tracks, binSize, useSummaries, signal) {
+    async #loadBlock(
+        intervals,
+        handle,
+        tracks,
+        binSize,
+        useSummaries,
+        signal,
+        progress
+    ) {
         const { reader, chromosomeLengths } = handle;
         const regions = intervals.map((d) => {
             const length = chromosomeLengths.get(d.chrom) ?? 0;
@@ -204,8 +215,10 @@ export default class FigWigSource extends IntervalUrlSource {
             missing: useSummaries ? "zero" : "omit",
             requireSummaries: useSummaries,
             signal,
+            onProgress: progress.onProgress,
         });
 
+        await progress.beginProcessing();
         signal.throwIfAborted();
 
         let length = 0;

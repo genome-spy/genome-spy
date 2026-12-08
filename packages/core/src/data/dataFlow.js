@@ -7,7 +7,7 @@ export default class DataFlow {
     #dataSources;
 
     /**
-     * Registry for source outcomes and root initialization status. The host may replace this.
+     * Registry for source outcomes. The host may replace this.
      *
      * @type {import("../genomeSpy/loadingStatusRegistry.js").default}
      */
