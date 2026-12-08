@@ -52,3 +52,18 @@ produced identical summaries. The expression and tissue marks now use one
 A synthetic Arrow dataset verified that inserting a mark that reads fewer
 columns and removing the first borrower left the upload count at one. Both
 remaining marks adopted the one new buffer when the dataset was republished.
+
+### Generalization beyond the yearbook
+
+An independent paired RNA/ATAC UMAP with 815,777 rows uses two 22,841,756-byte
+buffers with sharing enabled or disabled. Its Arrow file has seven record
+batches. Core's preparation cache handles single-block publications, so the
+panels prepare distinct arrays even though the corresponding values match.
+Rewriting the same data into one batch for a local control produced one
+22,841,756-byte buffer with the same spec.
+
+The draft is open for a scope decision. Decide whether the yearbook savings
+justify the additional code, or whether the original multi-batch workload should
+share a buffer before this proceeds. Core currently reuses an existing group
+when it covers every required array, so views whose column sets overlap only in
+part generally keep separate buffers.
