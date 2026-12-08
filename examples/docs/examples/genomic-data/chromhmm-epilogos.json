@@ -1,0 +1,326 @@
+{
+  "description": [
+    "ChromHMM and Epilogos at Gata4",
+    "Compare chromatin states around Gata4 across 66 tissue-stage profiles with a pooled Epilogos S1 summary.",
+    "Data from the UCSC mouse fetal ENCODE ChromHMM tracks (Gorkin et al., 2020)."
+  ],
+
+  "assembly": "mm10",
+
+  "data": {
+    "description": "Genome-wide covered bases by chromatin state and tissue-stage profile.",
+    "url": "https://data.genomespy.app/datasets/encode-mouse-fetal-chromhmm-mm10/v3/state-coverage.tsv",
+    "format": { "parse": { "coveredBases": "number" } }
+  },
+  "transform": [
+    {
+      "type": "aggregate",
+      "groupby": ["state"],
+      "fields": ["coveredBases"],
+      "ops": ["sum"],
+      "as": ["coveredBases"]
+    },
+    {
+      "type": "joinaggregate",
+      "fields": ["coveredBases"],
+      "ops": ["sum"],
+      "as": ["totalBases"]
+    },
+    {
+      "type": "formula",
+      "expr": "datum.coveredBases / datum.totalBases",
+      "as": "q"
+    },
+    {
+      "type": "publish",
+      "description": "Make the pooled genome-wide frequencies available to the S1 track in the BigBed scope.",
+      "dataset": "background"
+    }
+  ],
+
+  "vconcat": [
+    {
+      "params": [
+        { "name": "maxSpan", "value": 1000000 },
+        {
+          "name": "trackOpacity",
+          "expr": "span(domain('x')) <= maxSpan ? 1 : 0"
+        }
+      ],
+      "data": {
+        "description": "Both tracks inherit these indexed chromatin-state intervals for the loaded genomic window.",
+        "lazy": {
+          "type": "bigbed",
+          "url": "https://data.genomespy.app/datasets/encode-mouse-fetal-chromhmm-mm10/v3/chromatin-states.bb",
+          "windowSize": { "expr": "maxSpan" }
+        }
+      },
+
+      "spacing": 13,
+      "resolve": {
+        "scale": { "x": "shared", "color": "shared" },
+        "axis": { "x": "shared" }
+      },
+      "scales": {
+        "x": {
+          "name": "genome",
+          "domain": [
+            { "chrom": "chr14", "pos": 63181234 },
+            { "chrom": "chr14", "pos": 63288624 }
+          ]
+        },
+        "color": {
+          "domain": [
+            "Pr-A",
+            "Pr-W",
+            "Pr-B",
+            "Pr-F",
+            "En-Sd",
+            "En-Sp",
+            "En-W",
+            "En-Pd",
+            "En-Pp",
+            "Tr-S",
+            "Tr-P",
+            "Tr-I",
+            "Hc-P",
+            "Hc-H",
+            "NS"
+          ],
+          "range": [
+            "#006d2c",
+            "#b3dba7",
+            "#b2b2bb",
+            "#49a65d",
+            "#eeb800",
+            "#ffe66a",
+            "#f6efbc",
+            "#796688",
+            "#b4a1bf",
+            "#08519c",
+            "#d2e3ef",
+            "#479dd1",
+            "#eb8b8d",
+            "#ffe2e2",
+            "#f8f8f8"
+          ]
+        }
+      },
+      "encoding": {
+        "x": {
+          "chrom": "chrom",
+          "pos": "chromStart",
+          "type": "locus",
+          "axis": { "title": "mm10 position" }
+        }
+      },
+
+      "annotate": [
+        {
+          "opacity": { "expr": "trackOpacity" },
+          "data": {
+            "values": [
+              {
+                "chrom": "chr14",
+                "chromStart": 63271691,
+                "feature": "Annotated Gata4-204 transcription start site"
+              }
+            ]
+          },
+          "mark": {
+            "type": "rule",
+            "size": 1.5,
+            "fill": "#293445",
+            "stroke": "#fff",
+            "strokeWidth": 0.75,
+            "strokeDash": [3, 2]
+          },
+          "encoding": {
+            "x": { "chrom": "chrom", "pos": "chromStart", "type": "locus" },
+            "y": { "value": 0 },
+            "y2": { "value": 1 },
+            "tooltip": [{ "field": "feature", "title": "Landmark" }]
+          }
+        }
+      ],
+
+      "vconcat": [
+        {
+          "title": { "text": "Pooled Epilogos S1", "orient": "left" },
+          "height": 100,
+          "opacity": { "expr": "trackOpacity" },
+          "transform": [
+            {
+              "type": "categoricalCoverage",
+              "description": "Summarize calls across profiles in spans with constant state counts.",
+              "chrom": "chrom",
+              "start": "chromStart",
+              "end": "chromEnd",
+              "category": "name",
+              "as": ["state", "count", "total"]
+            },
+            {
+              "type": "lookup",
+              "from": { "name": "background" },
+              "key": "state",
+              "values": ["q"]
+            },
+            {
+              "type": "formula",
+              "expr": "datum.count / datum.total",
+              "as": "p"
+            },
+            {
+              "type": "formula",
+              "description": "Score each state in bits relative to its pooled genome-wide frequency.",
+              "expr": "datum.p * log(datum.p / datum.q) / LN2",
+              "as": "s1"
+            },
+            {
+              "type": "stack",
+              "field": "s1",
+              "offset": "diverging",
+              "groupby": ["chrom", "chromStart"]
+            }
+          ],
+          "mark": "rect",
+          "encoding": {
+            "x2": { "chrom": "chrom", "pos": "chromEnd" },
+            "y": {
+              "field": "y0",
+              "type": "quantitative",
+              "scale": { "zero": true, "domain": { "source": "viewport" } },
+              "axis": {
+                "title": "Bits",
+                "grid": true,
+                "tickCount": 4,
+                "gridColor": "#e8e8e8"
+              }
+            },
+            "y2": { "field": "y1" },
+            "color": { "field": "state", "type": "nominal", "legend": null },
+            "tooltip": [
+              { "field": "state", "title": "State code" },
+              { "field": "count", "title": "Profiles in state" },
+              { "field": "p", "title": "Local frequency", "format": ".0%" },
+              {
+                "field": "q",
+                "title": "Genome-wide frequency",
+                "format": ".2%"
+              },
+              {
+                "field": "s1",
+                "title": "Contribution (bits)",
+                "format": "+.2f"
+              }
+            ]
+          }
+        },
+
+        {
+          "title": { "text": "ChromHMM profiles", "orient": "left" },
+          "height": { "step": 10 },
+          "viewportHeight": "container",
+          "opacity": { "expr": "trackOpacity" },
+          "params": [
+            {
+              "name": "tissueNames",
+              "value": {
+                "Facial": "Facial prominence",
+                "Neural": "Neural tube"
+              }
+            }
+          ],
+          "transform": [
+            {
+              "type": "formula",
+              "expr": "replace(datum.sample, /(E1[1-6]|P0)$/, '')",
+              "as": "tissue"
+            },
+            {
+              "type": "formula",
+              "description": "The sample ID uses E12 for E12.5 and P0 for birth.",
+              "expr": "replace(slice(datum.sample, length(datum.tissue)), /^E1[1-6]$/, '$&.5')",
+              "as": "stage"
+            },
+            {
+              "type": "formula",
+              "expr": "(tissueNames[datum.tissue] || datum.tissue) + ' ' + datum.stage",
+              "as": "displayName"
+            },
+            {
+              "type": "branch",
+              "description": "Build one row label per sample, sort by tissue and stage, and add a gap before each new tissue. The full intervals continue to the marks.",
+              "transform": [
+                {
+                  "type": "aggregate",
+                  "groupby": ["sample", "tissue", "displayName"]
+                },
+                {
+                  "type": "collect",
+                  "sort": { "field": ["tissue", "sample"] }
+                },
+                {
+                  "type": "values",
+                  "field": "displayName",
+                  "param": "profileOrder"
+                },
+                {
+                  "type": "window",
+                  "ops": ["lag"],
+                  "fields": ["tissue"],
+                  "as": ["previousTissue"]
+                },
+                {
+                  "type": "filter",
+                  "expr": "datum.previousTissue != null && datum.tissue !== datum.previousTissue"
+                },
+                {
+                  "type": "values",
+                  "field": "displayName",
+                  "param": "tissueBoundaries"
+                }
+              ]
+            }
+          ],
+          "mark": "rect",
+          "encoding": {
+            "x2": { "chrom": "chrom", "pos": "chromEnd" },
+            "y": {
+              "field": "displayName",
+              "type": "nominal",
+              "scale": {
+                "type": "band",
+                "domain": { "expr": "profileOrder" },
+                "padding": 0.1,
+                "gapPositions": { "expr": "tissueBoundaries" },
+                "gapWidth": 5
+              },
+              "axis": {
+                "title": null,
+                "ticks": false,
+                "domain": false,
+                "labelFontSize": 9
+              }
+            },
+            "color": {
+              "field": "name",
+              "type": "nominal",
+              "legend": {
+                "title": "Chromatin state",
+                "orient": "bottom",
+                "columns": 5,
+                "symbolStrokeColor": "#7b8390",
+                "symbolStrokeWidth": 0.5
+              }
+            },
+            "tooltip": [
+              { "field": "displayName", "title": "Tissue and stage" },
+              { "field": "name", "title": "State code" }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

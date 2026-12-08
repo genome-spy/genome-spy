@@ -27,6 +27,7 @@ EXAMPLE_GALLERY examples/docs/examples/genomic-data
 - [Indexed FASTA Six-Frame Translation](genomic-data/indexed-fasta-six-frame-translation.md) indexed-fasta-six-frame-translation.json
 - [BAM Read Alignments](genomic-data/bam-read-alignments.md) bam-read-alignments.json
 - [Multiple Sequence Alignment](genomic-data/multiple-sequence-alignment.md) msa.json
+- [ChromHMM and Epilogos at Gata4](genomic-data/chromhmm-epilogos.md) chromhmm-epilogos.json
 - [SPI1 Binding-QTL Dynseq Track](genomic-data/dynseq-spi1-bqtl.md) dynseq-spi1-bqtl.json
 - [Composing a Genome Browser](genomic-data/genome-browser.md) genome-browser.json
 
