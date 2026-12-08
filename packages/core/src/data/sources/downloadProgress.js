@@ -18,8 +18,19 @@ const updateInterval = 100;
 export async function readDownload(response, startedAt, signal, report, read) {
     const length = response.headers.get("content-length");
     const total = Number(length);
+
+    // A readable exposure list lets us distinguish an absent coding from a hidden header.
+    const encodingVisible =
+        response.type === "basic" ||
+        (response.type === "cors" &&
+            response.headers
+                .get("access-control-expose-headers")
+                ?.split(",")
+                .some(
+                    (name) => name.trim().toLowerCase() === "content-encoding"
+                ));
     if (
-        response.type !== "basic" ||
+        !encodingVisible ||
         response.headers.has("content-encoding") ||
         !response.body ||
         !length ||

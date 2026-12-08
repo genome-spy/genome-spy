@@ -55,16 +55,12 @@ is outside this release.
   every 100 ms and publish only a changed whole percentage. Publish the end of
   the download immediately so queued updates cannot overwrite `Processing...`.
   Format the percentage in the UI and only show values below 100%.
-- In this release, use a positive, safe integer `Content-Length` on a `basic`
-  response with no HTTP content coding. An unencoded response containing a `.gz`
-  file can count the compressed file bytes before GenomeSpy decompresses them.
-  Fall back to `Loading...` when lengths are absent, mismatched, or ambiguous.
-  Fetch can expose decoded bytes while `Content-Length` describes encoded bytes,
-  and on CORS-filtered responses, a missing `Content-Encoding` can mean the
-  server hid it. Cross-origin files, including those hosted on
-  `data.genomespy.app`, remain indeterminate until there is a trusted length for
-  the bytes Fetch exposes. Decide separately whether the data host should
-  provide such a length.
+- Use a positive, safe integer `Content-Length` with no HTTP content coding. On
+  CORS responses, require a readable `Access-Control-Expose-Headers` list that
+  explicitly names `Content-Encoding`. The host exposes both header names so the
+  browser can distinguish an absent encoding from a hidden one. A `.gz` file
+  served without HTTP coding can count file bytes before GenomeSpy decompresses
+  them. Ambiguous or mismatched lengths stay indeterminate.
 - The
   [indicator manager](../../packages/core/src/genomeSpy/loadingIndicatorManager.js)
   computes track labels from visible consumers' live dependencies, including

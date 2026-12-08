@@ -13,6 +13,11 @@ import { expect, test } from "playwright/test";
 
 const json = '{"measuredRows":[{"x":3}]}';
 const processing = [{ painted: true, label: "Processing..." }];
+const exposeEncoding = {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers":
+        "Access-Control-Expose-Headers, Content-Encoding",
+};
 /** @type {import("node:http").Server[]} */
 const servers = [];
 test.afterEach(() => {
@@ -35,8 +40,10 @@ async function serve() {
     );
     const server = createServer((request, response) => {
         switch (request.url) {
-            case "/paced": {
+            case "/paced":
+            case "/cors-paced": {
                 response.writeHead(200, {
+                    ...(request.url === "/cors-paced" ? exposeEncoding : {}),
                     "content-type": "application/json",
                     "content-length": size,
                 });
@@ -54,13 +61,17 @@ async function serve() {
             case "/fast":
                 response.end(json);
                 break;
-            case "/cors-gzip": {
+            case "/cors-gzip":
+            case "/cors-gzip-exposed": {
                 // Leave enough decoded data pending that an incorrect meter could show a percentage.
                 const encoded = gzipSync(json + " ".repeat(100_000), {
                     level: 0,
                 });
                 response.writeHead(200, {
                     "access-control-allow-origin": "*",
+                    ...(request.url === "/cors-gzip-exposed"
+                        ? exposeEncoding
+                        : {}),
                     "content-type": "application/json",
                     "content-encoding": "gzip",
                     "content-length": encoded.length,
@@ -204,24 +215,50 @@ test("moves progress from the canvas fallback to tracks and paints before parsin
     await page.evaluate(() => globalThis.loadingTest.engine.destroy());
 });
 
-test("keeps a CORS-decoded download indeterminate when its encoding is hidden", async ({
+test("shows cross-origin progress when the response exposes its encoding headers", async ({
     page,
     baseURL,
 }) => {
     const origin = await serve();
     const dataOrigin = await serve();
     await page.goto(origin);
-    await launch(page, baseURL, dataOrigin + "/cors-gzip");
-    await expect(page.locator(".loading-indicators .loading")).toHaveText(
-        "Loading..."
-    );
+    await launch(page, baseURL, dataOrigin + "/cors-paced");
+    await expect(
+        page.locator(".loading-indicators .loading span").first()
+    ).toHaveText(/^Loading \(\d+%\)$/);
     expect(await page.evaluate(() => globalThis.loadingTest.launched)).toBe(
         true
     );
-
-    const result = await page.evaluate(() => globalThis.loadingTest.take());
-    expect(result).toEqual({
-        labels: ["Loading...", "Processing..."],
-        parses: processing,
-    });
+    expect(
+        (await page.evaluate(() => globalThis.loadingTest.take())).parses
+    ).toEqual(processing);
 });
+
+for (const exposed of [false, true]) {
+    test(`keeps an HTTP gzip response indeterminate with ${exposed ? "visible" : "hidden"} encoding`, async ({
+        page,
+        baseURL,
+    }) => {
+        const origin = await serve();
+        const dataOrigin = await serve();
+        await page.goto(origin);
+        await launch(
+            page,
+            baseURL,
+            dataOrigin + (exposed ? "/cors-gzip-exposed" : "/cors-gzip")
+        );
+        await expect(page.locator(".loading-indicators .loading")).toHaveText(
+            "Loading..."
+        );
+        expect(await page.evaluate(() => globalThis.loadingTest.launched)).toBe(
+            true
+        );
+
+        expect(
+            await page.evaluate(() => globalThis.loadingTest.take())
+        ).toEqual({
+            labels: ["Loading...", "Processing..."],
+            parses: processing,
+        });
+    });
+}

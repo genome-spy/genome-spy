@@ -54,7 +54,8 @@ function loadingLabel(activity) {
     if (!activity?.bytes) return "Loading...";
 
     const { received, total } = activity.bytes;
-    return `Loading (${Math.floor((received / total) * 100)}%)`;
+    const percentage = Math.floor((received / total) * 100);
+    return html`Loading (<span class="percentage">${percentage}</span>%)`;
 }
 
 export default class LoadingIndicatorManager {
