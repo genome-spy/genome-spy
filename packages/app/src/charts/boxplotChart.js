@@ -8,6 +8,8 @@ const DEFAULT_OPTIONS = Object.freeze({
     groupType: "nominal",
     bandPadding: 0.3,
     groupTitle: undefined,
+    groupLabels: undefined,
+    groupLabelAngle: undefined,
     valueTitle: undefined,
     width: undefined,
     height: undefined,
@@ -26,6 +28,8 @@ const DEFAULT_OPTIONS = Object.freeze({
  * @prop {import("@genome-spy/core/spec/channel.js").Type} [groupType]
  * @prop {number} [bandPadding]
  * @prop {string} [groupTitle]
+ * @prop {import("@genome-spy/core/spec/channel.js").Scalar[]} [groupLabels]
+ * @prop {number} [groupLabelAngle] Override the automatic label rotation.
  * @prop {string | null} [valueTitle]
  * @prop {number} [width]
  * @prop {number} [height]
@@ -79,6 +83,24 @@ function buildBoxplotSpec(options) {
     const groupField = options.groupField;
     const valueField = options.valueField;
     const axisTitle = options.valueTitle;
+    const isCategorical =
+        options.groupType === "nominal" || options.groupType === "ordinal";
+    const groupLabels = options.groupLabels ?? [];
+    const longestLabel = groupLabels.reduce(
+        (length, label) => Math.max(length, String(label).length),
+        0
+    );
+    // Estimate the space occupied by the longest label at each tick. The
+    // dialog plot has no fixed width when its specification is constructed.
+    const labelWidth = longestLabel * 7 + 8;
+    const estimatedPlotWidth =
+        typeof options.width === "number" && Number.isFinite(options.width)
+            ? options.width
+            : 560;
+    const automaticGroupLabelAngle =
+        isCategorical && groupLabels.length * labelWidth > estimatedPlotWidth
+            ? -90
+            : 0;
 
     /** @type {import("@genome-spy/core/spec/view.js").LayerSpec} */
     const spec = {
@@ -202,7 +224,7 @@ function buildBoxplotSpec(options) {
                 band: 0,
                 title: options.groupTitle,
                 axis: {
-                    labelAngle: 0,
+                    labelAngle: options.groupLabelAngle ?? automaticGroupLabelAngle,
                 },
             },
             x2: {
