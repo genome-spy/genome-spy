@@ -197,9 +197,8 @@ export default class AxisView extends LayerView {
 
         /** @type {Axis | GenomeAxis} */
         const fullAxisProps = {
-            ...configuredDefaults,
             ...getDefaultAngleAndAlign(type, preliminaryAxisProps),
-            ...axisProps,
+            ...preliminaryAxisProps,
             ...(genomeAxis
                 ? getFixedGenomeAxisProps(preliminaryAxisProps)
                 : {}),

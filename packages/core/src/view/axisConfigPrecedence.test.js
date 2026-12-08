@@ -89,6 +89,9 @@ describe("axis config precedence", () => {
                     emphasis: {
                         tickColor: "seagreen",
                         labelColor: "purple",
+                        labelAngle: -25,
+                        labelAlign: "right",
+                        labelBaseline: "middle",
                     },
                     override: {
                         tickColor: "firebrick",
@@ -111,10 +114,15 @@ describe("axis config precedence", () => {
 
         const axis = findAxisView(root, "bottom");
 
-        expect(axis.axisProps.tickSize).toBe(11);
-        expect(axis.axisProps.tickColor).toBe("firebrick");
-        expect(axis.axisProps.labelColor).toBe("purple");
-        expect(axis.axisProps.domainColor).toBe("pink");
+        expect(axis.axisProps).toMatchObject({
+            tickSize: 11,
+            tickColor: "firebrick",
+            labelColor: "purple",
+            labelAngle: -25,
+            labelAlign: "right",
+            labelBaseline: "middle",
+            domainColor: "pink",
+        });
 
         const explicitRoot = await createRoot({
             data: { values: [{ x: 1, y: 2 }] },
@@ -122,6 +130,8 @@ describe("axis config precedence", () => {
                 style: {
                     emphasis: {
                         tickColor: "seagreen",
+                        labelAlign: "right",
+                        labelBaseline: "middle",
                     },
                 },
             },
@@ -133,6 +143,8 @@ describe("axis config precedence", () => {
                     axis: {
                         style: "emphasis",
                         tickColor: "black",
+                        labelAlign: "left",
+                        labelBaseline: "bottom",
                     },
                 },
                 y: { field: "y", type: "quantitative" },
@@ -140,7 +152,11 @@ describe("axis config precedence", () => {
         });
 
         const explicitAxis = findAxisView(explicitRoot, "bottom");
-        expect(explicitAxis.axisProps.tickColor).toBe("black");
+        expect(explicitAxis.axisProps).toMatchObject({
+            tickColor: "black",
+            labelAlign: "left",
+            labelBaseline: "bottom",
+        });
     });
 
     test("axis config buckets can enable grid lines without explicit axis.grid", async () => {

@@ -25,8 +25,6 @@ export const AXIS_DEFAULTS = {
     tickMinStep: null,
 
     labels: true,
-    labelAlign: "center",
-    labelBaseline: "middle",
     labelPadding: 4,
     labelFontSize: 10,
     labelLimit: 180,
