@@ -10,6 +10,7 @@ available.
 | Stage                                             | Label                                 |
 | ------------------------------------------------- | ------------------------------------- |
 | Request or download, first 500 ms                 | `Loading...`                          |
+| BAM or Tabix index and header setup, after 500 ms | `Loading index...`                    |
 | Download, after 500 ms with a reliable byte total | `Loading (46%)`                       |
 | Download with an unknown total                    | `Loading...`                          |
 | Body received, parsing and applying transforms    | `Processing...`                       |
@@ -59,7 +60,8 @@ concurrent reads, and completion in the lazy-source tests.
   order, descriptor error handling, and publication path.
 - Extend [`DataLoadingEntry`](../../packages/core/src/types/embedApi.d.ts) with
   an optional `activity` field while `status` is `"loading"`. Use
-  `{ phase: "download", bytes?: { received: number, total: number } }` or
+  `{ phase: "index" }`,
+  `{ phase: "download", bytes?: { received: number, total: number } }`, or
   `{ phase: "processing" }`. The existing
   [registry](../../packages/core/src/genomeSpy/loadingStatusRegistry.js)
   delivers detached entries through the current `update` event. A replacement
@@ -83,8 +85,9 @@ concurrent reads, and completion in the lazy-source tests.
   [indicator manager](../../packages/core/src/genomeSpy/loadingIndicatorManager.js)
   computes track labels from visible consumers' live dependencies, including
   lookup side inputs. Keep error precedence. Show a percentage when exactly one
-  source is active and has byte counts. When several sources are active, show
-  `Processing...` if all are processing and `Loading...` otherwise.
+  source is active and has byte counts. Show `Loading index...` or
+  `Processing...` when all active sources share that phase. Use `Loading...` for
+  other combinations.
 - The full-canvas fallback summarizes the unique sources of unpositioned tracks.
   It gives way to track overlays when they can display an active label. The
   existing fatal launch error path handles engine errors.
