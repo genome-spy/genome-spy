@@ -36,6 +36,7 @@ EXAMPLE_GALLERY examples/docs/examples/generic
 
 - [Clustered Heatmap with Dendrograms](generic/clustered-heatmap.md) clustered-heatmap.json
 - [Set Intersections with an UpSet Plot](generic/upsetr-mutations.md) upsetr-mutations.json
+- [Mouse Brain Cell Atlas with MERFISH](generic/mouse-brain-cell-atlas.md) mouse-brain-cell-atlas.json
 
 ## More examples
 

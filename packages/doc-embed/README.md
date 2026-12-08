@@ -33,6 +33,19 @@ to convert the markdown code blocks into colorized `<code>` elements, which the
 </genome-spy-doc-embed></div>
 ````
 
+## Plot-sized examples
+
+Use `height="auto"` on the component or `height=auto` in the Markdown macro when
+the specification determines its height, for example through fixed plot heights
+or aspect ratios.
+
+```text
+EXAMPLE examples/docs/examples/generic/mouse-brain-cell-atlas.json height=auto
+```
+
+Give the embed a numeric height in pixels for a specification that uses
+`"height": "container"` to fill the available space.
+
 ## App examples
 
 Set `runtime="app"` to render a GenomeSpy App specification. The embedded App

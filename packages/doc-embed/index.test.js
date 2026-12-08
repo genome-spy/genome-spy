@@ -127,6 +127,17 @@ describe("GenomeSpyDocEmbed", () => {
         expect(appEmbed).not.toHaveBeenCalled();
     });
 
+    it("allows the plot to size the wrapper with height=auto", async () => {
+        const element = await mountEmbed("core");
+        const container = coreEmbed.mock.calls[0][0];
+        expect(container.style.height).toBe("300px");
+
+        element.setAttribute("height", "auto");
+        await element.updateComplete;
+
+        expect(container.style.height).toBe("auto");
+    });
+
     it("toggles a hidden specification", async () => {
         const element = await mountEmbed("core", true);
 

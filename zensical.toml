@@ -131,6 +131,7 @@ nav = [
         "examples/genomic-data/genome-browser.md",
         "examples/generic/clustered-heatmap.md",
         "examples/generic/upsetr-mutations.md",
+        "examples/generic/mouse-brain-cell-atlas.md",
     ] },
     "license.md",
 ]

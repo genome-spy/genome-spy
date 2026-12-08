@@ -149,6 +149,7 @@ export class GenomeSpyDocEmbed extends LitElement {
 
     constructor() {
         super();
+        /** @type {number | string} */
         this.height = 300;
         this.specHidden = false;
         this.baseUrl = undefined;
@@ -185,7 +186,9 @@ export class GenomeSpyDocEmbed extends LitElement {
             <div
                 class="embed-container"
                 style=${styleMap({
-                    height: this.height + "px",
+                    // Let the canvas size the wrapper when the spec determines the height.
+                    height:
+                        this.height === "auto" ? "auto" : this.height + "px",
                 })}
                 ${ref(this.embedRef)}
             ></div>

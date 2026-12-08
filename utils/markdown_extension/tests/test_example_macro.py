@@ -59,6 +59,16 @@ class ExampleMacroTest(unittest.TestCase):
         self.assertIn('playground-url=', html)
         self.assertNotIn('python-url=', html)
 
+    def test_auto_height_is_passed_to_the_embed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            preprocessor = self.create_preprocessor(Path(tmpdir))
+
+            lines = preprocessor.getExample(
+                'examples/docs/demo/track.json height=auto'
+            )
+
+        self.assertIn('height="auto"', lines[0])
+
     def test_curated_example_links_to_python_gallery(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             repo_root = Path(tmpdir)

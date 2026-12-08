@@ -1,0 +1,471 @@
+{
+  "description": [
+    "Mouse Brain Cell Atlas with MERFISH",
+    "Explore single-cell spatial transcriptomics in mouse brain section 38. Brush the gene expression UMAP or tissue map to compare cell subclasses and anatomical regions.",
+    "Allen Brain Cell Atlas, C57BL6J-638850.38. Yao et al. (2023), CC BY-NC 4.0."
+  ],
+
+  "title": {
+    "text": "120,065 cells in a mouse brain section (Yao et al., 2023)",
+    "anchor": "start",
+    "frame": "bounds",
+    "fontSize": 18,
+    "subtitle": "Click legend entries to select groups. Shift-drag to brush. Double-click to clear a brush."
+  },
+
+  "data": {
+    "url": "https://data.genomespy.app/datasets/allen-dentate-gyrus-merfish/v9/whole-section-cells.arrow.gz",
+    "format": { "type": "arrow" }
+  },
+
+  "params": [
+    { "name": "expressionBrush" },
+    { "name": "tissueBrush" },
+    { "name": "hoveredSubclass", "persist": false },
+    {
+      "name": "selectedCellGroup",
+      "select": { "type": "point", "encodings": ["color"], "toggle": true },
+      "bind": "legend"
+    }
+  ],
+
+  "padding": 10,
+  "spacing": 16,
+  "resolve": {
+    "scale": { "x": "independent", "color": "shared" },
+    "legend": { "color": "independent" }
+  },
+  "config": {
+    "axis": { "grid": true, "gridColor": "#e9edf0", "tickCount": 5 },
+    "axisNominal": {
+      "grid": false,
+      "labelAngle": -25,
+      "labelAlign": "right",
+      "labelBaseline": "middle",
+      "labelLimit": 132
+    },
+    "point": { "filled": true, "clip": true, "opacity": 0.4 }
+  },
+
+  "vconcat": [
+    {
+      "spacing": 12,
+      "resolve": {
+        "scale": { "y": "independent", "color": "shared" },
+        "legend": { "color": "shared" }
+      },
+      "legends": {
+        "color": {
+          "title": "Broad cell group",
+          "titleOrient": "left",
+          "orient": "top",
+          "direction": "horizontal",
+          "columns": 3,
+          "labelLimit": 160,
+          "symbolOpacity": 1,
+          "offset": 8
+        }
+      },
+      "transform": [{ "type": "identifier" }],
+      "encoding": {
+        "color": {
+          "condition": {
+            "test": { "ref": "highlighted" },
+            "field": "cellGroup",
+            "type": "nominal"
+          },
+          "value": "#e1e7ea"
+        },
+        "order": {
+          "condition": { "test": { "ref": "highlighted" }, "value": 1 },
+          "value": 0
+        },
+        "tooltip": [
+          { "field": "cellGroup", "title": "Broad cell group" },
+          { "field": "region", "title": "CCF region" },
+          { "field": "atlasClass", "title": "Atlas class" },
+          { "field": "subclass", "title": "Atlas subclass" },
+          { "field": "supertype", "title": "Atlas supertype" },
+          { "field": "cluster", "title": "Atlas cluster" },
+          {
+            "field": "mappingScore",
+            "title": "Mapping score",
+            "format": ".2f"
+          },
+          { "field": "cellId", "title": "Cell ID" }
+        ]
+      },
+      "hconcat": [
+        {
+          "name": "expression",
+          "title": "Expression UMAP",
+          "width": "container",
+          "aspectRatio": 1,
+          "mark": {
+            "type": "point",
+            "size": {
+              "expr": "min(42, 1 * width * height / (300 * 300) * zoomLevel())"
+            }
+          },
+          "encoding": {
+            "x": {
+              "field": "umapX",
+              "type": "quantitative",
+              "axis": { "title": "UMAP 1" },
+              "scale": { "domain": [-11, 16], "nice": false, "zoom": true }
+            },
+            "y": {
+              "field": "umapY",
+              "type": "quantitative",
+              "axis": { "title": "UMAP 2" },
+              "scale": { "domain": [-12, 13], "nice": false, "zoom": true }
+            }
+          },
+          "params": [
+            {
+              "name": "expressionBrush",
+              "push": "outer",
+              "select": { "type": "interval", "encodings": ["x", "y"] }
+            }
+          ],
+          "predicates": {
+            "highlighted": {
+              "and": [
+                { "param": "selectedCellGroup" },
+                { "param": "expressionBrush", "project": "source" },
+                { "param": "tissueBrush", "project": "source" },
+                {
+                  "param": "hoveredSubclass",
+                  "project": { "x": { "field": "subclass" } }
+                }
+              ]
+            }
+          }
+        },
+
+        {
+          "name": "tissue",
+          "title": "Section 38",
+          "width": "container",
+          "aspectRatio": 1,
+          "mark": {
+            "type": "point",
+            "size": {
+              "expr": "min(42, 1 * width * height / (300 * 300) * zoomLevel())"
+            }
+          },
+          "encoding": {
+            "x": {
+              "field": "spatialX",
+              "type": "quantitative",
+              "axis": { "title": "Section x (mm)" },
+              "scale": { "domain": [0, 11], "nice": false, "zoom": true }
+            },
+            "y": {
+              "field": "spatialY",
+              "type": "quantitative",
+              "axis": { "title": "Section y (mm)" },
+              "scale": {
+                "domain": [0, 11],
+                "nice": false,
+                "reverse": true,
+                "zoom": true
+              }
+            }
+          },
+          "params": [
+            {
+              "name": "tissueBrush",
+              "push": "outer",
+              "select": { "type": "interval", "encodings": ["x", "y"] }
+            }
+          ],
+          "predicates": {
+            "highlighted": {
+              "and": [
+                { "param": "selectedCellGroup" },
+                { "param": "expressionBrush", "project": "source" },
+                { "param": "tissueBrush", "project": "source" },
+                {
+                  "param": "hoveredSubclass",
+                  "project": { "x": { "field": "subclass" } }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+
+    {
+      "transform": [
+        {
+          "type": "branch",
+          "description": "Share one selection filter pass between the two bar charts while keeping the full section available for the All cells baseline.",
+          "transform": [
+            {
+              "type": "filter",
+              "param": "expressionBrush",
+              "fields": { "x": "umapX", "y": "umapY" }
+            },
+            {
+              "type": "filter",
+              "param": "tissueBrush",
+              "fields": { "x": "spatialX", "y": "spatialY" }
+            },
+            {
+              "type": "filter",
+              "param": "selectedCellGroup",
+              "fields": { "color": "cellGroup" }
+            },
+            {
+              "type": "branch",
+              "transform": [
+                {
+                  "type": "aggregate",
+                  "groupby": ["region"],
+                  "fields": ["region"],
+                  "ops": ["count"],
+                  "as": ["selectedCount"]
+                },
+                { "type": "publish", "dataset": "selectedRegionCounts" }
+              ]
+            },
+            { "type": "publish", "dataset": "selectedCells" }
+          ]
+        }
+      ],
+
+      "spacing": 12,
+      "resolve": {
+        "scale": { "y": "independent", "color": "shared" }
+      },
+      "hconcat": [
+        {
+          "name": "subclassCounts",
+          "data": { "name": "selectedCells" },
+          "title": {
+            "text": {
+              "expr": "selectionActive(expressionBrush) || selectionActive(tissueBrush) || selectionActive(selectedCellGroup) ? 'Top subclasses in selection' : 'Top subclasses'"
+            },
+            "anchor": "start",
+            "subtitle": "Hover to highlight cells"
+          },
+          "height": 155,
+          "params": [
+            {
+              "name": "hoveredSubclass",
+              "push": "outer",
+              "select": {
+                "type": "point",
+                "encodings": ["x"],
+                "on": "mouseover"
+              }
+            }
+          ],
+          "transform": [
+            { "type": "aggregate", "groupby": ["subclass", "cellGroup"] },
+            {
+              "type": "joinaggregate",
+              "ops": ["sum"],
+              "fields": ["count"],
+              "as": ["total"]
+            },
+            {
+              "type": "formula",
+              "expr": "datum.count / datum.total",
+              "as": "fraction"
+            },
+            {
+              "type": "window",
+              "sort": {
+                "field": ["count", "subclass"],
+                "order": ["descending", "ascending"]
+              },
+              "ops": ["row_number"],
+              "as": ["rank"]
+            },
+            { "type": "filter", "expr": "datum.rank <= 10" },
+            { "type": "collect", "sort": { "field": "rank" } },
+            { "type": "values", "field": "subclass", "param": "subclassOrder" },
+            { "type": "values", "field": "count", "param": "shownCounts" }
+          ],
+          "mark": "rect",
+          "encoding": {
+            "x": {
+              "field": "subclass",
+              "type": "nominal",
+              "axis": { "title": null },
+              "scale": {
+                "type": "band",
+                "domain": { "expr": "subclassOrder" },
+                "padding": 0.2
+              }
+            },
+            "y": {
+              "field": "count",
+              "type": "quantitative",
+              "axis": { "title": "Cells", "format": "~s", "tickMinStep": 1 },
+              "scale": {
+                "domain": {
+                  "expr": "[0, length(shownCounts) ? shownCounts[0] : 1]"
+                },
+                "nice": false
+              }
+            },
+            "y2": { "datum": 0 },
+            "color": {
+              "field": "cellGroup",
+              "type": "nominal",
+              "legend": null
+            },
+            "opacity": {
+              "condition": { "param": "hoveredSubclass", "value": 1 },
+              "value": 0.3
+            },
+            "tooltip": [
+              { "field": "subclass", "title": "Atlas subclass" },
+              { "field": "cellGroup", "title": "Broad cell group" },
+              { "field": "count", "title": "Cells", "format": ",d" },
+              {
+                "field": "fraction",
+                "title": "Share of shown cells",
+                "format": ".1%"
+              }
+            ]
+          }
+        },
+
+        {
+          "name": "regionComparison",
+          "title": {
+            "text": {
+              "expr": "length(regionSelectionTotals) && regionSelectionTotals[0] === 0 ? 'No cells selected' : 'Anatomical regions'"
+            },
+            "anchor": "start"
+          },
+          "height": 155,
+          "transform": [
+            {
+              "type": "aggregate",
+              "groupby": ["region"],
+              "fields": ["region"],
+              "ops": ["count"],
+              "as": ["sectionCount"]
+            },
+            {
+              "type": "lookup",
+              "description": "Keep every region in the comparison, including regions with no selected cells.",
+              "from": { "name": "selectedRegionCounts" },
+              "key": "region",
+              "values": ["selectedCount"],
+              "default": 0
+            },
+            {
+              "type": "joinaggregate",
+              "ops": ["sum", "sum"],
+              "fields": ["selectedCount", "sectionCount"],
+              "as": ["selectedTotal", "sectionTotal"]
+            },
+            {
+              "type": "collect",
+              "sort": {
+                "field": ["sectionCount", "region"],
+                "order": ["descending", "ascending"]
+              }
+            },
+            {
+              "type": "values",
+              "field": "selectedTotal",
+              "param": "regionSelectionTotals"
+            },
+            {
+              "type": "formula",
+              "expr": "['Selected', 'All cells']",
+              "as": "cohort"
+            },
+            {
+              "type": "formula",
+              "expr": "[datum.selectedTotal ? datum.selectedCount / datum.selectedTotal : 0, datum.sectionCount / datum.sectionTotal]",
+              "as": "share"
+            },
+            { "type": "flatten", "fields": ["cohort", "share"] },
+            {
+              "type": "filter",
+              "expr": "datum.selectedTotal > 0 || datum.cohort === 'All cells'"
+            }
+          ],
+          "mark": "rect",
+          "encoding": {
+            "x": {
+              "field": "region",
+              "type": "nominal",
+              "axis": { "title": null },
+              "scale": { "type": "band", "padding": 0.19 }
+            },
+            "xOffset": {
+              "field": "cohort",
+              "type": "nominal",
+              "scale": {
+                "type": "band",
+                "domain": ["Selected", "All cells"],
+                "paddingInner": 0.16
+              }
+            },
+            "y": {
+              "field": "share",
+              "type": "quantitative",
+              "axis": {
+                "title": "Share of cells",
+                "format": ".0%",
+                "values": [0, 0.25, 0.5, 0.75, 1]
+              },
+              "scale": { "domain": [0, 1], "nice": false }
+            },
+            "y2": { "datum": 0 },
+            "fill": {
+              "field": "cohort",
+              "type": "nominal",
+              "scale": {
+                "domain": ["Selected", "All cells"],
+                "range": ["#176781", "#cbd3db"]
+              },
+              "legend": {
+                "title": null,
+                "orient": "top",
+                "direction": "horizontal",
+                "columns": 2,
+                "offset": 5
+              }
+            },
+            "tooltip": [
+              { "field": "region", "title": "CCF region" },
+              { "field": "cohort", "title": "Group" },
+              { "field": "share", "title": "Share of cells", "format": ".1%" },
+              {
+                "field": "selectedCount",
+                "title": "Selected cells in region",
+                "format": ",d"
+              },
+              {
+                "field": "selectedTotal",
+                "title": "All selected cells",
+                "format": ",d"
+              },
+              {
+                "field": "sectionCount",
+                "title": "Section cells in region",
+                "format": ",d"
+              },
+              {
+                "field": "sectionTotal",
+                "title": "All section cells",
+                "format": ",d"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
