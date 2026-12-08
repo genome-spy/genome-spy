@@ -42,10 +42,17 @@ parquet.responseType = "arrayBuffer";
 /**
  * @param {ArrayBuffer} buffer
  * @param {import("../../types/flowBatch.js").FileBatch} [batch]
+ * @param {readonly string[]} [projection]
  */
-parquet.readColumns = async (buffer, batch) => {
+parquet.readColumns = async (buffer, batch, projection) => {
     const { readParquetColumns } = await import("./parquetColumns.js");
-    return readParquetColumns(buffer, batch);
+    return readParquetColumns(buffer, batch, projection);
+};
+
+/** @param {import("../sources/urlSource.js").ProjectedUrlRead} request */
+parquet.readProjectedUrl = async (request) => {
+    const { readProjectedParquetUrl } = await import("./parquetColumns.js");
+    return readProjectedParquetUrl(request);
 };
 
 vegaFormats("parquet", parquet);

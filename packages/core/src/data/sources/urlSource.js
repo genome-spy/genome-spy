@@ -2,9 +2,11 @@ import { getSpecErrorLocation } from "../../utils/specError.js";
 import { logError } from "../../utils/errorPresentation.js";
 import { formats, read } from "vega-loader";
 import {
+    extractTypeFromUrl,
     getFormat,
     hasGzipExtension,
     isCsvDataFormat,
+    isGzipMimeType,
     responseType,
     toVegaLoaderFormat,
 } from "./dataUtils.js";
@@ -26,15 +28,16 @@ import {
 
 /** @typedef {import("../columnar/block.js").Block} Block */
 /** @typedef {import("../../types/flowBatch.js").FileBatch} FileBatch */
-/** @typedef {{readColumns?: (content: ArrayBuffer, file: FileBatch) => Promise<Block | Block[]>}} ColumnarFormat */
+/** @typedef {{file: FileBatch & {url: string}, fields: readonly string[], signal: AbortSignal, download: (response?: Response) => Promise<ArrayBuffer>}} ProjectedUrlRead */
+/** @typedef {{readColumns?: (content: ArrayBuffer, file: FileBatch, fields?: readonly string[]) => Promise<Block | Block[]>, readProjectedUrl?: (request: ProjectedUrlRead) => Promise<Block | Block[]>}} ColumnarFormat */
 /** @typedef {{file: import("../../types/flowBatch.js").FileBatch, blocks: Block[]} | {file: import("../../types/flowBatch.js").FileBatch, chunks: readonly (readonly import("../dataReadout.js").Datum[])[]}} ParsedFile */
 /** @typedef {NonNullable<import("../../types/embedApi.js").DataLoadingEntry["activity"]>} Activity */
 /** @typedef {{report: (activity: Activity) => void, beginProcessing: () => Promise<void>}} DownloadActivity */
 
-const gzipMimeTypes = new Set(["application/gzip", "application/x-gzip"]);
 const textDecoder = new TextDecoder();
 const builtInDelimitedReaders = { csv: formats("csv"), tsv: formats("tsv") };
 const builtInJsonReader = formats("json");
+const projectedUrl = Symbol("Projected URL read");
 
 /**
  * Loads eager data from URLs and transparently decompresses gzip-compatible
@@ -43,6 +46,9 @@ const builtInJsonReader = formats("json");
 export default class UrlSource extends DataSource {
     #abortController = new AbortController();
     #downstreamProcessingError = false;
+
+    /** @type {string[] | undefined} */
+    #projectedColumns;
 
     /**
      * @param {import("../../spec/data.js").UrlData} params
@@ -65,7 +71,26 @@ export default class UrlSource extends DataSource {
     }
 
     get identifier() {
-        return JSON.stringify({ params: this.params, baseUrl: this.baseUrl });
+        const { url, format } = this.params;
+        const first = Array.isArray(url) ? url[0] : url;
+        const type =
+            format?.type ??
+            (typeof first === "string" && extractTypeFromUrl(first));
+        return JSON.stringify({
+            params: this.params,
+            baseUrl: this.baseUrl,
+            columns:
+                !format?.parse && type && formats(type)?.readProjectedUrl
+                    ? this.#projectedColumns
+                    : undefined,
+        });
+    }
+
+    /** @param {readonly import("../columnar/fields.js").FieldPath[]} fields */
+    setFieldProjection(fields) {
+        this.#projectedColumns = [
+            ...new Set(fields.map(([name]) => name)),
+        ].sort();
     }
 
     get label() {
@@ -142,8 +167,9 @@ export default class UrlSource extends DataSource {
                 encodeCategories =
                     builtInDelimited ||
                     (format.type === "json" && reader === builtInJsonReader);
-                /** @type {((content: string | ArrayBuffer, file: FileBatch) => Block | Promise<Block | Block[]>) | undefined} */
+                /** @type {((content: any, file: FileBatch, projection?: readonly string[]) => Block | Promise<Block | Block[]>) | undefined} */
                 let readColumns;
+                const binary = type === "arrayBuffer" && !format.parse;
                 if (
                     this.acceptColumnBlock &&
                     descriptors.every((entry) => !entry.fields)
@@ -154,10 +180,15 @@ export default class UrlSource extends DataSource {
                                 content,
                                 toVegaLoaderFormat(format)
                             );
-                    } else if (type === "arrayBuffer" && !format.parse) {
+                    } else if (binary) {
                         readColumns = reader?.readColumns;
                     }
                 }
+                const projection =
+                    binary && readColumns && reader?.readProjectedUrl
+                        ? this.#projectedColumns
+                        : undefined;
+                const readProjectedUrl = projection && reader.readProjectedUrl;
 
                 /**
                  * @param {any} content
@@ -171,7 +202,26 @@ export default class UrlSource extends DataSource {
                             url: descriptor.url,
                         };
                         if (readColumns) {
-                            const data = await readColumns(content, file);
+                            const data =
+                                content === projectedUrl
+                                    ? await readProjectedUrl({
+                                          file,
+                                          fields: projection,
+                                          signal,
+                                          download: (response) =>
+                                              loadResponse(
+                                                  file.url,
+                                                  type,
+                                                  signal,
+                                                  activity,
+                                                  response
+                                              ),
+                                      })
+                                    : await readColumns(
+                                          content,
+                                          file,
+                                          projection
+                                      );
                             return {
                                 file,
                                 blocks: Array.isArray(data) ? data : [data],
@@ -198,6 +248,7 @@ export default class UrlSource extends DataSource {
                         return { file, chunks: [data] };
                     } catch (e) {
                         if (!isCurrent()) return;
+                        if (e.errorPhase === "request") throw e;
                         throw new Error(
                             `Cannot parse: ${descriptor.url}: ${e.message}`,
                             {
@@ -224,21 +275,22 @@ export default class UrlSource extends DataSource {
                     descriptors.length === 1
                         ? { report, beginProcessing }
                         : undefined;
+                /** @type {unknown[]} */
                 const loaded = await Promise.all(
                     descriptors.map((descriptor) =>
-                        loadUrlDescriptorOrSkip(
-                            descriptor,
-                            async () => ({
-                                descriptor,
-                                content: await loadResponse(
-                                    descriptor.url,
-                                    type,
-                                    signal,
-                                    activity
-                                ),
-                            }),
-                            signal
-                        )
+                        readProjectedUrl && descriptor.onLoadError !== "skip"
+                            ? projectedUrl
+                            : loadUrlDescriptorOrSkip(
+                                  descriptor,
+                                  () =>
+                                      loadResponse(
+                                          descriptor.url,
+                                          type,
+                                          signal,
+                                          activity
+                                      ),
+                                  signal
+                              )
                     )
                 );
 
@@ -249,10 +301,10 @@ export default class UrlSource extends DataSource {
                 }
 
                 const files = await Promise.all(
-                    loaded.map((entry) =>
-                        entry
-                            ? readAndParse(entry.content, entry.descriptor)
-                            : undefined
+                    loaded.map((content, index) =>
+                        content === undefined
+                            ? undefined
+                            : readAndParse(content, descriptors[index])
                     )
                 );
                 if (!isCurrent()) return;
@@ -339,17 +391,6 @@ function hasGzipMagic(bytes) {
 }
 
 /**
- * @param {string | null} contentType
- */
-function isGzipMimeType(contentType) {
-    if (!contentType) {
-        return false;
-    }
-
-    return gzipMimeTypes.has(contentType.split(";")[0].trim().toLowerCase());
-}
-
-/**
  * @param {string | null} contentEncoding
  */
 function hasGzipContentEncoding(contentEncoding) {
@@ -388,12 +429,12 @@ function decompressGzip(bytes) {
  * @param {string} type
  * @param {AbortSignal} signal
  * @param {DownloadActivity} [activity]
+ * @param {Response} [response]
  */
-async function loadResponse(url, type, signal, activity) {
+async function loadResponse(url, type, signal, activity, response) {
     const startedAt = activity ? performance.now() : 0;
-    let response;
     try {
-        response = await fetch(url, { signal });
+        response ??= await fetch(url, { signal });
         if (!response.ok)
             throw new Error(`${response.status} ${response.statusText}`);
     } catch (cause) {

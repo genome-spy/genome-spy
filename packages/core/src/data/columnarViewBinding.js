@@ -321,11 +321,13 @@ export default class ColumnarViewBinding {
         this.#views.set(view, owner);
         /** @type {Handle | undefined} */
         let relation;
-        if (view.spec.data) relation = this.#input(view.spec.data, owner);
-        else if (view.dataParent) relation = this.#bind(view.dataParent);
-        owner.dataSource = owner.sources
-            .values()
-            .find((source) => source.handle === relation)?.source;
+        if (view.spec.data) {
+            // A leading Project binds its fields before choosing the source identity.
+            if (view.spec.transform?.[0]?.type !== "project")
+                relation = this.#bindDirectSource(owner);
+        } else if (view.dataParent) {
+            relation = this.#bind(view.dataParent);
+        }
         if (view.spec.transform)
             relation = this.#bindTransforms(
                 relation,
@@ -431,8 +433,24 @@ export default class ColumnarViewBinding {
         return handle;
     }
 
-    /** @param {import("../spec/data.js").Data} data @param {BoundView} owner */
-    #input(data, owner) {
+    /**
+     * @param {BoundView} owner
+     * @param {readonly import("./columnar/fields.js").FieldPath[]} [projection]
+     */
+    #bindDirectSource(owner, projection) {
+        const relation = this.#input(owner.view.spec.data, owner, projection);
+        owner.dataSource = owner.sources
+            .values()
+            .find((source) => source.handle === relation)?.source;
+        return relation;
+    }
+
+    /**
+     * @param {import("../spec/data.js").Data} data
+     * @param {BoundView} owner
+     * @param {readonly import("./columnar/fields.js").FieldPath[]} [projection]
+     */
+    #input(data, owner, projection) {
         const view = owner.view;
         const named = isNamedData(data)
             ? view.namedDataScope.resolve(data.name)
@@ -462,6 +480,14 @@ export default class ColumnarViewBinding {
                       named
                   )
                 : createDataSource(data, view);
+        if (
+            projection &&
+            (source instanceof UrlSource ||
+                (source instanceof IntervalUrlSource &&
+                    source.shareKey == null))
+        ) {
+            source.setFieldProjection(projection);
+        }
         // Named sources share a declaration. Other sources can declare an
         // identity, except for URLs that can capture a view's parameter scope.
         const scopedUrl =
@@ -519,7 +545,7 @@ export default class ColumnarViewBinding {
                 "expr" in spec ? ["expr"] : []
             );
             try {
-                if (!relation)
+                if (!relation && !(view.spec.data && spec.type === "project"))
                     throw new Error(
                         `Transform "${spec.type}" requires input data.`
                     );
@@ -574,19 +600,13 @@ export default class ColumnarViewBinding {
                     spec,
                     view,
                     sideSource,
-                    this.#facetBindings(relation, view),
+                    relation && this.#facetBindings(relation, view),
                     dictionaryHint
                 );
-                const source = owner.dataSource;
-                if (
-                    operator.inputProjection &&
-                    source instanceof IntervalUrlSource &&
-                    source.shareKey == null &&
-                    spec === view.spec.transform?.[0]
-                ) {
-                    // Current and future consumers inherit this projection.
-                    source.setFieldProjection(operator.inputProjection);
-                }
+                relation ??= this.#bindDirectSource(
+                    owner,
+                    operator.inputProjection
+                );
                 const sides = auxiliary && {
                     [spec.type]: this.#bindTransforms(
                         input,

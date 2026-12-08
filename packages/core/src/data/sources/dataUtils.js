@@ -3,6 +3,7 @@ import { isInlineData } from "./inlineSource.js";
 
 const autoParseFormats = new Set(["csv", "tsv", "dsv"]);
 const compressionExtensions = new Set(["gz", "bgz", "bgzf"]);
+const gzipMimeTypes = new Set(["application/gzip", "application/x-gzip"]);
 
 /**
  * Validates data source params, infers format if not specified explicitly,
@@ -105,6 +106,14 @@ export function hasGzipExtension(url) {
 
     const extension = path.split(".").at(-1);
     return !!extension && compressionExtensions.has(extension);
+}
+
+/** @param {string | null} contentType */
+export function isGzipMimeType(contentType) {
+    return (
+        !!contentType &&
+        gzipMimeTypes.has(contentType.split(";")[0].trim().toLowerCase())
+    );
 }
 
 /**

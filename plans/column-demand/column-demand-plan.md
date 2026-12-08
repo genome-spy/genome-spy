@@ -65,10 +65,19 @@ dictionary encoding hints.
    declaring view's transforms. Later consumers inherit that projection.
    Shared inputs used by separate branch projections keep full rows, so
    adding a consumer can reuse an accepted window.
-2. Use a footer-backed Parquet experiment to test the same field paths for chunk
-   selection, missing fields, and empty rows. Keep production HTTP range
-   integration in #787. Compare transfer, decoding, and semantics from a
-   representative fixture.
+2. Push a source-owning view's leading Project into the eager Parquet reader
+   for [#787](https://github.com/genome-spy/genome-spy/issues/787). Bind Project
+   once, before choosing a source identity. The URL loader includes the sorted
+   set of requested roots in its decoded source identity, so equivalent
+   projections share and different projections can attach independently.
+   A shared input with projections on separate child views loads full rows.
+   Keep the footer schema for inspection and leave aliasing and missing-value
+   diagnostics with Project. Read selected chunks by range where supported and
+   use the existing full download for other hosts and whole-file compression.
+   Keep range negotiation in the lazy-loaded Parquet reader. The URL loader
+   supplies the resolved file, projection, abort signal, and full-download path.
+   Verify projected and unprojected readbacks, same-URL sharing, empty files,
+   and range and full-response compatibility through the eager URL loader.
 3. Expose field metadata through Core's serializable dataflow debug snapshot and
    display it in the Inspector. Attach source declarations to physical file
    batches using schema information the loaders already have. Report a Project's
@@ -91,6 +100,9 @@ decoding the fields its parser uses for layout and grouping.
   projected scan transferred 0.96 MB in six GETs. When the server ignored Range,
   the library fetched the entire 26.08 MB file and decoded the two selected
   columns. Both projections returned the same selected data as the full scan.
+- The eager GenomeSpy loader requested 0.96 MB in seven requests for the same
+  two columns, using a simulated HTTP range server. Its normal or range-ignored
+  path downloaded 26.08 MB in one request. Each path returned 100,000 rows.
 - A zero-row Parquet footer advertised `x` and `y`. The prototype checked the
   request for `typo` at that Project's field location while accepting a sibling
   request for `x`. This was a format-adapter experiment. Core's normal accessor

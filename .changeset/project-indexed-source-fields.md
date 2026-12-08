@@ -4,5 +4,7 @@
 
 <!-- category: improvement -->
 
-Skip extracting unused BAM read details and indexed VCF samples when the
-source's declaring view starts with a `project` that excludes those fields.
+Skip reading unused fields when a Parquet, BAM, or indexed VCF source's
+declaring view starts with a `project`.
+
+Parquet can also fetch fewer bytes when the server supports HTTP range reads.

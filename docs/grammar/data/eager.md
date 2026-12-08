@@ -554,6 +554,12 @@ The type of _Parquet_ format is `"parquet"`:
 }
 ```
 
+A leading [`project`](../transform/project.md) on the view that declares the
+source can limit decoding to the selected columns. When the server supports
+HTTP range requests and exposes the `Content-Range` header, GenomeSpy can fetch
+the footer and selected chunks separately. The projection still determines which
+fields are available to downstream views and their default tooltips.
+
 Current constraints:
 
 - Only Snappy-compressed Parquet files are supported.
