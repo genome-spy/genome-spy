@@ -101,9 +101,10 @@ export default class BigBedSource extends IntervalUrlSource {
      * @param {number[]} interval linearized domain
      * @param {BigBedHandle[]} handles
      * @param {AbortSignal} signal
+     * @param {import("./intervalUrlSource.js").WindowProgress} progress
      * @returns {Promise<{interval: number[], data: WindowData}>}
      */
-    async loadWindow(interval, handles, signal) {
+    async loadWindow(interval, handles, signal, progress) {
         const [handle] = handles;
         if (
             handles.length === 1 &&
@@ -112,11 +113,17 @@ export default class BigBedSource extends IntervalUrlSource {
         ) {
             const chunks = await this.discretizeAndLoad(
                 interval,
-                async (region, signal) => ({
+                async (region, signal, progress) => ({
                     chrom: region.chrom,
-                    features: await readFeatures(handle, region, signal),
+                    features: await readFeatures(
+                        handle,
+                        region,
+                        signal,
+                        progress
+                    ),
                 }),
-                signal
+                signal,
+                progress
             );
             signal.throwIfAborted();
             return { interval, data: handle.parseBlock(chunks) };
@@ -126,11 +133,11 @@ export default class BigBedSource extends IntervalUrlSource {
             interval,
             data: await this.discretizeAndLoad(
                 interval,
-                async (d, signal) =>
+                async (d, signal, progress) =>
                     (
                         await Promise.all(
                             handles.map((handle) =>
-                                readFeatures(handle, d, signal).then(
+                                readFeatures(handle, d, signal, progress).then(
                                     (features) =>
                                         features.map((f) =>
                                             handle.attachFields(
@@ -141,7 +148,8 @@ export default class BigBedSource extends IntervalUrlSource {
                             )
                         )
                     ).flat(),
-                signal
+                signal,
+                handles.length === 1 ? progress : undefined
             ),
         };
     }
@@ -151,9 +159,20 @@ export default class BigBedSource extends IntervalUrlSource {
  * @param {BigBedHandle} handle
  * @param {import("../../../genome/genome.js").DiscreteChromosomeInterval} region
  * @param {AbortSignal} signal
+ * @param {import("./intervalUrlSource.js").WindowProgress} [progress]
  */
-function readFeatures(handle, { chrom, startPos, endPos }, signal) {
-    return handle.bbi.getFeatures(chrom, startPos, endPos, { signal });
+async function readFeatures(
+    handle,
+    { chrom, startPos, endPos },
+    signal,
+    progress
+) {
+    const features = await handle.bbi.getFeatures(chrom, startPos, endPos, {
+        signal,
+        onProgress: progress?.onProgress,
+    });
+    if (progress) await progress.beginProcessing();
+    return features;
 }
 
 /**

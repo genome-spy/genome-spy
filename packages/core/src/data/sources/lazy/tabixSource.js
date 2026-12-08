@@ -104,14 +104,15 @@ export default class TabixSource extends IntervalUrlSource {
      * @param {number[]} interval linearized domain
      * @param {TabixHandle[]} handles
      * @param {AbortSignal} signal
+     * @param {import("./intervalUrlSource.js").WindowProgress} progress
      * @returns {Promise<{interval: number[], data: [TabixHandle, T[]][][]}>}
      */
-    async loadWindow(interval, handles, signal) {
+    async loadWindow(interval, handles, signal, progress) {
         return {
             interval,
             data: await this.discretizeAndLoad(
                 interval,
-                async (discreteInterval, signal) =>
+                async (discreteInterval, signal, progress) =>
                     await Promise.all(
                         handles.map(async (handle) => {
                             /** @type {string[]} */
@@ -130,8 +131,10 @@ export default class TabixSource extends IntervalUrlSource {
                                             lines.push(line);
                                         },
                                         signal,
+                                        onProgress: progress?.onProgress,
                                     }
                                 );
+                                if (progress) await progress.beginProcessing();
                             }
 
                             return /** @type {[TabixHandle, T[]]} */ ([
@@ -146,7 +149,8 @@ export default class TabixSource extends IntervalUrlSource {
                             ]);
                         })
                     ),
-                signal
+                signal,
+                handles.length === 1 ? progress : undefined
             ),
         };
     }

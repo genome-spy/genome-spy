@@ -48,7 +48,7 @@ Specification location or identifier returned by `EmbedOptions.getSpecOrigin`.
 
 > `optional` **activity?**: \{ `phase`: `"download"`; `bytes?`: \{ `received`: `number`; `total`: `number`; \}; \} \| \{ `phase`: `"processing"`; \}
 
-Eager URL download progress or processing phase, when available while loading.
+Download progress or processing phase, when available while loading.
 
 ***
 

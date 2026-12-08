@@ -47,19 +47,23 @@ a `status` (`"loading"`, `"complete"`, or `"error"`), and an error `message` whe
 available. A new loading attempt replaces the previous error. Unrequested hidden
 views and future lazy windows have no certified outcome.
 
-An eager URL can report several updates with `status: "loading"`. Its optional
-`activity` describes a download with byte counts or a processing phase. For a
-single download with a usable `Content-Length` and no HTTP content encoding,
-GenomeSpy starts reporting bytes after 500 ms. The built-in indicator uses
-those counts for a percentage and shows `Processing...` while preparing the
-downloaded data. The source's status and the data readiness API still signal
-completion.
+A source can report several updates with `status: "loading"`. Its optional
+`activity` describes download byte counts or a processing phase. The indicator
+reveals a percentage after 500 ms when a byte total is available and shows
+`Processing...` while preparing the data. The source's status and the data
+readiness API signal completion.
 
-For cross-origin URLs, include both `Content-Encoding` and
+An eager URL download needs a usable `Content-Length` and no HTTP content
+encoding. For cross-origin eager URLs, include both `Content-Encoding` and
 `Access-Control-Expose-Headers` in the server's `Access-Control-Expose-Headers`
 list. Exposing the list itself lets GenomeSpy distinguish an absent encoding
 from a hidden header. A `.gz` file served without an HTTP content encoding can
 report progress against its compressed file size.
+
+BigWig, BigBed, BAM, Tabix-backed sources, and raw FigWig reads can show viewport
+progress when a single reader call provides intermediate byte counts. Index
+setup, FigWig summaries, reads that only report completion, and windows with
+multiple independent reads use `Loading...`.
 
 Equivalent declarations may share one source and one entry. `viewId` and `viewPath`
 describe its original declaring view, even if that view is later removed. The

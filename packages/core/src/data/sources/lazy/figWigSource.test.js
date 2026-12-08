@@ -135,6 +135,7 @@ function createFixture() {
         context: {
             dataFlow: {
                 loadingStatusRegistry: {
+                    setSourceActivity: vi.fn(),
                     setSource: (
                         /** @type {any} */ _source,
                         /** @type {import("../../../types/viewContext.js").DataLoadingStatus} */ status,
@@ -200,6 +201,39 @@ describe("FigWigSource", () => {
         pendingHeader = undefined;
         vi.useFakeTimers();
         vi.stubGlobal("window", { setTimeout, clearTimeout });
+    });
+
+    it("reports delayed progress for the batched reader and processes before publishing", async () => {
+        const { create, view } = createFixture();
+        const { source, publish } = create({ mode: "exact" });
+        const { setSourceActivity } =
+            view.context.dataFlow.loadingStatusRegistry;
+        const finished = Promise.withResolvers();
+        delayQuery = async (result) => {
+            await finished.promise;
+            return result;
+        };
+
+        const loading = source.requestInterval([0, 100]);
+        await vi.advanceTimersByTimeAsync(0);
+        queries[0].options.onProgress?.(30, 100);
+        await vi.advanceTimersByTimeAsync(499);
+        expect(setSourceActivity).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(1);
+        expect(setSourceActivity).toHaveBeenLastCalledWith(source, {
+            phase: "download",
+            bytes: { received: 30, total: 100 },
+        });
+
+        finished.resolve();
+        await loading;
+        expect(setSourceActivity).toHaveBeenLastCalledWith(source, {
+            phase: "processing",
+        });
+        expect(setSourceActivity.mock.invocationCallOrder.at(-1)).toBeLessThan(
+            publish.mock.invocationCallOrder[0]
+        );
+        source.dispose();
     });
 
     afterEach(() => {

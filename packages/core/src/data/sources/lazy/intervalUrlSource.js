@@ -12,9 +12,16 @@ import {
     UrlLimitExceededError,
     urlDescriptorKey,
 } from "../urlDescriptor.js";
+import { createDownloadProgress } from "../downloadProgress.js";
 import SingleAxisLazySource from "./singleAxisLazySource.js";
 
 /** @typedef {Uint32Array | Float64Array} CoordinateColumn */
+
+/**
+ * @typedef {object} WindowProgress
+ * @prop {ReturnType<typeof createDownloadProgress>["update"]} onProgress
+ * @prop {() => Promise<void>} beginProcessing
+ */
 
 /**
  * Keep interval coordinates exact when the reader returns a value outside uint32.
@@ -32,7 +39,7 @@ export function writeCoordinate(column, index, value) {
 
 /**
  * @template T
- * @typedef {(discreteInterval: import("../../../genome/genome.js").DiscreteChromosomeInterval, signal: AbortSignal) => Promise<T>} DiscreteIntervalLoader
+ * @typedef {(discreteInterval: import("../../../genome/genome.js").DiscreteChromosomeInterval, signal: AbortSignal, progress?: WindowProgress) => Promise<T>} DiscreteIntervalLoader
  */
 
 /**
@@ -311,6 +318,22 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
         const signal = this.#abortController.signal;
         this.setLoadingStatus("loading");
 
+        const { loadingStatusRegistry } = this.view.context.dataFlow;
+        /** @param {import("../downloadProgress.js").Activity} activity */
+        const report = (activity) =>
+            loadingStatusRegistry.setSourceActivity(this, activity);
+        const meter = createDownloadProgress(performance.now(), signal, report);
+        /** @type {WindowProgress} */
+        const progress = {
+            onProgress: meter.update,
+            beginProcessing: async () => {
+                if (!meter.finish() || signal.aborted) return;
+                report({ phase: "processing" });
+                await this.view.context.waitForDataProcessingPaint?.(signal);
+                signal.throwIfAborted();
+            },
+        };
+
         /** @type {import("../../../types/embedApi.js").DataLoadingEntry["errorPhase"]} */
         let errorPhase;
         try {
@@ -322,7 +345,12 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
                 errorPhase = "processing";
                 this.#publishLoaded(empty, domain, handles, windowSize);
             } else {
-                const loaded = await this.loadWindow(domain, handles, signal);
+                const loaded = await this.loadWindow(
+                    domain,
+                    handles,
+                    signal,
+                    progress
+                );
                 signal.throwIfAborted();
                 if (loaded) {
                     const size = loaded.windowSize ?? windowSize;
@@ -348,6 +376,7 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
                 getSpecErrorLocation(e)
             );
         } finally {
+            meter.finish();
             if (signal === this.#abortController.signal) {
                 this.#activeWindow = undefined;
             }
@@ -358,11 +387,12 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
      * @param {number[]} interval
      * @param {H[]} handles
      * @param {AbortSignal} signal
+     * @param {WindowProgress} progress
      * @returns {Promise<{interval: number[], data: D, windowSize?: number} | undefined>}
      * @protected
      * @abstract
      */
-    async loadWindow(interval, handles, signal) {
+    async loadWindow(interval, handles, signal, progress) {
         return undefined;
     }
 
@@ -386,17 +416,23 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
      * @param {number[]} interval
      * @param {DiscreteIntervalLoader<R> | DiscreteIntervalLoaders<R>} loader
      * @param {AbortSignal} signal
+     * @param {WindowProgress} [progress]
      * @returns {Promise<R[]>}
      * @protected
      */
-    async discretizeAndLoad(interval, loader, signal) {
+    async discretizeAndLoad(interval, loader, signal, progress) {
         const discreteIntervals =
             this.genome.continuousToDiscreteChromosomeIntervals(interval);
         const loaders = typeof loader == "function" ? { load: loader } : loader;
+        // Independent reads do not share a byte total.
+        const singleRead =
+            discreteIntervals.length === 1 ? progress : undefined;
         const result = loaders.loadBatch
             ? await loaders.loadBatch(discreteIntervals, signal)
             : await Promise.all(
-                  discreteIntervals.map((d) => loaders.load(d, signal))
+                  discreteIntervals.map((d) =>
+                      loaders.load(d, signal, singleRead)
+                  )
               );
         if (result.length !== discreteIntervals.length) {
             throw new Error(

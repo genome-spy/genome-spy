@@ -23,14 +23,31 @@ paint. Give the browser an opportunity to paint before potentially expensive
 synchronous processing whenever the visible indicator changes to
 `Processing...`.
 
-The first release covers eager URLs. Multi-file descriptors retain indeterminate
-downloads and enter processing after the descriptor body readers finish, before
-format parsing. Their existing gzip decompression and JSON decoding can run
-within those body readers. Indexed windows, lazy tiles, named-data updates,
-progress within a transform, and aggregated percentages across sources are
-outside this release. Views attached or first shown after launch can show source
-activity, but a `Processing...` overlay through their deferred batch settlement
-is outside this release.
+The eager URL implementation covers single-file downloads. Multi-file
+descriptors retain indeterminate downloads and enter processing after the
+descriptor body readers finish, before format parsing. Their existing gzip
+decompression and JSON decoding can run within those body readers. Lazy tiles,
+named-data updates, progress within a transform, and aggregated percentages
+across sources are outside this release. Views attached or first shown after
+launch can show source activity, but a `Processing...` overlay through their
+deferred batch settlement is outside this release.
+
+## Indexed viewport reads
+
+BigWig, BigBed, BAM, and Tabix readers already supply byte counts for a viewport
+query. Forward those counts when one reader call covers the load, including
+BigWig's multi-region call for a single file. Reuse the eager download delay and
+throttling. Descriptor and index setup and windows with independent reader calls
+use the indeterminate label.
+
+FigWig uses the same callback for raw reads, including streaming within a
+coalesced range. Summary queries keep the spinner while discovering ranges.
+
+Keep the meter scoped to the interval request and discard callbacks after
+cancellation or completion. When a percentage was visible, paint `Processing...`
+before packing or parsing the reader's result. The existing registry and
+readiness API retain their contracts. Check delayed progress, canceled and
+concurrent reads, and completion in the lazy-source tests.
 
 ## Ownership and contract
 
