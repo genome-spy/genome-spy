@@ -20,7 +20,7 @@ export async function readBinaryData(data, format) {
     }
 
     const bytes = toUint8Array(data);
-    if (type === "arrow" && reader.readColumns) {
+    if (reader.readColumns) {
         // Decoded columns can reference the input buffer. Copy only the bytes
         // addressed by the caller so the published dataset owns its storage.
         const blocks = await reader.readColumns(bytes.slice().buffer);
