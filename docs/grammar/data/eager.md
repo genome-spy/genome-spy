@@ -166,6 +166,25 @@ in `.gz`, `.bgz`, or `.bgzf` are decompressed automatically, and format
 inference uses the uncompressed extension. For example, `variants.tsv.gz` is
 treated as a TSV file.
 
+### Download progress
+
+GenomeSpy can show a percentage after half a second when loading a single file
+with a usable `Content-Length` and no `Content-Encoding` header. A `.gz` file
+served this way reports progress against the compressed file size.
+
+To enable percentages for a cross-origin file that already loads via CORS,
+include both names in the server or CDN's `Access-Control-Expose-Headers`
+response header.
+
+```http
+Access-Control-Expose-Headers: Content-Encoding, Access-Control-Expose-Headers
+```
+
+Keep any other names already in the list. Exposing the list itself lets GenomeSpy
+verify that `Content-Encoding` would be visible if the server sent it. GenomeSpy
+shows `Loading...` when it cannot verify that the byte total matches what the
+browser reads, and `Processing...` while preparing the downloaded data.
+
 ## Tabular Formats
 
 GenomeSpy supports the following general-purpose eager formats:

@@ -1155,10 +1155,12 @@ export interface DataLoadingApi {
     getSnapshot: () => readonly DataLoadingEntry[];
     /**
      * Observes future changes. Subscribe, then read the snapshot synchronously
-     * for initial state and subsequent changes. Finalization unsubscribes all
-     * listeners. Listener exceptions are reported asynchronously to the browser
-     * and cannot change loading outcomes or prevent delivery to other listeners.
-     * A source can emit multiple loading updates as its activity changes.
+     * for initial state and subsequent changes. A source can emit multiple
+     * loading updates as its activity changes.
+     *
+     * Finalization unsubscribes all listeners. Listener exceptions are reported
+     * asynchronously to the browser and cannot change loading outcomes or
+     * prevent delivery to other listeners.
      */
     subscribe: (listener: (change: DataLoadingChange) => void) => () => void;
 }

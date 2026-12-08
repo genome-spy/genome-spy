@@ -47,24 +47,13 @@ a `status` (`"loading"`, `"complete"`, or `"error"`), and an error `message` whe
 available. A new loading attempt replaces the previous error. Unrequested hidden
 views and future lazy windows have no certified outcome.
 
-A source can report several updates with `status: "loading"`. Its optional
-`activity` describes index setup, download byte counts, or processing. The
-indicator reveals a percentage after 500 ms when a byte total is available and
-shows `Processing...` while preparing the data. The source's status and the
-data readiness API signal completion.
-
-An eager URL download needs a usable `Content-Length` and no HTTP content
-encoding. For cross-origin eager URLs, include both `Content-Encoding` and
-`Access-Control-Expose-Headers` in the server's `Access-Control-Expose-Headers`
-list. Exposing the list itself lets GenomeSpy distinguish an absent encoding
-from a hidden header. A `.gz` file served without an HTTP content encoding can
-report progress against its compressed file size.
-
-BigWig, BigBed, BAM, Tabix-backed sources, and raw FigWig reads can show viewport
-progress when a single reader call provides intermediate byte counts. BAM and
-Tabix sources show `Loading index...` when index and header setup is still
-pending after 500 ms. FigWig summaries, reads that only report completion, and
-windows with multiple independent reads use `Loading...`.
+A source can emit several updates with `status: "loading"` as its optional
+`activity` changes. Its `phase` can be `"index"`, `"download"`, or
+`"processing"`. During a download, `activity.bytes` can provide `received`
+and `total` byte counts. Use `status` for completion and errors. For the
+built-in indicator's behavior and hosting requirements, see
+[eager download progress](../grammar/data/eager.md#download-progress) and
+[lazy loading progress](../grammar/data/lazy.md#loading-progress).
 
 Equivalent declarations may share one source and one entry. `viewId` and `viewPath`
 describe its original declaring view, even if that view is later removed. The
