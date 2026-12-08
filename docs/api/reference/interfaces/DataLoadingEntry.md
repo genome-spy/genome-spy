@@ -44,6 +44,14 @@ Specification location or identifier returned by `EmbedOptions.getSpecOrigin`.
 
 ***
 
+### activity?
+
+> `optional` **activity?**: \{ `phase`: `"download"`; `bytes?`: \{ `received`: `number`; `total`: `number`; \}; \} \| \{ `phase`: `"processing"`; \}
+
+Eager URL download progress or processing phase, when available while loading.
+
+***
+
 ### message?
 
 > `optional` **message?**: `string`
@@ -54,7 +62,7 @@ Present only for errors.
 
 ### errorPhase?
 
-> `optional` **errorPhase?**: `"request"` \| `"processing"`
+> `optional` **errorPhase?**: `"processing"` \| `"request"`
 
 Confirmed failure boundary; absent when attribution is ambiguous.
 

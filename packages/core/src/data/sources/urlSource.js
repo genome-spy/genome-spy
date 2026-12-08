@@ -9,6 +9,7 @@ import {
     toVegaLoaderFormat,
 } from "./dataUtils.js";
 import DataSource from "./dataSource.js";
+import { readDownload } from "./downloadProgress.js";
 import { readDelimitedColumns } from "../formats/delimitedRead.js";
 import {
     activateExprRefProps,
@@ -26,6 +27,8 @@ import {
 /** @typedef {import("../columnar/block.js").Block} Block */
 /** @typedef {{readColumns?: (content: ArrayBuffer) => Promise<Block | Block[]>}} ColumnarFormat */
 /** @typedef {{file: import("../../types/flowBatch.js").FileBatch, blocks: Block[]} | {file: import("../../types/flowBatch.js").FileBatch, chunks: readonly (readonly import("../dataReadout.js").Datum[])[]}} ParsedFile */
+/** @typedef {NonNullable<import("../../types/embedApi.js").DataLoadingEntry["activity"]>} Activity */
+/** @typedef {{report: (activity: Activity) => void, beginProcessing: () => Promise<void> | undefined}} DownloadActivity */
 
 const gzipMimeTypes = new Set(["application/gzip", "application/x-gzip"]);
 const textDecoder = new TextDecoder();
@@ -203,6 +206,30 @@ export default class UrlSource extends DataSource {
                     }
                 };
 
+                const registry =
+                    this.view.context.dataFlow.loadingStatusRegistry;
+                const beginProcessing = () => {
+                    if (!isCurrent()) return;
+
+                    registry.setSourceActivity(this, { phase: "processing" });
+                    return this.view.context.waitForDataProcessingPaint?.(
+                        signal
+                    );
+                };
+                /** @type {DownloadActivity | undefined} */
+                const activity =
+                    descriptors.length === 1
+                        ? {
+                              report: (activity) => {
+                                  if (isCurrent())
+                                      registry.setSourceActivity(
+                                          this,
+                                          activity
+                                      );
+                              },
+                              beginProcessing,
+                          }
+                        : undefined;
                 const loaded = await Promise.all(
                     descriptors.map((descriptor) =>
                         loadUrlDescriptorOrSkip(
@@ -212,7 +239,8 @@ export default class UrlSource extends DataSource {
                                 content: await loadResponse(
                                     descriptor.url,
                                     type,
-                                    signal
+                                    signal,
+                                    activity
                                 ),
                             }),
                             signal
@@ -221,6 +249,12 @@ export default class UrlSource extends DataSource {
                 );
 
                 if (!isCurrent()) return;
+
+                if (!activity && loaded.some(Boolean)) {
+                    const paint = beginProcessing();
+                    if (paint) await paint;
+                    if (!isCurrent()) return;
+                }
 
                 const files = await Promise.all(
                     loaded.map((entry) =>
@@ -295,8 +329,10 @@ export default class UrlSource extends DataSource {
  * @param {string} url
  * @param {string} type
  * @param {AbortSignal} signal
+ * @param {DownloadActivity} [activity]
  */
-async function loadResponse(url, type, signal) {
+async function loadResponse(url, type, signal, activity) {
+    const startedAt = activity ? performance.now() : 0;
     let result;
     try {
         result = await fetch(url, { signal });
@@ -310,7 +346,7 @@ async function loadResponse(url, type, signal) {
             { errorPhase: "request" }
         );
     }
-    return readResponseBody(result, url, type);
+    return readResponseBody(result, url, type, signal, startedAt, activity);
 }
 
 /**
@@ -383,20 +419,46 @@ function decompressGzip(bytes) {
  * @param {Response} response
  * @param {string} url
  * @param {string} type
+ * @param {AbortSignal} signal
+ * @param {number} startedAt
+ * @param {DownloadActivity} [activity]
  */
-async function readResponseBody(response, url, type) {
+async function readResponseBody(
+    response,
+    url,
+    type,
+    signal,
+    startedAt,
+    activity
+) {
     const gzipHint =
         hasGzipExtension(url) ||
         isGzipMimeType(response.headers.get("content-type")) ||
         hasGzipContentEncoding(response.headers.get("content-encoding"));
 
-    if (!gzipHint) {
-        return readResponseUsingType(response, type);
+    // Response.json() would parse the body before we can display Processing.
+    const parseJson = activity && !gzipHint && type === "json";
+    const bodyType = gzipHint ? "arrayBuffer" : parseJson ? "text" : type;
+    const content = activity
+        ? await readDownload(
+              response,
+              startedAt,
+              signal,
+              activity.report,
+              (body) => readResponseUsingType(body, bodyType)
+          )
+        : await readResponseUsingType(response, bodyType);
+
+    if (activity) {
+        const paint = activity.beginProcessing();
+        if (paint) await paint;
+        signal.throwIfAborted();
     }
 
-    const raw = await response.arrayBuffer();
-    const bytes = new Uint8Array(raw);
-    const buffer = hasGzipMagic(bytes) ? await decompressGzip(bytes) : raw;
+    if (!gzipHint) return parseJson ? JSON.parse(content) : content;
+
+    const bytes = new Uint8Array(content);
+    const buffer = hasGzipMagic(bytes) ? await decompressGzip(bytes) : content;
     return type == "arrayBuffer" ? buffer : textDecoder.decode(buffer);
 }
 

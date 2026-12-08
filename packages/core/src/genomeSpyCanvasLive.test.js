@@ -492,12 +492,11 @@ test("keeps main and lookup outcomes independent and replaces errors after a new
         const updates = changed.mock.calls
             .map(([change]) => change)
             .filter((change) => change.entry.sourceId === sideId);
-        expect(updates.map((change) => change.entry.status)).toEqual([
-            "loading",
-            "complete",
-        ]);
-        expect(updates[1].entry).not.toHaveProperty("message");
-        expect(updates[1].entry).not.toHaveProperty("errorPhase");
+        expect(
+            updates.map(({ entry }) => entry.activity?.phase ?? entry.status)
+        ).toEqual(["loading", "processing", "complete"]);
+        expect(updates.at(-1).entry).not.toHaveProperty("message");
+        expect(updates.at(-1).entry).not.toHaveProperty("errorPhase");
         expect(
             container.querySelector(".loading-indicators .error")
         ).toBeNull();
@@ -510,6 +509,26 @@ test("keeps main and lookup outcomes independent and replaces errors after a new
                 .getSnapshot()
                 .every((entry) => entry.status === "complete")
         ).toBe(true);
+
+        const { loadingStatusRegistry: registry, dataSources } =
+            root.context.dataFlow;
+        const main = dataSources.find((source) => source !== side);
+        const label = () =>
+            container
+                .querySelector(".loading-indicators .loading span")
+                .textContent.trim();
+        registry.setSource(side, "loading");
+        registry.setSourceActivity(side, {
+            phase: "download",
+            bytes: { received: 46, total: 100 },
+        });
+        expect(label()).toBe("Loading (46%)");
+        registry.setSource(main, "loading");
+        registry.setSourceActivity(side, { phase: "processing" });
+        expect(label()).toBe("Loading...");
+        registry.setSourceActivity(main, { phase: "processing" });
+        expect(label()).toBe("Processing...");
+
         changed.mockClear();
         api.finalize();
         expect(changed).not.toHaveBeenCalled();
@@ -613,8 +632,10 @@ test.each([
             api.dataLoading.subscribe(outcomes);
             await source.load();
             expect(
-                outcomes.mock.calls.map(([change]) => change.entry.status)
-            ).toEqual(["loading", "error"]);
+                outcomes.mock.calls.map(
+                    ([{ entry }]) => entry.activity?.phase ?? entry.status
+                )
+            ).toEqual(["loading", "processing", "error"]);
             expect(consoleError).toHaveBeenCalledTimes(2);
         } finally {
             api.finalize();

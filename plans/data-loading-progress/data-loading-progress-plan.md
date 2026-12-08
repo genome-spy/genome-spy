@@ -25,12 +25,12 @@ synchronous processing whenever the visible indicator changes to
 
 The first release covers eager URLs. Multi-file descriptors retain indeterminate
 downloads and enter processing after the descriptor body readers finish, before
-format parsing. Their existing gzip decompression can run within those body
-readers. Indexed windows, lazy tiles, named-data updates, progress within a
-transform, and aggregated percentages across sources are outside this release.
-Views attached or first shown after launch can show source activity, but a
-`Processing...` overlay through their deferred batch settlement is outside this
-release.
+format parsing. Their existing gzip decompression and JSON decoding can run
+within those body readers. Indexed windows, lazy tiles, named-data updates,
+progress within a transform, and aggregated percentages across sources are
+outside this release. Views attached or first shown after launch can show source
+activity, but a `Processing...` overlay through their deferred batch settlement
+is outside this release.
 
 ## Ownership and contract
 
@@ -140,11 +140,11 @@ response stream and treat `Processing...` as an indeterminate phase.
   processing signal from the initial graph settlement boundary. Let the browser
   host offer one bounded rendering opportunity per visible transition to
   `Processing...` before synchronous parsing or startup settlement. This
-  includes fast or unknown-length downloads. Queue the continuation in a later
-  task from the animation frame callback so parsing begins after the frame's
-  rendering opportunity. Share the wait between overlapping processing steps for
-  the same visible label transition and skip it if the overlay cannot paint.
-  Allow cancellation or replacement during the wait and keep headless callers
+  includes fast or unknown-length downloads. Give the first animation frame time
+  to render the label and resume on the next frame, with a timed fallback for
+  stalled frames. Share the wait between overlapping processing steps for the
+  same visible label transition and skip it if the overlay cannot paint. Allow
+  cancellation or replacement during the wait and keep headless callers
   independent of the browser host.
 - Verify both overlay placements in the browser with a small paced response.
   Force an early startup layout while the source is still loading and check that
@@ -182,6 +182,12 @@ response stream and treat `Processing...` as an indeterminate phase.
 - Run focused unit and browser tests, affected workspace type checks, and the
   release checks for the implemented change. Retain the plan on the branch while
   work is in review and retire it before merge.
+
+Both milestones are implemented. Chromium exercised a real 100 MB transfer paced
+at 100 Mbps, a fast URL reload, and a cross-origin HTTP gzip response. The
+hosted RefSeq and ASCAT examples rendered, and changing the ASCAT sample from
+S96 to S17 reloaded the data and cleared the indicator. Core and App integration
+tests also cover shared and lookup inputs, replacement, and source outcomes.
 
 Removing the feature would drop the optional registry metadata, URL stream
 meter, startup stage, and label selection. The dataflow publication and

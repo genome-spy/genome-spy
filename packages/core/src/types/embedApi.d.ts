@@ -1128,6 +1128,10 @@ export interface DataLoadingEntry {
     /** Specification location or identifier returned by `EmbedOptions.getSpecOrigin`. */
     origin?: string;
     status: "loading" | "complete" | "error";
+    /** Eager URL download progress or processing phase, when available while loading. */
+    activity?:
+        | { phase: "download"; bytes?: { received: number; total: number } }
+        | { phase: "processing" };
     /** Present only for errors. */
     message?: string;
     /** Confirmed failure boundary; absent when attribution is ambiguous. */
@@ -1153,6 +1157,7 @@ export interface DataLoadingApi {
      * for initial state and subsequent changes. Finalization unsubscribes all
      * listeners. Listener exceptions are reported asynchronously to the browser
      * and cannot change loading outcomes or prevent delivery to other listeners.
+     * A source can emit multiple loading updates as its activity changes.
      */
     subscribe: (listener: (change: DataLoadingChange) => void) => () => void;
 }

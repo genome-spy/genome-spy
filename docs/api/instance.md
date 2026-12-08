@@ -47,6 +47,13 @@ a `status` (`"loading"`, `"complete"`, or `"error"`), and an error `message` whe
 available. A new loading attempt replaces the previous error. Unrequested hidden
 views and future lazy windows have no certified outcome.
 
+An eager URL can report several updates with `status: "loading"`. Its optional
+`activity` describes a download with byte counts or a processing phase. For a
+single same-origin download with a usable length, GenomeSpy starts reporting
+bytes after 500 ms. The built-in indicator uses those counts for a percentage
+and shows `Processing...` while preparing the downloaded data. The source's
+status and the data readiness API still signal completion.
+
 Equivalent declarations may share one source and one entry. `viewId` and `viewPath`
 describe its original declaring view, even if that view is later removed. The
 optional `getSpecOrigin(fragment)` embed option receives each data definition and

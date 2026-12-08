@@ -495,6 +495,19 @@ export default class GenomeSpy {
             genomeStore: this.genomeStore,
             textMetrics: this.#renderingBackend.textMetrics,
             reportError: this.#reportRuntimeError.bind(this),
+            waitForDataProcessingPaint: (signal) =>
+                this.#loadingIndicatorManager.waitForProcessingPaint(signal),
+            beforeInitialDataSettlement: async () => {
+                this.#throwIfLaunchFailed();
+                this.#loadingStatusRegistry.set(
+                    this.viewRoot,
+                    "loading",
+                    undefined,
+                    { phase: "processing" }
+                );
+                await this.#loadingIndicatorManager.waitForProcessingPaint();
+                this.#throwIfLaunchFailed();
+            },
             getSpecOrigin: this.options.getSpecOrigin,
             updateTooltip: this.updateTooltip.bind(this),
             getNamedDataFromProvider: this.getNamedDataFromProvider.bind(this),

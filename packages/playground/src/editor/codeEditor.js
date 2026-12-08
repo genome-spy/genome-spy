@@ -65,6 +65,9 @@ export default class CodeEditor extends LitElement {
     /** @type {import("@genome-spy/core/types/embedApi.js").DataLoadingApi | undefined} */
     _dataLoading;
 
+    /** @type {Map<string, import("@genome-spy/core/types/embedApi.js").DataLoadingEntry>} */
+    _loadingErrors = new Map();
+
     /** @type {string | undefined} Semantic identity of the authored embed document. */
     _runtimeSpec;
 
@@ -82,6 +85,7 @@ export default class CodeEditor extends LitElement {
     beginRuntimeDiagnostics(specText) {
         this._stopLoading();
         this._dataLoading = undefined;
+        this._loadingErrors.clear();
         this._specError = undefined;
         this._runtimeSpec = JSON.stringify(JSON.parse(specText));
         this._runtimeAttempt++;
@@ -140,10 +144,25 @@ export default class CodeEditor extends LitElement {
     observeDataLoading(api, attempt) {
         if (attempt !== this._runtimeAttempt) return;
         const loading = (this._dataLoading = api.dataLoading);
-        this._stopLoading = loading.subscribe(() => {
+        this._stopLoading = loading.subscribe((change) => {
             if (loading !== this._dataLoading) return;
-            this._refreshRuntimeDiagnostics();
+            if (change.type === "update" && change.entry.status === "error") {
+                this._loadingErrors.set(change.entry.sourceId, change.entry);
+                this._refreshRuntimeDiagnostics();
+            } else if (
+                this._loadingErrors.delete(
+                    change.type === "update"
+                        ? change.entry.sourceId
+                        : change.sourceId
+                )
+            ) {
+                this._refreshRuntimeDiagnostics();
+            }
         });
+        for (const entry of loading.getSnapshot()) {
+            if (entry.status === "error")
+                this._loadingErrors.set(entry.sourceId, entry);
+        }
         this._refreshRuntimeDiagnostics();
     }
 
@@ -161,7 +180,7 @@ export default class CodeEditor extends LitElement {
     _getRuntimeDiagnostics(text) {
         return this._matchesRuntimeSpec(text)
             ? {
-                  loadingEntries: this._dataLoading?.getSnapshot() ?? [],
+                  loadingEntries: Array.from(this._loadingErrors.values()),
                   specError: this._specError,
               }
             : { loadingEntries: [] };
@@ -232,12 +251,7 @@ export default class CodeEditor extends LitElement {
                 }),
                 EditorView.updateListener.of((update) => {
                     if (update.docChanged) {
-                        if (
-                            this._specError ||
-                            this._dataLoading
-                                ?.getSnapshot()
-                                .some((entry) => entry.status === "error")
-                        ) {
+                        if (this._specError || this._loadingErrors.size) {
                             queueMicrotask(() => forceLinting(this._editor));
                         }
                         this.dispatchEvent(

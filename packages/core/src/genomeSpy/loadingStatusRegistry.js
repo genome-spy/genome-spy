@@ -6,7 +6,7 @@ import { getViewIdentityRegistry } from "../view/viewIdentityRegistry.js";
  * @typedef {import("../types/viewContext.js").DataLoadingStatus} DataLoadingStatus
  * @typedef {import("../types/embedApi.js").DataLoadingEntry} DataLoadingEntry
  * @typedef {import("../types/embedApi.js").DataLoadingChange} DataLoadingChange
- * @typedef {{status: DataLoadingStatus, detail?: string}} LoadingStatus
+ * @typedef {{status: DataLoadingStatus, detail?: string, activity?: DataLoadingEntry["activity"]}} LoadingStatus
  */
 
 /** Source outcomes and separate root initialization/runtime indicators. */
@@ -19,6 +19,9 @@ export default class LoadingStatusRegistry {
 
     /** @type {Set<(change: DataLoadingChange) => void>} */
     #listeners = new Set();
+
+    /** @type {Set<() => void>} */
+    #outcomeListeners = new Set();
 
     /** @type {Set<() => void>} */
     #observers = new Set();
@@ -52,6 +55,7 @@ export default class LoadingStatusRegistry {
             source.registerDisposer(() => {
                 this.#sources.delete(source);
                 this.#publish({ type: "remove", sourceId });
+                this.#notifySourceOutcomes();
             });
         }
 
@@ -59,10 +63,29 @@ export default class LoadingStatusRegistry {
         delete entry.message;
         delete entry.errorPhase;
         delete entry.errorLocation;
+        delete entry.activity;
         if (status === "error")
             Object.assign(entry, { message, errorPhase, errorLocation });
         this.#sources.set(source, entry);
         this.#publish({ type: "update", entry });
+        this.#notifySourceOutcomes();
+    }
+
+    /**
+     * @param {DataSource} source
+     * @param {NonNullable<DataLoadingEntry["activity"]>} activity
+     */
+    setSourceActivity(source, activity) {
+        const current = this.#sources.get(source);
+        if (current?.status !== "loading") return;
+
+        const entry = { ...current, activity };
+        this.#sources.set(source, entry);
+        this.#publish({ type: "update", entry });
+    }
+
+    #notifySourceOutcomes() {
+        for (const listener of this.#outcomeListeners) listener();
     }
 
     /** @param {DataLoadingChange} change */
@@ -98,10 +121,16 @@ export default class LoadingStatusRegistry {
      * @param {View} view
      * @param {DataLoadingStatus} status
      * @param {string} [detail]
+     * @param {LoadingStatus["activity"]} [activity]
      */
-    set(view, status, detail) {
-        this.#statuses.set(view, { status, detail });
+    set(view, status, detail, activity) {
+        this.#statuses.set(view, { status, detail, activity });
         this.#notify();
+    }
+
+    /** @param {View} view */
+    get(view) {
+        return this.#statuses.get(view);
     }
 
     /** @param {View} view */
@@ -122,6 +151,12 @@ export default class LoadingStatusRegistry {
         };
     }
 
+    /** @param {() => void} listener */
+    observeSourceOutcomes(listener) {
+        this.#outcomeListeners.add(listener);
+        return () => this.#outcomeListeners.delete(listener);
+    }
+
     /** @param {() => void} observer */
     observe(observer) {
         this.#observers.add(observer);
@@ -132,6 +167,7 @@ export default class LoadingStatusRegistry {
 
     clear() {
         this.#listeners.clear();
+        this.#outcomeListeners.clear();
         this.#observers.clear();
         this.#sources.clear();
         this.#statuses.clear();
