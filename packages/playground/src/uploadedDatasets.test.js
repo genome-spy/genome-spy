@@ -88,6 +88,45 @@ describe("uploaded datasets", () => {
         expect(findMissingNamedData(spec, {})).toEqual(new Set());
     });
 
+    test("resolves branch-published datasets in the owning scope", () => {
+        const owner = {
+            transform: [
+                {
+                    type: "branch",
+                    transform: [
+                        { type: "publish", dataset: "rows" },
+                        {
+                            type: "branch",
+                            transform: [
+                                { type: "publish", dataset: "summary" },
+                            ],
+                        },
+                    ],
+                },
+            ],
+            vconcat: [
+                {
+                    data: { name: "rows" },
+                    transform: [
+                        {
+                            type: "lookup",
+                            from: { name: "summary" },
+                            key: "id",
+                        },
+                    ],
+                },
+            ],
+        };
+
+        expect(findMissingNamedData(owner, {})).toEqual(new Set());
+        expect(
+            findMissingNamedData(
+                { hconcat: [owner, { data: { name: "summary" } }] },
+                {}
+            )
+        ).toEqual(new Set(["summary"]));
+    });
+
     test("does not resolve declarations from sibling subtrees", () => {
         const spec = {
             vconcat: [

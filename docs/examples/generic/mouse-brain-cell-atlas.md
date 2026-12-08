@@ -49,6 +49,21 @@ cells. Hover over a bar to highlight that subclass in both scatter plots. The
 right bar chart compares each anatomical region’s share of the selected cells
 with its share of all cells in the section.
 
+## Explore the full mouse brain
+
+The full-brain yearbook loads all 3,936,337 expression-matched MERFISH cells
+from 59 coronal sections of the same mouse. It links one expression UMAP to a
+grid of tissue sections.
+
+To keep the overview responsive, the yearbook uses a fixed random rank as its
+[semantic zoom](../../grammar/mark/point.md#semantic-zoom) score. This lets it
+draw a sample in the overview and increase the fraction eligible to draw as you
+zoom in. Brushing can reveal a larger share of the selected cells, with a
+greater boost for smaller selections.
+
+The compressed Arrow download is about 109 MB.
+[Open the full-brain yearbook in Playground](/playground/?spec=/docs/example-specs/core/complex/merfish-full-section-yearbook.json)
+
 ## How the views stay linked
 
 Each cell row carries both UMAP coordinates (`umapX` and `umapY`) and tissue

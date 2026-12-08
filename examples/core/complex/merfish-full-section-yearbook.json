@@ -1,0 +1,862 @@
+{
+  "description": [
+    "Whole-Brain MERFISH Section Yearbook",
+    "Links gene expression and tissue positions for 3,936,337 cells across 59 coronal sections using semantic zoom.",
+    "Allen Brain Cell Atlas, C57BL6J-638850. Yao et al. (2023), CC BY-NC 4.0."
+  ],
+
+  "title": {
+    "text": "3,936,337 linked cells across all 59 coronal sections",
+    "anchor": "start",
+    "frame": "bounds",
+    "fontSize": 20,
+    "subtitle": "Scroll to reveal more cells. Shift-drag to select. Tile labels show the share selected in each section."
+  },
+  "data": {
+    "url": "https://data.genomespy.app/datasets/allen-dentate-gyrus-merfish/v9/full-section-yearbook-cells.arrow.gz",
+    "format": {
+      "type": "arrow"
+    }
+  },
+  "params": [
+    {
+      "name": "expressionBrush"
+    },
+    {
+      "name": "tissueBrush"
+    },
+    {
+      "name": "hoveredSubclass",
+      "persist": false
+    },
+    {
+      "name": "brushSampleSize",
+      "value": 16384
+    },
+    {
+      "name": "brushDetailBoost",
+      "expr": "10000 / max(1, (length(brushSampleHits) ? brushSampleHits[0] : 0) * 3936337 / brushSampleSize)"
+    },
+    {
+      "name": "galleryColumns",
+      "value": 10
+    },
+    {
+      "name": "tilePitch",
+      "value": 13
+    }
+  ],
+  "padding": 12,
+  "spacing": 22,
+  "resolve": {
+    "scale": {
+      "x": "independent",
+      "y": "independent",
+      "color": "shared"
+    },
+    "legend": {
+      "color": "independent"
+    }
+  },
+  "config": {
+    "axis": {
+      "gridColor": "#e9edf0",
+      "tickCount": 5
+    },
+    "point": {
+      "filled": true,
+      "clip": true,
+      "opacity": 0.6,
+      "semanticZoomFraction": 0.08,
+      "buildIndex": false
+    }
+  },
+  "hconcat": [
+    {
+      "spacing": 10,
+      "resolve": {
+        "scale": {
+          "x": "independent",
+          "y": "independent",
+          "color": "shared"
+        },
+        "legend": {
+          "color": "shared"
+        }
+      },
+      "legends": {
+        "color": {
+          "title": "Broad cell group",
+          "orient": "top",
+          "direction": "horizontal",
+          "columns": 4,
+          "labelLimit": 160,
+          "symbolOpacity": 1,
+          "offset": 8
+        }
+      },
+      "transform": [
+        {
+          "type": "identifier"
+        },
+        {
+          "type": "collect",
+          "sort": {
+            "field": "drawRank",
+            "order": "ascending"
+          }
+        }
+      ],
+      "hconcat": [
+        {
+          "name": "expression",
+          "title": "MERFISH expression UMAP",
+          "width": {
+            "grow": 1,
+            "maxPx": 470
+          },
+          "aspectRatio": 1,
+          "mark": {
+            "type": "point",
+            "size": {
+              "expr": "min(42, 0.8 * zoomLevel())"
+            },
+            "opacity": 0.2,
+            "semanticZoomFraction": {
+              "base": 0.08,
+              "selected": { "expr": "min(1, 0.08 + brushDetailBoost)" }
+            }
+          },
+          "encoding": {
+            "x": {
+              "field": "umapX",
+              "type": "quantitative",
+              "axis": null,
+              "scale": { "zoom": true }
+            },
+            "y": {
+              "field": "umapY",
+              "type": "quantitative",
+              "axis": null,
+              "scale": { "zoom": true }
+            },
+            "order": {
+              "condition": {
+                "test": {
+                  "ref": "highlighted"
+                },
+                "value": 1
+              },
+              "value": 0
+            },
+            "semanticScore": {
+              "field": "drawRank"
+            }
+          },
+          "params": [
+            {
+              "name": "expressionBrush",
+              "push": "outer",
+              "select": {
+                "type": "interval",
+                "encodings": ["x", "y"]
+              }
+            }
+          ],
+          "predicates": {
+            "highlighted": {
+              "and": [
+                {
+                  "param": "expressionBrush",
+                  "project": "source"
+                },
+                {
+                  "param": "tissueBrush",
+                  "project": {
+                    "x": {
+                      "field": "galleryX"
+                    },
+                    "y": {
+                      "field": "galleryY"
+                    }
+                  }
+                },
+                {
+                  "param": "hoveredSubclass",
+                  "project": {
+                    "y": {
+                      "field": "subclass"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "yearbook",
+          "title": "Coronal section yearbook",
+          "width": {
+            "grow": 2.1,
+            "maxPx": 1040
+          },
+          "aspectRatio": 1.6666666666666667,
+          "layer": [
+            {
+              "name": "tissue",
+              "mark": {
+                "type": "point",
+                "size": {
+                  "expr": "min(40, (width * height / 1000000) * 0.7 * zoomLevel())"
+                },
+                "semanticZoomFraction": {
+                  "base": 0.2,
+                  "selected": { "expr": "min(1, 0.2 + brushDetailBoost)" }
+                }
+              },
+              "encoding": {
+                "x": {
+                  "field": "galleryX",
+                  "type": "quantitative",
+                  "axis": null,
+                  "scale": {
+                    "domain": [0, 130],
+                    "nice": false,
+                    "zoom": true
+                  }
+                },
+                "y": {
+                  "field": "galleryY",
+                  "type": "quantitative",
+                  "axis": null,
+                  "scale": {
+                    "domain": [0, 78],
+                    "nice": false,
+                    "reverse": true,
+                    "zoom": true
+                  }
+                },
+                "semanticScore": {
+                  "field": "drawRank"
+                }
+              },
+              "predicates": {
+                "highlighted": {
+                  "and": [
+                    {
+                      "param": "expressionBrush",
+                      "project": "source"
+                    },
+                    {
+                      "param": "tissueBrush",
+                      "project": {
+                        "x": {
+                          "field": "galleryX"
+                        },
+                        "y": {
+                          "field": "galleryY"
+                        }
+                      }
+                    },
+                    {
+                      "param": "hoveredSubclass",
+                      "project": {
+                        "y": {
+                          "field": "subclass"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "sectionLabels",
+              "transform": [
+                {
+                  "type": "aggregate",
+                  "groupby": ["section", "sectionIndex"],
+                  "ops": ["count"],
+                  "as": ["sectionCount"],
+                  "fields": ["section"]
+                },
+                {
+                  "type": "lookup",
+                  "from": {
+                    "name": "brushedSectionCounts"
+                  },
+                  "key": "section",
+                  "values": ["brushedCount"],
+                  "default": 0
+                },
+                {
+                  "type": "formula",
+                  "expr": "(datum.sectionIndex % galleryColumns) * tilePitch + 5.5",
+                  "as": "labelX"
+                },
+                {
+                  "type": "formula",
+                  "expr": "floor(datum.sectionIndex / galleryColumns) * tilePitch + 9",
+                  "as": "labelY"
+                },
+                {
+                  "type": "formula",
+                  "expr": "datum.brushedCount / datum.sectionCount",
+                  "as": "share"
+                }
+              ],
+              "mark": {
+                "type": "text",
+                "align": "center",
+                "baseline": "middle",
+                "size": 10,
+                "yOffset": 10
+              },
+              "encoding": {
+                "x": {
+                  "field": "labelX",
+                  "type": "quantitative",
+                  "axis": null
+                },
+                "y": {
+                  "field": "labelY",
+                  "type": "quantitative",
+                  "axis": null
+                },
+                "text": {
+                  "expr": "'' + datum.section + (selectionActive(expressionBrush) || selectionActive(tissueBrush) ? ' (' + round(datum.share * 1000) / 10 + '%)' : '')"
+                },
+                "tooltip": [
+                  {
+                    "field": "section",
+                    "title": "Coronal section"
+                  },
+                  {
+                    "field": "sectionCount",
+                    "title": "Cells in section",
+                    "format": ",d"
+                  },
+                  {
+                    "field": "brushedCount",
+                    "title": "Brushed cells",
+                    "format": ",d"
+                  },
+                  {
+                    "field": "share",
+                    "title": "Share selected",
+                    "format": ".1%"
+                  }
+                ],
+                "color": {
+                  "value": "#333333"
+                }
+              }
+            }
+          ],
+          "params": [
+            {
+              "name": "tissueBrush",
+              "push": "outer",
+              "select": {
+                "type": "interval",
+                "encodings": ["x", "y"]
+              }
+            }
+          ]
+        }
+      ],
+      "encoding": {
+        "color": {
+          "condition": {
+            "test": {
+              "ref": "highlighted"
+            },
+            "field": "cellGroup",
+            "type": "nominal"
+          },
+          "value": "#e1e7ea"
+        },
+        "tooltip": [
+          {
+            "field": "section",
+            "title": "Coronal section"
+          },
+          {
+            "field": "cellGroup",
+            "title": "Broad cell group"
+          },
+          {
+            "field": "region",
+            "title": "CCF region"
+          },
+          {
+            "field": "atlasClass",
+            "title": "Atlas class"
+          },
+          {
+            "field": "subclass",
+            "title": "Atlas subclass"
+          },
+          {
+            "field": "supertype",
+            "title": "Atlas supertype"
+          },
+          {
+            "field": "cluster",
+            "title": "Atlas cluster"
+          },
+          {
+            "field": "mappingScore",
+            "title": "Mapping score",
+            "format": ".2f"
+          },
+          {
+            "field": "cellId",
+            "title": "Cell ID"
+          }
+        ]
+      }
+    },
+    {
+      "spacing": 16,
+      "resolve": {
+        "scale": {
+          "x": "independent",
+          "y": "independent",
+          "color": "shared"
+        }
+      },
+      "vconcat": [
+        {
+          "name": "subclassCounts",
+          "title": {
+            "text": {
+              "expr": "selectionActive(expressionBrush) || selectionActive(tissueBrush) ? 'Top subclasses in selection' : 'Top subclasses in yearbook'"
+            },
+            "anchor": "start"
+          },
+          "width": 175,
+          "height": 175,
+          "params": [
+            {
+              "name": "hoveredSubclass",
+              "push": "outer",
+              "select": {
+                "type": "point",
+                "encodings": ["y"],
+                "on": "mouseover"
+              }
+            }
+          ],
+          "transform": [
+            {
+              "type": "aggregate",
+              "groupby": ["subclass"]
+            },
+            {
+              "type": "lookup",
+              "from": {
+                "name": "subclassCellGroups"
+              },
+              "key": "subclass",
+              "values": ["cellGroup"]
+            },
+            {
+              "type": "joinaggregate",
+              "ops": ["sum"],
+              "fields": ["count"],
+              "as": ["total"]
+            },
+            {
+              "type": "formula",
+              "expr": "datum.count / datum.total",
+              "as": "fraction"
+            },
+            {
+              "type": "window",
+              "sort": {
+                "field": ["count", "subclass"],
+                "order": ["descending", "ascending"]
+              },
+              "ops": ["row_number"],
+              "as": ["rank"]
+            },
+            {
+              "type": "filter",
+              "expr": "datum.rank <= 10"
+            },
+            {
+              "type": "collect",
+              "sort": {
+                "field": "rank"
+              }
+            },
+            {
+              "type": "values",
+              "field": "subclass",
+              "param": "subclassOrder"
+            },
+            {
+              "type": "values",
+              "field": "count",
+              "param": "shownCounts"
+            }
+          ],
+          "mark": "rect",
+          "encoding": {
+            "x": {
+              "field": "count",
+              "type": "quantitative",
+              "axis": {
+                "title": "Cells",
+                "format": "~s",
+                "grid": true,
+                "tickMinStep": 1
+              },
+              "scale": {
+                "domain": {
+                  "expr": "[0, length(shownCounts) ? shownCounts[0] : 1]"
+                },
+                "nice": false
+              }
+            },
+            "x2": {
+              "datum": 0
+            },
+            "y": {
+              "field": "subclass",
+              "type": "nominal",
+              "axis": {
+                "title": null,
+                "grid": false,
+                "labelLimit": 110
+              },
+              "scale": {
+                "type": "band",
+                "domain": {
+                  "expr": "subclassOrder"
+                },
+                "padding": 0.2
+              }
+            },
+            "color": {
+              "field": "cellGroup",
+              "type": "nominal",
+              "legend": null
+            },
+            "opacity": {
+              "condition": {
+                "param": "hoveredSubclass",
+                "value": 1
+              },
+              "value": 0.3
+            },
+            "tooltip": [
+              {
+                "field": "subclass",
+                "title": "Atlas subclass"
+              },
+              {
+                "field": "cellGroup",
+                "title": "Broad cell group"
+              },
+              {
+                "field": "count",
+                "title": "Cells",
+                "format": ",d"
+              },
+              {
+                "field": "fraction",
+                "title": "Share of shown cells",
+                "format": ".1%"
+              }
+            ]
+          },
+          "data": {
+            "name": "brushedCells"
+          }
+        },
+        {
+          "name": "regionComparison",
+          "title": {
+            "text": {
+              "expr": "length(regionBrushTotal) && regionBrushTotal[0] === 0 ? 'Anatomical regions (empty brush)' : 'Anatomical regions'"
+            },
+            "anchor": "start"
+          },
+          "width": 175,
+          "height": 245,
+          "scales": {
+            "yOffset": {
+              "type": "band",
+              "domain": ["Brushed", "All sections"],
+              "range": [
+                {
+                  "expr": "-bandwidth('y') * height"
+                },
+                0
+              ],
+              "paddingInner": 0.16
+            }
+          },
+          "transform": [
+            {
+              "type": "aggregate",
+              "groupby": ["region"],
+              "fields": ["region"],
+              "ops": ["count"],
+              "as": ["sectionCount"]
+            },
+            {
+              "type": "lookup",
+              "from": {
+                "name": "brushedRegionCounts"
+              },
+              "key": "region",
+              "values": ["brushedCount"],
+              "default": 0
+            },
+            {
+              "type": "joinaggregate",
+              "ops": ["sum", "sum"],
+              "fields": ["brushedCount", "sectionCount"],
+              "as": ["brushedTotal", "sectionTotal"]
+            },
+            {
+              "type": "collect",
+              "sort": {
+                "field": ["sectionCount", "region"],
+                "order": ["descending", "ascending"]
+              }
+            },
+            {
+              "type": "values",
+              "field": "region",
+              "param": "regionOrder"
+            },
+            {
+              "type": "values",
+              "field": "brushedTotal",
+              "param": "regionBrushTotal"
+            },
+            {
+              "type": "formula",
+              "expr": "['Brushed', 'All sections']",
+              "as": "cohort"
+            },
+            {
+              "type": "formula",
+              "expr": "[datum.brushedTotal ? datum.brushedCount / datum.brushedTotal : 0, datum.sectionCount / datum.sectionTotal]",
+              "as": "share"
+            },
+            {
+              "type": "flatten",
+              "fields": ["cohort", "share"]
+            },
+            {
+              "type": "filter",
+              "expr": "datum.brushedTotal > 0 || datum.cohort === 'All sections'"
+            }
+          ],
+          "mark": "rect",
+          "encoding": {
+            "x": {
+              "field": "share",
+              "type": "quantitative",
+              "axis": {
+                "title": "Share of cells",
+                "format": ".0%",
+                "grid": true,
+                "values": [0, 0.25, 0.5, 0.75, 1],
+                "labelFlush": true
+              },
+              "scale": {
+                "domain": [0, 1],
+                "nice": false
+              }
+            },
+            "x2": {
+              "datum": 0
+            },
+            "y": {
+              "field": "region",
+              "type": "nominal",
+              "axis": {
+                "title": null,
+                "grid": false,
+                "labelLimit": 142
+              },
+              "scale": {
+                "type": "band",
+                "domain": {
+                  "expr": "regionOrder"
+                },
+                "padding": 0.19
+              }
+            },
+            "yOffset": {
+              "field": "cohort",
+              "type": "nominal"
+            },
+            "fill": {
+              "field": "cohort",
+              "type": "nominal",
+              "scale": {
+                "domain": ["Brushed", "All sections"],
+                "range": ["#176781", "#a6b0bb"]
+              },
+              "legend": {
+                "title": null,
+                "orient": "top",
+                "direction": "horizontal",
+                "columns": 2,
+                "offset": 5
+              }
+            },
+            "tooltip": [
+              {
+                "field": "region",
+                "title": "CCF region"
+              },
+              {
+                "field": "cohort",
+                "title": "Group"
+              },
+              {
+                "field": "share",
+                "title": "Share of cells",
+                "format": ".1%"
+              },
+              {
+                "field": "brushedCount",
+                "title": "Brushed cells in region",
+                "format": ",d"
+              },
+              {
+                "field": "brushedTotal",
+                "title": "All brushed cells",
+                "format": ",d"
+              },
+              {
+                "field": "sectionCount",
+                "title": "Yearbook cells in region",
+                "format": ",d"
+              },
+              {
+                "field": "sectionTotal",
+                "title": "All yearbook cells",
+                "format": ",d"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "transform": [
+    {
+      "type": "branch",
+      "transform": [
+        {
+          "type": "aggregate",
+          "groupby": ["subclass", "cellGroup"]
+        },
+        {
+          "type": "publish",
+          "dataset": "subclassCellGroups"
+        }
+      ]
+    },
+    {
+      "type": "formula",
+      "expr": "datum.spatialX + (datum.sectionIndex % galleryColumns) * tilePitch",
+      "as": "galleryX"
+    },
+    {
+      "type": "formula",
+      "expr": "datum.spatialY + floor(datum.sectionIndex / galleryColumns) * tilePitch",
+      "as": "galleryY"
+    },
+    {
+      "type": "branch",
+      "transform": [
+        {
+          "type": "filter",
+          "expr": "datum.drawRank <= brushSampleSize",
+          "description": "Take a fixed sample from the seeded shuffle before evaluating either brush."
+        },
+        {
+          "type": "filter",
+          "param": "expressionBrush",
+          "fields": { "x": "umapX", "y": "umapY" }
+        },
+        {
+          "type": "filter",
+          "param": "tissueBrush",
+          "fields": { "x": "galleryX", "y": "galleryY" }
+        },
+        { "type": "aggregate" },
+        { "type": "values", "field": "count", "param": "brushSampleHits" }
+      ]
+    },
+    {
+      "type": "branch",
+      "transform": [
+        {
+          "type": "filter",
+          "param": "expressionBrush",
+          "fields": {
+            "x": "umapX",
+            "y": "umapY"
+          },
+          "empty": true
+        },
+        {
+          "type": "filter",
+          "param": "tissueBrush",
+          "fields": {
+            "x": "galleryX",
+            "y": "galleryY"
+          },
+          "empty": true
+        },
+        {
+          "type": "branch",
+          "transform": [
+            {
+              "type": "aggregate",
+              "groupby": ["section"],
+              "ops": ["count"],
+              "as": ["brushedCount"],
+              "fields": ["section"]
+            },
+            {
+              "type": "publish",
+              "dataset": "brushedSectionCounts"
+            }
+          ]
+        },
+        {
+          "type": "branch",
+          "transform": [
+            {
+              "type": "aggregate",
+              "groupby": ["region"],
+              "fields": ["region"],
+              "ops": ["count"],
+              "as": ["brushedCount"]
+            },
+            {
+              "type": "publish",
+              "dataset": "brushedRegionCounts"
+            }
+          ]
+        },
+        {
+          "type": "publish",
+          "dataset": "brushedCells"
+        }
+      ]
+    }
+  ]
+}

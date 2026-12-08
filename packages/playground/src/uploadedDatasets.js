@@ -55,11 +55,12 @@ function collectMissingNamedData(value, inheritedDeclarations, missing) {
         );
     } else if (value && typeof value == "object") {
         const object = /** @type {Record<string, any>} */ (value);
-        const declarations = isObject(object.datasets)
-            ? new Set([
-                  ...inheritedDeclarations,
-                  ...Object.keys(object.datasets),
-              ])
+        const localNames = isObject(object.datasets)
+            ? Object.keys(object.datasets)
+            : [];
+        collectPublishedDataNames(object.transform, localNames);
+        const declarations = localNames.length
+            ? new Set([...inheritedDeclarations, ...localNames])
             : inheritedDeclarations;
 
         if (isNamedData(object.data)) {
@@ -77,6 +78,26 @@ function collectMissingNamedData(value, inheritedDeclarations, missing) {
                 collectMissingNamedData(child, declarations, missing);
             }
         });
+    }
+}
+
+/**
+ * Branches publish datasets in their owning view's scope.
+ * @param {unknown} transforms
+ * @param {string[]} names
+ */
+function collectPublishedDataNames(transforms, names) {
+    if (!Array.isArray(transforms)) return;
+
+    for (const transform of transforms) {
+        if (
+            transform?.type === "publish" &&
+            typeof transform.dataset === "string"
+        ) {
+            names.push(transform.dataset);
+        } else if (transform?.type === "branch") {
+            collectPublishedDataNames(transform.transform, names);
+        }
     }
 }
 
