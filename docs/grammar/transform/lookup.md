@@ -100,13 +100,13 @@ The result is:
 | B   | A         | Beta  | Alpha        |
 | C   | X         | Gamma | null         |
 
-Self-input lookup reads all rows from one input file or inline dataset before
-emitting results. Results preserve the original input order. Reading all rows
-first allows a row to match another row that appears later in the data.
+Self-input lookup reads every row in the batch before emitting results in the
+original input order. This allows a row to match another row that appears later
+in the batch.
 
-When a data source loads multiple files, each file is indexed separately. Keys
-in different files neither match nor conflict. Likewise, if upstream data has
-been divided into facets, each facet is indexed separately.
+The transform indexes each facet independently, including rows from all files
+in that facet. For unfaceted data, it indexes each file batch separately. Keys
+in different batches neither match nor conflict.
 
 With lazy or incrementally loaded genomic data, a self-input lookup can only
 match rows loaded together. For example, a structural-variant mate outside the

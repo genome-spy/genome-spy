@@ -1,5 +1,6 @@
 import { accessor, compare } from "vega-util";
 import { rowCount, separateRepeatedRows } from "../block.js";
+import { iterateFilePartitions } from "../blockRows.js";
 import { bindField, fieldPath, markDenseColumn } from "../fields.js";
 import partitionRows, { contiguousGroups } from "../kernels/partitionRows.js";
 import { prepareWindow, evaluateWindow } from "../kernels/windowPartition.js";
@@ -55,77 +56,86 @@ export function createWindow(spec, locate = fieldPath) {
     const sortPaths =
         sort &&
         [sort.field].flat().map((name, i) => locate(name, "field", i, sort));
+
+    /**
+     * @param {import("../block.js").Facet} facet
+     * @param {readonly Block[]} inputBlocks
+     */
+    function runPartition(facet, inputBlocks) {
+        const blocks = inputBlocks.map(separateRepeatedRows);
+        const { rows, blockIndices, physicalRows, bind } = windowRows(blocks);
+        const plan = prepared.bind(bind);
+        const groupKeys = groupPaths.map(bind);
+        const compareRows = sortPaths
+            ? compare(
+                  sortPaths.map((path) => accessor(bind(path))),
+                  sort.order
+              )
+            : undefined;
+        // Group ends are relative to the complete facet.
+        const contiguous =
+            inputBlocks === facet.blocks &&
+            getContiguousGroups(facet, groupPaths);
+        const groups = contiguous
+            ? contiguousGroups(rows, groupKeys, contiguous.ends)
+            : partitionRows(rows, groupKeys);
+        const outputs = blocks.map((block) =>
+            plan.outputFields.map(() => new Array(block.length))
+        );
+        for (const group of groups) {
+            if (!group.length) continue;
+            if (compareRows) group.sort(compareRows);
+            const first = blockIndices[group[0]];
+            const block = blocks[first];
+            // The evaluator can write directly when partition and block positions agree.
+            const direct =
+                !plan.sharedFrame &&
+                !block.selection &&
+                group.length === block.length &&
+                group.every(
+                    (row, i) =>
+                        blockIndices[row] === first && physicalRows[row] === i
+                );
+            const result = evaluateWindow(
+                group,
+                plan,
+                compareRows,
+                direct ? outputs[first] : undefined
+            );
+            if (direct) continue;
+            for (let index = 0; index < group.length; index++) {
+                const ordinal = group[index];
+                const row = physicalRows[ordinal];
+                const columns = outputs[blockIndices[ordinal]];
+                for (let i = 0; i < columns.length; i++)
+                    columns[i][row] = result[i][plan.sharedFrame ? 0 : index];
+            }
+        }
+
+        return blocks.map((block, blockIndex) => ({
+            ...block,
+            columns: {
+                ...block.columns,
+                ...Object.fromEntries(
+                    plan.outputFields.map((name, i) => {
+                        const column = outputs[blockIndex][i];
+                        if (!block.selection) markDenseColumn(column);
+                        return [name, column];
+                    })
+                ),
+            },
+        }));
+    }
+
     return {
         name: spec.type,
         run(table) {
-            const output = table.map((facet) => {
-                const blocks = facet.blocks.map(separateRepeatedRows);
-                const { rows, blockIndices, physicalRows, bind } =
-                    windowRows(blocks);
-                const plan = prepared.bind(bind);
-                const groupKeys = groupPaths.map(bind);
-                const compareRows = sortPaths
-                    ? compare(
-                          sortPaths.map((path) => accessor(bind(path))),
-                          sort.order
-                      )
-                    : undefined;
-                const contiguous = getContiguousGroups(facet, groupPaths);
-                const groups = contiguous
-                    ? contiguousGroups(rows, groupKeys, contiguous.ends)
-                    : partitionRows(rows, groupKeys);
-                const outputs = blocks.map((block) =>
-                    plan.outputFields.map(() => new Array(block.length))
-                );
-                for (const group of groups) {
-                    if (!group.length) continue;
-                    if (compareRows) group.sort(compareRows);
-                    const first = blockIndices[group[0]];
-                    const block = blocks[first];
-                    // The evaluator can write directly when partition and block positions agree.
-                    const direct =
-                        !plan.sharedFrame &&
-                        !block.selection &&
-                        group.length === block.length &&
-                        group.every(
-                            (row, i) =>
-                                blockIndices[row] === first &&
-                                physicalRows[row] === i
-                        );
-                    const result = evaluateWindow(
-                        group,
-                        plan,
-                        compareRows,
-                        direct ? outputs[first] : undefined
-                    );
-                    if (direct) continue;
-                    for (let index = 0; index < group.length; index++) {
-                        const ordinal = group[index];
-                        const row = physicalRows[ordinal];
-                        const columns = outputs[blockIndices[ordinal]];
-                        for (let i = 0; i < columns.length; i++)
-                            columns[i][row] =
-                                result[i][plan.sharedFrame ? 0 : index];
-                    }
-                }
-                return {
-                    ...facet,
-                    blocks: blocks.map((block, blockIndex) => ({
-                        ...block,
-                        columns: {
-                            ...block.columns,
-                            ...Object.fromEntries(
-                                plan.outputFields.map((name, i) => {
-                                    const column = outputs[blockIndex][i];
-                                    if (!block.selection)
-                                        markDenseColumn(column);
-                                    return [name, column];
-                                })
-                            ),
-                        },
-                    })),
-                };
-            });
+            const output = table.map((facet) => ({
+                ...facet,
+                blocks: iterateFilePartitions(facet)
+                    .flatMap(({ blocks }) => runPartition(facet, blocks))
+                    .toArray(),
+            }));
             return preserveOrdering(table, output, changes);
         },
     };

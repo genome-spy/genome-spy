@@ -23,6 +23,27 @@ export function* blockRows(blocks) {
 }
 
 /**
+ * A real facet is one partition. Otherwise, each contiguous run from a
+ * physical file is a partition, including multiple blocks from that file.
+ * @param {import("./block.js").Facet} facet
+ * @returns {Generator<{file: unknown, blocks: readonly Block[]}, void>}
+ */
+export function* iterateFilePartitions({ key, blocks }) {
+    let start = 0;
+    let file = key === null ? blocks[0]?.file : undefined;
+    if (key === null) {
+        for (let i = 1; i < blocks.length; i++) {
+            const nextFile = blocks[i].file;
+            if (nextFile === file) continue;
+            yield { file, blocks: blocks.slice(start, i) };
+            start = i;
+            file = nextFile;
+        }
+    }
+    yield { file, blocks: start ? blocks.slice(start) : blocks };
+}
+
+/**
  * Bind readers once for each column set. Sorted runs can share that set while
  * carrying distinct selections, so the logical block is not the cache key.
  * @template T

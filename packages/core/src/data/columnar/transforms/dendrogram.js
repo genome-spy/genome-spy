@@ -1,4 +1,8 @@
-import { blockRows, bindBlockRowField } from "../blockRows.js";
+import {
+    blockRows,
+    bindBlockRowField,
+    iterateFilePartitions,
+} from "../blockRows.js";
 import { fieldPath } from "../fields.js";
 import {
     dendrogramFields,
@@ -62,16 +66,10 @@ export function createDendrogram(spec, compile) {
                         "Publishing dendrograms do not support facets."
                     );
 
-                // A facet defines one tree. Without facets, each physical file is a tree.
-                const trees =
-                    facet.key === null
-                        ? [
-                              ...Map.groupBy(
-                                  facet.blocks.filter(rowCount),
-                                  (block) => block.file
-                              ).values(),
-                          ]
-                        : [facet.blocks];
+                const trees = iterateFilePartitions(facet)
+                    .map(({ blocks }) => blocks)
+                    .filter((blocks) => blocks.some(rowCount))
+                    .toArray();
                 if (publishing && trees.length > 1)
                     throw new Error(
                         "Publishing dendrograms require one tree per completed flow."

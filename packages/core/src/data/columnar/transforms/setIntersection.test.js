@@ -267,6 +267,32 @@ describe("SetIntersection transform", () => {
         ).toThrow(/field must contain finite scalar values/);
     });
 
+    test("keeps conflicting memberships separate across un-faceted files", () => {
+        const operator = createSetIntersection({
+            type: "setIntersection",
+            element: "element",
+            set: "set",
+            membership: "included",
+        });
+        const firstFile = { url: "first" };
+        const secondFile = { url: "second" };
+        const blocks = [
+            packRows([{ element: "A", set: "S", included: true }], firstFile),
+            packRows([{ element: "B", set: "S", included: true }], firstFile),
+            packRows([{ element: "A", set: "S", included: false }], secondFile),
+        ];
+        const result = operator.run([{ key: null, blocks }], {}, {});
+
+        expect(readRows(result)).toMatchObject([
+            { profileKey: "1", profileSize: 2 },
+            { profileKey: "0", profileSize: 1 },
+        ]);
+        expect(result[0].blocks.map(({ file }) => file)).toEqual([
+            firstFile,
+            secondFile,
+        ]);
+    });
+
     test("combines memberships across files within each facet", () => {
         const operator = createSetIntersection({
             type: "setIntersection",

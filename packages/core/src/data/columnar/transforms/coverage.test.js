@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, onTestFinished, test, vi } from "vitest";
 import { createCoverage } from "./coverage.js";
 import { packRows } from "../fromRows.js";
 import { readRows, runRows } from "../tests/fixtures.js";
@@ -286,6 +286,50 @@ test("uses output aliases and combines files only within a facet", () => {
     ]);
     expect(readRows([result[2]])).toEqual([
         { contig: "chr1", from: 1, to: 2, depth: 3 },
+    ]);
+});
+
+test("coverage spans retain their file partitions for self-input lookup", async () => {
+    const interval = { start: 0, end: 1 };
+    vi.stubGlobal("fetch", async (/** @type {string} */ url) =>
+        Response.json(
+            url.endsWith("first.json") ? [interval] : [interval, interval]
+        )
+    );
+    onTestFinished(() => {
+        vi.unstubAllGlobals();
+    });
+
+    const { view } = await createHeadlessEngine({
+        data: { url: ["first.json", "second.json"] },
+        transform: [
+            { type: "coverage", start: "start", end: "end" },
+            {
+                type: "lookup",
+                from: { source: "input" },
+                key: "start",
+                fields: "start",
+                values: ["coverage"],
+                as: ["matchedCoverage"],
+            },
+        ],
+        mark: "rect",
+        encoding: {
+            x: { field: "start", type: "quantitative" },
+            x2: { field: "end" },
+        },
+    });
+    onTestFinished(() => view.disposeSubtree());
+
+    // Both files contain the same start key. Each span must match its own file.
+    expect(
+        Array.from(
+            view.getDataReadout().getData(),
+            ({ coverage, matchedCoverage }) => [coverage, matchedCoverage]
+        )
+    ).toEqual([
+        [1, 1],
+        [2, 2],
     ]);
 });
 

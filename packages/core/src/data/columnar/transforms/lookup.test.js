@@ -5,7 +5,7 @@ import { packRows } from "../fromRows.js";
 import { readRows } from "../tests/fixtures.js";
 import { createLookup } from "./lookup.js";
 
-test("scopes self lookup by file and supports forward references", () => {
+test("scopes self lookup by contiguous file run and supports forward references", () => {
     const records = (/** @type {number} */ length) => [
         { id: "a", target: "b", length: 1 },
         { id: "b", target: "missing", length },
@@ -14,7 +14,11 @@ test("scopes self lookup by file and supports forward references", () => {
     const table = [
         {
             key: null,
-            blocks: [packRows(records(3), "A"), packRows(records(7), "B")],
+            blocks: [
+                ...records(3).map((row) => packRows([row], "A")),
+                packRows(records(7), "B"),
+                packRows(records(11), "A"),
+            ],
         },
     ];
     const lookup = createLookup(
@@ -27,7 +31,7 @@ test("scopes self lookup by file and supports forward references", () => {
             { length: output.rowCount },
             (_, i) => output.readRow(i).match
         )
-    ).toEqual([3, null, 7, null]);
+    ).toEqual([3, null, 7, null, 11, null]);
 });
 
 test("reads single-key matches across side blocks in selected order", () => {

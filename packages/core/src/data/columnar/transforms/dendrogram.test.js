@@ -235,7 +235,7 @@ test("preserves file schemas for one tree spanning a facet", () => {
     ]);
 });
 
-test("lays out independent ungrouped file trees even when their keys overlap", () => {
+test("lays out independent trees for disjoint file runs with overlapping keys", () => {
     const operator = createDendrogram(params);
     /** @type {{id: string, parent: null, height: number}} */
     const root = { id: "root", parent: null, height: 1 };
@@ -248,6 +248,7 @@ test("lays out independent ungrouped file trees even when their keys overlap", (
                 packRows([root], "first"),
                 packRows([leaf], "first"),
                 packRows([{ ...root, height: 10 }, leaf], "second"),
+                packRows([{ ...root, height: 100 }, leaf], "first"),
             ],
         },
     ];
@@ -256,9 +257,10 @@ test("lays out independent ungrouped file trees even when their keys overlap", (
     expect(edges[0].blocks.map(({ file }) => file)).toEqual([
         "first",
         "second",
+        "first",
     ]);
     expect(readRows(edges).map(({ sourceHeight }) => sourceHeight)).toEqual([
-        1, 10,
+        1, 10, 100,
     ]);
 });
 

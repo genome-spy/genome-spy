@@ -1,5 +1,6 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, onTestFinished, test } from "vitest";
 import { initializeColumnarViewData } from "../../columnarViewBinding.js";
+import { createHeadlessEngine } from "../../../genomeSpy/headlessBootstrap.js";
 import { createTestViewContext } from "../../../view/testUtils.js";
 import { snapshot } from "../collector.js";
 import { bindField } from "../fields.js";
@@ -95,6 +96,42 @@ test("writes distinct results for repeated occurrences of a block", () => {
     expect(table[0].blocks.map(({ file }) => file)).toEqual([
         "source",
         "source",
+    ]);
+});
+
+test("window and joinaggregate calculate independently for each URL", async () => {
+    const { view } = await createHeadlessEngine({
+        data: {
+            url: [[{ value: 10 }, { value: 20 }], [{ value: 40 }]].map(
+                (rows) =>
+                    "data:application/json," +
+                    encodeURIComponent(JSON.stringify(rows))
+            ),
+            format: { type: "json" },
+        },
+        transform: [
+            {
+                type: "window",
+                ops: ["row_number", "sum"],
+                fields: [null, "value"],
+                as: ["rank", "running"],
+            },
+            {
+                type: "joinaggregate",
+                ops: ["sum"],
+                fields: ["value"],
+                as: ["total"],
+            },
+        ],
+        mark: "point",
+        encoding: { x: { field: "value", type: "quantitative" } },
+    });
+    onTestFinished(() => view.disposeSubtree());
+
+    expect([...view.getDataReadout().getData()]).toMatchObject([
+        { value: 10, rank: 1, running: 10, total: 30 },
+        { value: 20, rank: 2, running: 30, total: 30 },
+        { value: 40, rank: 1, running: 40, total: 40 },
     ]);
 });
 
@@ -533,8 +570,8 @@ describe("Window transform", () => {
                 {
                     key: ["A"],
                     blocks: [
-                        packRows([{ value: 1 }]),
-                        packRows([{ value: 2 }]),
+                        packRows([{ value: 1 }], "file1"),
+                        packRows([{ value: 2 }], "file2"),
                     ],
                 },
                 { key: ["B"], blocks: [packRows([{ value: 3 }])] },

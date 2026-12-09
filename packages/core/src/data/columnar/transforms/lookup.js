@@ -5,6 +5,7 @@ import {
     bindBlockRowField,
     bindSharedFields,
     blockRows,
+    iterateFilePartitions,
 } from "../blockRows.js";
 import { bindField, fieldPath, getColumn, markDenseColumn } from "../fields.js";
 
@@ -214,35 +215,15 @@ export function createLookup(
         name: "lookup",
         run(table, _parameters, sides) {
             if (self) {
-                return table.map((facet) => {
-                    if (facet.key !== null) {
-                        const lookup = prepare(facet.blocks);
-                        return {
-                            ...facet,
-                            blocks: facet.blocks.map((block) =>
-                                extend(block, lookup)
-                            ),
-                        };
-                    }
-                    /** @type {Map<unknown, Block[]>} */
-                    const files = new Map();
-                    for (const block of facet.blocks) {
-                        if (!files.has(block.file)) files.set(block.file, []);
-                        files.get(block.file).push(block);
-                    }
-                    const indexes = new Map(
-                        Array.from(files, ([file, blocks]) => [
-                            file,
-                            prepare(blocks),
-                        ])
-                    );
-                    return {
-                        ...facet,
-                        blocks: facet.blocks.map((block) =>
-                            extend(block, indexes.get(block.file))
-                        ),
-                    };
-                });
+                return table.map((facet) => ({
+                    ...facet,
+                    blocks: iterateFilePartitions(facet)
+                        .flatMap(({ blocks }) => {
+                            const lookup = prepare(blocks);
+                            return blocks.map((block) => extend(block, lookup));
+                        })
+                        .toArray(),
+                }));
             }
             const foreign = sides[side];
             if (!foreign)
