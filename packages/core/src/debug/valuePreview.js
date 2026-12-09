@@ -1,3 +1,5 @@
+import { listSize, readListElement } from "../data/columnar/nestedColumns.js";
+
 const MAX_PREVIEW_DEPTH = 3;
 const MAX_PREVIEW_KEYS = 12;
 const MAX_PREVIEW_ITEMS = 8;
@@ -22,13 +24,11 @@ export function previewValue(value, depth = 0) {
     }
 
     if (Array.isArray(value)) {
-        const preview = value
-            .slice(0, MAX_PREVIEW_ITEMS)
-            .map((item) => previewValue(item, depth + 1));
-        if (value.length > MAX_PREVIEW_ITEMS) {
-            preview.push(`... ${value.length - MAX_PREVIEW_ITEMS} more items`);
-        }
-        return preview;
+        return previewArray(
+            value.slice(0, MAX_PREVIEW_ITEMS),
+            value.length,
+            depth
+        );
     }
 
     /** @type {Record<string, any>} */
@@ -40,6 +40,33 @@ export function previewValue(value, depth = 0) {
     }
     if (keys.length > MAX_PREVIEW_KEYS) {
         preview["..."] = `${keys.length - MAX_PREVIEW_KEYS} more keys`;
+    }
+    return preview;
+}
+
+/**
+ * Read only the entries that will be displayed.
+ * @param {import("../data/columnar/nestedColumns.js").List} list
+ * @param {number} row
+ */
+export function previewList(list, row) {
+    const length = listSize(list, row);
+    const items = Array.from(
+        { length: Math.min(length, MAX_PREVIEW_ITEMS) },
+        (_, index) => readListElement(list, row, index)
+    );
+    return previewArray(items, length, 0);
+}
+
+/**
+ * @param {unknown[]} items
+ * @param {number} length
+ * @param {number} depth
+ */
+function previewArray(items, length, depth) {
+    const preview = items.map((item) => previewValue(item, depth + 1));
+    if (length > items.length) {
+        preview.push(`... ${length - items.length} more items`);
     }
     return preview;
 }

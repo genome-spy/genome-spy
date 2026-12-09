@@ -52,7 +52,7 @@ Each subtree's leaves must form a contiguous run in the ordered leaf sequence;
 indices may have gaps. Input row order does not determine leaf order.
 
 With faceted data, each facet is processed as a separate tree. Otherwise, each
-input file is processed as a separate tree.
+file batch is processed as a separate tree.
 
 For a data-preparation workflow, see the
 [clustered heatmap example](../../examples/generic/clustered-heatmap.md#preparing-the-data).

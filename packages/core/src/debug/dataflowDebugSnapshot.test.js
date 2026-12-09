@@ -1,8 +1,23 @@
 import { describe, expect, onTestFinished, test, vi } from "vitest";
 import * as block from "../data/columnar/block.js";
+import * as nested from "../data/columnar/nestedColumns.js";
 import "../data/formats/parquet.js";
 import { createTestEmbed } from "../view/embedTestUtils.js";
 import { createDataflowDebugSnapshot } from "./dataflowDebugSnapshot.js";
+
+/**
+ * @param {import("../view/view.js").default} view
+ */
+function inspectDataflow(view) {
+    const ids = new Map();
+    return createDataflowDebugSnapshot(view.context.dataFlow, {
+        getDebugId: (object) => {
+            if (!ids.has(object)) ids.set(object, String(ids.size));
+            return ids.get(object);
+        },
+        rootView: view,
+    });
+}
 
 describe("createDataflowDebugSnapshot", () => {
     test("summarizes columnar dataflow nodes and publications", async () => {
@@ -15,18 +30,7 @@ describe("createDataflowDebugSnapshot", () => {
             },
         });
 
-        const ids = new WeakMap();
-        let nextId = 0;
-        const snapshot = createDataflowDebugSnapshot(view.context.dataFlow, {
-            getDebugId: (object) => {
-                if (!ids.has(object)) {
-                    nextId += 1;
-                    ids.set(object, "d" + String(nextId));
-                }
-                return ids.get(object);
-            },
-            rootView: view,
-        });
+        const snapshot = inspectDataflow(view);
 
         const source = snapshot.nodes.find(
             (node) => node.id === snapshot.sourceIds[0]
@@ -130,5 +134,35 @@ describe("createDataflowDebugSnapshot", () => {
         expect(source.first).toBeNull();
         expect(source.params).toBeUndefined();
         expect(materialize).not.toHaveBeenCalled();
+    });
+
+    test("previews a prefix of a list row before fieldless flatten", async () => {
+        const rows = Array.from({ length: 10 }, (_, x) => ({ x: x + 1 }));
+        const { root: view } = await createTestEmbed({
+            data: { values: [rows, [{ x: 11 }]] },
+            transform: [{ type: "flatten" }],
+            mark: "point",
+            encoding: {
+                x: { field: "x", type: "quantitative" },
+            },
+        });
+
+        const readCell = vi.spyOn(nested, "readCell");
+        onTestFinished(() => readCell.mockRestore());
+
+        const snapshot = inspectDataflow(view);
+        expect(
+            snapshot.nodes.find((node) => node.id === snapshot.sourceIds[0])
+        ).toMatchObject({
+            first: [...rows.slice(0, 8), "... 2 more items"],
+            count: 2,
+        });
+        expect(readCell).not.toHaveBeenCalledWith(
+            expect.objectContaining({ kind: "list" }),
+            expect.any(Number)
+        );
+        expect(
+            snapshot.nodes.find((node) => node.label === "flatten")
+        ).toMatchObject({ first: { x: 1 }, count: 11 });
     });
 });

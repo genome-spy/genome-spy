@@ -1,11 +1,15 @@
+import * as hyparquet from "hyparquet";
 import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { createDataflowDebugSnapshot } from "../../debug/dataflowDebugSnapshot.js";
 import { createHeadlessEngine } from "../../genomeSpy/headlessBootstrap.js";
 import { createViewMutationApi } from "../../view/viewMutationApi.js";
+import { readProjectedParquetUrl } from "../formats/parquetColumns.js";
 import {
     parquetExpectedRows,
     parquetFixture,
 } from "../formats/parquet.test.fixture.js";
+
+vi.mock("hyparquet", { spy: true });
 
 const data = { url: "https://example.org/data.parquet" };
 
@@ -13,7 +17,17 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
-test.each(["ranges", "full response", "failed slice", "failed body"])(
+const rangeResponseModes = [
+    "ranges",
+    "full response",
+    "failed slice",
+    "failed body",
+    "missing ETag",
+    "weak ETag",
+    "changed ETag",
+];
+
+test.each(rangeResponseModes)(
     "reads projected Parquet columns with %s",
     async (mode) => {
         // Keep the footer farther from the data than the reader's initial tail fetch.
@@ -35,12 +49,21 @@ test.each(["ranges", "full response", "failed slice", "failed body"])(
             if (range && mode !== "full response") {
                 const start = Number(range[1]);
                 const end = Number(range[2]);
-                const options = {
-                    status: 206,
-                    headers: {
-                        "content-range": `bytes ${start}-${end}/${bytes.length}`,
-                    },
-                };
+                const headers = new Headers({
+                    "content-range": `bytes ${start}-${end}/${bytes.length}`,
+                });
+                if (
+                    mode !== "missing ETag" &&
+                    (mode !== "changed ETag" || end !== 0)
+                ) {
+                    let etag = '"first"';
+                    if (mode === "weak ETag") etag = 'W/"first"';
+                    // Change the revision on the column read after the footer.
+                    if (mode === "changed ETag" && start > 0 && end < footer)
+                        etag = '"second"';
+                    headers.set("etag", etag);
+                }
+                const options = { status: 206, headers };
                 if (
                     (mode === "failed body" || mode === "failed slice") &&
                     end !== 0
@@ -115,13 +138,58 @@ test.each(["ranges", "full response", "failed slice", "failed body"])(
             loaded: ["value"],
             requested: [["value"]],
         });
-        if (mode === "ranges") expect(transferred).toBeLessThan(bytes.length);
+        if (
+            mode === "ranges" ||
+            mode === "missing ETag" ||
+            mode === "weak ETag"
+        )
+            expect(transferred).toBeLessThan(bytes.length);
         else if (mode === "full response") expect(fetch).toHaveBeenCalledOnce();
         else if (mode === "failed slice")
             expect(transferred).toBe(parquetFixture.length + 1);
+        else if (mode === "changed ETag")
+            expect(
+                new Headers(fetch.mock.lastCall[1].headers).has("range")
+            ).toBe(false);
         else expect(transferred).toBe(bytes.length + 1);
     }
 );
+
+test("restarts a Parquet read when a decoder error masks a failed range", async () => {
+    const read = vi
+        .mocked(hyparquet.parquetRead)
+        .mockImplementationOnce(async ({ file }) => {
+            // The decoder can report a sibling column's error after all ranges settle.
+            await Promise.allSettled([file.slice(4, 5)]);
+            throw new Error("Cannot decode column");
+        });
+    onTestFinished(() => read.mockRestore());
+
+    /** @type {typeof globalThis.fetch} */
+    const fetch = async (_url, init) => {
+        const range = new Headers(init.headers).get("range");
+        const [start, end] = range.slice(6).split("-").map(Number);
+        return new Response(parquetFixture.subarray(start, end + 1), {
+            status: 206,
+            headers: {
+                "content-range": `bytes ${start}-${end}/${parquetFixture.length}`,
+                etag: start === 4 ? '"second"' : '"first"',
+            },
+        });
+    };
+    vi.stubGlobal("fetch", fetch);
+
+    const download = vi.fn(async () => parquetFixture.buffer);
+    const block = await readProjectedParquetUrl({
+        file: { type: "file", url: data.url },
+        fields: ["value"],
+        signal: new AbortController().signal,
+        download,
+    });
+
+    expect(download).toHaveBeenCalledExactlyOnceWith(undefined);
+    expect(Array.from(block.columns.value)).toEqual([10, 20]);
+});
 
 test("shares equal Parquet projections and attaches new column requirements independently", async () => {
     const fetch = vi.fn(async () => new Response(parquetFixture));

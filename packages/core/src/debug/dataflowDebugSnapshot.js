@@ -1,4 +1,4 @@
-import { previewValue } from "./valuePreview.js";
+import { previewList, previewValue } from "./valuePreview.js";
 import {
     materializeRow,
     physicalIndex,
@@ -26,7 +26,7 @@ import {
  * @prop {string[]} childIds
  * @prop {string} label
  * @prop {number} count
- * @prop {Record<string, any> | null} first
+ * @prop {Record<string, any> | unknown[] | null} first
  * @prop {boolean} completed
  * @prop {boolean} initialized
  * @prop {boolean} disposed
@@ -85,10 +85,12 @@ function snapshotColumnarDataflow(
         for (const { blocks } of node.table ?? []) {
             for (const block of blocks) {
                 const length = rowCount(block);
-                if (includeValues && first === null && length && !block.root)
-                    first = previewValue(
-                        materializeRow(block, physicalIndex(block, 0))
-                    );
+                if (includeValues && !count && length) {
+                    const row = physicalIndex(block, 0);
+                    first = block.root
+                        ? previewList(block.root, row)
+                        : previewValue(materializeRow(block, row));
+                }
                 count += length;
 
                 const names = Object.keys(block.columns);

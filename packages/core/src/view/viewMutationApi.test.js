@@ -1,3 +1,4 @@
+import { runInNewContext } from "node:vm";
 import { tableFromArrays, tableToIPC } from "@uwdata/flechette";
 import { formats } from "vega-loader";
 import { assert, describe, expect, onTestFinished, test, vi } from "vitest";
@@ -379,8 +380,17 @@ describe("ViewMutationApi", () => {
         datasets.setColumns("results", { length: 0, columns: {} });
         expect(getCollectorValues(view)).toEqual([]);
 
-        datasets.set("results", [{ value: 5, label: "row" }]);
-        expect(getCollectorValues(view)).toEqual([10]);
+        // A separate realm gives the row a different Object.prototype.
+        const foreignRow = runInNewContext('({ value: 5, label: "row" })');
+        class Result {
+            value = 6;
+
+            get inherited() {
+                throw new Error("Inherited getter ran");
+            }
+        }
+        datasets.set("results", [foreignRow, new Result()]);
+        expect(getCollectorValues(view)).toEqual([10, 12]);
     });
 
     test("loads top-level Parquet data from memory", async () => {

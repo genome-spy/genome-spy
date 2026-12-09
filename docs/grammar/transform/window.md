@@ -73,8 +73,9 @@ is outside the frame.
 
 ## Batches
 
-The transform calculates each data-flow batch independently. A window never
-crosses a file or facet batch boundary.
+The transform calculates each facet independently, including rows from all
+files in that facet. For unfaceted data, each file batch starts a new
+calculation.
 
 ## Example
 

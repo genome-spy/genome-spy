@@ -1,4 +1,8 @@
-import { blockRows, bindBlockRowField } from "../blockRows.js";
+import {
+    blockRows,
+    bindBlockRowField,
+    iterateFilePartitions,
+} from "../blockRows.js";
 import { fieldPath } from "../fields.js";
 import {
     dendrogramFields,
@@ -62,24 +66,19 @@ export function createDendrogram(spec, compile) {
                         "Publishing dendrograms do not support facets."
                     );
 
-                // A facet defines one tree. Without facets, each physical file is a tree.
-                const trees =
-                    facet.key === null
-                        ? [
-                              ...Map.groupBy(
-                                  facet.blocks.filter(rowCount),
-                                  (block) => block.file
-                              ).values(),
-                          ]
-                        : [facet.blocks];
-                if (publishing && trees.length > 1)
+                const trees = iterateFilePartitions(facet).toArray();
+                if (
+                    publishing &&
+                    trees.filter(({ blocks }) => blocks.some(rowCount)).length >
+                        1
+                )
                     throw new Error(
                         "Publishing dendrograms require one tree per completed flow."
                     );
 
-                const blocks = trees.flatMap((tree) => {
+                const blocks = trees.flatMap(({ file, blocks }) => {
                     const { nodes, categories } = layoutDendrogram(
-                        Array.from(blockRows(tree)),
+                        Array.from(blockRows(blocks)),
                         access,
                         () => order
                     );
@@ -92,9 +91,13 @@ export function createDendrogram(spec, compile) {
                         nodes.values().filter((node) => node.parent),
                         [(node) => node.row.block.file]
                     );
-                    return Array.from(runs, (edges) =>
-                        writeEdges(edges, names, anchor)
+                    const edges = Array.from(runs, (run) =>
+                        writeEdges(run, names, anchor)
                     );
+                    // An edge-free tree can separate two runs of the same file.
+                    if (!edges.length && trees.length > 1)
+                        edges.push({ file, length: 0, columns: {} });
+                    return edges;
                 });
                 return { ...facet, blocks };
             });

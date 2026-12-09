@@ -1,5 +1,7 @@
 import { expect, test } from "vitest";
+import { createCollect } from "./collect.js";
 import { createDendrogram } from "./dendrogram.js";
+import { createLookup } from "./lookup.js";
 import { createRegexFold } from "./regexFold.js";
 import { packRows } from "../fromRows.js";
 import { readRows, runRows } from "../tests/fixtures.js";
@@ -235,7 +237,7 @@ test("preserves file schemas for one tree spanning a facet", () => {
     ]);
 });
 
-test("lays out independent ungrouped file trees even when their keys overlap", () => {
+test("lays out independent trees for disjoint file runs with overlapping keys", () => {
     const operator = createDendrogram(params);
     /** @type {{id: string, parent: null, height: number}} */
     const root = { id: "root", parent: null, height: 1 };
@@ -248,6 +250,7 @@ test("lays out independent ungrouped file trees even when their keys overlap", (
                 packRows([root], "first"),
                 packRows([leaf], "first"),
                 packRows([{ ...root, height: 10 }, leaf], "second"),
+                packRows([{ ...root, height: 100 }, leaf], "first"),
             ],
         },
     ];
@@ -256,9 +259,53 @@ test("lays out independent ungrouped file trees even when their keys overlap", (
     expect(edges[0].blocks.map(({ file }) => file)).toEqual([
         "first",
         "second",
+        "first",
     ]);
     expect(readRows(edges).map(({ sourceHeight }) => sourceHeight)).toEqual([
-        1, 10,
+        1, 10, 100,
+    ]);
+});
+
+test("an edge-free tree keeps file runs separate for self lookup", () => {
+    const collect = createCollect({ sort: { field: "order" } });
+    const dendrogram = createDendrogram(params);
+    const lookup = createLookup(
+        { key: "targetId", values: ["sourceHeight"], as: ["matchedHeight"] },
+        { self: true }
+    );
+    /** @type {{id: string, parent: null, height: number}} */
+    const root = { id: "root", parent: null, height: 1 };
+    const leaf = { id: "leaf", parent: "root", height: 0, row: 0 };
+    const sorted = collect.run(
+        [
+            {
+                key: null,
+                blocks: [
+                    packRows(
+                        [
+                            { ...root, order: 0 },
+                            { ...leaf, order: 1 },
+                            { ...root, height: 10, order: 3 },
+                            { ...leaf, order: 4 },
+                        ],
+                        "a"
+                    ),
+                    packRows([{ ...root, row: 0, order: 2 }], "b"),
+                ],
+            },
+        ],
+        {},
+        {}
+    );
+    const edges = dendrogram.run(sorted, {}, {});
+
+    expect(
+        readRows(lookup.run(edges, {}, {})).map(
+            ({ sourceHeight, matchedHeight }) => [sourceHeight, matchedHeight]
+        )
+    ).toEqual([
+        [1, 1],
+        [10, 10],
     ]);
 });
 
