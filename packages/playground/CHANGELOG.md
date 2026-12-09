@@ -1,5 +1,165 @@
 # Change Log
 
+## 1.4.0
+
+### Minor Changes
+
+- Save PNG and SVG in Playground with the same export dialogs as GenomeSpy App.
+
+  Playground offers separate Save PNG and Save SVG actions. The PNG dialog
+  supports scale and background settings, and the SVG dialog previews which
+  layers will be rasterized. Playground's toolbar menus support keyboard
+  navigation and announce the selected renderer.
+
+  App and Playground use controls from the standalone
+  `@genome-spy/ui-components` package. App gains keyboard-accessible tabs,
+  accessible labels for selection and threshold controls, and a
+  keyboard-scrollable data preview. Escape clears the MultiSelect search while
+  preserving selected values. Applications can theme the shared controls and
+  native form fields with scoped CSS custom properties.
+  ([#756](https://github.com/genome-spy/genome-spy/pull/756))
+  [@tuner](https://github.com/tuner)
+
+### Patch Changes
+
+- Keep the Playground editor and visualization usable when browser storage is
+  blocked or full, and show when local autosave is unavailable.
+  ([`81ff68b`](https://github.com/genome-spy/genome-spy/commit/81ff68b0889de1dde10562778e3ccc0918063404))
+  [@tuner](https://github.com/tuner)
+- Preserve focus on Playground parameter controls when example documentation
+  loads.
+  ([`896dce3`](https://github.com/genome-spy/genome-spy/commit/896dce3bbc8d7a022103136f25561ae22141c1d4))
+  [@tuner](https://github.com/tuner)
+- Keep keyboard focus inside the Playground Examples drawer while it is open and
+  give the Examples and Export Image dialogs accessible names.
+  ([`59bfc5a`](https://github.com/genome-spy/genome-spy/commit/59bfc5ae7591f55868a2dfb8349f6ce7da2105d2))
+  [@tuner](https://github.com/tuner)
+- Keep Playground toolbar menus centered in browsers without CSS anchor
+  positioning.
+  ([`c9d6d21`](https://github.com/genome-spy/genome-spy/commit/c9d6d214d212458d773ae5918aa6e091bfcfd70e))
+  [@tuner](https://github.com/tuner)
+- Open Playground specs that use the `publish` transform without prompting for
+  file uploads for datasets computed by the spec.
+  ([`cbdcea5`](https://github.com/genome-spy/genome-spy/commit/cbdcea55b190cc1b4c2c979cca6eca9388cccc65))
+  [@tuner](https://github.com/tuner)
+- Keep the Playground editor and URL in sync when switching examples or
+  navigating history, and show an error if a linked specification cannot be
+  loaded.
+  ([`7022727`](https://github.com/genome-spy/genome-spy/commit/7022727393e5351702c6d540ece9b557596051a1))
+  [@tuner](https://github.com/tuner)
+- Resize the main Playground panes with a keyboard, touchscreen, or pen in both
+  layout orientations.
+  ([`fa052e9`](https://github.com/genome-spy/genome-spy/commit/fa052e99c0b1142641e8de79d893f5249c0e572b))
+  [@tuner](https://github.com/tuner)
+- Show which Playground uploads failed, keep valid files from the same
+  selection, and show an empty preview for datasets with no rows.
+  ([`422fbf3`](https://github.com/genome-spy/genome-spy/commit/422fbf39e60799133290bc8c9ccf6edd1177f1ad))
+  [@tuner](https://github.com/tuner)
+- Updated dependencies
+  [[`15aae2c`](https://github.com/genome-spy/genome-spy/commit/15aae2ca2e7e84b789681b696e73b06ca16667e2),
+  [`d40440d`](https://github.com/genome-spy/genome-spy/commit/d40440dde801cb88e29bf0aa62d2c99fac4c93b0),
+  [`2e1273e`](https://github.com/genome-spy/genome-spy/commit/2e1273e794625a33139a98dcd4d57d793af91690),
+  [`447df59`](https://github.com/genome-spy/genome-spy/commit/447df59cb448394cd8f66e5ad3ea6c933cc7bc0b),
+  [`d688411`](https://github.com/genome-spy/genome-spy/commit/d6884111992f913c4c88f395b2907d939d9c7db0),
+  [`0e1d13c`](https://github.com/genome-spy/genome-spy/commit/0e1d13ca3ac511edd45e9e0719e0842e3a0314e5),
+  [`9a1a09f`](https://github.com/genome-spy/genome-spy/commit/9a1a09f33f6c8dfe7cfcd877a7658fe4baf4ec81),
+  [`56f8cef`](https://github.com/genome-spy/genome-spy/commit/56f8cef080482ad272e4937fe9f43c4e34f42656),
+  [`af6e7d2`](https://github.com/genome-spy/genome-spy/commit/af6e7d27226d9372583836cba83a68792eb95010),
+  [`a7ff03a`](https://github.com/genome-spy/genome-spy/commit/a7ff03af48859d2be5326e79df92a6ab5ee25448),
+  [`083b5d5`](https://github.com/genome-spy/genome-spy/commit/083b5d5b3750b116d2bd3561a640f7e4c6f293d7),
+  [`67a6c66`](https://github.com/genome-spy/genome-spy/commit/67a6c6672bd6d47069c19bc6447b836586006b60),
+  [`2b9f37a`](https://github.com/genome-spy/genome-spy/commit/2b9f37ada117eb4695ecd9f415010b699a2f8d51),
+  [`7333f13`](https://github.com/genome-spy/genome-spy/commit/7333f13a7018ec5589ca1405aea0c5859623f629),
+  [`04bbc07`](https://github.com/genome-spy/genome-spy/commit/04bbc07051dca2c96bfcad11c2bf3d1ec2f88dc4),
+  [`edf6104`](https://github.com/genome-spy/genome-spy/commit/edf61040901fecfd62a39e5dfcd37a6e8a729402),
+  [`6c5f43b`](https://github.com/genome-spy/genome-spy/commit/6c5f43b97d7565fb6cf9c27a9d21e85e55c5b213),
+  [`ebdbef8`](https://github.com/genome-spy/genome-spy/commit/ebdbef8c692ef303b6af59d718648c84ffaafa1d),
+  [`bbc4b72`](https://github.com/genome-spy/genome-spy/commit/bbc4b7226c77ad4cb293b97d5501a88dadd89173),
+  [`d907cc8`](https://github.com/genome-spy/genome-spy/commit/d907cc812d9d432aa61a2ed1527d069ede51bc85),
+  [`f71d29a`](https://github.com/genome-spy/genome-spy/commit/f71d29a3b751ec2b8247b1bdb43d0eafba572e13),
+  [`2d8a33d`](https://github.com/genome-spy/genome-spy/commit/2d8a33d9b103952b1892aea8c344c76a296114b8),
+  [`ad6ce5d`](https://github.com/genome-spy/genome-spy/commit/ad6ce5d037b8573305095e575675c9847befd32d),
+  [`11a2428`](https://github.com/genome-spy/genome-spy/commit/11a24288e7feb730194cf8c40aea42b8ba2bb526),
+  [`ae200bd`](https://github.com/genome-spy/genome-spy/commit/ae200bd65ef4b5f9da78100378fd616260b24165),
+  [`561d054`](https://github.com/genome-spy/genome-spy/commit/561d05469cd0039d5145b3d92a47df6be523a306),
+  [`a0447eb`](https://github.com/genome-spy/genome-spy/commit/a0447eb20f82e5f705b18b0b79eae95faaa7bbcb),
+  [`ad6ce5d`](https://github.com/genome-spy/genome-spy/commit/ad6ce5d037b8573305095e575675c9847befd32d),
+  [`30de31c`](https://github.com/genome-spy/genome-spy/commit/30de31cf2e97a7e022b39efcfe292c10da39cdd2),
+  [`596f5e3`](https://github.com/genome-spy/genome-spy/commit/596f5e3dc0a9bff8f66dd7cb3f9bb620f9f7a00d),
+  [`9b5fe9f`](https://github.com/genome-spy/genome-spy/commit/9b5fe9fd797dd8e0c907a4f48cec8f117003fbca),
+  [`9ba805a`](https://github.com/genome-spy/genome-spy/commit/9ba805a39788abbd1ca4acf9454ff1efe48a524e),
+  [`bccf4c4`](https://github.com/genome-spy/genome-spy/commit/bccf4c48b62acfe3389a2c0b0d307da9725b3b6d),
+  [`13069e4`](https://github.com/genome-spy/genome-spy/commit/13069e4090703da682dae8d1e04400800db7ce03),
+  [`b20330b`](https://github.com/genome-spy/genome-spy/commit/b20330b8916807c195b1cbbf42486b496a3bc652),
+  [`d96581a`](https://github.com/genome-spy/genome-spy/commit/d96581ad70d1aca423534f1e0ca0a0a115b4708c),
+  [`2b9f37a`](https://github.com/genome-spy/genome-spy/commit/2b9f37ada117eb4695ecd9f415010b699a2f8d51),
+  [`b36f664`](https://github.com/genome-spy/genome-spy/commit/b36f664d8b9e2f51a7dd225c22d7a164ec321450),
+  [`be49ec8`](https://github.com/genome-spy/genome-spy/commit/be49ec8dec69582196929b3d38f09c25bf3313ed),
+  [`7421666`](https://github.com/genome-spy/genome-spy/commit/74216666858945d3cdbfef6cd84e4069d4bcdad6),
+  [`2b9f37a`](https://github.com/genome-spy/genome-spy/commit/2b9f37ada117eb4695ecd9f415010b699a2f8d51),
+  [`38eb249`](https://github.com/genome-spy/genome-spy/commit/38eb2492e178a1e318ad99b2af2fc5667fb884b2),
+  [`dca3fa0`](https://github.com/genome-spy/genome-spy/commit/dca3fa084bac106324e2af2c8674ee15dbdb880a),
+  [`03729f4`](https://github.com/genome-spy/genome-spy/commit/03729f4be36021aaed6009d58ee5b440490421bc),
+  [`2b9f37a`](https://github.com/genome-spy/genome-spy/commit/2b9f37ada117eb4695ecd9f415010b699a2f8d51),
+  [`d09ac84`](https://github.com/genome-spy/genome-spy/commit/d09ac84af30dd7e9eac386621325dffe589c97b6),
+  [`c904ff8`](https://github.com/genome-spy/genome-spy/commit/c904ff898f89398302bf5a49bcf6da7af1e8cf78),
+  [`b06f14f`](https://github.com/genome-spy/genome-spy/commit/b06f14fd03fda39de59ad70407c0b18005318293),
+  [`fe70b8f`](https://github.com/genome-spy/genome-spy/commit/fe70b8ff4b23af5438bcefaa8bb5cb702b01dc58),
+  [`9702120`](https://github.com/genome-spy/genome-spy/commit/97021202dc9267e36fe3ecbaeedc988ad2e0e325),
+  [`6250316`](https://github.com/genome-spy/genome-spy/commit/625031624912add85ba7bde23552fcf4def2335e),
+  [`c226202`](https://github.com/genome-spy/genome-spy/commit/c226202993761325553e8a792ac2a0038ac2b9a4),
+  [`fbee9a6`](https://github.com/genome-spy/genome-spy/commit/fbee9a651cf9f90e0cf8135e7618736e821e3c3c),
+  [`e64a179`](https://github.com/genome-spy/genome-spy/commit/e64a179a2a4c513a5641cabcd267252b8b208a58),
+  [`5a2b42d`](https://github.com/genome-spy/genome-spy/commit/5a2b42d33fd007c918a98d7e486b777b9d421a1b),
+  [`711ae4b`](https://github.com/genome-spy/genome-spy/commit/711ae4beae9fbc83814c1576d20090286f7871e4),
+  [`196fa88`](https://github.com/genome-spy/genome-spy/commit/196fa88380cdba21be6a7208d663ffa2a866e7c6),
+  [`dcf6706`](https://github.com/genome-spy/genome-spy/commit/dcf67069172cb3e74a8373bc01d27c60692cec5d),
+  [`f71d29a`](https://github.com/genome-spy/genome-spy/commit/f71d29a3b751ec2b8247b1bdb43d0eafba572e13),
+  [`3563b81`](https://github.com/genome-spy/genome-spy/commit/3563b8164727f56edb46d579f880bb6f3ead5875),
+  [`6b5d763`](https://github.com/genome-spy/genome-spy/commit/6b5d763803489d1ede093a6b05bdc4b08cdad149),
+  [`e5252a4`](https://github.com/genome-spy/genome-spy/commit/e5252a4189f05018d9fbe67951e9ed38cfc542de),
+  [`5762ebf`](https://github.com/genome-spy/genome-spy/commit/5762ebf19872013f57dfeaa33c5b198aa4f20c0d),
+  [`01148c0`](https://github.com/genome-spy/genome-spy/commit/01148c022f7d3bf2ece0c93dfd5895ece839cf0a),
+  [`7f35675`](https://github.com/genome-spy/genome-spy/commit/7f356755f578e7fee41bb70613f7841a9be9d172),
+  [`fbee9a6`](https://github.com/genome-spy/genome-spy/commit/fbee9a651cf9f90e0cf8135e7618736e821e3c3c),
+  [`bfbd941`](https://github.com/genome-spy/genome-spy/commit/bfbd94171ae1f1e3f57ed771ee821a098db684a2),
+  [`6072882`](https://github.com/genome-spy/genome-spy/commit/60728821bfe301500b8176d32240eb09c4d93eac),
+  [`5278fb7`](https://github.com/genome-spy/genome-spy/commit/5278fb70d166b4e76f98e27b6c0a15593d565365),
+  [`0f85fde`](https://github.com/genome-spy/genome-spy/commit/0f85fde611c1a6d0d1157c70f95a6bcc12dfe3f0),
+  [`6bbd52c`](https://github.com/genome-spy/genome-spy/commit/6bbd52c2e515a560b2913798cd020157613ada42),
+  [`5131ebb`](https://github.com/genome-spy/genome-spy/commit/5131ebb7cee4ad4695f89d96319aa25d3b06948f),
+  [`2457330`](https://github.com/genome-spy/genome-spy/commit/2457330ae69320676128788548d0f2b9a4beea03),
+  [`7aeeb32`](https://github.com/genome-spy/genome-spy/commit/7aeeb320047661b1792152dd352d4d6ce1557107),
+  [`04bbc07`](https://github.com/genome-spy/genome-spy/commit/04bbc07051dca2c96bfcad11c2bf3d1ec2f88dc4),
+  [`b23683c`](https://github.com/genome-spy/genome-spy/commit/b23683c915502dde77ddbf738039bb7811ebcf1b),
+  [`78c901b`](https://github.com/genome-spy/genome-spy/commit/78c901b4e20928acdef0b0dea1069686f7c1340e),
+  [`5005cee`](https://github.com/genome-spy/genome-spy/commit/5005ceea93a13821a0448c34bcc7699bd62f1ea5),
+  [`9437c04`](https://github.com/genome-spy/genome-spy/commit/9437c0493f399ff207e2091094b38ff0a79ea0cb),
+  [`6bbd52c`](https://github.com/genome-spy/genome-spy/commit/6bbd52c2e515a560b2913798cd020157613ada42),
+  [`6eafb9a`](https://github.com/genome-spy/genome-spy/commit/6eafb9a536cb68309d3e09a562817d08a6ee4675),
+  [`af4074e`](https://github.com/genome-spy/genome-spy/commit/af4074e69801b774013a198c6e1d0f579b6413b6),
+  [`a560cca`](https://github.com/genome-spy/genome-spy/commit/a560ccaa3408f76c62a8da332def363b46205ab9),
+  [`b1cf36e`](https://github.com/genome-spy/genome-spy/commit/b1cf36e0e86c8dd142b1bd9d850523f0456be88d),
+  [`b7a7c32`](https://github.com/genome-spy/genome-spy/commit/b7a7c32e0b848d77acb6dd90b44b4c4a213e0ee3),
+  [`6c905b5`](https://github.com/genome-spy/genome-spy/commit/6c905b5f9cc33ab75103f768a4297c2454a0c5c9),
+  [`b030e3d`](https://github.com/genome-spy/genome-spy/commit/b030e3d4d6e052d519fef655fb349dd7e17204b0),
+  [`1e9ec0c`](https://github.com/genome-spy/genome-spy/commit/1e9ec0c2ebf210145db909474f92d1d00753e757),
+  `23c567c`,
+  [`066c3fb`](https://github.com/genome-spy/genome-spy/commit/066c3fbbe35679a1c401c5ba3e13836e4458cc41),
+  [`5ea83c0`](https://github.com/genome-spy/genome-spy/commit/5ea83c06d51ebfba889aefc19e88bb7618a5401f),
+  [`69e9e05`](https://github.com/genome-spy/genome-spy/commit/69e9e05956a2f1a468710be52d4710b91a21546c),
+  [`2b9f37a`](https://github.com/genome-spy/genome-spy/commit/2b9f37ada117eb4695ecd9f415010b699a2f8d51),
+  [`231e28d`](https://github.com/genome-spy/genome-spy/commit/231e28d2c84dfb1d6182dbe67621cc6b32c4dbfb),
+  [`720650b`](https://github.com/genome-spy/genome-spy/commit/720650b0368750ebda18690437c521cb58aaa8dc),
+  [`3459ea0`](https://github.com/genome-spy/genome-spy/commit/3459ea02bbcd10d3c7f56680583ce3b7d744fd78),
+  [`2456589`](https://github.com/genome-spy/genome-spy/commit/2456589dbdf57b80d589ea0f28f87b01fb44fcd8),
+  [`09f50e8`](https://github.com/genome-spy/genome-spy/commit/09f50e805a5c8b17a9c63bd60f9fd4426ee3d487),
+  [`0cd1066`](https://github.com/genome-spy/genome-spy/commit/0cd106618fc669919d2753b91868611c7565782c),
+  [`15c1bc9`](https://github.com/genome-spy/genome-spy/commit/15c1bc96d741e3e1cb0048a1f969263cd26b6669),
+  [`bfa55d9`](https://github.com/genome-spy/genome-spy/commit/bfa55d9dadbdfb2205d58596b4c731617be23d34)]:
+  - @genome-spy/core@1.4.0
+  - @genome-spy/inspector@1.4.0
+
 ## 1.3.0
 
 ### Patch Changes

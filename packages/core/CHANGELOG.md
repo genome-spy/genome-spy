@@ -1,5 +1,568 @@
 # Change Log
 
+## 1.4.0
+
+### Minor Changes
+
+- GenomeSpy Core and App now use a columnar dataflow engine. The change spans
+  data loading, transforms, and rendering. Arrow IPC, Parquet, CSV, and TSV
+  sources can supply columns directly. Transforms can share those buffers, and
+  renderers can read columns when preparing marks. This reduces allocations and
+  speeds up interactions such as regrouping samples and loading new windows in
+  large genomic tracks. Dense BAM views also use less memory.
+
+  The new architecture lays the groundwork for running parts of a visualization
+  pipeline in Web Workers, WebAssembly, on GPUs, or on remote servers. Typed
+  buffers give those integrations a way to avoid repeatedly serializing and
+  rebuilding JavaScript records. Arrow IPC provides a standard way to exchange
+  columnar batches with external processes.
+
+  The engine supports existing specifications and documented embedding APIs,
+  including row-based inputs. Supply inherited values and values from getters as
+  own enumerable data properties on JavaScript rows. Set a stable `key` on
+  `displace2d` to retain progressive label placement across data updates.
+  Keyless placement starts fresh when upstream data changes. Integrations that
+  imported internal row-engine modules should migrate to the documented
+  embedding or readback APIs.
+
+  App summary tracks merge locus, index, and quantitative x positions in
+  ascending order. For categorical x, they follow the group's sample order and
+  preserve row order within each sample.
+
+  Applications that already have data in columns can update named datasets with
+  the experimental `datasets.setColumns()` API. GenomeSpy borrows the supplied
+  arrays and buffers, so treat them as read-only after publication. The Dataflow
+  inspector highlights unfinished nodes.
+  ([#766](https://github.com/genome-spy/genome-spy/pull/766),
+  [#816](https://github.com/genome-spy/genome-spy/pull/816),
+  [`ad8cee1`](https://github.com/genome-spy/genome-spy/commit/ad8cee19a2cf3a0d6fde2a9cad99eb028b9c75c7))
+  [@tuner](https://github.com/tuner)
+
+- Add a `raster` mark for dense heatmaps, sequence alignments, and decoded
+  images.
+
+  Load Hi-C contact maps from HiGlass or Juicer `.hic` files as you pan and
+  zoom. Triangle projection aligns contact maps and annotations on one genomic
+  axis. Juicer files can switch between stored normalizations through a bound
+  parameter. The `higlassfall` and `juiceboxred` color schemes are available for
+  heatmaps.
+
+  Raster cells support tooltips and selection conditions, and a cell field can
+  drive color or opacity. SVG export embeds raster layers as images and
+  preserves surrounding vector marks.
+  ([#757](https://github.com/genome-spy/genome-spy/pull/757))
+  [@tuner](https://github.com/tuner)
+
+- Control view visibility with parameter expressions and the embedding API.
+
+  Use a boolean expression for `visible` on a view or import site. For example,
+  `span(domain('x')) < 10000` shows a sequence track at close zoom. Embedders
+  can set a view's manual visibility through `ViewHandle.visibility` and restore
+  saved choices before the first layout and data load with
+  `initialVisibilityOverrides`.
+
+  Hidden views release their layout space and retain loaded data and selections.
+  In App, the embedding API shares manual choices with View settings, and
+  restored bookmarks update the parameters that drive expression-controlled
+  tracks. Startup URL bookmarks take precedence in standalone App.
+  ([#741](https://github.com/genome-spy/genome-spy/pull/741),
+  [#742](https://github.com/genome-spy/genome-spy/pull/742))
+  [@tuner](https://github.com/tuner)
+
+- Add `hs1` as a built-in genome assembly for plotting UCSC T2T-CHM13v2.0
+  coordinates.
+  ([`15aae2c`](https://github.com/genome-spy/genome-spy/commit/15aae2ca2e7e84b789681b696e73b06ca16667e2))
+  [@tuner](https://github.com/tuner)
+
+- Place point borders inside, centered on, or outside the point with
+  `strokeAlign`. ([#750](https://github.com/genome-spy/genome-spy/pull/750))
+  [@okunator](https://github.com/okunator)
+
+- Add `bedColor()` to use BED item colors directly in mark encodings.
+
+  The BED loader exposes `itemRgb` on every row so that one track can use a
+  fallback color for files without a color column.
+  ([#748](https://github.com/genome-spy/genome-spy/pull/748))
+  [@tuner](https://github.com/tuner)
+
+- Set text color and fill opacity through the `fill` and `fillOpacity`
+  properties and encoding channels.
+
+  Explicit `fill` takes precedence over `color`. Fill opacity multiplies mark
+  opacity, so data-driven fill alpha can be combined with a constant opacity for
+  the mark. ([#679](https://github.com/genome-spy/genome-spy/pull/679),
+  [#691](https://github.com/genome-spy/genome-spy/pull/691))
+  [@okunator](https://github.com/okunator)
+
+- Add the `categoricalCoverage` transform for summarizing overlapping intervals
+  by category.
+
+  It reports per-category counts and the total number of called intervals for
+  each covered span, supporting frequency tracks for sample groups. Tooltips
+  work with inputs that already have picking IDs, and gaps remain empty despite
+  floating-point rounding.
+  ([#762](https://github.com/genome-spy/genome-spy/pull/762))
+  [@tuner](https://github.com/tuner)
+
+- Bind categorical legends directly to conditional encodings.
+
+  A color legend can select categories while the same color channel draws
+  excluded points in gray.
+  ([`edf6104`](https://github.com/genome-spy/genome-spy/commit/edf61040901fecfd62a39e5dfcd37a6e8a729402))
+  [@tuner](https://github.com/tuner)
+
+- Project categorical selections directly onto data fields in conditional
+  encodings.
+  ([`6c5f43b`](https://github.com/genome-spy/genome-spy/commit/6c5f43b97d7565fb6cf9c27a9d21e85e55c5b213))
+  [@tuner](https://github.com/tuner)
+
+- Allow `lookup` to read chromosome metadata from the `axisGenome` data source.
+
+  Use the assembly's chromosome order, parity, or size in encodings and
+  transforms, such as alternating chromosome colors in a Manhattan plot.
+  ([`ebdbef8`](https://github.com/genome-spy/genome-spy/commit/ebdbef8c692ef303b6af59d718648c84ffaafa1d))
+  [@tuner](https://github.com/tuner)
+
+- Inspect available, requested, and loaded dataflow fields in the Inspector and
+  through the Core debug snapshot.
+
+  The field inventory can show declared source columns and Project aliases even
+  when no rows are available. Programmatic callers can omit row previews to
+  inspect field metadata alone.
+  ([#813](https://github.com/genome-spy/genome-spy/pull/813))
+  [@tuner](https://github.com/tuner)
+
+- Encode numeric values and CSS color strings directly from fields with
+  `scale: null`.
+
+  Direct color encodings work on `color`, `fill`, and `stroke`. These direct
+  numeric and color encodings can omit `type`. A disabled scale applies to the
+  encoding that declares it, so layered views can mix direct and scaled values
+  on the same channel.
+  ([#718](https://github.com/genome-spy/genome-spy/pull/718),
+  [#747](https://github.com/genome-spy/genome-spy/pull/747))
+  [@tuner](https://github.com/tuner)
+
+- Add a diverging stack offset that places positive values above zero and
+  negative values below zero in the same stack.
+  ([#763](https://github.com/genome-spy/genome-spy/pull/763))
+  [@tuner](https://github.com/tuner)
+
+- Show download progress for eager URLs and BigWig, BigBed, BAM, Tabix, and raw
+  FigWig viewport reads when a single download or reader call provides a byte
+  total.
+
+  The indicator reveals a fixed-width percentage after half a second and
+  switches to `Processing...` while GenomeSpy prepares the downloaded data. BAM
+  and Tabix sources show `Loading index...` during slow index setup. Embedders
+  can observe the same activity through `dataLoading`.
+  ([#811](https://github.com/genome-spy/genome-spy/pull/811))
+  [@tuner](https://github.com/tuner)
+
+- Link scatterplots by testing a brush against fields that are independent of
+  each plot's position encodings.
+
+  Use `"project": "source"` to pick up the coordinate fields from the view that
+  declares the brush.
+  ([#804](https://github.com/genome-spy/genome-spy/pull/804))
+  [@tuner](https://github.com/tuner)
+
+- Add the `formatUnit()` expression function for labels such as `20 kb` and
+  `1.5 km`.
+  ([`b36f664`](https://github.com/genome-spy/genome-spy/commit/b36f664d8b9e2f51a7dd225c22d7a164ec321450))
+  [@tuner](https://github.com/tuner)
+
+- Use touch to place rulers and draw or move interval brushes.
+
+  On fixed plots, unfiltered press-driven rulers update as soon as a finger
+  lands. On zoomable plots, one-finger dragging pans by default. Rulers and
+  brushes can bind finger dragging to a control to switch between the tool and
+  panning. ([#723](https://github.com/genome-spy/genome-spy/pull/723))
+  [@tuner](https://github.com/tuner)
+
+- Add the `joinaggregate` shorthand to attach group statistics to each input
+  row.
+  ([`03729f4`](https://github.com/genome-spy/genome-spy/commit/03729f4be36021aaed6009d58ee5b440490421bc))
+  [@tuner](https://github.com/tuner)
+
+- Add legend title anchoring and text alignment with `titleAnchor` and
+  `titleAlign`.
+
+  Titles can be centered or aligned to either end of the legend body while
+  preserving existing placement by default.
+  ([`c904ff8`](https://github.com/genome-spy/genome-spy/commit/c904ff898f89398302bf5a49bcf6da7af1e8cf78))
+  [@tuner](https://github.com/tuner)
+
+- Publish rows as a named dataset with the `publish` transform.
+
+  Later lookups and descendant views can reuse the table by name. Readers update
+  when the input pipeline recomputes.
+  ([#715](https://github.com/genome-spy/genome-spy/pull/715))
+  [@tuner](https://github.com/tuner)
+
+- Add `axis.tickEndpoints` to include ticks at the exact limits of a continuous
+  scale.
+
+  The ticks follow domain updates without changing the scale. An `"only"` mode
+  omits intermediate ticks, and the `"igv-axis"` style combines it with compact,
+  inward-flushed labels. Explicit `values` continue to take precedence, and
+  discrete axes ignore the option.
+  ([#697](https://github.com/genome-spy/genome-spy/pull/697))
+  [@okunator](https://github.com/okunator)
+
+- Use expressions to set ordinal scale ranges and choose named color schemes.
+
+  A parameter can switch a palette or scheme and update marks and legends while
+  preserving the scale domain.
+  ([#761](https://github.com/genome-spy/genome-spy/pull/761))
+  [@tuner](https://github.com/tuner)
+
+- Configure how much extra detail selected points receive during semantic zoom.
+
+  The point mark's `semanticZoomFraction` accepts separate baseline and selected
+  fractions. Both can use expressions to adapt to parameters such as an estimate
+  of brush size.
+  ([`711ae4b`](https://github.com/genome-spy/genome-spy/commit/711ae4beae9fbc83814c1576d20090286f7871e4))
+  [@tuner](https://github.com/tuner)
+
+- Use `project.exclude` to remove columns while keeping the rest.
+
+  A leading `project` with an explicit field list lets Parquet, BAM, and indexed
+  VCF sources skip reading unused fields, even after leading exclusions. Parquet
+  can also fetch fewer bytes when the server supports HTTP range requests.
+  ([#813](https://github.com/genome-spy/genome-spy/pull/813))
+  [@tuner](https://github.com/tuner)
+
+- Support expressions for padding on band and index scales.
+
+  Shared scales can adjust spacing as parameters change. For example, a sequence
+  view can reveal gaps between bases as the user zooms in.
+  ([#514](https://github.com/genome-spy/genome-spy/pull/514))
+  [@tuner](https://github.com/tuner)
+
+- Remove the `@genome-spy/core/utils/setOperations.js` deep import.
+
+  Replace these helpers with native `Set` methods. To preserve the former
+  `intersection(a, b)` iteration order, filter the second set against the first
+  and construct a new set from the result.
+  ([`5278fb7`](https://github.com/genome-spy/genome-spy/commit/5278fb70d166b4e76f98e27b6c0a15593d565365))
+  [@tuner](https://github.com/tuner)
+
+- Reject new scale declarations that would change an existing shared scale
+  during view insertion.
+
+  Declare shared scale settings before inserting views, or use an independent
+  scale in the inserted view. Inserted tracks can still contribute data to
+  inferred shared domains.
+
+  Removing a track keeps surviving shared-scale declarations applied.
+  ([#799](https://github.com/genome-spy/genome-spy/pull/799))
+  [@tuner](https://github.com/tuner)
+
+- Add width-driven aspect ratios for standalone and concatenated plots.
+
+  Set `width: "container"` and `aspectRatio: 1` to keep a plotting area square
+  as the container resizes. Concatenations reserve the resulting height so
+  charts below the plot move with it. A vertical viewport can clip the plot
+  without changing its aspect ratio. An auto-height embed stays stable when a
+  width-consuming page scrollbar would otherwise repeatedly appear and
+  disappear. ([#806](https://github.com/genome-spy/genome-spy/pull/806))
+  [@tuner](https://github.com/tuner)
+
+### Patch Changes
+
+- Apply WebGL view opacity to arrows and points after combining their fill and
+  stroke paints. ([#694](https://github.com/genome-spy/genome-spy/pull/694),
+  [#673](https://github.com/genome-spy/genome-spy/pull/673))
+  [@okunator](https://github.com/okunator)
+
+- Honor axis tick label limits, alignment, and baseline during rendering and
+  layout.
+
+  Label alignment and baseline respect named axis styles and axis configuration.
+  ([`447df59`](https://github.com/genome-spy/genome-spy/commit/447df59cb448394cd8f66e5ad3ea6c933cc7bc0b),
+  [`d688411`](https://github.com/genome-spy/genome-spy/commit/d6884111992f913c4c88f395b2907d939d9c7db0))
+  [@tuner](https://github.com/tuner)
+
+- Speed up metadata-heavy bookmark restoration by batching updates to the shared
+  row scale as old columns are removed.
+  ([#801](https://github.com/genome-spy/genome-spy/pull/801))
+  [@tuner](https://github.com/tuner)
+
+- Keep zero-valued windows in the GC heatmap and sashimi coverage examples. The
+  sashimi coverage axis starts at zero.
+  ([`56f8cef`](https://github.com/genome-spy/genome-spy/commit/56f8cef080482ad272e4937fe9f43c4e34f42656))
+  [@tuner](https://github.com/tuner)
+
+- Keep hover and rendering working when track changes dispose an axis or guide
+  before the next layout is ready.
+  ([#722](https://github.com/genome-spy/genome-spy/pull/722))
+  [@okunator](https://github.com/okunator)
+
+- Cancel in-flight data downloads when a URL source reloads or is removed.
+  ([`a7ff03a`](https://github.com/genome-spy/genome-spy/commit/a7ff03af48859d2be5326e79df92a6ab5ee25448))
+  [@tuner](https://github.com/tuner)
+
+- Cancel obsolete fixed-window reads when the viewport moves, even while the
+  next read waits for debounce. Keep reads that still cover the viewport.
+
+  Skip queued reads when the current window size no longer allows detail, and
+  clear the loading indicator when a reload is skipped.
+  ([#721](https://github.com/genome-spy/genome-spy/pull/721))
+  [@okunator](https://github.com/okunator)
+
+- Keep canvas drags attached to their initiating pointer across the plot
+  boundary and clear the gesture if the browser cancels it.
+  ([`7333f13`](https://github.com/genome-spy/genome-spy/commit/7333f13a7018ec5589ca1405aea0c5859623f629))
+  [@tuner](https://github.com/tuner)
+
+- Reduce allocations when loading in-memory Parquet datasets with
+  `datasets.load()`.
+  ([`d907cc8`](https://github.com/genome-spy/genome-spy/commit/d907cc812d9d432aa61a2ed1527d069ede51bc85))
+  [@tuner](https://github.com/tuner)
+
+- Show identical loading indicators only once when layered views share the same
+  bounds.
+  ([`2d8a33d`](https://github.com/genome-spy/genome-spy/commit/2d8a33d9b103952b1892aea8c344c76a296114b8))
+  [@tuner](https://github.com/tuner)
+
+- Speed up selection filters on large datasets.
+
+  Category filters use dictionary lookups, and interval brushes filter numeric
+  columns faster along either or both axes. Empty selections that keep every row
+  skip the scan, and counts by dictionary-encoded or unsigned byte keys update
+  faster as a brush moves.
+  ([`ad6ce5d`](https://github.com/genome-spy/genome-spy/commit/ad6ce5d037b8573305095e575675c9847befd32d),
+  [`9ba805a`](https://github.com/genome-spy/genome-spy/commit/9ba805a39788abbd1ca4acf9454ff1efe48a524e))
+  [@tuner](https://github.com/tuner)
+
+- Speed up recomputation of the purity/ploidy grid in the interactive ASCAT
+  example while preserving its fit scores. Aggregate also speeds up dense
+  numeric sums and grouped counts when inputs supply compatible group
+  boundaries.
+  ([`596f5e3`](https://github.com/genome-spy/genome-spy/commit/596f5e3dc0a9bff8f66dd7cb3f9bb620f9f7a00d))
+  [@tuner](https://github.com/tuner)
+
+- Speed up whole-partition `window` and `joinaggregate` calculations and grouped
+  `aggregate` on large data batches.
+  ([#719](https://github.com/genome-spy/genome-spy/pull/719))
+  [@tuner](https://github.com/tuner)
+
+- Speed up deriving sample metadata from genomic intervals and discovering
+  feature values for filters by reading matching features first.
+  ([#796](https://github.com/genome-spy/genome-spy/pull/796))
+  [@tuner](https://github.com/tuner)
+
+- Speed up metadata-heavy bookmark restoration by reducing the work needed to
+  rebuild shared scales, axes, and legends.
+  ([#797](https://github.com/genome-spy/genome-spy/pull/797))
+  [@tuner](https://github.com/tuner)
+
+- Fix wrapped legend layout when the set of active legends changes.
+
+  Hiding or showing a legend no longer reuses row positions from the previous
+  legend list, preventing layout errors between layout passes.
+  ([#696](https://github.com/genome-spy/genome-spy/pull/696))
+  [@okunator](https://github.com/okunator)
+
+- Fix clicks on layered marks that share a point selection.
+  ([#757](https://github.com/genome-spy/genome-spy/pull/757))
+  [@tuner](https://github.com/tuner)
+
+- Honor explicit band endpoints on grouped rectangles so outlines can include
+  the full last category.
+  ([`7421666`](https://github.com/genome-spy/genome-spy/commit/74216666858945d3cdbfef6cd84e4069d4bcdad6))
+  [@tuner](https://github.com/tuner)
+
+- Resize positional and gradient legend interval brushes by dragging a visible
+  edge. ([#794](https://github.com/genome-spy/genome-spy/pull/794),
+  [`94291f2`](https://github.com/genome-spy/genome-spy/commit/94291f2a16017b250befa2b808e534be2d784051))
+  [@shenlu89](https://github.com/shenlu89) [@tuner](https://github.com/tuner)
+
+- Keep inward SVG polygon-point borders inside their nominal silhouettes, with
+  constant-width bands around concave corners.
+  ([#680](https://github.com/genome-spy/genome-spy/pull/680))
+  [@okunator](https://github.com/okunator)
+
+- Prevent pointer movement from interrupting rendering while new legends are
+  being laid out. ([#795](https://github.com/genome-spy/genome-spy/pull/795))
+  [@okunator](https://github.com/okunator)
+
+- Adapt tick density in logarithmic gradient legends to the ramp length.
+
+  Longer ramps can show unlabeled minor ticks. Explicit `legend.values` receive
+  a label at every supplied in-range tick.
+  ([`fe70b8f`](https://github.com/genome-spy/genome-spy/commit/fe70b8ff4b23af5438bcefaa8bb5cb702b01dc58))
+  [@tuner](https://github.com/tuner)
+
+- Reduce the download size of the prebuilt Core ES and UMD browser bundles.
+  ([#725](https://github.com/genome-spy/genome-spy/pull/725),
+  [#730](https://github.com/genome-spy/genome-spy/pull/730),
+  [#726](https://github.com/genome-spy/genome-spy/pull/726))
+  [@tuner](https://github.com/tuner)
+
+- Keep legends displayed in outer grids when views change inside a nested
+  concat.
+  ([`c226202`](https://github.com/genome-spy/genome-spy/commit/c226202993761325553e8a792ac2a0038ac2b9a4))
+  [@tuner](https://github.com/tuner)
+
+- Anchor overlay titles to the plot area in composed views with axes, legends,
+  facet headers, or surrounding panels.
+  ([`e64a179`](https://github.com/genome-spy/genome-spy/commit/e64a179a2a4c513a5641cabcd267252b8b208a58))
+  [@tuner](https://github.com/tuner)
+
+- Load large categorical datasets faster by preserving encoded labels and
+  deferring Arrow string decoding until needed.
+
+  `datasets.load()` preserves string dictionaries in Arrow IPC files and
+  streams. Callers can reuse the input buffer after loading. Eligible scales and
+  transforms reuse encodings for repeated labels. Strict categorical filters and
+  `upper` or `lower` formulas can evaluate each label once per data block, and
+  grouping can order rows by genomic position within each sample faster.
+  ([`196fa88`](https://github.com/genome-spy/genome-spy/commit/196fa88380cdba21be6a7208d663ffa2a866e7c6),
+  [#807](https://github.com/genome-spy/genome-spy/pull/807),
+  [#786](https://github.com/genome-spy/genome-spy/pull/786))
+  [@tuner](https://github.com/tuner)
+
+- Preserve WebGL arrow hits when empty areas of later arrow quads overlap them.
+  Transparent borders retain their existing geometric picking extent.
+  ([#669](https://github.com/genome-spy/genome-spy/pull/669))
+  [@okunator](https://github.com/okunator)
+
+- Speed up sorting large datasets by a column of consecutive, unique ranks.
+  ([`3563b81`](https://github.com/genome-spy/genome-spy/commit/3563b8164727f56edb46d579f880bb6f3ead5875))
+  [@tuner](https://github.com/tuner)
+
+- Reduce memory usage when loading gzip-compressed URL data.
+  ([#728](https://github.com/genome-spy/genome-spy/pull/728))
+  [@tuner](https://github.com/tuner)
+
+- Speed up grouped row counts on large datasets with compact categorical or byte
+  columns, reducing the time to load and update summary views.
+  ([`5762ebf`](https://github.com/genome-spy/genome-spy/commit/5762ebf19872013f57dfeaa33c5b198aa4f20c0d))
+  [@tuner](https://github.com/tuner)
+
+- Reduce temporary memory use when running `displace2d` on faceted data.
+  ([#727](https://github.com/genome-spy/genome-spy/pull/727))
+  [@tuner](https://github.com/tuner)
+
+- Fix WebGL rendering when a fill, stroke, or color expression returns null.
+  ([#682](https://github.com/genome-spy/genome-spy/pull/682))
+  [@okunator](https://github.com/okunator)
+
+- Skip the canvas entrance animation when the browser requests reduced motion.
+  ([`6072882`](https://github.com/genome-spy/genome-spy/commit/60728821bfe301500b8176d32240eb09c4d93eac))
+  [@tuner](https://github.com/tuner)
+
+- Restore responsive tooltips and mark picking in visualizations with millions
+  of records.
+  ([`0f85fde`](https://github.com/genome-spy/genome-spy/commit/0f85fde611c1a6d0d1157c70f95a6bcc12dfe3f0))
+  [@tuner](https://github.com/tuner)
+
+- Show WebGL marks on first load when their data arrives after layout.
+  ([`5131ebb`](https://github.com/genome-spy/genome-spy/commit/5131ebb7cee4ad4695f89d96319aa25d3b06948f))
+  [@tuner](https://github.com/tuner)
+
+- Stop disposed visualizations from reacting to display pixel ratio changes.
+  ([`2457330`](https://github.com/genome-spy/genome-spy/commit/2457330ae69320676128788548d0f2b9a4beea03))
+  [@tuner](https://github.com/tuner)
+
+- Limit the width of long sample labels in the sidebar with an ellipsis or a
+  fade at the column edge. Tooltips and menus show the full sample names.
+  ([#765](https://github.com/genome-spy/genome-spy/pull/765))
+  [@tuner](https://github.com/tuner)
+
+- Keep radio buttons for same-named parameters independent across views and
+  embeds.
+
+  Assistive technologies can now read radio group labels and parameter input
+  help text in context.
+  ([`b23683c`](https://github.com/genome-spy/genome-spy/commit/b23683c915502dde77ddbf738039bb7811ebcf1b))
+  [@tuner](https://github.com/tuner)
+
+- Reduce startup time for point plots with semantic zoom by sampling scores
+  directly from the data columns.
+  ([`78c901b`](https://github.com/genome-spy/genome-spy/commit/78c901b4e20928acdef0b0dea1069686f7c1340e))
+  [@tuner](https://github.com/tuner)
+
+- Reduce download sizes for the Core and App JSON Schemas by sharing repeated
+  definitions. ([#744](https://github.com/genome-spy/genome-spy/pull/744),
+  [#745](https://github.com/genome-spy/genome-spy/pull/745))
+  [@tuner](https://github.com/tuner)
+
+- Speed up sample group summaries by reusing shared columns when merging sample
+  facets. Shared categorical dictionaries stay encoded through the merge.
+  ([#786](https://github.com/genome-spy/genome-spy/pull/786))
+  [@tuner](https://github.com/tuner)
+
+- Reduce redundant WebGL uniform uploads during scrolling, panning, and zooming.
+  ([#751](https://github.com/genome-spy/genome-spy/pull/751))
+  [@tuner](https://github.com/tuner)
+
+- Keep repeated arrowhead spacing and count unchanged when border width changes,
+  including transparent borders. WebGL also preserves wide borders across repeat
+  boundaries and beyond the endpoint heads.
+  ([#668](https://github.com/genome-spy/genome-spy/pull/668))
+  [@okunator](https://github.com/okunator)
+
+- Keep distinct `stack` groups separate when grouping fields contain commas or
+  have values of different types.
+  ([`b030e3d`](https://github.com/genome-spy/genome-spy/commit/b030e3d4d6e052d519fef655fb349dd7e17204b0))
+  [@tuner](https://github.com/tuner)
+
+- Fix WebGL rendering for channel expressions that use parameters without
+  referencing data fields.
+  ([`1e9ec0c`](https://github.com/genome-spy/genome-spy/commit/1e9ec0c2ebf210145db909474f92d1d00753e757))
+  [@tuner](https://github.com/tuner)
+
+- Reduce memory use when previewing and exporting dense layers as raster images
+  in SVG.
+  ([`23c567c`](https://github.com/genome-spy/genome-spy/commit/23c567cca73e0eff0b1181b69395686d61d6cf70))
+  [@tuner](https://github.com/tuner)
+
+- Apply SVG rectangle view opacity after foreground fill, hatch and stroke
+  paints combine, including minimum-size fading.
+  ([#678](https://github.com/genome-spy/genome-spy/pull/678))
+  [@okunator](https://github.com/okunator)
+
+- Fade each SVG view as a group so overlapping marks retain the same view
+  opacity, including exports with embedded raster images.
+  ([#706](https://github.com/genome-spy/genome-spy/pull/706))
+  [@okunator](https://github.com/okunator)
+
+- Prevent invalid logarithmic legends while data is loading.
+  ([#757](https://github.com/genome-spy/genome-spy/pull/757))
+  [@tuner](https://github.com/tuner)
+
+- Update existing WebGL marks when an attached layer adds a band offset range
+  expression or reverses a shared index scale.
+  ([`720650b`](https://github.com/genome-spy/genome-spy/commit/720650b0368750ebda18690437c521cb58aaa8dc),
+  [`3459ea0`](https://github.com/genome-spy/genome-spy/commit/3459ea02bbcd10d3c7f56680583ce3b7d744fd78))
+  [@tuner](https://github.com/tuner)
+
+- Smooth the repeat edges of vertical, horizontal and grid rectangle hatches in
+  WebGL. ([#708](https://github.com/genome-spy/genome-spy/pull/708))
+  [@okunator](https://github.com/okunator)
+
+- Keep WebGL text visible between opposing viewport-edge fade regions, including
+  large, rotated and ranged labels.
+  ([#681](https://github.com/genome-spy/genome-spy/pull/681))
+  [@okunator](https://github.com/okunator)
+
+- Preserve translucent colors when exporting WebGL views as transparent PNG
+  images. ([#707](https://github.com/genome-spy/genome-spy/pull/707))
+  [@okunator](https://github.com/okunator)
+
+- Speed up Canvas rendering and picking for eligible rule, tick, text, arrow,
+  and endpoint-bounded link marks by indexing them along the x-axis.
+  ([#659](https://github.com/genome-spy/genome-spy/pull/659))
+  [@tuner](https://github.com/tuner)
+
+- Fix clipped tips on WebGL triangle points with wide borders so the full border
+  renders and can be picked.
+  ([#746](https://github.com/genome-spy/genome-spy/pull/746))
+  [@okunator](https://github.com/okunator)
+
 ## 1.3.0
 
 ### Minor Changes
