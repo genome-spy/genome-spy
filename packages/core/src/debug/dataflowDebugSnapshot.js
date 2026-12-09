@@ -1,10 +1,9 @@
-import { previewValue } from "./valuePreview.js";
+import { previewList, previewValue } from "./valuePreview.js";
 import {
     materializeRow,
     physicalIndex,
     rowCount,
 } from "../data/columnar/block.js";
-import { readCell } from "../data/columnar/nestedColumns.js";
 
 /**
  * @typedef {object} DataflowDebugSnapshotOptions
@@ -88,11 +87,9 @@ function snapshotColumnarDataflow(
                 const length = rowCount(block);
                 if (includeValues && !count && length) {
                     const row = physicalIndex(block, 0);
-                    first = previewValue(
-                        block.root
-                            ? readCell(block.root, row)
-                            : materializeRow(block, row)
-                    );
+                    first = block.root
+                        ? previewList(block.root, row)
+                        : previewValue(materializeRow(block, row));
                 }
                 count += length;
 

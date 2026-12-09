@@ -1,5 +1,6 @@
 import { describe, expect, onTestFinished, test, vi } from "vitest";
 import * as block from "../data/columnar/block.js";
+import * as nested from "../data/columnar/nestedColumns.js";
 import "../data/formats/parquet.js";
 import { createTestEmbed } from "../view/embedTestUtils.js";
 import { createDataflowDebugSnapshot } from "./dataflowDebugSnapshot.js";
@@ -135,9 +136,10 @@ describe("createDataflowDebugSnapshot", () => {
         expect(materialize).not.toHaveBeenCalled();
     });
 
-    test("previews list rows from a source before fieldless flatten", async () => {
+    test("previews a prefix of a list row before fieldless flatten", async () => {
+        const rows = Array.from({ length: 10 }, (_, x) => ({ x: x + 1 }));
         const { root: view } = await createTestEmbed({
-            data: { values: [[{ x: 1 }, { x: 2 }], [{ x: 3 }]] },
+            data: { values: [rows, [{ x: 11 }]] },
             transform: [{ type: "flatten" }],
             mark: "point",
             encoding: {
@@ -145,12 +147,22 @@ describe("createDataflowDebugSnapshot", () => {
             },
         });
 
+        const readCell = vi.spyOn(nested, "readCell");
+        onTestFinished(() => readCell.mockRestore());
+
         const snapshot = inspectDataflow(view);
         expect(
             snapshot.nodes.find((node) => node.id === snapshot.sourceIds[0])
-        ).toMatchObject({ first: [{ x: 1 }, { x: 2 }], count: 2 });
+        ).toMatchObject({
+            first: [...rows.slice(0, 8), "... 2 more items"],
+            count: 2,
+        });
+        expect(readCell).not.toHaveBeenCalledWith(
+            expect.objectContaining({ kind: "list" }),
+            expect.any(Number)
+        );
         expect(
             snapshot.nodes.find((node) => node.label === "flatten")
-        ).toMatchObject({ first: { x: 1 }, count: 3 });
+        ).toMatchObject({ first: { x: 1 }, count: 11 });
     });
 });
