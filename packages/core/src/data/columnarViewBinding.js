@@ -21,6 +21,7 @@ import {
 import { toSourceUpdate } from "./sources/sourcePublication.js";
 import { NamedDataBinding } from "./namedDataScope.js";
 import createDataSource from "./sources/dataSourceFactory.js";
+import IntervalUrlSource from "./sources/lazy/intervalUrlSource.js";
 import SingleAxisLazySource from "./sources/lazy/singleAxisLazySource.js";
 import NamedSource, { isNamedData } from "./sources/namedSource.js";
 import UrlSource from "./sources/urlSource.js";
@@ -61,6 +62,26 @@ const dictionaryPassthrough = new Set([
     "identifier",
     "publish",
 ]);
+
+/** @param {Transform[]} transforms */
+function leadingProjection(transforms = []) {
+    const excluded = new Set();
+    for (const spec of transforms) {
+        if (spec.type !== "project") break;
+        if (Array.isArray(spec.fields)) {
+            try {
+                const fields = spec.fields.map((field) => fieldPath(field)[0]);
+                if (fields.every((name) => !excluded.has(name)))
+                    return [...new Set(fields)].sort();
+            } catch {
+                // Project binding reports invalid field paths with their spec location.
+            }
+            break;
+        }
+        if (!Array.isArray(spec.exclude)) break;
+        for (const name of spec.exclude) excluded.add(name);
+    }
+}
 
 /**
  * Attach the columnar graph before initializing its Core consumers.
@@ -156,6 +177,7 @@ export default class ColumnarViewBinding {
             const source = sources.get(node.handle);
             yield {
                 ...node,
+                requestedFields: source?.requestedFields,
                 view: owners.get(node.handle),
                 params:
                     this.#transformOrigins.get(node.handle)?.spec ??
@@ -316,17 +338,21 @@ export default class ColumnarViewBinding {
             binding: true,
         };
         this.#views.set(view, owner);
+        const { data, transform } = view.spec;
         /** @type {Handle | undefined} */
         let relation;
-        if (view.spec.data) relation = this.#input(view.spec.data, owner);
-        else if (view.dataParent) relation = this.#bind(view.dataParent);
-        owner.dataSource = owner.sources
-            .values()
-            .find((source) => source.handle === relation)?.source;
-        if (view.spec.transform)
+        if (data) {
+            relation = this.#input(data, owner, leadingProjection(transform));
+            owner.dataSource = owner.sources
+                .values()
+                .find(({ handle }) => handle === relation)?.source;
+        } else if (view.dataParent) {
+            relation = this.#bind(view.dataParent);
+        }
+        if (transform)
             relation = this.#bindTransforms(
                 relation,
-                view.spec.transform,
+                transform,
                 owner,
                 inheritsFacetData(view)
             );
@@ -428,8 +454,12 @@ export default class ColumnarViewBinding {
         return handle;
     }
 
-    /** @param {import("../spec/data.js").Data} data @param {BoundView} owner */
-    #input(data, owner) {
+    /**
+     * @param {import("../spec/data.js").Data} data
+     * @param {BoundView} owner
+     * @param {readonly string[]} [projection]
+     */
+    #input(data, owner, projection) {
         const view = owner.view;
         const named = isNamedData(data)
             ? view.namedDataScope.resolve(data.name)
@@ -459,6 +489,9 @@ export default class ColumnarViewBinding {
                       named
                   )
                 : createDataSource(data, view);
+        if (source instanceof UrlSource) source.setFieldProjection(projection);
+        else if (source instanceof IntervalUrlSource && source.shareKey == null)
+            source.requestedFields = projection;
         // Named sources share a declaration. Other sources can declare an
         // identity, except for URLs that can capture a view's parameter scope.
         const scopedUrl =

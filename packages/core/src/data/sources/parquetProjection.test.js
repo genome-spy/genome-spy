@@ -1,0 +1,206 @@
+import { afterEach, expect, onTestFinished, test, vi } from "vitest";
+import { createDataflowDebugSnapshot } from "../../debug/dataflowDebugSnapshot.js";
+import { createHeadlessEngine } from "../../genomeSpy/headlessBootstrap.js";
+import { createViewMutationApi } from "../../view/viewMutationApi.js";
+import {
+    parquetExpectedRows,
+    parquetFixture,
+} from "../formats/parquet.test.fixture.js";
+
+const data = { url: "https://example.org/data.parquet" };
+
+afterEach(() => {
+    vi.unstubAllGlobals();
+});
+
+test.each(["ranges", "full response", "failed slice", "failed body"])(
+    "reads projected Parquet columns with %s",
+    async (mode) => {
+        // Keep the footer farther from the data than the reader's initial tail fetch.
+        const footerLength =
+            new DataView(parquetFixture.buffer).getUint32(
+                parquetFixture.length - 8,
+                true
+            ) + 8;
+        const footer = parquetFixture.length - footerLength;
+        const bytes = new Uint8Array(parquetFixture.length + 1024 * 1024);
+        bytes.set(parquetFixture.subarray(0, footer));
+        bytes.set(parquetFixture.subarray(footer), bytes.length - footerLength);
+
+        let transferred = 0;
+        const fetch = vi.fn(async (_url, init) => {
+            const range = new Headers(init.headers)
+                .get("range")
+                ?.match(/^bytes=(\d+)-(\d+)$/);
+            if (range && mode !== "full response") {
+                const start = Number(range[1]);
+                const end = Number(range[2]);
+                const options = {
+                    status: 206,
+                    headers: {
+                        "content-range": `bytes ${start}-${end}/${bytes.length}`,
+                    },
+                };
+                if (
+                    (mode === "failed body" || mode === "failed slice") &&
+                    end !== 0
+                ) {
+                    const stream = new ReadableStream({
+                        start(controller) {
+                            controller.error(
+                                new Error("Interrupted range body")
+                            );
+                        },
+                    });
+                    return new Response(
+                        stream,
+                        mode === "failed slice" ? { status: 416 } : options
+                    );
+                }
+                transferred += end + 1 - start;
+                return new Response(bytes.subarray(start, end + 1), options);
+            }
+            // A replacement may have a different size and footer location.
+            const full = mode === "failed slice" ? parquetFixture : bytes;
+            transferred += full.length;
+            return new Response(full);
+        });
+        vi.stubGlobal("fetch", fetch);
+
+        const activity = vi.fn();
+        const { view, context } = await createHeadlessEngine(
+            {
+                data,
+                transform: [
+                    { type: "project", exclude: ["sample"] },
+                    { type: "project", fields: ["value"], as: ["x"] },
+                ],
+                mark: "point",
+            },
+            {
+                onDataFlowBuilt(flow) {
+                    const unsubscribe = flow.loadingStatusRegistry.subscribe(
+                        (change) => {
+                            if (
+                                change.type === "update" &&
+                                change.entry.activity
+                            )
+                                activity(change.entry.activity);
+                        }
+                    );
+                    onTestFinished(unsubscribe);
+                },
+            }
+        );
+        onTestFinished(() => view.disposeSubtree());
+
+        expect(Array.from(view.getDataReadout().getData())).toMatchObject([
+            { x: 10 },
+            { x: 20 },
+        ]);
+        expect(activity).toHaveBeenCalledExactlyOnceWith({
+            phase: "processing",
+        });
+        let nextId = 0;
+        const snapshot = createDataflowDebugSnapshot(context.dataFlow, {
+            rootView: view,
+            getDebugId: () => String(++nextId),
+            includeValues: false,
+        });
+        expect(
+            snapshot.nodes.find((node) => node.id === snapshot.sourceIds[0])
+                .fields
+        ).toMatchObject({
+            available: ["sample", "value"],
+            loaded: ["value"],
+            requested: [["value"]],
+        });
+        if (mode === "ranges") expect(transferred).toBeLessThan(bytes.length);
+        else if (mode === "full response") expect(fetch).toHaveBeenCalledOnce();
+        else if (mode === "failed slice")
+            expect(transferred).toBe(parquetFixture.length + 1);
+        else expect(transferred).toBe(bytes.length + 1);
+    }
+);
+
+test("shares equal Parquet projections and attaches new column requirements independently", async () => {
+    const fetch = vi.fn(async () => new Response(parquetFixture));
+    vi.stubGlobal("fetch", fetch);
+    const { view, context } = await createHeadlessEngine({
+        layer: [
+            {
+                name: "values",
+                data,
+                mark: "point",
+                transform: [{ type: "project", fields: ["value"] }],
+            },
+            {
+                name: "aliases",
+                data,
+                mark: "point",
+                transform: [
+                    { type: "project", exclude: ["absent"] },
+                    { type: "project", fields: ["value"], as: ["x"] },
+                ],
+            },
+        ],
+    });
+    onTestFinished(() => view.disposeSubtree());
+
+    const rows = (/** @type {string} */ name) =>
+        Array.from(
+            view
+                .getDescendants()
+                .find((child) => child.name === name)
+                .getDataReadout()
+                .getData()
+        );
+    expect(context.dataFlow.dataSources).toHaveLength(1);
+    expect(fetch).toHaveBeenCalledOnce();
+
+    const views = createViewMutationApi({ viewRoot: view });
+    await views.insert("root", {
+        name: "samples",
+        data,
+        mark: "point",
+        transform: [{ type: "project", fields: ["sample"] }],
+    });
+    expect(rows("samples")).toMatchObject([{ sample: "S1" }, { sample: "S2" }]);
+
+    await views.insert("root", {
+        name: "whole",
+        data,
+        mark: "point",
+    });
+
+    expect(rows("whole")).toMatchObject(parquetExpectedRows);
+    expect(rows("aliases")).toMatchObject([{ x: 10 }, { x: 20 }]);
+    expect(fetch).toHaveBeenCalledTimes(3);
+
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await expect(
+        views.insert("root", {
+            name: "invalid",
+            data,
+            mark: "point",
+            transform: [{ type: "project", fields: ["typo"] }],
+        })
+    ).rejects.toThrow(
+        'Invalid field "typo". Available fields or properties: sample, value'
+    );
+
+    await expect(
+        views.insert("root", {
+            name: "excluded",
+            data,
+            mark: "point",
+            transform: [
+                { type: "project", exclude: ["sample"] },
+                { type: "project", fields: ["sample"] },
+            ],
+        })
+    ).rejects.toThrow(
+        'Invalid field "sample". Available fields or properties: value'
+    );
+    expect(rows("aliases")).toMatchObject([{ x: 10 }, { x: 20 }]);
+});

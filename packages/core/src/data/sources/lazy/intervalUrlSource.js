@@ -113,6 +113,14 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
     }
 
     /**
+     * @protected
+     * @param {string} name
+     */
+    shouldLoadField(name) {
+        return this.requestedFields?.includes(name) ?? true;
+    }
+
+    /**
      * Waits for pending handle acquisitions and retained handles to close.
      *
      * @returns {Promise<void>}

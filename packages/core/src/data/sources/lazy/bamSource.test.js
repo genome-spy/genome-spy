@@ -1,4 +1,14 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import {
+    afterEach,
+    beforeEach,
+    describe,
+    expect,
+    onTestFinished,
+    test,
+    vi,
+} from "vitest";
+import { createHeadlessEngine } from "../../../genomeSpy/headlessBootstrap.js";
+import { createViewMutationApi } from "../../../view/viewMutationApi.js";
 import ViewParamRuntime from "../../../paramRuntime/viewParamRuntime.js";
 import { isList } from "../../columnar/nestedColumns.js";
 import { readoutForSource } from "../../columnar/tests/sourceFixtures.js";
@@ -425,6 +435,190 @@ describe("BamSource", () => {
             source.dispose();
         }
     );
+
+    function useBamRecord() {
+        /** @type {string[]} */
+        const decoded = [];
+        /** @type {Record<string, string | number>} */
+        const tags = { MD: "0A1", HP: 1 };
+        /** @type {FakeBamRecord} */
+        const record = {
+            start: 100,
+            end: 102,
+            get name() {
+                decoded.push("name");
+                return "read1";
+            },
+            get CIGAR() {
+                decoded.push("cigar");
+                return "2M";
+            },
+            mq: 60,
+            strand: 1,
+            get seq() {
+                decoded.push("seq");
+                return "TC";
+            },
+            get qual() {
+                decoded.push("qual");
+                return Uint8Array.of(30, 31);
+            },
+            flags: 0,
+            getTag(tag) {
+                decoded.push(tag === "MD" ? "md" : "tag_" + tag);
+                return tags[tag];
+            },
+            isPaired: () => false,
+            isProperlyPaired: () => false,
+            isDuplicate: () => false,
+            isFailedQc: () => false,
+            isSecondary: () => false,
+            isSupplementary: () => false,
+        };
+        records = [
+            /** @type {import("@gmod/bam").BamRecord} */ (
+                /** @type {unknown} */ (record)
+            ),
+        ];
+        return decoded;
+    }
+
+    test.each(
+        /** @type {{name: string, transform: import("../../../spec/transform.js").TransformParams[], decoded: string[], output?: object}[]} */ ([
+            {
+                name: "coordinate projection",
+                transform: [{ type: "project", fields: ["chrom", "start"] }],
+                decoded: [],
+            },
+            {
+                name: "projection with read details and a tag",
+                transform: [
+                    {
+                        type: "project",
+                        fields: [
+                            "chrom",
+                            "start",
+                            "name",
+                            "cigar",
+                            "seq",
+                            "md",
+                            "tag_HP",
+                        ],
+                    },
+                ],
+                decoded: ["name", "cigar", "seq", "md", "tag_HP"],
+                output: {
+                    name: "read1",
+                    cigar: "2M",
+                    seq: "TC",
+                    md: "0A1",
+                    tag_HP: 1,
+                },
+            },
+            {
+                name: "nested quality projection",
+                transform: [
+                    { type: "project", exclude: ["seq"] },
+                    {
+                        type: "project",
+                        fields: ["chrom", "start", "qual[0]"],
+                        as: ["chrom", "start", "baseScore"],
+                    },
+                ],
+                decoded: ["qual"],
+                output: { baseScore: 30 },
+            },
+            {
+                name: "exclusion and filter before projection",
+                transform: [
+                    { type: "project", exclude: ["seq"] },
+                    { type: "filter", expr: "datum.qual[0] === 30" },
+                    { type: "project", fields: ["chrom", "start"] },
+                ],
+                decoded: [
+                    "name",
+                    "cigar",
+                    "seq",
+                    "qual",
+                    "md",
+                    "tag_HP",
+                    "tag_XX",
+                ],
+            },
+        ])
+    )(
+        "honors field requirements for a $name",
+        async ({ transform, decoded, output }) => {
+            const reads = useBamRecord();
+            const { view } = await createHeadlessEngine({
+                assembly: "hg38",
+                data: {
+                    lazy: { type: "bam", url: "reads.bam", tags: ["HP", "XX"] },
+                },
+                transform,
+                mark: "point",
+                encoding: {
+                    x: {
+                        chrom: "chrom",
+                        pos: "start",
+                        type: "locus",
+                        scale: { domain: [90, 150] },
+                    },
+                },
+            });
+            onTestFinished(() => view.disposeSubtree());
+            const source = /** @type {BamSource} */ (view.getDataSource());
+            await source.requestInterval([90, 150]);
+            const [row] = view.getDataReadout().getData();
+            expect(row).toMatchObject({ chrom: "chr1", start: 100, ...output });
+            expect(reads.toSorted()).toEqual(decoded.toSorted());
+        }
+    );
+
+    test("keeps shared BAM rows ready when a new view requests quality", async () => {
+        useBamRecord();
+        const { view } = await createHeadlessEngine({
+            assembly: "hg38",
+            data: { lazy: { type: "bam", url: "reads.bam", debounce: 0 } },
+            encoding: {
+                x: {
+                    chrom: "chrom",
+                    pos: "start",
+                    type: "locus",
+                    scale: { domain: [90, 150] },
+                },
+            },
+            layer: [
+                {
+                    name: "reads",
+                    mark: "point",
+                    transform: [
+                        { type: "project", fields: ["chrom", "start"] },
+                    ],
+                },
+            ],
+        });
+        onTestFinished(() => view.disposeSubtree());
+        const source = /** @type {BamSource} */ (view.getDataSource());
+        await source.requestInterval([90, 150]);
+        const readout = (/** @type {string} */ name) =>
+            view
+                .getDescendants()
+                .find((child) => child.name === name)
+                .getDataReadout();
+        const [read] = readout("reads").getData();
+
+        await createViewMutationApi({ viewRoot: view }).insert("root", {
+            name: "scores",
+            mark: "point",
+            transform: [{ type: "filter", expr: "datum.qual[0] === 30" }],
+        });
+
+        expect(Array.from(readout("reads").getData())).toEqual([read]);
+        const [score] = readout("scores").getData();
+        expect(score.qual).toEqual([30, 31]);
+        expect(requestedIntervals).toHaveLength(1);
+    });
 
     test("maps reverse strand and missing mapping quality", () => {
         /** @type {FakeBamRecord} */

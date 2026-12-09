@@ -157,6 +157,7 @@ export class GsInspectorDataflowPanel extends LitElement {
                     ? html`<pre>${formatValue(node.params)}</pre>`
                     : html`<p class="empty">No flow node parameters.</p>`
             }
+            ${this.#renderFields(node.fields)}
 
             <h3>First Datum</h3>
             ${
@@ -171,6 +172,38 @@ ${formatValue(node.first)}</pre>`
                           }
                       </p>`
             }
+        `;
+    }
+
+    /** @param {DataflowDebugNode["fields"]} fields */
+    #renderFields(fields) {
+        if (!fields) return nothing;
+        const { available, loaded, complete, requested } = fields;
+        const entries = [
+            ["Schema", complete ? "Complete" : "Partial"],
+            [
+                "Available",
+                available.join(", ") || (complete ? "None" : "Unknown"),
+            ],
+            ["Loaded", loaded.join(", ") || "None"],
+        ];
+        if (requested !== undefined) {
+            entries.push([
+                "Requested",
+                requested === null
+                    ? "Whole row"
+                    : requested.map(formatFieldPath).join(", ") || "None",
+            ]);
+        }
+        return html`
+            <h3>Fields</h3>
+            <dl>
+                ${entries.map(
+                    ([label, value]) =>
+                        html`<dt>${label}</dt>
+                            <dd>${value}</dd>`
+                )}
+            </dl>
         `;
     }
 
@@ -227,6 +260,17 @@ ${formatValue(node.first)}</pre>`
             })
         );
     }
+}
+
+/** @param {readonly string[]} path */
+function formatFieldPath(path) {
+    return path
+        .map((key, index) =>
+            /^[A-Za-z_$][\w$]*$/.test(key)
+                ? (index ? "." : "") + key
+                : "[" + JSON.stringify(key) + "]"
+        )
+        .join("");
 }
 
 customElements.define("gs-inspector-dataflow-panel", GsInspectorDataflowPanel);

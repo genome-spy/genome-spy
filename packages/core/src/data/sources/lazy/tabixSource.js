@@ -143,7 +143,8 @@ export default class TabixSource extends IntervalUrlSource {
                                 attachDescriptorFieldsToData(
                                     this._parseFeatures(
                                         lines,
-                                        handle.parserContext
+                                        handle.parserContext,
+                                        handle.fields
                                     ),
                                     handle.fields
                                 ),
@@ -163,6 +164,7 @@ export default class TabixSource extends IntervalUrlSource {
      */
     publishInterval(featureChunksByHandle, interval, handles) {
         this.reset();
+        const fieldNames = this.declaredFieldNames;
         for (const [handleIndex, handle] of handles.entries()) {
             const chunks = featureChunksByHandle.map((featureChunks) => {
                 const [chunkHandle, data] = featureChunks[handleIndex];
@@ -170,7 +172,19 @@ export default class TabixSource extends IntervalUrlSource {
                     throw new Error("Tabix feature chunks are out of order.");
                 return data;
             });
-            this.publishFileRows({ type: "file", url: handle.url }, chunks);
+            this.publishFileRows(
+                {
+                    type: "file",
+                    url: handle.url,
+                    ...(fieldNames && {
+                        fieldNames: [
+                            ...fieldNames,
+                            ...Object.keys(handle.fields ?? {}),
+                        ],
+                    }),
+                },
+                chunks
+            );
         }
         this.complete();
     }
@@ -209,9 +223,10 @@ export default class TabixSource extends IntervalUrlSource {
      * @protected
      * @param {string[]} lines
      * @param {P} parserContext
+     * @param {TabixHandle["fields"]} [fields]
      * @returns {T[]}
      */
-    _parseFeatures(lines, parserContext) {
+    _parseFeatures(lines, parserContext, fields) {
         // Override me
         return [];
     }

@@ -292,16 +292,20 @@ Indexed retrieval is based on [GMOD](http://gmod.org/)'s
 
 ## VCF
 
-[VCF](https://samtools.github.io/hts-specs/VCFv4.3.pdf) parsing is based on
-GMOD's [vcf-js 7.0.9](https://github.com/GMOD/vcf-js/tree/v7.0.9) library.
-Each VCF row follows its `Variant` object format, with fields such as `CHROM`,
-`POS`, `ID`, `REF`, `ALT`, `QUAL`, `FILTER`, and `INFO`. GenomeSpy materializes
-sample columns in the `SAMPLES` object and omits `GENOTYPES`. This parser-derived
-format will remain in GenomeSpy 1.x and will be replaced by a standardized row
-format in GenomeSpy 2.0.
+The tabix-based `"vcf"` source retrieves variants in the visible genomic region
+from bgzip-compressed, tabix-indexed [VCF files](https://samtools.github.io/hts-specs/VCFv4.3.pdf).
 
-The tabix-based `"vcf"` source retrieves variant data from bgzip-compressed,
-tabix-indexed VCF files based on the visible genomic region.
+Rows follow the `Variant` object format from GMOD's
+[vcf-js 7.0.9](https://github.com/GMOD/vcf-js/tree/v7.0.9) library, with fields
+such as `CHROM`, `POS`, `ID`, `REF`, `ALT`, `QUAL`, `FILTER`, and `INFO`. This
+parser-derived format will remain in GenomeSpy 1.x. GenomeSpy 2.0 will use a
+standardized row format.
+
+GenomeSpy materializes sample values in `SAMPLES` and omits `GENOTYPES`.
+With an explicit field list in a [leading `project`](../transform/project.md#source-pruning),
+GenomeSpy skips building `SAMPLES` if the projection omits it. Include
+`SAMPLES` or a path such as `SAMPLES.sample1.GT` when the view needs per-sample
+values.
 
 For partitioned VCF files, use the same multi-file mechanism as Tabix. Complex
 multi-sample VCF row shaping may still require additional transforms.
@@ -396,10 +400,9 @@ Returned fields:
 | `isSupplementary` | boolean  | Whether the alignment is supplementary.                                          |
 | `tag_<TAG>`       | any      | Value of each SAM tag listed in the `tags` parameter, e.g. `tag_HP`.             |
 
-Additional SAM auxiliary tags, such as haplotype (`HP`), cell barcode (`CB`), or
-tags written by analysis tools, can be exposed with the `tags` parameter. Each
-listed tag becomes a field named `tag_` plus the tag name, and is `undefined` for
-reads that lack it:
+The source decodes additional SAM tags only when requested in `tags`. Each
+listed tag, such as haplotype (`HP`) or cell barcode (`CB`), becomes a field named
+`tag_` plus the tag name, and is `undefined` for reads that lack it:
 
 ```json
 {
@@ -412,12 +415,19 @@ reads that lack it:
 }
 ```
 
-Use [`flattenCigar`](../transform/flatten-cigar.md) and
-[`alignmentMismatches`](../transform/alignment-mismatches.md) when reshaping BAM
-rows for custom alignment views. See [BAM Read
-Alignments](../../examples/genomic-data/bam-read-alignments.md) example for a
-fuller alignment visualization with coverage, CIGAR annotations, insertions, and
-mismatch evidence.
+With an explicit field list in a [leading `project`](../transform/project.md#source-pruning),
+GenomeSpy can skip extracting omitted read names, CIGAR strings, sequences,
+base qualities, and SAM tags, including `md`.
+
+The default tooltip shows the hovered row's fields after projection, using any
+aliases from `project`. Set [`encoding.tooltip`](../mark/index.md#other-channels)
+to choose which of those fields to display.
+
+For custom alignment views, [`flattenCigar`](../transform/flatten-cigar.md) and
+[`alignmentMismatches`](../transform/alignment-mismatches.md) reshape BAM rows.
+Include `qual` in the projection if `alignmentMismatches` needs to report
+base-quality scores. The [BAM Read Alignments example](../../examples/genomic-data/bam-read-alignments.md)
+shows coverage, CIGAR annotations, insertions, and mismatch evidence.
 
 ### Parameters
 

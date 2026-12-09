@@ -9,6 +9,27 @@ import IntervalUrlSource from "./intervalUrlSource.js";
 /** @typedef {import("@gmod/bam").BamRecord} BamRecord */
 /** @typedef {{chrom: string, records: BamRecord[]}} ReadChunk */
 
+const bamFieldNames = [
+    "chrom",
+    "start",
+    "end",
+    "name",
+    "cigar",
+    "mapq",
+    "strand",
+    "seq",
+    "qual",
+    "md",
+    "flags",
+    "isPaired",
+    "isProperPair",
+    "isDuplicate",
+    "isQcFail",
+    "isSecondary",
+    "isSupplementary",
+];
+const prunableBamFields = new Set(["name", "cigar", "seq", "qual", "md"]);
+
 /** @extends {IntervalUrlSource<BamHandle, WindowData>} */
 export default class BamSource extends IntervalUrlSource {
     /**
@@ -56,6 +77,10 @@ export default class BamSource extends IntervalUrlSource {
 
     get label() {
         return "bamSource";
+    }
+
+    get declaredFieldNames() {
+        return [...bamFieldNames, ...this.tagFields.map(([field]) => field)];
     }
 
     /**
@@ -109,12 +134,14 @@ export default class BamSource extends IntervalUrlSource {
         await progress.beginProcessing();
         signal.throwIfAborted();
 
+        const acceptColumns = !!this.acceptColumnBlock;
         const block = packBamReads(
             chunks,
             this.tagFields,
-            !!this.acceptColumnBlock
+            acceptColumns,
+            (field) => this.shouldLoadField(field)
         );
-        if (this.acceptColumnBlock) return { interval, data: block };
+        if (acceptColumns) return { interval, data: block };
 
         let row = 0;
         return {
@@ -219,41 +246,36 @@ function packReadQualities(reads) {
  * @param {ReadChunk[]} chunks
  * @param {[string, string][]} tagFields
  * @param {boolean} [packQuality]
+ * @param {(field: string) => boolean} [shouldLoadField]
  * @returns {import("../../columnar/block.js").Block}
  */
-function packBamReads(chunks, tagFields, packQuality = false) {
+function packBamReads(
+    chunks,
+    tagFields,
+    packQuality = false,
+    shouldLoadField = () => true
+) {
     const length = chunks.reduce(
         (total, { records }) => total + records.length,
         0
     );
     if (!length) return { length, columns: {} };
 
+    const includedTags = tagFields.filter(([field]) => shouldLoadField(field));
     /** @type {Record<string, unknown[]>} */
     const columns = Object.fromEntries(
         [
-            "chrom",
-            "start",
-            "end",
-            "name",
-            "cigar",
-            "mapq",
-            "strand",
-            "seq",
-            "qual",
-            "md",
-            "flags",
-            "isPaired",
-            "isProperPair",
-            "isDuplicate",
-            "isQcFail",
-            "isSecondary",
-            "isSupplementary",
-            ...tagFields.map(([field]) => field),
+            ...bamFieldNames.filter(
+                (field) =>
+                    !prunableBamFields.has(field) || shouldLoadField(field)
+            ),
+            ...includedTags.map(([field]) => field),
         ].map((name) => [name, new Array(length)])
     );
-    const tags = tagFields.map(
+    const tags = includedTags.map(
         ([field, tag]) => /** @type {const} */ ([columns[field], tag])
     );
+    const { name, cigar, seq, qual: qualities, md } = columns;
 
     let row = 0;
     for (const { chrom, records } of chunks) {
@@ -261,16 +283,18 @@ function packBamReads(chunks, tagFields, packQuality = false) {
         for (const record of records) {
             columns.start[row] = record.start;
             columns.end[row] = record.end;
-            columns.name[row] = record.name;
-            columns.cigar[row] = record.CIGAR || "*";
+            if (name) name[row] = record.name;
+            if (cigar) cigar[row] = record.CIGAR || "*";
             columns.mapq[row] = record.mq;
             columns.strand[row] = record.strand === 1 ? "+" : "-";
-            columns.seq[row] = record.seq;
-            const quality = record.qual ?? undefined;
-            columns.qual[row] = packQuality
-                ? quality
-                : copyReadQualities(quality);
-            columns.md[row] = record.getTag("MD");
+            if (seq) seq[row] = record.seq;
+            if (qualities) {
+                const quality = record.qual ?? undefined;
+                qualities[row] = packQuality
+                    ? quality
+                    : copyReadQualities(quality);
+            }
+            if (md) md[row] = record.getTag("MD");
             columns.flags[row] = record.flags;
             columns.isPaired[row] = record.isPaired();
             columns.isProperPair[row] = record.isProperlyPaired();
@@ -284,14 +308,15 @@ function packBamReads(chunks, tagFields, packQuality = false) {
     }
 
     // The reader exposes borrowed views. Copy them before publishing the block.
-    const output = packQuality
-        ? {
-              ...columns,
-              qual: packReadQualities(
-                  /** @type {(Uint8Array | undefined)[]} */ (columns.qual)
-              ),
-          }
-        : columns;
+    const output =
+        packQuality && qualities
+            ? {
+                  ...columns,
+                  qual: packReadQualities(
+                      /** @type {(Uint8Array | undefined)[]} */ (qualities)
+                  ),
+              }
+            : columns;
     for (const column of Object.values(output)) markDenseColumn(column);
     return { length, columns: output };
 }

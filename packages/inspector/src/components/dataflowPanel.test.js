@@ -19,6 +19,12 @@ test("highlights unfinished nodes even when completed nodes also have zero rows"
         viewId: undefined,
         viewPath: undefined,
         domainSensitiveScaleChannels: [],
+        fields: {
+            available: ["SAMPLES", "POS"],
+            loaded: ["POS"],
+            complete: true,
+            requested: [["POS"]],
+        },
     };
     panel.snapshot = {
         dataflow: {
@@ -46,6 +52,16 @@ test("highlights unfinished nodes even when completed nodes also have zero rows"
         expect(incomplete.querySelector(".badge").textContent).toBe(
             "incomplete"
         );
+        const available = Array.from(
+            panel.shadowRoot.querySelectorAll("dt")
+        ).find((term) => term.textContent === "Available");
+        const loaded = Array.from(panel.shadowRoot.querySelectorAll("dt")).find(
+            (term) => term.textContent === "Loaded"
+        );
+        expect(available.nextElementSibling.textContent.trim()).toBe(
+            "SAMPLES, POS"
+        );
+        expect(loaded.nextElementSibling.textContent.trim()).toBe("POS");
     } finally {
         panel.remove();
     }

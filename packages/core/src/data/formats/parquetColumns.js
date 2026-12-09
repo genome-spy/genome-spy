@@ -1,24 +1,44 @@
-import { parquetMetadata, parquetRead, parquetSchema } from "hyparquet";
+import {
+    parquetMetadata,
+    parquetMetadataAsync,
+    parquetRead,
+    parquetSchema,
+} from "hyparquet";
 import { markDenseColumn } from "../columnar/fields.js";
+import { hasGzipExtension, isGzipMimeType } from "../sources/dataUtils.js";
 
 /**
  * Assemble the decoder's top-level chunks in file order. A chunk spanning the
  * whole file can be published as-is, including any typed array storage.
- * @param {ArrayBuffer} file
+ * @param {import("hyparquet").AsyncBuffer} file
+ * @param {import("../../types/flowBatch.js").FileBatch} [batch]
+ * @param {readonly string[]} [projection]
  * @returns {Promise<import("../columnar/block.js").Block>}
  */
-export async function readParquetColumns(file) {
-    const metadata = parquetMetadata(file);
+export async function readParquetColumns(file, batch, projection) {
+    const metadata =
+        file instanceof ArrayBuffer
+            ? parquetMetadata(file)
+            : await parquetMetadataAsync(file);
     const length = Number(metadata.num_rows);
     const fields = parquetSchema(metadata).children.map(
         ({ element }) => element.name
     );
+    if (batch) batch.fieldNames = fields;
+    // Keep Project's normal field diagnostics if a requested root is absent.
+    const selected = projection?.every((name) => fields.includes(name))
+        ? [...projection]
+        : fields;
+    /** @type {Record<string, import("../columnar/block.js").Column>} */
+    const columns = Object.create(null);
+    if (!length || !selected.length) return { length, columns };
     /** @type {Record<string, {values: import("hyparquet").DecodedArray, written: number}>} */
     const chunks = Object.create(null);
 
     await parquetRead({
         file,
         metadata,
+        columns: selected === fields ? undefined : selected,
         onChunk({ columnName, columnData, rowStart }) {
             const field = (chunks[columnName] ??= {
                 values:
@@ -36,17 +56,98 @@ export async function readParquetColumns(file) {
         },
     });
 
-    /** @type {Record<string, import("../columnar/block.js").Column>} */
-    const columns = Object.create(null);
-    if (length) {
-        for (const name of fields) {
-            const field = chunks[name];
-            if (field?.written !== length) {
-                throw new Error(`Incomplete Parquet column "${name}".`);
-            }
-            markDenseColumn(field.values);
-            columns[name] = field.values;
+    for (const name of selected) {
+        const field = chunks[name];
+        if (field?.written !== length) {
+            throw new Error(`Incomplete Parquet column "${name}".`);
         }
+        markDenseColumn(field.values);
+        columns[name] = field.values;
     }
     return { length, columns };
+}
+
+/** @param {import("../sources/urlSource.js").ProjectedUrlRead} request */
+export async function readProjectedParquetUrl({
+    file,
+    fields,
+    signal,
+    download,
+}) {
+    const { url } = file;
+    /** @param {Response} [response] */
+    const readFull = async (response) =>
+        readParquetColumns(await download(response), file, fields);
+
+    if (hasGzipExtension(url) || /^(?:blob|data):/i.test(url))
+        return readFull();
+
+    // A discarded response body may already be errored.
+    const discard = (/** @type {Response} */ response) =>
+        response?.body
+            ?.cancel()
+            .catch(/** @returns {undefined} */ () => undefined);
+    const request = async (/** @type {string} */ range) => {
+        const response = await fetch(url, {
+            signal,
+            headers: { Range: "bytes=" + range },
+        }).catch(/** @returns {undefined} */ () => undefined);
+        signal.throwIfAborted();
+        return response;
+    };
+
+    // Reuse the full response if the server ignores the one-byte probe.
+    const probe = await request("0-0");
+    if (probe?.status === 200) return readFull(probe);
+
+    const byteLength = Number(
+        probe?.headers.get("content-range")?.match(/^bytes 0-0\/(\d+)$/)?.[1]
+    );
+    const encoding = probe?.headers.get("content-encoding");
+    await discard(probe);
+    signal.throwIfAborted();
+    if (
+        probe?.status !== 206 ||
+        !Number.isSafeInteger(byteLength) ||
+        byteLength < 8 ||
+        isGzipMimeType(probe.headers.get("content-type")) ||
+        (encoding && encoding !== "identity")
+    )
+        return readFull();
+
+    const retryFull = new Error("Unusable Parquet range response.");
+    /** @type {Response | null | undefined} */
+    let fallbackResponse;
+    /** @type {import("hyparquet").AsyncBuffer} */
+    const input = {
+        byteLength,
+        async slice(start, end = byteLength) {
+            if (fallbackResponse !== undefined) throw retryFull;
+            const range = `${start}-${end - 1}`;
+            const response = await request(range);
+            if (
+                response?.status === 206 &&
+                response.headers.get("content-range") ===
+                    `bytes ${range}/${byteLength}`
+            ) {
+                const bytes = await response
+                    .arrayBuffer()
+                    .catch(/** @returns {undefined} */ () => undefined);
+                if (bytes?.byteLength === end - start) return bytes;
+            }
+            if (fallbackResponse === undefined)
+                fallbackResponse = response?.status === 200 ? response : null;
+            if (response !== fallbackResponse) await discard(response);
+            throw retryFull;
+        },
+    };
+
+    try {
+        return await readParquetColumns(input, file, fields);
+    } catch (error) {
+        if (error !== retryFull) throw error;
+        signal.throwIfAborted();
+        // Decode the full file against its own footer and byte length.
+        return readFull(fallbackResponse ?? undefined);
+    }
 }

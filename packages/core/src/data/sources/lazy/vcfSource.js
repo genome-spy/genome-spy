@@ -2,12 +2,30 @@ import TabixSource from "./tabixSource.js";
 import { registerBuiltInLazyDataSource } from "./lazyDataSourceRegistry.js";
 import { createVcfParser, parseVcfLines } from "../../formats/vcfParser.js";
 
+/** @type {readonly (keyof import("../../formats/vcfTypes.js").ParsedVariant)[]} */
+const vcfFieldNames = [
+    "CHROM",
+    "POS",
+    "ID",
+    "REF",
+    "ALT",
+    "QUAL",
+    "FILTER",
+    "INFO",
+    "FORMAT",
+    "SAMPLES",
+];
+
 /**
- * @extends {TabixSource<import("../../formats/vcfTypes.js").ParsedVariant, import("@gmod/vcf").default>}
+ * @extends {TabixSource<ReturnType<import("@gmod/vcf").Variant["toJSON"]>, import("@gmod/vcf").default>}
  */
 export default class VcfSource extends TabixSource {
     get label() {
         return "vcfSource";
+    }
+
+    get declaredFieldNames() {
+        return vcfFieldNames;
     }
 
     /**
@@ -21,9 +39,14 @@ export default class VcfSource extends TabixSource {
     /**
      * @param {string[]} lines
      * @param {import("@gmod/vcf").default} parser
+     * @param {import("../urlDescriptor.js").UrlDescriptor["fields"]} [fields]
      */
-    _parseFeatures(lines, parser) {
-        return parseVcfLines(lines, parser);
+    _parseFeatures(lines, parser, fields) {
+        // Keep the loaded field when checking descriptor collisions.
+        return this.shouldLoadField("SAMPLES") ||
+            (fields && Object.hasOwn(fields, "SAMPLES"))
+            ? parseVcfLines(lines, parser)
+            : lines.map((line) => parser.parseLine(line).toJSON());
     }
 }
 

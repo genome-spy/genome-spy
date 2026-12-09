@@ -304,7 +304,7 @@ export interface CoordinateLookupParams
     fields?: Field | [Field, Field] | null;
 }
 
-export interface ProjectParams extends TransformParamsBase {
+interface ProjectFieldsParams extends TransformParamsBase {
     type: "project";
 
     /**
@@ -316,7 +316,25 @@ export interface ProjectParams extends TransformParamsBase {
      * New names for the projected fields. If omitted, the names of the source fields are used.
      */
     as?: string[];
+
+    exclude?: never;
 }
+
+interface ProjectExcludeParams extends TransformParamsBase {
+    type: "project";
+
+    /**
+     * Top-level column names to remove. Names are literal, and names absent
+     * from the input are ignored.
+     */
+    exclude: string[];
+
+    fields?: never;
+
+    as?: never;
+}
+
+export type ProjectParams = ProjectFieldsParams | ProjectExcludeParams;
 
 export interface RegexExtractParams extends TransformParamsBase {
     type: "regexExtract";
