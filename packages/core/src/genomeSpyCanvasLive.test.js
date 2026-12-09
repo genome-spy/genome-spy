@@ -543,6 +543,63 @@ test("keeps main and lookup outcomes independent and replaces errors after a new
     }
 });
 
+test("deduplicates matching loading indicators within a layered panel", async () => {
+    const container = document.createElement("div");
+    const api = await embed(
+        container,
+        {
+            data: { values: [{ x: 1 }] },
+            width: 160,
+            height: 50,
+            vconcat: [
+                {
+                    layer: [
+                        { mark: "point" },
+                        { mark: "point", data: { values: [{ x: 2 }] } },
+                    ],
+                },
+                { mark: "point" },
+            ],
+        },
+        { renderer: "canvas" }
+    );
+
+    try {
+        const { context } = /** @type {import("./view/view.js").default} */ (
+            api.debug.getViewRoot()
+        );
+        const {
+            loadingStatusRegistry: registry,
+            dataSources: [shared, layerOnly],
+        } = context.dataFlow;
+        const labels = () =>
+            Array.from(
+                container.querySelectorAll(".loading-indicators .loading"),
+                (indicator) => indicator.textContent.trim()
+            );
+
+        registry.setSource(shared, "loading");
+        registry.setSource(layerOnly, "loading");
+        expect(labels()).toEqual(["Loading...", "Loading..."]);
+
+        registry.setSourceActivity(layerOnly, {
+            phase: "download",
+            bytes: { received: 46, total: 100 },
+        });
+        expect(labels()).toEqual(["Loading...", "Loading (46%)", "Loading..."]);
+
+        registry.setSourceActivity(shared, {
+            phase: "download",
+            bytes: { received: 93, total: 200 },
+        });
+        expect(labels()).toEqual(["Loading (46%)", "Loading (46%)"]);
+        registry.setSource(shared, "complete");
+        expect(labels()).toEqual(["Loading (46%)"]);
+    } finally {
+        api.finalize();
+    }
+});
+
 test("overlapping processing indicators wait for the newest label to paint", async () => {
     const container = document.body.appendChild(document.createElement("div"));
     const api = await embed(

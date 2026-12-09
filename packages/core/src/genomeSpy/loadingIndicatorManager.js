@@ -53,15 +53,17 @@ function summarize(entries) {
     return { status: "loading", activity };
 }
 
-/** @param {LoadingStatus["activity"]} activity */
-function loadingLabel(activity) {
+/** @param {LoadingStatus} status */
+function indicatorLabel({ status, activity, detail }) {
+    if (status === "error") {
+        return "Loading\nfailed" + (detail ? ": " + detail : "");
+    }
     if (activity?.phase === "index") return "Loading index...";
     if (activity?.phase === "processing") return "Processing...";
     if (!activity?.bytes) return "Loading...";
 
     const { received, total } = activity.bytes;
-    const percentage = Math.floor((received / total) * 100);
-    return html`Loading (<span class="percentage">${percentage}</span>%)`;
+    return Math.floor((received / total) * 100);
 }
 
 export default class LoadingIndicatorManager {
@@ -109,17 +111,21 @@ export default class LoadingIndicatorManager {
         const root = this.#getRoot();
         /** @type {Set<DataLoadingEntry>} */
         const unplaced = new Set();
-        /** @type {import("lit").TemplateResult[]} */
-        const indicators = [];
+        /** @type {Map<string, import("lit").TemplateResult>} */
+        const indicators = new Map();
         /** @type {Set<View>} */
         const processing = new Set();
         let visible = false;
 
         /** @param {View} view @param {LoadingStatus} status @param {Record<string, string>} style */
         const place = (view, status, style) => {
-            indicators.push(this.#indicator(status, style));
             visible ||= status.status !== "complete";
             if (status.activity?.phase === "processing") processing.add(view);
+
+            const label = indicatorLabel(status);
+            const key = JSON.stringify([style, status.status, label]);
+            if (indicators.has(key)) return;
+            indicators.set(key, this.#indicator(status.status, label, style));
         };
 
         // Use the live consumers to place an indicator for shared sources.
@@ -160,7 +166,7 @@ export default class LoadingIndicatorManager {
                 this.#element.style.display = "none";
             }, 3000);
         }
-        render(indicators, this.#element);
+        render(indicators.values(), this.#element);
 
         if (processing.values().some((view) => !this.#processing.has(view))) {
             this.#scheduleProcessingPaint();
@@ -223,22 +229,20 @@ export default class LoadingIndicatorManager {
     }
 
     /**
-     * @param {LoadingStatus} status
+     * @param {LoadingStatus["status"]} status
+     * @param {string | number} label Text label or download percentage
      * @param {Record<string, string>} style
      */
-    #indicator(status, style) {
+    #indicator(status, label, style) {
+        const text =
+            typeof label === "number"
+                ? html`Loading (<span class="percentage">${label}</span>%)`
+                : label;
+
         return html`<div style=${styleMap(style)}>
-            <div class=${status.status}>
-                ${
-                    status.status === "error"
-                        ? html`<span
-                              >Loading
-                              failed${status.detail ? html`: ${status.detail}` : nothing}</span
-                          >`
-                        : html`<img src=${SPINNER} alt="" /><span
-                                  >${loadingLabel(status.activity)}</span
-                              >`
-                }
+            <div class=${status}>
+                ${status === "error" ? nothing : html`<img src=${SPINNER} alt="" />`}
+                <span>${text}</span>
             </div>
         </div>`;
     }
