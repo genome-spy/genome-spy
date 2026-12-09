@@ -20,8 +20,8 @@ rebuilding JavaScript records. Arrow IPC provides a standard way to exchange
 columnar batches with external processes.
 
 The engine supports existing specifications and documented embedding APIs,
-including row-based inputs. When supplying rows from JavaScript, convert class
-instances and getter-backed fields to plain records. Set a stable `key` on
+including row-based inputs. Supply inherited values and values from getters as
+own enumerable data properties on JavaScript rows. Set a stable `key` on
 `displace2d` to retain progressive label placement across data updates. Keyless
 placement starts fresh when upstream data changes. Integrations that imported
 internal row-engine modules should migrate to the documented embedding or

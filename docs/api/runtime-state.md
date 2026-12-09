@@ -31,9 +31,8 @@ top-level specification.
 [Derived datasets](../grammar/transform/publish.md) receive their rows from a
 transform pipeline and are read-only.
 
-When supplying rows from JavaScript, pass plain records with own enumerable
-data properties. Convert class instances and fields backed by getters to plain
-data before publishing them.
+For JavaScript object rows, GenomeSpy copies own enumerable data properties.
+Supply inherited values and values from getters as own data properties.
 
 ```js
 const api = await embed("#container", spec);

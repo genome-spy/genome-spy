@@ -34,5 +34,7 @@ test("rejects accessor properties without calling their getters", () => {
             throw new Error("Getter ran");
         },
     };
-    expect(() => packRows([row])).toThrow(/must be a data property/i);
+    expect(() => packRows([{ value: 1 }, row])).toThrow(
+        /must be a data property/i
+    );
 });

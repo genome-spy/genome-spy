@@ -35,8 +35,7 @@ The following eager source forms are available:
 
 Use `values` when the data is already available in the specification. The most
 common form is an array of objects, where each object becomes one data record.
-In a JavaScript specification, provide plain records with own enumerable data
-properties.
+For JavaScript object rows, GenomeSpy copies own enumerable data properties.
 
 ```json title="Example: Inline object array"
 {

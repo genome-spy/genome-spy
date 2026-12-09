@@ -1,7 +1,7 @@
 import { markDenseColumn } from "./fields.js";
 
 /**
- * Copy own enumerable data fields from plain records. Sparse columns preserve
+ * Copy own enumerable data fields from records. Sparse columns preserve
  * absent fields. Structural cell values and file metadata are shared under the
  * same immutability convention as native input buffers.
  * @param {readonly Readonly<Record<string, unknown>>[]} rows
@@ -13,9 +13,12 @@ export function packRows(rows, file) {
     const fields = Object.create(null);
     for (let i = 0; i < rows.length; i++) {
         const record = rows[i];
-        const prototype = Object.getPrototypeOf(record);
-        if (prototype !== Object.prototype && prototype !== null) {
-            throw new Error("Columnar input requires plain records.");
+        if (
+            typeof record !== "object" ||
+            record === null ||
+            Array.isArray(record)
+        ) {
+            throw new Error("Columnar input requires record objects.");
         }
         for (const name of Object.keys(record)) {
             const descriptor = Object.getOwnPropertyDescriptor(record, name);
