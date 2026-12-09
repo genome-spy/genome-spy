@@ -74,13 +74,14 @@ export function createAlignmentMismatches(
                     return;
                 }
 
-                const mismatches = new Map(
-                    parseMdTag(md).flatMap((event) =>
-                        event.type === "mismatch"
-                            ? [[event.refOffset, event.refBase]]
-                            : []
-                    )
-                );
+                /** @type {Map<number, string>} */
+                const mismatches = new Map();
+                for (const event of parseMdTag(md)) {
+                    if (event.type === "mismatch") {
+                        mismatches.set(event.refOffset, event.refBase);
+                    }
+                }
+
                 const quality =
                     !packedQuality &&
                     qualityColumn &&
@@ -101,19 +102,23 @@ export function createAlignmentMismatches(
                         throw new Error(
                             `Read sequence is too short for mismatch offset: ${offset}`
                         );
-                    const values = [
-                        position,
-                        position + 1,
-                        offset,
-                        base,
-                        reference,
-                    ];
                     let score;
                     if (packedQuality)
                         score = readListElement(packedQuality, row, offset);
                     else if (Array.isArray(quality)) score = quality[offset];
-                    if (score != null) values.push(score);
-                    emit(...values);
+
+                    if (score != null) {
+                        emit(
+                            position,
+                            position + 1,
+                            offset,
+                            base,
+                            reference,
+                            score
+                        );
+                    } else {
+                        emit(position, position + 1, offset, base, reference);
+                    }
                 };
                 walkCigar(
                     cigar,

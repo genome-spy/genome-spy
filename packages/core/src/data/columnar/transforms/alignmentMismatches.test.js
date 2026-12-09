@@ -243,6 +243,31 @@ describe("AlignmentMismatches transform", () => {
         ).toThrow(/Invalid field "seq"/);
     });
 
+    test("keeps copied base quality when the mismatch has no score", () => {
+        const rows = transform(
+            { type: "alignmentMismatches", copyFields: ["baseQuality"] },
+            [
+                {
+                    start: 20,
+                    cigar: "1M",
+                    seq: "T",
+                    md: "0A0",
+                    baseQuality: 17,
+                },
+                {
+                    start: 21,
+                    cigar: "1M",
+                    seq: "C",
+                    md: "0A0",
+                    qual: [0],
+                    baseQuality: 17,
+                },
+            ]
+        );
+
+        expect(rows.map((row) => row.baseQuality)).toEqual([17, 0]);
+    });
+
     test.each([
         ["0M", /Malformed CIGAR/],
         ["1X", /MD tag does not provide a reference base/],
