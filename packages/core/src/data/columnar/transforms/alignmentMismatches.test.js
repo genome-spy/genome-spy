@@ -243,6 +243,26 @@ describe("AlignmentMismatches transform", () => {
         ).toThrow(/Invalid field "seq"/);
     });
 
+    test.each([
+        ["0M", /Malformed CIGAR/],
+        ["1X", /MD tag does not provide a reference base/],
+    ])("validates %s even with a match-only MD tag", (cigar, error) => {
+        expect(() =>
+            transform({ type: "alignmentMismatches" }, [
+                { start: 0, cigar, md: "1" },
+            ])
+        ).toThrow(error);
+    });
+
+    test("reports invalid nested quality access on match-only reads", () => {
+        expect(() =>
+            transform(
+                { type: "alignmentMismatches", quality: "metadata.scores" },
+                [{ start: 0, cigar: "1M", md: "1", metadata: null }]
+            )
+        ).toThrow(/Cannot read properties of null/);
+    });
+
     test("fails loudly for missing MD and unavailable CIGARs", () => {
         /** @type {AlignmentMismatchesParams} */
         const params = { type: "alignmentMismatches" };

@@ -62,6 +62,17 @@ export function createAlignmentMismatches(
                 const md = readMd(row);
                 if (typeof md !== "string" || !md.length)
                     throw new Error("alignmentMismatches requires the MD tag");
+
+                // Match-only rows emit nothing. Keep nested quality reads on
+                // the regular path so field errors still surface.
+                if (
+                    qualityPath.length === 1 &&
+                    /^[1-9][0-9]*M$/.test(cigar) &&
+                    /^[0-9]+$/.test(md)
+                ) {
+                    return;
+                }
+
                 const mismatches = new Map(
                     parseMdTag(md).flatMap((event) =>
                         event.type === "mismatch"
