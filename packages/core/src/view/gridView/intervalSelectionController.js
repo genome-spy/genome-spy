@@ -31,7 +31,7 @@ const EDGE_STROKE_OUTSET = 1;
 const MIN_RESIZE_SPAN_PX = 1;
 const MIN_TRANSLATE_SPAN_PX = 3;
 
-/** @typedef {{ channel: "x" | "y", bound: 0 | 1, position: number, anchor: number, distance: number, sharedHandle: boolean }} ResizeEdge */
+/** @typedef {{ channel: import("../../spec/parameter.js").IntervalSelectionChannel, bound: 0 | 1, position: number, anchor: number, distance: number, sharedHandle: boolean }} ResizeEdge */
 
 /**
  * @typedef {object} IntervalSelectionHost
@@ -235,7 +235,8 @@ export class IntervalSelectionController {
         const selectionExpr = paramRuntime.createExpression(name);
         const setter = (
             /** @type {import("../../types/selectionTypes.js").IntervalSelection} */
-            selection
+            selection,
+            /** @type {0 | 1 | undefined} */ resizedBound = undefined
         ) => {
             if (ramp && selection.intervals[channels[0]]) {
                 const component = channels[0];
@@ -251,13 +252,19 @@ export class IntervalSelectionController {
                     previous &&
                     previous.every(
                         (value, index) =>
+                            (resizedBound !== undefined &&
+                                index !== resizedBound) ||
                             Math.abs(
                                 scale(visible(value)) - scale(bounds[index])
                             ) < 1e-12
                     )
                 )
                     return;
-                if (bounds[0] < bounds[1] && bounds[1] === max)
+                if (
+                    resizedBound !== 0 &&
+                    bounds[0] < bounds[1] &&
+                    bounds[1] === max
+                )
                     bounds[1] = Infinity;
             }
             paramRuntime.setValue(name, selection, {
@@ -362,13 +369,13 @@ export class IntervalSelectionController {
                     ),
             });
 
+        const brushOutset = ramp ? 0 : EDGE_STROKE_OUTSET;
         const brushContainsPoint = (
             /** @type {Rectangle} */ rectangle,
             /** @type {Point} */ point,
-            padding = EDGE_STROKE_OUTSET
+            padding = brushOutset
         ) => {
-            const outset =
-                !ramp && rectangle.width && rectangle.height ? padding : 0;
+            const outset = rectangle.width && rectangle.height ? padding : 0;
             return (
                 point.x >= rectangle.x - outset &&
                 point.x < rectangle.x2 + outset &&
@@ -379,7 +386,7 @@ export class IntervalSelectionController {
 
         const brushAt = (
             /** @type {Point} */ point,
-            outset = EDGE_STROKE_OUTSET,
+            outset = brushOutset,
             projectionCoords = this.host.getProjectionCoords(
                 channels[0],
                 point
@@ -466,22 +473,17 @@ export class IntervalSelectionController {
          * @returns {ResizeEdge | undefined}
          */
         const resizeEdgeAt = (point, brush) => {
-            if (
-                ramp ||
-                !brush ||
-                channels.some((channel) => !brush.intervals[channel])
-            )
+            if (!brush || channels.some((channel) => !brush.intervals[channel]))
                 return;
 
             /** @type {ResizeEdge | undefined} */
             let nearest;
             for (const channel of channels) {
-                if (channel !== "x" && channel !== "y") continue;
-
-                const lower = brush.lower[channel];
-                const upper = brush.upper[channel];
-                const lowerDistance = Math.abs(point[channel] - lower);
-                const upperDistance = Math.abs(point[channel] - upper);
+                const axis = axisFor(channel);
+                const lower = brush.lower[axis];
+                const upper = brush.upper[axis];
+                const lowerDistance = Math.abs(point[axis] - lower);
+                const upperDistance = Math.abs(point[axis] - upper);
                 const distance = Math.min(lowerDistance, upperDistance);
                 const span = Math.abs(upper - lower);
                 // Reserve a pixel for moving only if each edge can keep a pixel too.
@@ -519,8 +521,9 @@ export class IntervalSelectionController {
             position,
             coords
         ) => {
-            const origin = coords[channel];
-            const size = channel === "x" ? coords.width : coords.height;
+            const axis = axisFor(channel);
+            const origin = coords[axis];
+            const size = axis === "x" ? coords.width : coords.height;
             const beforeAnchor = edgePosition < anchor;
             const start = beforeAnchor
                 ? origin
@@ -539,11 +542,13 @@ export class IntervalSelectionController {
 
             const resolution = scaleResolutions[channel];
             const fixed = interval[1 - bound];
-            const discrete = isIndexLikeDomainType(
-                resolution.getResolvedScaleType()
-            );
+            const discrete =
+                !ramp &&
+                isIndexLikeDomainType(resolution.getResolvedScaleType());
             const minSpan = discrete ? 1 : 0;
-            const [extentMin, extentMax] = resolution.zoomExtent;
+            const [extentMin, extentMax] = ramp
+                ? ramp.getDomain()
+                : resolution.zoomExtent;
             const min =
                 bound === 0 ? extentMin : Math.max(extentMin, fixed + minSpan);
             const max =
@@ -560,9 +565,9 @@ export class IntervalSelectionController {
             }
         };
 
-        const showResizeCursor = !ramp && select.mark?.cursor === undefined;
+        const showResizeCursor = select.mark?.cursor === undefined;
         const resizeCursor = (/** @type {ResizeEdge} */ edge) =>
-            edge.channel === "x" ? "ew-resize" : "ns-resize";
+            axisFor(edge.channel) === "x" ? "ew-resize" : "ns-resize";
 
         /** @param {import("../../utils/interaction.js").default} event */
         const claimResizeCursor = (event) => {
@@ -596,7 +601,7 @@ export class IntervalSelectionController {
             pendingClearStart = undefined;
             const brush = brushAt(
                 start,
-                touchEvent ? EDGE_STROKE_OUTSET : EDGE_HIT_RADIUS,
+                touchEvent ? brushOutset : EDGE_HIT_RADIUS,
                 projectionCoords,
                 selection
             );
@@ -648,7 +653,8 @@ export class IntervalSelectionController {
                 const end = Point.fromCanvasEvent(event);
                 if (resizeEdge) {
                     const { channel } = resizeEdge;
-                    const delta = end[channel] - start[channel];
+                    const axis = axisFor(channel);
+                    const delta = end[axis] - start[axis];
                     if (resizeEdge.sharedHandle) {
                         if (!delta) return;
 
@@ -668,13 +674,16 @@ export class IntervalSelectionController {
                         projectionCoords
                     );
                     if (resized) {
-                        setter({
-                            ...selection,
-                            intervals: {
-                                ...selection.intervals,
-                                [channel]: resized,
+                        setter(
+                            {
+                                ...selection,
+                                intervals: {
+                                    ...selection.intervals,
+                                    [channel]: resized,
+                                },
                             },
-                        });
+                            resizeEdge.bound
+                        );
                     }
                     return;
                 }

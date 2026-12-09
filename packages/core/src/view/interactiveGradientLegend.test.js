@@ -132,6 +132,20 @@ test("log ramp inversion, open upper edge, and zero width remain distinct from c
         expect.closeTo(10),
         Infinity,
     ]);
+    await host.start(0.99);
+    host.move(0.74);
+    host.end();
+    expect(selected.getValue().intervals.color).toEqual([
+        expect.closeTo(10),
+        expect.closeTo(10 ** 1.5),
+    ]);
+    await host.start(0.75);
+    host.move(1.05);
+    host.end();
+    expect(selected.getValue().intervals.color).toEqual([
+        expect.closeTo(10),
+        Infinity,
+    ]);
     selected.clear();
     await host.start(1);
     host.move(1);
@@ -288,6 +302,32 @@ function rampHost(root, name) {
         },
     };
 }
+
+test.each([100, 120, Infinity])(
+    "resizing the lower legend edge preserves the stored upper bound %s",
+    async (upper) => {
+        const { root, views } = await createTestEmbed(spec("log"), {
+            contextOptions: {
+                baseConfig,
+                viewFactoryOptions: { wrapRoot: true },
+            },
+        });
+        renderToLayout(root);
+        const range = views
+            .get({ scope: [], view: "cells" })
+            .params.get("scores");
+        range.setValue(intervalSelection({ color: [10, upper] }));
+
+        const host = rampHost(root, "cells");
+        await host.start(0.5);
+        host.move(0.75);
+        host.end();
+
+        expect(range.getValue()).toMatchObject({
+            intervals: { color: [expect.closeTo(10 ** 1.5), upper] },
+        });
+    }
+);
 
 test("unchanged log geometry does not open finite API bounds and invalid writes do not cancel a drag", async () => {
     const { root, views } = await createTestEmbed(spec("log"), {

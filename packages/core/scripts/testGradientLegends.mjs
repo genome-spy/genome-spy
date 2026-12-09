@@ -117,6 +117,26 @@ await testRenderers([{ deviceScaleFactor: 1 }], async (page, renderer) => {
         Math.abs(finite[0] - 0.1) < 0.01 && Math.abs(finite[1] - 0.5) < 0.01,
         renderer + ": numeric drag bounds"
     );
+
+    // Grab just outside the lower edge so hover and drag exercise the same hit area.
+    await move(finite[0] - 0.006);
+    await page.waitForFunction(
+        () =>
+            globalThis.__gradient.host.querySelector("canvas").style.cursor ===
+            (globalThis.__gradient.vertical ? "ns-resize" : "ew-resize")
+    );
+    await page.mouse.down();
+    await move(finite[0] + 0.094);
+    await page.mouse.up();
+    const edgeResized = await page.evaluate(
+        () => globalThis.__gradient.selected.getValue().intervals.color
+    );
+    assert.ok(
+        Math.abs(edgeResized[0] - (finite[0] + 0.1)) < 0.01,
+        renderer + ": lower edge moves by the pointer delta"
+    );
+    assert.equal(edgeResized[1], finite[1], renderer + ": fixed upper edge");
+
     await page.evaluate(() => globalThis.__gradient.selected.clear());
     await move(0.3);
     await page.mouse.down();

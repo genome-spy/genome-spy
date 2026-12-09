@@ -125,17 +125,18 @@ scale:
 }
 ```
 
-Drag the ramp to create a range, drag the brush to move it, and use the wheel to
-resize. Double-click to clear; clicking outside the brush without dragging also
-clears it. `select.on`, `select.clear`, and `select.zoom` customize these events
-without enabling a plot brush for the color component.
+Drag the ramp to create a range or drag inside the brush to move it. Drag a
+visible edge to adjust one endpoint, or use the wheel to resize around the
+pointer. Double-click to clear the brush, or click outside it without dragging.
+`select.on`, `select.clear`, and `select.zoom` customize brushing events.
 
-Ranges include the lower endpoint and exclude the upper endpoint. Brushing to
-the numeric maximum removes the upper limit: `>= 5000` includes penguins weighing
-5000 g or more, including values above the displayed maximum. Moving or resizing
-inward restores a finite upper bound.
-Brushing preserves the color domain; domain changes preserve stored bounds and
-clip only the visible brush. Explicit dataflow filtering can still affect domains.
+Ranges include the lower endpoint and exclude the upper endpoint. Dragging the
+upper edge to the numeric maximum removes the upper limit. For example,
+`>= 5000` includes penguins weighing 5000 g or more, including values above the
+displayed maximum. Moving the upper edge inward restores a finite upper bound.
+Brushing preserves the color domain. Domain changes preserve stored bounds and
+clip only the visible brush. Explicit dataflow filtering can still affect
+domains.
 
 Predicates test raw numeric values from the consuming view's same channel.
 Use `project: {color: "fill"}` to target another quantitative color input.

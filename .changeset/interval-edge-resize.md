@@ -4,4 +4,5 @@
 
 <!-- category: improvement -->
 
-Allow positional interval brushes to resize by dragging a visible brush edge.
+Resize positional and gradient legend interval brushes by dragging a visible
+edge.

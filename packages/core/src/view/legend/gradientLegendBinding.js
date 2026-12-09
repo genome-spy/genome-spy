@@ -147,12 +147,16 @@ export function bindGradientLegend(legend, binding, units, format) {
         }
     );
     const coords = () => {
-        const readout = ramp.getDataReadout();
+        const readout = ramp.context.columnarBinding?.readout(ramp);
         if (!readout?.completed || !ramp.coords) return undefined;
-        const rows = Array.from(readout.getData());
-        if (!rows.length) return undefined;
+        const snapshot = readout.snapshot;
+        if (!snapshot.rowCount) return undefined;
         const enc = ramp.mark.encoders;
-        const points = [rows[0], rows.at(-1)].flatMap((row) => [
+        const rows = [
+            snapshot.readRow(0),
+            snapshot.readRow(snapshot.rowCount - 1),
+        ];
+        const points = rows.flatMap((row) => [
             ramp.coords.denormalizePoint(
                 Number(enc.x(row)),
                 Number(enc.y(row)),
