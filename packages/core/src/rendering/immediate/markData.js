@@ -6,6 +6,31 @@ const EMPTY_DATA = [];
 const AXES = /** @type {const} */ (["x", "y"]);
 
 /**
+ * @typedef {object} MarkRows
+ * @prop {Iterable<object>} data
+ * @prop {number} [start] Start of an indexed candidate range.
+ * @prop {number} [end] Exclusive end of an indexed candidate range.
+ */
+
+/**
+ * Immediate renderers accept streamed rows and indexed candidate ranges.
+ * @param {MarkRows} options
+ * @returns {() => object | undefined}
+ */
+export function createMarkRowReader({ data, start, end }) {
+    if (Array.isArray(data)) {
+        let index = start ?? 0;
+        const limit = end ?? data.length;
+        return () => (index < limit ? data[index++] : undefined);
+    }
+    if (start !== undefined || end !== undefined) {
+        throw new Error("Mark row ranges require indexed data.");
+    }
+    const rows = data[Symbol.iterator]();
+    return () => rows.next().value;
+}
+
+/**
  * Reuses one materialized rectangle while visiting mark occurrences. Rendering
  * contexts own an instance for one synchronous rendering pass.
  */
@@ -100,9 +125,9 @@ export function getMarkFacet(mark, options) {
         );
     }
 
-    const unFacetedData = readout.getFacetRows(undefined);
-    if (unFacetedData?.length) {
-        return unFacetedData;
+    const unfaceted = readout.getFacetRows(undefined);
+    if (unfaceted?.length) {
+        return unfaceted;
     }
 
     return readout.getFacetRows(options.facetId);
@@ -114,8 +139,8 @@ export function getMarkFacet(mark, options) {
  * @returns {object[]}
  */
 export function getMarkData(mark, options) {
-    const facet = getMarkFacet(mark, options);
-    return facet ? getFacetRowArray(facet) : EMPTY_DATA;
+    const rows = getMarkFacet(mark, options);
+    return rows ? getFacetRowArray(rows) : EMPTY_DATA;
 }
 
 /**
@@ -135,7 +160,30 @@ export function visitMarkOccurrences(
     sampleFacetCoords,
     visitor
 ) {
-    const data = getMarkData(mark, options);
+    const occurrenceCoords = getMarkOccurrenceCoords(
+        mark,
+        options,
+        coords,
+        sampleFacetCoords
+    );
+    if (occurrenceCoords) {
+        visitor(occurrenceCoords, getMarkData(mark, options));
+    }
+}
+
+/**
+ * Resolves the occurrence before a consumer reads its rows.
+ * @param {import("../../marks/mark.js").default} mark
+ * @param {import("../../types/rendering.js").RenderingOptions} options
+ * @param {Rectangle} coords
+ * @param {SampleFacetCoordsResolver} sampleFacetCoords
+ */
+export function getMarkOccurrenceCoords(
+    mark,
+    options,
+    coords,
+    sampleFacetCoords
+) {
     const occurrenceCoords = options.sampleFacetRenderingOptions
         ? sampleFacetCoords.resolveFacet(
               coords,
@@ -143,7 +191,7 @@ export function visitMarkOccurrences(
           )
         : coords;
     if (isOccurrenceVisible(mark, occurrenceCoords)) {
-        visitor(occurrenceCoords, data);
+        return occurrenceCoords;
     }
 }
 

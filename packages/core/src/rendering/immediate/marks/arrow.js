@@ -1,3 +1,4 @@
+import { createMarkRowReader } from "../markData.js";
 import { isMarkClamped } from "../../../marks/markUtils.js";
 import { unionPolygons } from "../geometry/polygonUnion.js";
 import { intersectsBounds } from "../bounds.js";
@@ -71,7 +72,7 @@ export function resolveArrowProperties(mark) {
 /**
  * @param {import("../../../marks/arrow.js").default} mark
  * @param {ReturnType<typeof resolveArrowProperties>} properties
- * @param {{coords: import("../../../view/layout/rectangle.js").default, data: object[], visibleBounds: import("../bounds.js").RenderBounds, viewOpacity: number, countOnly?: boolean, start?: number, end?: number}} options
+ * @param {import("../markData.js").MarkRows & {coords: import("../../../view/layout/rectangle.js").default, visibleBounds: import("../bounds.js").RenderBounds, viewOpacity: number, countOnly?: boolean}} options
  * @param {(instance: ArrowInstance) => void} visitor
  * @param {string} [constantStroke] A caller's draw-scoped stroke snapshot.
  */
@@ -156,7 +157,7 @@ export function visitArrowInstances(
  *
  * @param {import("../../../marks/arrow.js").default} mark
  * @param {ReturnType<typeof resolveArrowProperties>} properties
- * @param {{coords: import("../../../view/layout/rectangle.js").default, data: object[], visibleBounds: import("../bounds.js").RenderBounds, countOnly?: boolean, start?: number, end?: number}} options
+ * @param {import("../markData.js").MarkRows & {coords: import("../../../view/layout/rectangle.js").default, visibleBounds: import("../bounds.js").RenderBounds, countOnly?: boolean}} options
  * @param {(instance: ArrowSkeletonInstance) => void} visitor
  */
 export function visitArrowSkeletonInstances(
@@ -165,28 +166,28 @@ export function visitArrowSkeletonInstances(
     options,
     visitor
 ) {
-    const { coords, data, visibleBounds, countOnly } = options;
-    const start = options.start ?? 0;
-    const end = options.end ?? data.length;
+    const { coords, visibleBounds, countOnly } = options;
+    const readRow = createMarkRowReader(options);
+    const firstDatum = readRow();
     const encoders =
         /** @type {Record<string, import("../../../types/encoder.js").Encoder>} */ (
             mark.encoders
         );
-    if (start === end) {
+    if (firstDatum === undefined) {
         return 0;
     }
     const projectXRange = prepareRangeProjection(
         coords,
         encoders,
         "x",
-        data[0],
+        firstDatum,
         isMarkClamped(mark, "x")
     );
     const projectYRange = prepareRangeProjection(
         coords,
         encoders,
         "y",
-        data[0],
+        firstDatum,
         isMarkClamped(mark, "y")
     );
     const xRange = /** @type {[number, number]} */ ([0, 0]);
@@ -217,8 +218,7 @@ export function visitArrowSkeletonInstances(
     };
     let instanceCount = 0;
 
-    for (let index = start; index < end; index++) {
-        const datum = data[index];
+    for (let datum = firstDatum; datum !== undefined; datum = readRow()) {
         projectXRange(datum, xRange);
         projectYRange(datum, yRange);
         const direction = resolveDirection(encoders.direction, datum);

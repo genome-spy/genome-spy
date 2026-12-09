@@ -1,9 +1,10 @@
+import { createMarkRowReader } from "../markData.js";
 import { isMarkClamped } from "../../../marks/markUtils.js";
 import { intersectsBounds } from "../bounds.js";
 import clipSegment from "../../../utils/clipSegment.js";
 import {
     encodeNumber,
-    getDrawConstantPaint,
+    getConstantPaint,
     getPaintOpacityAccessor,
     toPaintString,
     prepareRangeProjection,
@@ -42,31 +43,31 @@ export function resolveRuleProperties(mark) {
 /**
  * @param {import("../../../marks/rule.js").default} mark
  * @param {ReturnType<typeof resolveRuleProperties>} properties
- * @param {{coords: import("../../../view/layout/rectangle.js").default, data: object[], visibleBounds: import("../bounds.js").RenderBounds, start?: number, end?: number}} options
+ * @param {import("../markData.js").MarkRows & {coords: import("../../../view/layout/rectangle.js").default, visibleBounds: import("../bounds.js").RenderBounds}} options
  * @param {(instance: RuleInstance) => void} visitor
  */
 export function visitRuleInstances(mark, properties, options, visitor) {
-    const { coords, data, visibleBounds } = options;
+    const { coords, visibleBounds } = options;
     const encoders =
         /** @type {Record<string, import("../../../types/encoder.js").Encoder>} */ (
             mark.encoders
         );
-    const start = options.start ?? 0;
-    const end = options.end ?? data.length;
-    if (start === end) {
+    const readRow = createMarkRowReader(options);
+    const firstDatum = readRow();
+    if (firstDatum === undefined) {
         return 0;
     }
     const projectXRange = prepareRangeProjection(
         coords,
         encoders,
         "x",
-        data[start]
+        firstDatum
     );
     const projectYRange = prepareRangeProjection(
         coords,
         encoders,
         "y",
-        data[start]
+        firstDatum
     );
     const xRange = /** @type {[number, number]} */ ([0, 0]);
     const yRange = /** @type {[number, number]} */ ([0, 0]);
@@ -89,14 +90,13 @@ export function visitRuleInstances(mark, properties, options, visitor) {
     let instanceCount = 0;
     const isRule = mark.getType() === "rule";
     const constantStroke = isRule
-        ? getDrawConstantPaint(encoders.stroke, options)
+        ? getConstantPaint(encoders.stroke, firstDatum)
         : "none";
     const strokeAlpha = isRule
         ? getPaintOpacityAccessor(encoders.stroke)
         : () => 0;
 
-    for (let index = start; index < end; index++) {
-        const datum = data[index];
+    for (let datum = firstDatum; datum !== undefined; datum = readRow()) {
         projectXRange(datum, xRange);
         projectYRange(datum, yRange);
         let [x1, x2] = xRange;

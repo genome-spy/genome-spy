@@ -2,7 +2,11 @@ import { readRasterDimension } from "../../../data/rasterTile.js";
 import RasterMark from "../../../marks/raster.js";
 import { intersectsBounds } from "../bounds.js";
 import { prepareRangeProjection } from "../markEncoding.js";
-import { getMarkData, SampleFacetCoordsResolver } from "../markData.js";
+import {
+    getMarkData,
+    createMarkRowReader,
+    SampleFacetCoordsResolver,
+} from "../markData.js";
 import { shallowArrayEquals } from "../../../utils/arrayUtils.js";
 
 /**
@@ -178,40 +182,36 @@ export function getRasterTileBounds(x0, y0, dx, dy, triangle) {
  * their cell positions. Keep the direction of each axis for bitmap drawing.
  *
  * @param {import("../../../marks/raster.js").default} mark
- * @param {{
+ * @param {import("../markData.js").MarkRows & {
  *     coords: import("../../../view/layout/rectangle.js").default,
- *     data: object[],
  *     visibleBounds: import("../bounds.js").RenderBounds,
  *     triangle?: ReturnType<typeof getRasterTriangle>,
- *     start?: number,
- *     end?: number
  * }} options
  * @param {(datum: object, x0: number, y0: number, dx: number, dy: number, triangle?: ReturnType<typeof getRasterTriangle>) => void} draw
  */
 export function visitRasterTiles(mark, options, draw) {
-    const { coords, data, visibleBounds } = options;
+    const { coords, visibleBounds } = options;
     const triangle =
         options.triangle ?? getRasterTriangle(mark, coords, visibleBounds);
-    const start = options.start ?? 0;
-    const end = options.end ?? data.length;
-    if (start === end) return 0;
+    const readRow = createMarkRowReader(options);
+    const firstDatum = readRow();
+    if (firstDatum === undefined) return 0;
 
     const projectX = prepareRangeProjection(
         coords,
         mark.encoders,
         "x",
-        data[start]
+        firstDatum
     );
     const projectY = triangle
         ? undefined
-        : prepareRangeProjection(coords, mark.encoders, "y", data[start]);
+        : prepareRangeProjection(coords, mark.encoders, "y", firstDatum);
     const x = /** @type {[number, number]} */ ([0, 0]);
     const y = /** @type {[number, number]} */ ([0, 0]);
     const { row } = mark.getCellBinding();
     const xScale = mark.encoders.x.scale;
     let count = 0;
-    for (let i = start; i < end; i++) {
-        const datum = data[i];
+    for (let datum = firstDatum; datum !== undefined; datum = readRow()) {
         projectX(datum, x);
         if (triangle) {
             const vertical = readRasterDimension(datum, row);

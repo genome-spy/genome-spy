@@ -2,6 +2,7 @@
 
 import { describe, expect, test, vi } from "vitest";
 import { createHeadlessEngine } from "../../genomeSpy/headlessBootstrap.js";
+import * as facetRows from "../facetRows.js";
 import { RasterizationUnavailableError } from "../rasterization.js";
 import { analyzeSvgExport, createSvg, createSvgExport } from "./index.js";
 import { createEmbedParamNamespace } from "../../paramRuntime/embedParamApi.js";
@@ -164,6 +165,55 @@ describe("SVG export", () => {
         expect(analysis.layers).not.toContainEqual(
             expect.objectContaining({ viewName: "empty-points" })
         );
+    });
+
+    test("counts dense rectangles for preview and export without retaining facet rows", async () => {
+        const { view } = await createHeadlessEngine({
+            name: "rectangles",
+            data: {
+                values: Array.from({ length: 10_000 }, (_, i) => ({
+                    x: i % 2 === 0 ? 0.25 : 2,
+                    x2: i % 2 === 0 ? 0.75 : 3,
+                })),
+            },
+            mark: "rect",
+            encoding: {
+                x: { field: "x", type: "quantitative", scale: null },
+                x2: { field: "x2" },
+                y: { value: 0.25 },
+                y2: { value: 0.75 },
+                fill: { value: "black" },
+            },
+        });
+        // Preparing an indexed facet here would retain every input row for
+        // the life of the publication, even though the layer is rasterized.
+        const materialize = vi.spyOn(facetRows, "getFacetRowArray");
+        try {
+            const options = {
+                viewRoot: view,
+                logicalWidth: 100,
+                logicalHeight: 100,
+            };
+            const analysis = await analyzeSvgExport(options);
+            expect(analysis.layers).toContainEqual(
+                expect.objectContaining({
+                    viewName: "rectangles",
+                    instanceCount: 5_000,
+                })
+            );
+            const { rasterized } = await createSvgExport({
+                ...options,
+                rasterizeSvgRuns,
+                rasterization: { maxVectorInstances: 1_000 },
+            });
+            expect(rasterized[0].targets).toEqual([
+                { markType: "rect", instanceCount: 5_000 },
+            ]);
+            expect(materialize).not.toHaveBeenCalled();
+        } finally {
+            materialize.mockRestore();
+            view.disposeSubtree();
+        }
     });
 
     test("embeds raster layers in paint order without a vector threshold", async () => {

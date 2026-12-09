@@ -15,6 +15,49 @@ import { createSvgAttributeEncoder } from "../svgAttributes.js";
 import { formatSvgNumber } from "../svgNumber.js";
 
 /**
+ * Skip scores below both thresholds before reading rows from the point facet.
+ * @param {import("../../../marks/point.js").default} mark
+ * @param {ReturnType<typeof resolvePointProperties>} properties
+ * @param {import("../svgViewRenderingContext.js").SvgMarkRenderingOptions} options
+ */
+function countPointSvg(mark, properties, options) {
+    const score = mark.encoders.semanticScore;
+    const accessor = score.branches[0].accessor;
+    const minimumScore = Math.min(
+        mark.getSemanticThreshold(),
+        mark.getSemanticThreshold("selected")
+    );
+    if (
+        minimumScore === -Infinity ||
+        score.branches.length !== 1 ||
+        score.scale ||
+        !accessor.fieldBinding
+    ) {
+        return visitPointInstances(mark, properties, options);
+    }
+
+    const readout = mark.unitView.getDataReadout();
+    const facetId =
+        options.data === readout.getFacetRows(undefined)
+            ? undefined
+            : options.facetId;
+    return visitPointInstances(mark, properties, {
+        ...options,
+        forEachCandidate: (visit) =>
+            readout.visitMatchingFacetRows(
+                facetId,
+                accessor,
+                undefined,
+                (value) =>
+                    /** @type {number} */ (value) < minimumScore
+                        ? undefined
+                        : true,
+                visit
+            ),
+    });
+}
+
+/**
  * @param {import("../../../marks/mark.js").default} baseMark
  * @param {import("../svgViewRenderingContext.js").SvgMarkRenderingOptions} options
  */
@@ -22,6 +65,11 @@ export function renderPointSvg(baseMark, options) {
     const mark = /** @type {import("../../../marks/point.js").default} */ (
         baseMark
     );
+    const properties = resolvePointProperties(mark);
+    if (options.countOnly) {
+        return countPointSvg(mark, properties, options);
+    }
+
     const fillGradientStrength = resolveMarkProperty(
         mark,
         mark.properties.fillGradientStrength
@@ -36,7 +84,6 @@ export function renderPointSvg(baseMark, options) {
             "SVG export ignored unsupported point property geometricZoomBound."
         );
     }
-    const properties = resolvePointProperties(mark);
     const { inwardStroke, outsideStroke } = properties;
 
     const { group, viewOpacity } = options;
@@ -86,9 +133,6 @@ export function renderPointSvg(baseMark, options) {
 
     const pointPathBuilder = createPointPathBuilder();
     return visitPointInstances(mark, properties, options, (instance) => {
-        if (options.countOnly) {
-            return;
-        }
         const { datum, radius, geometryRadius, strokeWidth, lineShape } =
             instance;
         /** @type {Record<string, string | number>} */

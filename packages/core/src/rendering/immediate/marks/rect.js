@@ -1,8 +1,9 @@
+import { createMarkRowReader } from "../markData.js";
 import { isMarkClamped } from "../../../marks/markUtils.js";
 import { intersectsBounds } from "../bounds.js";
 import {
     encodeNumber,
-    getDrawConstantPaint,
+    getConstantPaint,
     getPaintOpacityAccessor,
     prepareRangeProjection,
     resolveMarkProperty,
@@ -102,38 +103,35 @@ export function resolveRectProperties(mark) {
  *
  * @param {import("../../../marks/rect.js").default} mark
  * @param {ResolvedRectProperties} properties
- * @param {{
+ * @param {import("../markData.js").MarkRows & {
  *     coords: import("../../../view/layout/rectangle.js").default,
- *     data: object[],
  *     visibleBounds: import("../bounds.js").RenderBounds,
  *     viewOpacity: number,
- *     start?: number,
- *     end?: number
  * }} options
  * @param {(instance: RectInstance) => void} visitor
  * @returns {number}
  */
 export function visitRectInstances(mark, properties, options, visitor) {
-    const { coords, data, visibleBounds, viewOpacity } = options;
-    const start = options.start ?? 0;
-    const end = options.end ?? data.length;
+    const { coords, visibleBounds, viewOpacity } = options;
+    const readRow = createMarkRowReader(options);
+    const firstDatum = readRow();
     const encoders =
         /** @type {Record<string, import("../../../types/encoder.js").Encoder>} */ (
             mark.encoders
         );
-    if (start === end) {
+    if (firstDatum === undefined) {
         return 0;
     }
     const fillAlpha = getPaintOpacityAccessor(encoders.fill);
     const strokeWidthIsConstant = encoders.strokeWidth.constant;
     const fillOpacityIsConstant = encoders.fillOpacity.constant;
     const constantStrokeWidth = strokeWidthIsConstant
-        ? encodeNumber(encoders.strokeWidth, data[start])
+        ? encodeNumber(encoders.strokeWidth, firstDatum)
         : 0;
     const constantFillOpacity = fillOpacityIsConstant
-        ? encodeNumber(encoders.fillOpacity, data[start])
+        ? encodeNumber(encoders.fillOpacity, firstDatum)
         : 0;
-    const constantFill = getDrawConstantPaint(encoders.fill, options);
+    const constantFill = getConstantPaint(encoders.fill, firstDatum);
     const shadowPadding =
         properties.shadow.opacity > 0
             ? properties.shadow.blur +
@@ -146,14 +144,14 @@ export function visitRectInstances(mark, properties, options, visitor) {
         coords,
         encoders,
         "x",
-        data[start],
+        firstDatum,
         isMarkClamped(mark, "x")
     );
     const projectYRange = prepareRangeProjection(
         coords,
         encoders,
         "y",
-        data[start],
+        firstDatum,
         isMarkClamped(mark, "y")
     );
     const xRange = /** @type {[number, number]} */ ([0, 0]);
@@ -175,8 +173,7 @@ export function visitRectInstances(mark, properties, options, visitor) {
     };
     let instanceCount = 0;
 
-    for (let i = start; i < end; i++) {
-        const datum = data[i];
+    for (let datum = firstDatum; datum !== undefined; datum = readRow()) {
         projectXRange(datum, xRange);
         projectYRange(datum, yRange);
         if (

@@ -2,12 +2,21 @@ import { pointStrokeAlign } from "../../../marks/point.js";
 import clamp from "../../../utils/clamp.js";
 import { isMarkClamped } from "../../../marks/markUtils.js";
 import { intersectsBounds, isOutsideBounds } from "../bounds.js";
+import { createMarkRowReader } from "../markData.js";
 import {
     encodeNumber,
     encodeString,
     prepareRangeProjection,
     resolveMarkProperty,
 } from "../markEncoding.js";
+
+/**
+ * @typedef {object} PointProjectionOptions
+ * @prop {import("../../../view/layout/rectangle.js").default} coords
+ * @prop {import("../bounds.js").RenderBounds} visibleBounds
+ * @prop {import("../bounds.js").RenderBounds} anchorCullBounds
+ * @prop {(visit: (datum: object) => void) => void} [forEachCandidate] Visits a filtered subset of the input rows.
+ */
 
 /**
  * @typedef {object} PointInstance
@@ -46,39 +55,32 @@ export function resolvePointProperties(mark) {
  *
  * @param {import("../../../marks/point.js").default} mark
  * @param {ReturnType<typeof resolvePointProperties>} properties
- * @param {{
- *     coords: import("../../../view/layout/rectangle.js").default,
- *     data: object[],
- *     visibleBounds: import("../bounds.js").RenderBounds,
- *     anchorCullBounds: import("../bounds.js").RenderBounds,
- *     start?: number,
- *     end?: number
- * }} options
- * @param {(instance: PointInstance) => void} visitor
+ * @param {PointProjectionOptions & import("../markData.js").MarkRows} options
+ * @param {(instance: PointInstance) => void} [visitor] Omit to count instances.
  * @returns {number}
  */
 export function visitPointInstances(mark, properties, options, visitor) {
-    const { coords, data, visibleBounds, anchorCullBounds } = options;
-    const start = options.start ?? 0;
-    const end = options.end ?? data.length;
+    const readRow = createMarkRowReader(options);
+    const firstDatum = readRow();
+    if (firstDatum === undefined) return 0;
+
+    const { coords, visibleBounds, anchorCullBounds, forEachCandidate } =
+        options;
     const encoders =
         /** @type {Record<string, import("../../../types/encoder.js").Encoder>} */ (
             mark.encoders
         );
-    if (start === end) {
-        return 0;
-    }
     const projectXRange = prepareRangeProjection(
         coords,
         encoders,
         "x",
-        data[start]
+        firstDatum
     );
     const projectYRange = prepareRangeProjection(
         coords,
         encoders,
         "y",
-        data[start]
+        firstDatum
     );
     const xRange = /** @type {[number, number]} */ ([0, 0]);
     const yRange = /** @type {[number, number]} */ ([0, 0]);
@@ -100,16 +102,14 @@ export function visitPointInstances(mark, properties, options, visitor) {
     const clampX = isMarkClamped(mark, "x");
     const clampY = isMarkClamped(mark, "y");
     let instanceCount = 0;
-
-    for (let i = start; i < end; i++) {
-        const datum = data[i];
+    const visit = (/** @type {object} */ datum) => {
         const score = encodeNumber(encoders.semanticScore, datum);
         if (
             score < semanticThreshold &&
             (score < selectedSemanticThreshold ||
                 !mark.isPreservedBySelection(datum))
         ) {
-            continue;
+            return;
         }
 
         projectXRange(datum, xRange);
@@ -119,7 +119,7 @@ export function visitPointInstances(mark, properties, options, visitor) {
         if (clampX) x = clamp(x, coords.x, coords.x2);
         if (clampY) y = clamp(y, coords.y, coords.y2);
         if (isOutsideBounds(anchorCullBounds, x, y)) {
-            continue;
+            return;
         }
         const radius = Math.sqrt(encodeNumber(encoders.size, datum)) / 2;
         const shape = encodeString(encoders.shape, datum);
@@ -128,7 +128,7 @@ export function visitPointInstances(mark, properties, options, visitor) {
         const inward = lineShape
             ? properties.lineInwardStroke
             : properties.inwardStroke;
-        if (inward && radius <= 0) continue;
+        if (inward && radius <= 0) return;
         const adjustedStrokeWidth =
             inward && !lineShape ? Math.min(strokeWidth, radius) : strokeWidth;
         const geometryRadius =
@@ -153,21 +153,31 @@ export function visitPointInstances(mark, properties, options, visitor) {
                 y + conservativeRadius
             )
         ) {
-            continue;
+            return;
         }
 
+        if (visitor) {
+            instance.datum = datum;
+            instance.shape = shape;
+            instance.x = x;
+            instance.y = y;
+            instance.radius = radius;
+            instance.geometryRadius = geometryRadius;
+            instance.boundsRadius = conservativeRadius;
+            instance.angle = encodeNumber(encoders.angle, datum);
+            instance.strokeWidth = adjustedStrokeWidth;
+            instance.lineShape = lineShape;
+            visitor(instance);
+        }
         instanceCount++;
-        instance.datum = datum;
-        instance.shape = shape;
-        instance.x = x;
-        instance.y = y;
-        instance.radius = radius;
-        instance.geometryRadius = geometryRadius;
-        instance.boundsRadius = conservativeRadius;
-        instance.angle = encodeNumber(encoders.angle, datum);
-        instance.strokeWidth = adjustedStrokeWidth;
-        instance.lineShape = lineShape;
-        visitor(instance);
+    };
+
+    if (forEachCandidate) {
+        forEachCandidate(visit);
+    } else {
+        for (let datum = firstDatum; datum !== undefined; datum = readRow()) {
+            visit(datum);
+        }
     }
     return instanceCount;
 }

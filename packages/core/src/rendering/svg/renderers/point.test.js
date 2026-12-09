@@ -4,7 +4,7 @@ import { describe, expect, test, vi } from "vitest";
 import { createHeadlessEngine } from "../../../genomeSpy/headlessBootstrap.js";
 import { createLayoutResult } from "../../../view/layout/layoutResult.js";
 import Rectangle from "../../../view/layout/rectangle.js";
-import { createSvg } from "../index.js";
+import { analyzeSvgExport, createSvg } from "../index.js";
 import SvgViewRenderingContext from "../svgViewRenderingContext.js";
 import { createEmbedParamNamespace } from "../../../paramRuntime/embedParamApi.js";
 import { intervalSelection } from "../../../selection/index.js";
@@ -63,18 +63,27 @@ describe("SVG point renderer", () => {
             },
         });
         const params = createEmbedParamNamespace(view);
+        const exportOptions = {
+            viewRoot: view,
+            logicalWidth: 200,
+            logicalHeight: 100,
+        };
         const symbols = () =>
-            createSvg({
-                viewRoot: view,
-                logicalWidth: 200,
-                logicalHeight: 100,
-            }).svg.querySelectorAll('[data-mark-type="point"] circle');
+            createSvg(exportOptions).svg.querySelectorAll(
+                '[data-mark-type="point"] circle'
+            );
 
         expect(symbols()).toHaveLength(1);
         params.get("brushX").setValue(intervalSelection({ x: [0.3, 0.7] }));
         expect(symbols()).toHaveLength(3);
         params.get("brushY").setValue(intervalSelection({ y: [0.7, 0.9] }));
         expect(symbols()).toHaveLength(2);
+        const { layers } = await analyzeSvgExport(exportOptions);
+        expect(
+            layers.find((layer) => layer.markType === "point")
+        ).toMatchObject({
+            instanceCount: 2,
+        });
         params.get("detail").setValue(0.25);
         expect(symbols()).toHaveLength(1);
         params.get("baseline").setValue(0.5);

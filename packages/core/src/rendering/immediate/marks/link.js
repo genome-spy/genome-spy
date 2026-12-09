@@ -1,3 +1,4 @@
+import { createMarkRowReader } from "../markData.js";
 import { getResolvedTriangleDirection } from "../../../view/triangleProjection.js";
 import { isMarkClamped } from "../../../marks/markUtils.js";
 import { intersectsBounds } from "../bounds.js";
@@ -32,32 +33,32 @@ export function resolveLinkProperties(mark) {
 /**
  * @param {import("../../../marks/link.js").default} mark
  * @param {ReturnType<typeof resolveLinkProperties>} properties
- * @param {{coords: import("../../../view/layout/rectangle.js").default, data: object[], visibleBounds: import("../bounds.js").RenderBounds, minPickingSize?: number, start?: number, end?: number}} options
+ * @param {import("../markData.js").MarkRows & {coords: import("../../../view/layout/rectangle.js").default, visibleBounds: import("../bounds.js").RenderBounds, minPickingSize?: number}} options
  * @param {(instance: LinkInstance) => void} visitor
  */
 export function visitLinkInstances(mark, properties, options, visitor) {
-    const { coords, data, visibleBounds } = options;
-    const start = options.start ?? 0;
-    const end = options.end ?? data.length;
+    const { coords, visibleBounds } = options;
+    const readRow = createMarkRowReader(options);
+    const firstDatum = readRow();
     const encoders =
         /** @type {Record<string, import("../../../types/encoder.js").Encoder>} */ (
             mark.encoders
         );
-    if (start === end) {
+    if (firstDatum === undefined) {
         return 0;
     }
     const projectXRange = prepareRangeProjection(
         coords,
         encoders,
         "x",
-        data[0],
+        firstDatum,
         isMarkClamped(mark, "x")
     );
     const projectYRange = prepareRangeProjection(
         coords,
         encoders,
         "y",
-        data[0],
+        firstDatum,
         isMarkClamped(mark, "y")
     );
     const xRange = /** @type {[number, number]} */ ([0, 0]);
@@ -69,8 +70,7 @@ export function visitLinkInstances(mark, properties, options, visitor) {
     const clamped = isMarkClamped(mark, "x") || isMarkClamped(mark, "y");
     let instanceCount = 0;
 
-    for (let index = start; index < end; index++) {
-        const datum = data[index];
+    for (let datum = firstDatum; datum !== undefined; datum = readRow()) {
         projectXRange(datum, xRange);
         projectYRange(datum, yRange);
         if (

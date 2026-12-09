@@ -204,19 +204,26 @@ export function encodeString(encoder, datum) {
 }
 
 /**
- * Snapshots a repeatable, datum-independent color for one synchronous draw.
- * Only direct parameter reads, optionally with a literal fallback, are cached:
- * datum independence alone does not make random(), now(), or helper calls safe.
- *
  * @param {import("../../types/encoder.js").Encoder} encoder
  * @param {{data: object[], start?: number, end?: number}} options
- * @returns {string | undefined} Undefined retains per-instance evaluation.
  */
 export function getDrawConstantPaint(encoder, options) {
     const start = options.start ?? 0;
-    if (!encoder.constant || start === (options.end ?? options.data.length)) {
-        return;
+    if (start !== (options.end ?? options.data.length)) {
+        return getConstantPaint(encoder, options.data[start]);
     }
+}
+
+/**
+ * Snapshots a repeatable, datum-independent color for one synchronous draw.
+ * Only direct parameter reads, optionally with a literal fallback, are cached:
+ * datum independence alone does not make random(), now(), or helper calls safe.
+ * @param {import("../../types/encoder.js").Encoder} encoder
+ * @param {object} datum
+ * @returns {string | undefined} Undefined retains per-instance evaluation.
+ */
+export function getConstantPaint(encoder, datum) {
+    if (!encoder.constant) return;
 
     const accessor = encoder.branches[0].accessor;
     const def = accessor.channelDef;
@@ -236,7 +243,7 @@ export function getDrawConstantPaint(encoder, options) {
         }
     }
 
-    return toPaintString(encoder(options.data[start]));
+    return toPaintString(encoder(datum));
 }
 
 /**

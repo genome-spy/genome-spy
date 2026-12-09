@@ -31,7 +31,9 @@ export function renderLegendGradientSvg(mark, options) {
     }
 
     const { coords, data, group, viewOpacity, visibleBounds } = options;
-    if (!data.length) {
+    const rows = data[Symbol.iterator]();
+    const firstDatum = rows.next().value;
+    if (firstDatum === undefined) {
         return 0;
     }
 
@@ -47,36 +49,44 @@ export function renderLegendGradientSvg(mark, options) {
     let maxX = Number.NEGATIVE_INFINITY;
     let maxY = Number.NEGATIVE_INFINITY;
 
-    const projectX = prepareRangeProjection(coords, encoders, "x", data[0]);
-    const projectY = prepareRangeProjection(coords, encoders, "y", data[0]);
+    const projectX = prepareRangeProjection(coords, encoders, "x", firstDatum);
+    const projectY = prepareRangeProjection(coords, encoders, "y", firstDatum);
     const xRange = /** @type {[number, number]} */ ([0, 0]);
     const yRange = /** @type {[number, number]} */ ([0, 0]);
 
-    const stops = data
-        .map((datum) => {
-            const [x1, x2] = projectX(datum, xRange);
-            const [y1, y2] = projectY(datum, yRange);
-            minX = Math.min(minX, x1, x2);
-            minY = Math.min(minY, y1, y2);
-            maxX = Math.max(maxX, x1, x2);
-            maxY = Math.max(maxY, y1, y2);
-
-            return {
+    /** @type {{offset: number, color: string}[] | undefined} */
+    const stops = options.countOnly ? undefined : [];
+    let count = 0;
+    for (
+        let datum = firstDatum;
+        datum !== undefined;
+        datum = rows.next().value
+    ) {
+        const [x1, x2] = projectX(datum, xRange);
+        const [y1, y2] = projectY(datum, yRange);
+        minX = Math.min(minX, x1, x2);
+        minY = Math.min(minY, y1, y2);
+        maxX = Math.max(maxX, x1, x2);
+        maxY = Math.max(maxY, y1, y2);
+        count++;
+        if (stops) {
+            stops.push({
                 offset: Number(
                     /** @type {{position: number}} */ (datum).position
                 ),
                 color: toPaintString(colorEncoder(datum)),
-            };
-        })
-        .sort((a, b) => a.offset - b.offset);
+            });
+        }
+    }
 
     if (!intersectsBounds(visibleBounds, minX, minY, maxX, maxY)) {
         return 0;
     }
-    if (options.countOnly) {
-        return data.length;
+    if (!stops) {
+        return count;
     }
 
+    stops.sort((a, b) => a.offset - b.offset);
     const sampledStops = sampleGradientStops(stops);
     const gradientStops = [
         { offset: 0, color: sampledStops[0].color },
@@ -94,7 +104,7 @@ export function renderLegendGradientSvg(mark, options) {
     const roundedY = formatSvgNumber(minY);
     const roundedX2 = formatSvgNumber(maxX);
     const roundedY2 = formatSvgNumber(maxY);
-    const fillOpacity = Number(encoders.fillOpacity(data[0])) * viewOpacity;
+    const fillOpacity = Number(encoders.fillOpacity(firstDatum)) * viewOpacity;
     group.appendChild(
         createSvgElement("rect", {
             x: roundedX,
@@ -106,7 +116,7 @@ export function renderLegendGradientSvg(mark, options) {
             stroke: "none",
         })
     );
-    return data.length;
+    return count;
 }
 
 /**

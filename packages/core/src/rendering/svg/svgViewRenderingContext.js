@@ -12,9 +12,11 @@ import {
     hasVisibleArea,
 } from "../immediate/bounds.js";
 import {
+    getMarkFacet,
+    getMarkOccurrenceCoords,
     SampleFacetCoordsResolver,
-    visitMarkOccurrences,
 } from "../immediate/markData.js";
+import { getFacetRowArray } from "../facetRows.js";
 import { renderMarkSvg } from "./renderers/index.js";
 import RasterMark from "../../marks/raster.js";
 import {
@@ -66,7 +68,8 @@ import { createLinkArcFadeMask } from "./linkArcFadeMask.js";
 /**
  * @typedef {object} SvgMarkRenderingOptions
  * @prop {import("../../view/layout/rectangle.js").default} coords
- * @prop {object[]} data
+ * @prop {Iterable<object>} data
+ * @prop {import("../../data/dataReadout.js").FacetId} [facetId]
  * @prop {SVGGElement} group
  * @prop {import("../immediate/bounds.js").RenderBounds} visibleBounds
  * @prop {import("../immediate/bounds.js").RenderBounds} anchorCullBounds
@@ -426,6 +429,20 @@ export default class SvgViewRenderingContext extends ViewRenderingContext {
             return;
         }
 
+        const coords = getMarkOccurrenceCoords(
+            mark,
+            options,
+            this.currentCoords,
+            this.#sampleFacetCoords
+        );
+        if (!coords) return;
+
+        const facet = getMarkFacet(mark, options);
+        const anchorCullBounds = createAnchorCullBounds(
+            this.currentCoords,
+            inheritedClip,
+            mark.properties.cullByVisibleRange
+        );
         const batched =
             !this.#countingInstances && this.#sampleFacetBatch != null;
         const batchClipPathUrl = batched
@@ -442,100 +459,78 @@ export default class SvgViewRenderingContext extends ViewRenderingContext {
         const group = this.#countingInstances
             ? this.#countingGroup
             : this.#getMarkGroup(mark, batchClipPathUrl);
-        const anchorCullBounds = createAnchorCullBounds(
-            this.currentCoords,
-            inheritedClip,
-            mark.properties.cullByVisibleRange
-        );
         const order = mark.getOrder?.();
         const orderActive =
             !this.#countingInstances && order && order.isActive();
 
-        /**
-         * @param {import("../../view/layout/rectangle.js").default} coords
-         * @param {object[]} facetData
-         */
-        const render = (coords, facetData) => {
-            /**
-             * @param {object[]} data
-             */
-            const renderPass = (data, secondOrderPass = false) => {
-                const instanceCount = renderMarkSvg(mark, {
-                    coords,
-                    data,
-                    group,
-                    visibleBounds,
-                    anchorCullBounds,
-                    // View groups own fading; painters retain only per-paint alpha.
-                    viewOpacity: 1,
-                    textMetrics: this.textMetrics,
-                    secondOrderPass,
-                    countOnly: this.#countingInstances,
-                    getViewportEdgeFadeMaskUrl: (fade) =>
-                        this.#countingInstances
-                            ? undefined
-                            : this.getViewportEdgeFadeMaskUrl(fade),
-                    getShadowFilterUrl: (shadow) =>
-                        this.#countingInstances
-                            ? ""
-                            : this.getShadowFilterUrl(shadow),
-                    getRuleStrokeMaskUrl: (
+        /** @param {Iterable<object>} data */
+        const renderPass = (data, secondOrderPass = false) => {
+            const instanceCount = renderMarkSvg(mark, {
+                coords,
+                data,
+                facetId: options.facetId,
+                group,
+                visibleBounds,
+                anchorCullBounds,
+                // View groups own fading; painters retain only per-paint alpha.
+                viewOpacity: 1,
+                textMetrics: this.textMetrics,
+                secondOrderPass,
+                countOnly: this.#countingInstances,
+                getViewportEdgeFadeMaskUrl: (fade) =>
+                    this.#countingInstances
+                        ? undefined
+                        : this.getViewportEdgeFadeMaskUrl(fade),
+                getShadowFilterUrl: (shadow) =>
+                    this.#countingInstances
+                        ? ""
+                        : this.getShadowFilterUrl(shadow),
+                getRuleStrokeMaskUrl: (path, length, radius, padding, inside) =>
+                    this.getRuleStrokeMaskUrl(
                         path,
                         length,
                         radius,
                         padding,
                         inside
-                    ) =>
-                        this.getRuleStrokeMaskUrl(
-                            path,
-                            length,
-                            radius,
-                            padding,
-                            inside
-                        ),
-                    getPointClipPathUrl: (shape) =>
-                        this.getPointClipPathUrl(shape),
-                    getShadowClipPathUrl: (cutoutPath) =>
-                        this.#countingInstances
-                            ? ""
-                            : this.getShadowClipPathUrl(cutoutPath),
-                    getRectHatchPatternUrl: (hatch) =>
-                        this.#countingInstances
-                            ? ""
-                            : this.getRectHatchPatternUrl(hatch),
-                    getLinkArcFadeMaskUrl: (fade) =>
-                        this.#countingInstances
-                            ? undefined
-                            : this.getLinkArcFadeMaskUrl(fade),
-                    getLegendGradientUrl: (gradient) =>
-                        this.#countingInstances
-                            ? ""
-                            : this.getLegendGradientUrl(gradient),
-                    warn: (message) => {
-                        if (!this.#countingInstances) {
-                            this.#warnings.add(
-                                `${message} View: ${mark.unitView.getPathString()}`
-                            );
-                        }
-                    },
-                });
-                if (this.#countingInstances) {
-                    this.#instanceCounts.set(
-                        mark,
-                        this.getVisibleInstanceCount(mark) + instanceCount
-                    );
-                }
-            };
-
-            if (!orderActive) {
-                renderPass(facetData);
-                return;
+                    ),
+                getPointClipPathUrl: (shape) => this.getPointClipPathUrl(shape),
+                getShadowClipPathUrl: (cutoutPath) =>
+                    this.#countingInstances
+                        ? ""
+                        : this.getShadowClipPathUrl(cutoutPath),
+                getRectHatchPatternUrl: (hatch) =>
+                    this.#countingInstances
+                        ? ""
+                        : this.getRectHatchPatternUrl(hatch),
+                getLinkArcFadeMaskUrl: (fade) =>
+                    this.#countingInstances
+                        ? undefined
+                        : this.getLinkArcFadeMaskUrl(fade),
+                getLegendGradientUrl: (gradient) =>
+                    this.#countingInstances
+                        ? ""
+                        : this.getLegendGradientUrl(gradient),
+                warn: (message) => {
+                    if (!this.#countingInstances) {
+                        this.#warnings.add(
+                            `${message} View: ${mark.unitView.getPathString()}`
+                        );
+                    }
+                },
+            });
+            if (this.#countingInstances) {
+                this.#instanceCounts.set(
+                    mark,
+                    this.getVisibleInstanceCount(mark) + instanceCount
+                );
             }
+        };
 
+        if (orderActive && facet) {
             const partitions = partitionOrderData(
-                facetData,
+                getFacetRowArray(facet),
                 0,
-                facetData.length,
+                facet.length,
                 order.predicate,
                 order.passes
             );
@@ -545,15 +540,9 @@ export default class SvgViewRenderingContext extends ViewRenderingContext {
                 }
                 renderPass(passData, index === 1);
             }
-        };
-
-        visitMarkOccurrences(
-            mark,
-            options,
-            this.currentCoords,
-            this.#sampleFacetCoords,
-            render
-        );
+        } else {
+            renderPass(facet ?? []);
+        }
         if (
             !this.#countingInstances &&
             !batched &&
@@ -574,56 +563,53 @@ export default class SvgViewRenderingContext extends ViewRenderingContext {
      */
     #visitRasterMark(mark, options, visibleBounds) {
         if (this.#countingInstances && this.#embedRasterMarks) return;
-        visitMarkOccurrences(
+        const coords = getMarkOccurrenceCoords(
             mark,
             options,
             this.currentCoords,
-            this.#sampleFacetCoords,
-            (coords, data) => {
-                let count = 0;
-                const bounds = {
-                    x1: Infinity,
-                    y1: Infinity,
-                    x2: -Infinity,
-                    y2: -Infinity,
-                };
-                visitRasterTiles(
-                    mark,
-                    { coords, data, visibleBounds },
-                    (_datum, x, y, dx, dy, triangle) => {
-                        const tile = getRasterTileBounds(
-                            x,
-                            y,
-                            dx,
-                            dy,
-                            triangle
-                        );
-                        const clip = triangle?.clip ?? visibleBounds;
-                        tile.x1 = Math.max(clip.x1, tile.x1);
-                        tile.y1 = Math.max(clip.y1, tile.y1);
-                        tile.x2 = Math.min(clip.x2, tile.x2);
-                        tile.y2 = Math.min(clip.y2, tile.y2);
-                        if (tile.x2 > tile.x1 && tile.y2 > tile.y1) {
-                            extendBounds(bounds, tile);
-                            count++;
-                        }
-                    }
-                );
-                if (!count) return;
-                this.#instanceCounts.set(
-                    mark,
-                    this.getVisibleInstanceCount(mark) + count
-                );
-                if (!this.#countingInstances) {
-                    if (!this.#embedRasterMarks) {
-                        throw new Error(
-                            "Raster marks require asynchronous SVG export."
-                        );
-                    }
-                    this.#recordRasterTarget(mark, bounds);
+            this.#sampleFacetCoords
+        );
+        if (!coords) return;
+
+        const data = getMarkFacet(mark, options);
+        if (!data?.length) return;
+
+        let count = 0;
+        const bounds = {
+            x1: Infinity,
+            y1: Infinity,
+            x2: -Infinity,
+            y2: -Infinity,
+        };
+        visitRasterTiles(
+            mark,
+            { coords, data, visibleBounds },
+            (_datum, x, y, dx, dy, triangle) => {
+                const tile = getRasterTileBounds(x, y, dx, dy, triangle);
+                const clip = triangle?.clip ?? visibleBounds;
+                tile.x1 = Math.max(clip.x1, tile.x1);
+                tile.y1 = Math.max(clip.y1, tile.y1);
+                tile.x2 = Math.min(clip.x2, tile.x2);
+                tile.y2 = Math.min(clip.y2, tile.y2);
+                if (tile.x2 > tile.x1 && tile.y2 > tile.y1) {
+                    extendBounds(bounds, tile);
+                    count++;
                 }
             }
         );
+        if (!count) return;
+        this.#instanceCounts.set(
+            mark,
+            this.getVisibleInstanceCount(mark) + count
+        );
+        if (!this.#countingInstances) {
+            if (!this.#embedRasterMarks) {
+                throw new Error(
+                    "Raster marks require asynchronous SVG export."
+                );
+            }
+            this.#recordRasterTarget(mark, bounds);
+        }
     }
 
     /**

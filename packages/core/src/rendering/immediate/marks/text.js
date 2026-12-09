@@ -1,3 +1,4 @@
+import { createMarkRowReader } from "../markData.js";
 import { isMarkClamped } from "../../../marks/markUtils.js";
 import { format } from "d3-format";
 import { isString } from "vega-util";
@@ -50,39 +51,39 @@ export function resolveTextProperties(mark) {
  *
  * @param {import("../../../marks/text.js").default} mark
  * @param {ReturnType<typeof resolveTextProperties>} properties
- * @param {{coords: import("../../../view/layout/rectangle.js").default, data: object[], visibleBounds: import("../bounds.js").RenderBounds, anchorCullBounds: import("../bounds.js").RenderBounds, fontMeasurement: import("../../../fonts/textMetrics.js").FontMeasurement, measureLogoInkBounds: (text: string) => import("../../nativeTextMetrics.js").NativeInkBounds | null, start?: number, end?: number}} options
+ * @param {import("../markData.js").MarkRows & {coords: import("../../../view/layout/rectangle.js").default, visibleBounds: import("../bounds.js").RenderBounds, anchorCullBounds: import("../bounds.js").RenderBounds, fontMeasurement: import("../../../fonts/textMetrics.js").FontMeasurement, measureLogoInkBounds: (text: string) => import("../../nativeTextMetrics.js").NativeInkBounds | null}} options
  * @param {(instance: TextInstance) => void} visitor
  */
 export function visitTextInstances(mark, properties, options, visitor) {
-    const { coords, data, visibleBounds, anchorCullBounds } = options;
-    const start = options.start ?? 0;
-    const end = options.end ?? data.length;
+    const { coords, visibleBounds, anchorCullBounds } = options;
+    const readRow = createMarkRowReader(options);
+    const firstDatum = readRow();
     const { align, baseline } = properties;
     const encoders =
         /** @type {Record<string, import("../../../types/encoder.js").Encoder>} */ (
             mark.encoders
         );
-    if (start === end) {
+    if (firstDatum === undefined) {
         return 0;
     }
     const constantSize = encoders.size.constant
-        ? encodeNumber(encoders.size, data[0])
+        ? encodeNumber(encoders.size, firstDatum)
         : 0;
     const constantAngle = encoders.angle.constant
-        ? encodeNumber(encoders.angle, data[0])
+        ? encodeNumber(encoders.angle, firstDatum)
         : 0;
     const projectXRange = prepareRangeProjection(
         coords,
         encoders,
         "x",
-        data[0],
+        firstDatum,
         isMarkClamped(mark, "x")
     );
     const projectYRange = prepareRangeProjection(
         coords,
         encoders,
         "y",
-        data[0],
+        firstDatum,
         isMarkClamped(mark, "y")
     );
     const channelDef = mark.encoding.text;
@@ -120,8 +121,7 @@ export function visitTextInstances(mark, properties, options, visitor) {
     const clampYRange = hasY2 && isMarkClamped(mark, "y");
     let instanceCount = 0;
 
-    for (let index = start; index < end; index++) {
-        const datum = data[index];
+    for (let datum = firstDatum; datum !== undefined; datum = readRow()) {
         const value = numberFormat(encoders.text(datum));
         const text = isString(value) ? value : value === null ? "" : "" + value;
         if (!text) {
