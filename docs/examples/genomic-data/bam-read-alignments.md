@@ -29,10 +29,11 @@ MD-derived mismatch support by alternate base. Insertions are summarized with
 vertical rules because they are anchored between reference bases and have zero
 reference width.
 
-The read pileup uses arrow marks for strand direction and opacity for mapping
-quality. The mapping-quality slider filters low-confidence alignments.
-CIGAR-derived overlays mark deletions, skipped regions, insertions, and
-soft-clipped ends.
+A single arrowhead shows each read's strand direction. Opacity shows mapping
+quality, and the mapping-quality slider filters low-confidence alignments.
+Dashed connectors span skipped regions, and solid connectors mark deletions.
+Insertion markers sit between reference bases on a continuous read body.
+CIGAR-derived marks also show soft-clipped ends.
 
 Mismatching bases are extracted from MD tags and rendered as colored ranged
 rectangles with base letters on top. Their opacity follows base quality, and the

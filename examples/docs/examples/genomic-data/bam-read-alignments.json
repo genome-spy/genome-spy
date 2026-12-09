@@ -56,13 +56,7 @@
     {
       "type": "filter",
       "expr": "datum.mapq == null || datum.mapq >= minMapq"
-    },
-    {
-      "type": "formula",
-      "expr": "datum.mapq == null ? 0 : datum.mapq",
-      "as": "_mapqOrZero"
-    },
-    { "type": "pileup", "start": "start", "end": "end", "as": "_lane" }
+    }
   ],
 
   "resolve": { "axis": { "x": "shared" } },
@@ -129,7 +123,7 @@
             },
             {
               "type": "aggregate",
-              "groupby": ["chrom", "mismatchStart", "base"]
+              "groupby": ["chrom", "mismatchStart", "base", "mismatchEnd"]
             },
             {
               "type": "stack",
@@ -137,11 +131,6 @@
               "groupby": ["chrom", "mismatchStart"],
               "sort": { "field": "base", "order": "ascending" },
               "as": ["mismatchCount0", "mismatchCount1"]
-            },
-            {
-              "type": "formula",
-              "expr": "datum.mismatchStart + 1",
-              "as": "mismatchEnd"
             }
           ],
           "mark": "rect",
@@ -219,6 +208,14 @@
         {
           "name": "read-layers",
           "title": "Read alignments",
+          "transform": [
+            {
+              "type": "formula",
+              "expr": "datum.mapq == null ? 0 : datum.mapq",
+              "as": "_mapqOrZero"
+            },
+            { "type": "pileup", "start": "start", "end": "end", "as": "_lane" }
+          ],
           "resolve": {
             "scale": { "opacity": "independent" }
           },
@@ -235,59 +232,10 @@
           },
           "layer": [
             {
-              "name": "read-backbone",
-              "title": "Read alignment",
-              "mark": {
-                "type": "arrow",
-                "style": "arrow-block",
-                "minStemLength": 10,
-                "fill": "#e0e0e0",
-                "stroke": "#c4c4c4",
-                "strokeWidth": { "expr": "linearstep(3, 8, laneHeight)" }
-              },
-              "encoding": {
-                "x": {
-                  "chrom": "chrom",
-                  "pos": "start",
-                  "type": "locus",
-                  "band": 0
-                },
-                "x2": { "chrom": "chrom", "pos": "end", "band": 0 },
-                "direction": {
-                  "field": "strand",
-                  "type": "nominal",
-                  "scale": {
-                    "domain": ["+", "-"],
-                    "range": ["forward", "reverse"]
-                  }
-                },
-                "opacity": {
-                  "field": "_mapqOrZero",
-                  "type": "quantitative",
-                  "scale": { "domain": [0, 60], "range": [0.25, 1] },
-                  "legend": {
-                    "title": "Mapping quality",
-                    "values": [0, 20, 40, 60]
-                  }
-                },
-                "tooltip": [
-                  { "field": "name", "title": "Read" },
-                  { "field": "strand", "title": "Strand" },
-                  { "field": "isPaired", "title": "Paired" },
-                  { "field": "isProperPair", "title": "Proper pair" },
-                  { "field": "isDuplicate", "title": "Duplicate" },
-                  { "field": "isQcFail", "title": "QC fail" },
-                  { "field": "isSecondary", "title": "Secondary" },
-                  { "field": "isSupplementary", "title": "Supplementary" },
-                  { "field": "mapq", "title": "Mapping quality" },
-                  { "field": "cigar", "title": "CIGAR" }
-                ]
-              }
-            },
-            {
               "name": "cigar-overlays",
               "title": "CIGAR operation",
               "transform": [
+                { "type": "identifier" },
                 {
                   "type": "formula",
                   "expr": "datum.seq",
@@ -295,7 +243,23 @@
                 },
                 {
                   "type": "flattenCigar",
-                  "copyFields": ["chrom", "_lane", "name", "cigar", "_seq"]
+                  "copyFields": [
+                    "__uniqueId",
+                    "chrom",
+                    "_lane",
+                    "name",
+                    "cigar",
+                    "_seq",
+                    "strand",
+                    "_mapqOrZero",
+                    "mapq",
+                    "isPaired",
+                    "isProperPair",
+                    "isDuplicate",
+                    "isQcFail",
+                    "isSecondary",
+                    "isSupplementary"
+                  ]
                 }
               ],
               "encoding": {
@@ -309,6 +273,128 @@
               },
               "layer": [
                 {
+                  "name": "read-backbone",
+                  "title": "Aligned read block",
+                  "transform": [
+                    {
+                      "type": "filter",
+                      "expr": "datum.cigarType == 'aligned'"
+                    },
+                    {
+                      "type": "window",
+                      "description": "Expanded CIGAR operations are contiguous and ordered within each alignment.",
+                      "ops": ["lag", "lead", "lag", "lead"],
+                      "fields": [
+                        "__uniqueId",
+                        "__uniqueId",
+                        "cigarEnd",
+                        "cigarStart"
+                      ],
+                      "as": [
+                        "_previousReadId",
+                        "_nextReadId",
+                        "_previousAlignedEnd",
+                        "_nextAlignedStart"
+                      ]
+                    },
+                    {
+                      "type": "formula",
+                      "expr": "datum._previousReadId != datum.__uniqueId ? datum.cigarStart : null",
+                      "as": "_newAlignmentStart"
+                    },
+                    {
+                      "type": "formula",
+                      "expr": "datum._previousReadId != datum.__uniqueId || datum._previousAlignedEnd != datum.cigarStart ? datum.cigarStart : null",
+                      "as": "_newBlockStart"
+                    },
+                    {
+                      "type": "window",
+                      "description": "Carry the alignment and block starts through each contiguous block.",
+                      "ops": ["prev_value", "prev_value"],
+                      "fields": ["_newAlignmentStart", "_newBlockStart"],
+                      "as": ["_firstAlignedStart", "_blockStart"]
+                    },
+                    {
+                      "type": "filter",
+                      "expr": "datum._nextReadId != datum.__uniqueId || datum._nextAlignedStart != datum.cigarEnd"
+                    },
+                    {
+                      "type": "formula",
+                      "expr": "datum.strand == '+' ? datum._nextReadId != datum.__uniqueId : datum._blockStart == datum._firstAlignedStart",
+                      "as": "_hasArrowhead"
+                    }
+                  ],
+                  "encoding": {
+                    "x": {
+                      "chrom": "chrom",
+                      "pos": "_blockStart",
+                      "type": "locus",
+                      "band": 0
+                    },
+                    "fill": { "value": "#e0e0e0" },
+                    "stroke": { "value": "#c4c4c4" },
+                    "opacity": {
+                      "field": "_mapqOrZero",
+                      "type": "quantitative",
+                      "scale": { "domain": [0, 60], "range": [0.25, 1] },
+                      "legend": {
+                        "title": "Mapping quality",
+                        "symbolFillColor": "#e0e0e0",
+                        "symbolStrokeColor": "#c4c4c4",
+                        "values": [0, 20, 40, 60]
+                      }
+                    },
+                    "tooltip": [
+                      { "field": "name", "title": "Read" },
+                      { "field": "strand", "title": "Strand" },
+                      { "field": "isPaired", "title": "Paired" },
+                      { "field": "isProperPair", "title": "Proper pair" },
+                      { "field": "isDuplicate", "title": "Duplicate" },
+                      { "field": "isQcFail", "title": "QC fail" },
+                      { "field": "isSecondary", "title": "Secondary" },
+                      { "field": "isSupplementary", "title": "Supplementary" },
+                      { "field": "mapq", "title": "Mapping quality" },
+                      { "field": "cigar", "title": "CIGAR" }
+                    ]
+                  },
+                  "layer": [
+                    {
+                      "transform": [
+                        { "type": "filter", "expr": "!datum._hasArrowhead" }
+                      ],
+                      "mark": {
+                        "type": "rect",
+                        "strokeWidth": {
+                          "expr": "linearstep(3, 8, laneHeight)"
+                        }
+                      }
+                    },
+                    {
+                      "transform": [
+                        { "type": "filter", "expr": "datum._hasArrowhead" }
+                      ],
+                      "mark": {
+                        "type": "arrow",
+                        "style": "arrow-block",
+                        "minStemLength": 10,
+                        "strokeWidth": {
+                          "expr": "linearstep(3, 8, laneHeight)"
+                        }
+                      },
+                      "encoding": {
+                        "direction": {
+                          "field": "strand",
+                          "type": "nominal",
+                          "scale": {
+                            "domain": ["+", "-"],
+                            "range": ["forward", "reverse"]
+                          }
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
                   "name": "deletions",
                   "title": "Deletion",
                   "transform": [
@@ -317,24 +403,11 @@
                       "expr": "datum.cigarType == 'deletion'"
                     }
                   ],
-                  "layer": [
-                    {
-                      "title": "Deletion",
-                      "mark": {
-                        "type": "rect",
-                        "color": "white",
-                        "minWidth": 1
-                      }
-                    },
-                    {
-                      "title": "Deletion",
-                      "mark": {
-                        "type": "rule",
-                        "color": "#222",
-                        "minLength": 1
-                      }
-                    }
-                  ]
+                  "mark": {
+                    "type": "rule",
+                    "color": "#222",
+                    "minLength": 1
+                  }
                 },
                 {
                   "name": "skips",
@@ -524,7 +597,6 @@
   ],
 
   "config": {
-    "view": { "stroke": "lightgray" },
-    "legend": {}
+    "view": { "stroke": "lightgray" }
   }
 }
