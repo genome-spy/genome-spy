@@ -1,135 +1,52 @@
-# Field requirements in the columnar dataflow
+# Source projection and field inspection
 
-## Goal
+## Implemented
 
-Use an explicit Project to avoid source work and expose column metadata for
-inspection. Start with the explicit Project boundary in issue
-[#787](https://github.com/genome-spy/genome-spy/issues/787), then use the same
-requirements for BAM read details and VCF samples. Retire the BAM-specific spec
-scanner in the prototype.
+- A leading \`project\` with an explicit field list on the source-owning view
+  supplies a top-level projection to Parquet, BAM, and indexed VCF readers.
+  Equivalent Parquet projections share a read. Inherited projections operate
+  on the table already published by the source.
+- The \`exclude\` form drops named top-level columns. A subsequent field list
+  can drive pruning when all selected columns survive the leading exclusions.
+  Project retains ownership of aliases, nested access, and field diagnostics.
+- Parquet reads the footer and selected column chunks when the server supports
+  HTTP ranges. The full-download fallback reads its own footer and still
+  decodes selected columns. Range reads show an indeterminate loading state,
+  and full responses use the standard download-progress path.
+- BAM skips extracting unused read details, base qualities, and tags. Indexed
+  VCF skips materializing \`SAMPLES\` when absent from the source projection,
+  while retaining descriptor collision diagnostics.
+- The Inspector and debug snapshot expose available, requested, and loaded
+  fields. Requests come from the reader configuration. Source declarations and
+  explicit Project output names remain inspectable on empty publications.
 
-## Contract
+## Verification
 
-The view binding recognizes leading projections on the source-owning view and
-passes their top-level columns to capable loaders. Project binds full field
-paths and reports errors at the authored location. Source identity incorporates
-the projection when readers can share a load. An inheriting view projects the
-source's published row in its own pipeline.
+The full suite passed 5,963 unit tests and four Chromium loading-progress
+checks after integrating the progress changes from \`master\`. Workspace type
+checks, schema builds, dependency checks, and changeset validation also passed.
+The final rebase added only the two upstream documentation commits to the base.
+The projection patches matched the tested revisions, and all 67 focused
+source tests passed again.
 
-Keep the data source's available schema separate from the columns it loads. A
-complete Parquet footer can confirm a missing root even for a zero-row file. VCF
-metadata can enumerate sample names and declared INFO/FORMAT IDs. Row-dependent
-validation stays with the accessor, including sparse values, optional inputs,
-computed accesses, and nested indices. A Project continues to own aliasing and
-output validation.
+The tests cover equivalent source sharing, views attaching new projections,
+zero-row Parquet files, range fallback with an errored body and a replacement
+file, full-response progress, BAM extraction, and indexed VCF sample handling.
 
-General inference would add reads and passthrough to bound operators, actual
-accessors, tooltip handlers, and the expression compiler. It would also need
-explicit semantics for which fields callbacks and default tooltips see.
+## Prototype measurements
 
-For example, a Filter before Project must request both the fields the filter
-evaluates and the fields the Project copies. A Project that renames
-`SAMPLES.tumor.GT` to `genotype` knows which input path to report and which name
-is present in its output. An expression such as `datum[key]` needs an opaque
-demand until the compiler and parameter lifecycle can introduce a specific key
-safely. Read dependence and output field identity are separate from the
-dictionary encoding hints.
-
-## Validation and inspection
-
-- Record declared schemas per publication or physical file because shared
-  loaders can combine files with different schemas. A definitive schema can
-  reject a missing field even when a file contains no records. A partial schema
-  or a field absent from a preview row cannot establish that error.
-- Validate at the consuming operator or accessor with its authored location.
-  Preserve the existing treatment of optional accesses and inherited object
-  properties.
-- Give the Inspector separate views of available schema, the source request, and
-  loaded columns. A Project can describe aliases before it emits a row. Keep
-  per-row checks for sparse fields, computed names, and nested indices.
-  Inspecting metadata should neither fetch optional chunks nor trigger
-  materialization of deferred values.
-
-## Prototype
-
-1. Limit BAM read-detail and VCF sample pruning to a Project that starts the
-   declaring view's transforms. Later consumers inherit that projection.
-   Shared inputs used by separate branch projections keep full rows, so
-   adding a consumer can reuse an accepted window.
-2. Push a source-owning view's leading Project into the eager Parquet reader
-   for [#787](https://github.com/genome-spy/genome-spy/issues/787). Resolve the
-   field list before choosing a source identity. The URL loader includes the sorted
-   set of requested roots in its decoded source identity, so equivalent
-   projections share and different projections can attach independently.
-   A shared input with projections on separate child views loads full rows.
-   Keep the footer schema for inspection and leave aliasing and missing-value
-   diagnostics with Project. Read selected chunks by range where supported and
-   use the existing full download for other hosts and whole-file compression.
-   Keep range negotiation in the lazy-loaded Parquet reader. The URL loader
-   supplies the resolved file, projection, abort signal, and full-download path.
-   Verify projected and unprojected readbacks, same-URL sharing, empty files,
-   and range and full-response compatibility through the eager URL loader.
-3. Expose field metadata through Core's serializable dataflow debug snapshot and
-   display it in the Inspector. Attach source declarations to physical file
-   batches using schema information the loaders already have. Report a Project's
-   bound output names separately from the reader's projection. Distinguish
-   available fields, loaded columns, and requested paths. Mark an inventory incomplete
-   when some of its data has no authoritative declaration. Support metadata-only
-   snapshots for callers that do not need First Datum.
-
-Further source adapters can retain nested requirements at whichever level their
-readers support. The VCF prototype skips the whole `SAMPLES` object. GMOD's
-`processFormatFields` offers selective FORMAT reads; keeping current types,
-optional values and shape requires a dedicated adapter. Its scan still walks
-sample columns. BigBed can use AutoSQL to separate skipping conversion from
-decoding the fields its parser uses for layout and grouping.
-
-## Evidence from the prototype
-
-- Shared Project branches asked for two of 66 fields in a synthetic 100,000-row
-  Parquet file. The full loopback scan transferred 26.57 MB in 16 GETs and the
-  projected scan transferred 0.96 MB in six GETs. When the server ignored Range,
-  the library fetched the entire 26.08 MB file and decoded the two selected
-  columns. Both projections returned the same selected data as the full scan.
-- The eager GenomeSpy loader requested 0.96 MB in seven requests for the same
-  two columns, using a simulated HTTP range server. Its normal or range-ignored
-  path downloaded 26.08 MB in one request. Each path returned 100,000 rows.
-- A zero-row Parquet footer advertised `x` and `y`. The prototype checked the
-  request for `typo` at that Project's field location while accepting a sibling
-  request for `x`. This was a format-adapter experiment. Core's normal accessor
-  validation still needs schema plumbing.
+- The eager Parquet loader transferred 0.96 MB in seven requests when selecting
+  two of 66 fields from a synthetic 100,000-row file. The full-response path
+  transferred 26.08 MB in one request. Both returned 100,000 rows.
 - A warm Node parser replay on 256 synthetic VCF variants with 1,000 samples
-  measured about 0.1 ms for fixed fields and about 89 ms when also materializing
-  `SAMPLES`. This excludes transport, decompression, Core packing and rendering.
+  took about 0.1 ms for fixed fields and about 89 ms with \`SAMPLES\` materialized.
+  The measurement covered parsing only.
 
-Removing pruning would remove the binding's projection and the loaders'
-selective reads. File schemas and loaded fields support inspection on their own.
+## Deferred
 
-Tentative commit message for a production version
-`perf(core): push proven field requirements into source reads`.
-
-## Projection exclusions
-
-Extend Project with a mutually exclusive `exclude` form for literal top-level
-column names. The operator drops column references while retaining block and
-facet structure. The positive form keeps its field access and alias rules. Vega
-ignores the new property, so the docs identify it as a GenomeSpy extension.
-
-The view binding still sets the source projection before choosing a source
-identity. It can skip leading exclusions when the first explicit field list
-reads only surviving columns. Keep the full read for exclusion alone, for a
-conflict, and when another transform intervenes. The Inspector reports the
-projection the reader received, including full reads on inherited sources.
-
-The Parquet integration test verifies the published columns and the reported
-source request. The BAM test verifies selective read-detail extraction, and the
-Parquet test covers a downstream request for an excluded column. Removing this
-mode would remove one Project variant and the exclusion handling in the binding.
-
-The branch review removed the Inspector's independent field-demand traversal.
-The URL loader prepares one result per descriptor and publishes after the
-results are ready. When a Parquet range fails, the reader decodes the full
-response using its own footer and byte length. The integration test covers
-a failed range with an errored body and a replacement file of a different size.
-
-Tentative commit message `feat(core): support project exclusions`.
+- General field-dependency inference and schema-backed validation before rows
+  arrive are outside the merge scope. The Inspector reports metadata for source
+  projections already supported by the loaders.
+- Selective VCF FORMAT parsing and pushdown for more sources require separate
+  adapter work. [VCF sample expansion with flatten](https://github.com/genome-spy/genome-spy/issues/812)
+  is tracked separately.
