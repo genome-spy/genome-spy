@@ -753,6 +753,17 @@ export default class App {
             })
         );
 
+        if (this.options.renderer === "webgpu") {
+            // WebGPU context menu handlers run after asynchronous picking.
+            // Cancel the browser menu while the native event is still dispatching.
+            this.#registerDisposer(
+                this.genomeSpy.subscribeNativeEvent(
+                    "contextmenu",
+                    ({ sourceEvent }) => sourceEvent.preventDefault()
+                )
+            );
+        }
+
         await this.#attachSampleView();
 
         // Make it focusable so that keyboard shortcuts can be caught
