@@ -80,6 +80,42 @@ test("keeps holes in columns written over a selection", () => {
     expect(() => read(1)).toThrow('Invalid field "next"');
 });
 
+test("keeps single-row group results separate in a filtered partition", () => {
+    const window = createWindow({
+        type: "window",
+        groupby: ["group"],
+        ops: ["lead", "first_value", "sum", "max"],
+        fields: ["value", "value", "value", "value"],
+        as: ["next", "first", "total", "top"],
+    });
+    const input = {
+        ...packRows([
+            { group: "single", value: 7 },
+            { group: "single", value: 99 },
+            { group: "pair", value: 4 },
+            { group: "missing", value: null },
+            { group: "pair", value: 1 },
+        ]),
+        selection: Uint32Array.of(2, 0, 3, 4),
+    };
+
+    expect(
+        readRows(window.run([{ key: null, blocks: [input] }], {}, {}))
+    ).toEqual([
+        { group: "pair", value: 4, next: 1, first: 4, total: 4, top: 4 },
+        { group: "single", value: 7, next: null, first: 7, total: 7, top: 7 },
+        {
+            group: "missing",
+            value: null,
+            next: null,
+            first: null,
+            total: undefined,
+            top: undefined,
+        },
+        { group: "pair", value: 1, next: null, first: 4, total: 5, top: 4 },
+    ]);
+});
+
 test("writes distinct results for repeated occurrences of a block", () => {
     const window = createWindow({
         type: "window",

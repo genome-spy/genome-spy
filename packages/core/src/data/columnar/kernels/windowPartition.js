@@ -363,3 +363,20 @@ export function evaluateWindow(rows, plan, comparator, destination) {
     for (const evaluate of partitionEvaluators) evaluate(rows, bounds, results);
     return results;
 }
+
+/**
+ * Reuse the frame bounds and result columns for single-row groups. The caller
+ * must copy the results to the output columns before evaluating the next group.
+ * @template Row
+ * @param {BoundWindow<Row>} plan
+ */
+export function createSingletonWindowEvaluator(plan) {
+    const bounds = createPartitionBounds({ length: 1 }, undefined, plan);
+    const results = plan.outputFields.map(() => new Array(1));
+    return (/** @type {Row[]} */ rows) => {
+        for (const evaluate of plan.partitionEvaluators) {
+            evaluate(rows, bounds, results);
+        }
+        return results;
+    };
+}

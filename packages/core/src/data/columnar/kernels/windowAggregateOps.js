@@ -72,10 +72,10 @@ export function createAggregatePartitionEvaluator(accessor, results) {
         }
         return aggregateReaders[op];
     });
+    const state = new WindowAggregateState(accessor, ops);
 
     return /** @type {AggregatePartitionEvaluator<Row>} */ (
         (rows, bounds, output) => {
-            const resultArrays = resultIndices.map((index) => output[index]);
             const starts = bounds.starts;
             const stops = bounds.stops;
 
@@ -83,16 +83,12 @@ export function createAggregatePartitionEvaluator(accessor, results) {
             // every requested frame covers the whole partition.
             const wholePartition =
                 starts[starts.length - 1] === 0 && stops[0] === rows.length;
-            const state = new WindowAggregateState(
-                accessor,
-                ops,
-                wholePartition
-            );
+            state.reset(wholePartition);
             if (wholePartition) {
                 for (const row of rows) {
                     state.add(row);
                 }
-                if (state.needsOrderedValues) {
+                if (state.values.length > 1) {
                     // Stable sorting after reversing preserves the tie order
                     // of left insertion, which is observable for signed zeros.
                     state.values
@@ -105,7 +101,7 @@ export function createAggregatePartitionEvaluator(accessor, results) {
                         );
                 }
                 for (let i = 0; i < readers.length; i++) {
-                    resultArrays[i].fill(readers[i](state));
+                    output[resultIndices[i]].fill(readers[i](state));
                 }
                 return;
             }
@@ -130,7 +126,7 @@ export function createAggregatePartitionEvaluator(accessor, results) {
                 }
 
                 for (let i = 0; i < readers.length; i++) {
-                    resultArrays[i][index] = readers[i](state);
+                    output[resultIndices[i]][index] = readers[i](state);
                 }
             }
         }
@@ -171,28 +167,31 @@ export class WindowAggregateState {
     // TODO: Use an ordered multiset if large moving frames make splice-based
     // updates a bottleneck.
     /** @type {number[]} */
-    values;
+    values = [];
+
+    /** @type {boolean} */
+    deferSorting;
 
     /**
      * @param {(row: Row) => any} accessor
      * @param {string[]} ops
-     * @param {boolean} [deferSorting]
      */
-    constructor(accessor, ops, deferSorting = false) {
+    constructor(accessor, ops) {
         this.accessor = accessor;
         this.needsSum = ops.includes("sum");
         this.needsMoments = ops.some((op) => MOMENT_OPS.has(op));
         this.needsOrderedValues = ops.some((op) => ORDERED_OPS.has(op));
-        this.deferSorting = deferSorting;
-        this.reset();
+        this.reset(false);
     }
 
-    reset() {
+    /** @param {boolean} deferSorting */
+    reset(deferSorting) {
+        this.deferSorting = deferSorting;
         this.valid = 0;
         this.sum = 0;
         this.mean = 0;
         this.m2 = 0;
-        this.values = [];
+        this.values.length = 0;
     }
 
     /** @param {Row} datum */

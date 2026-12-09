@@ -3,7 +3,11 @@ import { rowCount, separateRepeatedRows } from "../block.js";
 import { iterateFilePartitions } from "../blockRows.js";
 import { bindField, fieldPath, markDenseColumn } from "../fields.js";
 import partitionRows, { contiguousGroups } from "../kernels/partitionRows.js";
-import { prepareWindow, evaluateWindow } from "../kernels/windowPartition.js";
+import {
+    createSingletonWindowEvaluator,
+    evaluateWindow,
+    prepareWindow,
+} from "../kernels/windowPartition.js";
 import { getContiguousGroups, preserveOrdering } from "../ordering.js";
 
 /** @typedef {import("../block.js").Block} Block */
@@ -82,9 +86,11 @@ export function createWindow(spec, locate = fieldPath) {
         const outputs = blocks.map((block) =>
             plan.outputFields.map(() => new Array(block.length))
         );
+        /** @type {((rows: number[]) => unknown[][]) | undefined} */
+        let evaluateSingleton;
         for (const group of groups) {
             if (!group.length) continue;
-            if (compareRows) group.sort(compareRows);
+            if (compareRows && group.length > 1) group.sort(compareRows);
             const first = blockIndices[group[0]];
             const block = blocks[first];
             // The evaluator can write directly when partition and block positions agree.
@@ -96,12 +102,16 @@ export function createWindow(spec, locate = fieldPath) {
                     (row, i) =>
                         blockIndices[row] === first && physicalRows[row] === i
                 );
-            const result = evaluateWindow(
-                group,
-                plan,
-                compareRows,
-                direct ? outputs[first] : undefined
-            );
+            const result =
+                group.length === 1 && !direct
+                    ? (evaluateSingleton ??=
+                          createSingletonWindowEvaluator(plan))(group)
+                    : evaluateWindow(
+                          group,
+                          plan,
+                          compareRows,
+                          direct ? outputs[first] : undefined
+                      );
             if (direct) continue;
             for (let index = 0; index < group.length; index++) {
                 const ordinal = group[index];
