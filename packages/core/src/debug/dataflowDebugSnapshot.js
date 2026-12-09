@@ -4,6 +4,7 @@ import {
     physicalIndex,
     rowCount,
 } from "../data/columnar/block.js";
+import { readCell } from "../data/columnar/nestedColumns.js";
 
 /**
  * @typedef {object} DataflowDebugSnapshotOptions
@@ -26,7 +27,7 @@ import {
  * @prop {string[]} childIds
  * @prop {string} label
  * @prop {number} count
- * @prop {Record<string, any> | null} first
+ * @prop {Record<string, any> | unknown[] | null} first
  * @prop {boolean} completed
  * @prop {boolean} initialized
  * @prop {boolean} disposed
@@ -85,10 +86,14 @@ function snapshotColumnarDataflow(
         for (const { blocks } of node.table ?? []) {
             for (const block of blocks) {
                 const length = rowCount(block);
-                if (includeValues && first === null && length && !block.root)
+                if (includeValues && !count && length) {
+                    const row = physicalIndex(block, 0);
                     first = previewValue(
-                        materializeRow(block, physicalIndex(block, 0))
+                        block.root
+                            ? readCell(block.root, row)
+                            : materializeRow(block, row)
                     );
+                }
                 count += length;
 
                 const names = Object.keys(block.columns);

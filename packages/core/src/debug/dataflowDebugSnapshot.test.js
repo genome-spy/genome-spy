@@ -4,6 +4,20 @@ import "../data/formats/parquet.js";
 import { createTestEmbed } from "../view/embedTestUtils.js";
 import { createDataflowDebugSnapshot } from "./dataflowDebugSnapshot.js";
 
+/**
+ * @param {import("../view/view.js").default} view
+ */
+function inspectDataflow(view) {
+    const ids = new Map();
+    return createDataflowDebugSnapshot(view.context.dataFlow, {
+        getDebugId: (object) => {
+            if (!ids.has(object)) ids.set(object, String(ids.size));
+            return ids.get(object);
+        },
+        rootView: view,
+    });
+}
+
 describe("createDataflowDebugSnapshot", () => {
     test("summarizes columnar dataflow nodes and publications", async () => {
         const { root: view } = await createTestEmbed({
@@ -15,18 +29,7 @@ describe("createDataflowDebugSnapshot", () => {
             },
         });
 
-        const ids = new WeakMap();
-        let nextId = 0;
-        const snapshot = createDataflowDebugSnapshot(view.context.dataFlow, {
-            getDebugId: (object) => {
-                if (!ids.has(object)) {
-                    nextId += 1;
-                    ids.set(object, "d" + String(nextId));
-                }
-                return ids.get(object);
-            },
-            rootView: view,
-        });
+        const snapshot = inspectDataflow(view);
 
         const source = snapshot.nodes.find(
             (node) => node.id === snapshot.sourceIds[0]
@@ -130,5 +133,24 @@ describe("createDataflowDebugSnapshot", () => {
         expect(source.first).toBeNull();
         expect(source.params).toBeUndefined();
         expect(materialize).not.toHaveBeenCalled();
+    });
+
+    test("previews list rows from a source before fieldless flatten", async () => {
+        const { root: view } = await createTestEmbed({
+            data: { values: [[{ x: 1 }, { x: 2 }], [{ x: 3 }]] },
+            transform: [{ type: "flatten" }],
+            mark: "point",
+            encoding: {
+                x: { field: "x", type: "quantitative" },
+            },
+        });
+
+        const snapshot = inspectDataflow(view);
+        expect(
+            snapshot.nodes.find((node) => node.id === snapshot.sourceIds[0])
+        ).toMatchObject({ first: [{ x: 1 }, { x: 2 }], count: 2 });
+        expect(
+            snapshot.nodes.find((node) => node.label === "flatten")
+        ).toMatchObject({ first: { x: 1 }, count: 3 });
     });
 });
