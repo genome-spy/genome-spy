@@ -186,6 +186,44 @@ describe("AlignmentMismatches transform", () => {
         ]);
     });
 
+    test("maps MD offsets across skipped reference intervals", () => {
+        const mismatches = transform(
+            { type: "alignmentMismatches", copyFields: [] },
+            [
+                {
+                    start: 100,
+                    cigar: "5M100N5M20N2=1X2=",
+                    seq: "AATAATAAAAAATAA",
+                    md: "2A2C6G2",
+                },
+            ]
+        );
+
+        expect(mismatches).toEqual([
+            {
+                mismatchStart: 102,
+                mismatchEnd: 103,
+                readOffset: 2,
+                base: "T",
+                refBase: "A",
+            },
+            {
+                mismatchStart: 205,
+                mismatchEnd: 206,
+                readOffset: 5,
+                base: "T",
+                refBase: "C",
+            },
+            {
+                mismatchStart: 232,
+                mismatchEnd: 233,
+                readOffset: 12,
+                base: "T",
+                refBase: "G",
+            },
+        ]);
+    });
+
     test("uses uncopied source fields while emitting only configured source fields", () => {
         /** @type {AlignmentMismatchesParams} */
         const params = {

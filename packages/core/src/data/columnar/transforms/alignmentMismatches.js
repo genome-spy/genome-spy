@@ -120,35 +120,36 @@ export function createAlignmentMismatches(
                         emit(position, position + 1, offset, base, reference);
                     }
                 };
+                let skippedBases = 0;
                 walkCigar(
                     cigar,
                     start,
-                    (op, cigarStart, cigarEnd, length, readStart) => {
+                    (op, cigarStart, _end, length, readStart) => {
+                        // MD offsets include deletions but omit reference skips.
+                        if (op === "N") {
+                            skippedBases += length;
+                            return;
+                        }
+                        const mdStart = cigarStart - start - skippedBases;
                         if (op === "M") {
                             for (const [offset, reference] of mismatches) {
-                                const position = start + offset;
-                                if (
-                                    position >= cigarStart &&
-                                    position < cigarEnd
-                                )
+                                const i = offset - mdStart;
+                                if (i >= 0 && i < length)
                                     emitMismatch(
-                                        position,
-                                        readStart + position - cigarStart,
+                                        cigarStart + i,
+                                        readStart + i,
                                         reference
                                     );
                             }
                         } else if (op === "X") {
                             for (let i = 0; i < length; i++) {
-                                const position = cigarStart + i;
-                                const reference = mismatches.get(
-                                    position - start
-                                );
+                                const reference = mismatches.get(mdStart + i);
                                 if (reference === undefined)
                                     throw new Error(
                                         "MD tag does not provide a reference base for X operation"
                                     );
                                 emitMismatch(
-                                    position,
+                                    cigarStart + i,
                                     readStart + i,
                                     reference
                                 );
