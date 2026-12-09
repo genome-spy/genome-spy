@@ -149,7 +149,7 @@ export async function readProjectedParquetUrl({
     try {
         return await readParquetColumns(input, file, fields);
     } catch (error) {
-        if (error !== retryFull) throw error;
+        if (fallbackResponse === undefined) throw error;
         signal.throwIfAborted();
         // Restart with one complete representation, including its own footer.
         return readFull(fallbackResponse ?? undefined);

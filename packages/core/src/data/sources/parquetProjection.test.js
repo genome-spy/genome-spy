@@ -1,11 +1,15 @@
+import * as hyparquet from "hyparquet";
 import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { createDataflowDebugSnapshot } from "../../debug/dataflowDebugSnapshot.js";
 import { createHeadlessEngine } from "../../genomeSpy/headlessBootstrap.js";
 import { createViewMutationApi } from "../../view/viewMutationApi.js";
+import { readProjectedParquetUrl } from "../formats/parquetColumns.js";
 import {
     parquetExpectedRows,
     parquetFixture,
 } from "../formats/parquet.test.fixture.js";
+
+vi.mock("hyparquet", { spy: true });
 
 const data = { url: "https://example.org/data.parquet" };
 
@@ -150,6 +154,42 @@ test.each(rangeResponseModes)(
         else expect(transferred).toBe(bytes.length + 1);
     }
 );
+
+test("restarts a Parquet read when a decoder error masks a failed range", async () => {
+    const read = vi
+        .mocked(hyparquet.parquetRead)
+        .mockImplementationOnce(async ({ file }) => {
+            // The decoder can report a sibling column's error after all ranges settle.
+            await Promise.allSettled([file.slice(4, 5)]);
+            throw new Error("Cannot decode column");
+        });
+    onTestFinished(() => read.mockRestore());
+
+    /** @type {typeof globalThis.fetch} */
+    const fetch = async (_url, init) => {
+        const range = new Headers(init.headers).get("range");
+        const [start, end] = range.slice(6).split("-").map(Number);
+        return new Response(parquetFixture.subarray(start, end + 1), {
+            status: 206,
+            headers: {
+                "content-range": `bytes ${start}-${end}/${parquetFixture.length}`,
+                etag: start === 4 ? '"second"' : '"first"',
+            },
+        });
+    };
+    vi.stubGlobal("fetch", fetch);
+
+    const download = vi.fn(async () => parquetFixture.buffer);
+    const block = await readProjectedParquetUrl({
+        file: { type: "file", url: data.url },
+        fields: ["value"],
+        signal: new AbortController().signal,
+        download,
+    });
+
+    expect(download).toHaveBeenCalledExactlyOnceWith(undefined);
+    expect(Array.from(block.columns.value)).toEqual([10, 20]);
+});
 
 test("shares equal Parquet projections and attaches new column requirements independently", async () => {
     const fetch = vi.fn(async () => new Response(parquetFixture));
