@@ -353,6 +353,100 @@ describe("BamSource", () => {
         ]);
     });
 
+    test("reuses the overlapping packed tile while fetching each full window", async () => {
+        /** @param {string} name @param {number} start @param {number} end @param {number} quality */
+        const read = (name, start, end, quality) =>
+            /** @type {import("@gmod/bam").BamRecord} */ (
+                /** @type {unknown} */ ({
+                    name,
+                    start,
+                    end,
+                    CIGAR: "1M",
+                    seq: "A",
+                    qual: Uint8Array.of(quality),
+                    mq: 60,
+                    strand: 1,
+                    flags: 0,
+                    getTag: /** @returns {undefined} */ () => undefined,
+                    isPaired: () => false,
+                    isProperlyPaired: () => false,
+                    isDuplicate: () => false,
+                    isFailedQc: () => false,
+                    isSecondary: () => false,
+                    isSupplementary: () => false,
+                })
+            );
+        const reads = [
+            read("left", 20, 21, 10),
+            read("spanning", 95, 106, 20),
+            read("duplicate", 120, 121, 30),
+            read("duplicate", 120, 121, 31),
+            read("right", 230, 231, 40),
+        ];
+        const source = new BamSource(
+            { type: "bam", url: "reads.bam", windowSize: 100 },
+            /** @type {any} */ (createViewStub())
+        );
+        onTestFinished(() => source.dispose());
+        const readout = readoutForSource(source);
+        const publish = vi.spyOn(source, "acceptColumnBlock");
+        records = reads.slice(0, 4);
+        await source.requestInterval([0, 200]);
+        const retained = publish.mock.lastCall[1];
+
+        publish.mockClear();
+        records = reads.slice(1);
+        await source.requestInterval([100, 300]);
+        expect(publish.mock.calls.map(([, block]) => block.length)).toEqual([
+            1, 2, 1,
+        ]);
+        expect(publish.mock.calls[1][1]).toBe(retained);
+        const [file] = publish.mock.calls[0];
+        expect(publish.mock.calls.every(([batch]) => batch === file)).toBe(
+            true
+        );
+        expect(
+            Array.from(readout.getData(), (row) => [row.name, row.qual])
+        ).toEqual([
+            ["spanning", [20]],
+            ["duplicate", [30]],
+            ["duplicate", [31]],
+            ["right", [40]],
+        ]);
+        expect(source.getLoadedDomain()).toEqual([100, 300]);
+
+        publish.mockClear();
+        records = reads.slice(0, 4);
+        await source.requestInterval([0, 200]);
+        expect(publish.mock.lastCall[1]).toBe(retained);
+        expect(Array.from(readout.getData(), (row) => row.name)).toEqual([
+            "left",
+            "spanning",
+            "duplicate",
+            "duplicate",
+        ]);
+
+        source.requestedFields = ["qual"];
+        publish.mockClear();
+        records = reads.slice(1);
+        await source.requestInterval([100, 300]);
+        const projected = publish.mock.calls[1][1];
+        expect(projected).not.toBe(retained);
+        expect(projected.columns).not.toHaveProperty("name");
+        expect(Array.from(readout.getData(), (row) => row.qual)).toEqual([
+            [20],
+            [30],
+            [31],
+            [40],
+        ]);
+        expect(requestedIntervals).toEqual([
+            { chrom: "chr1", start: 0, end: 200 },
+            { chrom: "chr1", start: 100, end: 300 },
+            { chrom: "chr1", start: 0, end: 200 },
+            { chrom: "chr1", start: 100, end: 300 },
+        ]);
+    });
+
     test.each([{ acceptColumns: true }, { acceptColumns: false }])(
         "publishes owned BAM values with acceptColumns=$acceptColumns",
         async ({ acceptColumns }) => {

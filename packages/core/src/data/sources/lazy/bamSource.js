@@ -5,9 +5,20 @@ import { listColumn } from "../../columnar/nestedColumns.js";
 import { registerBuiltInLazyDataSource } from "./lazyDataSourceRegistry.js";
 import IntervalUrlSource from "./intervalUrlSource.js";
 
-/** @typedef {import("./singleAxisLazySource.js").WindowData} WindowData */
 /** @typedef {import("@gmod/bam").BamRecord} BamRecord */
+/** @typedef {import("../../columnar/block.js").Block} Block */
 /** @typedef {{chrom: string, records: BamRecord[]}} ReadChunk */
+/** @typedef {ReadChunk & {startPos: number, endPos: number}} ReadWindow */
+
+/**
+ * @typedef {object} PackedWindow
+ * @prop {Block[]} blocks
+ * @prop {Map<string | undefined, Block>} tiles
+ * @prop {BamHandle} handle
+ * @prop {readonly string[] | undefined} fields
+ */
+
+/** @typedef {import("../../dataReadout.js").Datum[][] | Block | PackedWindow} BamWindowData */
 
 const bamFieldNames = [
     "chrom",
@@ -30,13 +41,16 @@ const bamFieldNames = [
 ];
 const prunableBamFields = new Set(["name", "cigar", "seq", "qual", "md"]);
 
-/** @extends {IntervalUrlSource<BamHandle, WindowData>} */
+/** @extends {IntervalUrlSource<BamHandle, BamWindowData>} */
 export default class BamSource extends IntervalUrlSource {
     /**
      * @typedef {object} BamHandle
      * @prop {import("@gmod/bam").BamFile} bam
      * @prop {(chr: string) => string} fixChrPrefix
      */
+
+    /** @type {PackedWindow | undefined} */
+    #packedWindow;
 
     /**
      * @param {import("../../../spec/data.js").BamData} params
@@ -73,6 +87,9 @@ export default class BamSource extends IntervalUrlSource {
             createHandle: (descriptor, { BamFile, RemoteFile }) =>
                 this.#createHandle(descriptor, BamFile, RemoteFile),
         });
+        this.registerDisposer(() => {
+            this.#packedWindow = undefined;
+        });
     }
 
     get label() {
@@ -81,6 +98,23 @@ export default class BamSource extends IntervalUrlSource {
 
     get declaredFieldNames() {
         return [...bamFieldNames, ...this.tagFields.map(([field]) => field)];
+    }
+
+    invalidateData() {
+        this.#packedWindow = undefined;
+        super.invalidateData();
+    }
+
+    /**
+     * @param {BamWindowData} data
+     * @param {number[]} interval
+     * @param {BamHandle[]} handles
+     */
+    publishInterval(data, interval, handles) {
+        super.publishInterval(data, interval, handles);
+        // Keep only the last published window. Aborted loads never enter the cache.
+        this.#packedWindow =
+            !Array.isArray(data) && "tiles" in data ? data : undefined;
     }
 
     /**
@@ -113,14 +147,16 @@ export default class BamSource extends IntervalUrlSource {
      * @param {BamHandle[]} handles
      * @param {AbortSignal} signal
      * @param {import("./intervalUrlSource.js").WindowProgress} progress
-     * @returns {Promise<{interval: number[], data: WindowData}>}
+     * @returns {Promise<{interval: number[], data: BamWindowData}>}
      */
     async loadWindow(interval, handles, signal, progress) {
         const handle = handles[0];
+        // Query the whole window so reads crossing its left edge are included.
+        // The cache only saves the work of packing records into columns.
         const chunks = await this.discretizeAndLoad(
             interval,
             async (d, signal, progress) => ({
-                chrom: d.chrom,
+                ...d,
                 records: await handle.bam.getRecordsForRange(
                     handle.fixChrPrefix(d.chrom),
                     d.startPos,
@@ -135,14 +171,18 @@ export default class BamSource extends IntervalUrlSource {
         signal.throwIfAborted();
 
         const acceptColumns = !!this.acceptColumnBlock;
-        const block = packBamReads(
-            chunks,
-            this.tagFields,
-            acceptColumns,
-            (field) => this.shouldLoadField(field)
-        );
-        if (acceptColumns) return { interval, data: block };
+        const pack = (/** @type {ReadChunk[]} */ chunks) =>
+            packBamReads(chunks, this.tagFields, acceptColumns, (field) =>
+                this.shouldLoadField(field)
+            );
+        if (acceptColumns) {
+            return {
+                interval,
+                data: this.#packWindow(chunks, handle, pack) ?? pack(chunks),
+            };
+        }
 
+        const block = pack(chunks);
         let row = 0;
         return {
             interval,
@@ -150,6 +190,61 @@ export default class BamSource extends IntervalUrlSource {
                 records.map(() => materializeRow(block, row++))
             ),
         };
+    }
+
+    /**
+     * Pack reads by their start tile. Reads entering from the left depend on
+     * the query boundary, so pack them into a separate block on every load.
+     * @param {ReadWindow[]} chunks
+     * @param {BamHandle} handle
+     * @param {(chunks: ReadChunk[]) => Block} pack
+     * @returns {PackedWindow | undefined}
+     */
+    #packWindow(chunks, handle, pack) {
+        const size = withoutExprRef(this.params.windowSize);
+        if (chunks.length !== 1 || !Number.isSafeInteger(size) || size <= 0)
+            return;
+        const { chrom, startPos, endPos, records } = chunks[0];
+        if (!records.length) return;
+
+        // Fall back to whole-window packing if grouping could reorder reads
+        // or a read starts at or beyond the right edge.
+        let lastStart = -Infinity;
+        let ordered = true;
+        const groups = Map.groupBy(records, ({ start }) => {
+            ordered &&= start >= lastStart && start < endPos;
+            lastStart = start;
+            return start < startPos
+                ? -1
+                : Math.floor((start - startPos) / size);
+        });
+        if (!ordered) return;
+
+        // Reuse is scoped to the same BAM handle and column projection.
+        const fields = this.requestedFields;
+        const previous = this.#packedWindow;
+        const retained =
+            previous?.handle === handle && previous.fields === fields
+                ? previous.tiles
+                : undefined;
+        /** @type {Map<string | undefined, Block>} */
+        const tiles = new Map();
+        for (const [tile, records] of groups) {
+            const start = startPos + tile * size;
+            // A clipped tile can contain fewer reads than the full tile.
+            const key =
+                tile < 0
+                    ? undefined
+                    : `${chrom}:${size}:${start}:${Math.min(start + size, endPos)}`;
+            const block = key === undefined ? undefined : retained?.get(key);
+            tiles.set(
+                key,
+                block?.length === records.length
+                    ? block
+                    : pack([{ chrom, records }])
+            );
+        }
+        return { blocks: Array.from(tiles.values()), tiles, handle, fields };
     }
 }
 
