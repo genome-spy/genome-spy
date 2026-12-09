@@ -117,3 +117,25 @@ schemas independently.
 
 Tentative commit message for a production version
 `perf(core): push proven field requirements into source reads`.
+
+## Projection exclusions
+
+Extend Project with a mutually exclusive `exclude` form for literal top-level
+column names. The operator drops column references while retaining block and
+facet structure. The positive form keeps its field access and alias rules. Vega
+ignores the new property, so the docs identify it as a GenomeSpy extension.
+
+The view binding still sets the source projection before choosing a source
+identity. It can skip leading exclusions when the first explicit field list
+reads only surviving columns. Keep the full read for exclusion alone, for a
+conflict, and when another transform intervenes. The graph's inspection pass
+applies the same rule to known paths and preserves whole-row demand on other
+branches.
+
+The Parquet integration test verifies the published columns and the reported
+source request. The BAM test verifies selective read-detail extraction, and the
+Parquet test covers a downstream request for an excluded column. Removing this
+mode would remove one Project variant and the exclusion handling in the binding
+and graph.
+
+Tentative commit message `feat(core): support project exclusions`.

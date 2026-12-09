@@ -1,10 +1,11 @@
 ---
-"@genome-spy/core": patch
+"@genome-spy/core": minor
 ---
 
-<!-- category: improvement -->
+<!-- category: feature -->
 
-Skip reading unused fields when a Parquet, BAM, or indexed VCF source's
-declaring view starts with a `project`.
+Use `project.exclude` to remove columns while keeping the rest.
 
-Parquet can also fetch fewer bytes when the server supports HTTP range reads.
+A leading `project` with an explicit field list lets Parquet, BAM, and indexed
+VCF sources skip reading unused fields, even after leading exclusions. Parquet
+can also fetch fewer bytes when the server supports HTTP range requests.

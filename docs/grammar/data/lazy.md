@@ -301,11 +301,11 @@ such as `CHROM`, `POS`, `ID`, `REF`, `ALT`, `QUAL`, `FILTER`, and `INFO`. This
 parser-derived format will remain in GenomeSpy 1.x. GenomeSpy 2.0 will use a
 standardized row format.
 
-GenomeSpy materializes sample values in `SAMPLES` and omits `GENOTYPES`. When
-[`project`](../transform/project.md) is the first transform on the view that
-declares the source, GenomeSpy skips building `SAMPLES` if the projection omits
-it. Include `SAMPLES` or a path such as `SAMPLES.sample1.GT` when the view needs
-per-sample values.
+GenomeSpy materializes sample values in `SAMPLES` and omits `GENOTYPES`.
+With an explicit field list in a [leading `project`](../transform/project.md#source-pruning),
+GenomeSpy skips building `SAMPLES` if the projection omits it. Include
+`SAMPLES` or a path such as `SAMPLES.sample1.GT` when the view needs per-sample
+values.
 
 For partitioned VCF files, use the same multi-file mechanism as Tabix. Complex
 multi-sample VCF row shaping may still require additional transforms.
@@ -415,9 +415,9 @@ listed tag, such as haplotype (`HP`) or cell barcode (`CB`), becomes a field nam
 }
 ```
 
-When [`project`](../transform/project.md) is the first transform on the view
-that declares the BAM source, GenomeSpy can skip extracting omitted read names,
-CIGAR strings, sequences, base qualities, and SAM tags, including `md`.
+With an explicit field list in a [leading `project`](../transform/project.md#source-pruning),
+GenomeSpy can skip extracting omitted read names, CIGAR strings, sequences,
+base qualities, and SAM tags, including `md`.
 
 The default tooltip shows the hovered row's fields after projection, using any
 aliases from `project`. Set [`encoding.tooltip`](../mark/index.md#other-channels)

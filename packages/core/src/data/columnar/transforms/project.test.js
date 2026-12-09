@@ -22,3 +22,33 @@ test("shares direct columns and projects nested and escaped fields", () => {
         /unequal lengths/
     );
 });
+
+test("excludes literal column names and preserves selected rows and buffers", () => {
+    const block = {
+        ...packRows(
+            [{ id: 1 }, { id: 2, sample: { af: 0.3 }, "sample.af": 7 }],
+            "file"
+        ),
+        selection: Uint32Array.of(1),
+    };
+    const input = [{ key: ["A"], blocks: [block] }];
+    const project = createProject({ exclude: ["sample.af", "absent"] });
+    const output = project.run(input, {}, {});
+
+    expect(output[0].blocks[0]).toMatchObject({
+        file: "file",
+        selection: block.selection,
+    });
+    expect(output[0].blocks[0].columns.id).toBe(block.columns.id);
+    expect(snapshot(output, 1).readRow(0)).toEqual({
+        id: 2,
+        sample: { af: 0.3 },
+    });
+    expect(block.columns["sample.af"][1]).toBe(7);
+});
+
+test("rejects mixing exclusion with selection or renaming", () => {
+    expect(() => createProject({ fields: [], exclude: [] })).toThrow(/exclude/);
+    expect(() => createProject({ exclude: [], as: [] })).toThrow(/exclude/);
+    expect(() => createProject({})).toThrow(/requires either/);
+});

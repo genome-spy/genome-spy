@@ -11,7 +11,7 @@ import { snapshot } from "./collector.js";
  * Parameters listed in readinessParameters are used only by ready().
  * Changing them rechecks readiness. Reuse a result that stays ready when
  * the execution inputs are unchanged.
- * @typedef {{name: string, inputProjection?: readonly import("./fields.js").FieldPath[], outputFields?: readonly string[], parameters?: readonly string[], readinessParameters?: readonly string[], output?: ValueOutput, dictionaryKey?: string, dictionaryOutput?: string, indexedExpressionFields?: readonly string[], traceDictionaryInput?: (field: string) => string | undefined, ready?: (values: Values, sides: Readonly<Record<string, Table>>) => boolean, run: (input: Table, values: Values, sides: Readonly<Record<string, Table>>) => Table}} Operator
+ * @typedef {{name: string, projectInput?: (output: FieldRequirements) => FieldRequirements, outputFields?: readonly string[], parameters?: readonly string[], readinessParameters?: readonly string[], output?: ValueOutput, dictionaryKey?: string, dictionaryOutput?: string, indexedExpressionFields?: readonly string[], traceDictionaryInput?: (field: string) => string | undefined, ready?: (values: Values, sides: Readonly<Record<string, Table>>) => boolean, run: (input: Table, values: Values, sides: Readonly<Record<string, Table>>) => Table}} Operator
  */
 /** @typedef {Readonly<{value: unknown, revision: number}>} PublishedValue */
 /** @typedef {{status: "ready", table: Table, revision: number, value?: PublishedValue}} Publication */
@@ -221,7 +221,8 @@ export class Graph {
     /**
      * Resolve source field requirements for every active endpoint. A fixed
      * input projection bounds what an operator can observe on its primary
-     * input. Other operators and auxiliary inputs can observe the entire row.
+     * input. A column exclusion passes through requirements for surviving fields.
+     * Other operators and auxiliary inputs can observe the entire row.
      * @returns {Map<Handle, FieldRequirements>}
      */
     sourceFieldRequirements() {
@@ -246,8 +247,8 @@ export class Graph {
             }
 
             const previous = required.get(node.primary);
-            const projection = node.operator.inputProjection;
-            if (projection === undefined) {
+            const projection = node.operator.projectInput?.(fields) ?? null;
+            if (projection === null) {
                 required.set(node.primary, null);
             } else if (previous !== null) {
                 required.set(

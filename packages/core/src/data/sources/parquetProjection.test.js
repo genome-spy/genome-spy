@@ -63,7 +63,10 @@ test.each(["ranges", "full response", "failed slice", "failed body"])(
 
         const { view, context } = await createHeadlessEngine({
             data,
-            transform: [{ type: "project", fields: ["value"], as: ["x"] }],
+            transform: [
+                { type: "project", exclude: ["sample"] },
+                { type: "project", fields: ["value"], as: ["x"] },
+            ],
             mark: "point",
         });
         onTestFinished(() => view.disposeSubtree());
@@ -84,6 +87,7 @@ test.each(["ranges", "full response", "failed slice", "failed body"])(
         ).toMatchObject({
             available: ["sample", "value"],
             loaded: ["value"],
+            requested: [["value"]],
         });
         if (mode === "ranges") expect(transferred).toBeLessThan(bytes.length);
         else if (mode === "full response") expect(fetch).toHaveBeenCalledOnce();
@@ -106,7 +110,10 @@ test("shares equal Parquet projections and attaches new column requirements inde
                 name: "aliases",
                 data,
                 mark: "point",
-                transform: [{ type: "project", fields: ["value"], as: ["x"] }],
+                transform: [
+                    { type: "project", exclude: ["absent"] },
+                    { type: "project", fields: ["value"], as: ["x"] },
+                ],
             },
         ],
     });
@@ -152,6 +159,20 @@ test("shares equal Parquet projections and attaches new column requirements inde
         })
     ).rejects.toThrow(
         'Invalid field "typo". Available fields or properties: sample, value'
+    );
+
+    await expect(
+        views.insert("root", {
+            name: "excluded",
+            data,
+            mark: "point",
+            transform: [
+                { type: "project", exclude: ["sample"] },
+                { type: "project", fields: ["sample"] },
+            ],
+        })
+    ).rejects.toThrow(
+        'Invalid field "sample". Available fields or properties: value'
     );
     expect(rows("aliases")).toMatchObject([{ x: 10 }, { x: 20 }]);
 });

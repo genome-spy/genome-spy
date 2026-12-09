@@ -518,6 +518,7 @@ describe("BamSource", () => {
             {
                 name: "nested quality projection",
                 transform: [
+                    { type: "project", exclude: ["seq"] },
                     {
                         type: "project",
                         fields: ["chrom", "start", "qual[0]"],
@@ -528,8 +529,9 @@ describe("BamSource", () => {
                 output: { baseScore: 30 },
             },
             {
-                name: "filter before projection",
+                name: "exclusion and filter before projection",
                 transform: [
+                    { type: "project", exclude: ["seq"] },
                     { type: "filter", expr: "datum.qual[0] === 30" },
                     { type: "project", fields: ["chrom", "start"] },
                 ],

@@ -541,9 +541,9 @@ recommended over delimited text formats because it can be processed much more
 quickly. As with [Arrow IPC](#arrow), URL sources can use decoded columns
 directly.
 
-The format type is `"parquet"`. For a wide table, put
-[`project`](../transform/project.md) first in the transforms on the view that
-declares the source to limit decoding to the selected columns.
+The format type is `"parquet"`. For a wide table, an explicit field list in a
+[leading `project`](../transform/project.md#source-pruning) limits decoding to
+the selected columns.
 
 ```json
 {

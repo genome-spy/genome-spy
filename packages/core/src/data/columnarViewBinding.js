@@ -63,6 +63,25 @@ const dictionaryPassthrough = new Set([
     "publish",
 ]);
 
+/** @param {Transform[]} transforms */
+function leadingProjection(transforms = []) {
+    const excluded = new Set();
+    for (const spec of transforms) {
+        if (spec.type !== "project") break;
+        if (Array.isArray(spec.fields)) {
+            try {
+                const paths = spec.fields.map(fieldPath);
+                if (paths.every(([name]) => !excluded.has(name))) return paths;
+            } catch {
+                // Project binding reports invalid field paths with their spec location.
+            }
+            break;
+        }
+        if (!Array.isArray(spec.exclude)) break;
+        for (const name of spec.exclude) excluded.add(name);
+    }
+}
+
 /**
  * Attach the columnar graph before initializing its Core consumers.
  * @param {View} root
@@ -319,19 +338,21 @@ export default class ColumnarViewBinding {
             binding: true,
         };
         this.#views.set(view, owner);
+        const { data, transform } = view.spec;
         /** @type {Handle | undefined} */
         let relation;
-        if (view.spec.data) {
-            // A leading Project binds its fields before choosing the source identity.
-            if (view.spec.transform?.[0]?.type !== "project")
-                relation = this.#bindDirectSource(owner);
+        if (data) {
+            relation = this.#input(data, owner, leadingProjection(transform));
+            owner.dataSource = owner.sources
+                .values()
+                .find(({ handle }) => handle === relation)?.source;
         } else if (view.dataParent) {
             relation = this.#bind(view.dataParent);
         }
-        if (view.spec.transform)
+        if (transform)
             relation = this.#bindTransforms(
                 relation,
-                view.spec.transform,
+                transform,
                 owner,
                 inheritsFacetData(view)
             );
@@ -434,18 +455,6 @@ export default class ColumnarViewBinding {
     }
 
     /**
-     * @param {BoundView} owner
-     * @param {readonly import("./columnar/fields.js").FieldPath[]} [projection]
-     */
-    #bindDirectSource(owner, projection) {
-        const relation = this.#input(owner.view.spec.data, owner, projection);
-        owner.dataSource = owner.sources
-            .values()
-            .find((source) => source.handle === relation)?.source;
-        return relation;
-    }
-
-    /**
      * @param {import("../spec/data.js").Data} data
      * @param {BoundView} owner
      * @param {readonly import("./columnar/fields.js").FieldPath[]} [projection]
@@ -545,7 +554,7 @@ export default class ColumnarViewBinding {
                 "expr" in spec ? ["expr"] : []
             );
             try {
-                if (!relation && !(view.spec.data && spec.type === "project"))
+                if (!relation)
                     throw new Error(
                         `Transform "${spec.type}" requires input data.`
                     );
@@ -600,12 +609,8 @@ export default class ColumnarViewBinding {
                     spec,
                     view,
                     sideSource,
-                    relation && this.#facetBindings(relation, view),
+                    this.#facetBindings(relation, view),
                     dictionaryHint
-                );
-                relation ??= this.#bindDirectSource(
-                    owner,
-                    operator.inputProjection
                 );
                 const sides = auxiliary && {
                     [spec.type]: this.#bindTransforms(
