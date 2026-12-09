@@ -297,6 +297,67 @@ describe("sample facet summaries", () => {
         });
     });
 
+    it.each(
+        /** @type {const} */ ([
+            { type: "nominal", expected: [4, 2, 3, 1] },
+            { type: "ordinal", expected: [4, 2, 3, 1] },
+            { type: "quantitative", expected: [1, 2, 3, 4] },
+        ])
+    )(
+        "orders $type x rows before summary transforms",
+        async ({ type, expected }) => {
+            const { summaryView } = await createMergeFacetsScenario(
+                {
+                    samples: {
+                        identity: {
+                            data: {
+                                values: [{ sample: "A" }, { sample: "B" }],
+                            },
+                            idField: "sample",
+                        },
+                    },
+                    spec: {
+                        data: {
+                            // Alternate samples and put each sample's rows out of x order.
+                            values: [
+                                { sample: "B", x: 3 },
+                                { sample: "A", x: 4 },
+                                { sample: "B", x: 1 },
+                                { sample: "A", x: 2 },
+                            ],
+                        },
+                        mark: "point",
+                        encoding: {
+                            sample: { field: "sample" },
+                            x: { field: "x", type },
+                        },
+                        aggregateSamples: [
+                            {
+                                name: "summary",
+                                mark: "point",
+                                encoding: {
+                                    y: { field: "rank", type: "quantitative" },
+                                },
+                                transform: [
+                                    {
+                                        type: "window",
+                                        ops: ["row_number"],
+                                        as: ["rank"],
+                                    },
+                                ],
+                            },
+                        ],
+                    },
+                },
+                true
+            );
+            const rows = summaryView.getDataReadout().getData();
+            expect(Array.from(rows, ({ x, rank }) => [x, rank])).toEqual(
+                expected.map((x, i) => [x, i + 1])
+            );
+        }
+    );
+
     it("publishes current coverage when a parameter reveals a previously loaded summary", async () => {
         const spec = createCoverageSummarySpec();
         spec.params = [{ name: "showSummary", value: true }];

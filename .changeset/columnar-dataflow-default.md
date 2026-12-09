@@ -27,6 +27,10 @@ placement starts fresh when upstream data changes. Integrations that imported
 internal row-engine modules should migrate to the documented embedding or
 readback APIs.
 
+App summary tracks merge locus, index, and quantitative x positions in ascending
+order. For categorical x, they follow the group's sample order and preserve row
+order within each sample.
+
 Applications that already have data in columns can update named datasets with
 the experimental `datasets.setColumns()` API. GenomeSpy borrows the supplied
 arrays and buffers, so treat them as read-only after publication. The Dataflow

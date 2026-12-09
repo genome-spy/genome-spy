@@ -176,13 +176,16 @@ function mergeRuns(runs, position) {
 }
 
 /**
- * App supplies ordered group definitions. Each original facet is start sorted.
- * @param {{field: string}} spec
+ * App supplies group members in sample order. A merge field requires each
+ * input facet to be sorted by that field. Without one, append the input facets
+ * in member order.
+ * @param {{field?: string}} spec
  * @param {string} [membership]
  * @returns {import("../graph.js").Operator}
  */
 export function createMergeFacets({ field }, membership = "groups") {
-    const position = bindSharedField(fieldPath(field));
+    const position =
+        field === undefined ? undefined : bindSharedField(fieldPath(field));
     return {
         name: "mergeFacets",
         parameters: [membership],
@@ -193,16 +196,16 @@ export function createMergeFacets({ field }, membership = "groups") {
             const groups = /** @type {readonly MergeGroup[]} */ (
                 values[membership]
             );
-            return groups.map(({ key, members }) => ({
-                key,
-                blocks: mergeRuns(
-                    members.map(
-                        (member) => facets.get(JSON.stringify(member)) ?? []
-                    ),
-                    position
-                ),
-                metadata: { sampleCount: members.length },
-            }));
+            return groups.map(({ key, members }) => {
+                const runs = members.map(
+                    (member) => facets.get(JSON.stringify(member)) ?? []
+                );
+                return {
+                    key,
+                    blocks: position ? mergeRuns(runs, position) : runs.flat(),
+                    metadata: { sampleCount: members.length },
+                };
+            });
         },
     };
 }

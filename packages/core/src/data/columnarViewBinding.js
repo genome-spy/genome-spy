@@ -680,18 +680,15 @@ export default class ColumnarViewBinding {
         const x = inheritedX ?? view.getEncoding().x;
         if (!isFieldDef(x))
             throw new Error("Sample summarization requires an x field.");
-        const field = x.field;
+        const sort =
+            x.type === "nominal" || x.type === "ordinal"
+                ? undefined
+                : { field: x.field, numeric: true };
         const prepared = this.#own(
             owner,
             this.#graph.transform(
                 input,
-                createCollect({
-                    groupby: binding.groupby,
-                    sort: {
-                        field,
-                        numeric: x.type !== "nominal" && x.type !== "ordinal",
-                    },
-                })
+                createCollect({ groupby: binding.groupby, sort })
             )
         );
         const membership = this.#parameter(
@@ -701,9 +698,11 @@ export default class ColumnarViewBinding {
         );
         const merged = this.#own(
             owner,
-            this.#graph.transform(prepared, createMergeFacets({ field }), {
-                parameters: { groups: membership },
-            })
+            this.#graph.transform(
+                prepared,
+                createMergeFacets({ field: sort?.field }),
+                { parameters: { groups: membership } }
+            )
         );
         this.#transformOrigins.set(prepared, { location });
         this.#transformOrigins.set(merged, { location });

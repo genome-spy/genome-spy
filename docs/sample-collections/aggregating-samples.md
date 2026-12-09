@@ -19,6 +19,10 @@ its own `transform`, `encoding`, and `params`. GenomeSpy prepends a
 `mergeFacets` transform automatically and removes the `sample` channel from the
 summary encoding.
 
+For locus, index, and quantitative x encodings, summary transforms receive rows
+in ascending x order. For nominal and ordinal x encodings, rows follow the
+group's sample order and keep their input order within each sample.
+
 ## `sampleCount` { #sample-count }
 
 Use `sampleCount` in Formula and Filter expressions on aggregate tracks. It
