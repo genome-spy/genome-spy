@@ -5,13 +5,12 @@ import { snapshot } from "./collector.js";
 /** @typedef {symbol} Handle */
 /** @typedef {Readonly<Record<string, Handle>>} Bindings */
 /** @typedef {Readonly<Record<string, unknown>>} Values */
-/** @typedef {readonly import("./fields.js").FieldPath[] | null} FieldRequirements Null requests the full row. */
 /** @typedef {{initial: unknown, read: (table: Table) => unknown, equals: (previous: any, next: any) => boolean}} ValueOutput */
 /**
  * Parameters listed in readinessParameters are used only by ready().
  * Changing them rechecks readiness. Reuse a result that stays ready when
  * the execution inputs are unchanged.
- * @typedef {{name: string, projectInput?: (output: FieldRequirements) => FieldRequirements, outputFields?: readonly string[], parameters?: readonly string[], readinessParameters?: readonly string[], output?: ValueOutput, dictionaryKey?: string, dictionaryOutput?: string, indexedExpressionFields?: readonly string[], traceDictionaryInput?: (field: string) => string | undefined, ready?: (values: Values, sides: Readonly<Record<string, Table>>) => boolean, run: (input: Table, values: Values, sides: Readonly<Record<string, Table>>) => Table}} Operator
+ * @typedef {{name: string, outputFields?: readonly string[], parameters?: readonly string[], readinessParameters?: readonly string[], output?: ValueOutput, dictionaryKey?: string, dictionaryOutput?: string, indexedExpressionFields?: readonly string[], traceDictionaryInput?: (field: string) => string | undefined, ready?: (values: Values, sides: Readonly<Record<string, Table>>) => boolean, run: (input: Table, values: Values, sides: Readonly<Record<string, Table>>) => Table}} Operator
  */
 /** @typedef {Readonly<{value: unknown, revision: number}>} PublishedValue */
 /** @typedef {{status: "ready", table: Table, revision: number, value?: PublishedValue}} Publication */
@@ -216,50 +215,6 @@ export class Graph {
                 pending.push(node.primary);
             }
         }
-    }
-
-    /**
-     * Resolve source field requirements for every active endpoint. A fixed
-     * input projection bounds what an operator can observe on its primary
-     * input. A column exclusion passes through requirements for surviving fields.
-     * Other operators and auxiliary inputs can observe the entire row.
-     * @returns {Map<Handle, FieldRequirements>}
-     */
-    sourceFieldRequirements() {
-        /** @type {Map<Handle, FieldRequirements>} */
-        const required = new Map();
-        for (const { input } of this.#collectors.values()) {
-            required.set(input, null);
-        }
-        for (const handle of this.#outputs.keys()) {
-            required.set(handle, null);
-        }
-
-        /** @type {Map<Handle, FieldRequirements>} */
-        const sources = new Map();
-        // Relations attach only to existing inputs, so children come first.
-        for (const [handle, node] of Array.from(this.#relations).reverse()) {
-            const fields = required.get(handle);
-            if (fields === undefined) continue;
-            if (node.kind === "source") {
-                sources.set(handle, fields);
-                continue;
-            }
-
-            const previous = required.get(node.primary);
-            const projection = node.operator.projectInput?.(fields) ?? null;
-            if (projection === null) {
-                required.set(node.primary, null);
-            } else if (previous !== null) {
-                required.set(
-                    node.primary,
-                    previous ? [...previous, ...projection] : projection
-                );
-            }
-            for (const [, input] of node.sides) required.set(input, null);
-            for (const [, input] of node.parameters) required.set(input, null);
-        }
-        return sources;
     }
 
     /**

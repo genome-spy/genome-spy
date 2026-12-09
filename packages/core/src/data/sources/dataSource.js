@@ -9,6 +9,9 @@ export default class DataSource {
      */
     acceptColumnBlock;
 
+    /** @type {readonly string[] | undefined} Top-level fields requested from the reader. */
+    requestedFields;
+
     /** @type {((publication: SourcePublication) => void) | undefined} */
     #submit;
 

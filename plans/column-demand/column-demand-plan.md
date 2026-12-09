@@ -2,22 +2,19 @@
 
 ## Goal
 
-Use field requirements from bound operators to avoid source work and provide
-inputs to field validation. Start with the explicit Project boundary in issue
+Use an explicit Project to avoid source work and expose column metadata for
+inspection. Start with the explicit Project boundary in issue
 [#787](https://github.com/genome-spy/genome-spy/issues/787), then use the same
 requirements for BAM read details and VCF samples. Retire the BAM-specific spec
 scanner in the prototype.
 
 ## Contract
 
-The graph owns upstream field requirements. An endpoint starts by requesting the
-entire output row, including default tooltips and public readback. A Project
-declares the exact input paths it binds, including paths needed to check its
-output contract. Preserve nested segments and authored locations. Only the
-loader reduces paths to the granularity it supports. Missing operator metadata
-means the operator may inspect the entire input row. Union requirements across
-branches. Parameter producers and side inputs retain the whole-row default until
-they declare their own requirements.
+The view binding recognizes leading projections on the source-owning view and
+passes their top-level columns to capable loaders. Project binds full field
+paths and reports errors at the authored location. Source identity incorporates
+the projection when readers can share a load. An inheriting view projects the
+source's published row in its own pipeline.
 
 Keep the data source's available schema separate from the columns it loads. A
 complete Parquet footer can confirm a missing root even for a zero-row file. VCF
@@ -26,11 +23,9 @@ validation stays with the accessor, including sparse values, optional inputs,
 computed accesses, and nested indices. A Project continues to own aliasing and
 output validation.
 
-The prototype only prunes at a proven projection boundary. General inference
-would add reads and passthrough to bound operators, actual accessors, tooltip
-handlers, and the expression compiler. It would also need explicit semantics for
-whether callback/default-tooltip rows comprise the full logical schema or only
-published fields. Avoid a second parser or opt-in list by source.
+General inference would add reads and passthrough to bound operators, actual
+accessors, tooltip handlers, and the expression compiler. It would also need
+explicit semantics for which fields callbacks and default tooltips see.
 
 For example, a Filter before Project must request both the fields the filter
 evaluates and the fields the Project copies. A Project that renames
@@ -46,13 +41,10 @@ dictionary encoding hints.
   loaders can combine files with different schemas. A definitive schema can
   reject a missing field even when a file contains no records. A partial schema
   or a field absent from a preview row cannot establish that error.
-- Use the same located field paths for reading and diagnostics. Validate at the
-  consuming operator or accessor with its authored location. For a shared
-  source, request the intersection of demanded and available fields from the
-  decoder so a missing field in one branch does not stop valid siblings.
+- Validate at the consuming operator or accessor with its authored location.
   Preserve the existing treatment of optional accesses and inherited object
   properties.
-- Give the inspector separate views of available schema, demanded fields, and
+- Give the Inspector separate views of available schema, the source request, and
   loaded columns. A Project can describe aliases before it emits a row. Keep
   per-row checks for sparse fields, computed names, and nested indices.
   Inspecting metadata should neither fetch optional chunks nor trigger
@@ -60,14 +52,13 @@ dictionary encoding hints.
 
 ## Prototype
 
-1. Propagate Project requirements through the existing graph for inspection.
-   Limit BAM read-detail and VCF sample pruning to a Project that starts the
+1. Limit BAM read-detail and VCF sample pruning to a Project that starts the
    declaring view's transforms. Later consumers inherit that projection.
    Shared inputs used by separate branch projections keep full rows, so
    adding a consumer can reuse an accepted window.
 2. Push a source-owning view's leading Project into the eager Parquet reader
-   for [#787](https://github.com/genome-spy/genome-spy/issues/787). Bind Project
-   once, before choosing a source identity. The URL loader includes the sorted
+   for [#787](https://github.com/genome-spy/genome-spy/issues/787). Resolve the
+   field list before choosing a source identity. The URL loader includes the sorted
    set of requested roots in its decoded source identity, so equivalent
    projections share and different projections can attach independently.
    A shared input with projections on separate child views loads full rows.
@@ -81,8 +72,8 @@ dictionary encoding hints.
 3. Expose field metadata through Core's serializable dataflow debug snapshot and
    display it in the Inspector. Attach source declarations to physical file
    batches using schema information the loaders already have. Report a Project's
-   bound output names separately from its input paths. Distinguish available
-   fields, loaded columns, and requested paths. Mark an inventory incomplete
+   bound output names separately from the reader's projection. Distinguish
+   available fields, loaded columns, and requested paths. Mark an inventory incomplete
    when some of its data has no authoritative declaration. Support metadata-only
    snapshots for callers that do not need First Datum.
 
@@ -111,9 +102,8 @@ decoding the fields its parser uses for layout and grouping.
   measured about 0.1 ms for fixed fields and about 89 ms when also materializing
   `SAMPLES`. This excludes transport, decompression, Core packing and rendering.
 
-Removing pruning would remove the binding's source hook and the two readers'
-conditional extraction. The Inspector can use the graph traversal and file
-schemas independently.
+Removing pruning would remove the binding's projection and the loaders'
+selective reads. File schemas and loaded fields support inspection on their own.
 
 Tentative commit message for a production version
 `perf(core): push proven field requirements into source reads`.
@@ -128,14 +118,18 @@ ignores the new property, so the docs identify it as a GenomeSpy extension.
 The view binding still sets the source projection before choosing a source
 identity. It can skip leading exclusions when the first explicit field list
 reads only surviving columns. Keep the full read for exclusion alone, for a
-conflict, and when another transform intervenes. The graph's inspection pass
-applies the same rule to known paths and preserves whole-row demand on other
-branches.
+conflict, and when another transform intervenes. The Inspector reports the
+projection the reader received, including full reads on inherited sources.
 
 The Parquet integration test verifies the published columns and the reported
 source request. The BAM test verifies selective read-detail extraction, and the
 Parquet test covers a downstream request for an excluded column. Removing this
-mode would remove one Project variant and the exclusion handling in the binding
-and graph.
+mode would remove one Project variant and the exclusion handling in the binding.
+
+The branch review removed the Inspector's independent field-demand traversal.
+The URL loader prepares one result per descriptor and publishes after the
+results are ready. When a Parquet range fails, the reader decodes the full
+response using its own footer and byte length. The integration test covers
+a failed range with an errored body and a replacement file of a different size.
 
 Tentative commit message `feat(core): support project exclusions`.

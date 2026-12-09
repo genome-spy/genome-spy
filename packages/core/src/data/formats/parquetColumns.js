@@ -74,21 +74,19 @@ export async function readProjectedParquetUrl({
     signal,
     download,
 }) {
-    const input = await openParquetUrl(file.url, signal, download);
-    return readParquetColumns(input, file, fields);
-}
+    const { url } = file;
+    /** @param {Response} [response] */
+    const readFull = async (response) =>
+        readParquetColumns(await download(response), file, fields);
 
-/**
- * Probe with a one-byte GET and reuse the full response if the server ignores Range.
- * @param {string} url
- * @param {AbortSignal} signal
- * @param {import("../sources/urlSource.js").ProjectedUrlRead["download"]} download
- * @returns {Promise<import("hyparquet").AsyncBuffer>}
- */
-async function openParquetUrl(url, signal, download) {
     if (hasGzipExtension(url) || /^(?:blob|data):/i.test(url))
-        return download();
+        return readFull();
 
+    // A discarded response body may already be errored.
+    const discard = (/** @type {Response} */ response) =>
+        response?.body
+            ?.cancel()
+            .catch(/** @returns {undefined} */ () => undefined);
     const request = async (/** @type {string} */ range) => {
         const response = await fetch(url, {
             signal,
@@ -97,14 +95,17 @@ async function openParquetUrl(url, signal, download) {
         signal.throwIfAborted();
         return response;
     };
+
+    // Reuse the full response if the server ignores the one-byte probe.
     const probe = await request("0-0");
-    if (probe?.status === 200) return download(probe);
+    if (probe?.status === 200) return readFull(probe);
 
     const byteLength = Number(
         probe?.headers.get("content-range")?.match(/^bytes 0-0\/(\d+)$/)?.[1]
     );
     const encoding = probe?.headers.get("content-encoding");
-    await probe?.body?.cancel();
+    await discard(probe);
+    signal.throwIfAborted();
     if (
         probe?.status !== 206 ||
         !Number.isSafeInteger(byteLength) ||
@@ -112,34 +113,41 @@ async function openParquetUrl(url, signal, download) {
         isGzipMimeType(probe.headers.get("content-type")) ||
         (encoding && encoding !== "identity")
     )
-        return download();
+        return readFull();
 
-    /** @type {Promise<ArrayBuffer> | undefined} */
-    let full;
-    return {
+    const retryFull = new Error("Unusable Parquet range response.");
+    /** @type {Response | null | undefined} */
+    let fallbackResponse;
+    /** @type {import("hyparquet").AsyncBuffer} */
+    const input = {
         byteLength,
         async slice(start, end = byteLength) {
-            if (!full) {
-                const range = `${start}-${end - 1}`;
-                const response = await request(range);
-                if (
-                    response?.status === 206 &&
-                    response.headers.get("content-range") ===
-                        `bytes ${range}/${byteLength}`
-                ) {
-                    const bytes = await response
-                        .arrayBuffer()
-                        .catch(/** @returns {undefined} */ () => undefined);
-                    if (bytes?.byteLength === end - start) return bytes;
-                } else if (response?.status === 200 && !full) {
-                    full = download(response);
-                } else {
-                    await response?.body?.cancel();
-                }
-                signal.throwIfAborted();
-                full ??= download();
+            if (fallbackResponse !== undefined) throw retryFull;
+            const range = `${start}-${end - 1}`;
+            const response = await request(range);
+            if (
+                response?.status === 206 &&
+                response.headers.get("content-range") ===
+                    `bytes ${range}/${byteLength}`
+            ) {
+                const bytes = await response
+                    .arrayBuffer()
+                    .catch(/** @returns {undefined} */ () => undefined);
+                if (bytes?.byteLength === end - start) return bytes;
             }
-            return (await full).slice(start, end);
+            if (fallbackResponse === undefined)
+                fallbackResponse = response?.status === 200 ? response : null;
+            if (response !== fallbackResponse) await discard(response);
+            throw retryFull;
         },
     };
+
+    try {
+        return await readParquetColumns(input, file, fields);
+    } catch (error) {
+        if (error !== retryFull) throw error;
+        signal.throwIfAborted();
+        // Decode the full file against its own footer and byte length.
+        return readFull(fallbackResponse ?? undefined);
+    }
 }

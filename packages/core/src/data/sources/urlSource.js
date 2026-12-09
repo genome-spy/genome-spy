@@ -37,7 +37,6 @@ import {
 const textDecoder = new TextDecoder();
 const builtInDelimitedReaders = { csv: formats("csv"), tsv: formats("tsv") };
 const builtInJsonReader = formats("json");
-const projectedUrl = Symbol("Projected URL read");
 
 /**
  * Loads eager data from URLs and transparently decompresses gzip-compatible
@@ -47,7 +46,7 @@ export default class UrlSource extends DataSource {
     #abortController = new AbortController();
     #downstreamProcessingError = false;
 
-    /** @type {string[] | undefined} */
+    /** @type {readonly string[] | undefined} */
     #projectedColumns;
 
     /**
@@ -86,11 +85,9 @@ export default class UrlSource extends DataSource {
         });
     }
 
-    /** @param {readonly import("../columnar/fields.js").FieldPath[]} fields */
+    /** @param {readonly string[]} [fields] */
     setFieldProjection(fields) {
-        this.#projectedColumns = [
-            ...new Set(fields.map(([name]) => name)),
-        ].sort();
+        this.#projectedColumns = fields;
     }
 
     get label() {
@@ -132,6 +129,7 @@ export default class UrlSource extends DataSource {
         const isCurrent = () => !this.disposed && !signal.aborted;
 
         this.#downstreamProcessingError = false;
+        this.requestedFields = undefined;
         this.setLoadingStatus("loading");
         this.reset();
 
@@ -189,54 +187,86 @@ export default class UrlSource extends DataSource {
                         ? this.#projectedColumns
                         : undefined;
                 const readProjectedUrl = projection && reader.readProjectedUrl;
+                this.requestedFields = projection;
+
+                const registry =
+                    this.view.context.dataFlow.loadingStatusRegistry;
+                /** @param {Activity} activity */
+                const report = (activity) => {
+                    if (isCurrent()) registry.setSourceActivity(this, activity);
+                };
+                /** @type {Promise<void> | undefined} */
+                let processing;
+                const beginProcessing = () =>
+                    (processing ??= (async () => {
+                        report({ phase: "processing" });
+                        await this.view.context.waitForDataProcessingPaint?.(
+                            signal
+                        );
+                        signal.throwIfAborted();
+                    })());
+                const activity =
+                    descriptors.length === 1
+                        ? { report, beginProcessing }
+                        : undefined;
 
                 /**
-                 * @param {any} content
                  * @param {import("./urlDescriptor.js").UrlDescriptor} descriptor
                  * @returns {Promise<ParsedFile | undefined>}
                  */
-                const readAndParse = async (content, descriptor) => {
+                const loadFile = async (descriptor) => {
+                    const file = {
+                        type: /** @type {const} */ ("file"),
+                        url: descriptor.url,
+                    };
+                    const readRanges =
+                        descriptor.onLoadError !== "skip" && readProjectedUrl;
+                    /** @param {Response} [response] */
+                    const download = async (response) => {
+                        const content = await loadResponse(
+                            file.url,
+                            type,
+                            signal,
+                            activity,
+                            response
+                        );
+                        if (readRanges) await beginProcessing();
+                        return content;
+                    };
+                    const content = readRanges
+                        ? undefined
+                        : await loadUrlDescriptorOrSkip(
+                              descriptor,
+                              download,
+                              signal
+                          );
+                    if (!isCurrent() || (!readRanges && content === undefined))
+                        return;
+
                     try {
-                        const file = {
-                            type: /** @type {const} */ ("file"),
-                            url: descriptor.url,
-                        };
+                        if (!readRanges) await beginProcessing();
                         if (readColumns) {
-                            const data =
-                                content === projectedUrl
-                                    ? await readProjectedUrl({
-                                          file,
-                                          fields: projection,
-                                          signal,
-                                          download: (response) =>
-                                              loadResponse(
-                                                  file.url,
-                                                  type,
-                                                  signal,
-                                                  activity,
-                                                  response
-                                              ),
-                                      })
-                                    : await readColumns(
-                                          content,
-                                          file,
-                                          projection
-                                      );
+                            const data = readRanges
+                                ? await readRanges({
+                                      file,
+                                      fields: projection,
+                                      signal,
+                                      download,
+                                  })
+                                : await readColumns(content, file, projection);
+                            // Sparse range reads have no meaningful download percentage.
+                            if (readRanges) await beginProcessing();
                             return {
                                 file,
                                 blocks: Array.isArray(data) ? data : [data],
                             };
                         }
 
-                        /** @type {any[] | Promise<any[]>} */
-                        const dataOrPromise = read(
+                        /** @type {any[]} */
+                        const data = await read(
                             content,
                             toVegaLoaderFormat(format)
                         );
-                        const data =
-                            dataOrPromise instanceof Promise
-                                ? await dataOrPromise
-                                : dataOrPromise;
                         if (!isCurrent()) return;
 
                         if (descriptor.fields) {
@@ -258,55 +288,7 @@ export default class UrlSource extends DataSource {
                     }
                 };
 
-                const registry =
-                    this.view.context.dataFlow.loadingStatusRegistry;
-                /** @param {Activity} activity */
-                const report = (activity) => {
-                    if (isCurrent()) registry.setSourceActivity(this, activity);
-                };
-                const beginProcessing = async () => {
-                    report({ phase: "processing" });
-                    await this.view.context.waitForDataProcessingPaint?.(
-                        signal
-                    );
-                    signal.throwIfAborted();
-                };
-                const activity =
-                    descriptors.length === 1
-                        ? { report, beginProcessing }
-                        : undefined;
-                /** @type {unknown[]} */
-                const loaded = await Promise.all(
-                    descriptors.map((descriptor) =>
-                        readProjectedUrl && descriptor.onLoadError !== "skip"
-                            ? projectedUrl
-                            : loadUrlDescriptorOrSkip(
-                                  descriptor,
-                                  () =>
-                                      loadResponse(
-                                          descriptor.url,
-                                          type,
-                                          signal,
-                                          activity
-                                      ),
-                                  signal
-                              )
-                    )
-                );
-
-                if (!isCurrent()) return;
-
-                if (!activity && loaded.some(Boolean)) {
-                    await beginProcessing();
-                }
-
-                const files = await Promise.all(
-                    loaded.map((content, index) =>
-                        content === undefined
-                            ? undefined
-                            : readAndParse(content, descriptors[index])
-                    )
-                );
+                const files = await Promise.all(descriptors.map(loadFile));
                 if (!isCurrent()) return;
                 for (const batch of files) {
                     if (!batch) continue;

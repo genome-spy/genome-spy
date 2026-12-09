@@ -42,7 +42,7 @@ import {
  * @prop {string[]} available Declared fields and fields observed in published columns.
  * @prop {string[]} loaded Fields present in the current publication's column blocks.
  * @prop {boolean} complete Whether the available names come from a complete declaration.
- * @prop {string[][] | null} [requested] Source input paths. Null means the whole row.
+ * @prop {string[][] | null} [requested] Source projection paths. Null means a full read was requested.
  * @prop {{id: string, url?: string, declared?: string[], loaded: string[]}[]} [files] Physical inputs on a source node.
  */
 
@@ -120,7 +120,6 @@ function snapshotColumnarDataflow(
             node.outputFields ??
             files?.flatMap((file) => file.declared ?? []) ??
             [];
-        const requested = node.requestedFields;
         const { view } = node;
         nodes.set(handle, {
             id,
@@ -146,8 +145,9 @@ function snapshotColumnarDataflow(
                 complete:
                     node.outputFields !== undefined ||
                     (!!files?.length && files.every((file) => !!file.declared)),
-                ...(requested !== undefined && {
-                    requested: requested?.map((path) => [...path]) ?? null,
+                ...(node.kind === "source" && {
+                    requested:
+                        node.requestedFields?.map((name) => [name]) ?? null,
                 }),
                 ...(files && { files }),
             },

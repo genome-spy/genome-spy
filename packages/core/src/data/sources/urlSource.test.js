@@ -9,6 +9,7 @@ import { makeParamRuntimeProvider } from "../flowTestUtils.js";
 import "../formats/arrow.js";
 import bed from "../formats/bed.js";
 import bedpe from "../formats/bedpe.js";
+import { parquetFixture } from "../formats/parquet.test.fixture.js";
 import "../formats/wig.js";
 import "../formats/vcf.js";
 import UrlSource from "./urlSource.js";
@@ -148,6 +149,41 @@ test("a replacement clears the old download's delayed progress", async () => {
 
     expect(onActivity.mock.calls).toEqual([[{ phase: "processing" }]]);
     expect(readSourceRows(publications)).toEqual([{ x: 2 }]);
+});
+
+test("reports download progress when a projected Parquet read receives a full response", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    const body = new TransformStream();
+    const writer = body.writable.getWriter();
+    const response = new Response(body.readable, {
+        headers: { "content-length": String(parquetFixture.length) },
+    });
+    Object.defineProperty(response, "type", { value: "basic" });
+    global.fetch = vi.fn(async () => response);
+
+    const onActivity = vi.fn();
+    const url = "data.parquet";
+    const source = new UrlSource({ url }, createViewStub(onActivity));
+    source.setFieldProjection(["value"]);
+    const loading = collectSource(source);
+    const split = Math.floor(parquetFixture.length / 2);
+
+    await writer.write(parquetFixture.subarray(0, split));
+    await vi.advanceTimersByTimeAsync(500);
+    expect(onActivity).toHaveBeenLastCalledWith({
+        phase: "download",
+        bytes: { received: split, total: parquetFixture.length },
+    });
+
+    await writer.write(parquetFixture.subarray(split));
+    await writer.close();
+    expect(await loading).toEqual([{ value: 10 }, { value: 20 }]);
+    expect(onActivity).toHaveBeenLastCalledWith({ phase: "processing" });
+    expect(onActivity).toHaveBeenCalledTimes(2);
+    expect(global.fetch).toHaveBeenCalledExactlyOnceWith(
+        url,
+        expect.objectContaining({ headers: { Range: "bytes=0-0" } })
+    );
 });
 
 /**

@@ -70,8 +70,9 @@ function leadingProjection(transforms = []) {
         if (spec.type !== "project") break;
         if (Array.isArray(spec.fields)) {
             try {
-                const paths = spec.fields.map(fieldPath);
-                if (paths.every(([name]) => !excluded.has(name))) return paths;
+                const fields = spec.fields.map((field) => fieldPath(field)[0]);
+                if (fields.every((name) => !excluded.has(name)))
+                    return [...new Set(fields)].sort();
             } catch {
                 // Project binding reports invalid field paths with their spec location.
             }
@@ -157,7 +158,6 @@ export default class ColumnarViewBinding {
     }
 
     *debugNodes() {
-        const fieldRequirements = this.#graph.sourceFieldRequirements();
         /** @type {Map<Handle, View>} */
         const owners = new Map();
         /** @type {Map<Handle, DataSource>} */
@@ -177,7 +177,7 @@ export default class ColumnarViewBinding {
             const source = sources.get(node.handle);
             yield {
                 ...node,
-                requestedFields: fieldRequirements.get(node.handle),
+                requestedFields: source?.requestedFields,
                 view: owners.get(node.handle),
                 params:
                     this.#transformOrigins.get(node.handle)?.spec ??
@@ -457,7 +457,7 @@ export default class ColumnarViewBinding {
     /**
      * @param {import("../spec/data.js").Data} data
      * @param {BoundView} owner
-     * @param {readonly import("./columnar/fields.js").FieldPath[]} [projection]
+     * @param {readonly string[]} [projection]
      */
     #input(data, owner, projection) {
         const view = owner.view;
@@ -489,14 +489,9 @@ export default class ColumnarViewBinding {
                       named
                   )
                 : createDataSource(data, view);
-        if (
-            projection &&
-            (source instanceof UrlSource ||
-                (source instanceof IntervalUrlSource &&
-                    source.shareKey == null))
-        ) {
-            source.setFieldProjection(projection);
-        }
+        if (source instanceof UrlSource) source.setFieldProjection(projection);
+        else if (source instanceof IntervalUrlSource && source.shareKey == null)
+            source.requestedFields = projection;
         // Named sources share a declaration. Other sources can declare an
         // identity, except for URLs that can capture a view's parameter scope.
         const scopedUrl =

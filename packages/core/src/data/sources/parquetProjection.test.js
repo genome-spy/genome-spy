@@ -35,15 +35,16 @@ test.each(["ranges", "full response", "failed slice", "failed body"])(
             if (range && mode !== "full response") {
                 const start = Number(range[1]);
                 const end = Number(range[2]);
-                if (mode === "failed slice" && end !== 0)
-                    return new Response(null, { status: 416 });
                 const options = {
                     status: 206,
                     headers: {
                         "content-range": `bytes ${start}-${end}/${bytes.length}`,
                     },
                 };
-                if (mode === "failed body" && end !== 0) {
+                if (
+                    (mode === "failed body" || mode === "failed slice") &&
+                    end !== 0
+                ) {
                     const stream = new ReadableStream({
                         start(controller) {
                             controller.error(
@@ -51,30 +52,55 @@ test.each(["ranges", "full response", "failed slice", "failed body"])(
                             );
                         },
                     });
-                    return new Response(stream, options);
+                    return new Response(
+                        stream,
+                        mode === "failed slice" ? { status: 416 } : options
+                    );
                 }
                 transferred += end + 1 - start;
                 return new Response(bytes.subarray(start, end + 1), options);
             }
-            transferred += bytes.length;
-            return new Response(bytes);
+            // A replacement may have a different size and footer location.
+            const full = mode === "failed slice" ? parquetFixture : bytes;
+            transferred += full.length;
+            return new Response(full);
         });
         vi.stubGlobal("fetch", fetch);
 
-        const { view, context } = await createHeadlessEngine({
-            data,
-            transform: [
-                { type: "project", exclude: ["sample"] },
-                { type: "project", fields: ["value"], as: ["x"] },
-            ],
-            mark: "point",
-        });
+        const activity = vi.fn();
+        const { view, context } = await createHeadlessEngine(
+            {
+                data,
+                transform: [
+                    { type: "project", exclude: ["sample"] },
+                    { type: "project", fields: ["value"], as: ["x"] },
+                ],
+                mark: "point",
+            },
+            {
+                onDataFlowBuilt(flow) {
+                    const unsubscribe = flow.loadingStatusRegistry.subscribe(
+                        (change) => {
+                            if (
+                                change.type === "update" &&
+                                change.entry.activity
+                            )
+                                activity(change.entry.activity);
+                        }
+                    );
+                    onTestFinished(unsubscribe);
+                },
+            }
+        );
         onTestFinished(() => view.disposeSubtree());
 
         expect(Array.from(view.getDataReadout().getData())).toMatchObject([
             { x: 10 },
             { x: 20 },
         ]);
+        expect(activity).toHaveBeenCalledExactlyOnceWith({
+            phase: "processing",
+        });
         let nextId = 0;
         const snapshot = createDataflowDebugSnapshot(context.dataFlow, {
             rootView: view,
@@ -91,6 +117,8 @@ test.each(["ranges", "full response", "failed slice", "failed body"])(
         });
         if (mode === "ranges") expect(transferred).toBeLessThan(bytes.length);
         else if (mode === "full response") expect(fetch).toHaveBeenCalledOnce();
+        else if (mode === "failed slice")
+            expect(transferred).toBe(parquetFixture.length + 1);
         else expect(transferred).toBe(bytes.length + 1);
     }
 );

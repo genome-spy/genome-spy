@@ -102,8 +102,13 @@ describe("createDataflowDebugSnapshot", () => {
     test("inspects published columns without materializing first rows", async () => {
         const { root } = await createTestEmbed({
             data: { values: [{ x: 1 }, { x: 2, extra: "later" }] },
-            mark: "point",
-            encoding: { x: { field: "x", type: "quantitative" } },
+            layer: [
+                {
+                    transform: [{ type: "project", fields: ["x"] }],
+                    mark: "point",
+                    encoding: { x: { field: "x", type: "quantitative" } },
+                },
+            ],
         });
         const materialize = vi.spyOn(block, "materializeRow");
         onTestFinished(() => materialize.mockRestore());

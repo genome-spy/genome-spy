@@ -27,10 +27,6 @@ export function createProject({ fields, as, exclude }, locate = fieldPath) {
         const excludedColumns = new Set(exclude);
         return {
             name: "project",
-            projectInput: (fields) =>
-                fields?.some(([name]) => excludedColumns.has(name))
-                    ? null
-                    : fields,
             traceDictionaryInput: (field) =>
                 excludedColumns.has(field) ? undefined : field,
             run: (input) =>
@@ -52,7 +48,6 @@ export function createProject({ fields, as, exclude }, locate = fieldPath) {
         as ?? paths.map((path, i) => (path.length === 1 ? path[0] : fields[i]));
     return {
         name: "project",
-        projectInput: () => paths,
         outputFields: names,
         traceDictionaryInput(field) {
             const path = paths[names.lastIndexOf(field)];

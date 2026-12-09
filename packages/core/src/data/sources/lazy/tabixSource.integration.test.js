@@ -355,7 +355,7 @@ it("rejects VCF descriptor fields that collide with projected-out samples", asyn
         },
         addChrPrefix: true,
     });
-    source.setFieldProjection([["POS"]]);
+    source.requestedFields = ["POS"];
     const logError = vi.spyOn(console, "error").mockImplementation(() => {});
 
     await source.requestInterval([100, 101]);

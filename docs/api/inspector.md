@@ -86,10 +86,12 @@ The inspector reads internal runtime objects through small debug hooks. Debug
 ids are session-local and should not be stored in application state or shared
 links.
 
-The Dataflow panel lists available and loaded fields separately, along with
-requested paths on source nodes. A source schema can reveal fields that were
-skipped or that belong to an empty file. A partial schema combines known
-declarations with the fields seen in the current publication. Project nodes can
+The Dataflow panel lists available and loaded fields separately. On a source
+node, Requested shows the projection sent to the reader. A projection on an
+inheriting view can narrow its output after the reader has loaded the full row.
+A source schema can reveal fields that were skipped or that belong to an empty
+file. A partial schema combines known declarations with the fields seen in the
+current publication. Project nodes can
 show their output names before they produce rows.
 
 Developer tools can read the same metadata through the debug snapshot. Set

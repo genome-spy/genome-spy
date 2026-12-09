@@ -68,9 +68,6 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
 
     #abortController = new AbortController();
 
-    /** @type {Set<string> | undefined} */
-    #projectedFields;
-
     /** @type {Map<string, Promise<H>>} */
     #handleCache = new Map();
 
@@ -116,19 +113,11 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
     }
 
     /**
-     * Configure the owning view's first projection before loading.
-     * @param {readonly import("../../columnar/fields.js").FieldPath[]} fields
-     */
-    setFieldProjection(fields) {
-        this.#projectedFields = new Set(fields.map(([name]) => name));
-    }
-
-    /**
      * @protected
      * @param {string} name
      */
     shouldLoadField(name) {
-        return !this.#projectedFields || this.#projectedFields.has(name);
+        return this.requestedFields?.includes(name) ?? true;
     }
 
     /**
