@@ -556,11 +556,12 @@ the selected columns.
 }
 ```
 
-When the server supports HTTP range requests and exposes the `Content-Range`
-header, GenomeSpy can fetch the footer and the selected column chunks. The
-loading indicator shows `Loading...` during these reads because the selected
-chunks do not have a single download size. If range reads are unavailable,
-GenomeSpy downloads the full file and still decodes only the selected columns.
+When the server supports HTTP range requests and exposes `Content-Range`,
+GenomeSpy can fetch the footer and the selected column chunks. The loading
+indicator shows `Loading...` during these reads because their combined download
+size is unknown. If range reads are unavailable or exposed ETags differ between
+responses, GenomeSpy downloads the full file and still decodes only the selected
+columns. Use versioned URLs for files that may change while a view is loading.
 
 Current constraints:
 

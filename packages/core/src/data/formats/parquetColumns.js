@@ -104,6 +104,7 @@ export async function readProjectedParquetUrl({
         probe?.headers.get("content-range")?.match(/^bytes 0-0\/(\d+)$/)?.[1]
     );
     const encoding = probe?.headers.get("content-encoding");
+    let etag = probe?.headers.get("etag");
     await discard(probe);
     signal.throwIfAborted();
     if (
@@ -125,11 +126,14 @@ export async function readProjectedParquetUrl({
             if (fallbackResponse !== undefined) throw retryFull;
             const range = `${start}-${end - 1}`;
             const response = await request(range);
+            const rangeEtag = response?.headers.get("etag");
             if (
                 response?.status === 206 &&
+                (!etag || !rangeEtag || rangeEtag === etag) &&
                 response.headers.get("content-range") ===
                     `bytes ${range}/${byteLength}`
             ) {
+                etag ||= rangeEtag;
                 const bytes = await response
                     .arrayBuffer()
                     .catch(/** @returns {undefined} */ () => undefined);
@@ -147,7 +151,7 @@ export async function readProjectedParquetUrl({
     } catch (error) {
         if (error !== retryFull) throw error;
         signal.throwIfAborted();
-        // Decode the full file against its own footer and byte length.
+        // Restart with one complete representation, including its own footer.
         return readFull(fallbackResponse ?? undefined);
     }
 }

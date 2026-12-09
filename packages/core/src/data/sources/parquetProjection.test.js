@@ -13,7 +13,17 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
-test.each(["ranges", "full response", "failed slice", "failed body"])(
+const rangeResponseModes = [
+    "ranges",
+    "full response",
+    "failed slice",
+    "failed body",
+    "missing ETag",
+    "weak ETag",
+    "changed ETag",
+];
+
+test.each(rangeResponseModes)(
     "reads projected Parquet columns with %s",
     async (mode) => {
         // Keep the footer farther from the data than the reader's initial tail fetch.
@@ -35,12 +45,21 @@ test.each(["ranges", "full response", "failed slice", "failed body"])(
             if (range && mode !== "full response") {
                 const start = Number(range[1]);
                 const end = Number(range[2]);
-                const options = {
-                    status: 206,
-                    headers: {
-                        "content-range": `bytes ${start}-${end}/${bytes.length}`,
-                    },
-                };
+                const headers = new Headers({
+                    "content-range": `bytes ${start}-${end}/${bytes.length}`,
+                });
+                if (
+                    mode !== "missing ETag" &&
+                    (mode !== "changed ETag" || end !== 0)
+                ) {
+                    let etag = '"first"';
+                    if (mode === "weak ETag") etag = 'W/"first"';
+                    // Change the revision on the column read after the footer.
+                    if (mode === "changed ETag" && start > 0 && end < footer)
+                        etag = '"second"';
+                    headers.set("etag", etag);
+                }
+                const options = { status: 206, headers };
                 if (
                     (mode === "failed body" || mode === "failed slice") &&
                     end !== 0
@@ -115,10 +134,19 @@ test.each(["ranges", "full response", "failed slice", "failed body"])(
             loaded: ["value"],
             requested: [["value"]],
         });
-        if (mode === "ranges") expect(transferred).toBeLessThan(bytes.length);
+        if (
+            mode === "ranges" ||
+            mode === "missing ETag" ||
+            mode === "weak ETag"
+        )
+            expect(transferred).toBeLessThan(bytes.length);
         else if (mode === "full response") expect(fetch).toHaveBeenCalledOnce();
         else if (mode === "failed slice")
             expect(transferred).toBe(parquetFixture.length + 1);
+        else if (mode === "changed ETag")
+            expect(
+                new Headers(fetch.mock.lastCall[1].headers).has("range")
+            ).toBe(false);
         else expect(transferred).toBe(bytes.length + 1);
     }
 );
