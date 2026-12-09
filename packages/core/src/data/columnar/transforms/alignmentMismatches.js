@@ -1,5 +1,5 @@
 import { bindField, fieldPath, getColumn } from "../fields.js";
-import { walkCigar } from "../kernels/cigarUtils.js";
+import { createCigarWalker } from "../kernels/cigarUtils.js";
 import { parseMdTag } from "../kernels/mdUtils.js";
 import {
     hasCell,
@@ -49,6 +49,7 @@ export function createAlignmentMismatches(
                     ? qualityColumn
                     : undefined;
             const readQuality = bindField(block, qualityPath);
+            const walkCigar = createCigarWalker();
             return (row, emit) => {
                 const cigar = readCigar(row);
                 if (typeof cigar !== "string" || !cigar.length)
@@ -114,32 +115,42 @@ export function createAlignmentMismatches(
                     if (score != null) values.push(score);
                     emit(...values);
                 };
-                for (const op of walkCigar(cigar, start)) {
-                    if (op.cigarOp === "M") {
-                        for (const [offset, reference] of mismatches) {
-                            const position = start + offset;
-                            if (
-                                position >= op.cigarStart &&
-                                position < op.cigarEnd
-                            )
+                walkCigar(
+                    cigar,
+                    start,
+                    (op, cigarStart, cigarEnd, length, readStart) => {
+                        if (op === "M") {
+                            for (const [offset, reference] of mismatches) {
+                                const position = start + offset;
+                                if (
+                                    position >= cigarStart &&
+                                    position < cigarEnd
+                                )
+                                    emitMismatch(
+                                        position,
+                                        readStart + position - cigarStart,
+                                        reference
+                                    );
+                            }
+                        } else if (op === "X") {
+                            for (let i = 0; i < length; i++) {
+                                const position = cigarStart + i;
+                                const reference = mismatches.get(
+                                    position - start
+                                );
+                                if (reference === undefined)
+                                    throw new Error(
+                                        "MD tag does not provide a reference base for X operation"
+                                    );
                                 emitMismatch(
                                     position,
-                                    op.readStart + position - op.cigarStart,
+                                    readStart + i,
                                     reference
                                 );
-                        }
-                    } else if (op.cigarOp === "X") {
-                        for (let i = 0; i < op.cigarLength; i++) {
-                            const position = op.cigarStart + i;
-                            const reference = mismatches.get(position - start);
-                            if (reference === undefined)
-                                throw new Error(
-                                    "MD tag does not provide a reference base for X operation"
-                                );
-                            emitMismatch(position, op.readStart + i, reference);
+                            }
                         }
                     }
-                }
+                );
             };
         },
         { copyFields, fixedFileShape: true }

@@ -1,5 +1,5 @@
 import { bindField, fieldPath } from "../fields.js";
-import { walkCigar } from "../kernels/cigarUtils.js";
+import { createCigarWalker } from "../kernels/cigarUtils.js";
 import { expandBlock } from "./expandBlock.js";
 
 /** @param {{start?: string, cigar?: string, copyFields?: string[]}} [spec] @param {import("../fields.js").LocateField} [locate] */
@@ -24,6 +24,7 @@ export function createFlattenCigar(
         (block) => {
             const readStart = bindField(block, startPath);
             const readCigar = bindField(block, cigarPath);
+            const walkCigar = createCigarWalker();
             return (row, emit) => {
                 const start = readStart(row);
                 if (!Number.isFinite(start))
@@ -33,17 +34,7 @@ export function createFlattenCigar(
                     throw new Error(
                         `Malformed CIGAR string: ${JSON.stringify(cigar)}`
                     );
-                for (const op of walkCigar(cigar, start)) {
-                    emit(
-                        op.cigarOp,
-                        op.cigarStart,
-                        op.cigarEnd,
-                        op.cigarLength,
-                        op.readStart,
-                        op.readEnd,
-                        op.cigarType
-                    );
-                }
+                walkCigar(cigar, start, emit);
             };
         },
         { copyFields, fixedFileShape: true }

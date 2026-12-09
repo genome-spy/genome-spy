@@ -1,5 +1,17 @@
-import { describe, expect, test } from "vitest";
-import { parseCigar, walkCigar } from "./cigarUtils.js";
+import { describe, expect, test, vi } from "vitest";
+import { createCigarWalker, parseCigar } from "./cigarUtils.js";
+
+/**
+ * @param {string} cigar
+ * @param {number} start
+ * @param {ReturnType<typeof createCigarWalker>} [walk]
+ */
+function collectOperations(cigar, start, walk = createCigarWalker()) {
+    /** @type {Parameters<import("./cigarUtils.js").EmitCigarOperation>[]} */
+    const operations = [];
+    walk(cigar, start, (...operation) => operations.push(operation));
+    return operations;
+}
 
 describe("CIGAR utilities", () => {
     test("parses CIGAR operations", () => {
@@ -34,7 +46,7 @@ describe("CIGAR utilities", () => {
 
     test("parses unavailable CIGAR as no operations", () => {
         expect(parseCigar("*")).toEqual([]);
-        expect(Array.from(walkCigar("*", 100))).toEqual([]);
+        expect(collectOperations("*", 100)).toEqual([]);
     });
 
     test.each(["", "M10", "10Q", "10M2"])(
@@ -45,159 +57,59 @@ describe("CIGAR utilities", () => {
     );
 
     test("walks query and reference cursors using SAM CIGAR consumption rules", () => {
-        expect(Array.from(walkCigar("5S10M2I4M3D6M1S", 100))).toEqual([
-            {
-                cigarOp: "S",
-                cigarLength: 5,
-                cigarStart: 100,
-                cigarEnd: 100,
-                readStart: 0,
-                readEnd: 5,
-                cigarType: "softClip",
-            },
-            {
-                cigarOp: "M",
-                cigarLength: 10,
-                cigarStart: 100,
-                cigarEnd: 110,
-                readStart: 5,
-                readEnd: 15,
-                cigarType: "aligned",
-            },
-            {
-                cigarOp: "I",
-                cigarLength: 2,
-                cigarStart: 110,
-                cigarEnd: 110,
-                readStart: 15,
-                readEnd: 17,
-                cigarType: "insertion",
-            },
-            {
-                cigarOp: "M",
-                cigarLength: 4,
-                cigarStart: 110,
-                cigarEnd: 114,
-                readStart: 17,
-                readEnd: 21,
-                cigarType: "aligned",
-            },
-            {
-                cigarOp: "D",
-                cigarLength: 3,
-                cigarStart: 114,
-                cigarEnd: 117,
-                readStart: 21,
-                readEnd: 21,
-                cigarType: "deletion",
-            },
-            {
-                cigarOp: "M",
-                cigarLength: 6,
-                cigarStart: 117,
-                cigarEnd: 123,
-                readStart: 21,
-                readEnd: 27,
-                cigarType: "aligned",
-            },
-            {
-                cigarOp: "S",
-                cigarLength: 1,
-                cigarStart: 123,
-                cigarEnd: 123,
-                readStart: 27,
-                readEnd: 28,
-                cigarType: "softClip",
-            },
+        expect(collectOperations("5S10M2I4M3D6M1S", 100)).toEqual([
+            ["S", 100, 100, 5, 0, 5, "softClip"],
+            ["M", 100, 110, 10, 5, 15, "aligned"],
+            ["I", 110, 110, 2, 15, 17, "insertion"],
+            ["M", 110, 114, 4, 17, 21, "aligned"],
+            ["D", 114, 117, 3, 21, 21, "deletion"],
+            ["M", 117, 123, 6, 21, 27, "aligned"],
+            ["S", 123, 123, 1, 27, 28, "softClip"],
         ]);
     });
 
     test("walks skipped, hard-clipped, padding, match, and mismatch operations", () => {
-        expect(Array.from(walkCigar("8M100N12M", 50))).toEqual([
-            {
-                cigarOp: "M",
-                cigarLength: 8,
-                cigarStart: 50,
-                cigarEnd: 58,
-                readStart: 0,
-                readEnd: 8,
-                cigarType: "aligned",
-            },
-            {
-                cigarOp: "N",
-                cigarLength: 100,
-                cigarStart: 58,
-                cigarEnd: 158,
-                readStart: 8,
-                readEnd: 8,
-                cigarType: "skip",
-            },
-            {
-                cigarOp: "M",
-                cigarLength: 12,
-                cigarStart: 158,
-                cigarEnd: 170,
-                readStart: 8,
-                readEnd: 20,
-                cigarType: "aligned",
-            },
+        expect(collectOperations("8M100N12M", 50)).toEqual([
+            ["M", 50, 58, 8, 0, 8, "aligned"],
+            ["N", 58, 158, 100, 8, 8, "skip"],
+            ["M", 158, 170, 12, 8, 20, "aligned"],
         ]);
 
-        expect(Array.from(walkCigar("3H5S10M2P4=1X", 10))).toEqual([
-            {
-                cigarOp: "H",
-                cigarLength: 3,
-                cigarStart: 10,
-                cigarEnd: 10,
-                readStart: 0,
-                readEnd: 0,
-                cigarType: "hardClip",
-            },
-            {
-                cigarOp: "S",
-                cigarLength: 5,
-                cigarStart: 10,
-                cigarEnd: 10,
-                readStart: 0,
-                readEnd: 5,
-                cigarType: "softClip",
-            },
-            {
-                cigarOp: "M",
-                cigarLength: 10,
-                cigarStart: 10,
-                cigarEnd: 20,
-                readStart: 5,
-                readEnd: 15,
-                cigarType: "aligned",
-            },
-            {
-                cigarOp: "P",
-                cigarLength: 2,
-                cigarStart: 20,
-                cigarEnd: 20,
-                readStart: 15,
-                readEnd: 15,
-                cigarType: "padding",
-            },
-            {
-                cigarOp: "=",
-                cigarLength: 4,
-                cigarStart: 20,
-                cigarEnd: 24,
-                readStart: 15,
-                readEnd: 19,
-                cigarType: "aligned",
-            },
-            {
-                cigarOp: "X",
-                cigarLength: 1,
-                cigarStart: 24,
-                cigarEnd: 25,
-                readStart: 19,
-                readEnd: 20,
-                cigarType: "aligned",
-            },
+        expect(collectOperations("3H5S10M2P4=1X", 10)).toEqual([
+            ["H", 10, 10, 3, 0, 0, "hardClip"],
+            ["S", 10, 10, 5, 0, 5, "softClip"],
+            ["M", 10, 20, 10, 5, 15, "aligned"],
+            ["P", 20, 20, 2, 15, 15, "padding"],
+            ["=", 20, 24, 4, 15, 19, "aligned"],
+            ["X", 24, 25, 1, 19, 20, "aligned"],
+        ]);
+    });
+
+    test("reuses a CIGAR with independent coordinates for each read", () => {
+        const walk = createCigarWalker();
+        expect(collectOperations("2M1I", 10, walk)).toEqual([
+            ["M", 10, 12, 2, 0, 2, "aligned"],
+            ["I", 12, 12, 1, 2, 3, "insertion"],
+        ]);
+        expect(collectOperations("2M1I", 40, walk)).toEqual([
+            ["M", 40, 42, 2, 0, 2, "aligned"],
+            ["I", 42, 42, 1, 2, 3, "insertion"],
+        ]);
+        expect(collectOperations("1D", 10, walk)).toEqual([
+            ["D", 10, 11, 1, 0, 0, "deletion"],
+        ]);
+    });
+
+    test("validates the full CIGAR before emitting any operation", () => {
+        const walk = createCigarWalker();
+        const emit = vi.fn();
+        walk("10M", 100, emit);
+        emit.mockClear();
+
+        expect(() => walk("10M0D", 100, emit)).toThrow(/Malformed CIGAR/);
+        expect(emit).not.toHaveBeenCalled();
+        expect(collectOperations("10M", 40, walk)).toEqual([
+            ["M", 40, 50, 10, 0, 10, "aligned"],
         ]);
     });
 });

@@ -5,19 +5,21 @@
  * @prop {CigarOp} op
  * @prop {number} length
  *
- * @typedef {object} CigarOperationLayout
- * @prop {CigarOp} cigarOp
- * @prop {number} cigarLength
- * @prop {number} cigarStart
- * @prop {number} cigarEnd
- * @prop {number} readStart
- * @prop {number} readEnd
- * @prop {"aligned" | "insertion" | "deletion" | "skip" | "softClip" | "hardClip" | "padding"} cigarType
+ * @typedef {"aligned" | "insertion" | "deletion" | "skip" | "softClip" | "hardClip" | "padding"} CigarType
+ *
+ * @callback EmitCigarOperation
+ * @param {CigarOp} op
+ * @param {number} cigarStart
+ * @param {number} cigarEnd
+ * @param {number} length
+ * @param {number} readStart
+ * @param {number} readEnd
+ * @param {CigarType} cigarType
  *
  * @typedef {object} CigarOperationSemantics
  * @prop {boolean} consumesQuery
  * @prop {boolean} consumesReference
- * @prop {CigarOperationLayout["cigarType"]} cigarType
+ * @prop {CigarType} cigarType
  */
 
 /**
@@ -107,40 +109,42 @@ export function parseCigar(cigar) {
 }
 
 /**
- * Walks a CIGAR string from a 0-based reference start position.
- *
- * @param {string} cigar
- * @param {number} start
- * @returns {Generator<CigarOperationLayout>}
+ * Emits operation coordinates from a 0-based reference start. Each walker
+ * retains the last parsed CIGAR for reuse within its input block.
  */
-export function* walkCigar(cigar, start) {
-    if (!Number.isFinite(start)) {
-        throw new Error(`Invalid CIGAR start coordinate: ${start}`);
-    }
+export function createCigarWalker() {
+    let previousCigar = "*";
 
-    let refPos = start;
-    let readPos = 0;
+    /** @type {CigarOperation[]} */
+    let operations = [];
 
-    for (const { op, length } of parseCigar(cigar)) {
-        const semantics = operationSemantics[op];
-        const cigarStart = refPos;
-        const readStart = readPos;
-
-        if (semantics.consumesReference) {
-            refPos += length;
+    /**
+     * @param {string} cigar
+     * @param {number} start
+     * @param {EmitCigarOperation} emit
+     */
+    return (cigar, start, emit) => {
+        if (!Number.isFinite(start)) {
+            throw new Error(`Invalid CIGAR start coordinate: ${start}`);
         }
-        if (semantics.consumesQuery) {
-            readPos += length;
+        if (cigar !== previousCigar) {
+            operations = parseCigar(cigar);
+            previousCigar = cigar;
         }
 
-        yield {
-            cigarOp: op,
-            cigarLength: length,
-            cigarStart,
-            cigarEnd: refPos,
-            readStart,
-            readEnd: readPos,
-            cigarType: semantics.cigarType,
-        };
-    }
+        let refPos = start;
+        let readPos = 0;
+
+        for (const { op, length } of operations) {
+            const { consumesReference, consumesQuery, cigarType } =
+                operationSemantics[op];
+            const cigarStart = refPos;
+            const readStart = readPos;
+
+            if (consumesReference) refPos += length;
+            if (consumesQuery) readPos += length;
+
+            emit(op, cigarStart, refPos, length, readStart, readPos, cigarType);
+        }
+    };
 }
