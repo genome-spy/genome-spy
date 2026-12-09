@@ -1,5 +1,6 @@
 import { withoutExprRef } from "../../../paramRuntime/paramUtils.js";
 import { markDenseColumn } from "../../columnar/fields.js";
+import FigWigBinCache, { runFigWigBackgroundTask } from "./figWigBinCache.js";
 import IntervalUrlSource from "./intervalUrlSource.js";
 import { registerBuiltInLazyDataSource } from "./lazyDataSourceRegistry.js";
 
@@ -12,13 +13,23 @@ import { registerBuiltInLazyDataSource } from "./lazyDataSourceRegistry.js";
  */
 
 /** @typedef {import("../../columnar/block.js").Block} Block */
-/** @typedef {import("./singleAxisLazySource.js").WindowData} WindowData */
+/** @typedef {import("@genome-spy/figwig").Region} Region */
+/** @typedef {import("@genome-spy/figwig").Track} Track */
+/** @typedef {import("./figWigBinCache.js").FigWigBins} FigWigBins */
+/** @typedef {import("./intervalUrlSource.js").WindowProgress} WindowProgress */
+/** @typedef {{ tileSize: number, binSize: number, useSummaries: boolean, blockSize: number }} FigWigResolution */
+/** @typedef {{handle: FigWigHandle, resolution: FigWigResolution, tracks?: readonly Track[]}} FigWigWindow */
+/** @typedef {{ block: Block, window: FigWigWindow } | []} FigWigPublication */
+/** @typedef {{start: number, end: number, regions: Region[]}} FigWigChromosomeRead */
 
-/** @extends {IntervalUrlSource<FigWigHandle, WindowData>} */
+const maxBinsPerBlock = 128;
+
+/** @extends {IntervalUrlSource<FigWigHandle, FigWigPublication>} */
 export default class FigWigSource extends IntervalUrlSource {
-    #requestedBinSize = 0;
+    /** @type {FigWigWindow | undefined} */
+    #published;
 
-    #publishedBinSize = 0;
+    #bins = new FigWigBinCache();
 
     /**
      * @param {import("../../../spec/data.js").FigWigData} params
@@ -69,6 +80,7 @@ export default class FigWigSource extends IntervalUrlSource {
             },
             disposeHandle: (handle) => handle.reader.close(),
         });
+        this.registerDisposer(() => this.#bins.clear());
     }
 
     get label() {
@@ -80,13 +92,99 @@ export default class FigWigSource extends IntervalUrlSource {
         this.queueDomain(domain);
     }
 
+    reloadUrlDescriptors() {
+        this.#bins.clear();
+        super.reloadUrlDescriptors();
+    }
+
+    /** @param {number[]} domain */
+    canReuseWindow(domain) {
+        const published = this.#published?.resolution;
+        if (!published || !this.#covers(domain)) return false;
+
+        const { binSize, useSummaries } = this.#getResolution(
+            domain[1] - domain[0],
+            published.tileSize
+        );
+        return (
+            binSize === published.binSize &&
+            useSummaries === published.useSummaries
+        );
+    }
+
+    /** @param {number[]} domain @param {number[]} [coverage] */
+    #covers(domain, coverage = this._lastLoadedDomain) {
+        if (!coverage) return false;
+        const start = Math.max(0, domain[0]);
+        const end = Math.min(this.genome.totalSize, domain[1]);
+        return start < end && start >= coverage[0] && end <= coverage[1];
+    }
+
     /**
      * @param {number[]} domain
      * @param {FigWigHandle[]} handles
      * @param {AbortSignal} signal
-     * @param {import("./intervalUrlSource.js").WindowProgress} progress
+     * @param {WindowProgress} progress
      */
     async loadWindow(domain, [handle], signal, progress) {
+        const span = domain[1] - domain[0];
+        const resolution = this.#getResolution(span, handle.tileSize);
+        const { binSize } = resolution;
+        const selection = withoutExprRef(this.params.tracks);
+        if (
+            selection !== undefined &&
+            (!Array.isArray(selection) ||
+                selection.some((track) => typeof track !== "string"))
+        ) {
+            throw new Error("Figwig tracks must be an array of track names.");
+        }
+
+        // Keep a full grid step beyond each visible edge, even when it already
+        // lands on a grid boundary. Rounding can add up to one more step.
+        const paddingLimit = 2 ** Math.floor(Math.log2(Math.max(1, span / 16)));
+        const padding = Math.min(binSize * 32, paddingLimit);
+        const interval = this.quantizeWindow(
+            [domain[0] - padding, domain[1] + padding],
+            padding
+        );
+        if (selection?.length === 0) {
+            return {
+                interval,
+                data: {
+                    block: { length: 0, columns: {} },
+                    window: { handle, resolution },
+                },
+            };
+        }
+
+        // When one bin already spans much of the viewport, snapping to a
+        // whole cache block could turn a small raw read into a broad one.
+        const tracks =
+            binSize <= span / 8
+                ? await handle.reader.selectTracks(selection, { signal })
+                : undefined;
+        const window = { handle, resolution, tracks };
+        const options = binOptions(resolution, signal, progress);
+        const plan = this.#planWindow(interval, window);
+        const regions = plan.flatMap((chromosome) => chromosome.regions);
+        const batches = tracks
+            ? await this.#bins.read(handle.reader, regions, tracks, options)
+            : await handle.reader.getBinsMulti(regions, {
+                  ...options,
+                  tracks: selection,
+              });
+        await progress.beginProcessing();
+        signal.throwIfAborted();
+        const block = packBins(plan, batches, binSize, handle.fields);
+        return { interval, data: { block, window } };
+    }
+
+    /**
+     * @param {number} span
+     * @param {number} tileSize
+     * @returns {FigWigResolution}
+     */
+    #getResolution(span, tileSize) {
         const pixelsPerBin = withoutExprRef(this.params.pixelsPerBin);
         if (!Number.isFinite(pixelsPerBin) || pixelsPerBin <= 0) {
             throw new Error("Figwig pixelsPerBin must be a positive number.");
@@ -97,193 +195,277 @@ export default class FigWigSource extends IntervalUrlSource {
                 "Figwig maxSummaryPixels must be a nonnegative number."
             );
         }
-        const tracks = withoutExprRef(this.params.tracks);
-        if (
-            tracks !== undefined &&
-            (!Array.isArray(tracks) ||
-                tracks.some((track) => typeof track !== "string"))
-        ) {
-            throw new Error("Figwig tracks must be an array of track names.");
-        }
         const mode = withoutExprRef(this.params.mode);
         if (mode !== "exact" && mode !== "fast") {
             throw new Error('Figwig mode must be "exact" or "fast".');
         }
 
         const length = this.scaleResolution.getAxisLength() || 700;
-        const basesPerPixel = (domain[1] - domain[0]) / length;
+        const basesPerPixel = span / length;
         const desiredBinSize = Math.max(
             1,
             Math.ceil(basesPerPixel * pixelsPerBin)
         );
         const useSummaries =
             mode === "fast" &&
-            (desiredBinSize >= handle.tileSize ||
-                handle.tileSize / basesPerPixel <= maxSummaryPixels);
-        const binSize = useSummaries
-            ? handle.tileSize *
-              2 **
-                  Math.ceil(
-                      Math.log2(Math.max(1, desiredBinSize / handle.tileSize))
-                  )
-            : desiredBinSize;
-        // Keep small-pan coverage without decoding wide, potentially dense gaps.
-        // Cap each side's quantization padding at one eighth of the viewport.
-        const windowSize = Math.max(
-            1,
-            Math.min(binSize * 32, Math.floor((domain[1] - domain[0]) / 8))
-        );
-        this.#requestedBinSize = binSize;
-        const interval = this.getChangedWindow(
-            domain,
-            windowSize,
-            binSize !== this.#publishedBinSize
-        );
-        if (!interval) return;
+            (desiredBinSize >= tileSize ||
+                tileSize / basesPerPixel <= maxSummaryPixels);
+        const unit = useSummaries ? tileSize : 1;
+        const binSize =
+            unit *
+            2 ** Math.ceil(Math.log2(Math.max(1, desiredBinSize / unit)));
 
+        // Bound block size using the coarsest screen width a bin can have at
+        // this level. A small zoom within the level keeps the block grid.
+        const maxBinPixels = useSummaries
+            ? Math.max(pixelsPerBin * 2, maxSummaryPixels)
+            : pixelsPerBin * 2;
+        const blockLimit = Math.min(
+            maxBinsPerBlock,
+            length / (8 * maxBinPixels)
+        );
+        const binsPerBlock =
+            2 ** Math.floor(Math.log2(Math.max(1, blockLimit)));
+        return {
+            tileSize,
+            binSize,
+            useSummaries,
+            blockSize: binSize * binsPerBlock,
+        };
+    }
+
+    /**
+     * @param {FigWigPublication} data
+     * @param {number[]} interval
+     */
+    publishInterval(data, interval) {
+        const loaded = Array.isArray(data) ? undefined : data;
+        this.publishData(loaded?.block ?? [], interval);
+        this.#published = loaded?.window;
+    }
+
+    /**
+     * @param {number[]} domain
+     * @param {AbortSignal} signal
+     */
+    onWindowReady(domain, signal) {
+        const window = this.#published;
+        if (!window?.tracks || !this.view.isVisible()) return;
+
+        const span = domain[1] - domain[0];
+        if (this.#covers([domain[0] - span / 4, domain[1] + span / 4])) return;
+
+        void this.#prefetch(domain, window, window.tracks, signal).catch(() => {
+            // The visible data is ready. A demand read can report any error
+            // if the user subsequently moves into this range.
+        });
+    }
+
+    /**
+     * @param {number[]} domain
+     * @param {FigWigWindow} window
+     * @param {readonly Track[]} tracks
+     * @param {AbortSignal} signal
+     */
+    async #prefetch(domain, window, tracks, signal) {
+        const { handle, resolution } = window;
+        const { blockSize, binSize } = resolution;
+        const margin = (domain[1] - domain[0]) / 2;
+        const interval = this.quantizeWindow(
+            [domain[0] - margin, domain[1] + margin],
+            blockSize
+        );
+        const isCurrent = () => {
+            if (
+                signal.aborted ||
+                this.#published !== window ||
+                !this.view.isVisible()
+            ) {
+                return false;
+            }
+            const viewport = this.scaleResolution.getDomain();
+            return (
+                this.#covers(viewport, interval) &&
+                this.canReuseWindow(viewport)
+            );
+        };
+
+        const plan = this.#planWindow(interval, window);
+        const options = binOptions(resolution, signal);
+        const regions = plan.flatMap((chromosome) => chromosome.regions);
+        if (
+            !regions.length ||
+            !this.#bins.canRetain(regions, tracks, options)
+        ) {
+            return;
+        }
+
+        const midpoint = (domain[0] + domain[1]) / 2;
+        const distances = regions.map(({ chromosome, start, end }) =>
+            Math.abs(
+                this.genome.toContinuous(chromosome, (start + end) / 2) -
+                    midpoint
+            )
+        );
+        const nearestFirst = Array.from(regions.keys()).sort(
+            (a, b) => distances[a] - distances[b]
+        );
+        /** @type {FigWigBins[]} */
+        const batches = new Array(regions.length);
+        for (const index of nearestFirst) {
+            if (!isCurrent()) return;
+            [batches[index]] = await this.#bins.read(
+                handle.reader,
+                [regions[index]],
+                tracks,
+                options,
+                true
+            );
+        }
+
+        await runFigWigBackgroundTask(() => {
+            if (!isCurrent()) return;
+            const block = packBins(plan, batches, binSize, handle.fields);
+            this.publishData(block, interval);
+        }, signal);
+    }
+
+    /**
+     * @param {number[]} interval
+     * @param {FigWigWindow} window
+     * @returns {FigWigChromosomeRead[]}
+     */
+    #planWindow(interval, { handle, resolution, tracks }) {
+        const { binSize, useSummaries, blockSize } = resolution;
+        const alignment = tracks ? blockSize : useSummaries ? binSize : 1;
         const intervals =
             this.genome.continuousToDiscreteChromosomeIntervals(interval);
-        const data =
-            tracks?.length === 0
-                ? { length: 0, columns: {} }
-                : await this.#loadBlock(
-                      intervals,
-                      handle,
-                      tracks,
-                      binSize,
-                      useSummaries,
-                      signal,
-                      progress
-                  );
-        return { interval, windowSize, data };
-    }
+        const plan = [];
+        for (const { chrom, startPos: start, endPos } of intervals) {
+            const length = handle.chromosomeLengths.get(chrom) ?? 0;
+            const end = Math.min(endPos, length);
+            if (start >= end) continue;
 
-    /**
-     * @param {WindowData} data
-     * @param {number[]} interval
-     * @param {FigWigHandle[]} handles
-     */
-    publishInterval(data, interval, handles) {
-        // The base guards publication with the active request's abort signal.
-        // Failed or obsolete resolution changes must not advance this key.
-        const binSize = this.#requestedBinSize;
-        super.publishInterval(data, interval, handles);
-        this.#publishedBinSize = binSize;
+            const first = Math.floor(start / alignment) * alignment;
+            const last = Math.min(
+                Math.ceil(end / alignment) * alignment,
+                length
+            );
+            const step = tracks ? blockSize : last - first;
+            const regions = [];
+            for (let pos = first; pos < last; pos += step) {
+                regions.push({
+                    chromosome: chrom,
+                    start: pos,
+                    end: Math.min(pos + step, last),
+                });
+            }
+            plan.push({ start, end, regions });
+        }
+        return plan;
     }
+}
 
-    /**
-     * @param {import("../../../genome/genome.js").DiscreteChromosomeInterval[]} intervals
-     * @param {FigWigHandle} handle
-     * @param {string[] | undefined} tracks
-     * @param {number} binSize
-     * @param {boolean} useSummaries
-     * @param {AbortSignal} signal
-     * @param {import("./intervalUrlSource.js").WindowProgress} progress
-     * @returns {Promise<Block>}
-     */
-    async #loadBlock(
-        intervals,
-        handle,
-        tracks,
+/**
+ * @param {FigWigResolution} resolution
+ * @param {AbortSignal} signal
+ * @param {WindowProgress} [progress]
+ * @returns {import("@genome-spy/figwig").BinOptions & {signal: AbortSignal}}
+ */
+function binOptions({ binSize, useSummaries }, signal, progress) {
+    return {
         binSize,
-        useSummaries,
+        aggregation: "mean",
+        missing: useSummaries ? "zero" : "omit",
+        requireSummaries: useSummaries,
         signal,
-        progress
-    ) {
-        const { reader, chromosomeLengths } = handle;
-        const regions = intervals.map((d) => {
-            const length = chromosomeLengths.get(d.chrom) ?? 0;
-            const end = Math.min(d.endPos, length);
-            // Alignment must not pull an entirely out-of-file request into data.
-            const align = useSummaries && end > d.startPos;
+        onProgress: progress?.onProgress,
+    };
+}
+
+/**
+ * @param {FigWigChromosomeRead[]} plan
+ * @param {FigWigBins[]} batches
+ * @param {number} binSize
+ * @param {FigWigHandle["fields"]} fields
+ * @returns {Block}
+ */
+function packBins(plan, batches, binSize, fields) {
+    let batchIndex = 0;
+    const chromosomes = plan.map(({ start, end, regions }) =>
+        regions.map(() => {
+            const batch = batches[batchIndex++];
+            const from = Math.max(start, batch.start);
+            const to = Math.min(end, batch.end);
             return {
-                chromosome: d.chrom,
-                start: align
-                    ? Math.floor(d.startPos / binSize) * binSize
-                    : d.startPos,
-                end: align
-                    ? Math.min(Math.ceil(end / binSize) * binSize, length)
-                    : end,
+                batch,
+                from,
+                to,
+                first: Math.floor((from - batch.start) / binSize),
+                stop: Math.ceil((to - batch.start) / binSize),
             };
-        });
-        const requestedRegions = regions.filter((r) => r.end > r.start);
-
-        const batches = await reader.getBinsMulti(requestedRegions, {
-            tracks,
-            binSize,
-            aggregation: "mean",
-            missing: useSummaries ? "zero" : "omit",
-            requireSummaries: useSummaries,
-            signal,
-            onProgress: progress.onProgress,
-        });
-
-        await progress.beginProcessing();
-        signal.throwIfAborted();
-
-        let length = 0;
-        for (const { tracks } of batches) {
-            for (const { values } of tracks) {
-                for (let i = 0; i < values.length; i++) {
+        })
+    );
+    let length = 0;
+    for (const chunks of chromosomes) {
+        for (const { batch, first, stop } of chunks) {
+            for (const { values } of batch.tracks) {
+                for (let i = first; i < stop; i++) {
                     if (Number.isFinite(values[i])) length++;
                 }
             }
         }
-        if (!length) return { length, columns: {} };
+    }
+    if (!length) return { length, columns: {} };
 
-        const chrom = new Array(length);
-        const start = new Uint32Array(length);
-        const end = new Uint32Array(length);
-        const score = new Array(length);
-        const sampleId = new Array(length);
+    const chrom = new Array(length);
+    const start = new Uint32Array(length);
+    const end = new Uint32Array(length);
+    const score = new Array(length);
+    const sampleId = new Array(length);
 
-        let batchIndex = 0;
-        let offset = 0;
-        for (const [intervalIndex, region] of regions.entries()) {
-            if (region.end <= region.start) continue;
-
-            const interval = intervals[intervalIndex];
-            const batch = batches[batchIndex++];
-            for (const { track, values } of batch.tracks) {
-                for (let i = 0; i < values.length; i++) {
+    let offset = 0;
+    for (const chunks of chromosomes) {
+        const { tracks } = chunks[0].batch;
+        for (const [trackIndex, { track }] of tracks.entries()) {
+            for (const { batch, first, stop, from, to } of chunks) {
+                const { values } = batch.tracks[trackIndex];
+                for (let i = first; i < stop; i++) {
                     const value = values[i];
                     if (!Number.isFinite(value)) continue;
 
-                    chrom[offset] = region.chromosome;
-                    // Aligned summary bins can extend beyond the loaded window.
-                    start[offset] = Math.max(
-                        batch.starts[i],
-                        interval.startPos
-                    );
-                    end[offset] = Math.min(batch.ends[i], interval.endPos);
+                    const pos = batch.start + i * binSize;
+                    chrom[offset] = batch.chromosome;
+                    start[offset] = Math.max(pos, from);
+                    end[offset] = Math.min(pos + binSize, to);
                     score[offset] = value;
                     sampleId[offset] = track.name;
                     offset++;
                 }
             }
         }
-
-        /** @type {Record<string, import("../../../spec/channel.js").Scalar[] | Uint32Array>} */
-        const columns = { chrom, start, end, score, sampleId };
-        for (const [key, value] of Object.entries(handle.fields ?? {})) {
-            if (key in columns) {
-                if (
-                    !Object.hasOwn(columns, key) ||
-                    columns[key].some((cell) => cell !== value)
-                ) {
-                    throw new Error(
-                        'Descriptor field "' +
-                            key +
-                            '" conflicts with loaded datum.'
-                    );
-                }
-            } else {
-                columns[key] = new Array(length).fill(value);
-            }
-        }
-        for (const column of Object.values(columns)) markDenseColumn(column);
-        return { length, columns };
     }
+
+    /** @type {Record<string, import("../../../spec/channel.js").Scalar[] | Uint32Array>} */
+    const columns = { chrom, start, end, score, sampleId };
+    for (const [key, value] of Object.entries(fields ?? {})) {
+        if (key in columns) {
+            if (
+                !Object.hasOwn(columns, key) ||
+                columns[key].some((cell) => cell !== value)
+            ) {
+                throw new Error(
+                    'Descriptor field "' +
+                        key +
+                        '" conflicts with loaded datum.'
+                );
+            }
+        } else {
+            columns[key] = new Array(length).fill(value);
+        }
+    }
+    for (const column of Object.values(columns)) markDenseColumn(column);
+    return { length, columns };
 }
 
 /**

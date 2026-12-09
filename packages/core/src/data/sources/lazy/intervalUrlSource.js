@@ -329,7 +329,6 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
         this.#activeWindow = windowSize === undefined ? undefined : domain;
         this.#abortController = new AbortController();
         const signal = this.#abortController.signal;
-        this.setLoadingStatus("loading");
 
         const { loadingStatusRegistry } = this.view.context.dataFlow;
         /** @param {Activity} activity */
@@ -350,34 +349,44 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
         /** @type {import("../../../types/embedApi.js").DataLoadingEntry["errorPhase"]} */
         let errorPhase;
         try {
-            const handles = await this.#getHandles(signal, report);
-            signal.throwIfAborted();
-
-            if (!handles.length) {
-                const empty = /** @type {D} */ ([]);
-                errorPhase = "processing";
-                this.#publishLoaded(empty, domain, handles, windowSize);
-            } else {
-                const loaded = await this.loadWindow(
-                    domain,
-                    handles,
-                    signal,
-                    progress
-                );
+            const reused = this.canReuseWindow(domain);
+            if (!reused) {
+                this.setLoadingStatus("loading");
+                const handles = await this.#getHandles(signal, report);
                 signal.throwIfAborted();
-                if (loaded) {
-                    const size = loaded.windowSize ?? windowSize;
+
+                if (!handles.length) {
+                    const empty = /** @type {D} */ ([]);
                     errorPhase = "processing";
-                    this.#publishLoaded(
-                        loaded.data,
-                        loaded.interval,
+                    this.#publishLoaded(empty, domain, handles, windowSize);
+                } else {
+                    const loaded = await this.loadWindow(
+                        domain,
                         handles,
-                        size
+                        signal,
+                        progress
                     );
+                    signal.throwIfAborted();
+                    if (loaded) {
+                        errorPhase = "processing";
+                        this.#publishLoaded(
+                            loaded.data,
+                            loaded.interval,
+                            handles,
+                            loaded.windowSize ?? windowSize
+                        );
+                    }
                 }
             }
 
-            if (!signal.aborted) this.setLoadingStatus("complete");
+            if (signal.aborted) return;
+            if (
+                !reused ||
+                loadingStatusRegistry.getSource(this)?.status === "loading"
+            ) {
+                this.setLoadingStatus("complete");
+            }
+            this.onWindowReady(domain, signal);
         } catch (e) {
             if (signal.aborted) return;
             this._lastLoadedDomain = undefined;
@@ -395,6 +404,24 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
             }
         }
     }
+
+    /**
+     * Checks coverage before announcing a new load for a domain.
+     * @param {number[]} _domain
+     * @protected
+     */
+    canReuseWindow(_domain) {
+        return false;
+    }
+
+    /**
+     * Lets sources schedule optional work after publishing or reusing a window.
+     * The signal is aborted on the next request, invalidation, or disposal.
+     * @param {number[]} _domain
+     * @param {AbortSignal} _signal
+     * @protected
+     */
+    onWindowReady(_domain, _signal) {}
 
     /**
      * @param {number[]} interval
@@ -458,25 +485,32 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
     /**
      * @param {number[]} interval
      * @param {number} windowSize
-     * @param {boolean} [force] Reload when source resolution changes within the same spatial window.
      * @returns {number[] | undefined}
      * @protected
      */
-    getChangedWindow(interval, windowSize, force = false) {
-        const quantized = [
+    getChangedWindow(interval, windowSize) {
+        const quantized = this.quantizeWindow(interval, windowSize);
+        const last = this.#lastQuantizedInterval;
+        return windowSize !== this.#lastWindowSize ||
+            quantized[0] < last[0] ||
+            quantized[1] > last[1]
+            ? quantized
+            : undefined;
+    }
+
+    /**
+     * @param {number[]} interval
+     * @param {number} windowSize
+     * @protected
+     */
+    quantizeWindow(interval, windowSize) {
+        return [
             Math.max(Math.floor(interval[0] / windowSize) * windowSize, 0),
             Math.min(
                 Math.ceil(interval[1] / windowSize) * windowSize,
                 this.genome.totalSize
             ),
         ];
-        const last = this.#lastQuantizedInterval;
-        return force ||
-            windowSize !== this.#lastWindowSize ||
-            quantized[0] < last[0] ||
-            quantized[1] > last[1]
-            ? quantized
-            : undefined;
     }
 
     /** @param {AbortSignal} signal @param {(activity: Activity) => void} report */

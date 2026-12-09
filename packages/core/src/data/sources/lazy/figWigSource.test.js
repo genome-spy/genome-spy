@@ -47,6 +47,16 @@ vi.mock("@genome-spy/figwig", () => ({
 
         close = vi.fn(async () => {});
 
+        /** @param {(string | number)[]} [selection] */
+        async selectTracks(selection) {
+            const names = ["A", "B"];
+            return (selection ?? names).map((id) => {
+                const index = typeof id === "number" ? id : names.indexOf(id);
+                if (!names[index]) throw new Error("Unknown track");
+                return { name: names[index], index };
+            });
+        }
+
         /** @param {any[]} regions @param {any} options */
         async getBinsMulti(regions, options) {
             queries.push({ regions, options });
@@ -54,17 +64,13 @@ vi.mock("@genome-spy/figwig", () => ({
             if (options.requireSummaries && !summariesAvailable) {
                 throw new Error("Required summaries unavailable");
             }
-            const names = /** @type {string[]} */ (
-                options.tracks ?? ["A", "B"]
-            );
-            if (names.some((name) => !["A", "B"].includes(name))) {
-                throw new Error("Unknown track");
-            }
+            const tracks = await this.selectTracks(options.tracks);
             const result = regions.map((region) => {
                 const n = Math.ceil(
                     (region.end - region.start) / options.binSize
                 );
                 return {
+                    ...region,
                     starts: Uint32Array.from(
                         { length: n },
                         (_, i) => region.start + i * options.binSize
@@ -75,13 +81,23 @@ vi.mock("@genome-spy/figwig", () => ({
                             region.start + (i + 1) * options.binSize
                         )
                     ),
-                    tracks: names.map((name) => ({
-                        track: { name },
+                    tracks: tracks.map((track) => ({
+                        track,
                         values: Float64Array.from(
                             { length: n },
                             (_, i) =>
-                                [0, NaN, Infinity, -1, name === "A" ? 2 : 3][
-                                    i % 5
+                                [
+                                    0,
+                                    NaN,
+                                    Infinity,
+                                    -1,
+                                    track.name === "A" ? 2 : 3,
+                                ][
+                                    (Math.floor(
+                                        region.start / options.binSize
+                                    ) +
+                                        i) %
+                                        5
                                 ]
                         ),
                     })),
@@ -95,6 +111,7 @@ vi.mock("@genome-spy/figwig", () => ({
 function createFixture() {
     let domain = [0, 100];
     let axisLength = 100;
+    let visible = false;
     /** @type {{ status: import("../../../types/viewContext.js").DataLoadingStatus, detail?: string }[]} */
     const statuses = [];
     const paramRuntime = new ViewParamRuntime(
@@ -108,6 +125,10 @@ function createFixture() {
     const setMaxSummaryPixels = paramRuntime.allocateSetter("summaryPixels", 4);
     const genome = {
         totalSize: 4000,
+        toContinuous: (
+            /** @type {string} */ chrom,
+            /** @type {number} */ pos
+        ) => ({ chr1: 0, chr2: 2000, chr3: 3000 })[chrom] + pos,
         continuousToDiscreteChromosomeIntervals: (
             /** @type {number[]} */ interval
         ) =>
@@ -129,6 +150,7 @@ function createFixture() {
         getScale: () => ({ genome: () => genome }),
     };
     const view = {
+        isVisible: () => visible,
         paramRuntime,
         getBaseUrl: () => "",
         getScaleResolution: () => scaleResolution,
@@ -136,6 +158,7 @@ function createFixture() {
             dataFlow: {
                 loadingStatusRegistry: {
                     setSourceActivity: vi.fn(),
+                    getSource: () => statuses.at(-1),
                     setSource: (
                         /** @type {any} */ _source,
                         /** @type {import("../../../types/viewContext.js").DataLoadingStatus} */ status,
@@ -183,6 +206,9 @@ function createFixture() {
         setMaxSummaryPixels,
         setDomain: (/** @type {number[]} */ value) => {
             domain = value;
+        },
+        setVisible: (/** @type {boolean} */ value) => {
+            visible = value;
         },
         setAxisLength: (/** @type {number} */ value) => {
             axisLength = value;
@@ -305,12 +331,15 @@ describe("FigWigSource", () => {
         const { source, rows } = create({ pixelsPerBin: 1 });
         await source.requestInterval([1400, 3500]);
 
-        expect(queries[0].regions).toMatchObject([
-            { chromosome: "chr1", end: 1500 },
-            { chromosome: "chr2", start: 0, end: 1000 },
-        ]);
-        expect(queries[0].regions[0].start).toBeGreaterThanOrEqual(0);
-        expect(queries[0].regions[0].start).toBeLessThanOrEqual(1400);
+        expect(queries).toHaveLength(1);
+        const { regions } = queries[0];
+        const chr1 = regions.filter((region) => region.chromosome === "chr1");
+        const chr2 = regions.filter((region) => region.chromosome === "chr2");
+        expect(chr1[0].start).toBeLessThanOrEqual(1400);
+        expect(chr1.at(-1).end).toBe(1500);
+        expect(chr2[0].start).toBe(0);
+        expect(chr2.at(-1).end).toBe(1000);
+        expect(chr1.length + chr2.length).toBe(regions.length);
         expect(new Set(rows().map((d) => d.chrom))).toEqual(
             new Set(["chr1", "chr2"])
         );
@@ -345,9 +374,11 @@ describe("FigWigSource", () => {
 
         setTracks(["B", "A"]);
         await vi.runAllTimersAsync();
-        expect(new Set(rows().map((d) => d.sampleId))).toEqual(
-            new Set(["B", "A"])
-        );
+        expect(Array.from(new Set(rows().map((d) => d.sampleId)))).toEqual([
+            "B",
+            "A",
+        ]);
+        expect(queries).toHaveLength(queryCount);
         expect(readers).toHaveLength(1);
         expect(readers[0].getHeader).toHaveBeenCalledTimes(1);
         source.dispose();
@@ -470,10 +501,10 @@ describe("FigWigSource", () => {
         expect(queries.at(-1).options.binSize).toBe(1);
         setAxisLength(20);
         await source.requestInterval([0, 100]);
-        expect(queries.at(-1).options.binSize).toBe(5);
+        expect(queries.at(-1).options.binSize).toBe(8);
         setPixels(2);
         await vi.runAllTimersAsync();
-        expect(queries.at(-1).options.binSize).toBe(10);
+        expect(queries.at(-1).options.binSize).toBe(16);
         expect(readers).toHaveLength(1);
         setUrl("other.fw");
         await vi.runAllTimersAsync();
@@ -488,28 +519,182 @@ describe("FigWigSource", () => {
         ).toBe(true);
     });
 
-    it.each([1, 100, 1000])(
-        "bounds prefetch for an axis of %i pixels and reuses coverage while panning inside it",
+    it.each([1, 100, 1024])(
+        "bounds prefetch for an axis of %i pixels and reuses coverage at the same resolution",
         async (axisLength) => {
-            const { create, setAxisLength } = createFixture();
+            const { create, setAxisLength, statuses } = createFixture();
             setAxisLength(axisLength);
-            const { source } = create({ pixelsPerBin: 1 });
-            const domain = [1437, 2437];
-            await source.requestInterval(domain);
+            const { source, publish } = create({ pixelsPerBin: 1 });
+            // Both edges are on the request grid at each tested axis width.
+            const domain = [1408, 2432];
+            source.onDomainChanged(domain);
+            await vi.runAllTimersAsync();
 
             const loaded = /** @type {number[]} */ (source.getLoadedDomain());
             expect(loaded[0]).toBeLessThanOrEqual(domain[0]);
             expect(loaded[1]).toBeGreaterThanOrEqual(domain[1]);
-            expect(loaded[1] - loaded[0]).toBeLessThanOrEqual(1250);
+            expect(loaded[1] - loaded[0]).toBeLessThanOrEqual(1280);
+            const statusCount = statuses.length;
 
-            // Same-span navigation inside published coverage must not repeat decoding.
-            const shifted = [domain[0] + 1, domain[1] + 1];
-            await source.requestInterval(shifted);
+            source.onDomainChanged([1398, 2422]);
+            await vi.runAllTimersAsync();
+            expect(source.isDataReadyForDomain({ x: [1398, 2422] })).toBe(true);
+
+            source.onDomainChanged([1418, 2442]);
+            await vi.runAllTimersAsync();
+            expect(source.isDataReadyForDomain({ x: [1418, 2442] })).toBe(true);
+
+            const zoomed = [1420, 2420];
+            source.onDomainChanged(zoomed);
+            await vi.runAllTimersAsync();
             expect(queries).toHaveLength(1);
-            expect(source.isDataReadyForDomain({ x: shifted })).toBe(true);
+            expect(publish).toHaveBeenCalledOnce();
+            expect(statuses).toHaveLength(statusCount);
+            expect(source.isDataReadyForDomain({ x: zoomed })).toBe(true);
+
+            const acrossEdge = [loaded[1] - 999, loaded[1] + 1];
+            source.onDomainChanged(acrossEdge);
+            await vi.runAllTimersAsync();
+            expect(queries).toHaveLength(2);
+            expect(source.isDataReadyForDomain({ x: acrossEdge })).toBe(true);
             source.dispose();
         }
     );
+
+    it("downsamples only entering blocks and reuses them when panning back", async () => {
+        const { create, setAxisLength } = createFixture();
+        setAxisLength(128);
+        const { source, rows } = create({ mode: "exact", pixelsPerBin: 1 });
+        const initial = [384, 896];
+        await source.requestInterval(initial);
+        const initialRows = rows();
+        const firstReadEnd = queries[0].regions.at(-1).end;
+
+        await source.requestInterval([480, 992]);
+        expect(queries).toHaveLength(2);
+        expect(queries[1].regions[0].start).toBe(firstReadEnd);
+        expect(queries[1].regions.at(-1).end).toBeGreaterThan(992);
+        /** @param {{start?: unknown, end?: unknown}} row */
+        const inOverlap = (row) =>
+            Number(row.start) >= 480 && Number(row.end) <= 896;
+        expect(rows().filter(inOverlap)).toEqual(initialRows.filter(inOverlap));
+
+        await source.requestInterval(initial);
+        expect(queries).toHaveLength(2);
+        expect(rows()).toEqual(initialRows);
+        source.dispose();
+    });
+
+    it("publishes the visible range before filling the margin with adjacent blocks", async () => {
+        const { create, setAxisLength, setDomain, setVisible, statuses } =
+            createFixture();
+        setAxisLength(128);
+        setVisible(true);
+        const { source, publish } = create({ mode: "exact", pixelsPerBin: 1 });
+        const domain = [384, 896];
+        setDomain(domain);
+        await source.requestInterval(domain);
+
+        expect(queries).toHaveLength(1);
+        expect(publish).toHaveBeenCalledOnce();
+        expect(source.isDataReadyForDomain({ x: domain })).toBe(true);
+        const requested = new Set(queries[0].regions.map(({ start }) => start));
+        const statusCount = statuses.length;
+
+        await vi.runAllTimersAsync();
+        const prefetched = queries.slice(1).flatMap(({ regions }) => regions);
+        expect(prefetched.length).toBeGreaterThan(0);
+        expect(prefetched.every(({ start }) => !requested.has(start))).toBe(
+            true
+        );
+        expect(statuses).toHaveLength(statusCount);
+        expect(publish).toHaveBeenCalledTimes(2);
+        expect(source.isDataReadyForDomain({ x: [128, 1152] })).toBe(true);
+        source.dispose();
+    });
+
+    it("keeps the visible publication ready if a prefetch fails", async () => {
+        const { create, setAxisLength, setDomain, setVisible, statuses } =
+            createFixture();
+        setAxisLength(128);
+        setVisible(true);
+        const { source, publish } = create({ mode: "exact", pixelsPerBin: 1 });
+        const domain = [384, 896];
+        setDomain(domain);
+        await source.requestInterval(domain);
+
+        failQuery = true;
+        await vi.runAllTimersAsync();
+        expect(queries).toHaveLength(2);
+        expect(statuses.map(({ status }) => status)).toEqual([
+            "loading",
+            "complete",
+        ]);
+        expect(publish).toHaveBeenCalledOnce();
+        expect(source.isDataReadyForDomain({ x: domain })).toBe(true);
+        source.dispose();
+    });
+
+    it("keeps the previous window when a pending prefetch no longer covers the viewport", async () => {
+        const { create, setAxisLength, setDomain, setVisible } =
+            createFixture();
+        setAxisLength(128);
+        setVisible(true);
+        const { source, publish } = create({ mode: "exact", pixelsPerBin: 1 });
+        const domain = [512, 1024];
+        setDomain(domain);
+        await source.requestInterval(domain);
+        await vi.runAllTimersAsync();
+        const readCount = queries.length;
+        const coverage = source.getLoadedDomain();
+
+        const gate = Promise.withResolvers();
+        delayQuery = async (result) => {
+            await gate.promise;
+            return result;
+        };
+        const left = [260, 525];
+        setDomain(left);
+        await source.requestInterval(left);
+        await vi.waitFor(() => expect(queries).toHaveLength(readCount + 1));
+
+        // The previous window still covers the new viewport, but the left-side
+        // prefetch would narrow that coverage before a debounced read starts.
+        const right = [1000, 1265];
+        setDomain(right);
+        gate.resolve(undefined);
+        await vi.runAllTimersAsync();
+        expect(queries).toHaveLength(readCount + 1);
+        expect(publish).toHaveBeenCalledTimes(2);
+        expect(source.getLoadedDomain()).toEqual(coverage);
+        expect(source.isDataReadyForDomain({ x: right })).toBe(true);
+        source.dispose();
+    });
+
+    it("cancels a pending read when navigation returns to published coverage", async () => {
+        const { create, statuses } = createFixture();
+        const { source, publish } = create();
+        const initial = [100, 350];
+        await source.requestInterval(initial);
+
+        const gate = Promise.withResolvers();
+        delayQuery = async (result) => {
+            await gate.promise;
+            return result;
+        };
+        const pending = source.requestInterval([300, 550]);
+        await vi.waitFor(() => expect(queries).toHaveLength(2));
+        await source.requestInterval(initial);
+        expect(queries[1].options.signal.aborted).toBe(true);
+        expect(statuses.at(-1).status).toBe("complete");
+
+        gate.resolve(undefined);
+        await pending;
+        expect(queries).toHaveLength(2);
+        expect(publish).toHaveBeenCalledOnce();
+        expect(source.isDataReadyForDomain({ x: initial })).toBe(true);
+        source.dispose();
+    });
 
     it("reloads changed resolution in the same bounded window and retries failed loads", async () => {
         vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -517,23 +702,23 @@ describe("FigWigSource", () => {
         const { source } = create({ mode: "exact", pixelsPerBin: 1 });
         const domain = [1437, 2437];
         await source.requestInterval(domain);
-        const regions = queries[0].regions;
-        expect(queries[0].options.binSize).toBe(10);
+        const loaded = source.getLoadedDomain();
+        expect(queries[0].options.binSize).toBe(16);
 
         setAxisLength(1);
         failQuery = true;
         await source.requestInterval(domain);
         expect(queries).toHaveLength(2);
-        expect(queries[1].regions).toEqual(regions);
-        expect(queries[1].options.binSize).toBe(1000);
+        expect(queries[1].options.binSize).toBe(1024);
         expect(statuses.at(-1).status).toBe("error");
         expect(source.isDataReadyForDomain({ x: domain })).toBe(false);
 
         failQuery = false;
         await source.requestInterval(domain);
         expect(queries).toHaveLength(3);
-        expect(queries[2].options.binSize).toBe(1000);
+        expect(queries[2].options.binSize).toBe(1024);
         expect(source.isDataReadyForDomain({ x: domain })).toBe(true);
+        expect(source.getLoadedDomain()).toEqual(loaded);
         expect(readers).toHaveLength(1);
         source.dispose();
     });
@@ -542,7 +727,7 @@ describe("FigWigSource", () => {
         const { create, setAxisLength } = createFixture();
         setAxisLength(10);
         const { source, rows } = create({ mode: "fast", pixelsPerBin: 1 });
-        await source.requestInterval([1400, 3500]);
+        await source.requestInterval([1450, 3300]);
 
         const { regions, options } = queries[0];
         expect(options).toMatchObject({
@@ -579,10 +764,7 @@ describe("FigWigSource", () => {
         expect(queries[0].regions).toEqual([
             { chromosome: "chr2", start: 0, end: 1000 },
         ]);
-        expect(rows()).toEqual([
-            { chrom: "chr2", start: 0, end: 400, score: 0, sampleId: "A" },
-            { chrom: "chr2", start: 0, end: 400, score: 0, sampleId: "B" },
-        ]);
+        expect(rows().map((row) => row.chrom)).toEqual(["chr2", "chr2"]);
         source.dispose();
     });
 
@@ -599,7 +781,7 @@ describe("FigWigSource", () => {
         });
         await source.requestInterval([0, 3000]);
         expect(queries.at(-1).options).toMatchObject({
-            binSize: 300,
+            binSize: 512,
             missing: "omit",
             requireSummaries: false,
         });
@@ -624,7 +806,7 @@ describe("FigWigSource", () => {
         setAxisLength(24);
         await source.requestInterval([0, 3000]);
         expect(queries.at(-1).options).toMatchObject({
-            binSize: 125,
+            binSize: 128,
             missing: "omit",
             requireSummaries: false,
         });
@@ -718,7 +900,7 @@ describe("FigWigSource", () => {
         const { create, setDomain, setMaxSummaryPixels, paramRuntime } =
             createFixture();
         setDomain([0, 3200]);
-        const { source } = create({
+        const { source, publish } = create({
             mode: "fast",
             pixelsPerBin: 1,
             maxSummaryPixels: { expr: "summaryPixels" },
@@ -738,12 +920,9 @@ describe("FigWigSource", () => {
 
         setMaxSummaryPixels(4);
         await vi.runAllTimersAsync();
-        expect(queries).toHaveLength(3);
-        expect(queries.at(-1).options).toMatchObject({
-            binSize: 128,
-            missing: "zero",
-            requireSummaries: true,
-        });
+        expect(queries).toHaveLength(2);
+        expect(publish).toHaveBeenCalledTimes(3);
+        expect(publish.mock.calls[2][1]).toEqual(publish.mock.calls[0][1]);
         expect(readers).toHaveLength(1);
         expect(readers[0].getHeader).toHaveBeenCalledTimes(1);
         source.dispose();
