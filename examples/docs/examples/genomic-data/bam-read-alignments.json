@@ -75,41 +75,72 @@
       "resolve": { "scale": { "color": "independent" } },
       "layer": [
         {
-          "name": "depth",
-          "title": "Depth",
-          "transform": [
-            { "type": "flattenCigar", "copyFields": ["chrom"] },
-            { "type": "filter", "expr": "datum.cigarType == 'aligned'" },
+          "name": "cigar-summary",
+          "transform": [{ "type": "flattenCigar", "copyFields": ["chrom"] }],
+          "layer": [
             {
-              "type": "collect",
-              "sort": { "field": ["chrom", "cigarStart"] }
+              "name": "depth",
+              "title": "Depth",
+              "transform": [
+                { "type": "filter", "expr": "datum.cigarType == 'aligned'" },
+                {
+                  "type": "collect",
+                  "sort": { "field": ["chrom", "cigarStart"] }
+                },
+                {
+                  "type": "coverage",
+                  "chrom": "chrom",
+                  "start": "cigarStart",
+                  "end": "cigarEnd",
+                  "as": "coverage",
+                  "asStart": "start",
+                  "asEnd": "end"
+                }
+              ],
+              "mark": "rect",
+              "encoding": {
+                "x": {
+                  "chrom": "chrom",
+                  "pos": "start",
+                  "type": "locus",
+                  "band": 0
+                },
+                "x2": { "chrom": "chrom", "pos": "end", "band": 0 },
+                "y": {
+                  "field": "coverage",
+                  "type": "quantitative",
+                  "axis": { "tickCount": 2, "title": "Depth" }
+                },
+                "color": { "value": "#d0d0d0" }
+              }
             },
             {
-              "type": "coverage",
-              "chrom": "chrom",
-              "start": "cigarStart",
-              "end": "cigarEnd",
-              "as": "coverage",
-              "asStart": "start",
-              "asEnd": "end"
+              "name": "insertion-summary",
+              "title": "Insertion support",
+              "transform": [
+                { "type": "filter", "expr": "datum.cigarType == 'insertion'" },
+                {
+                  "type": "aggregate",
+                  "groupby": ["chrom", "cigarStart"]
+                }
+              ],
+              "mark": {
+                "type": "rule",
+                "color": "black",
+                "size": 1
+              },
+              "encoding": {
+                "x": {
+                  "chrom": "chrom",
+                  "pos": "cigarStart",
+                  "type": "locus",
+                  "band": 0
+                },
+                "y": { "datum": 0, "type": "quantitative" },
+                "y2": { "field": "count" }
+              }
             }
-          ],
-          "mark": "rect",
-          "encoding": {
-            "x": {
-              "chrom": "chrom",
-              "pos": "start",
-              "type": "locus",
-              "band": 0
-            },
-            "x2": { "chrom": "chrom", "pos": "end", "band": 0 },
-            "y": {
-              "field": "coverage",
-              "type": "quantitative",
-              "axis": { "tickCount": 2, "title": "Depth" }
-            },
-            "color": { "value": "#d0d0d0" }
-          }
+          ]
         },
         {
           "name": "mismatch-summary",
@@ -153,33 +184,6 @@
               },
               "legend": null
             }
-          }
-        },
-        {
-          "name": "insertion-summary",
-          "title": "Insertion support",
-          "transform": [
-            { "type": "flattenCigar", "copyFields": ["chrom"] },
-            { "type": "filter", "expr": "datum.cigarType == 'insertion'" },
-            {
-              "type": "aggregate",
-              "groupby": ["chrom", "cigarStart"]
-            }
-          ],
-          "mark": {
-            "type": "rule",
-            "color": "black",
-            "size": 1
-          },
-          "encoding": {
-            "x": {
-              "chrom": "chrom",
-              "pos": "cigarStart",
-              "type": "locus",
-              "band": 0
-            },
-            "y": { "datum": 0, "type": "quantitative" },
-            "y2": { "field": "count" }
           }
         }
       ]
