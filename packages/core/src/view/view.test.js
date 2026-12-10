@@ -1218,9 +1218,13 @@ describe("Step sizing and domain updates", () => {
 
         expect(view.getSize().height).toEqual({ px: 40, grow: 0 });
 
-        view.paramRuntime.setValue("trackHeight", 80);
+        view.paramRuntime.runInTransaction(() => {
+            view.paramRuntime.setValue("trackHeight", 80);
+            expect(view.getSize().height).toEqual({ px: 80, grow: 0 });
+            expect(requestLayoutReflow).not.toHaveBeenCalled();
+        });
+        view.paramRuntime.flushNow();
 
-        expect(view.getSize().height).toEqual({ px: 80, grow: 0 });
         expect(requestLayoutReflow).toHaveBeenCalledTimes(1);
     });
 
@@ -1371,9 +1375,7 @@ describe("Step sizing and domain updates", () => {
             "createExpression"
         );
 
-        view.invalidateSizeCache();
         view.getSize();
-        view.invalidateSizeCache();
         view.getSize();
 
         expect(createExpression).not.toHaveBeenCalled();
@@ -1407,6 +1409,123 @@ describe("Step sizing and domain updates", () => {
 
         expect(view.getSize().height.px).toBeCloseTo(60);
         expect(requestLayoutReflow).toHaveBeenCalledTimes(1);
+    });
+
+    test("hidden sizing reestablishes demand on activation", async ({
+        onTestFinished,
+    }) => {
+        const requestLayoutReflow = vi.fn();
+        const { view } = await createHeadlessEngine(
+            {
+                data: { values: [{}] },
+                vconcat: [
+                    {
+                        name: "hiddenSizing",
+                        mark: "rect",
+                        visible: { expr: "dataReady" },
+                        params: [
+                            { name: "sample", value: null },
+                            { name: "dataReady", value: false },
+                        ],
+                        width: { expr: "sample.width" },
+                        height: 20,
+                    },
+                    { mark: "rect", width: 100, height: 20 },
+                ],
+            },
+            { contextOptions: { requestLayoutReflow } }
+        );
+        onTestFinished(() => view.disposeSubtree());
+        expect(view.getSize().width.px).toBe(100);
+        const child = view
+            .getDescendants()
+            .find((descendant) => descendant.name === "hiddenSizing");
+        child.paramRuntime.setValue("sample", { width: 120 });
+        child.paramRuntime.setValue("sample", null);
+        child.paramRuntime.flushNow();
+        expect(view.getSize().width.px).toBe(100);
+
+        child.paramRuntime.runInTransaction(() => {
+            child.paramRuntime.setValue("sample", { width: 120 });
+            child.paramRuntime.setValue("dataReady", true);
+        });
+        child.paramRuntime.flushNow();
+        expect(view.getSize().width.px).toBe(120);
+
+        child.paramRuntime.setValue("dataReady", false);
+        child.paramRuntime.setValue("sample", { width: 140 });
+        child.paramRuntime.setValue("dataReady", true);
+        expect(view.getSize().width.px).toBe(140);
+
+        requestLayoutReflow.mockClear();
+        child.paramRuntime.setValue("sample", { width: 120 });
+        expect(requestLayoutReflow).toHaveBeenCalledOnce();
+    });
+
+    test("a settled size skips reflow when publication jobs restore its demand", async ({
+        onTestFinished,
+    }) => {
+        const requestLayoutReflow = vi.fn();
+        const { view } = await createHeadlessEngine(
+            {
+                params: [{ name: "laneHeight", value: 10 }],
+                width: 100,
+                height: { step: { expr: "laneHeight" } },
+                data: { values: laneRows("a", "b") },
+                mark: "point",
+                encoding: {
+                    y: { field: "lane", type: "nominal" },
+                },
+            },
+            { contextOptions: { requestLayoutReflow } }
+        );
+        onTestFinished(() => view.disposeSubtree());
+        const runtime = view.paramRuntime;
+        expect(view.getSize().height.px).toBe(20);
+        requestLayoutReflow.mockClear();
+
+        runtime.runInTransaction(() => {
+            runtime.setValue("laneHeight", 30);
+            runtime.requestUpdate(() => {
+                runtime.setValue("laneHeight", 20);
+                runtime.requestUpdate(() => runtime.setValue("laneHeight", 10));
+            });
+        });
+        runtime.flushNow();
+
+        expect(view.getSize().height.px).toBe(20);
+        expect(requestLayoutReflow).not.toHaveBeenCalled();
+    });
+
+    test("disposing a measured child cancels its pending size update", async ({
+        onTestFinished,
+    }) => {
+        const requestLayoutReflow = vi.fn();
+        const view = await create(
+            {
+                params: [{ name: "trackWidth", value: 100 }],
+                vconcat: [
+                    { mark: "rect", width: { expr: "trackWidth" }, height: 20 },
+                ],
+            },
+            ConcatView,
+            {},
+            { requestLayoutReflow }
+        );
+        onTestFinished(() => view.disposeSubtree());
+        expect(view.children[0].getSize().width.px).toBe(100);
+        requestLayoutReflow.mockClear();
+
+        const runtime = view.paramRuntime;
+        runtime.runInTransaction(() => {
+            runtime.setValue("trackWidth", 120);
+            view.removeChildAt(0);
+        });
+        runtime.flushNow();
+
+        // The size dependency outlives the removed view.
+        runtime.setValue("trackWidth", 140);
+        expect(requestLayoutReflow).not.toHaveBeenCalled();
     });
 
     test("Step-sized view requests layout reflow when domain grows", async () => {
@@ -1614,8 +1733,8 @@ describe("Step sizing and domain updates", () => {
         });
 
         expect(view.getSize().height.px).toBeCloseTo(20);
-        // Non-obvious: keep a valid size cached first, then make another
-        // dimension invalid so the domain listener must surface the error.
+        // Start from a measured view, then make another dimension invalid
+        // before the step-sizing observer runs.
         view.paramRuntime.setValue("panelWidth", Infinity);
 
         expect(() => updateLaneData(context, "a", "b", "c")).toThrow(
@@ -1924,6 +2043,7 @@ test.each(["band", "index"])(
             const render = vi
                 .spyOn(view.context, "renderImmediately")
                 .mockImplementation(() => {
+                    expect(requestLayoutReflow).toHaveBeenCalledOnce();
                     expect(view.getSize().width.px).toBeCloseTo(25);
                 });
             const scale = view.getScaleResolution("x");

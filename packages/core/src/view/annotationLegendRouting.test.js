@@ -185,7 +185,6 @@ describe("annotation legend routing", () => {
         for (const width of [180, 260]) {
             for (const child of view.children) {
                 child.spec.width = width;
-                child.invalidateSizeCache();
             }
             renderToLayout(view);
             expect(view.getAnnotationLayer().coords.width).toBeCloseTo(width);

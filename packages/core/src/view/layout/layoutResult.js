@@ -1,3 +1,4 @@
+import { withMeasurements } from "./measure.js";
 import ViewRenderingContext from "../renderingContext/viewRenderingContext.js";
 
 /** @typedef {import("../view.js").default} View */
@@ -21,7 +22,9 @@ export function createLayoutResult(
     { devicePixelRatio = 1, renderingOptions = {} } = {}
 ) {
     const recorder = new LayoutRecorder(devicePixelRatio);
-    viewRoot.arrange(recorder, coords, renderingOptions);
+    withMeasurements(() =>
+        viewRoot.arrange(recorder, coords, renderingOptions)
+    );
     return recorder.complete();
 }
 

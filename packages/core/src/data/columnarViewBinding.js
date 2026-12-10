@@ -219,7 +219,6 @@ export default class ColumnarViewBinding {
               ).values();
 
         await textMetrics.waitUntilReady();
-        root.invalidateSizeCache();
         await Promise.all(
             sources
                 .filter(({ source }) => !source.disposed)

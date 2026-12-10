@@ -147,7 +147,6 @@ export class SampleLabelView extends UnitView {
         }
 
         this.spec.width = nextWidth;
-        this.invalidateSizeCache();
         this.context.requestLayoutReflow();
     }
 

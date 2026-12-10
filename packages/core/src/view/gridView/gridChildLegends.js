@@ -1,4 +1,5 @@
 import { findChannelDefWithScale, isValueDef } from "../../encoder/encoder.js";
+import { refreshMeasurements } from "../layout/measure.js";
 import {
     expandNamedPredicateCondition,
     normalizeSelectionPredicateTree,
@@ -457,7 +458,7 @@ export async function createGridChildLegend(definition, layoutParent) {
                         throw new Error("Legend has not been initialized!");
                     }
 
-                    legend.invalidateSizeCache();
+                    refreshMeasurements();
                     legend.context.requestLayoutReflow();
                 }
             },

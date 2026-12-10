@@ -2,9 +2,9 @@
 
 ## View system and layout
 
-- `View` (`src/view/view.js`) is the base class for layout sizing and caching,
-  scale/axis resolution references, parameter scoping and registration, tree
-  traversal, and broadcasting.
+- `View` (`src/view/view.js`) is the base class for layout sizing, scale/axis
+  resolution references, parameter scoping and registration, tree traversal, and
+  broadcasting.
 - `ViewFactory` (`src/view/viewFactory.js`) creates view subclasses from the
   specification shape:
   - `UnitView` owns a mark and arranges its placement.
@@ -29,17 +29,19 @@ The resolution planner enforces this before guide registration. Container chrome
 is marked before its children are constructed; directly constructed UnitViews
 use the internal `chrome` option so their eager resolution sees the same policy.
 
-Layout sizing uses `View.getSize()` and `getViewportSize()` with a cached
-`size/*` property namespace:
+Layout sizing uses `View.getSize()` for content demand and `getViewportSize()`
+for the requested viewport. Fixed, growing, and step-based sizes use the current
+specification, visibility, scale mappings, and guide extents. A synchronous
+arrangement or direct aggregate query shares temporary measurements within that
+traversal. Aspect-ratio and guide updates discard intermediate measurements
+before dependent reads.
 
-- Sizes can be fixed (`px`), growing (`grow`), or step-based (`{ step }`).
-- Step sizing depends on scale domains. Domain changes must invalidate cached
-  sizes so parent layout recomputes.
-- Views created through `createOrImportView` register step-size invalidation
-  eagerly. Directly created views, such as App's `SampleGroupView`, must
-  register it explicitly.
-- Size invalidation clears the view's size cache and those of its layout
-  ancestors.
+View-owned subscriptions compare effective scalar and step demand after
+streaming and scale publications, before render effects. Changed demand requests
+reflow, including when a fixed viewport keeps the same outer size. Directly
+created views such as App's `SampleGroupView` register size expressions
+explicitly. Disposing a view removes its subscriptions and cancels pending
+sizing work.
 
 Surrounds and their implicit side concats align exported plotting intervals.
 `getAlignment(channel)` measures an anchor `SizeDef` and fixed before/after

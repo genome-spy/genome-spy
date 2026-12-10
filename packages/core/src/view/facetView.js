@@ -1,4 +1,5 @@
 import ContainerView from "./containerView.js";
+import { measure, refreshMeasurements } from "./layout/measure.js";
 import { shallowArrayEquals, asArray } from "../utils/arrayUtils.js";
 import {
     createFacetGrid,
@@ -204,8 +205,7 @@ export default class FacetView extends ContainerView {
 
     /** Refreshes guides after view-level axis and legend properties are attached. */
     async syncGuideViews() {
-        await this.#gridChild.syncGuideViews();
-        this.invalidateSizeCache();
+        return this.#gridChild.syncGuideViews();
     }
 
     /**
@@ -242,16 +242,20 @@ export default class FacetView extends ContainerView {
 
         this.#syncFacetReadout();
 
-        if (!this.#observedReadout?.completed) {
-            return this.#getFacetGridSize();
-        }
-
-        return this._cache("size/size", () => this.#getFacetGridSize());
+        return measure(this, "size", () =>
+            getFacetGridSize(
+                this.#getFacetGrid(),
+                this.child.getViewportSize(),
+                (cell) => this.#getCellOverhang(cell),
+                this.#getHeaderPadding(),
+                this.#spacing
+            ).addPadding(this.#getFieldTitlePadding())
+        );
     }
 
     /** @returns {import("./facetLayout.js").FacetGrid} */
     #getFacetGrid() {
-        return this._cache("size/facetGrid", () =>
+        return measure(this, "facetGrid", () =>
             createFacetGrid(this.#facet, this.#facetFactors, this.spec.columns)
         );
     }
@@ -262,19 +266,6 @@ export default class FacetView extends ContainerView {
             (padding, title) => padding.add(title.getOverhang()),
             Padding.zero()
         );
-    }
-
-    /**
-     * @returns {import("./layout/flexLayout.js").FlexDimensions}
-     */
-    #getFacetGridSize() {
-        return getFacetGridSize(
-            this.#getFacetGrid(),
-            this.child.getViewportSize(),
-            (cell) => this.#getCellOverhang(cell),
-            this.#getHeaderPadding(),
-            this.#spacing
-        ).addPadding(this.#getFieldTitlePadding());
     }
 
     /** @returns {import("./facetLayout.js").FacetHeaderPadding} */
@@ -525,7 +516,6 @@ export default class FacetView extends ContainerView {
         this.#observedReadout = readout;
         this.registerDisposer(readout.observe(this.#onFacetFactorsChanged));
         this.#updateFacetFactors();
-        this.invalidateSizeCache();
     }
 
     /** @returns {boolean} Whether the row or column membership changed. */
@@ -539,7 +529,7 @@ export default class FacetView extends ContainerView {
         }
 
         this.#facetFactors = factors;
-        this.invalidateSizeCache();
+        refreshMeasurements();
         return true;
     }
 

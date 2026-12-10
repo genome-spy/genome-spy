@@ -23,7 +23,6 @@ import DataFlow from "./data/dataFlow.js";
 import GenomeStore from "./genome/genomeStore.js";
 import refseqGeneTooltipHandler from "./tooltip/refseqGeneTooltipHandler.js";
 import dataTooltipHandler from "./tooltip/dataTooltipHandler.js";
-import { invalidatePrefix } from "./utils/propertyCacher.js";
 import {
     getTopLevelSpecView,
     VIEW_ROOT_NAME,
@@ -651,9 +650,6 @@ export default class GenomeSpy {
         // Allow layout computation (in case a custom context overrode the early assignment).
         context.requestLayoutReflow = this.requestLayoutReflow.bind(this);
 
-        // Invalidate cached sizes to ensure that step-based sizes are current.
-        // TODO: This should be done automatically when the domains of band/point scales are updated.
-        this.viewRoot.visit((view) => invalidatePrefix(view, "size"));
         this.#surface.invalidateSize();
 
         this.#interactionController = new InteractionController({
@@ -852,6 +848,7 @@ export default class GenomeSpy {
         devicePixelRatio,
         clearColor = "white"
     ) {
+        this.#prepareExport();
         try {
             return this.#renderingBackend.exportCanvas({
                 viewRoot: this.viewRoot,
@@ -873,6 +870,7 @@ export default class GenomeSpy {
      * @returns {Promise<import("./types/embedApi.js").RasterExportResult>}
      */
     async exportRaster(options = {}) {
+        this.#prepareExport();
         const background = getExportBackground(
             this.#getCanvasBackground(),
             options
@@ -909,6 +907,7 @@ export default class GenomeSpy {
      * @returns {Promise<import("./types/embedApi.js").SvgExportResult>}
      */
     async exportSvg(options = {}) {
+        this.#prepareExport();
         const canvasSize = this.#surface.getLogicalCanvasSize();
         const logicalWidth = options.logicalWidth ?? canvasSize.width;
         const logicalHeight = options.logicalHeight ?? canvasSize.height;
@@ -952,6 +951,7 @@ export default class GenomeSpy {
      * @returns {Promise<import("./types/embedApi.js").SvgExportAnalysis>}
      */
     async analyzeSvgExport(options = {}) {
+        this.#prepareExport();
         const canvasSize = this.#surface.getLogicalCanvasSize();
         const logicalWidth = options.logicalWidth ?? canvasSize.width;
         const logicalHeight = options.logicalHeight ?? canvasSize.height;
@@ -966,6 +966,11 @@ export default class GenomeSpy {
             this.computeLayout();
             this.renderAll();
         }
+    }
+
+    #prepareExport() {
+        this.viewRoot.paramRuntime.flushNow();
+        if (this.#layoutReflowRequested) this.computeLayout();
     }
 
     getLogicalCanvasSize() {

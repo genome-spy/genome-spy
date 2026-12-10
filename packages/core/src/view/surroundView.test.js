@@ -242,11 +242,9 @@ describe("flat surround", () => {
         );
         arrange(view);
         hidden.add("rowMeans");
-        view.invalidateSizeCache();
         arrange(view);
         expect(plot(view, "matrix").coords.x).toBeGreaterThan(0);
         hidden.clear();
-        view.invalidateSizeCache();
         await initializeVisibleViewData(view);
         arrange(view);
         expect(
@@ -563,7 +561,6 @@ describe("flat surround", () => {
         expect(plot(view, "right").getDataReadout()).toBeUndefined();
 
         hidden.clear();
-        view.invalidateSizeCache();
         await initializeVisibleViewData(view);
         arrange(view);
         expect(plot(view, "left").coords.x2).toBeLessThan(cells.coords.x);
@@ -583,7 +580,6 @@ describe("flat surround", () => {
         expect(view.isConfiguredVisible()).toBe(false);
         expect(plot(view, "right").getDataReadout()).toBeUndefined();
         visible = true;
-        view.invalidateSizeCache();
         await initializeVisibleViewData(view);
         arrange(view);
         expect(plot(view, "right").getDataReadout().getItemCount()).toBe(2);

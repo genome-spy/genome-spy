@@ -12,6 +12,11 @@ import {
     sumSizeDefs,
 } from "../layout/flexLayout.js";
 import Grid from "../layout/grid.js";
+import { measure, refreshMeasurements } from "../layout/measure.js";
+import {
+    getCachedOrCall,
+    invalidatePrefix,
+} from "../../utils/propertyCacher.js";
 import Padding from "../layout/padding.js";
 import Rectangle from "../layout/rectangle.js";
 import AxisView, { CHANNEL_ORIENTS } from "../axisView.js";
@@ -289,7 +294,6 @@ export default class GridView extends ContainerView {
         const gridChild = new GridChild(view, this, this.#childSerial);
         this.#childSerial++;
         this.#children.splice(index, 0, gridChild);
-        this.invalidateSizeCache();
         return gridChild;
     }
 
@@ -322,7 +326,6 @@ export default class GridView extends ContainerView {
         }
         this.#disposeGridChild(gridChild);
         this.#children.splice(index, 1);
-        this.invalidateSizeCache();
     }
 
     /**
@@ -333,7 +336,6 @@ export default class GridView extends ContainerView {
      */
     moveChildAt(fromIndex, index) {
         moveArrayItem(this.#children, fromIndex, index);
-        this.invalidateSizeCache();
     }
 
     get visibleChildren() {
@@ -361,7 +363,6 @@ export default class GridView extends ContainerView {
         for (const view of views) {
             this.appendChild(view);
         }
-        this.invalidateSizeCache();
     }
 
     /**
@@ -531,7 +532,7 @@ export default class GridView extends ContainerView {
             // viewport intervals here, sharing the alignment anchor's offset.
             return { content: coords, viewport: coords };
         }
-        return this._cache("trackPlotGeometry/" + channel, () => {
+        return getCachedOrCall(this, "trackPlotGeometry/" + channel, () => {
             const placements = this.getTrackPlotPlacements().filter(
                 ({ content, viewport }) =>
                     content.width > 0 &&
@@ -646,7 +647,6 @@ export default class GridView extends ContainerView {
                 gridChild.syncGuideViews({ legendFilter: this.#legendFilter })
             )
         );
-        this.invalidateSizeCache();
     }
 
     /**
@@ -654,7 +654,6 @@ export default class GridView extends ContainerView {
      */
     async syncLegendViews() {
         await this.#syncSharedLegends(getLegendResolutionOwners(this));
-        this.invalidateSizeCache();
     }
 
     /**
@@ -894,37 +893,29 @@ export default class GridView extends ContainerView {
      * @param {Direction} direction
      */
     #getSizes(direction) {
-        const dim = direction == "column" ? "width" : "height";
-        const channel = direction === "column" ? "x" : "y";
-        const edges =
-            channel === "x"
-                ? /** @type {const} */ ([
-                      ["before", "left"],
-                      ["after", "right"],
-                  ])
-                : /** @type {const} */ ([
-                      ["before", "top"],
-                      ["after", "bottom"],
-                  ]);
+        return measure(this, direction, () => {
+            const dim = direction == "column" ? "width" : "height";
+            const channel = direction === "column" ? "x" : "y";
+            const before = channel === "x" ? "left" : "top";
+            const after = channel === "x" ? "right" : "bottom";
 
-        /**
-         * @param {GridChild} child
-         * @returns {import("../layout/flexLayout.js").SizeDef}
-         */
-        const getPlotSize = (child) => {
-            // External overhang lives in separate slots.
-            const size = this.alignsChild(child.view, channel)
-                ? child.view.getAlignment(channel).size
-                : addPxToSizeDef(
-                      child.view.getViewportSize()[dim],
-                      -child.getViewOverhang()[dim]
-                  );
-            return direction === "row" && child.view.hasAspectRatioPlots()
-                ? fitSideLegendHeight(size, child.legends)
-                : size;
-        };
+            /**
+             * @param {GridChild} child
+             * @returns {import("../layout/flexLayout.js").SizeDef}
+             */
+            const getPlotSize = (child) => {
+                // External overhang lives in separate slots.
+                const size = this.alignsChild(child.view, channel)
+                    ? child.view.getAlignment(channel).size
+                    : addPxToSizeDef(
+                          child.view.getViewportSize()[dim],
+                          -child.getViewOverhang()[dim]
+                      );
+                return direction === "row" && child.view.hasAspectRatioPlots()
+                    ? fitSideLegendHeight(size, child.legends)
+                    : size;
+            };
 
-        return this._cache(`size/directionSizes/${direction}`, () => {
             const visibleChildren = this.visibleChildren;
             return this.layoutGrid[
                 direction == "column" ? "colIndices" : "rowIndices"
@@ -938,14 +929,14 @@ export default class GridView extends ContainerView {
                     const alignment = this.alignsChild(child.view, channel)
                         ? child.view.getAlignment(channel)
                         : {
-                              before: occupied[edges[0][1]],
-                              after: occupied[edges[1][1]],
+                              before: occupied[before],
+                              after: occupied[after],
                           };
                     const overhang = this.getChildOverhangAndPadding(child);
-                    for (const [edge, side] of edges) {
-                        insets[edge] = Math.max(insets[edge], alignment[edge]);
-                        totals[edge] = Math.max(totals[edge], overhang[side]);
-                    }
+                    insets.before = Math.max(insets.before, alignment.before);
+                    insets.after = Math.max(insets.after, alignment.after);
+                    totals.before = Math.max(totals.before, overhang[before]);
+                    totals.after = Math.max(totals.after, overhang[after]);
                 }
 
                 const structural = this.getTrackSizeAndInsets(
@@ -1013,7 +1004,7 @@ export default class GridView extends ContainerView {
         if (!anchor) {
             return super.getAlignment(channel);
         }
-        return this._cache("size/alignment/" + channel, () => {
+        return measure(this, channel, () => {
             const direction = channel === "x" ? "column" : "row";
             const index = this.visibleChildren.findIndex(
                 (child) => child.view === anchor
@@ -1117,7 +1108,7 @@ export default class GridView extends ContainerView {
 
     /** @override */
     getLayoutFootprints() {
-        return this._cache("layoutFootprints", () => {
+        return getCachedOrCall(this, "layoutFootprints", () => {
             /** @type {ReturnType<View["getLayoutFootprints"]>} */
             const footprints = [];
             /** @param {View} view @param {Rectangle} coords @param {boolean} [chrome] */
@@ -1199,28 +1190,19 @@ export default class GridView extends ContainerView {
      * @param {Direction} direction
      */
     getFlexItems(direction) {
-        const sizes = this.#getSizes(direction);
-
-        /** @type {import("../layout/flexLayout.js").SizeDef[]} */
-        const items = [];
-
-        for (const [i, size] of sizes.entries()) {
-            if (i > 0) {
-                // Spacing
-                items.push({ px: this.#spacing, grow: 0 });
+        return measure(this, direction + "FlexItems", () => {
+            /** @type {import("../layout/flexLayout.js").SizeDef[]} */
+            const items = [];
+            for (const size of this.#getSizes(direction)) {
+                if (items.length) items.push({ px: this.#spacing, grow: 0 });
+                items.push(
+                    addPxToSizeDef(size.flexBefore, size.axisBefore),
+                    size.view,
+                    addPxToSizeDef(size.flexAfter, size.axisAfter)
+                );
             }
-
-            // Axis/padding
-            items.push(addPxToSizeDef(size.flexBefore, size.axisBefore));
-
-            // View
-            items.push(size.view);
-
-            // Axis/padding
-            items.push(addPxToSizeDef(size.flexAfter, size.axisAfter));
-        }
-
-        return items;
+            return items;
+        });
     }
 
     /**
@@ -1241,12 +1223,12 @@ export default class GridView extends ContainerView {
                 : undefined;
         const usePreferredAsViewSlot =
             preferredSize && this.#getSizes(direction).length === 1;
-        const items = this.getFlexItems(direction);
+        let items = this.getFlexItems(direction);
         if (usePreferredAsViewSlot) {
             const slot = this.getViewSlot(0);
-            items[slot] = combinePreferredAndContentSize(
-                preferredSize,
-                items[slot]
+            items = items.with(
+                slot,
+                combinePreferredAndContentSize(preferredSize, items[slot])
             );
         }
 
@@ -1265,29 +1247,31 @@ export default class GridView extends ContainerView {
      * @return {Padding}
      */
     getOverhang() {
-        return this.getGridOverhang()
-            .add(this.#getSharedGuideOverhang())
-            .add(this.getStructuralOverhang());
+        return measure(this, "overhang", () =>
+            this.getGridOverhang()
+                .add(this.#getSharedGuideOverhang())
+                .add(this.getStructuralOverhang())
+        );
     }
 
     /** @override */
     getStructuralOverhang() {
-        if (!this.visibleChildren.length) {
-            return Padding.zero();
-        }
-        const x = this.getAlignmentAnchor("x")
-            ? this.getAlignment("x")
-            : {
-                  before: this.#getSizes("column").at(0).structuralBefore,
-                  after: this.#getSizes("column").at(-1).structuralAfter,
-              };
-        const y = this.getAlignmentAnchor("y")
-            ? this.getAlignment("y")
-            : {
-                  before: this.#getSizes("row").at(0).structuralBefore,
-                  after: this.#getSizes("row").at(-1).structuralAfter,
-              };
-        return new Padding(y.before, x.after, y.after, x.before);
+        return measure(this, "structuralOverhang", () => {
+            const cols = this.#getSizes("column");
+            const rows = this.#getSizes("row");
+            if (!cols.length || !rows.length) {
+                return Padding.zero();
+            }
+
+            const x = this.getAlignmentAnchor("x") && this.getAlignment("x");
+            const y = this.getAlignmentAnchor("y") && this.getAlignment("y");
+            return new Padding(
+                y?.before ?? rows[0].structuralBefore,
+                x?.after ?? cols.at(-1).structuralAfter,
+                y?.after ?? rows.at(-1).structuralAfter,
+                x?.before ?? cols[0].structuralBefore
+            );
+        });
     }
 
     /** @protected */
@@ -1328,7 +1312,7 @@ export default class GridView extends ContainerView {
      * @returns {FlexDimensions}
      */
     getSize() {
-        return this._cache("size", () => {
+        return measure(this, "size", () => {
             const height = this.#getFlexSize("row");
             return new FlexDimensions(
                 this.#getFlexSize("column"),
@@ -1344,7 +1328,7 @@ export default class GridView extends ContainerView {
      * @returns {boolean}
      */
     hasAspectRatioPlots() {
-        return this._cache("size/aspectRatioPlots", () =>
+        return measure(this, "aspectRatioPlots", () =>
             this.visibleChildren.some(({ view }) => view.hasAspectRatioPlots())
         );
     }
@@ -1377,7 +1361,6 @@ export default class GridView extends ContainerView {
                 throw new Error("Shared legend layout did not settle.");
             }
             changed = true;
-            this.invalidateSizeCache();
             plotCoords = coords.shrink(this.#getSharedGuideOverhang());
         }
 
@@ -1460,6 +1443,7 @@ export default class GridView extends ContainerView {
                         columnLayout.growth,
                         rowLayout.growth
                     ) === true;
+                if (viewLayoutChanged) refreshMeasurements();
                 const legendLayoutChanged = gridChild.prepareLegendLayoutSize(
                     availableWidth,
                     availableHeight
@@ -1478,7 +1462,6 @@ export default class GridView extends ContainerView {
             }
 
             changed = true;
-            this.invalidateSizeCache();
         }
 
         throw new Error("Grid layout did not settle.");
@@ -1490,8 +1473,8 @@ export default class GridView extends ContainerView {
      * @param {import("../../types/rendering.js").RenderingOptions} [options]
      */
     arrange(context, coords, options = {}) {
-        this._invalidateCacheByPrefix("trackPlotGeometry");
-        this._invalidateCacheByPrefix("layoutFootprints");
+        invalidatePrefix(this, "trackPlotGeometry");
+        invalidatePrefix(this, "layoutFootprints");
         if (!this.isConfiguredVisible()) {
             return;
         }

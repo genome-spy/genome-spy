@@ -84,7 +84,6 @@ export async function applyVisibilityUpdate(root, target, write) {
  */
 export async function refreshVisibility(root, affected) {
     const context = root.context;
-    root._invalidateCacheByPrefix("size", "progeny");
     root.visit((view) => {
         if (!view.isVisible()) {
             view.facetCoords.clear();
@@ -100,7 +99,6 @@ export async function refreshVisibility(root, affected) {
     const visible = (/** @type {View} */ view) => required.has(view);
     const reflowAfterLoading = () => {
         if (!context.requestVisibilityRefresh) return;
-        root._invalidateCacheByPrefix("size", "progeny");
         context.requestLayoutReflow();
     };
     if (affected) {

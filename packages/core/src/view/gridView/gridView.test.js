@@ -389,10 +389,7 @@ describe("GridView separators", () => {
      * @param {number} height
      */
     const renderForLayoutHeight = (view, height) => {
-        const context = new NoOpRenderingContext({ picking: false });
-        view.arrange(context, Rectangle.create(0, 0, 200, height), {
-            firstFacet: true,
-        });
+        renderToLayout(view, Rectangle.create(0, 0, 200, height));
     };
 
     test("vconcat draws only horizontal separators", async () => {
@@ -436,7 +433,6 @@ describe("GridView separators", () => {
         };
         heightDependentChild.getOverhang = () =>
             new Padding(0, 0, 0, preparedHeight >= 50 ? 30 : 0);
-        view._invalidateCacheByPrefix("size");
 
         renderForLayoutHeight(view, 300);
 

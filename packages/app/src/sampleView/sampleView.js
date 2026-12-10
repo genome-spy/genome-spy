@@ -134,6 +134,8 @@ export default class SampleView extends ContainerView {
     /** @type {number} */
     #preparedLayoutHeight = 0;
 
+    #summaryHeight = 0;
+
     /** @type {SampleGridChild} */
     #gridChild;
 
@@ -592,8 +594,7 @@ export default class SampleView extends ContainerView {
             getSampleHierarchy: () => this.sampleHierarchy,
             getHeight: () =>
                 this.#preparedLayoutHeight || this.childCoords.height,
-            getSummaryHeight: () =>
-                this.#gridChild?.summaryViews.getSize().height.px,
+            getSummaryHeight: () => this.#summaryHeight,
             onLocationUpdate: ({ sampleHeight }) => {
                 this.#sampleHeightParam?.(sampleHeight);
                 this.#syncRowScale();
@@ -647,7 +648,6 @@ export default class SampleView extends ContainerView {
                     if (this.disposed) return;
                     this.locationManager.reset();
                     this.#summaryMembership?.set(this.#getSummaryGroups());
-                    this.invalidateSizeCache();
                     this.sampleGroupView?.updateGroups();
                     this.#updateVisibleSamplesParam();
                     this.#updateVisibleSampleMetadataParam();
@@ -869,6 +869,7 @@ export default class SampleView extends ContainerView {
         const previousRight = chrome.getRightReserve(previousLocations);
 
         this.#preparedLayoutHeight = height;
+        this.#summaryHeight = this.#gridChild.summaryViews.getSize().height.px;
 
         const nextLocations = this.locationManager.getLocations();
         const chromeChanged =
@@ -927,20 +928,12 @@ export default class SampleView extends ContainerView {
      * @override
      */
     getSize() {
-        return this._cache("size/size2", () => {
-            const superSize = super.getSize();
-
-            /** @param {import("@genome-spy/core/view/view.js").default} view */
-            const total = (view) =>
-                view
-                    .getSize()
-                    .addPadding(view.getOverhang())
-                    .addPadding(view.getPadding());
-
-            const width = total(this.#gridChild.view).width;
-
-            return new FlexDimensions(width, superSize.height);
-        });
+        const { view } = this.#gridChild;
+        const { width } = view
+            .getSize()
+            .addPadding(view.getOverhang())
+            .addPadding(view.getPadding());
+        return new FlexDimensions(width, super.getSize().height);
     }
 
     /**
@@ -1330,7 +1323,7 @@ export default class SampleView extends ContainerView {
             clip: createClipOptions(coords.expand(summaryOverhang), true, true),
         };
 
-        const summaryHeight = summaryViews.getSize().height.px;
+        const summaryHeight = this.#summaryHeight;
 
         for (const [i, summaryLocation] of locations.summaries.entries()) {
             const y = () => {
@@ -1369,6 +1362,7 @@ export default class SampleView extends ContainerView {
         if (!this.isConfiguredVisible()) {
             return;
         }
+        this.#summaryHeight = this.#gridChild.summaryViews.getSize().height.px;
         super.arrange(context, coords, options);
 
         if (!this.layoutParent) {
@@ -1438,9 +1432,7 @@ export default class SampleView extends ContainerView {
             return;
         }
 
-        const summaryHeight = this.#stickySummaries
-            ? this.#gridChild.summaryViews.getSize().height.px
-            : 0;
+        const summaryHeight = this.#stickySummaries ? this.#summaryHeight : 0;
         const { viewportCoords, contentCoords, effectiveScrollOffset } =
             this.locationManager.getScrollbarLayout(
                 this.childCoords,
