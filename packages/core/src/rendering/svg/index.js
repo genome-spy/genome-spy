@@ -1,6 +1,8 @@
-import { createLayoutResult } from "../../view/layout/layoutResult.js";
-import Rectangle from "../../view/layout/rectangle.js";
-import { RasterizationUnavailableError } from "../rasterization.js";
+import {
+    drawExportLayout,
+    getRasterExportLayout,
+    RasterizationUnavailableError,
+} from "../rasterization.js";
 import SvgViewRenderingContext from "./svgViewRenderingContext.js";
 import { createNativeTextMetricsProvider } from "../nativeTextMetrics.js";
 import { prepareTextMetrics } from "../nativeTextMetrics.js";
@@ -16,6 +18,7 @@ import { prepareTextMetrics } from "../nativeTextMetrics.js";
  * @param {number} options.logicalHeight
  * @param {string | null} [options.background]
  * @param {import("../../fonts/textMetrics.js").TextMetricsProvider} [options.textMetrics]
+ * @param {import("../../view/layout/layoutResult.js").default} [options.layoutResult]
  * @returns {{svg: SVGSVGElement, warnings: string[]}}
  */
 export function createSvg({
@@ -24,6 +27,7 @@ export function createSvg({
     logicalHeight,
     background = "white",
     textMetrics = viewRoot.context.textMetrics,
+    layoutResult,
 }) {
     const renderingContext = new SvgViewRenderingContext(
         { picking: false },
@@ -35,12 +39,12 @@ export function createSvg({
         }
     );
 
-    const layoutResult = createLayoutResult(
+    getRasterExportLayout({
         viewRoot,
-        Rectangle.create(0, 0, logicalWidth, logicalHeight),
-        { renderingOptions: { firstFacet: true } }
-    );
-    layoutResult.collectRenderCommands(renderingContext);
+        layoutResult,
+        logicalWidth,
+        logicalHeight,
+    }).collectRenderCommands(renderingContext);
 
     return {
         svg: renderingContext.getSvg(),
@@ -56,12 +60,14 @@ export function createSvg({
  * @param {import("../../view/view.js").default} options.viewRoot
  * @param {number} options.logicalWidth
  * @param {number} options.logicalHeight
+ * @param {import("../renderingBackend.js").BeginExportLayout} [options.beginExportLayout]
  * @returns {Promise<import("../../types/embedApi.js").SvgExportAnalysis>}
  */
 export async function analyzeSvgExport({
     viewRoot,
     logicalWidth,
     logicalHeight,
+    beginExportLayout,
 }) {
     const textMetrics = await prepareSvgTextMetrics(viewRoot);
     const renderingContext = new SvgViewRenderingContext(
@@ -74,14 +80,19 @@ export async function analyzeSvgExport({
         }
     );
 
-    renderingContext.beginInstanceCounting();
-    const layoutResult = createLayoutResult(
-        viewRoot,
-        Rectangle.create(0, 0, logicalWidth, logicalHeight),
-        { renderingOptions: { firstFacet: true } }
+    drawExportLayout(
+        {
+            beginExportLayout,
+            viewRoot,
+            logicalWidth,
+            logicalHeight,
+        },
+        (layoutResult) => {
+            renderingContext.beginInstanceCounting();
+            layoutResult.collectRenderCommands(renderingContext);
+            renderingContext.endInstanceCounting();
+        }
     );
-    layoutResult.collectRenderCommands(renderingContext);
-    renderingContext.endInstanceCounting();
 
     return {
         layers: Array.from(
@@ -111,6 +122,7 @@ export async function analyzeSvgExport({
  * @param {number} options.logicalHeight
  * @param {string | null} [options.background]
  * @param {import("../../types/embedApi.js").SvgRasterizationOptions} [options.rasterization]
+ * @param {import("../renderingBackend.js").BeginExportLayout} [options.beginExportLayout]
  */
 export async function createSvgExport(options) {
     return createRasterizedSvg({
@@ -132,6 +144,7 @@ export async function createSvgExport(options) {
  * @param {number} [options.maxVectorInstances]
  * @param {number} [options.pixelRatio]
  * @param {import("../../fonts/textMetrics.js").TextMetricsProvider} [options.textMetrics]
+ * @param {import("../renderingBackend.js").BeginExportLayout} [options.beginExportLayout]
  */
 export async function createRasterizedSvg({
     viewRoot,
@@ -142,6 +155,7 @@ export async function createRasterizedSvg({
     maxVectorInstances,
     pixelRatio = 2,
     textMetrics,
+    beginExportLayout,
 }) {
     textMetrics ??= await prepareSvgTextMetrics(viewRoot);
     validateRasterizationOptions({ maxVectorInstances, pixelRatio });
@@ -157,76 +171,104 @@ export async function createRasterizedSvg({
             textMetrics,
         }
     );
-    const coords = Rectangle.create(0, 0, logicalWidth, logicalHeight);
-    const layoutResult = createLayoutResult(viewRoot, coords, {
-        renderingOptions: { firstFacet: true },
-    });
-
-    if (maxVectorInstances != null) {
-        renderingContext.beginInstanceCounting();
-        layoutResult.collectRenderCommands(renderingContext);
-        renderingContext.endInstanceCounting();
-    }
-
-    layoutResult.collectRenderCommands(renderingContext);
-    const runs = renderingContext.getRasterRuns();
     const requiresRasterization = (
         /** @type {import("./svgViewRenderingContext.js").SvgRasterRun} */ run
     ) =>
         run.marks
             .values()
             .some((mark) => renderingContext.requiresRasterization(mark));
-    if (runs.length) {
-        try {
+    /** @type {(() => void) | undefined} */
+    let release;
+
+    /** @param {import("../renderingBackend.js").LayoutResult} layout */
+    const draw = (layout) => {
+        if (maxVectorInstances != null) {
+            renderingContext.beginInstanceCounting();
+            layout.collectRenderCommands(renderingContext);
+            renderingContext.endInstanceCounting();
+        }
+        layout.collectRenderCommands(renderingContext);
+        const runs = renderingContext.getRasterRuns();
+        if (!runs.length) return { runs };
+
+        // Freeze the export geometry before rasterization can yield.
+        release = layout.freezePresentation();
+        const pendingRaster = (async () => {
             if (!rasterizeSvgRuns) {
                 throw new RasterizationUnavailableError(
                     "No SVG rasterizer is available."
                 );
             }
-            await rasterizeSvgRuns({
+            return rasterizeSvgRuns({
                 runs,
                 viewRoot,
-                layoutResult,
+                layoutResult: layout,
                 textMetrics,
                 logicalWidth,
                 logicalHeight,
                 pixelRatio,
+                beginExportLayout,
             });
-        } catch (error) {
-            if (error instanceof RasterizationUnavailableError) {
-                if (runs.some(requiresRasterization)) {
-                    throw new RasterizationUnavailableError(
-                        "SVG export requires a raster rendering backend for raster marks.",
-                        { cause: error }
-                    );
-                }
-                return createVectorRasterizationFallback({
-                    viewRoot,
-                    logicalWidth,
-                    logicalHeight,
-                    background,
-                    textMetrics,
-                });
-            }
-            throw error;
-        }
-    }
-
-    return {
-        svg: renderingContext.getSvg(),
-        warnings: renderingContext.getWarnings(),
-        rasterized: runs.map((run) => ({
-            targets: Array.from(run.marks, (mark) => ({
-                markType: mark.getType(),
-                instanceCount: renderingContext.getVisibleInstanceCount(mark),
-            })),
-            reason: requiresRasterization(run)
-                ? /** @type {const} */ ("raster-mark")
-                : /** @type {const} */ ("instance-threshold"),
-            ...(maxVectorInstances != null && { maxVectorInstances }),
-            pixelRatio,
-        })),
+        })();
+        return { runs, fallbackLayout: layout, pendingRaster };
     };
+
+    try {
+        const { runs, fallbackLayout, pendingRaster } = drawExportLayout(
+            {
+                viewRoot,
+                beginExportLayout,
+                logicalWidth,
+                logicalHeight,
+                // Hybrid output owns the layout it freezes.
+                acceptLayout: (layout) =>
+                    maxVectorInstances == null &&
+                    !layout.hasMark((mark) =>
+                        renderingContext.requiresRasterization(mark)
+                    ),
+            },
+            draw
+        );
+
+        try {
+            if (pendingRaster) await pendingRaster;
+        } catch (error) {
+            if (!(error instanceof RasterizationUnavailableError)) throw error;
+            if (runs.some(requiresRasterization)) {
+                throw new RasterizationUnavailableError(
+                    "SVG export requires a raster rendering backend for raster marks.",
+                    { cause: error }
+                );
+            }
+            return createVectorRasterizationFallback({
+                viewRoot,
+                logicalWidth,
+                logicalHeight,
+                background,
+                textMetrics,
+                layoutResult: fallbackLayout,
+            });
+        }
+
+        return {
+            svg: renderingContext.getSvg(),
+            warnings: renderingContext.getWarnings(),
+            rasterized: runs.map((run) => ({
+                targets: Array.from(run.marks, (mark) => ({
+                    markType: mark.getType(),
+                    instanceCount:
+                        renderingContext.getVisibleInstanceCount(mark),
+                })),
+                reason: requiresRasterization(run)
+                    ? /** @type {const} */ ("raster-mark")
+                    : /** @type {const} */ ("instance-threshold"),
+                ...(maxVectorInstances != null && { maxVectorInstances }),
+                pixelRatio,
+            })),
+        };
+    } finally {
+        release?.();
+    }
 }
 
 /** @param {import("../../view/view.js").default} viewRoot */

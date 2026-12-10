@@ -1,3 +1,22 @@
+/** @type {WeakMap<import("../../types/rendering.js").ClipOptions, import("../../types/rendering.js").ClipOptions>} */
+const presentedClips = new WeakMap();
+
+/**
+ * Resolves the rectangle of a clip for immediate consumption.
+ * @param {import("../../types/rendering.js").ClipOptions | undefined} clip
+ */
+export function presentClip(clip) {
+    if (!clip) return;
+    const rect = clip.rect.presented();
+    if (rect === clip.rect) return clip;
+    let presented = presentedClips.get(clip);
+    if (!presented) {
+        presented = { ...clip, rect };
+        presentedClips.set(clip, presented);
+    }
+    return presented;
+}
+
 /**
  * @param {import("../../types/rendering.js").RenderingOptions} options
  * @returns {import("../../types/rendering.js").ClipOptions | undefined}
@@ -28,7 +47,9 @@ export function clipOptionsEqual(a, b) {
         return false;
     } else {
         return (
-            a.clipX === b.clipX && a.clipY === b.clipY && a.rect.equals(b.rect)
+            a.clipX === b.clipX &&
+            a.clipY === b.clipY &&
+            a.rect.sharesPresentation(b.rect)
         );
     }
 }
@@ -89,16 +110,7 @@ export function combineClipOptions(current, next) {
               ? next.rect
               : current.rect;
 
-    return createClipOptions(
-        current.rect.modify({
-            x: () => xRect.x,
-            y: () => yRect.y,
-            width: () => xRect.width,
-            height: () => yRect.height,
-        }),
-        clipX,
-        clipY
-    );
+    return createClipOptions(xRect.withVerticalSpan(yRect), clipX, clipY);
 }
 
 /**

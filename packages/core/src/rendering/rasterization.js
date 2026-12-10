@@ -3,24 +3,60 @@ import Rectangle from "../view/layout/rectangle.js";
 import { renderingModules } from "./renderingModuleRegistry.js";
 
 /**
- * @param {Pick<import("./renderingBackend.js").SvgRunRasterizationOptions, "viewRoot" | "layoutResult" | "logicalWidth" | "logicalHeight" | "pixelRatio">} options
+ * Arranges temporary exports in logical pixels. The renderer applies the
+ * output scale to the completed layout.
+ * @param {Pick<import("./renderingBackend.js").SvgRunRasterizationOptions, "viewRoot" | "layoutResult" | "logicalWidth" | "logicalHeight"> & {pixelRatio?: number}} options
  */
 export function getRasterExportLayout({
     viewRoot,
     layoutResult,
     logicalWidth,
     logicalHeight,
-    pixelRatio,
 }) {
-    if (pixelRatio === 1 && layoutResult) return layoutResult;
-    return createLayoutResult(
-        viewRoot,
-        Rectangle.create(0, 0, logicalWidth, logicalHeight),
-        {
-            devicePixelRatio: pixelRatio,
-            renderingOptions: { firstFacet: true },
-        }
+    return (
+        layoutResult ??
+        createLayoutResult(
+            viewRoot,
+            Rectangle.create(0, 0, logicalWidth, logicalHeight),
+            { renderingOptions: { firstFacet: true } }
+        )
     );
+}
+
+/**
+ * Borrows a compatible settled layout or restores the screen after drawing.
+ * Encoding can outlive the synchronous draw.
+ * @template T
+ * @param {Pick<import("./renderingBackend.js").RasterExportOptions, "beginExportLayout" | "viewRoot"> & import("./renderingBackend.js").ExportLayoutRequest} options
+ * @param {(layout: import("../view/layout/layoutResult.js").default) => T} draw
+ */
+export function drawExportLayout(options, draw) {
+    const scope = options.beginExportLayout?.(options);
+    try {
+        return draw(
+            getRasterExportLayout({
+                ...options,
+                layoutResult: scope?.layoutResult,
+            })
+        );
+    } finally {
+        scope?.restore?.();
+    }
+}
+
+/**
+ * @param {HTMLCanvasElement} canvas
+ * @param {string} mimeType
+ * @param {string} errorMessage
+ * @returns {Promise<Blob>}
+ */
+export function encodeCanvas(canvas, mimeType, errorMessage) {
+    return new Promise((resolve, reject) => {
+        canvas.toBlob((blob) => {
+            if (blob) resolve(blob);
+            else reject(new Error(errorMessage));
+        }, mimeType);
+    });
 }
 
 /**
@@ -115,7 +151,18 @@ export async function rasterizeSvgRunsUsingBackend(backend, options) {
         );
     }
     const rasterizeSvgRuns = canvasModule.createCanvas2DSvgRasterizer();
-    await rasterizeSvgRuns(options);
+    if (!options.beginExportLayout) return rasterizeSvgRuns(options);
+
+    // Reestablish the export dimensions for encoders after the async import.
+    // The rasterizer still draws the presentation captured for the SVG.
+    return drawExportLayout(
+        { ...options, acceptLayout: () => false },
+        (layout) =>
+            rasterizeSvgRuns({
+                ...options,
+                layoutResult: options.layoutResult ?? layout,
+            })
+    );
 }
 
 /** @param {unknown} cause */

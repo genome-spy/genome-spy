@@ -3,6 +3,7 @@ import ViewRenderingContext from "../../view/renderingContext/viewRenderingConte
 import {
     getViewClipFlags,
     normalizeClipOptions,
+    presentClip,
 } from "../../view/renderingContext/clipOptions.js";
 import { RASTER_COORDINATE_OFFSET } from "../renderingConstants.js";
 import Rectangle from "../../view/layout/rectangle.js";
@@ -395,7 +396,7 @@ export default class WebGpuViewRenderingContext extends ViewRenderingContext {
                 state.generatedRectangles
             );
         }
-        writeDrawRect(state.viewport, state.ownerCoords);
+        writeDrawRect(state.viewport, state.ownerCoords.presented());
         const viewOpacity =
             this.globalOptions.applyViewOpacity === false
                 ? 1
@@ -434,7 +435,7 @@ export default class WebGpuViewRenderingContext extends ViewRenderingContext {
         // stable Rectangle whose accessors change during interaction. The
         // WebGL path reevaluates that range for every draw; a retained WebGPU
         // config must be rebuilt when the numeric range changes.
-        const { width, height } = state.ownerCoords;
+        const { width, height } = state.ownerCoords.presented();
         const bounds = state.configBounds;
         const geometryChanged =
             width !== bounds?.width || height !== bounds?.height;
@@ -451,7 +452,7 @@ export default class WebGpuViewRenderingContext extends ViewRenderingContext {
             state.translation = measurePerformance("markConfiguration", () =>
                 createWebGpuMarkConfig(
                     state.mark,
-                    state.ownerCoords,
+                    state.ownerCoords.presented(),
                     packed.data,
                     createPlacementIndexConfig(state)
                 )
@@ -822,15 +823,15 @@ function createPlacementIndexConfig(state) {
  */
 function refreshVisibleRange(occurrence, state, draw) {
     if (draw.visibleRange) {
-        const clip = occurrence.clip;
+        const clip = presentClip(occurrence.clip);
         const xCoords =
             draw.visibleRange.cullX && clip?.clipX
                 ? clip.rect
-                : occurrence.coords;
+                : occurrence.coords.presented();
         const yCoords =
             draw.visibleRange.cullY && clip?.clipY
                 ? clip.rect
-                : occurrence.coords;
+                : occurrence.coords.presented();
         const x = xCoords.x;
         const y = yCoords.y;
         draw.visibleRange.x1 =
@@ -860,7 +861,7 @@ function writeDrawRect(target, source) {
  */
 function writeOccurrencePlacements(state, canvas, rectangles) {
     for (const occurrence of state.occurrences) {
-        const target = occurrence.markCoords;
+        const target = occurrence.markCoords.presented();
         const offset = occurrence.placementIndex * 4;
         rectangles[offset] = target.x / canvas.width;
         rectangles[offset + 1] = target.y / canvas.height;
@@ -875,15 +876,14 @@ function writeOccurrencePlacements(state, canvas, rectangles) {
  * @param {{width: number, height: number}} canvas
  */
 function writeOccurrenceScissor(occurrence, scissor, canvas) {
-    const clip = occurrence.clip;
+    const clip = presentClip(occurrence.clip);
     const markClip = occurrence.markClip;
     scissor.x = clip?.clipX ? clip.rect.x : 0;
     scissor.y = clip?.clipY ? clip.rect.y : 0;
     scissor.width = clip?.clipX ? clip.rect.width : canvas.width;
     scissor.height = clip?.clipY ? clip.rect.height : canvas.height;
     if (markClip === true || markClip === "x") {
-        const x = occurrence.coords.x;
-        const width = occurrence.coords.width;
+        const { x, width } = occurrence.coords.presented();
         const left = clip?.clipX ? Math.max(scissor.x, x) : x;
         scissor.width = clip?.clipX
             ? Math.min(scissor.x + scissor.width, x + width) - left
@@ -891,8 +891,7 @@ function writeOccurrenceScissor(occurrence, scissor, canvas) {
         scissor.x = left;
     }
     if (markClip === true || markClip === "y") {
-        const y = occurrence.coords.y;
-        const height = occurrence.coords.height;
+        const { y, height } = occurrence.coords.presented();
         const top = clip?.clipY ? Math.max(scissor.y, y) : y;
         scissor.height = clip?.clipY
             ? Math.min(scissor.y + scissor.height, y + height) - top
@@ -949,13 +948,13 @@ function writeScopeBounds(command, target) {
         return;
     }
 
-    const first = command.coords[0];
+    const first = command.coords[0].presented();
     let x1 = first.x;
     let y1 = first.y;
     let x2 = x1 + first.width;
     let y2 = y1 + first.height;
     for (let index = 1; index < command.coords.length; index++) {
-        const coords = command.coords[index];
+        const coords = command.coords[index].presented();
         x1 = Math.min(x1, coords.x);
         y1 = Math.min(y1, coords.y);
         x2 = Math.max(x2, coords.x + coords.width);

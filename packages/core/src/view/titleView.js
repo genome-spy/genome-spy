@@ -474,16 +474,10 @@ export function getTitleCoords(viewportCoords, guideCoords, titleSpec) {
     switch (titleSpec.orient) {
         case "top":
         case "bottom":
-            return guideCoords.modify({
-                x: () => viewportCoords.x,
-                width: () => viewportCoords.width,
-            });
+            return viewportCoords.withVerticalSpan(guideCoords);
         case "left":
         case "right":
-            return guideCoords.modify({
-                y: () => viewportCoords.y,
-                height: () => viewportCoords.height,
-            });
+            return guideCoords.withVerticalSpan(viewportCoords);
         default:
             return viewportCoords;
     }

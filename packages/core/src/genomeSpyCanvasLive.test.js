@@ -98,6 +98,7 @@ test("immediate exports use the updated canvas dimensions", async () => {
         expect(await genomeSpy.launch()).toBe(true);
         expect(genomeSpy.getLogicalCanvasSize().width).toBe(100);
         const width = genomeSpy.getParam("trackWidth");
+        const arrange = vi.spyOn(genomeSpy.viewRoot, "arrange");
 
         width.setValue(120);
         const { blob } = await genomeSpy.exportSvg();
@@ -107,10 +108,207 @@ test("immediate exports use the updated canvas dimensions", async () => {
             reader.readAsText(blob);
         });
         expect(text).toContain('viewBox="0 0 120 20"');
+        expect(arrange).toHaveBeenCalledOnce();
 
+        arrange.mockClear();
         width.setValue(140);
         await genomeSpy.exportRaster({ pixelRatio: 1 });
         expect(contexts.at(-1).canvas.width).toBe(140);
+        expect(arrange).toHaveBeenCalledOnce();
+    } finally {
+        genomeSpy.destroy();
+        container.remove();
+    }
+});
+
+test("picking observes a scroll offset before the next animation frame", async () => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const api = await embed(
+        container,
+        {
+            padding: 0,
+            vconcat: [
+                {
+                    spacing: 0,
+                    viewportHeight: 80,
+                    vconcat: ["top", "bottom"].map((id) => ({
+                        data: { values: [{ id }] },
+                        width: 120,
+                        height: 80,
+                        mark: { type: "rect", tooltip: { handler: "default" } },
+                    })),
+                },
+            ],
+        },
+        { renderer: "canvas" }
+    );
+    try {
+        flushAnimationFrames(1);
+        const bar =
+            /** @type {import("./view/gridView/scrollbar.js").default} */ (
+                /** @type {import("./view/view.js").default} */ (
+                    api.debug.getViewRoot()
+                )
+                    .getDescendants()
+                    .find((view) => view.name === "scrollbar-vertical")
+            );
+        const canvas = container.querySelector("canvas");
+        vi.spyOn(canvas, "clientWidth", "get").mockReturnValue(120);
+        vi.spyOn(canvas, "clientHeight", "get").mockReturnValue(80);
+        const marks = api.views.root().marks;
+        const point = { x: 30, y: 30 };
+        expect(await marks.pick(point)).toMatchObject({
+            status: "hit",
+            hit: { datum: { id: "top" } },
+        });
+
+        bar.setViewportOffset(80);
+        expect(await marks.pick(point)).toMatchObject({
+            status: "hit",
+            hit: { datum: { id: "bottom" } },
+        });
+    } finally {
+        api.finalize();
+        container.remove();
+    }
+});
+
+test("replays matching export layouts after a scroll", async () => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const api = await embed(
+        container,
+        {
+            padding: 0,
+            vconcat: [
+                {
+                    spacing: 0,
+                    viewportHeight: 80,
+                    vconcat: ["top", "bottom"].map((id) => ({
+                        data: { values: [{ id }] },
+                        width: 120,
+                        height: 80,
+                        mark: "rect",
+                        encoding: {
+                            fill: { value: id === "top" ? "red" : "blue" },
+                        },
+                    })),
+                },
+            ],
+        },
+        { renderer: "canvas" }
+    );
+    try {
+        flushAnimationFrames(1);
+        const root = /** @type {import("./view/view.js").default} */ (
+            api.debug.getViewRoot()
+        );
+        const bar =
+            /** @type {import("./view/gridView/scrollbar.js").default} */ (
+                root
+                    .getDescendants()
+                    .find((view) => view.name === "scrollbar-vertical")
+            );
+        bar.setViewportOffset(80);
+        const arrange = vi.spyOn(root, "arrange");
+        await api.imageExport.raster({ pixelRatio: 1 });
+        expect(contexts.at(-1).fillRect).toHaveBeenCalled();
+        const { blob } = await api.imageExport.svg();
+        const contents = await new Promise((resolve) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.readAsText(blob);
+        });
+        const template = document.createElement("template");
+        template.innerHTML = String(contents);
+        const top = template.content.querySelector('g[fill="red"]');
+        const bottom = template.content.querySelector('g[fill="blue"]');
+        expect(top.getAttribute("clip-path")).toBeTruthy();
+        expect(
+            Number(bottom.querySelector("rect").getAttribute("y"))
+        ).toBeCloseTo(0, 0);
+        expect(Number(top.querySelector("rect").getAttribute("y"))).toBeCloseTo(
+            -80,
+            0
+        );
+        await api.imageExport.analyzeSvg();
+        expect(api.exportCanvas()).toBe("data:image/png;base64,canvas2d");
+        expect(arrange).not.toHaveBeenCalled();
+
+        await api.imageExport.raster({ pixelRatio: 2 });
+        expect(contexts.at(-1).canvas.width).toBe(240);
+        expect(contexts.at(-1).canvas.height).toBe(160);
+        expect(arrange).not.toHaveBeenCalled();
+
+        await api.imageExport.raster({ logicalWidth: 140, pixelRatio: 2 });
+        expect(contexts.at(-1).canvas.width).toBe(280);
+        expect(arrange).toHaveBeenCalledTimes(2);
+        expect(api.getLogicalCanvasSize().width).toBe(120);
+        expect(bar.viewportOffset).toBe(80);
+    } finally {
+        api.finalize();
+        container.remove();
+    }
+});
+
+test("restores interactive scroll geometry before raster encoding completes", async () => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const genomeSpy = new GenomeSpy(
+        container,
+        {
+            padding: 0,
+            data: { values: [{}] },
+            vconcat: [
+                {
+                    name: "scroll",
+                    width: 120,
+                    height: 300,
+                    viewportHeight: { px: 80, anchor: "end" },
+                    mark: "rect",
+                },
+            ],
+        },
+        { renderer: "canvas" }
+    );
+    /** @type {BlobCallback | undefined} */
+    let finishEncoding;
+    try {
+        expect(await genomeSpy.launch()).toBe(true);
+        const bar =
+            /** @type {import("./view/gridView/scrollbar.js").default} */ (
+                genomeSpy.viewRoot
+                    .getDescendants()
+                    .find((view) => view.name === "scrollbar-vertical")
+            );
+        const track = bar.dataParent;
+        bar.setViewportOffset(120);
+        const previous = track.layoutCoords.snapshot();
+        const canvasSize = genomeSpy.getLogicalCanvasSize();
+        const rootBounds = genomeSpy.viewRoot.layoutCoords.snapshot();
+        vi.mocked(HTMLCanvasElement.prototype.toBlob).mockImplementationOnce(
+            function (callback) {
+                finishEncoding = callback;
+            }
+        );
+        const exported = genomeSpy.exportRaster({
+            logicalWidth: 240,
+            logicalHeight: 160,
+            pixelRatio: 1.25,
+        });
+        await vi.waitFor(() => expect(finishEncoding).toBeTypeOf("function"));
+
+        expect(genomeSpy.getLogicalCanvasSize()).toEqual(canvasSize);
+        expect(track.layoutCoords.snapshot()).toEqual(previous);
+        expect(genomeSpy.viewRoot.layoutCoords.snapshot()).toEqual(rootBounds);
+        expect(bar.viewportOffset).toBe(120);
+
+        bar.setViewportOffset(150);
+        expect(track.layoutCoords.snapshot().y).toBe(previous.y - 30);
+        finishEncoding(new Blob(["png"], { type: "image/png" }));
+        await exported;
+        expect(bar.viewportOffset).toBe(150);
     } finally {
         genomeSpy.destroy();
         container.remove();

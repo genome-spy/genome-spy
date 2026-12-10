@@ -1,5 +1,6 @@
 import {
-    getRasterExportLayout,
+    drawExportLayout,
+    encodeCanvas,
     RasterizationUnavailableError,
 } from "../rasterization.js";
 import renderCanvas2D from "./renderCanvas2D.js";
@@ -15,6 +16,7 @@ import { prepareTextMetrics } from "../nativeTextMetrics.js";
  * @property {number} [pixelRatio]
  * @property {string | null} [clearColor]
  * @property {"image/png"} [mimeType]
+ * @property {import("../renderingBackend.js").BeginExportLayout} [beginExportLayout]
  * @property {import("../../fonts/textMetrics.js").TextMetricsProvider} [textMetrics]
  */
 
@@ -32,17 +34,11 @@ export async function exportRaster(options) {
         options.textMetrics ?? options.viewRoot.context.textMetrics;
     await prepareTextMetrics(textMetrics, options.viewRoot);
     const canvas = renderToCanvas({ ...options, textMetrics });
-    return new Promise((resolve, reject) => {
-        canvas.toBlob((blob) => {
-            if (blob) {
-                resolve(blob);
-            } else {
-                reject(
-                    new Error("Canvas2D could not encode the raster export.")
-                );
-            }
-        }, mimeType);
-    });
+    return encodeCanvas(
+        canvas,
+        mimeType,
+        "Canvas2D could not encode the raster export."
+    );
 }
 
 /**
@@ -83,21 +79,20 @@ function renderToCanvas(options) {
         );
     }
 
-    renderCanvas2D({
-        layoutResult: getRasterExportLayout({
-            viewRoot: options.viewRoot,
-            logicalWidth,
-            logicalHeight,
-            pixelRatio,
-        }),
-        context,
-        width: logicalWidth,
-        height: logicalHeight,
-        devicePixelRatio: pixelRatio,
-        background: options.clearColor ?? null,
-        paint: true,
-        textMetrics:
-            options.textMetrics ?? options.viewRoot.context.textMetrics,
-    });
+    drawExportLayout(
+        { ...options, logicalWidth, logicalHeight },
+        (layoutResult) =>
+            renderCanvas2D({
+                layoutResult,
+                context,
+                width: logicalWidth,
+                height: logicalHeight,
+                devicePixelRatio: pixelRatio,
+                background: options.clearColor ?? null,
+                paint: true,
+                textMetrics:
+                    options.textMetrics ?? options.viewRoot.context.textMetrics,
+            })
+    );
     return canvas;
 }

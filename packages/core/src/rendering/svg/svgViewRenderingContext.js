@@ -2,6 +2,7 @@ import { normalizeLinkArcFade } from "../immediate/linkFading.js";
 import { peek } from "../../utils/arrayUtils.js";
 import {
     normalizeClipOptions,
+    presentClip,
     prepareMarkClipOptionsFromClip,
 } from "../../view/renderingContext/clipOptions.js";
 import ViewRenderingContext from "../../view/renderingContext/viewRenderingContext.js";
@@ -294,6 +295,7 @@ export default class SvgViewRenderingContext extends ViewRenderingContext {
      * @override
      */
     pushView(view, coords) {
+        coords = coords.presented();
         const path = view.getPathString();
         const parentEntry = peek(this.#viewStack);
         const exportExcluded =
@@ -392,7 +394,7 @@ export default class SvgViewRenderingContext extends ViewRenderingContext {
             return;
         }
 
-        const inheritedClip = normalizeClipOptions(options);
+        const inheritedClip = presentClip(normalizeClipOptions(options));
         const markClip = prepareMarkClipOptionsFromClip(
             inheritedClip,
             mark.properties.clip,
@@ -749,7 +751,7 @@ export default class SvgViewRenderingContext extends ViewRenderingContext {
             return undefined;
         }
 
-        const rect = clip.rect.flatten();
+        const rect = clip.rect;
         const x = clip.clipX ? rect.x : 0;
         const y = clip.clipY ? rect.y : 0;
         const width = clip.clipX ? rect.width : this.width;

@@ -11,6 +11,7 @@ import {
     installPointerCapture,
 } from "../../testFixtures/pointerCanvas.js";
 
+const viewportBounds = Rectangle.create(0, 0, 100, 100);
 const readPickingId = vi.fn();
 const OriginalDocument = globalThis.document;
 const OriginalMouseEvent = globalThis.MouseEvent;
@@ -129,9 +130,7 @@ function createPickingHarness({
     });
     const pickerUnitView = Object.create(UnitView.prototype);
     pickerUnitView.mark = mark;
-    pickerUnitView.facetCoords = new Map([
-        [undefined, { containsPoint: () => true }],
-    ]);
+    pickerUnitView.facetCoords = new Map([[undefined, viewportBounds]]);
     pickerUnitView.getLayoutAncestors = () => [scope];
     pickerUnitView.getDataReadout = () => ({
         findDatumByUniqueId: (/** @type {number} */ uniqueId) =>
@@ -431,14 +430,7 @@ describe("InteractionController", () => {
 
         const pickerUnitView = Object.create(UnitView.prototype);
         pickerUnitView.mark = mark;
-        pickerUnitView.facetCoords = new Map([
-            [
-                undefined,
-                /** @type {{ containsPoint: () => boolean }} */ ({
-                    containsPoint: () => true,
-                }),
-            ],
-        ]);
+        pickerUnitView.facetCoords = new Map([[undefined, viewportBounds]]);
         pickerUnitView.getDataReadout = () => ({
             findDatumByUniqueId: (/** @type {number} */ uniqueId) =>
                 uniqueId === 1 ? { id: "datum-1" } : undefined,
@@ -581,9 +573,7 @@ describe("InteractionController", () => {
         };
         const pickerUnitView = Object.create(UnitView.prototype);
         pickerUnitView.mark = mark;
-        pickerUnitView.facetCoords = new Map([
-            [undefined, { containsPoint: () => true }],
-        ]);
+        pickerUnitView.facetCoords = new Map([[undefined, viewportBounds]]);
         pickerUnitView.getDataReadout = () => ({
             findDatumByUniqueId: (/** @type {number} */ uniqueId) =>
                 [1, 2].includes(uniqueId)
@@ -983,14 +973,7 @@ describe("InteractionController", () => {
 
         const pickerUnitView = Object.create(UnitView.prototype);
         pickerUnitView.mark = mark;
-        pickerUnitView.facetCoords = new Map([
-            [
-                undefined,
-                /** @type {{ containsPoint: () => boolean }} */ ({
-                    containsPoint: () => true,
-                }),
-            ],
-        ]);
+        pickerUnitView.facetCoords = new Map([[undefined, viewportBounds]]);
         pickerUnitView.getDataReadout = () => ({
             findDatumByUniqueId: (/** @type {number} */ uniqueId) =>
                 uniqueId === 1 ? { id: "datum-1" } : undefined,
@@ -1396,14 +1379,7 @@ describe("InteractionController", () => {
 
         const pickerUnitView = Object.create(UnitView.prototype);
         pickerUnitView.mark = mark;
-        pickerUnitView.facetCoords = new Map([
-            [
-                undefined,
-                /** @type {{ containsPoint: () => boolean }} */ ({
-                    containsPoint: () => true,
-                }),
-            ],
-        ]);
+        pickerUnitView.facetCoords = new Map([[undefined, viewportBounds]]);
         pickerUnitView.getDataReadout = () => ({
             findDatumByUniqueId: (/** @type {number} */ uniqueId) =>
                 uniqueId === 1 ? { id: "datum-1" } : undefined,
@@ -1633,9 +1609,7 @@ describe("InteractionController", () => {
         });
         const pickerUnitView = Object.create(UnitView.prototype);
         pickerUnitView.mark = mark;
-        pickerUnitView.facetCoords = new Map([
-            [undefined, { containsPoint: () => true }],
-        ]);
+        pickerUnitView.facetCoords = new Map([[undefined, viewportBounds]]);
         pickerUnitView.getDataReadout = () => ({
             findDatumByUniqueId: (/** @type {number} */ uniqueId) =>
                 uniqueId === 1 ? { label: "one" } : undefined,
@@ -1747,9 +1721,7 @@ describe("InteractionController", () => {
         });
         const pickerUnitView = Object.create(UnitView.prototype);
         pickerUnitView.mark = mark;
-        pickerUnitView.facetCoords = new Map([
-            [undefined, { containsPoint: () => true }],
-        ]);
+        pickerUnitView.facetCoords = new Map([[undefined, viewportBounds]]);
         pickerUnitView.getDataReadout = () => ({
             findDatumByUniqueId: (/** @type {number} */ uniqueId) =>
                 uniqueId === 1 ? datum : undefined,
@@ -1834,9 +1806,7 @@ describe("InteractionController", () => {
         });
         const pickerUnitView = Object.create(UnitView.prototype);
         pickerUnitView.mark = mark;
-        pickerUnitView.facetCoords = new Map([
-            [undefined, { containsPoint: () => true }],
-        ]);
+        pickerUnitView.facetCoords = new Map([[undefined, viewportBounds]]);
         pickerUnitView.getDataReadout = () => ({
             findDatumByUniqueId: (/** @type {number} */ uniqueId) =>
                 uniqueId === 1 ? { label: "one" } : undefined,
@@ -1935,9 +1905,7 @@ describe("InteractionController", () => {
         });
         const pickerUnitView = Object.create(UnitView.prototype);
         pickerUnitView.mark = mark;
-        pickerUnitView.facetCoords = new Map([
-            [undefined, { containsPoint: () => true }],
-        ]);
+        pickerUnitView.facetCoords = new Map([[undefined, viewportBounds]]);
         pickerUnitView.getDataReadout = () => ({
             findDatumByUniqueId: (/** @type {number} */ uniqueId) =>
                 uniqueId === 1 ? { label: "one" } : undefined,
@@ -2066,9 +2034,7 @@ describe("InteractionController", () => {
             other.mark = { ...pickerUnitView.mark, unitView: other };
             other.getLayoutAncestors = pickerUnitView.getLayoutAncestors;
             other.getDataReadout = pickerUnitView.getDataReadout;
-            other.facetCoords = new Map([
-                [undefined, { containsPoint: () => false }],
-            ]);
+            other.facetCoords = new Map([[undefined, Rectangle.ZERO]]);
             for (const views of [
                 [pickerUnitView, other],
                 [other, pickerUnitView],
@@ -2121,9 +2087,7 @@ describe("InteractionController", () => {
             const { controller, pickerUnitView } = createPickingHarness({
                 reader: () => 1,
             });
-            pickerUnitView.facetCoords = new Map([
-                [["A"], { containsPoint: () => false }],
-            ]);
+            pickerUnitView.facetCoords = new Map([[["A"], Rectangle.ZERO]]);
             pickerUnitView.getLayoutAncestors = () => [
                 {
                     spec: {
@@ -2141,7 +2105,7 @@ describe("InteractionController", () => {
             const { controller, pickerUnitView } = createPickingHarness({
                 reader: () => 1,
             });
-            const coords = { containsPoint: () => true };
+            const coords = viewportBounds;
             pickerUnitView.facetCoords = new Map([
                 [["sampleA"], coords],
                 [["sampleB"], coords],

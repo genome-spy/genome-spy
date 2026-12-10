@@ -513,7 +513,7 @@ export default class SampleView extends ContainerView {
     #setupInteractionHandlers() {
         const context = this.context;
         this.addInteractionListener("mousemove", (event) => {
-            this.#lastMouseY = event.point.y - this.childCoords.y;
+            this.#lastMouseY = event.point.y - this.childCoords.presented().y;
         });
 
         this.addInteractionListener("mouseleave", () => {
@@ -1326,21 +1326,16 @@ export default class SampleView extends ContainerView {
         const summaryHeight = this.#summaryHeight;
 
         for (const [i, summaryLocation] of locations.summaries.entries()) {
-            const y = () => {
-                const gLoc = summaryLocation.locSize.location;
-                let pos = coords.y + gLoc;
-                return this.#stickySummaries
-                    ? pos +
-                          clamp(
-                              -gLoc,
-                              0,
-                              summaryLocation.locSize.size - summaryHeight
-                          )
-                    : pos;
-            };
-
+            const { locSize } = summaryLocation;
+            const offset = Rectangle.fromPresentation((bounds) => {
+                const y = locSize.location;
+                bounds.y = this.#stickySummaries
+                    ? y + clamp(-y, 0, locSize.size - summaryHeight)
+                    : y;
+            });
             const summaryCoords = coords
-                .modify({ y, height: summaryHeight })
+                .translateBy(offset)
+                .modify({ height: summaryHeight })
                 .expand(summaryOverhang);
 
             summaryViews.arrange(context, summaryCoords, {
@@ -1388,10 +1383,9 @@ export default class SampleView extends ContainerView {
 
         /** @param {LocSize} location */
         const toColumnCoords = (location) =>
-            coords.modify({
-                x: location.location + coords.x,
-                width: location.size,
-            });
+            coords
+                .translate(location.location, 0)
+                .modify({ width: location.size });
 
         this.sidebarCoords = toColumnCoords(cols[0]);
         const samplePaneCoords = toColumnCoords(cols[1]);
@@ -1420,7 +1414,9 @@ export default class SampleView extends ContainerView {
         context.popView(this);
     }
 
-    onBeforeRender() {
+    preservePresentation = () => this.locationManager.preserveScrollOffset();
+
+    preparePresentation = () => {
         this.locationManager.getPlacementSource();
 
         // TODO: Consider letting LocationManager own stable scrollbar rectangles.
@@ -1445,7 +1441,7 @@ export default class SampleView extends ContainerView {
             syncSmoother: true,
         });
         this.#scrollbarOpacitySetter(this.locationManager.getPeekState());
-    }
+    };
 
     /** @returns {boolean} */
     usesSampleFacetRendering() {
@@ -1483,7 +1479,7 @@ export default class SampleView extends ContainerView {
      * @param {import("@genome-spy/core/utils/interaction.js").default} event
      */
     findSampleForMouseEvent(event) {
-        return this.getSampleAt(event.point.y - this.childCoords.y);
+        return this.getSampleAt(event.point.y - this.childCoords.presented().y);
     }
 
     /**
@@ -1590,10 +1586,9 @@ export default class SampleView extends ContainerView {
      * @returns {Partial<Record<"x" | "y", number>>}
      */
     #getSelectionPoint(view, event) {
-        const normalized = this.childCoords.normalizePoint(
-            event.point.x,
-            event.point.y
-        );
+        const normalized = this.childCoords
+            .presented()
+            .normalizePoint(event.point.x, event.point.y);
 
         /** @type {Partial<Record<"x" | "y", number>>} */
         const point = {};
@@ -1635,10 +1630,9 @@ export default class SampleView extends ContainerView {
         const mouseEvent = /** @type {MouseEvent} */ (event.uiEvent);
         const layoutRoot = this.getLayoutAncestors().at(-1);
 
-        const normalizedXPos = this.childCoords.normalizePoint(
-            event.point.x,
-            event.point.y
-        ).x;
+        const normalizedXPos = this.childCoords
+            .presented()
+            .normalizePoint(event.point.x, event.point.y).x;
 
         const sample = this.findSampleForMouseEvent(event);
 
@@ -1686,7 +1680,7 @@ export default class SampleView extends ContainerView {
         /** @type {import("../utils/ui/contextMenu.js").MenuItem[]} */
         let items = [
             this.makePeekMenuItem(
-                event.point.y - this.childCoords.y,
+                event.point.y - this.childCoords.presented().y,
                 sample?.id
             ),
             DIVIDER,
@@ -1849,8 +1843,9 @@ export default class SampleView extends ContainerView {
      * @returns {number | undefined}
      */
     getKeyboardZoomAnchorX(point) {
-        if (this.childCoords.containsPoint(point.x, point.y)) {
-            return this.childCoords.normalizePoint(point.x, point.y).x;
+        if (this.childCoords.presented().containsPoint(point.x, point.y)) {
+            return this.childCoords.presented().normalizePoint(point.x, point.y)
+                .x;
         }
     }
 
@@ -1858,8 +1853,9 @@ export default class SampleView extends ContainerView {
      * @returns {import("@genome-spy/core/view/layout/rectangle.js").default}
      */
     #getMainPaneZoomCoords() {
-        let minY = this.childCoords.y;
-        let maxY = this.childCoords.y2;
+        const pane = this.childCoords.snapshot();
+        let minY = pane.y;
+        let maxY = pane.y2;
 
         for (const axisView of Object.values(this.#gridChild.axes)) {
             const axisCoords = axisView.coords;
@@ -1876,7 +1872,7 @@ export default class SampleView extends ContainerView {
             }
         }
 
-        return this.childCoords.modify({
+        return pane.modify({
             y: minY,
             height: maxY - minY,
         });
@@ -1901,14 +1897,15 @@ export default class SampleView extends ContainerView {
             const mainVisible = this.#gridChild.view.isConfiguredVisible();
             const inMainPane =
                 mainVisible &&
-                this.childCoords.containsPoint(event.point.x, event.point.y);
+                this.childCoords
+                    .presented()
+                    .containsPoint(event.point.x, event.point.y);
             const inMainPaneZoomSurface =
                 mainVisible &&
                 mainPaneZoomCoords.containsPoint(event.point.x, event.point.y);
-            const inSidebar = this.sidebarCoords.containsPoint(
-                event.point.x,
-                event.point.y
-            );
+            const inSidebar = this.sidebarCoords
+                .presented()
+                .containsPoint(event.point.x, event.point.y);
 
             if (
                 "activeEvent" in event.uiEvent &&

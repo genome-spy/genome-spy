@@ -10,10 +10,18 @@ Rendering starts with two backend-neutral stages:
    WebGL builds optimized normal and picking batches and draws them afterward.
 
 Arrangement receives the logical viewport and device pixel ratio because layout
-uses both for pixel alignment. The result contains placement order and current
-layout references, but no backend resources or retained placement identity.
-Canvas2D retains the latest live result for repainting. WebGL consumes and
-discards it after building fresh batches.
+uses both for pixel alignment. The result contains ordered numerical layout
+bounds and the sources of any presentation changes. Canvas2D replays the
+result, and WebGL and WebGPU build draw plans. A paint or pick resolves moving
+bounds and clips once per synchronous sample. Renderers can reuse resolved
+coordinate storage across draws.
+
+Exports use logical dimensions for arrangement and output pixel ratio for
+raster resolution. PNG and vector SVG reuse the settled screen layout when the
+logical dimensions match. Hybrid SVG shares one arrangement for vector and
+raster layers and captures its presentation before asynchronous drawing.
+Temporary export layout restores the interactive viewport before encoding
+continues.
 
 Zoom and pan update scale domains and rerun rendering. Vertex buffers update
 only when data changes.

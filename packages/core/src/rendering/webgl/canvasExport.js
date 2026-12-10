@@ -1,223 +1,154 @@
 import { createFramebufferInfo } from "twgl.js";
 
 import BufferedViewRenderingContext from "./bufferedViewRenderingContext.js";
-import { createLayoutResult } from "../../view/layout/layoutResult.js";
-import Rectangle from "../../view/layout/rectangle.js";
+import { drawExportLayout } from "../rasterization.js";
 import {
     framebufferToBlob,
     framebufferToDataUrl,
 } from "./gl/framebufferReadback.js";
 
 /**
- * @param {object} options
- * @param {import("./gl/webGLHelper.js").default} options.glHelper
- * @param {import("./rendererResources.js").default} options.markAdapter
- * @param {import("../../view/view.js").default} options.viewRoot
- * @param {number} [options.logicalWidth]
- * @param {number} [options.logicalHeight]
- * @param {number} [options.devicePixelRatio]
- * @param {string | null} [options.clearColor]
+ * @typedef {import("../renderingBackend.js").RasterExportOptions & {
+ *   glHelper: import("./gl/webGLHelper.js").default,
+ *   markAdapter: import("./rendererResources.js").default,
+ * }} WebGlExportOptions
+ */
+
+/**
+ * @param {WebGlExportOptions & {devicePixelRatio?: number}} options
  * @returns {string}
  * @deprecated Use exportRaster instead.
  */
-export function exportCanvas({
-    glHelper,
-    markAdapter,
-    viewRoot,
-    logicalWidth,
-    logicalHeight,
-    devicePixelRatio,
-    clearColor = "white",
-}) {
-    const { gl, framebufferInfo } = renderToFramebuffer({
-        glHelper,
-        markAdapter,
-        viewRoot,
-        logicalWidth,
-        logicalHeight,
-        pixelRatio: devicePixelRatio,
-        clearColor,
-    });
-
-    try {
-        return framebufferToDataUrl(gl, framebufferInfo, "image/png", {
-            unpremultiplyAlpha: true,
-        });
-    } finally {
-        deleteFramebuffer(gl, framebufferInfo);
-    }
+export function exportCanvas({ devicePixelRatio: pixelRatio, ...options }) {
+    return renderImage({ ...options, pixelRatio }, framebufferToDataUrl);
 }
 
 /**
- * @param {object} options
- * @param {import("./gl/webGLHelper.js").default} options.glHelper
- * @param {import("./rendererResources.js").default} options.markAdapter
- * @param {import("../../view/view.js").default} options.viewRoot
- * @param {number} [options.logicalWidth]
- * @param {number} [options.logicalHeight]
- * @param {number} [options.pixelRatio]
- * @param {string | null} [options.clearColor]
- * @param {"image/png"} [options.mimeType]
+ * @param {WebGlExportOptions} options
  * @returns {Promise<Blob>}
  */
-export async function exportRaster({
-    glHelper,
-    markAdapter,
-    viewRoot,
-    logicalWidth,
-    logicalHeight,
-    pixelRatio,
-    clearColor = "white",
-    mimeType = "image/png",
-}) {
+export async function exportRaster({ mimeType = "image/png", ...options }) {
     if (mimeType != "image/png") {
         throw new Error(`Unsupported raster export MIME type: ${mimeType}`);
     }
 
-    const { gl, framebufferInfo } = renderToFramebuffer({
-        glHelper,
-        markAdapter,
-        viewRoot,
-        logicalWidth,
-        logicalHeight,
-        pixelRatio,
-        clearColor,
-    });
-
-    try {
-        return await framebufferToBlob(gl, framebufferInfo, mimeType, {
-            unpremultiplyAlpha: true,
-        });
-    } finally {
-        deleteFramebuffer(gl, framebufferInfo);
-    }
+    return renderImage(options, framebufferToBlob);
 }
 
 /**
- * @param {object} options
- * @param {import("./gl/webGLHelper.js").default} options.glHelper
- * @param {import("./rendererResources.js").default} options.markAdapter
- * @param {import("../../view/view.js").default} options.viewRoot
- * @param {number} [options.logicalWidth]
- * @param {number} [options.logicalHeight]
- * @param {number} [options.pixelRatio]
- * @param {string | null} options.clearColor
+ * @template T
+ * @param {WebGlExportOptions} options
+ * @param {(gl: WebGL2RenderingContext, framebuffer: import("twgl.js").FramebufferInfo, mimeType: string, options: {unpremultiplyAlpha: boolean}) => T} read
+ * @returns {T}
  */
-function renderToFramebuffer({
-    glHelper,
-    markAdapter,
-    viewRoot,
-    logicalWidth,
-    logicalHeight,
-    pixelRatio,
-    clearColor,
-}) {
-    logicalWidth ??= glHelper.getLogicalCanvasSize().width;
-    logicalHeight ??= glHelper.getLogicalCanvasSize().height;
-    pixelRatio ??= window.devicePixelRatio ?? 1;
+function renderImage(
+    { glHelper, markAdapter, clearColor = "white", ...options },
+    read
+) {
+    const viewport = {
+        logicalWidth:
+            options.logicalWidth ?? glHelper.getLogicalCanvasSize().width,
+        logicalHeight:
+            options.logicalHeight ?? glHelper.getLogicalCanvasSize().height,
+        pixelRatio: options.pixelRatio ?? window.devicePixelRatio ?? 1,
+    };
+    const { logicalWidth, logicalHeight, pixelRatio } = viewport;
+    return drawExportLayout({ ...options, ...viewport }, (layoutResult) => {
+        const gl = glHelper.gl;
 
-    const gl = glHelper.gl;
+        const width = Math.floor(logicalWidth * pixelRatio);
+        const height = Math.floor(logicalHeight * pixelRatio);
 
-    const width = Math.floor(logicalWidth * pixelRatio);
-    const height = Math.floor(logicalHeight * pixelRatio);
-
-    const framebufferInfo = createFramebufferInfo(
-        gl,
-        [
-            {
-                format: gl.RGBA,
-                type: gl.UNSIGNED_BYTE,
-                minMag: gl.LINEAR,
-                wrap: gl.CLAMP_TO_EDGE,
-            },
-        ],
-        width,
-        height
-    );
-
-    /** @type {import("twgl.js").FramebufferInfo | undefined} */
-    let multisampleFramebufferInfo;
-    try {
-        multisampleFramebufferInfo = createFramebufferInfo(
+        const framebufferInfo = createFramebufferInfo(
             gl,
             [
                 {
-                    format: gl.RGBA8,
-                    samples: Math.min(
-                        4,
-                        /** @type {number} */ (gl.getParameter(gl.MAX_SAMPLES))
-                    ),
+                    format: gl.RGBA,
+                    type: gl.UNSIGNED_BYTE,
+                    minMag: gl.LINEAR,
+                    wrap: gl.CLAMP_TO_EDGE,
                 },
             ],
             width,
             height
         );
 
-        const renderingContext = new BufferedViewRenderingContext(
-            { picking: false },
-            {
-                webGLHelper: glHelper,
-                markAdapter,
-                canvasSize: { width: logicalWidth, height: logicalHeight },
-                devicePixelRatio: pixelRatio,
-                clearColor,
-                framebufferInfo: multisampleFramebufferInfo,
-            }
-        );
-
-        const layoutResult = createLayoutResult(
-            viewRoot,
-            Rectangle.create(0, 0, logicalWidth, logicalHeight),
-            { devicePixelRatio: pixelRatio }
-        );
-        layoutResult.collectRenderCommands(renderingContext);
-        renderingContext.finish();
-        renderingContext.render();
-
-        // The last rendered view may leave a restrictive scissor rectangle
-        // active. Disable it before resolving the complete export target.
-        gl.disable(gl.SCISSOR_TEST);
-        gl.bindFramebuffer(
-            gl.READ_FRAMEBUFFER,
-            multisampleFramebufferInfo.framebuffer
-        );
-        gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, framebufferInfo.framebuffer);
-        gl.blitFramebuffer(
-            0,
-            0,
-            width,
-            height,
-            0,
-            0,
-            width,
-            height,
-            gl.COLOR_BUFFER_BIT,
-            gl.NEAREST
-        );
-
-        return { gl, framebufferInfo };
-    } catch (error) {
-        deleteFramebuffer(gl, framebufferInfo);
-        throw error;
-    } finally {
-        if (multisampleFramebufferInfo) {
-            gl.deleteRenderbuffer(
-                /** @type {WebGLRenderbuffer} */ (
-                    multisampleFramebufferInfo.attachments[0]
-                )
+        /** @type {import("twgl.js").FramebufferInfo | undefined} */
+        let multisampleFramebufferInfo;
+        try {
+            multisampleFramebufferInfo = createFramebufferInfo(
+                gl,
+                [
+                    {
+                        format: gl.RGBA8,
+                        samples: Math.min(
+                            4,
+                            /** @type {number} */ (
+                                gl.getParameter(gl.MAX_SAMPLES)
+                            )
+                        ),
+                    },
+                ],
+                width,
+                height
             );
-            gl.deleteFramebuffer(multisampleFramebufferInfo.framebuffer);
-        }
-    }
-}
 
-/**
- * @param {WebGL2RenderingContext} gl
- * @param {import("twgl.js").FramebufferInfo} framebufferInfo
- */
-function deleteFramebuffer(gl, framebufferInfo) {
-    gl.deleteTexture(
-        /** @type {WebGLTexture} */ (framebufferInfo.attachments[0])
-    );
-    gl.deleteFramebuffer(framebufferInfo.framebuffer);
+            const renderingContext = new BufferedViewRenderingContext(
+                { picking: false },
+                {
+                    webGLHelper: glHelper,
+                    markAdapter,
+                    canvasSize: { width: logicalWidth, height: logicalHeight },
+                    devicePixelRatio: pixelRatio,
+                    clearColor,
+                    framebufferInfo: multisampleFramebufferInfo,
+                }
+            );
+
+            layoutResult.collectRenderCommands(renderingContext);
+            renderingContext.finish();
+            renderingContext.render();
+
+            // The last rendered view may leave a restrictive scissor rectangle
+            // active. Disable it before resolving the complete export target.
+            gl.disable(gl.SCISSOR_TEST);
+            gl.bindFramebuffer(
+                gl.READ_FRAMEBUFFER,
+                multisampleFramebufferInfo.framebuffer
+            );
+            gl.bindFramebuffer(
+                gl.DRAW_FRAMEBUFFER,
+                framebufferInfo.framebuffer
+            );
+            gl.blitFramebuffer(
+                0,
+                0,
+                width,
+                height,
+                0,
+                0,
+                width,
+                height,
+                gl.COLOR_BUFFER_BIT,
+                gl.NEAREST
+            );
+
+            return read(gl, framebufferInfo, "image/png", {
+                unpremultiplyAlpha: true,
+            });
+        } finally {
+            gl.deleteTexture(
+                /** @type {WebGLTexture} */ (framebufferInfo.attachments[0])
+            );
+            gl.deleteFramebuffer(framebufferInfo.framebuffer);
+            if (multisampleFramebufferInfo) {
+                gl.deleteRenderbuffer(
+                    /** @type {WebGLRenderbuffer} */ (
+                        multisampleFramebufferInfo.attachments[0]
+                    )
+                );
+                gl.deleteFramebuffer(multisampleFramebufferInfo.framebuffer);
+            }
+        }
+    });
 }

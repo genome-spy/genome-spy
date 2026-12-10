@@ -25,6 +25,7 @@ export function createViewContext(options) {
         genomeStore: options.genomeStore,
         textMetrics: options.textMetrics ?? missing("textMetrics"),
         reportError: options.reportError,
+        invalidatePresentation: options.invalidatePresentation,
         waitForDataProcessingPaint: options.waitForDataProcessingPaint,
         getSpecOrigin: options.getSpecOrigin,
         createOrImportView: async function (

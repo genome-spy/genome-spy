@@ -705,7 +705,7 @@ describe("WebGpuViewRenderingContext", () => {
         });
     });
 
-    test("refreshes closure-backed geometry through stable draw records", () => {
+    test("refreshes presentation geometry through stable draw records", () => {
         let offset = 0;
         /** @type {{x: number, height: number}[]} */
         const configGeometry = [];
@@ -734,9 +734,12 @@ describe("WebGpuViewRenderingContext", () => {
             getPathString: () => "viewRoot/dynamic",
             visit: vi.fn(),
         };
-        const coords = Rectangle.create(20, 30, 100, 80)
-            .modify({ height: () => 80 + offset })
-            .translate(() => offset, 0);
+        const coords = Rectangle.fromPresentation((bounds) => {
+            bounds.x = 20 + offset;
+            bounds.y = 30;
+            bounds.width = 100;
+            bounds.height = 80 + offset;
+        });
         const mark = {
             encoders: {},
             getType: () => "point",
@@ -820,9 +823,11 @@ describe("WebGpuViewRenderingContext", () => {
         context.beginSampleFacetBatch();
         for (const x of [0, 60]) {
             const coords = Rectangle.create(x, 10, 20, 30)
-                .translate(
-                    () => offset,
-                    () => offset
+                .translateBy(
+                    Rectangle.fromPresentation((bounds) => {
+                        bounds.x = offset;
+                        bounds.y = offset;
+                    })
                 )
                 .intersect(Rectangle.create(0, 0, 100, 100));
             context.pushView(/** @type {any} */ (view), coords);
@@ -1354,9 +1359,10 @@ describe("WebGpuViewRenderingContext", () => {
     test("submits only visible ranges from a 2,000-placement source", () => {
         let clipX = 0;
         const clip = {
-            rect: Rectangle.create(0, 0, 100, 100).modify({
-                x: () => clipX,
-                width: () => 100 - clipX,
+            rect: Rectangle.fromPresentation((bounds) => {
+                bounds.x = clipX;
+                bounds.width = 100 - clipX;
+                bounds.height = 100;
             }),
             clipX: true,
             clipY: false,

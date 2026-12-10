@@ -1,6 +1,7 @@
 import { peek } from "../../../utils/arrayUtils.js";
 import {
     normalizeClipOptions,
+    presentClip,
     prepareMarkClipOptionsFromClip,
 } from "../../../view/renderingContext/clipOptions.js";
 import ViewRenderingContext from "../../../view/renderingContext/viewRenderingContext.js";
@@ -69,6 +70,7 @@ export default class SoftwarePickingViewRenderingContext extends ViewRenderingCo
      * @override
      */
     pushView(view, coords) {
+        coords = coords.presented();
         if (!this.#views.has(view)) {
             view.onBeforeRender();
             this.#views.add(view);
@@ -114,7 +116,7 @@ export default class SoftwarePickingViewRenderingContext extends ViewRenderingCo
         }
 
         const coords = this.currentCoords;
-        const inheritedClip = normalizeClipOptions(options);
+        const inheritedClip = presentClip(normalizeClipOptions(options));
         const markClip = prepareMarkClipOptionsFromClip(
             inheritedClip,
             mark.properties.clip,

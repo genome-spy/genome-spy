@@ -85,7 +85,8 @@ function resolveRasterCell(occurrences, mark, datum, point, facetId) {
     /** @type {SampleFacetCoordsResolver | undefined} */
     let sampleCoords;
     for (let i = occurrences.length - 1; i >= 0; i--) {
-        const { coords, options } = occurrences[i];
+        const { coords: placement, options } = occurrences[i];
+        const coords = placement.presented();
         if (
             facetId &&
             (!options.facetId || !shallowArrayEquals(facetId, options.facetId))

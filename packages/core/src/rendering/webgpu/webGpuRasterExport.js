@@ -1,4 +1,6 @@
 import {
+    drawExportLayout,
+    encodeCanvas,
     getRasterExportLayout,
     RasterizationUnavailableError,
 } from "../rasterization.js";
@@ -26,19 +28,21 @@ export async function exportRaster(surface, options) {
         pixelRatio
     );
     try {
-        const layoutResult = getRasterExportLayout({
-            viewRoot: options.viewRoot,
-            logicalWidth,
-            logicalHeight,
-            pixelRatio,
-        });
-        surface.renderLayoutToTarget(
-            layoutResult,
-            target,
-            toGpuColor(options.clearColor)
+        drawExportLayout(
+            { ...options, logicalWidth, logicalHeight },
+            (layoutResult) =>
+                surface.renderLayoutToTarget(
+                    layoutResult,
+                    target,
+                    toGpuColor(options.clearColor)
+                )
         );
         await target.handle.onSubmittedWorkDone();
-        return canvasToBlob(target.canvas, mimeType);
+        return encodeCanvas(
+            target.canvas,
+            mimeType,
+            "WebGPU could not encode the raster export."
+        );
     } finally {
         target.handle.destroy();
     }
@@ -75,8 +79,8 @@ export async function rasterizeSvgRuns(surface, options) {
                     pixelOffset: 0,
                 }
             );
-            await target.handle.onSubmittedWorkDone();
-
+            // Reading a WebGPU canvas synchronizes writes to its drawing
+            // buffer. Copy this run before reusing the target or its marks.
             setRasterImageFromCanvas(
                 run,
                 target.canvas,
@@ -104,17 +108,4 @@ function createExportTarget(surface, width, height, pixelRatio) {
             { cause: error }
         );
     }
-}
-
-/** @param {HTMLCanvasElement} canvas @param {"image/png"} mimeType */
-function canvasToBlob(canvas, mimeType) {
-    return new Promise((resolve, reject) => {
-        canvas.toBlob((blob) => {
-            if (blob) {
-                resolve(blob);
-            } else {
-                reject(new Error("WebGPU could not encode the raster export."));
-            }
-        }, mimeType);
-    });
 }

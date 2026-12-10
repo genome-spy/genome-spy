@@ -105,6 +105,9 @@ export default interface ViewContext {
 
     requestLayoutReflow: () => void;
 
+    /** Invalidates picking after an offset changes between layout passes. */
+    invalidatePresentation?: () => void;
+
     /** Lets the browser paint the visible processing indicator before parsing. */
     waitForDataProcessingPaint?: (
         signal: AbortSignal

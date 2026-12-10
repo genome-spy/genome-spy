@@ -1,47 +1,60 @@
 /**
- * @param {number} value
- * @returns {Accessor}
+ * A numerical rectangle. Presentation is sampled explicitly, so a layout
+ * rectangle keeps its original values even as its placement moves.
+ *
+ * @typedef {import("./padding.js").default} Padding
+ * @typedef {{x: number, y: number, width: number, height: number}} Bounds
+ * @typedef {(out: Bounds, a: Rectangle, b: Bounds, x?: boolean, y?: boolean) => void} Combine
+ * @typedef {
+ *   | {update: (out: Bounds) => void}
+ *   | {rect: Rectangle, props: Partial<Bounds>}
+ *   | {rect: Rectangle, other: Bounds, combine: Combine, x?: boolean, y?: boolean}
+ * } Placement
+ * @typedef {{placement: Placement, output?: Rectangle, sample: number}} Projection
  */
-function constant(value) {
-    return () => value;
-}
+
+let nextSample = 0;
+let activeSample = 0;
 
 /**
- * An immutable rectangle with a scene-graph -like hierarchy.
- * Allows for implementing scrolling viewports etc.
- *
- * @typedef {("x" | "y" | "width" | "height")} Prop
- * @typedef {import("./padding.js").default } Padding
- * @typedef {() => number} Accessor
+ * Share a single numerical reading of each changing placement during a
+ * synchronous paint or query.
+ * @template T
+ * @param {() => T} fn
+ * @returns {T}
  */
+export function withPresentation(fn) {
+    if (activeSample) return fn();
+    activeSample = ++nextSample;
+    try {
+        return fn();
+    } finally {
+        activeSample = 0;
+    }
+}
+
 export default class Rectangle {
-    /**
-     *
-     * @param {number} x
-     * @param {number} y
-     * @param {number} width
-     * @param {number} height
-     */
+    /** @param {number} x @param {number} y @param {number} width @param {number} height */
     static create(x, y, width, height) {
-        return new Rectangle(
-            constant(x),
-            constant(y),
-            constant(width),
-            constant(height)
-        );
+        return new Rectangle(x, y, width, height);
     }
 
     /**
-     * Materializes the bounding box in one pass, without nested union accessors.
-     *
+     * Samples initial bounds for arrangement and retains the writer for replay.
+     * @param {(out: Bounds) => void} update
+     */
+    static fromPresentation(update) {
+        const rect = Rectangle.create(0, 0, 0, 0);
+        update(rect);
+        return rect.#project({ update });
+    }
+
+    /**
+     * Materializes the arranged bounding box in one pass.
      * @param {Rectangle[]} rectangles
-     * @returns {Rectangle | undefined} Undefined for an empty array.
      */
     static unionAll(rectangles) {
-        if (!rectangles.length) {
-            return;
-        }
-
+        if (!rectangles.length) return;
         let { x, y, x2, y2 } = rectangles[0];
         for (let i = 1; i < rectangles.length; i++) {
             const rectangle = rectangles[i];
@@ -50,104 +63,93 @@ export default class Rectangle {
             x2 = Math.max(x2, rectangle.x2);
             y2 = Math.max(y2, rectangle.y2);
         }
-
         return Rectangle.create(x, y, x2 - x, y2 - y);
     }
 
     static ZERO = Rectangle.create(0, 0, 0, 0);
 
-    /**
-     * @param {Prop} prop
-     * @param {number | function():number} value
-     * @returns {Accessor}
-     */
-    _offset(prop, value) {
-        // @ts-ignore
-        const accessor = this["_" + prop];
-        if (value === 0) {
-            return accessor;
-        }
+    /** @type {Projection | undefined} */
+    #projection;
 
-        switch (typeof value) {
-            case "number":
-                return () => accessor() + value;
-            case "function":
-                return () => accessor() + value();
-            default:
-                throw new Error("Not a number of function");
-        }
-    }
-
-    /**
-     * @param {Prop} prop
-     */
-    _passThrough(prop) {
-        return this._offset(prop, 0);
-    }
-
-    /**
-     *
-     * @param {Accessor} x
-     * @param {Accessor} y
-     * @param {Accessor} width
-     * @param {Accessor} height
-     */
+    /** @param {number} x @param {number} y @param {number} width @param {number} height */
     constructor(x, y, width, height) {
-        /** @readonly */ this._x = x;
-        /** @readonly */ this._y = y;
-        /** @readonly */ this._width = width;
-        /** @readonly */ this._height = height;
+        /** @readonly */ this.x = x;
+        /** @readonly */ this.y = y;
+        /** @readonly */ this.width = width;
+        /** @readonly */ this.height = height;
     }
 
     /**
-     * @returns {number}
+     * Numerical scratch for synchronous consumers. Use snapshot() for a
+     * rectangle whose lifetime extends beyond the read.
+     * @returns {Rectangle}
      */
-    get x() {
-        return this._x();
+    presented() {
+        return this.#projection
+            ? this.#resolve(activeSample || ++nextSample)
+            : this;
     }
 
-    /**
-     * @returns {number}
-     */
-    get y() {
-        return this._y();
+    /** @returns {Rectangle} */
+    snapshot() {
+        return this.#projection ? this.presented().copy() : this;
     }
 
-    /**
-     * @returns {number}
-     */
-    get width() {
-        return this._width();
+    copy() {
+        return Rectangle.create(this.x, this.y, this.width, this.height);
     }
 
-    /**
-     * @returns {number}
-     */
-    get height() {
-        return this._height();
+    /** @param {number} sample @returns {Rectangle} */
+    #resolve(sample) {
+        const projection = this.#projection;
+        if (!projection) return this;
+        const output = (projection.output ??= this.copy());
+        if (projection.sample !== sample) {
+            const placement = projection.placement;
+            if ("update" in placement) {
+                placement.update(output);
+            } else {
+                const rect = placement.rect.#resolve(sample);
+                if ("props" in placement) {
+                    replace(output, rect, placement.props);
+                } else {
+                    const { other, combine, x, y } = placement;
+                    combine(
+                        output,
+                        rect,
+                        other instanceof Rectangle
+                            ? other.#resolve(sample)
+                            : other,
+                        x,
+                        y
+                    );
+                }
+            }
+            projection.sample = sample;
+        }
+        return output;
+    }
+
+    /** @param {Placement} placement */
+    #project(placement) {
+        this.#projection = { placement, sample: 0 };
+        return this;
     }
 
     get x2() {
-        return this._x() + this._width();
+        return this.x + this.width;
     }
 
     get y2() {
-        return this._y() + this._height();
+        return this.y + this.height;
     }
 
-    /**
-     * Returns true if the given rectangle is the same or equal rectangle.
-     *
-     * @param {Rectangle} rectangle
-     */
+    /** @param {Rectangle} rectangle */
     equals(rectangle) {
-        if (!rectangle) {
-            return false;
-        }
-
         return (
             this === rectangle ||
-            (this.x === rectangle.x &&
+            (!!rectangle &&
+                this.x === rectangle.x &&
                 this.y === rectangle.y &&
                 this.width === rectangle.width &&
                 this.height === rectangle.height)
@@ -155,173 +157,124 @@ export default class Rectangle {
     }
 
     /**
-     *
-     * @param {Partial<Record<Prop, number | function():number>>} props
-     */
-    modify(props) {
-        if (!Object.keys(props).length) {
-            return this;
-        }
-
-        /** @param {Prop} prop */
-        const map = (prop) => {
-            const v = props[prop];
-            return typeof v == "number"
-                ? constant(v)
-                : typeof v == "function"
-                  ? v
-                  : this._passThrough(prop);
-        };
-
-        return new Rectangle(map("x"), map("y"), map("width"), map("height"));
-    }
-
-    /**
-     *
-     * @param {number | function():number} x
-     * @param {number | function():number} y
-     */
-    translate(x, y) {
-        if (x === 0 && y === 0) {
-            return this;
-        }
-
-        return new Rectangle(
-            this._offset("x", x),
-            this._offset("y", y),
-            this._passThrough("width"),
-            this._passThrough("height")
-        );
-    }
-
-    /**
-     * Returns a copy translated by the given rectangle's live position.
-     *
+     * Can a retained draw share the same bounds update with an adjacent draw?
      * @param {Rectangle} rectangle
      */
-    translateBy(rectangle) {
-        return this.translate(
-            () => rectangle.x,
-            () => rectangle.y
+    sharesPresentation(rectangle) {
+        return (
+            this === rectangle ||
+            (!this.#projection &&
+                rectangle &&
+                !rectangle.#projection &&
+                this.equals(rectangle))
         );
     }
 
-    /**
-     *
-     * @param {Padding} padding
-     */
-    expand(padding, direction = 1) {
-        if (
-            padding.left == 0 &&
-            padding.top == 0 &&
-            padding.right == 0 &&
-            padding.bottom == 0
-        ) {
+    /** @param {Partial<Bounds>} props */
+    modify(props) {
+        const { x, y, width, height } = props;
+        if (x == null && y == null && width == null && height == null)
             return this;
-        }
+        const result = Rectangle.create(
+            x ?? this.x,
+            y ?? this.y,
+            width ?? this.width,
+            height ?? this.height
+        );
+        return this.#projection
+            ? result.#project({ rect: this, props: { x, y, width, height } })
+            : result;
+    }
 
-        return new Rectangle(
-            padding.left
-                ? this._offset("x", -padding.left * direction)
-                : this._passThrough("x"),
-            padding.top
-                ? this._offset("y", -padding.top * direction)
-                : this._passThrough("y"),
-            padding.width
-                ? this._offset("width", padding.width * direction)
-                : this._passThrough("width"),
-            padding.height
-                ? this._offset("height", padding.height * direction)
-                : this._passThrough("height")
+    /** @param {number} x @param {number} y */
+    translate(x, y) {
+        return this.#offset(x, y, 0, 0);
+    }
+
+    /** @param {Rectangle} origin */
+    translateBy(origin) {
+        if (!origin.#projection) return this.translate(origin.x, origin.y);
+        return Rectangle.create(
+            this.x + origin.x,
+            this.y + origin.y,
+            this.width,
+            this.height
+        ).#project({ rect: this, other: origin, combine: translate });
+    }
+
+    /** @param {number} x @param {number} y @param {number} width @param {number} height */
+    #offset(x, y, width, height) {
+        if (x === 0 && y === 0 && width === 0 && height === 0) return this;
+        const result = Rectangle.create(
+            this.x + x,
+            this.y + y,
+            this.width + width,
+            this.height + height
+        );
+        return this.#projection
+            ? result.#project({
+                  rect: this,
+                  other: { x, y, width, height },
+                  combine: offset,
+              })
+            : result;
+    }
+
+    /** @param {Padding} padding */
+    expand(padding, direction = 1) {
+        return this.#offset(
+            -padding.left * direction,
+            -padding.top * direction,
+            padding.width * direction,
+            padding.height * direction
         );
     }
 
-    /**
-     *
-     * @param {Padding} padding
-     */
+    /** @param {Padding} padding */
     shrink(padding) {
         return this.expand(padding, -1);
     }
 
     /**
-     * Returns an intersection of this and the other rectangle.
-     *
-     * @param {Rectangle} rectangle
+     * Combine the horizontal span of this rectangle and the vertical span of
+     * another. Each span keeps its own presentation origin.
+     * @param {Rectangle} vertical
      */
+    withVerticalSpan(vertical) {
+        return this.#combine(vertical, copySpans);
+    }
+
+    /** @param {Rectangle} rectangle */
     intersect(rectangle) {
-        if (this === rectangle || rectangle == null) {
-            return this;
-        }
-
-        return new Rectangle(
-            () => Math.max(this.x, rectangle.x),
-            () => Math.max(this.y, rectangle.y),
-            () =>
-                Math.min(this.x2, rectangle.x2) - Math.max(this.x, rectangle.x),
-            () =>
-                Math.min(this.y2, rectangle.y2) - Math.max(this.y, rectangle.y)
-        );
+        return this.#combine(rectangle, intersect);
     }
 
-    /**
-     * Returns an intersection of this and the other's x range. The y range is
-     * preserved.
-     *
-     * @param {Rectangle} rectangle
-     */
+    /** @param {Rectangle} rectangle */
     intersectX(rectangle) {
-        if (this === rectangle || rectangle == null) {
-            return this;
-        }
-
-        return new Rectangle(
-            () => Math.max(this.x, rectangle.x),
-            this._passThrough("y"),
-            () =>
-                Math.min(this.x2, rectangle.x2) - Math.max(this.x, rectangle.x),
-            this._passThrough("height")
-        );
+        return this.#combine(rectangle, intersect, true, false);
     }
 
-    /**
-     * Returns an intersection of this and the other's y range. The x range is
-     * preserved.
-     *
-     * @param {Rectangle} rectangle
-     */
+    /** @param {Rectangle} rectangle */
     intersectY(rectangle) {
-        if (this === rectangle || rectangle == null) {
-            return this;
-        }
+        return this.#combine(rectangle, intersect, false, true);
+    }
 
-        return new Rectangle(
-            this._passThrough("x"),
-            () => Math.max(this.y, rectangle.y),
-            this._passThrough("width"),
-            () =>
-                Math.min(this.y2, rectangle.y2) - Math.max(this.y, rectangle.y)
-        );
+    /** @param {Rectangle} rectangle */
+    union(rectangle) {
+        return this.#combine(rectangle, union);
     }
 
     /**
-     * Returns an union of this and the other rectangle.
-     *
-     * @param {Rectangle} rectangle
+     * @param {Rectangle} other
+     * @param {Combine} combine
      */
-    union(rectangle) {
-        if (this === rectangle || rectangle == null) {
-            return this;
-        }
-
-        return new Rectangle(
-            () => Math.min(this.x, rectangle.x),
-            () => Math.min(this.y, rectangle.y),
-            () =>
-                Math.max(this.x2, rectangle.x2) - Math.min(this.x, rectangle.x),
-            () =>
-                Math.max(this.y2, rectangle.y2) - Math.min(this.y, rectangle.y)
-        );
+    #combine(other, combine, x = true, y = true) {
+        if (!other || this === other) return this;
+        const result = Rectangle.create(0, 0, 0, 0);
+        combine(result, this, other, x, y);
+        return this.#projection || other.#projection
+            ? result.#project({ rect: this, other, combine, x, y })
+            : result;
     }
 
     /**
@@ -329,19 +282,6 @@ export default class Rectangle {
      */
     isDefined() {
         return this.width >= 0 && this.height >= 0;
-    }
-
-    /**
-     * Returns a flattened rectangle, i.e., drops the hierarchy and materializes
-     * the parameters.
-     */
-    flatten() {
-        return new Rectangle(
-            constant(this.x),
-            constant(this.y),
-            constant(this.width),
-            constant(this.height)
-        );
     }
 
     /**
@@ -398,4 +338,51 @@ export default class Rectangle {
             this.height
         )}`;
     }
+}
+
+/** @param {Bounds} out @param {Rectangle} rect @param {Partial<Bounds>} props */
+function replace(out, rect, props) {
+    out.x = props.x ?? rect.x;
+    out.y = props.y ?? rect.y;
+    out.width = props.width ?? rect.width;
+    out.height = props.height ?? rect.height;
+}
+
+/** @type {Combine} */
+function translate(out, rect, delta) {
+    out.x = rect.x + delta.x;
+    out.y = rect.y + delta.y;
+    out.width = rect.width;
+    out.height = rect.height;
+}
+
+/** @type {Combine} */
+function offset(out, rect, delta) {
+    translate(out, rect, delta);
+    out.width += delta.width;
+    out.height += delta.height;
+}
+
+/** @type {Combine} */
+function copySpans(out, a, b) {
+    out.x = a.x;
+    out.width = a.width;
+    out.y = b.y;
+    out.height = b.height;
+}
+
+/** @type {Combine} */
+function intersect(out, a, b, x = true, y = true) {
+    out.x = x ? Math.max(a.x, b.x) : a.x;
+    out.y = y ? Math.max(a.y, b.y) : a.y;
+    out.width = x ? Math.min(a.x2, b.x + b.width) - out.x : a.width;
+    out.height = y ? Math.min(a.y2, b.y + b.height) - out.y : a.height;
+}
+
+/** @type {Combine} */
+function union(out, a, b) {
+    out.x = Math.min(a.x, b.x);
+    out.y = Math.min(a.y, b.y);
+    out.width = Math.max(a.x2, b.x + b.width) - out.x;
+    out.height = Math.max(a.y2, b.y + b.height) - out.y;
 }

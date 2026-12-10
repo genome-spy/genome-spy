@@ -1,3 +1,4 @@
+import { withPresentation } from "./view/layout/rectangle.js";
 import { iterateViewDataDependencies } from "./data/dataReadiness.js";
 import { initializeColumnarViewData } from "./data/columnarViewBinding.js";
 import DataSource from "./data/sources/dataSource.js";
@@ -72,6 +73,9 @@ export default class GenomeSpy {
     #destructionCallbacks = [];
     /** @type {import("./rendering/renderingBackend.js").RenderingCoordinator} */
     #renderCoordinator;
+
+    /** @type {import("./rendering/canvasLayout.js").SettledCanvasLayout | undefined} */
+    #settledLayout;
 
     /** @type {import("./genomeSpy/interactionController.js").ResolveCellIndex | undefined} */
     #resolveCellIndex;
@@ -442,6 +446,7 @@ export default class GenomeSpy {
 
     #disposeInitializedResources() {
         this.#resolveCellIndex = undefined;
+        this.#settledLayout = undefined;
         if (this.viewRoot && this.#disposedViewRoot !== this.viewRoot) {
             this.viewRoot.disposeSubtree();
             this.#disposedViewRoot = this.viewRoot;
@@ -516,6 +521,10 @@ export default class GenomeSpy {
             removeBroadcastListener: (type, listener) =>
                 this.#extraBroadcastListeners.remove(type, listener),
             renderImmediately: this.renderAll.bind(this),
+            invalidatePresentation: () => {
+                this.#renderCoordinator?.invalidatePicking?.();
+                this.#interactionController?.invalidatePendingPicks();
+            },
             isViewConfiguredVisible: this.viewVisibilityPredicate,
             isViewSpec: (spec) => this.viewFactory.isViewSpec(spec),
             getBaseConfig: () => baseConfig,
@@ -616,10 +625,11 @@ export default class GenomeSpy {
                 viewRoot: this.viewRoot,
                 getBackground: this.#getCanvasBackground,
                 broadcast: this.broadcast.bind(this),
-                onLayoutComputed: (layout) => {
+                onLayoutComputed: (pass) => {
+                    this.#settledLayout = pass;
                     this.#resolveCellIndex =
                         this.#renderingBackend.createCellIndexResolver?.(
-                            layout
+                            pass.layoutResult
                         );
                     this.#loadingIndicatorManager.updateLayout();
                 },
@@ -849,18 +859,14 @@ export default class GenomeSpy {
         clearColor = "white"
     ) {
         this.#prepareExport();
-        try {
-            return this.#renderingBackend.exportCanvas({
-                viewRoot: this.viewRoot,
-                logicalWidth,
-                logicalHeight,
-                devicePixelRatio,
-                clearColor,
-            });
-        } finally {
-            this.computeLayout();
-            this.renderAll();
-        }
+        return this.#renderingBackend.exportCanvas({
+            viewRoot: this.viewRoot,
+            logicalWidth,
+            logicalHeight,
+            devicePixelRatio,
+            clearColor,
+            beginExportLayout: this.#beginExportLayout,
+        });
     }
 
     /**
@@ -876,23 +882,16 @@ export default class GenomeSpy {
             options
         );
 
-        try {
-            const blob = await exportRasterUsingBackend(
-                this.#renderingBackend,
-                {
-                    viewRoot: this.viewRoot,
-                    logicalWidth: options.logicalWidth,
-                    logicalHeight: options.logicalHeight,
-                    pixelRatio: options.pixelRatio,
-                    clearColor: background,
-                    mimeType: options.mimeType,
-                }
-            );
-            return { blob };
-        } finally {
-            this.computeLayout();
-            this.renderAll();
-        }
+        const blob = await exportRasterUsingBackend(this.#renderingBackend, {
+            viewRoot: this.viewRoot,
+            logicalWidth: options.logicalWidth,
+            logicalHeight: options.logicalHeight,
+            pixelRatio: options.pixelRatio,
+            clearColor: background,
+            mimeType: options.mimeType,
+            beginExportLayout: this.#beginExportLayout,
+        });
+        return { blob };
     }
 
     /**
@@ -916,31 +915,27 @@ export default class GenomeSpy {
             options
         );
 
-        try {
-            const { createSvgExport } = await loadSvgRenderer();
-            const { svg, warnings, rasterized } = await createSvgExport({
-                viewRoot: this.viewRoot,
-                rasterizeSvgRuns: (rasterOptions) =>
-                    rasterizeSvgRunsUsingBackend(
-                        this.#renderingBackend,
-                        rasterOptions
-                    ),
-                logicalWidth,
-                logicalHeight,
-                background,
-                rasterization: options.rasterization,
-            });
-            return {
-                blob: new Blob([new XMLSerializer().serializeToString(svg)], {
-                    type: "image/svg+xml",
-                }),
-                warnings,
-                rasterized,
-            };
-        } finally {
-            this.computeLayout();
-            this.renderAll();
-        }
+        const { createSvgExport } = await loadSvgRenderer();
+        const { svg, warnings, rasterized } = await createSvgExport({
+            viewRoot: this.viewRoot,
+            rasterizeSvgRuns: (rasterOptions) =>
+                rasterizeSvgRunsUsingBackend(
+                    this.#renderingBackend,
+                    rasterOptions
+                ),
+            logicalWidth,
+            logicalHeight,
+            background,
+            rasterization: options.rasterization,
+            beginExportLayout: this.#beginExportLayout,
+        });
+        return {
+            blob: new Blob([new XMLSerializer().serializeToString(svg)], {
+                type: "image/svg+xml",
+            }),
+            warnings,
+            rasterized,
+        };
     }
 
     /**
@@ -955,18 +950,44 @@ export default class GenomeSpy {
         const canvasSize = this.#surface.getLogicalCanvasSize();
         const logicalWidth = options.logicalWidth ?? canvasSize.width;
         const logicalHeight = options.logicalHeight ?? canvasSize.height;
-        try {
-            const svgModule = await loadSvgRenderer();
-            return svgModule.analyzeSvgExport({
-                viewRoot: this.viewRoot,
-                logicalWidth,
-                logicalHeight,
-            });
-        } finally {
-            this.computeLayout();
-            this.renderAll();
-        }
+        const svgModule = await loadSvgRenderer();
+        return svgModule.analyzeSvgExport({
+            viewRoot: this.viewRoot,
+            logicalWidth,
+            logicalHeight,
+            beginExportLayout: this.#beginExportLayout,
+        });
     }
+
+    /** @type {import("./rendering/renderingBackend.js").BeginExportLayout} */
+    #beginExportLayout = (request) => {
+        this.#prepareExport();
+        const settled = this.#settledLayout;
+        if (
+            settled &&
+            settled.canvasSize.width === request.logicalWidth &&
+            settled.canvasSize.height === request.logicalHeight &&
+            (!request.acceptLayout ||
+                request.acceptLayout(settled.layoutResult))
+        ) {
+            return { layoutResult: settled.layoutResult };
+        }
+
+        /** @type {(() => void)[]} */
+        const restorations = [];
+        this.viewRoot.visit((view) => {
+            if (view.preservePresentation) {
+                restorations.push(view.preservePresentation());
+            }
+        });
+        return {
+            restore: () => {
+                for (const restore of restorations) restore();
+                this.computeLayout();
+                this.renderAll();
+            },
+        };
+    };
 
     #prepareExport() {
         this.viewRoot.paramRuntime.flushNow();
@@ -978,23 +999,27 @@ export default class GenomeSpy {
     }
 
     getRenderedBounds() {
-        /** @type {{ width: number | undefined, height: number | undefined }} */
-        const bounds = {
-            width: undefined,
-            height: undefined,
-        };
+        return withPresentation(() => {
+            /** @type {{ width: number | undefined, height: number | undefined }} */
+            const bounds = {
+                width: undefined,
+                height: undefined,
+            };
 
-        this.viewRoot.visit((view) => {
-            for (const coords of view.facetCoords.values()) {
-                bounds.width = Math.max(bounds.width ?? 0, coords.x2);
-                bounds.height = Math.max(bounds.height ?? 0, coords.y2);
-            }
+            this.viewRoot.visit((view) => {
+                for (const placement of view.facetCoords.values()) {
+                    const coords = placement.presented();
+                    bounds.width = Math.max(bounds.width ?? 0, coords.x2);
+                    bounds.height = Math.max(bounds.height ?? 0, coords.y2);
+                }
+            });
+
+            return bounds;
         });
-
-        return bounds;
     }
 
     computeLayout() {
+        this.#settledLayout = undefined;
         this.#layoutReflowRequested = false;
         this.#renderedPublicationRevision = undefined;
         this.#canvasWrapper.style.flexGrow =

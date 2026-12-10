@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import Rectangle from "./rectangle.js";
+import Rectangle, { withPresentation } from "./rectangle.js";
 import Padding from "./padding.js";
 
 test("Rectangle creation", () => {
@@ -10,23 +10,21 @@ test("Rectangle creation", () => {
     expect(r.height).toEqual(4);
 });
 
-test("unionAll materializes bounds with linear coordinate reads", () => {
+test("unionAll uses arranged values", () => {
     let offset = 0;
-    let reads = 0;
-    // Dynamic inputs expose repeated reads and distinguish a snapshot from a live union.
-    const rectangles = Array.from({ length: 1000 }, (_, i) =>
-        Rectangle.create(i * 2, -i, 3, 2).translate(() => {
-            reads++;
-            return offset;
-        }, 0)
-    );
-    const bounds = Rectangle.unionAll(rectangles);
-    expect(bounds.equals(Rectangle.create(0, -999, 2001, 1001))).toBe(true);
-    expect(reads).toBeLessThan(rectangles.length * 10);
-
+    const shift = Rectangle.fromPresentation((out) => {
+        out.x = offset;
+    });
     offset = 100;
-    expect(bounds.x).toBe(0);
-    expect(Rectangle.unionAll([rectangles[0]]).x).toBe(100);
+    const first = Rectangle.create(1, 2, 3, 4).translateBy(shift);
+    const second = Rectangle.create(3, 1, 5, 3);
+
+    expect(Rectangle.unionAll([first, second])).toEqual(
+        Rectangle.create(1, 1, 7, 5)
+    );
+    expect(Rectangle.unionAll([first.snapshot(), second])).toEqual(
+        Rectangle.create(3, 1, 101, 5)
+    );
     expect(Rectangle.unionAll([])).toBeUndefined();
 });
 
@@ -51,28 +49,27 @@ test("translate", () => {
     expect(r.height).toEqual(4);
 });
 
-test("translations preserve live offsets", () => {
-    let tx = 0;
-    let ty = 0;
+test("composes offsets and samples each scope once", () => {
+    let scroll = 0;
+    let reads = 0;
+    const origin = Rectangle.fromPresentation((out) => {
+        reads++;
+        out.x = scroll;
+    });
+    reads = 0;
+    const first = Rectangle.create(1, 2, 3, 4).translateBy(origin);
+    const second = first.translate(3, 4);
+    const previous = second.snapshot();
 
-    const parent = Rectangle.ZERO.translate(
-        () => tx,
-        () => ty
-    );
-    const r = Rectangle.create(1, 2, 3, 4).translateBy(parent).translate(2, 3);
+    scroll = -2;
+    withPresentation(() => {
+        expect(first.presented()).toEqual(Rectangle.create(-1, 2, 3, 4));
+        expect(second.presented()).toEqual(Rectangle.create(2, 6, 3, 4));
+    });
 
-    expect(r.x).toEqual(3);
-    expect(r.y).toEqual(5);
-    expect(r.width).toEqual(3);
-    expect(r.height).toEqual(4);
-
-    tx = 1;
-    ty = 2;
-
-    expect(r.x).toEqual(4);
-    expect(r.y).toEqual(7);
-    expect(r.width).toEqual(3);
-    expect(r.height).toEqual(4);
+    expect(reads).toBe(2);
+    expect(previous).toEqual(Rectangle.create(4, 6, 3, 4));
+    expect(second).toEqual(previous);
 });
 
 test("expand", () => {
@@ -100,20 +97,6 @@ test("shrink", () => {
 test("modify", () => {
     const r = Rectangle.create(1, 2, 3, 4);
     const m = r.modify({ x: 5 });
-
-    expect(m.equals(r)).toBeFalsy();
-    expect(m.equals(Rectangle.create(5, 2, 3, 4))).toBeTruthy();
-});
-
-test("Dynamic modify", () => {
-    let x = 1;
-    const r = Rectangle.create(1, 2, 3, 4);
-    const m = r.modify({ x: () => x });
-
-    expect(m.equals(r)).toBeTruthy();
-    expect(m.equals(Rectangle.create(1, 2, 3, 4))).toBeTruthy();
-
-    x = 5;
 
     expect(m.equals(r)).toBeFalsy();
     expect(m.equals(Rectangle.create(5, 2, 3, 4))).toBeTruthy();
@@ -175,24 +158,6 @@ test("isDefined", () => {
 
     expect(Rectangle.create(0, 0, -1, 0).isDefined()).toBeFalsy();
     expect(Rectangle.create(0, 0, 0, -1).isDefined()).toBeFalsy();
-});
-
-test("flatten", () => {
-    let tx = 0;
-    let ty = 0;
-
-    const r = Rectangle.create(1, 2, 3, 4).translate(
-        () => tx,
-        () => ty
-    );
-
-    const flattened = r.flatten();
-
-    tx = -1;
-    ty = -2;
-
-    expect(r.equals(Rectangle.create(0, 0, 3, 4)));
-    expect(flattened.equals(Rectangle.create(1, 2, 3, 4)));
 });
 
 test("containsPoint", () => {

@@ -1,4 +1,5 @@
 import { withMeasurements } from "./measure.js";
+import { withPresentation } from "./rectangle.js";
 import ViewRenderingContext from "../renderingContext/viewRenderingContext.js";
 
 /** @typedef {import("../view.js").default} View */
@@ -35,9 +36,73 @@ export default class LayoutResult {
     /** @type {LayoutCommand[]} */
     #commands;
 
-    /** @param {LayoutCommand[]} commands */
-    constructor(commands) {
+    /** @type {Set<View>} */
+    #presenters;
+
+    /**
+     * @param {LayoutCommand[]} commands
+     * @param {Set<View>} presenters
+     */
+    constructor(commands, presenters) {
         this.#commands = commands;
+        this.#presenters = presenters;
+    }
+
+    /** @template T @param {() => T} draw @returns {T} */
+    present(draw) {
+        return withPresentation(() => {
+            for (const view of this.#presenters) view.preparePresentation?.();
+            return draw();
+        });
+    }
+
+    /**
+     * Materializes presentation in an export-owned layout before live state
+     * is restored. Returns the cleanup for the captured placement sources.
+     */
+    freezePresentation() {
+        /** @type {Map<import("./placementSource.js").default, import("./placementSource.js").default>} */
+        const sources = new Map();
+        this.present(() => {
+            for (const command of this.#commands) {
+                if (command.type === "pushView") {
+                    command.coords = command.coords.snapshot();
+                }
+                if (command.type !== "renderMark") continue;
+
+                const { options } = command;
+                if (options.clip)
+                    options.clip.rect = options.clip.rect.snapshot();
+                if (options.clipRect)
+                    options.clipRect = options.clipRect.snapshot();
+                if (options.sampleFacetRenderingOptions) {
+                    const { location, size } =
+                        options.sampleFacetRenderingOptions.locSize;
+                    options.sampleFacetRenderingOptions.locSize = {
+                        location,
+                        size,
+                    };
+                }
+                if (options.placement) {
+                    const source = options.placement.source;
+                    if (!sources.has(source))
+                        sources.set(source, source.capture());
+                    options.placement.source = sources.get(source);
+                }
+            }
+        });
+        this.#presenters.clear();
+        return () => {
+            for (const source of sources.values()) source.dispose();
+        };
+    }
+
+    /** @param {(mark: Mark) => boolean} predicate */
+    hasMark(predicate) {
+        return this.#commands.some(
+            (command) =>
+                command.type === "renderMark" && predicate(command.mark)
+        );
     }
 
     /** @param {(mark: Mark) => boolean} include */
@@ -67,27 +132,29 @@ export default class LayoutResult {
      * @param {ViewRenderingContext} context
      */
     collectRenderCommands(context) {
-        for (const command of this.#commands) {
-            switch (command.type) {
-                case "beginSampleFacetBatch":
-                    context.beginSampleFacetBatch();
-                    break;
-                case "endSampleFacetBatch":
-                    context.endSampleFacetBatch();
-                    break;
-                case "pushView":
-                    context.pushView(command.view, command.coords);
-                    break;
-                case "popView":
-                    context.popView(command.view);
-                    break;
-                case "renderMark":
-                    context.renderMark(command.mark, command.options);
-                    break;
-                default:
-                    throw new Error("Unknown layout command");
+        this.present(() => {
+            for (const command of this.#commands) {
+                switch (command.type) {
+                    case "beginSampleFacetBatch":
+                        context.beginSampleFacetBatch();
+                        break;
+                    case "endSampleFacetBatch":
+                        context.endSampleFacetBatch();
+                        break;
+                    case "pushView":
+                        context.pushView(command.view, command.coords);
+                        break;
+                    case "popView":
+                        context.popView(command.view);
+                        break;
+                    case "renderMark":
+                        context.renderMark(command.mark, command.options);
+                        break;
+                    default:
+                        throw new Error("Unknown layout command");
+                }
             }
-        }
+        });
     }
 }
 
@@ -98,6 +165,9 @@ class LayoutRecorder extends ViewRenderingContext {
 
     /** @type {View[]} */
     #viewStack = [];
+
+    /** @type {Set<View>} */
+    #presenters = new Set();
 
     #sampleFacetBatchDepth = 0;
 
@@ -137,6 +207,7 @@ class LayoutRecorder extends ViewRenderingContext {
      * @override
      */
     pushView(view, coords) {
+        if (view.preparePresentation) this.#presenters.add(view);
         this.#viewStack.push(view);
         this.#commands.push({ type: "pushView", view, coords });
     }
@@ -176,7 +247,7 @@ class LayoutRecorder extends ViewRenderingContext {
             throw new Error("Unclosed sample facet batch scope");
         }
 
-        return new LayoutResult(this.#commands);
+        return new LayoutResult(this.#commands, this.#presenters);
     }
 }
 

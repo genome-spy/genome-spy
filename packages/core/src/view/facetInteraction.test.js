@@ -603,7 +603,7 @@ test.each([false, true])(
         }
         // Leave a visible gap just below the partly clipped first cell.
         scrollbar.setViewportOffset(70);
-        const a = child.facetCoords.get(["A"]);
+        const a = child.facetCoords.get(["A"]).snapshot();
         const gap = new Point(a.x + a.width / 4, a.y2 + 2);
         expect(facet.getInteractionCell(gap)).toBeUndefined();
         expect(
@@ -616,12 +616,14 @@ test.each([false, true])(
         expect(child.getScaleResolution("x").getDomain()).toEqual([1.25, 6.25]);
 
         scrollbar.setViewportOffset(100);
-        const point = pointIn(child.facetCoords.get(["B"]));
+        const point = pointIn(child.facetCoords.get(["B"]).snapshot());
         const event = dispatcher.dispatch(point, mouse("click", point));
         expect(event.target).toBe(child);
         expect(event.facetId).toEqual(["B"]);
-        expect(header.layoutCoords.y).toBe(headerY - 100);
-        expect(title.layoutCoords.y).toBe(titleY - 100);
+        expect(header.layoutCoords.snapshot().y).toBe(headerY - 100);
+        expect(header.layoutCoords.y).toBe(headerY);
+        expect(title.layoutCoords.snapshot().y).toBe(titleY - 100);
+        expect(title.layoutCoords.y).toBe(titleY);
         expect(reflow).not.toHaveBeenCalled();
     }
 );

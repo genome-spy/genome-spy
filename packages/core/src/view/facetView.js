@@ -10,7 +10,7 @@ import {
 import FacetHeaderView, { FACET_HEADER_PROPERTIES } from "./facetHeaderView.js";
 import TitleView, { getTitleCoords, resolveTitleSpec } from "./titleView.js";
 import Padding from "./layout/padding.js";
-import Rectangle from "./layout/rectangle.js";
+import Rectangle, { withPresentation } from "./layout/rectangle.js";
 import clamp from "../utils/clamp.js";
 import GridChild from "./gridView/gridChild.js";
 import {
@@ -448,9 +448,20 @@ export default class FacetView extends ContainerView {
      * @param {{ x: number, y: number }} point
      */
     getInteractionCell(point) {
-        return this.#interactionCells.find((layout) =>
-            layout.viewportCoords.containsPoint(point.x, point.y)
-        );
+        return withPresentation(() => {
+            const layout = this.#interactionCells.find((candidate) =>
+                candidate.viewportCoords
+                    .presented()
+                    .containsPoint(point.x, point.y)
+            );
+            return (
+                layout && {
+                    ...layout,
+                    viewportCoords: layout.viewportCoords.snapshot(),
+                    childCoords: layout.childCoords.snapshot(),
+                }
+            );
+        });
     }
 
     /**
@@ -464,15 +475,16 @@ export default class FacetView extends ContainerView {
         if (cell) {
             return cell.childCoords;
         }
-        if (!this.#zoomBounds.containsPoint(point.x, point.y)) {
+        if (!this.#zoomBounds.presented().containsPoint(point.x, point.y)) {
             return;
         }
 
         /** @type {Rectangle | undefined} */
         let nearest;
         let distance = Infinity;
-        for (const { childCoords: coords, viewportCoords } of this
-            .#interactionCells) {
+        for (const layout of this.#interactionCells) {
+            const viewportCoords = layout.viewportCoords.presented();
+            const coords = layout.childCoords.presented();
             if (viewportCoords.width <= 0 || viewportCoords.height <= 0) {
                 continue;
             }

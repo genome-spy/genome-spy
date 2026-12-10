@@ -1,3 +1,4 @@
+import { withPresentation } from "../view/layout/rectangle.js";
 import UnitView from "../view/unitView.js";
 import { VISIT_STOP } from "../view/view.js";
 import Inertia, { makeEventTemplate } from "../utils/inertia.js";
@@ -1169,71 +1170,77 @@ export default class InteractionController {
             return;
         }
 
-        /** @type {InternalMarkHit | undefined} */
-        let hit;
-        let hitWithinBounds = false;
-        this.#viewRoot.visit((view) => {
-            if (
-                view instanceof UnitView &&
-                view.mark.isPickingParticipant() &&
-                (!scopeView || view.getLayoutAncestors().includes(scopeView))
-            ) {
-                const mark = view.mark;
-                for (const [facetId, coords] of view.facetCoords) {
-                    // Only facet operators establish cell identity by bounds.
-                    const cellFacetId =
-                        facetId !== undefined &&
-                        view
-                            .getLayoutAncestors()
-                            .some((ancestor) => isFacetSpec(ancestor.spec))
-                            ? facetId
-                            : undefined;
-                    const withinBounds = coords.containsPoint(x, y);
-                    const clip = view.mark.properties.clip;
-                    const outsideClip =
-                        clip === true ||
-                        (clip === "x" && (x < coords.x || x > coords.x2)) ||
-                        (clip === "y" && (y < coords.y || y > coords.y2));
-                    // Prefer the owning plot when views share the same record IDs.
-                    if (
-                        !withinBounds &&
-                        (cellFacetId !== undefined ||
-                            hitWithinBounds ||
-                            outsideClip)
-                    ) {
-                        continue;
+        return withPresentation(() => {
+            /** @type {InternalMarkHit | undefined} */
+            let hit;
+            let hitWithinBounds = false;
+            this.#viewRoot.visit((view) => {
+                if (
+                    view instanceof UnitView &&
+                    view.mark.isPickingParticipant() &&
+                    (!scopeView ||
+                        view.getLayoutAncestors().includes(scopeView))
+                ) {
+                    const mark = view.mark;
+                    for (const [facetId, placement] of view.facetCoords) {
+                        const coords = placement.presented();
+                        // Only facet operators establish cell identity by bounds.
+                        const cellFacetId =
+                            facetId !== undefined &&
+                            view
+                                .getLayoutAncestors()
+                                .some((ancestor) => isFacetSpec(ancestor.spec))
+                                ? facetId
+                                : undefined;
+                        const withinBounds = coords.containsPoint(x, y);
+                        const clip = view.mark.properties.clip;
+                        const outsideClip =
+                            clip === true ||
+                            (clip === "x" && (x < coords.x || x > coords.x2)) ||
+                            (clip === "y" && (y < coords.y || y > coords.y2));
+                        // Prefer the owning plot when views share the same record IDs.
+                        if (
+                            !withinBounds &&
+                            (cellFacetId !== undefined ||
+                                hitWithinBounds ||
+                                outsideClip)
+                        ) {
+                            continue;
+                        }
+                        const datum = view
+                            .getDataReadout()
+                            ?.findDatumByUniqueId(uniqueId);
+                        if (datum) {
+                            const cellIndex = this.#resolveCellIndex?.(
+                                mark,
+                                datum,
+                                x,
+                                y,
+                                cellFacetId
+                            );
+                            if (cellIndex === null) continue;
+                            hit = {
+                                mark,
+                                datum,
+                                uniqueId,
+                                ...(cellIndex === undefined
+                                    ? {}
+                                    : { cellIndex }),
+                                ...(cellFacetId === undefined
+                                    ? {}
+                                    : { facetId: cellFacetId }),
+                            };
+                            hitWithinBounds = withinBounds;
+                        }
+                        break;
                     }
-                    const datum = view
-                        .getDataReadout()
-                        ?.findDatumByUniqueId(uniqueId);
-                    if (datum) {
-                        const cellIndex = this.#resolveCellIndex?.(
-                            mark,
-                            datum,
-                            x,
-                            y,
-                            cellFacetId
-                        );
-                        if (cellIndex === null) continue;
-                        hit = {
-                            mark,
-                            datum,
-                            uniqueId,
-                            ...(cellIndex === undefined ? {} : { cellIndex }),
-                            ...(cellFacetId === undefined
-                                ? {}
-                                : { facetId: cellFacetId }),
-                        };
-                        hitWithinBounds = withinBounds;
-                    }
-                    break;
                 }
-            }
-            if (hitWithinBounds) {
-                return VISIT_STOP;
-            }
+                if (hitWithinBounds) {
+                    return VISIT_STOP;
+                }
+            });
+            return hit;
         });
-        return hit;
     }
 
     /**

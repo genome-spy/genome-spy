@@ -295,16 +295,32 @@ test("nested viewports keep independent policies on both axes", async () => {
     expect(inner.layoutCoords).toMatchObject({ x: -450, y: -200 });
     expect(find(view, "following").layoutCoords.y).toBe(200);
 
-    const innerScrollbar = outer
-        .getDescendants()
-        .find((v) => v instanceof Scrollbar);
-    expect(innerScrollbar).toBeInstanceOf(Scrollbar);
-    /** @type {Scrollbar} */ (innerScrollbar).setViewportOffset(200, {
-        syncSmoother: true,
-    });
-    renderToLayout(view, Rectangle.create(0, 0, 400, 400));
-    expect(outer.layoutCoords.x).toBe(-150);
-    expect(inner.layoutCoords.x).toBe(-350);
+    const getHorizontalScrollbar = (/** @type {typeof outer} */ owner) =>
+        /** @type {Scrollbar} */ (
+            view
+                .getDescendants()
+                .find(
+                    (candidate) =>
+                        candidate instanceof Scrollbar &&
+                        candidate.dataParent === owner &&
+                        candidate.name === "scrollbar-horizontal"
+                )
+        );
+    const outerScrollbar = getHorizontalScrollbar(outer);
+    const innerScrollbar = getHorizontalScrollbar(inner);
+    const layout = inner.layoutCoords;
+    const previous = layout.snapshot();
+    const thumb = innerScrollbar.layoutCoords.snapshot();
+
+    outerScrollbar.setViewportOffset(100, { syncSmoother: true });
+    expect(innerScrollbar.layoutCoords.snapshot().x).toBe(thumb.x + 50);
+    expect(inner.layoutCoords.snapshot().x).toBe(previous.x + 50);
+
+    innerScrollbar.setViewportOffset(200, { syncSmoother: true });
+    expect(outer.layoutCoords.snapshot().x).toBe(-100);
+    expect(inner.layoutCoords.snapshot().x).toBe(-300);
+    expect(inner.layoutCoords).toBe(layout);
+    expect(previous.x).toBe(-450);
 });
 
 test("outer facet anchors newly loaded cells and keeps axes attached", async () => {

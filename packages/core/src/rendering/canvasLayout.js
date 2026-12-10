@@ -3,6 +3,7 @@ import { createLayoutResult } from "../view/layout/layoutResult.js";
 import Rectangle from "../view/layout/rectangle.js";
 
 /** @typedef {{width: number, height: number}} CanvasSize */
+/** @typedef {{layoutResult: import("../view/layout/layoutResult.js").default, canvasSize: CanvasSize, devicePixelRatio: number}} SettledCanvasLayout */
 
 /**
  * Arrange against the canvas size applied by the previous pass. Only the
@@ -18,6 +19,7 @@ import Rectangle from "../view/layout/rectangle.js";
  *     profile?: boolean,
  *     onInvalidSize?: (size: CanvasSize) => void,
  * }} [options]
+ * @returns {SettledCanvasLayout | undefined}
  */
 export function settleCanvasLayout(
     viewRoot,

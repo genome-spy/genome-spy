@@ -35,14 +35,10 @@ export function createMarkRowReader({ data, start, end }) {
  * contexts own an instance for one synchronous rendering pass.
  */
 export class SampleFacetCoordsResolver {
-    #values = { x: 0, y: 0, width: 0, height: 0 };
+    #coords = Rectangle.create(0, 0, 0, 0);
 
-    #coords = new Rectangle(
-        () => this.#values.x,
-        () => this.#values.y,
-        () => this.#values.width,
-        () => this.#values.height
-    );
+    /** @type {import("../../view/layout/rectangle.js").Bounds} */
+    #values = this.#coords;
 
     /** @type {Rectangle | undefined} */
     #sourceCoords;

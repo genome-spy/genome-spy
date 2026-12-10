@@ -62,10 +62,16 @@ successful traversal produces a completed `LayoutResult`, which a rendering
 backend consumes without re-entering the view hierarchy. Canvas-size settling
 publishes only the final valid result.
 
-The result is an ephemeral boundary, not a retained scene graph. It has no
-stable placement keys, dirty state, or backend resources. Rendering hooks, mark
-preparation, clipping, culling, picking, and drawing run when a backend consumes
-the result; layout parameters and coordinates update only during arrangement.
+The result is an ordered layout boundary without backend resources. Arranged
+rectangles hold numerical coordinates. A moving placement can carry an explicit
+presentation source. Drawing and hit testing resolve those placements and their
+directional clips within a synchronous sample. Scrolling changes presentation
+while layout parameters and arranged coordinates update during arrangement.
+
+Render contexts reuse their draw plans across scroll updates. A scrollbar owns
+its offset and derives its thumb from the presented viewport. App owns the
+sample camera and prepares its geometry before the result is consumed. Picking
+is invalidated when an offset changes.
 
 ## Dataflow graph
 

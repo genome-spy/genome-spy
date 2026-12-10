@@ -16,10 +16,6 @@ export default class Scrollbar extends UnitView {
     /** @type {"width" | "height"} */
     #dimension;
 
-    // NOTE: Keep this Rectangle instance stable. Buffered rendering caches
-    // a reference to coords; replacing it breaks dynamic updates.
-    #scrollbarCoords = Rectangle.ZERO;
-
     #viewportCoords = Rectangle.ZERO;
 
     #contentCoords = Rectangle.ZERO;
@@ -31,6 +27,18 @@ export default class Scrollbar extends UnitView {
     #anchor;
 
     #smootherMaxOffset = 0;
+
+    #temporaryLayout = false;
+
+    preservePresentation = () => {
+        const distance = this.#anchorDistance;
+        const temporaryLayout = this.#temporaryLayout;
+        this.#temporaryLayout = true;
+        return () => {
+            this.#anchorDistance = distance;
+            this.#temporaryLayout = temporaryLayout;
+        };
+    };
 
     /** @type {(offset: number) => void} */
     #onViewportOffsetChange;
@@ -90,32 +98,6 @@ export default class Scrollbar extends UnitView {
         this.#anchor = options.anchor ?? "start";
         this.#onViewportOffsetChange = options.onViewportOffsetChange;
 
-        const sPad = this.config.scrollbarPadding;
-        const sSize = this.config.scrollbarSize;
-
-        this.#scrollbarCoords =
-            scrollDirection == "vertical"
-                ? new Rectangle(
-                      () =>
-                          this.#viewportCoords.x +
-                          this.#viewportCoords.width -
-                          sSize -
-                          sPad,
-                      () => this.#viewportCoords.y + sPad + this.scrollOffset,
-                      () => sSize,
-                      () => this.#getScrollLength()
-                  )
-                : new Rectangle(
-                      () => this.#viewportCoords.x + sPad + this.scrollOffset,
-                      () =>
-                          this.#viewportCoords.y +
-                          this.#viewportCoords.height -
-                          sSize -
-                          sPad,
-                      () => this.#getScrollLength(),
-                      () => sSize
-                  );
-
         this.interpolateViewportOffset = this.#createOffsetSmoother();
         this.registerDisposer(() => {
             this.#cancelActiveDrag();
@@ -171,8 +153,8 @@ export default class Scrollbar extends UnitView {
             this.#anchor === "end"
                 ? Math.max(
                       0,
-                      this.#viewportCoords[this.#dimension] -
-                          this.#contentCoords[this.#dimension]
+                      this.#viewportCoords.presented()[this.#dimension] -
+                          this.#contentCoords.presented()[this.#dimension]
                   )
                 : 0;
         return alignment - this.viewportOffset;
@@ -198,7 +180,7 @@ export default class Scrollbar extends UnitView {
     getWheelScroll(event) {
         const delta = normalizeWheelScrollDelta(
             event,
-            this.#viewportCoords.height
+            this.#viewportCoords.presented().height
         );
         const next = clamp(
             this.viewportOffset + delta,
@@ -229,6 +211,7 @@ export default class Scrollbar extends UnitView {
         // active target unless the owner changes that offset or its scroll range.
         if (
             syncSmoother &&
+            !this.#temporaryLayout &&
             (changed ||
                 this.#smootherMaxOffset !== this.#getMaxViewportOffset())
         ) {
@@ -236,8 +219,9 @@ export default class Scrollbar extends UnitView {
             this.interpolateViewportOffset = this.#createOffsetSmoother();
         }
 
-        if (notify && this.#onViewportOffsetChange) {
-            this.#onViewportOffsetChange(this.viewportOffset);
+        if (notify) {
+            if (changed) this.context.invalidatePresentation?.();
+            this.#onViewportOffsetChange?.(this.viewportOffset);
         }
     }
 
@@ -252,8 +236,8 @@ export default class Scrollbar extends UnitView {
     }
 
     #getVisibleFraction() {
-        const viewportSize = this.#viewportCoords[this.#dimension];
-        const contentSize = this.#contentCoords[this.#dimension];
+        const viewportSize = this.#viewportCoords.presented()[this.#dimension];
+        const contentSize = this.#contentCoords.presented()[this.#dimension];
 
         return contentSize > 0 ? Math.min(1, viewportSize / contentSize) : 1;
     }
@@ -261,7 +245,7 @@ export default class Scrollbar extends UnitView {
     #getMaxScrollLength() {
         return Math.max(
             0,
-            this.#viewportCoords[this.#dimension] -
+            this.#viewportCoords.presented()[this.#dimension] -
                 2 * this.config.scrollbarPadding
         );
     }
@@ -312,8 +296,8 @@ export default class Scrollbar extends UnitView {
     #getMaxViewportOffset() {
         return Math.max(
             0,
-            this.#contentCoords[this.#dimension] -
-                this.#viewportCoords[this.#dimension]
+            this.#contentCoords.presented()[this.#dimension] -
+                this.#viewportCoords.presented()[this.#dimension]
         );
     }
 
@@ -323,30 +307,48 @@ export default class Scrollbar extends UnitView {
      * @param {import("../../types/rendering.js").RenderingOptions} [options]
      */
     arrange(context, coords, options) {
-        // NOTE: This only records layout coordinates for buffered rendering.
-        super.arrange(context, this.#scrollbarCoords, options);
+        const thumb = Rectangle.fromPresentation(this.#sampleThumb);
+        super.arrange(context, thumb, options);
     }
 
     /**
      * Updates the scrollbar with the latest viewport and content rectangles.
      *
-     * Viewport coords are flattened to stay stable between layout passes, while
-     * content coords may be dynamic (e.g., peek transitions) and are evaluated
-     * on demand via accessors.
+     * The viewport's parent presentation moves the thumb with nested
+     * scrolling. The local offset moves it relative to that viewport.
      *
      * @param {Rectangle} viewportCoords
      * @param {Rectangle} contentCoords
      */
     updateScrollbar(viewportCoords, contentCoords) {
-        this.#viewportCoords = viewportCoords.flatten();
+        this.#viewportCoords = viewportCoords;
         this.#contentCoords = contentCoords;
         this.paramRuntime.setValue("scrollbarVisible", this.canScroll());
 
-        this.setViewportOffset(this.viewportOffset, {
-            notify: false,
-            syncSmoother: true,
-        });
+        if (!this.#temporaryLayout) {
+            this.setViewportOffset(this.viewportOffset, {
+                notify: false,
+                syncSmoother: true,
+            });
+        }
     }
+
+    /** @param {{x: number, y: number, width: number, height: number}} out */
+    #sampleThumb = (out) => {
+        const { x, y, width, height } = this.#viewportCoords.presented();
+        const { scrollbarPadding: padding, scrollbarSize: size } = this.config;
+        if (this.#dimension === "height") {
+            out.x = x + width - size - padding;
+            out.y = y + padding + this.scrollOffset;
+            out.width = size;
+            out.height = this.#getScrollLength();
+        } else {
+            out.x = x + padding + this.scrollOffset;
+            out.y = y + height - size - padding;
+            out.width = this.#getScrollLength();
+            out.height = size;
+        }
+    };
 
     #createOffsetSmoother() {
         this.#smootherMaxOffset = this.#getMaxViewportOffset();

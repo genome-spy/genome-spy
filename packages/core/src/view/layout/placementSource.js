@@ -38,6 +38,14 @@ export default class PlacementSource {
         return this.#snapshot;
     }
 
+    /** Freezes the currently published topology and geometry for export. */
+    capture() {
+        const captured = new PlacementSource();
+        captured.#snapshot = this.getSnapshot();
+        captured.#topology = captured.#snapshot.topology;
+        return captured;
+    }
+
     /**
      * Replaces complete membership and its aligned geometry atomically.
      *

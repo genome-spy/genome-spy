@@ -45,7 +45,6 @@ describe("WebGPU raster export", () => {
             viewRoot,
             expect.objectContaining({ width: 320, height: 180 }),
             {
-                devicePixelRatio: 1.5,
                 renderingOptions: { firstFacet: true },
             }
         );
@@ -95,7 +94,7 @@ describe("WebGPU raster export", () => {
         expect(target.handle.destroy).toHaveBeenCalledOnce();
     });
 
-    test("renders selected SVG runs transparently and preserves placeholders", async () => {
+    test("renders selected SVG runs transparently and preserves placeholders", () => {
         const cropContext = {
             drawImage: vi.fn(),
         };
@@ -126,7 +125,7 @@ describe("WebGPU raster export", () => {
                 image,
             });
 
-        await rasterizeSvgRuns(surface, {
+        rasterizeSvgRuns(surface, {
             runs: [run, run],
             viewRoot: /** @type {any} */ ({}),
             layoutResult: /** @type {any} */ ({ layout: true }),
@@ -168,7 +167,8 @@ describe("WebGPU raster export", () => {
             lastVector,
         ]);
         expect(surface.createExportTarget).toHaveBeenCalledOnce();
-        expect(target.handle.onSubmittedWorkDone).toHaveBeenCalledTimes(2);
+        expect(surface.renderLayoutToTarget).toHaveBeenCalledTimes(2);
+        expect(cropContext.drawImage).toHaveBeenCalledTimes(2);
         expect(target.handle.destroy).toHaveBeenCalledOnce();
     });
 
