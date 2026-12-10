@@ -213,6 +213,9 @@ export default class GraphRuntime {
     /** @type {Map<() => void, {rank: number, onError?: (error: unknown) => void, prerequisites?: () => Iterable<() => void>}>} */
     #updates = new Map();
 
+    /** @type {Iterator<[() => void, {rank: number}]> | undefined} */
+    #updateOrder;
+
     /** @type {Map<object, number>} */
     #runCounts = new Map();
 
@@ -655,17 +658,15 @@ export default class GraphRuntime {
                 }
 
                 if (this.#updates.size) {
-                    // Replay roots are few; ordering by tree depth lets an
-                    // ancestor subsume queued descendants without per-row work.
-                    let priority = Infinity;
-                    /** @type {() => void} */
+                    // Reuse stable rank order until a job is added or reranked.
+                    this.#updateOrder ??= Array.from(this.#updates)
+                        .filter(([, job]) => job.rank < Infinity)
+                        .sort(([, a], [, b]) => a.rank - b.rank)
+                        .values();
                     let update;
-                    for (const [candidate, { rank }] of this.#updates) {
-                        if (rank < priority) {
-                            update = candidate;
-                            priority = rank;
-                        }
-                    }
+                    do {
+                        update = this.#updateOrder.next().value?.[0];
+                    } while (update && !this.#updates.has(update));
                     // Follow only pending prerequisites. Async dispatch remains
                     // a job, not a promise included in synchronous propagation.
                     const visited = new Set();
@@ -686,6 +687,7 @@ export default class GraphRuntime {
                             }
                         }
                         if (!prerequisite) break;
+                        this.#updateOrder = undefined;
                         update = prerequisite;
                     }
                     activeCleanup = this.#updates.get(update).onError;
@@ -708,6 +710,7 @@ export default class GraphRuntime {
             this.#abortPropagation(error, activeCleanup);
             throw error;
         } finally {
+            this.#updateOrder = undefined;
             this.#runCounts.clear();
             this.#flushing = false;
             this.#maybeResolveWhenPropagatedWaiters();
@@ -723,6 +726,8 @@ export default class GraphRuntime {
      * @param {() => Iterable<() => void>} [prerequisites] Pending publication dependencies.
      */
     requestUpdate(update, rank = 0, onError, prerequisites) {
+        if (this.#updates.get(update)?.rank !== rank)
+            this.#updateOrder = undefined;
         this.#updates.set(update, { rank, onError, prerequisites });
         this.#scheduleFlush();
     }

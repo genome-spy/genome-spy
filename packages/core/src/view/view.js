@@ -837,12 +837,8 @@ export default class View {
             const read = this.paramRuntime.createExpression(source);
             this.#sizeExprRefReaders.set(dimension, read);
             if (isExprRef(value)) {
-                this.#observeSizeInputs(
-                    dimension,
-                    read.dependencies,
-                    read,
-                    true
-                );
+                const { dependencies } = read;
+                this.#observeSizeInputs(dimension, dependencies, read, true);
             }
         }
     }

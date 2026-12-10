@@ -97,16 +97,38 @@ propagation from alternating the shared height of all 384 tracks.
 
 | Workload        | Base (ms) | Restart (ms) | Change |
 | --------------- | --------: | -----------: | -----: |
-| Fixed inputs    |      0.92 |         1.14 | +23.9% |
-| Changing inputs |      1.89 |         1.69 | −10.6% |
+| Fixed inputs    |      0.82 |         1.08 | +31.7% |
+| Changing inputs |      1.81 |         1.34 | −26.0% |
 
-The fixed-input cost is 0.22 ms per arrangement on this fixture. Profiling found
+The fixed-input cost increases by 0.26 ms per arrangement on this fixture. Profiling found
 time in rebuilding directional measurements and their flex inputs. Sharing flex
 slots across sizing and arrangement reduced repeated allocation. Experiments
 with memoizing leaf sizes and individual padded overhangs gave no consistent
 fixed-input improvement, so the final scope shares container aggregates and flex
 slots. The benchmark excludes canvas CSS sizing, frame rendering, and
 asynchronous source loading.
+
+### Shared sizing parameter propagation
+
+Final review found that a shared sizing parameter can queue a demand check for
+every view. The runtime scanned the remaining queue for each dispatch. It now
+reuses a stable traversal in rank order, rebuilding it when a job is added or
+reranked. Regression tests cover cancellation during a flush, newly queued
+work, and prerequisite ordering.
+
+A separate headless benchmark alternated one height parameter between 15 and
+16 across flat sibling tracks. The medians below are propagation times from
+three runs per revision, with 30 warmup and 25 measured iterations per track
+count. The initial draft was `da26bddcb`.
+
+| Sibling tracks | Base (ms) | Initial draft (ms) | Reviewed draft (ms) |
+| -------------: | --------: | -----------------: | ------------------: |
+|            384 |      0.04 |               0.35 |                0.11 |
+|          1,200 |      0.13 |               3.34 |                0.35 |
+|          3,600 |      0.40 |              27.99 |                1.66 |
+
+At 3,600 tracks, median propagation plus full arrangement took 10.99 ms on the
+base, 40.73 ms on the initial draft, and 12.73 ms after the review fix.
 
 ### Browser benchmarks
 
@@ -134,13 +156,13 @@ layout on both commits.
 
 ### Production lines
 
-The diff adds 242 and removes 246 non-comment production JavaScript lines across
-Core and App, excluding tests and declarations. The net change is four fewer
+The diff adds 250 and removes 253 non-comment production JavaScript lines across
+Core and App, excluding tests and declarations. The net change is three fewer
 lines.
 
 ### Regression checks
 
-The final implementation passed all 5,999 Vitest tests. The 10 focused Chromium
+The final implementation passed all 6,001 Vitest tests. The 10 focused Chromium
 checks for aspect-ratio resizing, facet updates, and vector and raster export
 passed on Canvas2D, WebGL, and WebGPU where parameterized. Workspace TypeScript,
 repository lint, and release checks passed. The immediate-export fix is recorded
