@@ -457,6 +457,11 @@ export default class View {
      * @returns {import("./layout/rectangle.js").default}
      */
     get coords() {
+        return this.placementBounds?.snapshot();
+    }
+
+    /** Bounds reference for layout and retained placements. */
+    get placementBounds() {
         return this.facetCoords.values().next().value;
     }
 
@@ -514,7 +519,7 @@ export default class View {
 
     /** @param {import("../spec/channel.js").PrimaryPositionalChannel} _channel */
     getAlignmentCoords(_channel) {
-        return this.coords.shrink(this.getOverhang());
+        return this.placementBounds.shrink(this.getOverhang());
     }
 
     /**
@@ -532,7 +537,7 @@ export default class View {
         return [
             {
                 view: this,
-                coords: this.coords.shrink(this.getOverhang()),
+                coords: this.placementBounds.shrink(this.getOverhang()),
                 chrome: false,
             },
         ];
@@ -1368,6 +1373,7 @@ export default class View {
      * Release resources owned by this view.
      */
     dispose() {
+        this.preparePresentation = undefined;
         this.context.columnarBinding?.disposeViews([this]);
         for (const disposer of this.#disposers) {
             disposer();
@@ -1490,6 +1496,12 @@ export default class View {
      * ViewRenderingContext calls this method once for each view during each rendering
      * pass. The order is depth first, pre order.
      */
+    /** @type {(() => void) | undefined} Prepares current presentation inputs. */
+    preparePresentation;
+
+    /** @type {(() => () => void) | undefined} Preserves presentation state across temporary layout. */
+    preservePresentation;
+
     onBeforeRender() {
         if (!this.#hasRendered) {
             this.#hasRendered = true;

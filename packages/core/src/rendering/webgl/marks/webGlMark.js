@@ -1,3 +1,4 @@
+import { presentClip } from "../../../view/renderingContext/clipOptions.js";
 import {
     bindUniformBlock,
     createAttribsFromArrays,
@@ -1558,7 +1559,9 @@ export default class WebGLMark {
         cullClip,
         pixelOffset = RASTER_COORDINATE_OFFSET
     ) {
-        coords = coords.flatten();
+        coords = coords.presented();
+        clip = presentClip(clip);
+        cullClip = presentClip(cullClip);
 
         const gl = this.gl;
         const props = this.properties;
@@ -1759,7 +1762,7 @@ export function createViewportScope(canvasSize, coords, clip, clipSelf = true) {
 
     return {
         requiresScissor: true,
-        coords: clippedCoords.flatten(),
+        coords: clippedCoords,
     };
 }
 

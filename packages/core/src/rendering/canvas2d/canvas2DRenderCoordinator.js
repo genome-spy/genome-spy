@@ -84,6 +84,10 @@ export default class Canvas2DRenderCoordinator {
         }
     }
 
+    invalidatePicking() {
+        this.dirtyPickingBuffer = true;
+    }
+
     renderPickingFramebuffer() {
         const layoutResult = this.layoutResult;
         if (!this.dirtyPickingBuffer || !layoutResult) {

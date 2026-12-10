@@ -15,6 +15,9 @@ export default class WebGpuRenderCoordinator {
     /** @type {WebGpuViewRenderingContext | undefined} */
     #framePlan;
 
+    /** @type {import("../../view/layout/layoutResult.js").default | undefined} */
+    #layout;
+
     /**
      * @param {object} options
      * @param {import("../../view/view.js").default} options.viewRoot
@@ -38,6 +41,7 @@ export default class WebGpuRenderCoordinator {
         });
         if (pass) {
             this.#framePlan = this.#compileFramePlan(pass.layoutResult);
+            this.#layout = pass.layoutResult;
             this.#dirtyPickingBuffer = true;
             this.onLayoutComputed(pass.layoutResult);
             this.broadcast("layoutComputed");
@@ -53,13 +57,17 @@ export default class WebGpuRenderCoordinator {
         const profiler = getPerformanceProfiler();
         profiler?.beginFrame("webgpu");
         const items = measurePerformance("markTranslation", () =>
-            framePlan.render()
+            this.#layout.present(() => framePlan.render())
         );
         measurePerformance("surfaceRender", () =>
             this.surface.render(items, toGpuColor(this.getBackground()))
         );
         this.#dirtyPickingBuffer = true;
         profiler?.endFrame();
+    }
+
+    invalidatePicking() {
+        this.#dirtyPickingBuffer = true;
     }
 
     renderPickingFramebuffer() {
@@ -70,7 +78,7 @@ export default class WebGpuRenderCoordinator {
         const profiler = getPerformanceProfiler();
         profiler?.beginFrame("webgpu", "picking");
         const draws = measurePerformance("markTranslation", () =>
-            framePlan.renderPicking()
+            this.#layout.present(() => framePlan.renderPicking())
         );
         measurePerformance("surfaceRender", () =>
             this.surface.renderPicking(draws)

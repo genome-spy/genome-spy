@@ -1,4 +1,5 @@
 import { withMeasurements } from "./measure.js";
+import { withPresentation } from "./rectangle.js";
 import ViewRenderingContext from "../renderingContext/viewRenderingContext.js";
 
 /** @typedef {import("../view.js").default} View */
@@ -35,9 +36,68 @@ export default class LayoutResult {
     /** @type {LayoutCommand[]} */
     #commands;
 
-    /** @param {LayoutCommand[]} commands */
-    constructor(commands) {
+    /**
+     * @param {LayoutCommand[]} commands
+     * @param {Set<View>} presenters
+     */
+    constructor(commands, presenters) {
         this.#commands = commands;
+        this.presenters = presenters;
+    }
+
+    /** @template T @param {() => T} draw @returns {T} */
+    present(draw) {
+        return withPresentation(() => {
+            for (const view of this.presenters) view.preparePresentation?.();
+            return draw();
+        });
+    }
+
+    /**
+     * Copies the numeric geometry needed after an asynchronous export boundary.
+     * The captured placement sources share their immutable published arrays.
+     */
+    capturePresentation() {
+        /** @type {Map<import("./placementSource.js").default, import("./placementSource.js").default>} */
+        const sources = new Map();
+        const commands = this.present(() =>
+            this.#commands.map((command) => {
+                if (command.type === "pushView") {
+                    return { ...command, coords: command.coords.snapshot() };
+                }
+                if (command.type !== "renderMark") return command;
+
+                const options = snapshotRenderingOptions(command.options);
+                if (options.clip)
+                    options.clip.rect = options.clip.rect.snapshot();
+                if (options.clipRect)
+                    options.clipRect = options.clipRect.snapshot();
+                if (options.sampleFacetRenderingOptions) {
+                    const { location, size } =
+                        options.sampleFacetRenderingOptions.locSize;
+                    options.sampleFacetRenderingOptions.locSize = {
+                        location,
+                        size,
+                    };
+                }
+                if (options.placement) {
+                    const source = options.placement.source;
+                    let captured = sources.get(source);
+                    if (!captured) {
+                        captured = source.capture();
+                        sources.set(source, captured);
+                    }
+                    options.placement.source = captured;
+                }
+                return { ...command, options };
+            })
+        );
+        return {
+            layout: new LayoutResult(commands, new Set()),
+            dispose: () => {
+                for (const source of sources.values()) source.dispose();
+            },
+        };
     }
 
     /** @param {(mark: Mark) => boolean} include */
@@ -67,6 +127,11 @@ export default class LayoutResult {
      * @param {ViewRenderingContext} context
      */
     collectRenderCommands(context) {
+        this.present(() => this.#collect(context));
+    }
+
+    /** @param {ViewRenderingContext} context */
+    #collect(context) {
         for (const command of this.#commands) {
             switch (command.type) {
                 case "beginSampleFacetBatch":
@@ -98,6 +163,9 @@ class LayoutRecorder extends ViewRenderingContext {
 
     /** @type {View[]} */
     #viewStack = [];
+
+    /** @type {Set<View>} */
+    #presenters = new Set();
 
     #sampleFacetBatchDepth = 0;
 
@@ -137,6 +205,7 @@ class LayoutRecorder extends ViewRenderingContext {
      * @override
      */
     pushView(view, coords) {
+        if (view.preparePresentation) this.#presenters.add(view);
         this.#viewStack.push(view);
         this.#commands.push({ type: "pushView", view, coords });
     }
@@ -176,7 +245,7 @@ class LayoutRecorder extends ViewRenderingContext {
             throw new Error("Unclosed sample facet batch scope");
         }
 
-        return new LayoutResult(this.#commands);
+        return new LayoutResult(this.#commands, this.#presenters);
     }
 }
 

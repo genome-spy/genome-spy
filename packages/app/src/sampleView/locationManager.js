@@ -1,3 +1,4 @@
+import Rectangle from "@genome-spy/core/view/layout/rectangle.js";
 import PlacementSource from "@genome-spy/core/view/layout/placementSource.js";
 import { projectBandStart } from "@genome-spy/core/scales/bandMapping.js";
 import {
@@ -37,6 +38,9 @@ export class LocationManager {
     #peekFrame;
 
     #scrollOffset = 0;
+
+    /** @type {number | undefined} */
+    #exportScrollOffset;
 
     #scrollableHeight = 0;
 
@@ -156,6 +160,15 @@ export class LocationManager {
         return this.#scrollOffset;
     }
 
+    preserveScrollOffset() {
+        const offset = this.#scrollOffset;
+        this.#exportScrollOffset = offset;
+        return () => {
+            this.#scrollOffset = offset;
+            this.#exportScrollOffset = undefined;
+        };
+    }
+
     /**
      * @param {number} value
      */
@@ -164,8 +177,12 @@ export class LocationManager {
             0,
             this.#scrollableHeight - this.#locationContext.getHeight()
         );
-        this.#scrollOffset = clamp(value, 0, maxScrollOffset);
+        const offset = clamp(value, 0, maxScrollOffset);
+        const changed = offset !== this.#scrollOffset;
+        this.#scrollOffset = offset;
         this.#ensureDynamicLocations();
+        if (changed)
+            this.#locationContext.viewContext.invalidatePresentation?.();
     }
 
     getScrollableHeight() {
@@ -198,16 +215,13 @@ export class LocationManager {
         } = this.getScrollMetrics(viewportCoords.height, summaryHeight);
 
         const scrollbarViewportCoords = summaryHeight
-            ? viewportCoords.modify({
-                  y: () => viewportCoords.y + summaryHeight,
-                  height: () => effectiveViewportHeight,
+            ? viewportCoords.translate(0, summaryHeight).modify({
+                  height: effectiveViewportHeight,
               })
-            : viewportCoords.modify({
-                  height: () => effectiveViewportHeight,
-              });
+            : viewportCoords.modify({ height: effectiveViewportHeight });
 
         const contentCoords = scrollbarViewportCoords.modify({
-            height: () => contentHeight,
+            height: contentHeight,
         });
 
         return {
@@ -267,6 +281,7 @@ export class LocationManager {
             onUpdate: (value) => {
                 this.#peekState = Math.pow(value, 2);
                 this.#ensureDynamicLocations();
+                viewContext.invalidatePresentation?.();
                 viewContext.animator.requestRender();
             },
             from: this.#peekState,
@@ -373,27 +388,26 @@ export class LocationManager {
 
         const summaryHeight = this.#locationContext.getSummaryHeight();
 
-        coords = coords.flatten();
-
         const clipRect =
             this.#locationContext.isStickySummaries() && summaryHeight > 0
                 ? coords.shrink(new Padding(summaryHeight, 0, 0, 0))
                 : coords;
 
         return [...leafGroups.values()].map((groupLocation) => {
-            const y = () => {
-                const gLoc = groupLocation.locSize.location;
-                return coords.y + gLoc + summaryHeight;
-            };
-
+            const { locSize } = groupLocation;
+            const span = Rectangle.create(
+                0,
+                locSize.location + summaryHeight,
+                0,
+                locSize.size - summaryHeight
+            )
+                .withPresentation((out) => {
+                    out.y = locSize.location + summaryHeight;
+                    out.height = locSize.size - summaryHeight;
+                })
+                .translateBy(coords);
             return {
-                coords: coords
-                    .modify({
-                        y,
-                        height: () =>
-                            groupLocation.locSize.size - summaryHeight,
-                    })
-                    .intersect(clipRect),
+                coords: coords.withVerticalSpan(span).intersect(clipRect),
                 clipRect,
             };
         });
@@ -522,10 +536,7 @@ export class LocationManager {
         if (this.#locationContext.isStickySummaries()) {
             const summaryHeight = this.#locationContext.getSummaryHeight();
             if (summaryHeight > 0) {
-                return coords.modify({
-                    y: () => coords.y + summaryHeight,
-                    height: () => coords.height - summaryHeight,
-                });
+                return coords.shrink(new Padding(summaryHeight, 0, 0, 0));
             }
         }
         return coords;
@@ -606,7 +617,7 @@ export class LocationManager {
             leaves * summaryHeight +
             Math.max(0, leaves - 1) * peekSpacing;
         this.#scrollOffset = clamp(
-            this.#scrollOffset,
+            this.#exportScrollOffset ?? this.#scrollOffset,
             0,
             Math.max(0, this.#scrollableHeight - height)
         );

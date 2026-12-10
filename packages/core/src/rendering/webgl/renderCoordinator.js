@@ -25,6 +25,9 @@ export default class RenderCoordinator {
     #pickingContext;
     /** @type {boolean} */
     #dirtyPickingBuffer;
+
+    /** @type {import("../../view/layout/layoutResult.js").default | undefined} */
+    #layout;
     /**
      * @param {object} options
      * @param {import("../../view/view.js").default} options.viewRoot
@@ -75,6 +78,7 @@ export default class RenderCoordinator {
         });
         if (pass) {
             this.#collectLayout(pass);
+            this.#layout = pass.layoutResult;
             this.#onLayoutComputed(pass.layoutResult);
             this.#broadcast("layoutComputed");
         }
@@ -122,9 +126,15 @@ export default class RenderCoordinator {
         this.#renderingContext?.setClearColor(this.#getBackground());
         const profiler = getPerformanceProfiler();
         profiler?.beginFrame("webgl");
-        measurePerformance("render", () => this.#renderingContext?.render());
+        measurePerformance("render", () =>
+            this.#layout?.present(() => this.#renderingContext.render())
+        );
         this.#dirtyPickingBuffer = true;
         profiler?.endFrame();
+    }
+
+    invalidatePicking() {
+        this.#dirtyPickingBuffer = true;
     }
 
     renderPickingFramebuffer() {
@@ -134,7 +144,9 @@ export default class RenderCoordinator {
 
         const profiler = getPerformanceProfiler();
         profiler?.beginFrame("webgl", "picking");
-        measurePerformance("picking", () => this.#pickingContext.render());
+        measurePerformance("picking", () =>
+            this.#layout?.present(() => this.#pickingContext.render())
+        );
         this.#dirtyPickingBuffer = false;
         profiler?.endFrame();
     }

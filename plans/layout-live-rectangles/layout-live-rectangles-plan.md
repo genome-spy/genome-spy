@@ -216,3 +216,90 @@ parameters, and scrollbar state after each synchronous export draw and before
 encoding or readback awaits. Test explicit dimensions and DPR by holding the
 export pending while scrolling and picking in the interactive view. Measure
 App's existing PlacementSource array copies separately from geometry scratch.
+
+## Implementation and benchmark results
+
+The implementation keeps arranged rectangle fields numeric. Changing placements
+carry a source or a typed geometry operation. Each paint or input query samples
+the needed operations into reusable numeric scratch. Derived operations carry
+numeric operands and references to other placements, without per-operation
+closures. Capture APIs copy resolved values before asynchronous export work.
+
+The Node 26.8.1 benchmark ran on an Apple M5 with three alternating base and
+implementation runs. Each run warmed up for 130 iterations and recorded seven
+batches of 45 iterations. Both workloads use 384 tracks in a 350×1200 layout.
+The changing-input case alternates one shared height and includes parameter
+propagation.
+
+| Workload                         | Base median (ms) | Implementation median (ms) |
+| -------------------------------- | ---------------: | -------------------------: |
+| Fixed inputs                     |             1.05 |                       0.90 |
+| Changing inputs plus propagation |             1.30 |                       1.13 |
+
+The browser pairs used Chrome 158 with Metal-backed WebGL at DPR 1.25, and
+included Canvas2D and WebGPU for the nested case. After warmup, each run
+recorded 36 rendered and picked frames and then repeated the workload with
+Chrome CPU and heap sampling. Each row aggregates two paired runs, except WebGL
+with 128 tracks, which used three pairs. Times in the last two columns are
+accumulated synchronous render and pick phases across the 36 frames. WebGPU
+totals include mark translation and surface rendering.
+
+| Workload                                | Base p95 frame (ms) | Implementation p95 frame (ms) | Base render and pick (ms) | Implementation render and pick (ms) |
+| --------------------------------------- | ------------------: | ----------------------------: | ------------------------: | ----------------------------------: |
+| Nested scroll, 32 tracks, WebGL         |               18.50 |                         18.45 |                     97.55 |                               39.45 |
+| Nested scroll, 128 tracks, WebGL        |               18.00 |                         18.20 |                    126.20 |                               80.80 |
+| Nested scroll, 128 tracks, Canvas2D     |               17.65 |                         17.70 |                    124.25 |                               84.35 |
+| Nested scroll, 128 tracks, WebGPU       |               18.30 |                         18.10 |                    130.45 |                               78.80 |
+| Scrollable sine facets, WebGL           |               17.75 |                         17.90 |                     48.10 |                               62.25 |
+| Scroll in App peek, 32 samples          |               17.95 |                         17.50 |                     32.95 |                               31.80 |
+| Scroll in App peek, 512 samples         |               17.55 |                         17.80 |                     32.70 |                               38.70 |
+| App peek transition, 512 samples        |               18.15 |                         18.05 |                     36.95 |                               33.85 |
+| GenomeSpy paper spec grouped by patient |               17.35 |                         17.85 |                     70.70 |                               63.15 |
+| BPReveal PISA steady redraw             |               18.35 |                         17.90 |                     19.10 |                               13.55 |
+
+Every sampled interaction pair ran zero arrangement passes and produced matching
+pick-hit counts. Frame medians stayed near 16.7 ms. The sine-facet and
+512-sample scroll cases recorded higher CPU phase totals despite lower sampled
+allocations. The MCCA spec failed to load `samples.parquet` on both revisions
+with an undefined `chunks` error, so it has no timing result.
+
+| Workload                                | Base sampled allocations (MiB) | Implementation sampled allocations (MiB) |
+| --------------------------------------- | -----------------------------: | ---------------------------------------: |
+| Nested scroll, 128 tracks, WebGL        |                          15.41 |                                    11.65 |
+| Nested scroll, 128 tracks, Canvas2D     |                          22.66 |                                    19.46 |
+| Nested scroll, 128 tracks, WebGPU       |                          13.18 |                                    13.57 |
+| Scrollable sine facets, WebGL           |                          15.29 |                                     9.76 |
+| Scroll in App peek, 512 samples         |                           4.75 |                                     4.45 |
+| GenomeSpy paper spec grouped by patient |                           6.86 |                                     5.40 |
+
+In the WebGL 128-track case, the baseline sampler attributed 3.02 MiB to
+`rectangle.js`, concentrated in `flatten()`. The implementation attributed
+roughly 3 KiB to the module. Post-warmup heap size after GC was 16.24 to 16.36
+MiB. Canvas2D still allocates numeric rectangles during clipping. WebGPU's total
+sampled allocations remain dominated by the draw path. App still copies 288 KiB
+of repeated-placement geometry across the 36-frame, 512-sample scroll window.
+Sampled allocations estimate churn, and whole-page heap size includes the
+example, renderer, and harness.
+
+The independent implementation review caught stale picking before RAF, cached
+hit footprints that lost their presentation reference, repeated scope sampling
+in input queries, and temporary export layout clamping. The implementation
+addresses those cases. Focused regressions check nested scrollbar movement,
+immediate picks, screen state while raster encoding is pending, and a
+fractional-DPR SVG raster capture while the interactive view scrolls.
+
+WebGPU submits and copies each selective raster run before restoring live
+resources. The canvas bitmap copy synchronizes submitted writes, so one detached
+target can serve consecutive runs. The two-run Chrome regression checks that the
+first image survives the next draw.
+[WebGPU canvas bitmap hooks](https://www.w3.org/TR/webgpu/#html-specification-hooks)
+
+The committed runtime diff adds 841 and removes 556 non-comment production
+JavaScript lines across Core and App, a net increase of 285 lines against
+`cb3370ad9`. Core accounts for 264 lines and App accounts for 21. This includes
+explicit presentation sampling, shared picking invalidation, and export capture
+and restoration.
+
+Verification passed 6,002 Vitest tests, 41 Chromium checks across Canvas2D,
+WebGL, and WebGPU, workspace TypeScript, repository lint, and release checks.
+The release preview resolves to a patch.

@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 
 import { describe, expect, test, vi } from "vitest";
+import { createLayoutResult } from "../../view/layout/layoutResult.js";
+import Rectangle from "../../view/layout/rectangle.js";
 import { createHeadlessEngine } from "../../genomeSpy/headlessBootstrap.js";
 import * as facetRows from "../facetRows.js";
 import { RasterizationUnavailableError } from "../rasterization.js";
@@ -262,6 +264,73 @@ describe("SVG export", () => {
                 pixelRatio: 2,
             }))
         );
+    });
+
+    test("keeps hybrid raster coordinates after the screen scrolls", async () => {
+        const { view } = await createHeadlessEngine({
+            spacing: 0,
+            data: { values: [{}, {}] },
+            vconcat: [
+                {
+                    name: "scroll",
+                    viewportHeight: 75,
+                    width: 100,
+                    height: 300,
+                    mark: "point",
+                    encoding: {
+                        x: { value: 0.5 },
+                        y: { value: 0.8 },
+                        fill: { value: "black" },
+                    },
+                },
+            ],
+        });
+        const screen = Rectangle.create(0, 0, 100, 75);
+        createLayoutResult(view, screen);
+        const bar =
+            /** @type {import("../../view/gridView/scrollbar.js").default} */ (
+                view
+                    .getDescendants()
+                    .find((v) => v.name === "scrollbar-vertical")
+            );
+        bar.setViewportOffset(30);
+        const screenY = bar.dataParent.layoutCoords.snapshot().y;
+
+        await createSvgExport({
+            viewRoot: view,
+            logicalWidth: 120,
+            logicalHeight: 160,
+            rasterization: { maxVectorInstances: 0, pixelRatio: 1.25 },
+            beginExportLayout: () => {
+                const restore = bar.preservePresentation();
+                return () => {
+                    restore();
+                    createLayoutResult(view, screen);
+                };
+            },
+            rasterizeSvgRuns: async (options) => {
+                const occurrence = () =>
+                    options.layoutResult
+                        .getMarkOccurrences(
+                            (mark) => mark.unitView === bar.dataParent
+                        )
+                        .values()
+                        .next().value[0];
+                const prepared = occurrence().coords;
+                expect(prepared.y).toBe(-29.6);
+
+                // The live host has restored its arrangement before readback.
+                await Promise.resolve();
+                expect(view.layoutCoords.width).toBe(100);
+                bar.setViewportOffset(55);
+                expect(bar.dataParent.layoutCoords.snapshot().y).toBe(
+                    screenY - 25
+                );
+                expect(occurrence().coords.y).toBe(prepared.y);
+                rasterizeSvgRuns(options);
+            },
+        });
+        expect(bar.viewportOffset).toBe(55);
     });
 
     test("reports a mixed run as required and rejects it when rasterization is unavailable", async () => {

@@ -246,17 +246,9 @@ export function queueGridChild(
         // Axes should stick to the viewport edge but move with the view
         // when scrolling.
         const coords = scrollable
-            ? viewportCoords.modify(
-                  direction == "vertical"
-                      ? {
-                            y: () => viewCoords.y,
-                            height: viewCoords.height,
-                        }
-                      : {
-                            x: () => viewCoords.x,
-                            width: viewCoords.width,
-                        }
-              )
+            ? direction === "vertical"
+                ? viewportCoords.withVerticalSpan(viewCoords)
+                : viewCoords.withVerticalSpan(viewportCoords)
             : gridChild.getAxisCoords(viewportCoords);
 
         const translatedCoords = translateAxisCoords(coords, orient, axisView);

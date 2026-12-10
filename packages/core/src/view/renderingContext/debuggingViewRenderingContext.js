@@ -32,6 +32,7 @@ export default class DebugginViewRenderingContext extends ViewRenderingContext {
      *      inside the padding.
      */
     pushView(view, coords) {
+        coords = coords.snapshot();
         // TODO: Facet id
 
         const viewCoords = new ViewCoords(view.name, coords);

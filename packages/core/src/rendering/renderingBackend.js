@@ -13,6 +13,7 @@ import { renderingModules } from "./renderingModuleRegistry.js";
 /**
  * @typedef {object} RenderingCoordinator
  * @property {() => void} computeLayout
+ * @property {() => void} [invalidatePicking]
  * @property {() => void} renderAll
  * @property {() => void} [renderPickingFramebuffer]
  * @property {() => HTMLCanvasElement | undefined} [createPickingBufferVisualization]
@@ -26,6 +27,7 @@ import { renderingModules } from "./renderingModuleRegistry.js";
  * @property {number} [pixelRatio]
  * @property {string | null} [clearColor]
  * @property {"image/png"} [mimeType]
+ * @property {() => () => void} [beginExportLayout] Saves screen state before a synchronous export layout.
  */
 
 /**
@@ -39,6 +41,7 @@ import { renderingModules } from "./renderingModuleRegistry.js";
  * @property {number} logicalWidth
  * @property {number} logicalHeight
  * @property {number} pixelRatio
+ * @property {() => () => void} [beginExportLayout] Saves screen state if a fallback needs a temporary layout.
  */
 
 /**

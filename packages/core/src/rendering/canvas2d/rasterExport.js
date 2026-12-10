@@ -15,6 +15,7 @@ import { prepareTextMetrics } from "../nativeTextMetrics.js";
  * @property {number} [pixelRatio]
  * @property {string | null} [clearColor]
  * @property {"image/png"} [mimeType]
+ * @property {() => () => void} [beginExportLayout]
  * @property {import("../../fonts/textMetrics.js").TextMetricsProvider} [textMetrics]
  */
 
@@ -31,7 +32,13 @@ export async function exportRaster(options) {
     const textMetrics =
         options.textMetrics ?? options.viewRoot.context.textMetrics;
     await prepareTextMetrics(textMetrics, options.viewRoot);
-    const canvas = renderToCanvas({ ...options, textMetrics });
+    const restoreLayout = options.beginExportLayout?.();
+    let canvas;
+    try {
+        canvas = renderToCanvas({ ...options, textMetrics });
+    } finally {
+        restoreLayout?.();
+    }
     return new Promise((resolve, reject) => {
         canvas.toBlob((blob) => {
             if (blob) {

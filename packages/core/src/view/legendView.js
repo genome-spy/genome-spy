@@ -30,7 +30,6 @@ import {
     wrapFlexItems,
 } from "./layout/flexLayout.js";
 import { refreshMeasurements } from "./layout/measure.js";
-import Rectangle from "./layout/rectangle.js";
 import UnitView from "./unitView.js";
 import {
     createBackground,
@@ -1214,19 +1213,16 @@ export class LegendRegionView extends ContainerView {
                     getTitleOrient(legendView.legendProps) == "top"
                         ? 0
                         : Math.max(0, (lineLocSize.size - itemCrossSize) / 2);
+                const cross = lineLocSize.location + crossOffset;
                 const legendCoords = horizontal
-                    ? new Rectangle(
-                          () => coords.x + itemLocSize.location,
-                          () => coords.y + lineLocSize.location + crossOffset,
-                          () => itemLocSize.size,
-                          () => itemCrossSize
-                      )
-                    : new Rectangle(
-                          () => coords.x + lineLocSize.location + crossOffset,
-                          () => coords.y + itemLocSize.location,
-                          () => itemCrossSize,
-                          () => itemLocSize.size
-                      );
+                    ? coords.translate(itemLocSize.location, cross).modify({
+                          width: itemLocSize.size,
+                          height: itemCrossSize,
+                      })
+                    : coords.translate(cross, itemLocSize.location).modify({
+                          width: itemCrossSize,
+                          height: itemLocSize.size,
+                      });
                 legendView.arrange(context, legendCoords, options);
             }
         }

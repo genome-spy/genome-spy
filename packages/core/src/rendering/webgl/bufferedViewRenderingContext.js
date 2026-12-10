@@ -314,7 +314,7 @@ export default class BufferedViewRenderingContext extends ViewRenderingContext {
                 const coords = request.coords;
                 // Render each facet
                 if (
-                    !coords.equals(previousCoords) ||
+                    !coords.sharesPresentation(previousCoords) ||
                     !clipOptionsEqual(request.clip, previousClip) ||
                     !clipOptionsEqual(request.cullClip, previousCullClip)
                 ) {

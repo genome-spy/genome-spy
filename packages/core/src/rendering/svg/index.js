@@ -16,6 +16,7 @@ import { prepareTextMetrics } from "../nativeTextMetrics.js";
  * @param {number} options.logicalHeight
  * @param {string | null} [options.background]
  * @param {import("../../fonts/textMetrics.js").TextMetricsProvider} [options.textMetrics]
+ * @param {import("../../view/layout/layoutResult.js").default} [options.layoutResult]
  * @returns {{svg: SVGSVGElement, warnings: string[]}}
  */
 export function createSvg({
@@ -24,6 +25,7 @@ export function createSvg({
     logicalHeight,
     background = "white",
     textMetrics = viewRoot.context.textMetrics,
+    layoutResult,
 }) {
     const renderingContext = new SvgViewRenderingContext(
         { picking: false },
@@ -35,7 +37,7 @@ export function createSvg({
         }
     );
 
-    const layoutResult = createLayoutResult(
+    layoutResult ??= createLayoutResult(
         viewRoot,
         Rectangle.create(0, 0, logicalWidth, logicalHeight),
         { renderingOptions: { firstFacet: true } }
@@ -56,12 +58,14 @@ export function createSvg({
  * @param {import("../../view/view.js").default} options.viewRoot
  * @param {number} options.logicalWidth
  * @param {number} options.logicalHeight
+ * @param {() => () => void} [options.beginExportLayout]
  * @returns {Promise<import("../../types/embedApi.js").SvgExportAnalysis>}
  */
 export async function analyzeSvgExport({
     viewRoot,
     logicalWidth,
     logicalHeight,
+    beginExportLayout,
 }) {
     const textMetrics = await prepareSvgTextMetrics(viewRoot);
     const renderingContext = new SvgViewRenderingContext(
@@ -74,14 +78,19 @@ export async function analyzeSvgExport({
         }
     );
 
-    renderingContext.beginInstanceCounting();
-    const layoutResult = createLayoutResult(
-        viewRoot,
-        Rectangle.create(0, 0, logicalWidth, logicalHeight),
-        { renderingOptions: { firstFacet: true } }
-    );
-    layoutResult.collectRenderCommands(renderingContext);
-    renderingContext.endInstanceCounting();
+    const restoreLayout = beginExportLayout?.();
+    try {
+        renderingContext.beginInstanceCounting();
+        const layoutResult = createLayoutResult(
+            viewRoot,
+            Rectangle.create(0, 0, logicalWidth, logicalHeight),
+            { renderingOptions: { firstFacet: true } }
+        );
+        layoutResult.collectRenderCommands(renderingContext);
+        renderingContext.endInstanceCounting();
+    } finally {
+        restoreLayout?.();
+    }
 
     return {
         layers: Array.from(
@@ -111,6 +120,7 @@ export async function analyzeSvgExport({
  * @param {number} options.logicalHeight
  * @param {string | null} [options.background]
  * @param {import("../../types/embedApi.js").SvgRasterizationOptions} [options.rasterization]
+ * @param {() => () => void} [options.beginExportLayout]
  */
 export async function createSvgExport(options) {
     return createRasterizedSvg({
@@ -132,6 +142,7 @@ export async function createSvgExport(options) {
  * @param {number} [options.maxVectorInstances]
  * @param {number} [options.pixelRatio]
  * @param {import("../../fonts/textMetrics.js").TextMetricsProvider} [options.textMetrics]
+ * @param {() => () => void} [options.beginExportLayout]
  */
 export async function createRasterizedSvg({
     viewRoot,
@@ -142,6 +153,7 @@ export async function createRasterizedSvg({
     maxVectorInstances,
     pixelRatio = 2,
     textMetrics,
+    beginExportLayout,
 }) {
     textMetrics ??= await prepareSvgTextMetrics(viewRoot);
     validateRasterizationOptions({ maxVectorInstances, pixelRatio });
@@ -157,25 +169,67 @@ export async function createRasterizedSvg({
             textMetrics,
         }
     );
-    const coords = Rectangle.create(0, 0, logicalWidth, logicalHeight);
-    const layoutResult = createLayoutResult(viewRoot, coords, {
-        renderingOptions: { firstFacet: true },
-    });
-
-    if (maxVectorInstances != null) {
-        renderingContext.beginInstanceCounting();
-        layoutResult.collectRenderCommands(renderingContext);
-        renderingContext.endInstanceCounting();
-    }
-
-    layoutResult.collectRenderCommands(renderingContext);
-    const runs = renderingContext.getRasterRuns();
     const requiresRasterization = (
         /** @type {import("./svgViewRenderingContext.js").SvgRasterRun} */ run
     ) =>
         run.marks
             .values()
             .some((mark) => renderingContext.requiresRasterization(mark));
+    const restoreLayout = beginExportLayout?.();
+    /** @type {ReturnType<SvgViewRenderingContext["getRasterRuns"]>} */
+    let runs;
+    /** @type {ReturnType<import("../../view/layout/layoutResult.js").default["capturePresentation"]> | undefined} */
+    let raster;
+    /** @type {typeof raster} */
+    let fallback;
+    /** @type {Promise<void> | undefined} */
+    let pendingRaster;
+    try {
+        const coords = Rectangle.create(0, 0, logicalWidth, logicalHeight);
+        const renderingOptions = { firstFacet: true };
+        const layoutResult = createLayoutResult(viewRoot, coords, {
+            renderingOptions,
+        });
+        if (maxVectorInstances != null) {
+            renderingContext.beginInstanceCounting();
+            layoutResult.collectRenderCommands(renderingContext);
+            renderingContext.endInstanceCounting();
+        }
+        layoutResult.collectRenderCommands(renderingContext);
+        runs = renderingContext.getRasterRuns();
+        if (runs.length) {
+            if (!runs.some(requiresRasterization)) {
+                fallback = layoutResult.capturePresentation();
+            }
+            if (rasterizeSvgRuns) {
+                // Both DPR layouts must use the same presentation inputs,
+                // even if the rasterizer yields before drawing its runs.
+                raster =
+                    pixelRatio === 1
+                        ? (fallback ?? layoutResult.capturePresentation())
+                        : createLayoutResult(viewRoot, coords, {
+                              devicePixelRatio: pixelRatio,
+                              renderingOptions,
+                          }).capturePresentation();
+                // Start drawing while export dimensions are still current.
+                // The rasterizer stages its render commands before yielding.
+                pendingRaster = (async () =>
+                    rasterizeSvgRuns({
+                        runs,
+                        viewRoot,
+                        layoutResult: raster.layout,
+                        textMetrics,
+                        logicalWidth,
+                        logicalHeight,
+                        pixelRatio,
+                        beginExportLayout,
+                    }))();
+            }
+        }
+    } finally {
+        restoreLayout?.();
+    }
+
     if (runs.length) {
         try {
             if (!rasterizeSvgRuns) {
@@ -183,15 +237,7 @@ export async function createRasterizedSvg({
                     "No SVG rasterizer is available."
                 );
             }
-            await rasterizeSvgRuns({
-                runs,
-                viewRoot,
-                layoutResult,
-                textMetrics,
-                logicalWidth,
-                logicalHeight,
-                pixelRatio,
-            });
+            await pendingRaster;
         } catch (error) {
             if (error instanceof RasterizationUnavailableError) {
                 if (runs.some(requiresRasterization)) {
@@ -206,9 +252,13 @@ export async function createRasterizedSvg({
                     logicalHeight,
                     background,
                     textMetrics,
+                    layoutResult: fallback.layout,
                 });
             }
             throw error;
+        } finally {
+            raster?.dispose();
+            if (fallback !== raster) fallback?.dispose();
         }
     }
 

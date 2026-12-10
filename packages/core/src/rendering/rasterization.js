@@ -12,7 +12,7 @@ export function getRasterExportLayout({
     logicalHeight,
     pixelRatio,
 }) {
-    if (pixelRatio === 1 && layoutResult) return layoutResult;
+    if (layoutResult) return layoutResult;
     return createLayoutResult(
         viewRoot,
         Rectangle.create(0, 0, logicalWidth, logicalHeight),
@@ -115,7 +115,18 @@ export async function rasterizeSvgRunsUsingBackend(backend, options) {
         );
     }
     const rasterizeSvgRuns = canvasModule.createCanvas2DSvgRasterizer();
-    await rasterizeSvgRuns(options);
+    const restoreLayout = options.beginExportLayout?.();
+    try {
+        if (restoreLayout && options.layoutResult) {
+            // The async import returned after the live layout was restored.
+            // Reestablish export dimensions for encoders while retaining the
+            // captured presentation of the original request.
+            getRasterExportLayout({ ...options, layoutResult: undefined });
+        }
+        return rasterizeSvgRuns(options);
+    } finally {
+        restoreLayout?.();
+    }
 }
 
 /** @param {unknown} cause */

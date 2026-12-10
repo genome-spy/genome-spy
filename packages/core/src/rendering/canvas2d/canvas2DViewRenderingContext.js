@@ -6,6 +6,7 @@ import {
 import {
     getViewClipFlags,
     normalizeClipOptions,
+    presentClip,
     prepareMarkClipOptionsFromClip,
 } from "../../view/renderingContext/clipOptions.js";
 import ViewRenderingContext from "../../view/renderingContext/viewRenderingContext.js";
@@ -126,6 +127,7 @@ export default class Canvas2DViewRenderingContext extends ViewRenderingContext {
      * @override
      */
     pushView(view, coords) {
+        coords = coords.presented();
         if (this.paint && !this.#preparedViews.has(view)) {
             view.onBeforeRender();
             this.#preparedViews.add(view);
@@ -241,7 +243,7 @@ export default class Canvas2DViewRenderingContext extends ViewRenderingContext {
         }
 
         const coords = this.currentCoords;
-        const inheritedClip = normalizeClipOptions(options);
+        const inheritedClip = presentClip(normalizeClipOptions(options));
         const markClip = prepareMarkClipOptionsFromClip(
             inheritedClip,
             mark.properties.clip,
@@ -265,7 +267,7 @@ export default class Canvas2DViewRenderingContext extends ViewRenderingContext {
         const context = this.context;
         context.save();
         if (markClip) {
-            const rect = markClip.rect.flatten();
+            const rect = markClip.rect;
             const x = markClip.clipX ? rect.x : 0;
             const y = markClip.clipY ? rect.y : 0;
             const width = markClip.clipX ? rect.width : this.width;

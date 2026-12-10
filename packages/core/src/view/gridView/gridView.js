@@ -438,29 +438,46 @@ export default class GridView extends ContainerView {
 
     getInteractionCoords() {
         const channel = this.#getConcatSharedChannel();
-        if (channel && this.options.alignedChannel === channel) {
-            return this.getTrackPlotGeometry(channel)?.viewport;
-        }
-        return channel
-            ? getCrossTrackBounds(
+        if (!channel) return;
+        return this.options.alignedChannel === channel
+            ? this.#getPresentedTrackAlignment(channel)
+            : getCrossTrackBounds(
                   this.visibleChildren,
                   this.#sharedAxes,
-                  channel
-              )
-            : undefined;
+                  channel,
+                  true
+              );
     }
 
-    /**
-     * @param {import("../../spec/channel.js").PrimaryPositionalChannel} channel
-     */
+    /** @param {import("../../spec/channel.js").PrimaryPositionalChannel} channel */
+    #getPresentedTrackAlignment(channel) {
+        const bounds = getCrossTrackBounds(
+            this.visibleChildren,
+            this.#sharedAxes,
+            channel,
+            true
+        );
+        const interval = this.getAlignmentAnchor(channel)
+            ?.getAlignmentCoords(channel)
+            ?.presented();
+        if (!bounds || !interval) return;
+        return channel === "x"
+            ? interval.withVerticalSpan(bounds)
+            : bounds.withVerticalSpan(interval);
+    }
+
+    /** @param {import("../../spec/channel.js").PrimaryPositionalChannel} channel */
     getProjectionCoords(channel) {
-        const geometry = this.getTrackPlotGeometry(channel);
-        if (!geometry) {
+        const coords =
+            this.options.alignedChannel === channel
+                ? this.#getPresentedTrackAlignment(channel)
+                : this.getTrackPlotGeometry(channel)?.content.snapshot();
+        if (!coords) {
             throw new Error(
                 `Cannot project a container interval on an empty ${channel} grid.`
             );
         }
-        return geometry.content;
+        return coords;
     }
 
     /**
@@ -1070,7 +1087,7 @@ export default class GridView extends ContainerView {
     /** @param {import("../layout/point.js").default} point */
     findPointedChild(point) {
         const candidates = this.visibleChildren.filter((child) =>
-            child.coords.containsPoint(point.x, point.y)
+            child.coords.presented().containsPoint(point.x, point.y)
         );
         if (!this.getAlignmentAnchor("x") && !this.getAlignmentAnchor("y")) {
             return candidates[0];
@@ -1082,7 +1099,7 @@ export default class GridView extends ContainerView {
                 child.view
                     .getLayoutFootprints()
                     .some(({ coords }) =>
-                        coords.containsPoint(point.x, point.y)
+                        coords.presented().containsPoint(point.x, point.y)
                     )
             ) ??
             candidates.find(
@@ -1137,24 +1154,28 @@ export default class GridView extends ContainerView {
                 for (const legend of Object.values(child.legends).filter(
                     (legend) => legend.isActive()
                 )) {
-                    addFootprint(child.view, legend.coords);
+                    addFootprint(child.view, legend.placementBounds);
                 }
                 if (child.title) {
                     for (const coords of edgeBands(
-                        child.title.coords,
+                        child.title.placementBounds,
                         child.title.getOverhang()
                     )) {
                         addFootprint(child.view, coords);
                     }
                 }
                 if (child.background) {
-                    addFootprint(child.view, child.background.coords, false);
+                    addFootprint(
+                        child.view,
+                        child.background.placementBounds,
+                        false
+                    );
                 }
             }
             for (const legend of Object.values(this.#sharedLegends).filter(
                 (legend) => legend.isActive()
             )) {
-                addFootprint(this, legend.coords);
+                addFootprint(this, legend.placementBounds);
             }
             return footprints;
         });
@@ -1538,19 +1559,34 @@ export default class GridView extends ContainerView {
                 height
             ).translateBy(coords);
             const { horizontal, vertical } = gridChild.scrollbars;
-            const viewCoords = view.isScrollable()
-                ? viewportCoords
-                      .modify(getDimensions(view.getSize()))
-                      .translate(
-                          () => round(horizontal?.contentTranslation ?? 0),
-                          () => round(vertical?.contentTranslation ?? 0)
-                      )
+            const contentCoords = view.isScrollable()
+                ? viewportCoords.modify(getDimensions(view.getSize()))
                 : viewportCoords;
 
-            // Bind dimensions before nested layout or unions materialize positions.
+            // Scroll range depends on allocated sizes. Presentation only
+            // translates content and does not change those dimensions.
             for (const scrollbar of Object.values(gridChild.scrollbars)) {
-                scrollbar.updateScrollbar(viewportCoords, viewCoords);
+                scrollbar.updateScrollbar(viewportCoords, contentCoords);
             }
+
+            const viewCoords =
+                horizontal || vertical
+                    ? contentCoords.translateBy(
+                          Rectangle.create(
+                              round(horizontal?.contentTranslation ?? 0),
+                              round(vertical?.contentTranslation ?? 0),
+                              0,
+                              0
+                          ).withPresentation((offset) => {
+                              offset.x = round(
+                                  horizontal?.contentTranslation ?? 0
+                              );
+                              offset.y = round(
+                                  vertical?.contentTranslation ?? 0
+                              );
+                          })
+                      )
+                    : contentCoords;
 
             gridChild.coords = viewportCoords;
             gridChild.plotCoords = viewCoords;
@@ -1782,7 +1818,9 @@ export default class GridView extends ContainerView {
                 : undefined;
             const pointedAnnotation =
                 annotationLayer &&
-                annotationCoords?.containsPoint(event.point.x, event.point.y) &&
+                annotationCoords
+                    ?.presented()
+                    .containsPoint(event.point.x, event.point.y) &&
                 this.context
                     .getCurrentHover()
                     ?.mark?.unitView?.getLayoutAncestors()
@@ -1838,7 +1876,7 @@ export default class GridView extends ContainerView {
                     const target = getZoomInteractionTarget(
                         pointedView,
                         event.point,
-                        pointedChild.coords
+                        pointedChild.coords.snapshot()
                     );
                     if (target) {
                         this.#propagateZoomInteraction(
@@ -2202,9 +2240,15 @@ function getSeparatorDirections(spec) {
  * @param {GridChild[]} gridChildren
  * @param {Partial<Record<import("../../spec/channel.js").PrimaryPositionalChannel, AxisView>>} sharedAxes
  * @param {import("../../spec/channel.js").PrimaryPositionalChannel} channel
+ * @param {boolean} [presented] Use screen coordinates for interaction queries.
  * @returns {Rectangle | undefined}
  */
-function getCrossTrackBounds(gridChildren, sharedAxes, channel) {
+function getCrossTrackBounds(
+    gridChildren,
+    sharedAxes,
+    channel,
+    presented = false
+) {
     if (gridChildren.length === 0) {
         return undefined;
     }
@@ -2227,7 +2271,9 @@ function getCrossTrackBounds(gridChildren, sharedAxes, channel) {
     let perpendicularMax = -Infinity;
 
     for (const gridChild of gridChildren) {
-        const { coords } = gridChild;
+        const coords = presented
+            ? gridChild.coords.presented()
+            : gridChild.coords;
         const overhang = gridChild.getOverhang();
         alignedMin = Math.max(alignedMin, coords[aligned]);
         alignedMax = Math.min(alignedMax, coords[alignedEnd]);
@@ -2243,7 +2289,8 @@ function getCrossTrackBounds(gridChildren, sharedAxes, channel) {
 
     const axisOrients = [start, end];
     for (const axisView of Object.values(sharedAxes)) {
-        const coords = axisView.coords;
+        const placement = axisView.placementBounds;
+        const coords = presented ? placement?.presented() : placement;
         if (!coords || !axisOrients.includes(axisView.axisProps.orient)) {
             continue;
         }
@@ -2266,14 +2313,9 @@ function getCrossTrackBounds(gridChildren, sharedAxes, channel) {
 /** @param {Rectangle} rect @param {Padding} padding */
 function edgeBands(rect, padding) {
     return [
-        Rectangle.create(rect.x, rect.y - padding.top, rect.width, padding.top),
-        Rectangle.create(rect.x2, rect.y, padding.right, rect.height),
-        Rectangle.create(rect.x, rect.y2, rect.width, padding.bottom),
-        Rectangle.create(
-            rect.x - padding.left,
-            rect.y,
-            padding.left,
-            rect.height
-        ),
+        rect.translate(0, -padding.top).modify({ height: padding.top }),
+        rect.translate(rect.width, 0).modify({ width: padding.right }),
+        rect.translate(0, rect.height).modify({ height: padding.bottom }),
+        rect.translate(-padding.left, 0).modify({ width: padding.left }),
     ].filter((rect) => rect.width > 0 && rect.height > 0);
 }

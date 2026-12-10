@@ -58,6 +58,7 @@ export function exportCanvas({
  * @param {number} [options.pixelRatio]
  * @param {string | null} [options.clearColor]
  * @param {"image/png"} [options.mimeType]
+ * @param {() => () => void} [options.beginExportLayout]
  * @returns {Promise<Blob>}
  */
 export async function exportRaster({
@@ -69,28 +70,33 @@ export async function exportRaster({
     pixelRatio,
     clearColor = "white",
     mimeType = "image/png",
+    beginExportLayout,
 }) {
     if (mimeType != "image/png") {
         throw new Error(`Unsupported raster export MIME type: ${mimeType}`);
     }
 
-    const { gl, framebufferInfo } = renderToFramebuffer({
-        glHelper,
-        markAdapter,
-        viewRoot,
-        logicalWidth,
-        logicalHeight,
-        pixelRatio,
-        clearColor,
-    });
-
+    const restoreLayout = beginExportLayout?.();
+    let target;
+    let blob;
     try {
-        return await framebufferToBlob(gl, framebufferInfo, mimeType, {
+        target = renderToFramebuffer({
+            glHelper,
+            markAdapter,
+            viewRoot,
+            logicalWidth,
+            logicalHeight,
+            pixelRatio,
+            clearColor,
+        });
+        blob = framebufferToBlob(target.gl, target.framebufferInfo, mimeType, {
             unpremultiplyAlpha: true,
         });
     } finally {
-        deleteFramebuffer(gl, framebufferInfo);
+        if (target) deleteFramebuffer(target.gl, target.framebufferInfo);
+        restoreLayout?.();
     }
+    return blob;
 }
 
 /**

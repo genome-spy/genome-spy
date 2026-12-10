@@ -26,17 +26,22 @@ export async function exportRaster(surface, options) {
         pixelRatio
     );
     try {
-        const layoutResult = getRasterExportLayout({
-            viewRoot: options.viewRoot,
-            logicalWidth,
-            logicalHeight,
-            pixelRatio,
-        });
-        surface.renderLayoutToTarget(
-            layoutResult,
-            target,
-            toGpuColor(options.clearColor)
-        );
+        const restoreLayout = options.beginExportLayout?.();
+        try {
+            const layoutResult = getRasterExportLayout({
+                viewRoot: options.viewRoot,
+                logicalWidth,
+                logicalHeight,
+                pixelRatio,
+            });
+            surface.renderLayoutToTarget(
+                layoutResult,
+                target,
+                toGpuColor(options.clearColor)
+            );
+        } finally {
+            restoreLayout?.();
+        }
         await target.handle.onSubmittedWorkDone();
         return canvasToBlob(target.canvas, mimeType);
     } finally {
@@ -75,8 +80,8 @@ export async function rasterizeSvgRuns(surface, options) {
                     pixelOffset: 0,
                 }
             );
-            await target.handle.onSubmittedWorkDone();
-
+            // Reading a WebGPU canvas synchronizes writes to its drawing
+            // buffer. Copy this run before reusing the target or its marks.
             setRasterImageFromCanvas(
                 run,
                 target.canvas,

@@ -73,6 +73,102 @@ test("webgpu triangle raster supports fractional linear grid coordinates", ({
     baseURL,
 }) => checkTriangleRaster(playwright, baseURL, "webgpu", "quantitative"));
 
+test("webgpu SVG copies each raster run before drawing the next", async ({
+    playwright,
+    baseURL,
+}) => {
+    await withRasterPage(playwright, baseURL, "webgpu", async (page, setup) => {
+        const pixels = await page.evaluate(
+            async ({ src, renderer, register }) => {
+                const { embed } = await import(src + "minimal.js");
+                await import(src + register);
+                await import(src + "rendering/registerSvg.js");
+                const raster = (rgba) => ({
+                    width: 80,
+                    height: 40,
+                    data: {
+                        values: [
+                            {
+                                dimensions: {
+                                    column: { origin: 0, step: 1, count: 1 },
+                                    row: { origin: 0, step: 1, count: 1 },
+                                },
+                                fields: { rgba: [rgba] },
+                            },
+                        ],
+                    },
+                    mark: "raster",
+                    encoding: {
+                        x: {
+                            dimension: "column",
+                            type: "quantitative",
+                            axis: null,
+                        },
+                        y: {
+                            dimension: "row",
+                            type: "quantitative",
+                            axis: null,
+                        },
+                        color: { field: "rgba", scale: null },
+                    },
+                });
+                const api = await embed(
+                    document.querySelector("#plot"),
+                    {
+                        spacing: 0,
+                        padding: 0,
+                        vconcat: [
+                            raster(0xff0000ff),
+                            {
+                                width: 80,
+                                height: 10,
+                                data: { values: [{}] },
+                                mark: { type: "rule", color: "black" },
+                                encoding: { x: { value: 0.5 } },
+                            },
+                            raster(0xff00ff00),
+                        ],
+                    },
+                    { renderer }
+                );
+                try {
+                    const { blob } = await api.imageExport.svg({
+                        logicalWidth: 120,
+                        logicalHeight: 140,
+                        rasterization: { pixelRatio: 1.25 },
+                    });
+                    const svg = new DOMParser().parseFromString(
+                        await blob.text(),
+                        "image/svg+xml"
+                    );
+                    return Promise.all(
+                        Array.from(
+                            svg.querySelectorAll("[data-rasterized] image"),
+                            async (image) => {
+                                const png = await (
+                                    await fetch(image.getAttribute("href"))
+                                ).blob();
+                                const [pixel] =
+                                    await globalThis.readImagePixels(png, [
+                                        [10, 10],
+                                    ]);
+                                return pixel;
+                            }
+                        )
+                    );
+                } finally {
+                    api.finalize();
+                }
+            },
+            setup
+        );
+        expect(pixels).toEqual([
+            [255, 0, 0, 255],
+            [0, 255, 0, 255],
+        ]);
+    });
+});
+
 /** @param {Playwright} playwright @param {string} baseURL @param {RasterRenderer} renderer */
 async function checkRasterLens(playwright, baseURL, renderer) {
     await withRasterPage(playwright, baseURL, renderer, async (page, setup) => {

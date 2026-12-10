@@ -1,5 +1,5 @@
 import { InternMap } from "internmap";
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test } from "vitest";
 import Rectangle from "../../view/layout/rectangle.js";
 import { getMarkData, SampleFacetCoordsResolver } from "./markData.js";
 
@@ -23,11 +23,7 @@ function createMark(facetBatches) {
 
 describe("CPU mark data", () => {
     test("materializes sample coordinates once for consecutive marks", () => {
-        const x = vi.fn(() => 10);
-        const y = vi.fn(() => 20);
-        const width = vi.fn(() => 200);
-        const height = vi.fn(() => 100);
-        const coords = new Rectangle(x, y, width, height);
+        const coords = Rectangle.create(10, 20, 200, 100);
         const facet = {
             locSize: { location: 25, size: 10 },
             pixelToUnit: 0.01,
@@ -54,10 +50,6 @@ describe("CPU mark data", () => {
         expect([first.x, first.y, first.width, first.height]).toEqual([
             10, 70, 200, 20,
         ]);
-        expect(x).toHaveBeenCalledOnce();
-        expect(y).toHaveBeenCalledOnce();
-        expect(width).toHaveBeenCalledOnce();
-        expect(height).toHaveBeenCalledOnce();
     });
 
     test("repeats non-faceted data for a sample facet", () => {

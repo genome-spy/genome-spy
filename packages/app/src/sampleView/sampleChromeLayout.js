@@ -1,3 +1,4 @@
+import Rectangle from "@genome-spy/core/view/layout/rectangle.js";
 // @ts-check
 
 import { translateAxisCoords } from "@genome-spy/core/view/gridView/gridView.js";
@@ -92,10 +93,7 @@ export default class SampleChromeLayout {
             return plotCoords;
         }
 
-        return plotCoords.modify({
-            x: () => plotCoords.x + left,
-            width: () => plotCoords.width - left - right,
-        });
+        return plotCoords.shrink(new Padding(0, right, 0, left));
     }
 
     /**
@@ -124,10 +122,17 @@ export default class SampleChromeLayout {
             }
 
             for (const sample of this.#selectTargets(locations)) {
-                const sampleCoords = plotCoords.modify({
-                    y: () => plotCoords.y + sample.locSize.location,
-                    height: sample.locSize.size,
+                const offset = Rectangle.create(
+                    0,
+                    sample.locSize.location,
+                    0,
+                    0
+                ).withPresentation((bounds) => {
+                    bounds.y = sample.locSize.location;
                 });
+                const sampleCoords = plotCoords
+                    .translateBy(offset)
+                    .modify({ height: sample.locSize.size });
 
                 axisView.arrange(
                     context,

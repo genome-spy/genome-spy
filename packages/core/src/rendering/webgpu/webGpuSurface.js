@@ -11,6 +11,7 @@ import {
 } from "./webGpuMarkAdapter.js";
 
 import CanvasSizeHelper from "../canvasSizeHelper.js";
+import { withPresentation } from "../../view/layout/rectangle.js";
 import PlacementSource from "../../view/layout/placementSource.js";
 import WebGpuViewRenderingContext from "./webGpuViewRenderingContext.js";
 
@@ -256,7 +257,10 @@ export default class WebGpuSurface {
         });
         layoutResult.collectRenderCommands(framePlan);
         framePlan.finish();
-        target.handle.render({ items: framePlan.render(), clearColor });
+        target.handle.render({
+            items: withPresentation(() => framePlan.render()),
+            clearColor,
+        });
     }
 
     /**

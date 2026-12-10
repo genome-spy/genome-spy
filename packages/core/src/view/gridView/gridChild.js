@@ -468,8 +468,9 @@ export default class GridChild {
 
     /** @param {import("../layout/point.js").default} _point */
     getInteractionCoords(_point) {
-        return this.coords.width > 0 && this.coords.height > 0
-            ? this.coords
+        const bounds = this.coords.snapshot();
+        return bounds.width > 0 && bounds.height > 0
+            ? bounds
             : this.view.coords;
     }
 
