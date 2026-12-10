@@ -365,13 +365,13 @@ describe("example layout", () => {
     test("nested grid rows stay inside their column", async () => {
         const layout = await specToLayout(specComplexGridLayout);
         const leftNode = layout.children.find(
-            (node) => node.viewName === "grid0"
+            (node) => node.viewName === "leftColumn"
         );
         const left = bounds(leftNode);
         const right = bounds(
-            layout.children.find((node) => node.viewName === "grid1")
+            layout.children.find((node) => node.viewName === "rightPlot")
         );
-        const nested = bounds(findLayoutNode(leftNode, "grid1"));
+        const nested = bounds(findLayoutNode(leftNode, "bottomRow"));
 
         expect(right.x).toBeGreaterThan(left.x + left.width);
         expect(nested.x).toBeGreaterThanOrEqual(left.x);

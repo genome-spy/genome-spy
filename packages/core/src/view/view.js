@@ -19,7 +19,7 @@ import { InternMap } from "internmap";
 import { endWithSlash } from "../utils/addBaseUrl.js";
 import { mergeConfigScopes } from "../config/mergeConfig.js";
 import {
-    clipCoords,
+    clipViewBounds,
     normalizeClipOptions,
 } from "./renderingContext/clipOptions.js";
 import { isInChromeSubtree, setChromeOverride } from "./viewChrome.js";
@@ -1535,7 +1535,7 @@ export default class View {
         }
         this.facetCoords.set(
             options.facetId,
-            clipCoords(coords, normalizeClipOptions(options))
+            clipViewBounds(coords, normalizeClipOptions(options))
         );
 
         if (

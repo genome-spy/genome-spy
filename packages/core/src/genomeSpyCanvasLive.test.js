@@ -79,6 +79,152 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
+/** @param {string} view @returns {import("./view/viewUtilTypes.js").ViewSelector} */
+const track = (view) => ({ scope: [], view });
+
+test("materialized motion resizes nested groups and reverses from the painted bounds", async () => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+        new DOMRect(0, 0, 240, 100)
+    );
+    const style = document.createElement("style");
+    style.textContent = ".canvas-wrapper { padding: 0; border: 0 solid; }";
+    document.head.append(style);
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const api = await embed(
+        container,
+        {
+            padding: 0,
+            spacing: 0,
+            data: { values: [{}] },
+            hconcat: [
+                {
+                    name: "sidebar",
+                    spacing: 0,
+                    hconcat: [
+                        {
+                            name: "group",
+                            spacing: 0,
+                            hconcat: [
+                                {
+                                    name: "hide",
+                                    width: 40,
+                                    height: 40,
+                                    mark: "rect",
+                                },
+                                {
+                                    name: "keep",
+                                    width: 40,
+                                    height: 40,
+                                    mark: "rect",
+                                },
+                            ],
+                        },
+                    ],
+                },
+                { name: "data", width: "container", height: 40, mark: "rect" },
+            ],
+        },
+        { renderer: "canvas" }
+    );
+    try {
+        const visibility = api.views.get(track("hide")).visibility;
+        /** @param {string} name */
+        const bounds = (name) => api.views.getLayoutBounds(track(name));
+        const root = /** @type {import("./view/view.js").default} */ (
+            api.debug.getViewRoot()
+        );
+        runAnimationFrame(0);
+        const initial = bounds("data");
+        const arrange = vi.spyOn(root, "arrange");
+
+        await visibility.setOverride(false);
+        runAnimationFrame(16);
+        expect(bounds("hide")).toBeUndefined();
+        expect(bounds("data")).toEqual(initial);
+        runAnimationFrame(126);
+        const displayed = bounds("data");
+        expect(displayed.x).toBeCloseTo(45);
+        expect(displayed.x + displayed.width).toBe(initial.x + initial.width);
+        expect(bounds("group").width).toBeCloseTo(displayed.x);
+        expect(bounds("sidebar").width).toBeCloseTo(displayed.x);
+        expect(bounds("keep").x).toBeCloseTo(5);
+        expect(arrange).toHaveBeenCalledOnce();
+
+        await visibility.setOverride(false);
+        runAnimationFrame(142);
+        const continued = bounds("data");
+        expect(continued.x).toBeLessThan(displayed.x);
+
+        await visibility.setOverride(true);
+        runAnimationFrame(158);
+        expect(bounds("data")).toEqual(continued);
+        runAnimationFrame(378);
+        expect(bounds("data")).toEqual(initial);
+    } finally {
+        api.finalize();
+        container.remove();
+        style.remove();
+    }
+});
+
+test("reordered drawing remains clipped to a scroll viewport during interruption", async () => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const api = await embed(
+        container,
+        {
+            padding: 0,
+            spacing: 0,
+            data: { values: [{}] },
+            hconcat: [
+                {
+                    name: "tracks",
+                    viewportHeight: 60,
+                    spacing: 0,
+                    vconcat: ["top", "middle", "bottom"].map((name) => ({
+                        name,
+                        width: 80,
+                        height: 40,
+                        mark: { type: "rect", clip: true },
+                    })),
+                },
+                { width: 40, height: 60, mark: "rect" },
+            ],
+        },
+        { renderer: "canvas" }
+    );
+    try {
+        runAnimationFrame(0);
+        const initial = api.views.getLayoutBounds(track("top"));
+        const ctx = contexts[0];
+        await api.views.move(track("top"), { index: 2 });
+        runAnimationFrame(16);
+        ctx.rect.mockClear();
+        runAnimationFrame(71);
+        const clip = ctx.rect.mock.calls.find((args) => {
+            const [, y, , height] = /** @type {number[]} */ (args);
+            return y > 45 && y < 50 && Math.abs(y + height - 60) < 1;
+        });
+        const [x, y, width, height] = /** @type {number[]} */ (clip);
+        expect(api.views.getLayoutBounds(track("top"))).toEqual({
+            x,
+            y,
+            width,
+            height,
+        });
+        await api.views.move(track("top"), { index: 0 });
+        ctx.rect.mockClear();
+        runAnimationFrame(103);
+        expect(ctx.rect.mock.calls).toContainEqual(clip);
+        runAnimationFrame(323);
+        expect(api.views.getLayoutBounds(track("top"))).toEqual(initial);
+    } finally {
+        api.finalize();
+        container.remove();
+    }
+});
+
 test("immediate exports use the updated canvas dimensions", async () => {
     const container = document.createElement("div");
     document.body.appendChild(container);
@@ -1473,11 +1619,13 @@ test("falls back automatically, picks data, updates live state, and exports", as
 function flushAnimationFrames(count) {
     const start = performance.now();
     for (let i = 0; i < count; i++) {
-        const callbacks = animationFrames.splice(0);
-        for (const callback of callbacks) {
-            callback(start + (i + 1) * 16);
-        }
+        runAnimationFrame(start + (i + 1) * 16);
     }
+}
+
+/** @param {number} timestamp */
+function runAnimationFrame(timestamp) {
+    for (const callback of animationFrames.splice(0)) callback(timestamp);
 }
 
 /** @param {HTMLCanvasElement} canvas */

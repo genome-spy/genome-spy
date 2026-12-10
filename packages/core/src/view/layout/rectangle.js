@@ -42,10 +42,11 @@ export default class Rectangle {
     /**
      * Samples initial bounds for arrangement and retains the writer for replay.
      * @param {(out: Bounds) => void} update
+     * @param {Rectangle} [target]
      */
-    static fromPresentation(update) {
-        const rect = Rectangle.create(0, 0, 0, 0);
-        update(rect);
+    static fromPresentation(update, target) {
+        const rect = target?.copy() ?? Rectangle.create(0, 0, 0, 0);
+        if (!target) update(rect);
         return rect.#project({ update });
     }
 

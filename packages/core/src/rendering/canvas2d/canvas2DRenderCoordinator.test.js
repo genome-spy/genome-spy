@@ -24,6 +24,7 @@ describe("Canvas2DRenderCoordinator", () => {
         /** @type {{width: number, devicePixelRatio: number}[]} */
         const arrangements = [];
         const viewRoot = {
+            context: {},
             /**
              * @param {import("../../view/renderingContext/viewRenderingContext.js").default} context
              * @param {import("../../view/layout/rectangle.js").default} coords

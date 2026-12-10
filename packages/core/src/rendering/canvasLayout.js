@@ -30,6 +30,7 @@ export function settleCanvasLayout(
         onInvalidSize,
     } = {}
 ) {
+    const prepareMotion = viewRoot.context.layoutMotion?.beginLayout();
     surface.invalidateSize();
     for (let pass = 0; pass < 5; pass++) {
         const canvasSize = surface.getLogicalCanvasSize();
@@ -52,8 +53,11 @@ export function settleCanvasLayout(
         const layoutResult = profile
             ? measurePerformance("layout", arrange)
             : arrange();
-        if (!surface.invalidateSize())
-            return { layoutResult, canvasSize, devicePixelRatio };
+        if (!surface.invalidateSize()) {
+            const settled = { layoutResult, canvasSize, devicePixelRatio };
+            prepareMotion?.(settled);
+            return settled;
+        }
     }
     throw new Error("Layout did not settle: canvas size kept changing.");
 }

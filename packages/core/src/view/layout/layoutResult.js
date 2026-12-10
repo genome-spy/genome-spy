@@ -1,6 +1,12 @@
 import { withMeasurements } from "./measure.js";
 import { withPresentation } from "./rectangle.js";
 import ViewRenderingContext from "../renderingContext/viewRenderingContext.js";
+import {
+    clipViewBounds,
+    mapClipBounds,
+    normalizeClipOptions,
+    viewBoundsSources,
+} from "../renderingContext/clipOptions.js";
 
 /** @typedef {import("../view.js").default} View */
 /** @typedef {import("../../marks/mark.js").default} Mark */
@@ -71,10 +77,10 @@ export default class LayoutResult {
                 if (command.type !== "renderMark") continue;
 
                 const { options } = command;
-                if (options.clip)
-                    options.clip.rect = options.clip.rect.snapshot();
-                if (options.clipRect)
-                    options.clipRect = options.clipRect.snapshot();
+                if (options.clip) {
+                    const { rect, clipX, clipY } = options.clip;
+                    options.clip = { rect: rect.snapshot(), clipX, clipY };
+                }
                 if (options.sampleFacetRenderingOptions) {
                     const { location, size } =
                         options.sampleFacetRenderingOptions.locSize;
@@ -95,6 +101,40 @@ export default class LayoutResult {
         return () => {
             for (const source of sources.values()) source.dispose();
         };
+    }
+
+    /**
+     * Map command rectangles and the first placement used by bounds queries.
+     * @param {(owner: View | Mark, rect: import("./rectangle.js").default, kind?: number) => import("./rectangle.js").default} map
+     * @param {boolean} [publish]
+     */
+    mapMotionBounds(map, publish = false) {
+        /** @param {View | Mark} owner @param {import("../../types/rendering.js").ClipOptions} clip */
+        const mapClip = (owner, clip) =>
+            mapClipBounds(clip, ({ rect, clipX, clipY }) =>
+                map(owner, rect, Number(clipX) + 2 * Number(clipY))
+            );
+        for (const command of this.#commands) {
+            if (command.type === "pushView") {
+                const { view, placement } = command;
+                command.coords = map(view, command.coords);
+                if (!placement) continue;
+                const [facetId, bounds] = placement;
+                const source = viewBoundsSources.get(bounds);
+                const raw = map(view, source?.coords ?? bounds, 0);
+                const clip = source && mapClip(view, source.clip);
+                if (publish) {
+                    const presented = clipViewBounds(raw, clip);
+                    placement[1] = presented;
+                    view.facetCoords.set(facetId, presented);
+                }
+            } else if (command.type === "renderMark" && command.options.clip) {
+                command.options.clip = mapClip(
+                    command.mark,
+                    command.options.clip
+                );
+            }
+        }
     }
 
     /** @param {(mark: Mark) => boolean} predicate */
@@ -169,6 +209,9 @@ class LayoutRecorder extends ViewRenderingContext {
     /** @type {Set<View>} */
     #presenters = new Set();
 
+    /** @type {Set<View>} */
+    #recordedViews = new Set();
+
     #sampleFacetBatchDepth = 0;
 
     /** @type {number} */
@@ -209,7 +252,11 @@ class LayoutRecorder extends ViewRenderingContext {
     pushView(view, coords) {
         if (view.preparePresentation) this.#presenters.add(view);
         this.#viewStack.push(view);
-        this.#commands.push({ type: "pushView", view, coords });
+        const placement = this.#recordedViews.has(view)
+            ? undefined
+            : view.facetCoords.entries().next().value;
+        this.#recordedViews.add(view);
+        this.#commands.push({ type: "pushView", view, coords, placement });
     }
 
     /** @param {View} view @override */
@@ -267,9 +314,9 @@ function snapshotRenderingOptions(options) {
     if (options.placement) {
         snapshot.placement = { ...options.placement };
     }
-    if (options.clip) {
-        snapshot.clip = { ...options.clip };
-    }
+    const clip = normalizeClipOptions(options);
+    if (clip) snapshot.clip = { ...clip };
+    delete snapshot.clipRect;
     return snapshot;
 }
 
@@ -277,7 +324,7 @@ function snapshotRenderingOptions(options) {
  * @typedef {
  *   | { type: "beginSampleFacetBatch" }
  *   | { type: "endSampleFacetBatch" }
- *   | { type: "pushView", view: View, coords: import("./rectangle.js").default }
+ *   | { type: "pushView", view: View, coords: import("./rectangle.js").default, placement?: [unknown, import("./rectangle.js").default] }
  *   | { type: "popView", view: View }
  *   | { type: "renderMark", mark: Mark, options: RenderingOptions }
  * } LayoutCommand
