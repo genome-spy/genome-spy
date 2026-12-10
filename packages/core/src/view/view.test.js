@@ -1140,35 +1140,45 @@ describe("Step sizing and domain updates", () => {
         expect(view.getSize().height).toEqual({ px: 456, grow: 0 });
     });
 
-    test("Implicit discrete view size uses configured step defaults", async () => {
-        /** @type {import("../spec/view.js").UnitSpec} */
+    test("Implicit discrete view size merges scoped step defaults", async () => {
+        /** @type {import("../spec/view.js").VConcatSpec} */
         const spec = {
             config: {
                 view: {
                     discreteWidth: { step: 10 },
-                    discreteHeight: { step: 20 },
+                    discreteHeight: { step: 40 },
                 },
             },
-            data: {
-                values: [
-                    { x: "a", y: "d" },
-                    { x: "b", y: "e" },
-                    { x: "c", y: "f" },
-                ],
-            },
-            mark: "point",
-            encoding: {
-                x: { field: "x", type: "nominal" },
-                y: { field: "y", type: "nominal" },
-            },
+            vconcat: [
+                {
+                    name: "plot",
+                    config: { view: { discreteHeight: { step: 20 } } },
+                    data: {
+                        values: [
+                            { x: "a", y: "d" },
+                            { x: "b", y: "e" },
+                            { x: "c", y: "f" },
+                        ],
+                    },
+                    mark: "point",
+                    encoding: {
+                        x: { field: "x", type: "nominal" },
+                        y: { field: "y", type: "nominal" },
+                    },
+                },
+            ],
         };
 
         const { view } = await createHeadlessEngine(spec);
+        const plot = view
+            .getDescendants()
+            .find((descendant) => descendant.name === "plot");
+        const size = plot.getSize();
 
-        expect(view.getSize().width.px).toBeCloseTo(30);
-        expect(view.getSize().height.px).toBeCloseTo(60);
-        expect(view.getSize().width.grow).toBe(0);
-        expect(view.getSize().height.grow).toBe(0);
+        expect(size.width.px).toBeCloseTo(30);
+        expect(size.height.px).toBeCloseTo(60);
+        expect(size.width.grow).toBe(0);
+        expect(size.height.grow).toBe(0);
     });
 
     test("Implicit discrete view size uses configured default step", async () => {

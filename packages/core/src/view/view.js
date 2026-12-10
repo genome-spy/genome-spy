@@ -769,7 +769,10 @@ export default class View {
             return undefined;
         }
 
-        const viewConfig = this.getConfig().view;
+        /** @type {import("../spec/config.js").ViewConfig | undefined} */
+        const viewConfig = mergeConfigScopes(
+            this.#configScopes.map(({ view }) => ({ view }))
+        ).view;
         if (!viewConfig) {
             return undefined;
         }
