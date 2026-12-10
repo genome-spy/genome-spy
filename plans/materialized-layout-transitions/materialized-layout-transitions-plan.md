@@ -25,9 +25,9 @@ during animation, and keep image exports at the destination.
 
 Start motion from visibility changes or an explicit successful move. Retarget
 from the last painted sample, preserve elapsed time across unchanged targets,
-and settle on a canvas size change or with reduced motion. The initial prototype
-uses immediate appearance and disappearance. Texture ownership, arbitrary facet
-identity changes, and deferred canvas shrink remain separate experiments.
+and settle on incompatible canvas resizes or with reduced motion. Views appear
+and disappear immediately. Texture ownership and arbitrary facet identity
+changes remain separate experiments.
 
 The design follows the shared geometry model of CSS View Transitions. Here
 surviving marks remain live and replay uses the existing drawing surfaces.
@@ -85,11 +85,54 @@ metadata toggle still produced 15 distinct bounds for each measured participant
 on WebGL and WebGPU with a stationary right edge. All 5,365 Core and App tests
 and both packages' type checks passed after the pass.
 
-The WebGL Hi-C raster uses the same frame bounds as its annotation layers.
-In the SELL promoter–enhancer example, the raster baseline followed the current
+The WebGL Hi-C raster uses the same frame bounds as its annotation layers. In
+the SELL promoter–enhancer example, the raster baseline followed the current
 rectangle on all sampled frames when hiding and showing the H3K4me1 and gene
 tracks.
 
 Use the materialized bounds path for stable-canvas motion. Defer changes to
 repeated facet pairing until a concrete case needs them. WebGPU geometry-driven
 mark configuration still occurs during width animation.
+
+## Auto-height canvas transitions
+
+Extend visibility and reorder motion to canvases with a content-derived height.
+Keep the completed layout result as the renderer boundary. The shared canvas
+sizing helper should expose the requested content height and accept a minimum
+drawable height. Arrange against the requested height and build the draw plan
+against the drawable size and its effective DPR. Use the existing sizing helper
+in WebGL, WebGPU, and Canvas2D.
+
+When motion is requested or already active, reserve the last painted drawable
+height while settling. A growing canvas resizes before the first frame. A
+shrinking canvas retains its old height until the motion clock reaches its
+destination. Then release the reservation, rebuild for the smaller canvas, and
+paint in the same frame. If placement matching produces no motion, drop the
+reservation before publishing. Retarget from the last painted rectangles when
+visibility reverses.
+
+Permit height changes only when both layouts use content-derived height and the
+width and browser DPR are stable. Allow effective DPR to vary with backing pixel
+rounding in that case. Host resizes and reduced motion settle immediately.
+Exports default to the destination height throughout.
+
+Verify grow, shrink, reversal, and export in the Core canvas lifecycle test.
+Repeat the browser probe on all three live renderers and a real fixed-canvas
+example. Keep horizontal canvas changes and CSS height interpolation outside
+this milestone. Tentative commit
+`feat(core): animate auto-height canvas reflow`.
+
+The browser check rendered the moving track at intermediate rows on WebGL,
+WebGPU, and Canvas2D. In the 120-to-80 px shrink, SVG and PNG exports used 80 px
+while the live canvas stayed at 120 px. A reversal resumed from the painted
+position. Reduced motion applied the new size immediately. The fixed-canvas SELL
+example kept the Hi-C raster aligned with its annotations. The Core canvas
+lifecycle test also covers backing-store rounding and the immediate fallback
+when width changes.
+
+Independent review found no blocking regressions. The trimming pass moved
+content height into the renderer's existing size record and reused it for export
+defaults. The public canvas size still reports width and height.
+
+All 6,007 tests and Core and App type checks passed. The resize diff adds 38 net
+non-comment production JavaScript lines over bcaa0a7f1, down from 60.

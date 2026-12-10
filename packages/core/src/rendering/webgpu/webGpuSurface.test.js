@@ -496,7 +496,7 @@ describe("WebGpuSurface", () => {
             items: [],
             clearColor,
         });
-        expect(surface.getLogicalCanvasSize()).toEqual({
+        expect(surface.getLogicalCanvasSize()).toMatchObject({
             width: 100,
             height: 50,
         });

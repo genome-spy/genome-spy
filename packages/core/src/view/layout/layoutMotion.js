@@ -37,6 +37,14 @@ export default class LayoutMotion {
         return !!this.#clock;
     }
 
+    get minimumCanvasHeight() {
+        return (this.requested || this.#clock?.weight > 0) &&
+            this.#enabled &&
+            this.#painted?.canvasSize.contentHeight !== undefined
+            ? this.#painted.canvasSize.height
+            : 0;
+    }
+
     /** @param {LayoutPass | undefined} pass */
     painted(pass) {
         this.#painted = pass;
@@ -61,11 +69,16 @@ export default class LayoutMotion {
         /** @param {LayoutPass} pass */
         return (pass) => {
             this.#clock = undefined;
+            const contentSized =
+                previous?.canvasSize.contentHeight !== undefined &&
+                pass.canvasSize.contentHeight !== undefined;
             if (
                 !before ||
+                previous.screenDpr !== pass.screenDpr ||
                 previous.canvasSize.width !== pass.canvasSize.width ||
-                previous.canvasSize.height !== pass.canvasSize.height ||
-                previous.devicePixelRatio !== pass.devicePixelRatio
+                (!contentSized &&
+                    (previous.canvasSize.height !== pass.canvasSize.height ||
+                        previous.devicePixelRatio !== pass.devicePixelRatio))
             )
                 return;
 
@@ -132,15 +145,20 @@ export default class LayoutMotion {
         );
     }
 
-    /** @param {number | undefined} timestamp */
+    /**
+     * @param {number | undefined} timestamp
+     * @returns {boolean} Whether the reserved canvas can shrink before paint.
+     */
     advance(timestamp) {
         const clock = this.#clock;
-        if (!clock || timestamp === undefined) return;
+        if (!clock || timestamp === undefined) return false;
         clock.start ??= timestamp;
         clock.weight = this.#enabled
             ? Math.max(0, 1 - (timestamp - clock.start) / DURATION) ** 3
             : 0;
         if (clock.weight) this.animator.requestRender();
+        const canvasSize = this.#painted?.canvasSize;
+        return !clock.weight && canvasSize?.height > canvasSize?.contentHeight;
     }
 }
 

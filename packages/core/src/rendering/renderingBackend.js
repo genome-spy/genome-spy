@@ -10,8 +10,8 @@ import { renderingModules } from "./renderingModuleRegistry.js";
 /**
  * @typedef {object} RenderingSurface
  * @property {HTMLCanvasElement} canvas
- * @property {() => boolean} invalidateSize
- * @property {() => { width: number, height: number }} getLogicalCanvasSize
+ * @property {(minimumHeight?: number) => boolean} invalidateSize
+ * @property {() => import("./canvasSizeHelper.js").CanvasSize} getLogicalCanvasSize
  * @property {() => number} getDevicePixelRatio
  * @property {() => void} finalize
  */
