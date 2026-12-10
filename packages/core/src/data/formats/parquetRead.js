@@ -206,7 +206,7 @@ export async function parquetReadObjects(file) {
     options.file = prefetchAsyncBuffer(file, plan);
     const schema = parquetSchema(metadata);
     const groups = plan.groups.map((group) =>
-        assembleAsync(readRowGroup(options, plan, group), schema)
+        assembleAsync(readRowGroup(options, group), schema)
     );
 
     /** @type {Record<string, any>[]} */
