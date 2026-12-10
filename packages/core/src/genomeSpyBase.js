@@ -868,11 +868,11 @@ export default class GenomeSpy {
         devicePixelRatio,
         clearColor = "white"
     ) {
-        this.#prepareExport();
+        const { contentHeight } = this.#prepareExport();
         return this.#renderingBackend.exportCanvas({
             viewRoot: this.viewRoot,
             logicalWidth,
-            logicalHeight,
+            logicalHeight: logicalHeight ?? contentHeight,
             devicePixelRatio,
             clearColor,
             beginExportLayout: this.#beginExportLayout,
@@ -886,7 +886,7 @@ export default class GenomeSpy {
      * @returns {Promise<import("./types/embedApi.js").RasterExportResult>}
      */
     async exportRaster(options = {}) {
-        this.#prepareExport();
+        const { contentHeight } = this.#prepareExport();
         const background = getExportBackground(
             this.#getCanvasBackground(),
             options
@@ -895,7 +895,7 @@ export default class GenomeSpy {
         const blob = await exportRasterUsingBackend(this.#renderingBackend, {
             viewRoot: this.viewRoot,
             logicalWidth: options.logicalWidth,
-            logicalHeight: options.logicalHeight,
+            logicalHeight: options.logicalHeight ?? contentHeight,
             pixelRatio: options.pixelRatio,
             clearColor: background,
             mimeType: options.mimeType,
@@ -916,10 +916,9 @@ export default class GenomeSpy {
      * @returns {Promise<import("./types/embedApi.js").SvgExportResult>}
      */
     async exportSvg(options = {}) {
-        this.#prepareExport();
-        const canvasSize = this.#surface.getLogicalCanvasSize();
-        const logicalWidth = options.logicalWidth ?? canvasSize.width;
-        const logicalHeight = options.logicalHeight ?? canvasSize.height;
+        const { width, height, contentHeight } = this.#prepareExport();
+        const logicalWidth = options.logicalWidth ?? width;
+        const logicalHeight = options.logicalHeight ?? contentHeight ?? height;
         const background = getExportBackground(
             this.#getCanvasBackground(),
             options
@@ -956,10 +955,9 @@ export default class GenomeSpy {
      * @returns {Promise<import("./types/embedApi.js").SvgExportAnalysis>}
      */
     async analyzeSvgExport(options = {}) {
-        this.#prepareExport();
-        const canvasSize = this.#surface.getLogicalCanvasSize();
-        const logicalWidth = options.logicalWidth ?? canvasSize.width;
-        const logicalHeight = options.logicalHeight ?? canvasSize.height;
+        const { width, height, contentHeight } = this.#prepareExport();
+        const logicalWidth = options.logicalWidth ?? width;
+        const logicalHeight = options.logicalHeight ?? contentHeight ?? height;
         const svgModule = await loadSvgRenderer();
         return svgModule.analyzeSvgExport({
             viewRoot: this.viewRoot,
@@ -1003,10 +1001,15 @@ export default class GenomeSpy {
     #prepareExport() {
         this.viewRoot.paramRuntime.flushNow();
         if (this.#layoutReflowRequested) this.computeLayout();
+        return (
+            this.#settledLayout?.canvasSize ??
+            this.#surface.getLogicalCanvasSize()
+        );
     }
 
     getLogicalCanvasSize() {
-        return this.#surface.getLogicalCanvasSize();
+        const { width, height } = this.#surface.getLogicalCanvasSize();
+        return { width, height };
     }
 
     getRenderedBounds() {
@@ -1059,13 +1062,13 @@ export default class GenomeSpy {
         if (this.#layoutReflowRequested) {
             this.computeLayout();
         }
+        if (this.#layoutMotion.advance(timestamp)) this.computeLayout();
 
         this.#interactionController?.invalidatePendingPicks();
         // Capture the publication used to draw this frame before any observer
         // can schedule another update.
         const revision =
             this.viewRoot.context.columnarBinding?.publicationRevision;
-        this.#layoutMotion.advance(timestamp);
         this.#renderCoordinator.renderAll();
         this.#layoutMotion.painted(this.#settledLayout);
         this.#renderedPublicationRevision = revision;

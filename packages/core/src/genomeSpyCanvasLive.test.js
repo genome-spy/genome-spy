@@ -168,6 +168,109 @@ test("materialized motion resizes nested groups and reverses from the painted bo
     }
 });
 
+test("content-height visibility changes grow before motion and shrink after it", async () => {
+    /** @type {ResizeObserverCallback} */
+    let reportPixels;
+    vi.stubGlobal(
+        "ResizeObserver",
+        class {
+            /** @param {ResizeObserverCallback} callback */
+            constructor(callback) {
+                this.callback = callback;
+            }
+            /** @param {Element} _element @param {ResizeObserverOptions} [options] */
+            observe(_element, options) {
+                if (options?.box === "device-pixel-content-box") {
+                    reportPixels = this.callback;
+                }
+            }
+            disconnect() {}
+        }
+    );
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const api = await embed(
+        container,
+        {
+            padding: 0,
+            spacing: 0,
+            data: { values: [{}] },
+            vconcat: ["top", "middle", "bottom"].map((name) => ({
+                name,
+                width: name === "bottom" ? 120 : 100,
+                height: 40,
+                mark: "rect",
+            })),
+        },
+        { renderer: "canvas" }
+    );
+    try {
+        const canvas = container.querySelector("canvas");
+        const { visibility } = api.views.get(track("middle"));
+        const bottomY = () => api.views.getLayoutBounds(track("bottom")).y;
+        const height = () => api.getLogicalCanvasSize().height;
+        runAnimationFrame(0);
+
+        await visibility.setOverride(false);
+        runAnimationFrame(16);
+        expect(height()).toBe(120);
+        expect(bottomY()).toBe(80);
+        runAnimationFrame(126);
+        expect(bottomY()).toBeCloseTo(45);
+
+        await api.imageExport.raster({ pixelRatio: 1 });
+        expect(contexts.at(-1).canvas.height).toBe(80);
+        expect(canvas.height).toBe(120);
+        expect(bottomY()).toBeCloseTo(45);
+
+        await visibility.setOverride(true);
+        runAnimationFrame(142);
+        expect(bottomY()).toBeCloseTo(45);
+        runAnimationFrame(362);
+        expect(bottomY()).toBe(80);
+        expect(height()).toBe(120);
+
+        await visibility.setOverride(false);
+        runAnimationFrame(378);
+        runAnimationFrame(598);
+        expect(bottomY()).toBe(40);
+        expect(canvas.height).toBe(80);
+
+        await visibility.setOverride(true);
+        runAnimationFrame(614);
+        expect(bottomY()).toBe(40);
+        expect(canvas.height).toBe(120);
+
+        // The observer can correct backing pixel rounding after canvas growth.
+        reportPixels(
+            [
+                {
+                    target: canvas,
+                    contentRect: new DOMRect(0, 0, 120, 120),
+                    borderBoxSize: [],
+                    contentBoxSize: [],
+                    devicePixelContentBoxSize: [
+                        { inlineSize: 120, blockSize: 121 },
+                    ],
+                },
+            ],
+            /** @type {ResizeObserver} */ ({})
+        );
+        runAnimationFrame(724);
+        expect(bottomY()).toBeCloseTo(75, 0);
+        runAnimationFrame(834);
+        expect(bottomY()).toBeCloseTo(80, 0);
+
+        // A width change settles immediately and releases the height reservation.
+        await api.views.get(track("bottom")).visibility.setOverride(false);
+        runAnimationFrame(850);
+        expect(api.getLogicalCanvasSize()).toEqual({ width: 100, height: 80 });
+    } finally {
+        api.finalize();
+        container.remove();
+    }
+});
+
 test("reordered drawing remains clipped to a scroll viewport during interruption", async () => {
     const container = document.createElement("div");
     document.body.appendChild(container);
