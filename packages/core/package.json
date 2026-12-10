@@ -82,7 +82,7 @@
     "flatqueue": "^3.0.0",
     "generic-filehandle2": "^2.0.18",
     "gff-nostream": "^3.0.2",
-    "hyparquet": "^1.25.0",
+    "hyparquet": "^1.35.0",
     "internmap": "^2.0.3",
     "lit": "^3.3.0",
     "twgl.js": "^4.19.1",
