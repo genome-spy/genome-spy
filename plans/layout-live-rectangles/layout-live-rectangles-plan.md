@@ -492,3 +492,20 @@ the screen restore.
 
 Final local checks passed 6,004 Vitest tests, 41 Chromium checks, workspace
 TypeScript, lint, and release policy. The release preview resolves to a patch.
+
+## Scope at merge
+
+The implementation delivers numeric arranged bounds, explicit presentation
+sampling for scrollbars and App peek, synchronous picking against the sampled
+geometry, and the export behavior and verification recorded above. The
+committed architecture documents describe the resulting layout and rendering
+boundaries.
+
+The standalone placement-scope graph proposed in the initial milestones is
+discarded for this PR. The implementation uses the numeric rectangle
+operations and existing repeated-placement source. The proposal to arrange
+hybrid SVG at separate DPRs is superseded by one logical arrangement shared by
+vector and raster output. A detached runtime for resized exports and a
+comprehensive allocation threshold across renderer hot paths are outside the
+completed scope. Animated reordering and subtree-bounded arrangement remain
+separate work.
