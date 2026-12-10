@@ -734,12 +734,12 @@ describe("WebGpuViewRenderingContext", () => {
             getPathString: () => "viewRoot/dynamic",
             visit: vi.fn(),
         };
-        const coords = Rectangle.create(20, 30, 100, 80).withPresentation(
-            (bounds) => {
-                bounds.x = 20 + offset;
-                bounds.height = 80 + offset;
-            }
-        );
+        const coords = Rectangle.fromPresentation((bounds) => {
+            bounds.x = 20 + offset;
+            bounds.y = 30;
+            bounds.width = 100;
+            bounds.height = 80 + offset;
+        });
         const mark = {
             encoders: {},
             getType: () => "point",
@@ -824,7 +824,7 @@ describe("WebGpuViewRenderingContext", () => {
         for (const x of [0, 60]) {
             const coords = Rectangle.create(x, 10, 20, 30)
                 .translateBy(
-                    Rectangle.create(0, 0, 0, 0).withPresentation((bounds) => {
+                    Rectangle.fromPresentation((bounds) => {
                         bounds.x = offset;
                         bounds.y = offset;
                     })
@@ -1359,12 +1359,11 @@ describe("WebGpuViewRenderingContext", () => {
     test("submits only visible ranges from a 2,000-placement source", () => {
         let clipX = 0;
         const clip = {
-            rect: Rectangle.create(0, 0, 100, 100).withPresentation(
-                (bounds) => {
-                    bounds.x = clipX;
-                    bounds.width = 100 - clipX;
-                }
-            ),
+            rect: Rectangle.fromPresentation((bounds) => {
+                bounds.x = clipX;
+                bounds.width = 100 - clipX;
+                bounds.height = 100;
+            }),
             clipX: true,
             clipY: false,
         };

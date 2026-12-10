@@ -11,9 +11,11 @@ test("Rectangle creation", () => {
 });
 
 test("unionAll uses arranged values", () => {
-    const shift = Rectangle.create(0, 0, 0, 0).withPresentation((out) => {
-        out.x = 100;
+    let offset = 0;
+    const shift = Rectangle.fromPresentation((out) => {
+        out.x = offset;
     });
+    offset = 100;
     const first = Rectangle.create(1, 2, 3, 4).translateBy(shift);
     const second = Rectangle.create(3, 1, 5, 3);
 
@@ -50,10 +52,11 @@ test("translate", () => {
 test("composes offsets and samples each scope once", () => {
     let scroll = 0;
     let reads = 0;
-    const origin = Rectangle.create(0, 0, 0, 0).withPresentation((out) => {
+    const origin = Rectangle.fromPresentation((out) => {
         reads++;
         out.x = scroll;
     });
+    reads = 0;
     const first = Rectangle.create(1, 2, 3, 4).translateBy(origin);
     const second = first.translate(3, 4);
     const previous = second.snapshot();

@@ -122,12 +122,7 @@ export default class SampleChromeLayout {
             }
 
             for (const sample of this.#selectTargets(locations)) {
-                const offset = Rectangle.create(
-                    0,
-                    sample.locSize.location,
-                    0,
-                    0
-                ).withPresentation((bounds) => {
+                const offset = Rectangle.fromPresentation((bounds) => {
                     bounds.y = sample.locSize.location;
                 });
                 const sampleCoords = plotCoords

@@ -439,39 +439,23 @@ export default class GridView extends ContainerView {
     getInteractionCoords() {
         const channel = this.#getConcatSharedChannel();
         if (!channel) return;
-        return this.options.alignedChannel === channel
-            ? this.#getPresentedTrackAlignment(channel)
-            : getCrossTrackBounds(
-                  this.visibleChildren,
-                  this.#sharedAxes,
-                  channel,
-                  true
-              );
-    }
-
-    /** @param {import("../../spec/channel.js").PrimaryPositionalChannel} channel */
-    #getPresentedTrackAlignment(channel) {
-        const bounds = getCrossTrackBounds(
+        if (this.options.alignedChannel === channel) {
+            return this.getTrackPlotGeometry(channel, true)?.viewport;
+        }
+        return getCrossTrackBounds(
             this.visibleChildren,
             this.#sharedAxes,
             channel,
             true
         );
-        const interval = this.getAlignmentAnchor(channel)
-            ?.getAlignmentCoords(channel)
-            ?.presented();
-        if (!bounds || !interval) return;
-        return channel === "x"
-            ? interval.withVerticalSpan(bounds)
-            : bounds.withVerticalSpan(interval);
     }
 
     /** @param {import("../../spec/channel.js").PrimaryPositionalChannel} channel */
     getProjectionCoords(channel) {
-        const coords =
-            this.options.alignedChannel === channel
-                ? this.#getPresentedTrackAlignment(channel)
-                : this.getTrackPlotGeometry(channel)?.content.snapshot();
+        const coords = this.getTrackPlotGeometry(
+            channel,
+            true
+        )?.content.snapshot();
         if (!coords) {
             throw new Error(
                 `Cannot project a container interval on an empty ${channel} grid.`
@@ -527,26 +511,27 @@ export default class GridView extends ContainerView {
      * interactions.
      *
      * @param {import("../../spec/channel.js").PrimaryPositionalChannel} [channel]
+     * @param {boolean} [presented] Use screen coordinates for aligned tracks.
      * @returns {{ content: Rectangle, viewport: Rectangle } | undefined}
      */
-    getTrackPlotGeometry(channel) {
+    getTrackPlotGeometry(channel, presented = false) {
         if (channel && this.options.alignedChannel === channel) {
             const anchor = this.getAlignmentAnchor(channel);
-            if (!anchor) return undefined;
+            if (!anchor) return;
             const bounds = getCrossTrackBounds(
                 this.visibleChildren,
                 this.#sharedAxes,
-                channel
+                channel,
+                presented
             );
-            if (!bounds) return undefined;
-            const interval = anchor.getAlignmentCoords(channel);
+            if (!bounds) return;
+            const alignment = anchor.getAlignmentCoords(channel);
+            const interval = presented ? alignment.presented() : alignment;
             const dimension = channel === "x" ? "width" : "height";
             const coords = bounds.modify({
                 [channel]: interval[channel],
                 [dimension]: interval[dimension],
             });
-            // Future scrollable side groups must preserve distinct content and
-            // viewport intervals here, sharing the alignment anchor's offset.
             return { content: coords, viewport: coords };
         }
         return getCachedOrCall(this, "trackPlotGeometry/" + channel, () => {
@@ -1572,12 +1557,7 @@ export default class GridView extends ContainerView {
             const viewCoords =
                 horizontal || vertical
                     ? contentCoords.translateBy(
-                          Rectangle.create(
-                              round(horizontal?.contentTranslation ?? 0),
-                              round(vertical?.contentTranslation ?? 0),
-                              0,
-                              0
-                          ).withPresentation((offset) => {
+                          Rectangle.fromPresentation((offset) => {
                               offset.x = round(
                                   horizontal?.contentTranslation ?? 0
                               );

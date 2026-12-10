@@ -1338,11 +1338,9 @@ export default class SampleView extends ContainerView {
                     : gLoc;
             };
 
-            const offset = Rectangle.create(0, y(), 0, 0).withPresentation(
-                (bounds) => {
-                    bounds.y = y();
-                }
-            );
+            const offset = Rectangle.fromPresentation((bounds) => {
+                bounds.y = y();
+            });
             const summaryCoords = coords
                 .translateBy(offset)
                 .modify({ height: summaryHeight })

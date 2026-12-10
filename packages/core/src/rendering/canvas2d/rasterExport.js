@@ -1,6 +1,7 @@
 import {
     getRasterExportLayout,
     RasterizationUnavailableError,
+    withExportLayout,
 } from "../rasterization.js";
 import renderCanvas2D from "./renderCanvas2D.js";
 import { prepareTextMetrics } from "../nativeTextMetrics.js";
@@ -32,13 +33,9 @@ export async function exportRaster(options) {
     const textMetrics =
         options.textMetrics ?? options.viewRoot.context.textMetrics;
     await prepareTextMetrics(textMetrics, options.viewRoot);
-    const restoreLayout = options.beginExportLayout?.();
-    let canvas;
-    try {
-        canvas = renderToCanvas({ ...options, textMetrics });
-    } finally {
-        restoreLayout?.();
-    }
+    const canvas = withExportLayout(options.beginExportLayout, () =>
+        renderToCanvas({ ...options, textMetrics })
+    );
     return new Promise((resolve, reject) => {
         canvas.toBlob((blob) => {
             if (blob) {

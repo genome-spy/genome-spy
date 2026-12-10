@@ -3,6 +3,7 @@ import { createFramebufferInfo } from "twgl.js";
 import BufferedViewRenderingContext from "./bufferedViewRenderingContext.js";
 import { createLayoutResult } from "../../view/layout/layoutResult.js";
 import Rectangle from "../../view/layout/rectangle.js";
+import { withExportLayout } from "../rasterization.js";
 import {
     framebufferToBlob,
     framebufferToDataUrl,
@@ -20,32 +21,8 @@ import {
  * @returns {string}
  * @deprecated Use exportRaster instead.
  */
-export function exportCanvas({
-    glHelper,
-    markAdapter,
-    viewRoot,
-    logicalWidth,
-    logicalHeight,
-    devicePixelRatio,
-    clearColor = "white",
-}) {
-    const { gl, framebufferInfo } = renderToFramebuffer({
-        glHelper,
-        markAdapter,
-        viewRoot,
-        logicalWidth,
-        logicalHeight,
-        pixelRatio: devicePixelRatio,
-        clearColor,
-    });
-
-    try {
-        return framebufferToDataUrl(gl, framebufferInfo, "image/png", {
-            unpremultiplyAlpha: true,
-        });
-    } finally {
-        deleteFramebuffer(gl, framebufferInfo);
-    }
+export function exportCanvas({ devicePixelRatio: pixelRatio, ...options }) {
+    return renderImage({ ...options, pixelRatio }, framebufferToDataUrl);
 }
 
 /**
@@ -62,41 +39,34 @@ export function exportCanvas({
  * @returns {Promise<Blob>}
  */
 export async function exportRaster({
-    glHelper,
-    markAdapter,
-    viewRoot,
-    logicalWidth,
-    logicalHeight,
-    pixelRatio,
-    clearColor = "white",
     mimeType = "image/png",
     beginExportLayout,
+    ...options
 }) {
     if (mimeType != "image/png") {
         throw new Error(`Unsupported raster export MIME type: ${mimeType}`);
     }
 
-    const restoreLayout = beginExportLayout?.();
-    let target;
-    let blob;
+    return withExportLayout(beginExportLayout, () =>
+        renderImage(options, framebufferToBlob)
+    );
+}
+
+/**
+ * @template T
+ * @param {Parameters<typeof renderToFramebuffer>[0]} options
+ * @param {(gl: WebGL2RenderingContext, framebuffer: import("twgl.js").FramebufferInfo, mimeType: string, options: {unpremultiplyAlpha: boolean}) => T} read
+ * @returns {T}
+ */
+function renderImage(options, read) {
+    const { gl, framebufferInfo } = renderToFramebuffer(options);
     try {
-        target = renderToFramebuffer({
-            glHelper,
-            markAdapter,
-            viewRoot,
-            logicalWidth,
-            logicalHeight,
-            pixelRatio,
-            clearColor,
-        });
-        blob = framebufferToBlob(target.gl, target.framebufferInfo, mimeType, {
+        return read(gl, framebufferInfo, "image/png", {
             unpremultiplyAlpha: true,
         });
     } finally {
-        if (target) deleteFramebuffer(target.gl, target.framebufferInfo);
-        restoreLayout?.();
+        deleteFramebuffer(gl, framebufferInfo);
     }
-    return blob;
 }
 
 /**
@@ -107,7 +77,7 @@ export async function exportRaster({
  * @param {number} [options.logicalWidth]
  * @param {number} [options.logicalHeight]
  * @param {number} [options.pixelRatio]
- * @param {string | null} options.clearColor
+ * @param {string | null} [options.clearColor]
  */
 function renderToFramebuffer({
     glHelper,
@@ -116,7 +86,7 @@ function renderToFramebuffer({
     logicalWidth,
     logicalHeight,
     pixelRatio,
-    clearColor,
+    clearColor = "white",
 }) {
     logicalWidth ??= glHelper.getLogicalCanvasSize().width;
     logicalHeight ??= glHelper.getLogicalCanvasSize().height;

@@ -307,14 +307,7 @@ export default class Scrollbar extends UnitView {
      * @param {import("../../types/rendering.js").RenderingOptions} [options]
      */
     arrange(context, coords, options) {
-        const bounds = { x: 0, y: 0, width: 0, height: 0 };
-        this.#sampleThumb(bounds);
-        const thumb = Rectangle.create(
-            bounds.x,
-            bounds.y,
-            bounds.width,
-            bounds.height
-        ).withPresentation(this.#sampleThumb);
+        const thumb = Rectangle.fromPresentation(this.#sampleThumb);
         super.arrange(context, thumb, options);
     }
 

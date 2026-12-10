@@ -395,17 +395,10 @@ export class LocationManager {
 
         return [...leafGroups.values()].map((groupLocation) => {
             const { locSize } = groupLocation;
-            const span = Rectangle.create(
-                0,
-                locSize.location + summaryHeight,
-                0,
-                locSize.size - summaryHeight
-            )
-                .withPresentation((out) => {
-                    out.y = locSize.location + summaryHeight;
-                    out.height = locSize.size - summaryHeight;
-                })
-                .translateBy(coords);
+            const span = Rectangle.fromPresentation((out) => {
+                out.y = locSize.location + summaryHeight;
+                out.height = locSize.size - summaryHeight;
+            }).translateBy(coords);
             return {
                 coords: coords.withVerticalSpan(span).intersect(clipRect),
                 clipRect,

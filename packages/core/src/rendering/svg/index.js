@@ -1,6 +1,9 @@
 import { createLayoutResult } from "../../view/layout/layoutResult.js";
 import Rectangle from "../../view/layout/rectangle.js";
-import { RasterizationUnavailableError } from "../rasterization.js";
+import {
+    RasterizationUnavailableError,
+    withExportLayout,
+} from "../rasterization.js";
 import SvgViewRenderingContext from "./svgViewRenderingContext.js";
 import { createNativeTextMetricsProvider } from "../nativeTextMetrics.js";
 import { prepareTextMetrics } from "../nativeTextMetrics.js";
@@ -78,8 +81,7 @@ export async function analyzeSvgExport({
         }
     );
 
-    const restoreLayout = beginExportLayout?.();
-    try {
+    withExportLayout(beginExportLayout, () => {
         renderingContext.beginInstanceCounting();
         const layoutResult = createLayoutResult(
             viewRoot,
@@ -88,9 +90,7 @@ export async function analyzeSvgExport({
         );
         layoutResult.collectRenderCommands(renderingContext);
         renderingContext.endInstanceCounting();
-    } finally {
-        restoreLayout?.();
-    }
+    });
 
     return {
         layers: Array.from(
@@ -175,108 +175,105 @@ export async function createRasterizedSvg({
         run.marks
             .values()
             .some((mark) => renderingContext.requiresRasterization(mark));
-    const restoreLayout = beginExportLayout?.();
-    /** @type {ReturnType<SvgViewRenderingContext["getRasterRuns"]>} */
-    let runs;
-    /** @type {ReturnType<import("../../view/layout/layoutResult.js").default["capturePresentation"]> | undefined} */
-    let raster;
-    /** @type {typeof raster} */
-    let fallback;
-    /** @type {Promise<void> | undefined} */
-    let pendingRaster;
-    try {
-        const coords = Rectangle.create(0, 0, logicalWidth, logicalHeight);
-        const renderingOptions = { firstFacet: true };
-        const layoutResult = createLayoutResult(viewRoot, coords, {
-            renderingOptions,
+    const coords = Rectangle.create(0, 0, logicalWidth, logicalHeight);
+    /** @param {number} devicePixelRatio */
+    const layoutAt = (devicePixelRatio) =>
+        createLayoutResult(viewRoot, coords, {
+            devicePixelRatio,
+            renderingOptions: { firstFacet: true },
         });
+    /** @type {(() => void)[]} */
+    const release = [];
+    /** @param {import("../../view/layout/layoutResult.js").default} layout */
+    const freeze = (layout) => {
+        release.push(layout.freezePresentation());
+        return layout;
+    };
+
+    const draw = () => {
+        const layout = layoutAt(1);
         if (maxVectorInstances != null) {
             renderingContext.beginInstanceCounting();
-            layoutResult.collectRenderCommands(renderingContext);
+            layout.collectRenderCommands(renderingContext);
             renderingContext.endInstanceCounting();
         }
-        layoutResult.collectRenderCommands(renderingContext);
-        runs = renderingContext.getRasterRuns();
-        if (runs.length) {
-            if (!runs.some(requiresRasterization)) {
-                fallback = layoutResult.capturePresentation();
-            }
-            if (rasterizeSvgRuns) {
-                // Both DPR layouts must use the same presentation inputs,
-                // even if the rasterizer yields before drawing its runs.
-                raster =
-                    pixelRatio === 1
-                        ? (fallback ?? layoutResult.capturePresentation())
-                        : createLayoutResult(viewRoot, coords, {
-                              devicePixelRatio: pixelRatio,
-                              renderingOptions,
-                          }).capturePresentation();
-                // Start drawing while export dimensions are still current.
-                // The rasterizer stages its render commands before yielding.
-                pendingRaster = (async () =>
-                    rasterizeSvgRuns({
-                        runs,
-                        viewRoot,
-                        layoutResult: raster.layout,
-                        textMetrics,
-                        logicalWidth,
-                        logicalHeight,
-                        pixelRatio,
-                        beginExportLayout,
-                    }))();
-            }
-        }
-    } finally {
-        restoreLayout?.();
-    }
+        layout.collectRenderCommands(renderingContext);
+        const runs = renderingContext.getRasterRuns();
+        if (!runs.length) return { runs };
 
-    if (runs.length) {
-        try {
+        const fallback = runs.some(requiresRasterization)
+            ? undefined
+            : freeze(layout);
+        // Capture and start drawing while export dimensions are current.
+        const pendingRaster = (async () => {
             if (!rasterizeSvgRuns) {
                 throw new RasterizationUnavailableError(
                     "No SVG rasterizer is available."
                 );
             }
-            await pendingRaster;
-        } catch (error) {
-            if (error instanceof RasterizationUnavailableError) {
-                if (runs.some(requiresRasterization)) {
-                    throw new RasterizationUnavailableError(
-                        "SVG export requires a raster rendering backend for raster marks.",
-                        { cause: error }
-                    );
-                }
-                return createVectorRasterizationFallback({
-                    viewRoot,
-                    logicalWidth,
-                    logicalHeight,
-                    background,
-                    textMetrics,
-                    layoutResult: fallback.layout,
-                });
-            }
-            throw error;
-        } finally {
-            raster?.dispose();
-            if (fallback !== raster) fallback?.dispose();
-        }
-    }
-
-    return {
-        svg: renderingContext.getSvg(),
-        warnings: renderingContext.getWarnings(),
-        rasterized: runs.map((run) => ({
-            targets: Array.from(run.marks, (mark) => ({
-                markType: mark.getType(),
-                instanceCount: renderingContext.getVisibleInstanceCount(mark),
-            })),
-            reason: requiresRasterization(run)
-                ? /** @type {const} */ ("raster-mark")
-                : /** @type {const} */ ("instance-threshold"),
-            ...(maxVectorInstances != null && { maxVectorInstances }),
-            pixelRatio,
-        })),
+            const rasterLayout =
+                pixelRatio === 1
+                    ? (fallback ?? freeze(layout))
+                    : freeze(layoutAt(pixelRatio));
+            return rasterizeSvgRuns({
+                runs,
+                viewRoot,
+                layoutResult: rasterLayout,
+                textMetrics,
+                logicalWidth,
+                logicalHeight,
+                pixelRatio,
+                beginExportLayout,
+            });
+        })();
+        return { runs, fallback, pendingRaster };
     };
+
+    try {
+        const { runs, fallback, pendingRaster } = withExportLayout(
+            beginExportLayout,
+            draw
+        );
+
+        try {
+            if (pendingRaster) await pendingRaster;
+        } catch (error) {
+            if (!(error instanceof RasterizationUnavailableError)) throw error;
+            if (!fallback) {
+                throw new RasterizationUnavailableError(
+                    "SVG export requires a raster rendering backend for raster marks.",
+                    { cause: error }
+                );
+            }
+            return createVectorRasterizationFallback({
+                viewRoot,
+                logicalWidth,
+                logicalHeight,
+                background,
+                textMetrics,
+                layoutResult: fallback,
+            });
+        }
+
+        return {
+            svg: renderingContext.getSvg(),
+            warnings: renderingContext.getWarnings(),
+            rasterized: runs.map((run) => ({
+                targets: Array.from(run.marks, (mark) => ({
+                    markType: mark.getType(),
+                    instanceCount:
+                        renderingContext.getVisibleInstanceCount(mark),
+                })),
+                reason: requiresRasterization(run)
+                    ? /** @type {const} */ ("raster-mark")
+                    : /** @type {const} */ ("instance-threshold"),
+                ...(maxVectorInstances != null && { maxVectorInstances }),
+                pixelRatio,
+            })),
+        };
+    } finally {
+        for (const dispose of release) dispose();
+    }
 }
 
 /** @param {import("../../view/view.js").default} viewRoot */

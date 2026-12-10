@@ -1,6 +1,7 @@
 import {
     getRasterExportLayout,
     RasterizationUnavailableError,
+    withExportLayout,
 } from "../rasterization.js";
 import { setRasterImageFromCanvas } from "../svg/raster/rasterImage.js";
 import { TRANSPARENT_GPU_COLOR, toGpuColor } from "./webGpuColor.js";
@@ -26,8 +27,7 @@ export async function exportRaster(surface, options) {
         pixelRatio
     );
     try {
-        const restoreLayout = options.beginExportLayout?.();
-        try {
+        withExportLayout(options.beginExportLayout, () => {
             const layoutResult = getRasterExportLayout({
                 viewRoot: options.viewRoot,
                 logicalWidth,
@@ -39,9 +39,7 @@ export async function exportRaster(surface, options) {
                 target,
                 toGpuColor(options.clearColor)
             );
-        } finally {
-            restoreLayout?.();
-        }
+        });
         await target.handle.onSubmittedWorkDone();
         return canvasToBlob(target.canvas, mimeType);
     } finally {

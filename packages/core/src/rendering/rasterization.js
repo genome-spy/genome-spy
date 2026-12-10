@@ -3,6 +3,23 @@ import Rectangle from "../view/layout/rectangle.js";
 import { renderingModules } from "./renderingModuleRegistry.js";
 
 /**
+ * Restores the screen as soon as the export draw returns, before any pending
+ * encoding or readback finishes.
+ * @template T
+ * @param {(() => () => void) | undefined} begin
+ * @param {() => T} draw
+ * @returns {T}
+ */
+export function withExportLayout(begin, draw) {
+    const restore = begin?.();
+    try {
+        return draw();
+    } finally {
+        restore?.();
+    }
+}
+
+/**
  * @param {Pick<import("./renderingBackend.js").SvgRunRasterizationOptions, "viewRoot" | "layoutResult" | "logicalWidth" | "logicalHeight" | "pixelRatio">} options
  */
 export function getRasterExportLayout({
@@ -115,18 +132,15 @@ export async function rasterizeSvgRunsUsingBackend(backend, options) {
         );
     }
     const rasterizeSvgRuns = canvasModule.createCanvas2DSvgRasterizer();
-    const restoreLayout = options.beginExportLayout?.();
-    try {
-        if (restoreLayout && options.layoutResult) {
+    return withExportLayout(options.beginExportLayout, () => {
+        if (options.beginExportLayout && options.layoutResult) {
             // The async import returned after the live layout was restored.
             // Reestablish export dimensions for encoders while retaining the
             // captured presentation of the original request.
             getRasterExportLayout({ ...options, layoutResult: undefined });
         }
         return rasterizeSvgRuns(options);
-    } finally {
-        restoreLayout?.();
-    }
+    });
 }
 
 /** @param {unknown} cause */

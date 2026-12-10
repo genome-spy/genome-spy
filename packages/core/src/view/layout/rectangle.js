@@ -4,13 +4,11 @@
  *
  * @typedef {import("./padding.js").default} Padding
  * @typedef {{x: number, y: number, width: number, height: number}} Bounds
- * @typedef {(out: Bounds, a: Rectangle, b: Rectangle, x?: boolean, y?: boolean) => void} Combine
+ * @typedef {(out: Bounds, a: Rectangle, b: Bounds, x?: boolean, y?: boolean) => void} Combine
  * @typedef {
- *   | {kind: "source", update: (out: Bounds) => void}
- *   | {kind: "replace", rect: Rectangle, x?: number, y?: number, width?: number, height?: number}
- *   | {kind: "offset", rect: Rectangle, x: number, y: number, width: number, height: number}
- *   | {kind: "origin", rect: Rectangle, origin: Rectangle}
- *   | {kind: "combine", rect: Rectangle, other: Rectangle, combine: Combine, x: boolean, y: boolean}
+ *   | {update: (out: Bounds) => void}
+ *   | {rect: Rectangle, props: Partial<Bounds>}
+ *   | {rect: Rectangle, other: Bounds, combine: Combine, x?: boolean, y?: boolean}
  * } Placement
  * @typedef {{placement: Placement, output?: Rectangle, sample: number}} Projection
  */
@@ -39,6 +37,16 @@ export default class Rectangle {
     /** @param {number} x @param {number} y @param {number} width @param {number} height */
     static create(x, y, width, height) {
         return new Rectangle(x, y, width, height);
+    }
+
+    /**
+     * Samples initial bounds for arrangement and retains the writer for replay.
+     * @param {(out: Bounds) => void} update
+     */
+    static fromPresentation(update) {
+        const rect = Rectangle.create(0, 0, 0, 0);
+        update(rect);
+        return rect.#project({ update });
     }
 
     /**
@@ -72,16 +80,6 @@ export default class Rectangle {
     }
 
     /**
-     * Attach a source of presented bounds to this placement. The writer owns
-     * only the fields that vary, and the presented storage is never exposed by
-     * a layout-coordinate read. Call this on a newly allocated rectangle.
-     * @param {(out: Bounds) => void} update
-     */
-    withPresentation(update) {
-        return this.#project({ kind: "source", update });
-    }
-
-    /**
      * Numerical scratch for synchronous consumers. Use snapshot() for a
      * rectangle whose lifetime extends beyond the read.
      * @returns {Rectangle}
@@ -108,56 +106,28 @@ export default class Rectangle {
         const output = (projection.output ??= this.copy());
         if (projection.sample !== sample) {
             const placement = projection.placement;
-            if (placement.kind === "source") {
+            if ("update" in placement) {
                 placement.update(output);
             } else {
-                this.#applyPlacement(output, placement, sample);
+                const rect = placement.rect.#resolve(sample);
+                if ("props" in placement) {
+                    replace(output, rect, placement.props);
+                } else {
+                    const { other, combine, x, y } = placement;
+                    combine(
+                        output,
+                        rect,
+                        other instanceof Rectangle
+                            ? other.#resolve(sample)
+                            : other,
+                        x,
+                        y
+                    );
+                }
             }
             projection.sample = sample;
         }
         return output;
-    }
-
-    /**
-     * @param {Bounds} out
-     * @param {Exclude<Placement, {kind: "source"}>} placement
-     * @param {number} sample
-     */
-    #applyPlacement(out, placement, sample) {
-        const rect = placement.rect.#resolve(sample);
-        switch (placement.kind) {
-            case "replace":
-                out.x = placement.x ?? rect.x;
-                out.y = placement.y ?? rect.y;
-                out.width = placement.width ?? rect.width;
-                out.height = placement.height ?? rect.height;
-                break;
-            case "offset":
-                out.x = rect.x + placement.x;
-                out.y = rect.y + placement.y;
-                out.width = rect.width + placement.width;
-                out.height = rect.height + placement.height;
-                break;
-            case "origin": {
-                const origin = placement.origin.#resolve(sample);
-                out.x = rect.x + origin.x;
-                out.y = rect.y + origin.y;
-                out.width = rect.width;
-                out.height = rect.height;
-                break;
-            }
-            case "combine":
-                placement.combine(
-                    out,
-                    rect,
-                    placement.other.#resolve(sample),
-                    placement.x,
-                    placement.y
-                );
-                break;
-            default:
-                throw new Error("Unknown rectangle placement");
-        }
     }
 
     /** @param {Placement} placement */
@@ -212,14 +182,7 @@ export default class Rectangle {
             height ?? this.height
         );
         return this.#projection
-            ? result.#project({
-                  kind: "replace",
-                  rect: this,
-                  x,
-                  y,
-                  width,
-                  height,
-              })
+            ? result.#project({ rect: this, props: { x, y, width, height } })
             : result;
     }
 
@@ -236,7 +199,7 @@ export default class Rectangle {
             this.y + origin.y,
             this.width,
             this.height
-        ).#project({ kind: "origin", rect: this, origin });
+        ).#project({ rect: this, other: origin, combine: translate });
     }
 
     /** @param {number} x @param {number} y @param {number} width @param {number} height */
@@ -250,12 +213,9 @@ export default class Rectangle {
         );
         return this.#projection
             ? result.#project({
-                  kind: "offset",
                   rect: this,
-                  x,
-                  y,
-                  width,
-                  height,
+                  other: { x, y, width, height },
+                  combine: offset,
               })
             : result;
     }
@@ -314,14 +274,7 @@ export default class Rectangle {
         const result = Rectangle.create(0, 0, 0, 0);
         combine(result, this, other, x, y);
         return this.#projection || other.#projection
-            ? result.#project({
-                  kind: "combine",
-                  rect: this,
-                  other,
-                  combine,
-                  x,
-                  y,
-              })
+            ? result.#project({ rect: this, other, combine, x, y })
             : result;
     }
 
@@ -388,7 +341,30 @@ export default class Rectangle {
     }
 }
 
-/** @param {Bounds} out @param {Rectangle} a @param {Rectangle} b */
+/** @param {Bounds} out @param {Rectangle} rect @param {Partial<Bounds>} props */
+function replace(out, rect, props) {
+    out.x = props.x ?? rect.x;
+    out.y = props.y ?? rect.y;
+    out.width = props.width ?? rect.width;
+    out.height = props.height ?? rect.height;
+}
+
+/** @type {Combine} */
+function translate(out, rect, delta) {
+    out.x = rect.x + delta.x;
+    out.y = rect.y + delta.y;
+    out.width = rect.width;
+    out.height = rect.height;
+}
+
+/** @type {Combine} */
+function offset(out, rect, delta) {
+    translate(out, rect, delta);
+    out.width += delta.width;
+    out.height += delta.height;
+}
+
+/** @type {Combine} */
 function copySpans(out, a, b) {
     out.x = a.x;
     out.width = a.width;
@@ -396,18 +372,18 @@ function copySpans(out, a, b) {
     out.height = b.height;
 }
 
-/** @param {Bounds} out @param {Rectangle} a @param {Rectangle} b */
+/** @type {Combine} */
 function intersect(out, a, b, x = true, y = true) {
     out.x = x ? Math.max(a.x, b.x) : a.x;
     out.y = y ? Math.max(a.y, b.y) : a.y;
-    out.width = x ? Math.min(a.x2, b.x2) - out.x : a.width;
-    out.height = y ? Math.min(a.y2, b.y2) - out.y : a.height;
+    out.width = x ? Math.min(a.x2, b.x + b.width) - out.x : a.width;
+    out.height = y ? Math.min(a.y2, b.y + b.height) - out.y : a.height;
 }
 
-/** @param {Bounds} out @param {Rectangle} a @param {Rectangle} b */
+/** @type {Combine} */
 function union(out, a, b) {
     out.x = Math.min(a.x, b.x);
     out.y = Math.min(a.y, b.y);
-    out.width = Math.max(a.x2, b.x2) - out.x;
-    out.height = Math.max(a.y2, b.y2) - out.y;
+    out.width = Math.max(a.x2, b.x + b.width) - out.x;
+    out.height = Math.max(a.y2, b.y + b.height) - out.y;
 }

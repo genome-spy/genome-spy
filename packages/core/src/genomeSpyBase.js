@@ -35,6 +35,7 @@ import { renderingModules } from "./rendering/renderingModuleRegistry.js";
 import {
     exportRasterUsingBackend,
     rasterizeSvgRunsUsingBackend,
+    withExportLayout,
 } from "./rendering/rasterization.js";
 import { createViewContext } from "./genomeSpy/viewContextFactory.js";
 import { prepareViewHierarchy } from "./genomeSpy/headlessBootstrap.js";
@@ -854,18 +855,15 @@ export default class GenomeSpy {
         clearColor = "white"
     ) {
         this.#prepareExport();
-        const restoreLayout = this.#beginExportLayout();
-        try {
-            return this.#renderingBackend.exportCanvas({
+        return withExportLayout(this.#beginExportLayout, () =>
+            this.#renderingBackend.exportCanvas({
                 viewRoot: this.viewRoot,
                 logicalWidth,
                 logicalHeight,
                 devicePixelRatio,
                 clearColor,
-            });
-        } finally {
-            restoreLayout();
-        }
+            })
+        );
     }
 
     /**
