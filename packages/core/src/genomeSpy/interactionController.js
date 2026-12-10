@@ -214,6 +214,12 @@ export default class InteractionController {
         return hit ? { status: "hit", hit } : { status: "empty" };
     }
 
+    clearPicking() {
+        this.invalidatePendingPicks();
+        this.#clearHover();
+        this.#clearTooltip();
+    }
+
     invalidatePendingPicks() {
         this.#pickingRequestId++;
     }

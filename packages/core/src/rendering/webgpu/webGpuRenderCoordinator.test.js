@@ -29,7 +29,7 @@ describe("WebGpuRenderCoordinator", () => {
             context.pushView(viewRoot, coords);
             context.popView(viewRoot);
         });
-        const viewRoot = { arrange };
+        const viewRoot = { arrange, context: {}, facetCoords: new Map() };
         let background = /** @type {string | undefined} */ ("#336699");
         const surface = {
             invalidateSize: vi.fn(() => false),
@@ -77,7 +77,7 @@ describe("WebGpuRenderCoordinator", () => {
     });
 
     test("reuses the picking frame until visible output changes", () => {
-        const viewRoot = { arrange: vi.fn() };
+        const viewRoot = { arrange: vi.fn(), context: {} };
         const surface = {
             invalidateSize: vi.fn(() => false),
             getLogicalCanvasSize: () => ({ width: 100, height: 50 }),

@@ -1,3 +1,4 @@
+import LayoutMotion from "./view/layout/layoutMotion.js";
 import { withPresentation } from "./view/layout/rectangle.js";
 import { iterateViewDataDependencies } from "./data/dataReadiness.js";
 import { initializeColumnarViewData } from "./data/columnarViewBinding.js";
@@ -103,6 +104,9 @@ export default class GenomeSpy {
 
     #layoutReflowRequested = false;
 
+    /** @type {LayoutMotion} */
+    #layoutMotion;
+
     /** @type {unknown} */
     #launchRuntimeError;
     /** @type {Set<unknown>} */
@@ -150,9 +154,11 @@ export default class GenomeSpy {
         this.namedDataProviders = [];
 
         this.animator = new Animator(
-            () => this.renderAll(),
+            (timestamp) => this.renderAll(timestamp),
             (error) => this.#reportRuntimeError(error)
         );
+
+        this.#layoutMotion = new LayoutMotion(this.animator);
 
         /** @type {import("./genome/genomeStore.js").default} */
         this.genomeStore = undefined;
@@ -476,6 +482,7 @@ export default class GenomeSpy {
 
         return createViewContext({
             dataFlow,
+            layoutMotion: this.#layoutMotion,
             getMarkRenderingDebugState:
                 this.#renderingBackend.getMarkRenderingDebugState,
             animator: this.animator,
@@ -610,6 +617,8 @@ export default class GenomeSpy {
                 broadcast: this.broadcast.bind(this),
                 onLayoutComputed: (pass) => {
                     this.#settledLayout = pass;
+                    if (this.#layoutMotion.active)
+                        this.#interactionController?.clearPicking();
                     this.#resolveCellIndex =
                         this.#renderingBackend.createCellIndexResolver?.(
                             pass.layoutResult
@@ -660,6 +669,7 @@ export default class GenomeSpy {
             resolveCellIndex: (...args) => this.#resolveCellIndex?.(...args),
             reportError: this.#reportRuntimeError.bind(this),
             canPick: () =>
+                !this.#layoutMotion.active &&
                 Boolean(this.viewRoot?.hasRendered()) &&
                 this.#renderedPublicationRevision ===
                     this.viewRoot.context.columnarBinding?.publicationRevision,
@@ -948,6 +958,7 @@ export default class GenomeSpy {
         const settled = this.#settledLayout;
         if (
             settled &&
+            !this.#layoutMotion.active &&
             settled.canvasSize.width === request.logicalWidth &&
             settled.canvasSize.height === request.logicalHeight &&
             (!request.acceptLayout ||
@@ -1018,7 +1029,8 @@ export default class GenomeSpy {
         this.animator.requestRender();
     }
 
-    renderAll() {
+    /** @param {number} [timestamp] */
+    renderAll(timestamp) {
         // Resize and animation callbacks can run while startup awaits fonts.
         // Launch schedules a fresh frame after preparation has completed.
         if (this.#launchPending) {
@@ -1036,16 +1048,20 @@ export default class GenomeSpy {
         // can schedule another update.
         const revision =
             this.viewRoot.context.columnarBinding?.publicationRevision;
+        this.#layoutMotion.advance(timestamp);
         this.#renderCoordinator.renderAll();
+        this.#layoutMotion.painted(this.#settledLayout);
         this.#renderedPublicationRevision = revision;
     }
 
     renderPickingFramebuffer() {
-        this.#renderCoordinator.renderPickingFramebuffer?.();
+        if (!this.#layoutMotion.active)
+            this.#renderCoordinator.renderPickingFramebuffer?.();
     }
 
     /** @returns {HTMLCanvasElement | undefined} */
     createPickingBufferVisualization() {
+        if (this.#layoutMotion.active) return;
         return this.#renderCoordinator.createPickingBufferVisualization?.();
     }
 

@@ -247,7 +247,8 @@ function updateNamedDataBinding(view, binding, data) {
  *   failed: boolean,
  *   error: unknown | undefined,
  *   requestedLayoutReflow: boolean,
- *   restoreLayoutReflow: () => void
+ *   restoreLayoutReflow: () => void,
+ *   requestMotion?: boolean
  * }} TransactionState
  * @typedef {<T>(operation: () => Promise<T>, removalRoot?: import("./view.js").default) => Promise<T>} RunViewMutation
  * @typedef {{
@@ -791,12 +792,16 @@ export function createViewMutationApi(
 
     /**
      * @param {TransactionState} transaction
+     * @param {boolean} succeeded
      * @returns {void}
      */
-    function endTransaction(transaction) {
+    function endTransaction(transaction, succeeded) {
+        if (!succeeded) transaction.requestMotion = false;
         transaction.depth--;
 
         if (transaction.depth === 0) {
+            const motion = getRootView().context.layoutMotion;
+            if (motion && transaction.requestMotion) motion.requested = true;
             transaction.restoreLayoutReflow();
             activeTransaction = undefined;
         }
@@ -851,7 +856,7 @@ export function createViewMutationApi(
 
             return /** @type {T} */ (result);
         } finally {
-            endTransaction(transaction);
+            endTransaction(transaction, !callbackFailed && !transaction.failed);
         }
     }
 
@@ -1147,6 +1152,12 @@ export function createViewMutationApi(
                     fromIndex,
                     index
                 );
+                const motion = parentView.context.layoutMotion;
+                if (motion && fromIndex !== index) {
+                    if (activeTransaction)
+                        activeTransaction.requestMotion = true;
+                    else motion.requested = true;
+                }
                 return getHandle(targetView);
             });
         });

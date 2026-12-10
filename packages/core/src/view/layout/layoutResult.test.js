@@ -172,7 +172,7 @@ class InspectRenderingContext extends ViewRenderingContext {
  */
 function createView(name, arrange = () => undefined) {
     return /** @type {import("../view.js").default} */ (
-        /** @type {unknown} */ ({ name, arrange })
+        /** @type {unknown} */ ({ name, arrange, facetCoords: new Map() })
     );
 }
 
