@@ -1326,20 +1326,12 @@ export default class SampleView extends ContainerView {
         const summaryHeight = this.#summaryHeight;
 
         for (const [i, summaryLocation] of locations.summaries.entries()) {
-            const y = () => {
-                const gLoc = summaryLocation.locSize.location;
-                return this.#stickySummaries
-                    ? gLoc +
-                          clamp(
-                              -gLoc,
-                              0,
-                              summaryLocation.locSize.size - summaryHeight
-                          )
-                    : gLoc;
-            };
-
+            const { locSize } = summaryLocation;
             const offset = Rectangle.fromPresentation((bounds) => {
-                bounds.y = y();
+                const y = locSize.location;
+                bounds.y = this.#stickySummaries
+                    ? y + clamp(-y, 0, locSize.size - summaryHeight)
+                    : y;
             });
             const summaryCoords = coords
                 .translateBy(offset)

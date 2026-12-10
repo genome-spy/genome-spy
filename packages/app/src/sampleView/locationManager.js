@@ -214,11 +214,9 @@ export class LocationManager {
             effectiveScrollOffset,
         } = this.getScrollMetrics(viewportCoords.height, summaryHeight);
 
-        const scrollbarViewportCoords = summaryHeight
-            ? viewportCoords.translate(0, summaryHeight).modify({
-                  height: effectiveViewportHeight,
-              })
-            : viewportCoords.modify({ height: effectiveViewportHeight });
+        const scrollbarViewportCoords = viewportCoords
+            .translate(0, summaryHeight)
+            .modify({ height: effectiveViewportHeight });
 
         const contentCoords = scrollbarViewportCoords.modify({
             height: contentHeight,
@@ -381,20 +379,17 @@ export class LocationManager {
         }
 
         const groups = locations.groups;
-        const maxDepth = groups
-            .map((d) => d.key.depth)
-            .reduce((a, b) => Math.max(a, b), 0);
+        const maxDepth = groups.reduce(
+            (depth, group) => Math.max(depth, group.key.depth),
+            0
+        );
         const leafGroups = groups.filter((d) => d.key.depth == maxDepth);
 
         const summaryHeight = this.#locationContext.getSummaryHeight();
 
-        const clipRect =
-            this.#locationContext.isStickySummaries() && summaryHeight > 0
-                ? coords.shrink(new Padding(summaryHeight, 0, 0, 0))
-                : coords;
+        const clipRect = this.clipBySummary(coords);
 
-        return [...leafGroups.values()].map((groupLocation) => {
-            const { locSize } = groupLocation;
+        return leafGroups.map(({ locSize }) => {
             const span = Rectangle.fromPresentation((out) => {
                 out.y = locSize.location + summaryHeight;
                 out.height = locSize.size - summaryHeight;
@@ -526,13 +521,12 @@ export class LocationManager {
      * @param {import("@genome-spy/core/view/layout/rectangle.js").default} coords
      */
     clipBySummary(coords) {
-        if (this.#locationContext.isStickySummaries()) {
-            const summaryHeight = this.#locationContext.getSummaryHeight();
-            if (summaryHeight > 0) {
-                return coords.shrink(new Padding(summaryHeight, 0, 0, 0));
-            }
-        }
-        return coords;
+        const height = this.#locationContext.isStickySummaries()
+            ? this.#locationContext.getSummaryHeight()
+            : 0;
+        return height > 0
+            ? coords.shrink(new Padding(height, 0, 0, 0))
+            : coords;
     }
 
     /** Requested row camera for Core's viewport and repeated plot placement. */

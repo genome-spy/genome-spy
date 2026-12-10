@@ -961,18 +961,16 @@ export default class GenomeSpy {
 
     /** @type {import("./rendering/renderingBackend.js").BeginExportLayout} */
     #beginExportLayout = (request) => {
-        if (request) {
-            this.#prepareExport();
-            const settled = this.#settledLayout;
-            if (
-                settled &&
-                settled.canvasSize.width === request.logicalWidth &&
-                settled.canvasSize.height === request.logicalHeight &&
-                (!request.acceptLayout ||
-                    request.acceptLayout(settled.layoutResult))
-            ) {
-                return { layoutResult: settled.layoutResult };
-            }
+        this.#prepareExport();
+        const settled = this.#settledLayout;
+        if (
+            settled &&
+            settled.canvasSize.width === request.logicalWidth &&
+            settled.canvasSize.height === request.logicalHeight &&
+            (!request.acceptLayout ||
+                request.acceptLayout(settled.layoutResult))
+        ) {
+            return { layoutResult: settled.layoutResult };
         }
 
         /** @type {(() => void)[]} */

@@ -1,3 +1,5 @@
+import { encodeCanvas } from "../../rasterization.js";
+
 /**
  * @typedef {object} FramebufferReadbackOptions
  * @prop {number} [x] Left edge in top-left-origin framebuffer pixels.
@@ -84,16 +86,11 @@ export function framebufferToBlob(
     options = {}
 ) {
     const canvas = framebufferToCanvas(gl, framebufferInfo, options);
-
-    return new Promise((resolve, reject) => {
-        canvas.toBlob((blob) => {
-            if (blob) {
-                resolve(blob);
-            } else {
-                reject(new Error(`Could not encode framebuffer as ${type}.`));
-            }
-        }, type);
-    });
+    return encodeCanvas(
+        canvas,
+        type,
+        `Could not encode framebuffer as ${type}.`
+    );
 }
 
 /**

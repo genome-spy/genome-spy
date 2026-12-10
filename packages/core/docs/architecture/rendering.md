@@ -11,18 +11,25 @@ Rendering starts with two backend-neutral stages:
 
 Arrangement receives the logical viewport and device pixel ratio because layout
 uses both for pixel alignment. The result contains ordered numerical layout
-bounds and the sources of any presentation changes. Canvas2D replays the result,
-and WebGL and WebGPU build draw plans. A paint or pick resolves moving bounds
-and clips once per synchronous sample. Renderer-owned storage can reuse the
-resolved coordinates without copying a snapshot for each draw.
+bounds and the sources of any presentation changes. Canvas2D replays the
+result, and WebGL and WebGPU build draw plans. A paint or pick resolves moving
+bounds and clips once per synchronous sample. Renderers can reuse resolved
+coordinate storage across draws.
+
+Exports use logical dimensions for arrangement and output pixel ratio for
+raster resolution. PNG and vector SVG reuse the settled screen layout when the
+logical dimensions match. Hybrid SVG shares one arrangement for vector and
+raster layers and captures its presentation before asynchronous drawing.
+Temporary export layout restores the interactive viewport before encoding
+continues.
 
 Zoom and pan update scale domains and rerun rendering. Vertex buffers update
 only when data changes.
 
 ### Renderer-neutral placement sources
 
-Views that lay out repeated panels may publish a `PlacementSource`: an immutable
-snapshot containing complete placement topology and normalized
+Views that lay out repeated panels may publish a `PlacementSource`: an
+immutable snapshot containing complete placement topology and normalized
 `[x, y, width, height]` rectangles. Geometry-only updates advance the geometry
 revision while retaining the topology; topology changes replace both together.
 Backends resolve the source into their own representation, and disposal only
@@ -42,8 +49,8 @@ the complete membership used to index retained mark data.
   adapter to prepare and synchronize retained delegates before compiling draw
   callbacks. The ordered batch resolves each delegate once and minimizes state
   changes across paints.
-- `Animator` (`src/utils/animator.js`) centralizes render requests. Many
-  reactive updates call `animator.requestRender()` directly.
+- `Animator` (`src/utils/animator.js`) centralizes render requests. Many reactive
+  updates call `animator.requestRender()` directly.
 
 ## Renderer organization
 
@@ -61,20 +68,20 @@ Modular rendering implementations live under `src/rendering/`:
   excluded from published Core packages.
 - `renderingModuleRegistry.js` holds opt-in loaders without importing renderer
   implementations.
-- `renderingBackend.js` selects a registered live surface and exposes rendering,
-  export, and optional picking capabilities.
+- `renderingBackend.js` selects a registered live surface and exposes
+  rendering, export, and optional picking capabilities.
 
 The full entrypoint registers dynamically imported WebGL, Canvas2D, and SVG
-modules. The minimal entrypoint registers none of them; applications enable only
-the capabilities they use through public side-effect imports. Automatic
+modules. The minimal entrypoint registers none of them; applications enable
+only the capabilities they use through public side-effect imports. Automatic
 selection tries registered WebGL first and then registered Canvas2D. Explicit
 Canvas2D and WebGPU selection does not initialize WebGL. An explicit WebGL
 failure is reported.
 
 The playground explicitly imports `webgpu/register.js` to register a dynamic
-WebGPU loader that its production build can bundle. Default Core entrypoints do
-not register or bundle WebGPU. Development builds can also select WebGPU without
-registration through the development-only import path.
+WebGPU loader that its production build can bundle. Default Core entrypoints
+do not register or bundle WebGPU. Development builds can also select WebGPU
+without registration through the development-only import path.
 
 Semantic marks remain under `src/marks/`. They own configuration, encoders,
 data, facet semantics, and rendering revisions. WebGL's private adapter owns one
@@ -113,13 +120,14 @@ chunks.
 ## Shader generation and programs
 
 - Shaders are generated dynamically from encodings and scales.
-- GLSL generation lives in `src/rendering/webgl/gl/glslScaleGenerator.js` and
+- GLSL generation lives in
+  `src/rendering/webgl/gl/glslScaleGenerator.js` and
   `src/rendering/webgl/gl/includes/*.glsl`.
 - Encoders generate attribute declarations, scale mappings, conditional
   encodings, and selection predicates.
-- `WebGLHelper.compileShader` (`src/rendering/webgl/gl/webGLHelper.js`)
-  centralizes compilation. Normalized source keys cache shaders, and link time
-  checks compilation errors.
+- `WebGLHelper.compileShader`
+  (`src/rendering/webgl/gl/webGLHelper.js`) centralizes compilation. Normalized
+  source keys cache shaders, and link time checks compilation errors.
 - WebGL mark delegates create and link programs through twgl.js and configure
   static/dynamic uniforms, view/mark uniform blocks, vertex arrays, and buffers.
 
@@ -148,17 +156,18 @@ attachments, size observers, and the canvas.
   offscreen picking data.
 - The WebGL adapter supplies the embedded fallback bitmap URL and prepares font
   textures from renderer-neutral bitmap URLs. It also subscribes to the scale
-  resolutions used by its retained marks through completed-mapping graph
-  effects. One shared subscription refreshes each range texture after domain and
-  range inputs settle; mark resource revisions use the same mapping contract.
+  resolutions used by its retained marks through completed-mapping graph effects.
+  One shared subscription refreshes each range texture after domain and range
+  inputs settle; mark resource revisions use the same mapping contract.
   Categorical attributes retain Core-owned stable IDs. WebGL owns an integer
   texture per shared scale resolution that maps those IDs to dense active-domain
   slots, with zero marking nonmembership. The same subscription updates this
   texture without re-encoding attributes. Band/point scales use the dense slots;
   ordinal scales cycle through the current range texture. The last retained mark
   releases the domain texture and subscription. WebGPU uses the same semantic
-  mapping through renderer-owned hash tables in storage buffers. Font and range
-  textures are not stored in marks or scale planning.
+  mapping through renderer-owned hash tables in storage buffers.
+  Font and range textures are not
+  stored in marks or scale planning.
 - Picking renders into a dedicated framebuffer owned by `WebGLHelper`.
 - Marks can opt out of picking; some render only into the picking target.
 
@@ -172,15 +181,15 @@ generation; only internal picking publishes hover and mark events.
 ## WebGPU migration implications
 
 WebGL-specific behavior is concentrated under `src/rendering/webgl/`. WebGL and
-WebGPU remain independently selectable while the transition is incomplete. Both
-consume the same semantic marks but own their GPU implementations and resource
-lifetimes. WebGPU consumes each settled `LayoutResult` once to compile an
-adapter-owned frame plan that preserves placement order across paints. Ordinary
-visible and picking passes reuse that plan while retaining compatible pipelines,
-buffers, textures, and bind groups.
+WebGPU remain independently selectable while the transition is incomplete.
+Both consume the same semantic marks but own their GPU implementations and
+resource lifetimes. WebGPU consumes each settled `LayoutResult` once to compile
+an adapter-owned frame plan that preserves placement order across paints.
+Ordinary visible and picking passes reuse that plan while retaining compatible
+pipelines, buffers, textures, and bind groups.
 
-The WebGL directory is intentionally a deletion boundary. A migration can retain
-the dataflow, view hierarchy, semantic marks, and encoding logic while
+The WebGL directory is intentionally a deletion boundary. A migration can
+retain the dataflow, view hierarchy, semantic marks, and encoding logic while
 replacing:
 
 - `WebGLHelper` with WebGPU device and surface setup
@@ -205,8 +214,8 @@ GPU resource layouts.
 
 The renderer is unpublished and Core is its sole consumer. This boundary is a
 design hypothesis, not a compatibility constraint. When integration exposes an
-insufficient abstraction, unclear ownership, unnecessary work, or an obstacle to
-optimization, document the problem explicitly and propose a breaking API
+insufficient abstraction, unclear ownership, unnecessary work, or an obstacle
+to optimization, document the problem explicitly and propose a breaking API
 improvement. Prefer improving the generic renderer contract over accumulating
 Core-only workarounds, while keeping Core grammar and view types out of the
 renderer package.
@@ -221,8 +230,8 @@ renderer-neutral placement sources remain owned by their Core or App layout
 producer. Neither an empty draw list nor offscreen placement releases retained
 resources; mark/view and placement-source disposal do.
 
-Visible WebGPU frames may contain generic ordered semantic scopes. Core compiles
-stable view hierarchy, bounds, and live opacity without selecting a
+Visible WebGPU frames may contain generic ordered semantic scopes. Core
+compiles stable view hierarchy, bounds, and live opacity without selecting a
 rasterization technique. The renderer owns the rectangle antialiasing decision,
 promotes compatible scopes to multisampled layers, coalesces adjacent compatible
 draws, and isolates only fractional-opacity scopes. It also owns transient
@@ -233,25 +242,26 @@ local view-opacity semantics with transparent offscreen canvases, while WebGL
 keeps its unchanged effective-opacity fallback.
 
 Compositing bounds follow semantic clipping. A zoomable positional scale makes
-both directions clip by default; explicit directional clipping leaves the other
-direction unbounded. This keeps direct and composited rendering consistent while
-allowing the common zoomable-track case to use bounded attachments.
+both directions clip by default; explicit directional clipping leaves the
+other direction unbounded. This keeps direct and composited rendering
+consistent while allowing the common zoomable-track case to use bounded
+attachments.
 
 WebGPU raster export compiles an export-sized layout and submits it to a
 same-device detached canvas target with target-local globals. The renderer
 reuses retained GPU resources without replacing the live coordinator's frame
-plan. Hybrid SVG passes each selected paint-order run as a mark predicate, waits
-for submission, and uses the shared SVG crop and placeholder helpers. The
-backend serializes asynchronous exports because layout synchronization can
-temporarily update shared retained mark resources. The deprecated synchronous
-canvas-export API is unavailable with WebGPU because GPU completion cannot be
-awaited through its synchronous contract.
+plan. Hybrid SVG passes each selected paint-order run as a mark predicate,
+waits for submission, and uses the shared SVG crop and placeholder helpers.
+The backend serializes asynchronous exports because layout synchronization can
+temporarily update shared retained mark resources.
+The deprecated synchronous canvas-export API is unavailable with WebGPU because
+GPU completion cannot be awaited through its synchronous contract.
 
 Scale mapping dependencies survive physical scale replacement. CPU encoders keep
 owned operations depending on mapping so captured scale functions and metadata
-stay current, including conditional branches. Retained marks and WebGL range
-textures continue observing the same resolution-owned mapping ref; replacement
-needs no renderer subscription reconnection.
+stay current, including conditional branches. Retained marks and WebGL range textures continue
+observing the same resolution-owned mapping ref; replacement needs no renderer
+subscription reconnection.
 
 Grouping-gap tables stay in renderer-owned resources while navigation updates
 mapping uniforms. Constant-disabled gaps omit their shader code and resources.

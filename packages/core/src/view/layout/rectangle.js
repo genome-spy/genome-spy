@@ -241,13 +241,12 @@ export default class Rectangle {
      * @param {Rectangle} vertical
      */
     withVerticalSpan(vertical) {
-        if (this === vertical) return this;
         return this.#combine(vertical, copySpans);
     }
 
     /** @param {Rectangle} rectangle */
     intersect(rectangle) {
-        return this.#combine(rectangle, intersect, true, true);
+        return this.#combine(rectangle, intersect);
     }
 
     /** @param {Rectangle} rectangle */

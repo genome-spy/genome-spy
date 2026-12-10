@@ -1,5 +1,6 @@
 import {
     drawExportLayout,
+    encodeCanvas,
     getRasterExportLayout,
     RasterizationUnavailableError,
 } from "../rasterization.js";
@@ -37,7 +38,11 @@ export async function exportRaster(surface, options) {
                 )
         );
         await target.handle.onSubmittedWorkDone();
-        return canvasToBlob(target.canvas, mimeType);
+        return encodeCanvas(
+            target.canvas,
+            mimeType,
+            "WebGPU could not encode the raster export."
+        );
     } finally {
         target.handle.destroy();
     }
@@ -103,17 +108,4 @@ function createExportTarget(surface, width, height, pixelRatio) {
             { cause: error }
         );
     }
-}
-
-/** @param {HTMLCanvasElement} canvas @param {"image/png"} mimeType */
-function canvasToBlob(canvas, mimeType) {
-    return new Promise((resolve, reject) => {
-        canvas.toBlob((blob) => {
-            if (blob) {
-                resolve(blob);
-            } else {
-                reject(new Error("WebGPU could not encode the raster export."));
-            }
-        }, mimeType);
-    });
 }

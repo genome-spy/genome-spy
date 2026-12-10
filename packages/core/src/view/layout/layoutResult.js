@@ -132,32 +132,29 @@ export default class LayoutResult {
      * @param {ViewRenderingContext} context
      */
     collectRenderCommands(context) {
-        this.present(() => this.#collect(context));
-    }
-
-    /** @param {ViewRenderingContext} context */
-    #collect(context) {
-        for (const command of this.#commands) {
-            switch (command.type) {
-                case "beginSampleFacetBatch":
-                    context.beginSampleFacetBatch();
-                    break;
-                case "endSampleFacetBatch":
-                    context.endSampleFacetBatch();
-                    break;
-                case "pushView":
-                    context.pushView(command.view, command.coords);
-                    break;
-                case "popView":
-                    context.popView(command.view);
-                    break;
-                case "renderMark":
-                    context.renderMark(command.mark, command.options);
-                    break;
-                default:
-                    throw new Error("Unknown layout command");
+        this.present(() => {
+            for (const command of this.#commands) {
+                switch (command.type) {
+                    case "beginSampleFacetBatch":
+                        context.beginSampleFacetBatch();
+                        break;
+                    case "endSampleFacetBatch":
+                        context.endSampleFacetBatch();
+                        break;
+                    case "pushView":
+                        context.pushView(command.view, command.coords);
+                        break;
+                    case "popView":
+                        context.popView(command.view);
+                        break;
+                    case "renderMark":
+                        context.renderMark(command.mark, command.options);
+                        break;
+                    default:
+                        throw new Error("Unknown layout command");
+                }
             }
-        }
+        });
     }
 }
 

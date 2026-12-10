@@ -5,7 +5,7 @@ import { renderingModules } from "./renderingModuleRegistry.js";
 /** @typedef {import("../view/layout/layoutResult.js").default} LayoutResult */
 /** @typedef {{logicalWidth: number, logicalHeight: number}} ExportViewport */
 /** @typedef {ExportViewport & {acceptLayout?: (layout: LayoutResult) => boolean}} ExportLayoutRequest */
-/** @typedef {(request?: ExportLayoutRequest) => {layoutResult?: LayoutResult, restore?: () => void}} BeginExportLayout */
+/** @typedef {(request: ExportLayoutRequest) => {layoutResult?: LayoutResult, restore?: () => void}} BeginExportLayout */
 
 /**
  * @typedef {object} RenderingSurface

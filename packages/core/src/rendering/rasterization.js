@@ -3,24 +3,6 @@ import Rectangle from "../view/layout/rectangle.js";
 import { renderingModules } from "./renderingModuleRegistry.js";
 
 /**
- * Borrows a compatible settled layout, or restores the screen as soon as the
- * temporary export draw returns. Encoding and readback can outlive the draw.
- * @template T
- * @param {import("./renderingBackend.js").BeginExportLayout | undefined} begin
- * @param {(layout?: import("../view/layout/layoutResult.js").default) => T} draw
- * @param {import("./renderingBackend.js").ExportLayoutRequest} [request]
- * @returns {T}
- */
-function withExportLayout(begin, draw, request) {
-    const scope = begin?.(request);
-    try {
-        return draw(scope?.layoutResult);
-    } finally {
-        scope?.restore?.();
-    }
-}
-
-/**
  * Arranges temporary exports in logical pixels. The renderer applies the
  * output scale to the completed layout.
  * @param {Pick<import("./renderingBackend.js").SvgRunRasterizationOptions, "viewRoot" | "layoutResult" | "logicalWidth" | "logicalHeight"> & {pixelRatio?: number}} options
@@ -42,17 +24,39 @@ export function getRasterExportLayout({
 }
 
 /**
+ * Borrows a compatible settled layout or restores the screen after drawing.
+ * Encoding can outlive the synchronous draw.
  * @template T
  * @param {Pick<import("./renderingBackend.js").RasterExportOptions, "beginExportLayout" | "viewRoot"> & import("./renderingBackend.js").ExportLayoutRequest} options
  * @param {(layout: import("../view/layout/layoutResult.js").default) => T} draw
  */
 export function drawExportLayout(options, draw) {
-    return withExportLayout(
-        options.beginExportLayout,
-        (layoutResult) =>
-            draw(getRasterExportLayout({ ...options, layoutResult })),
-        options
-    );
+    const scope = options.beginExportLayout?.(options);
+    try {
+        return draw(
+            getRasterExportLayout({
+                ...options,
+                layoutResult: scope?.layoutResult,
+            })
+        );
+    } finally {
+        scope?.restore?.();
+    }
+}
+
+/**
+ * @param {HTMLCanvasElement} canvas
+ * @param {string} mimeType
+ * @param {string} errorMessage
+ * @returns {Promise<Blob>}
+ */
+export function encodeCanvas(canvas, mimeType, errorMessage) {
+    return new Promise((resolve, reject) => {
+        canvas.toBlob((blob) => {
+            if (blob) resolve(blob);
+            else reject(new Error(errorMessage));
+        }, mimeType);
+    });
 }
 
 /**
@@ -147,15 +151,18 @@ export async function rasterizeSvgRunsUsingBackend(backend, options) {
         );
     }
     const rasterizeSvgRuns = canvasModule.createCanvas2DSvgRasterizer();
-    return withExportLayout(options.beginExportLayout, () => {
-        if (options.beginExportLayout && options.layoutResult) {
-            // The async import returned after the live layout was restored.
-            // Reestablish export dimensions for encoders while retaining the
-            // captured presentation of the original request.
-            getRasterExportLayout({ ...options, layoutResult: undefined });
-        }
-        return rasterizeSvgRuns(options);
-    });
+    if (!options.beginExportLayout) return rasterizeSvgRuns(options);
+
+    // Reestablish the export dimensions for encoders after the async import.
+    // The rasterizer still draws the presentation captured for the SVG.
+    return drawExportLayout(
+        { ...options, acceptLayout: () => false },
+        (layout) =>
+            rasterizeSvgRuns({
+                ...options,
+                layoutResult: options.layoutResult ?? layout,
+            })
+    );
 }
 
 /** @param {unknown} cause */

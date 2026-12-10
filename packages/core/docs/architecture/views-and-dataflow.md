@@ -71,14 +71,12 @@ while layout parameters and arranged coordinates update during arrangement.
 Render contexts reuse their draw plans across scroll updates. A scrollbar owns
 its offset and derives its thumb from the presented viewport. App owns the
 sample camera and prepares its geometry before the result is consumed. Picking
-is invalidated when an offset changes. Export captures presented coordinates
-before asynchronous rasterization and restores the screen layout before
-yielding.
+is invalidated when an offset changes.
 
 ## Dataflow graph
 
-The [operator guide](../../src/data/columnar/README.md) explains how to
-implement, bind, and test a columnar transform.
+The [operator guide](../../src/data/columnar/README.md) explains how to implement,
+bind, and test a columnar transform.
 
 - `ColumnarViewBinding` in `src/data/columnarViewBinding.js` binds a configured
   view hierarchy to a single graph. Data inheritance follows the data-parent
@@ -91,9 +89,9 @@ implement, bind, and test a columnar transform.
 - Loaders publish pending, ready, or failed outcomes. A ready publication
   contains ordered files with row chunks or immutable column blocks and, for
   windowed sources, viewport coverage. The binding packs rows when it accepts
-  the publication. Named sources share a declaration. Other loaders can share a
-  source by identity when their data and dependencies are equivalent. Authored
-  URL expressions retain their own parameter scope.
+  the publication. Named sources share a declaration. Other loaders can share
+  a source by identity when their data and dependencies are equivalent.
+  Authored URL expressions retain their own parameter scope.
 - Explicit facet views group their input after outer transforms. Facets delimit
   logical reductions and partition-local state. A file batch denotes a physical
   input partition within a facet and retains its provenance across grouping,
@@ -170,18 +168,18 @@ concat viewport.
 after installing all encoders. The binding uses the same accessors for domain
 extraction and invalidation and subscribes once per eligible readout. It
 suppresses inferred-domain feedback and removes subscriptions on rebind or
-disposal. App metadata needs no explicit domain refresh after publication. Pure
-functions in `domainPlanner.js` validate configured sources and combine domains;
-bootstrap and unbound `getDataDomain()` queries use the same readers without
-creating another state owner. `ScaleInstanceManager` normalizes candidates on a
-working scale, maintains categorical index mapping, applies properties/ranges
-through a graph-owned mapping operation, and mirrors committed domains. Mapping
-helpers consume the operation's stable output ref. External
-`scale.domain(value)` calls submit immediate owner updates; they do not bypass
-the commit path. `ScaleInteractionController` retains coordinate conversion,
-zoom mathematics, and validation, submitting navigation to the same owner. Reset
-uses the current configured/default target, separately from the initial
-reference and data extent.
+disposal. App metadata needs no explicit domain refresh after
+publication. Pure functions in `domainPlanner.js` validate configured sources
+and combine domains; bootstrap and unbound `getDataDomain()` queries use the
+same readers without creating another state owner. `ScaleInstanceManager`
+normalizes candidates on a working scale, maintains categorical index mapping,
+applies properties/ranges through a graph-owned mapping operation, and mirrors
+committed domains. Mapping helpers consume the operation's stable output ref.
+External `scale.domain(value)` calls submit immediate owner updates; they do not
+bypass the commit path. `ScaleInteractionController` retains coordinate
+conversion, zoom mathematics, and validation, submitting navigation to the same
+owner. Reset uses the current configured/default target, separately from the
+initial reference and data extent.
 
 Domain events describe effective display changes, including intermediate
 animation frames. Internal zoom-level and axis-tick inputs publish during domain
@@ -251,8 +249,9 @@ sessions across child and gap surfaces.
 
 ## Evolving dataflow concerns
 
-- URL loaders for Arrow IPC, Parquet, CSV, and TSV can publish decoded columns.
-  File and facet provenance must survive decoding and direct rendering.
+- URL loaders for Arrow IPC, Parquet, CSV, and TSV can publish decoded
+  columns. File and facet provenance must survive decoding and direct
+  rendering.
 - `DataSource` owns loader lifecycle and publishes file chunks or column blocks.
   The columnar graph owns downstream computation and replay.
 - Categorical domains, indexers, and encodings are order-sensitive when domains

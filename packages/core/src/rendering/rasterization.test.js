@@ -14,6 +14,9 @@ import {
     rasterizeSvgRunsUsingBackend,
 } from "./rasterization.js";
 import { renderingModules } from "./renderingModuleRegistry.js";
+import { createHeadlessEngine } from "../genomeSpy/headlessBootstrap.js";
+import { createLayoutResult } from "../view/layout/layoutResult.js";
+import Rectangle from "../view/layout/rectangle.js";
 
 beforeEach(() => {
     vi.resetAllMocks();
@@ -127,6 +130,39 @@ describe("raster capability routing", () => {
         expect(exportRaster).toHaveBeenCalledOnce();
         expect(mocks.canvasExportRaster).not.toHaveBeenCalled();
         expect(mocks.canvasRasterizeSvgRuns).toHaveBeenCalledOnce();
+    });
+
+    test("replays the captured SVG layout with export dimensions in the fallback", async () => {
+        const { view } = await createHeadlessEngine({
+            data: { values: [{}] },
+            padding: 0,
+            mark: "rect",
+        });
+        try {
+            const screen = Rectangle.create(0, 0, 200, 150);
+            const layoutResult = createLayoutResult(
+                view,
+                Rectangle.create(0, 0, 100, 50)
+            );
+            createLayoutResult(view, screen);
+            mocks.canvasRasterizeSvgRuns.mockImplementation((options) => {
+                expect(options.layoutResult).toBe(layoutResult);
+                expect(view.layoutCoords.width).toBe(100);
+            });
+
+            await rasterizeSvgRunsUsingBackend(createBackend(), {
+                ...createSvgOptions(),
+                viewRoot: view,
+                layoutResult,
+                beginExportLayout: () => ({
+                    restore: () => createLayoutResult(view, screen),
+                }),
+            });
+            expect(mocks.canvasRasterizeSvgRuns).toHaveBeenCalledOnce();
+            expect(view.layoutCoords.width).toBe(screen.width);
+        } finally {
+            view.disposeSubtree();
+        }
     });
 
     test("propagates selective rendering errors without trying Canvas2D", async () => {

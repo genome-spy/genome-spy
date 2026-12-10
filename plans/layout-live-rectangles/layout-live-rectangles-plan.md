@@ -260,8 +260,12 @@ totals include mark translation and surface rendering.
 Every sampled interaction pair ran zero arrangement passes and produced matching
 pick-hit counts. Frame medians stayed near 16.7 ms. The sine-facet and
 512-sample scroll cases recorded higher CPU phase totals despite lower sampled
-allocations. The MCCA spec failed to load `samples.parquet` on both revisions
-with an undefined `chunks` error, so it has no timing result.
+allocations. The first MCCA run failed to load `samples.parquet` on both
+revisions with an undefined `chunks` error. A clean dependency install fixed
+loading. In three paired WebGL reruns, median cumulative render and pick time
+fell from 53.2 to 39.2 ms across 36 frames. Sampled allocations fell from
+12.07 to 8.19 MiB. Both revisions recorded zero arrangements and the same pick
+counts in each run.
 
 | Workload                                | Base sampled allocations (MiB) | Implementation sampled allocations (MiB) |
 | --------------------------------------- | -----------------------------: | ---------------------------------------: |
@@ -465,3 +469,26 @@ geometry after resolution-independent arrangement.
 This removes 38 production JavaScript lines from the replay prototype. The full
 branch is now 196 net lines above cb3370ad9, with 14 of those lines added after
 the committed SLOC trim.
+
+### Final export and geometry trim
+
+The next pass routes asynchronous Canvas2D fallback through the same export
+scope as direct drawing, with a regression for restoring encoder dimensions
+while replaying the captured SVG geometry. PNG export uses one canvas encoding
+helper across WebGL, Canvas2D, and WebGPU. WebGL's draw, readback, and
+framebuffer cleanup share a scope. App summary clips and offsets reuse the
+existing geometry paths.
+
+The pass adds 182 and deletes 222 non-comment production JavaScript lines
+relative to 0a3a95be4. The full diff against cb3370ad9 now adds 1001 and deletes
+845 lines, a net increase of 156.
+
+Twenty paired export cases produced matching PNG and SVG byte digests, output
+dimensions, arrangement counts, screen bounds, and scroll offsets. The cases
+included the grouped paper spec, scrolled sine facets, and a width-dependent
+text fixture on Canvas2D and WebGPU. Matching-size 2× PNG exports still use zero
+arrangements, and fractional-scale hybrid exports still use one arrangement plus
+the screen restore.
+
+Final local checks passed 6,004 Vitest tests, 41 Chromium checks, workspace
+TypeScript, lint, and release policy. The release preview resolves to a patch.
