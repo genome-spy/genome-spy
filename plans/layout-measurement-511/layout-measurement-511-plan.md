@@ -97,10 +97,10 @@ propagation from alternating the shared height of all 384 tracks.
 
 | Workload        | Base (ms) | Restart (ms) | Change |
 | --------------- | --------: | -----------: | -----: |
-| Fixed inputs    |      0.84 |         1.15 | +36.9% |
-| Changing inputs |      1.81 |         1.62 | −10.5% |
+| Fixed inputs    |      0.92 |         1.14 | +23.9% |
+| Changing inputs |      1.89 |         1.69 | −10.6% |
 
-The fixed-input cost is 0.31 ms per arrangement on this fixture. Profiling found
+The fixed-input cost is 0.22 ms per arrangement on this fixture. Profiling found
 time in rebuilding directional measurements and their flex inputs. Sharing flex
 slots across sizing and arrangement reduced repeated allocation. Experiments
 with memoizing leaf sizes and individual padded overhangs gave no consistent
@@ -108,11 +108,41 @@ fixed-input improvement, so the final scope shares container aggregates and flex
 slots. The benchmark excludes canvas CSS sizing, frame rendering, and
 asynchronous source loading.
 
+### Browser benchmarks
+
+Three paired runs in headless Chrome 158 used WebGL on Apple M5, with a 1200×660
+canvas and device pixel ratio 1. The table reports median arrangement time after
+sizing defaults were narrowed to the scoped `config.view` section.
+
+| Example and workload                     | Base (ms) | Restart (ms) |
+| ---------------------------------------- | --------: | -----------: |
+| GenomeSpy paper, fixed inputs            |     0.204 |        0.269 |
+| GenomeSpy paper, group by patient        |      1.05 |         1.00 |
+| BPReveal PISA, fixed inputs              |     0.120 |        0.122 |
+| BPReveal PISA, resize                    |      0.90 |         0.70 |
+| BPReveal PISA, toggle accessibility      |      0.80 |         0.90 |
+| MCCA, fixed inputs                       |     0.867 |        0.947 |
+| MCCA, group by cancer type               |      2.65 |         2.40 |
+| Core scrollable facets, resize           |      1.20 |         1.20 |
+| Core scrollable facets, change row count |      1.90 |         1.85 |
+
+PISA wheel zoom, App closeup scrolling, and wheel and thumb scrolling in the
+Core facet viewport each ran with zero layout passes. A variant of
+`sine_offsets_scrollable.json` alternated between 64 and 48 facets inside the
+same 640 px viewport. Each change updated content height and triggered one full
+layout on both commits.
+
+### Production lines
+
+The diff adds 242 and removes 246 non-comment production JavaScript lines across
+Core and App, excluding tests and declarations. The net change is four fewer
+lines.
+
 ### Regression checks
 
-The full Vitest suite passed all 5,999 tests. The 10 focused Chromium checks for
-aspect-ratio resizing, facet updates, and vector and raster export passed on
-Canvas2D, WebGL, and WebGPU where parameterized. Workspace TypeScript,
+The final implementation passed all 5,999 Vitest tests. The 10 focused Chromium
+checks for aspect-ratio resizing, facet updates, and vector and raster export
+passed on Canvas2D, WebGL, and WebGPU where parameterized. Workspace TypeScript,
 repository lint, and release checks passed. The immediate-export fix is recorded
 in a Core patch changeset.
 
