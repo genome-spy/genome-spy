@@ -79,6 +79,105 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
+test("immediate exports use the updated canvas dimensions", async () => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const genomeSpy = new GenomeSpy(
+        container,
+        {
+            params: [{ name: "trackWidth", value: 100 }],
+            data: { values: [{}] },
+            padding: 0,
+            width: { expr: "trackWidth" },
+            height: 20,
+            mark: "rect",
+        },
+        { renderer: "canvas" }
+    );
+    try {
+        expect(await genomeSpy.launch()).toBe(true);
+        expect(genomeSpy.getLogicalCanvasSize().width).toBe(100);
+        const width = genomeSpy.getParam("trackWidth");
+
+        width.setValue(120);
+        const { blob } = await genomeSpy.exportSvg();
+        const text = await new Promise((resolve) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.readAsText(blob);
+        });
+        expect(text).toContain('viewBox="0 0 120 20"');
+
+        width.setValue(140);
+        await genomeSpy.exportRaster({ pixelRatio: 1 });
+        expect(contexts.at(-1).canvas.width).toBe(140);
+    } finally {
+        genomeSpy.destroy();
+        container.remove();
+    }
+});
+
+test("immediate draws rearrange step-sized content inside a fixed viewport", async () => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const genomeSpy = new GenomeSpy(
+        container,
+        {
+            params: [{ name: "gap", value: 0 }],
+            data: { values: [{ x: 0 }, { x: 1 }] },
+            padding: 0,
+            vconcat: [
+                {
+                    name: "track",
+                    width: { step: 10, for: "position" },
+                    viewportWidth: 15,
+                    height: 20,
+                    mark: "rect",
+                    encoding: {
+                        x: {
+                            field: "x",
+                            type: "nominal",
+                            axis: null,
+                            scale: { zoom: true, padding: { expr: "gap" } },
+                        },
+                    },
+                },
+            ],
+        },
+        { renderer: "canvas" }
+    );
+    try {
+        expect(await genomeSpy.launch()).toBe(true);
+        flushAnimationFrames(1);
+        const canvasSize = genomeSpy.getLogicalCanvasSize();
+        const track = genomeSpy.viewRoot
+            .getDescendants()
+            .find((view) => view.name === "track");
+        const scale = track.getScaleResolution("x");
+        expect(canvasSize.width).toBe(15);
+        expect(track.layoutCoords.width).toBeCloseTo(20);
+
+        const renderImmediately = track.context.renderImmediately;
+        const render = vi
+            .spyOn(track.context, "renderImmediately")
+            .mockImplementation(() => {
+                renderImmediately();
+                expect(track.layoutCoords.width).toBeCloseTo(25);
+            });
+        // The zoom draws synchronously after the transaction updates band spacing.
+        const zoom = track.paramRuntime.runInTransaction(() => {
+            genomeSpy.getParam("gap").setValue(0.5);
+            return scale.zoomToViewport([0, 2], { renderImmediately: true });
+        });
+        expect(render).toHaveBeenCalledOnce();
+        expect(genomeSpy.getLogicalCanvasSize()).toEqual(canvasSize);
+        await zoom;
+    } finally {
+        genomeSpy.destroy();
+        container.remove();
+    }
+});
+
 test("canvas height settles for fractional width and device pixel ratio", async () => {
     const container = document.createElement("div");
     document.body.appendChild(container);
@@ -1205,6 +1304,7 @@ function createContext(canvas) {
         restore: vi.fn(),
         beginPath: vi.fn(),
         rect: vi.fn(),
+        roundRect: vi.fn(),
         clip: vi.fn(),
         moveTo: vi.fn(),
         lineTo: vi.fn(),

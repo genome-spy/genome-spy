@@ -565,15 +565,18 @@ describe("viewDataInit", () => {
         expect(datum?.width).toBe(24);
     });
 
-    test("invalidates layout size cache after fonts become ready", async () => {
+    test("measures layout against current font metrics", async () => {
         const context = createTestViewContext();
-        const textMetrics = /** @type {any} */ ({
-            requestFont: context.textMetrics.requestFont.bind(
-                context.textMetrics
-            ),
-            waitUntilReady: vi.fn(async () => undefined),
-        });
-        context.textMetrics = textMetrics;
+        let fontHeight = 10;
+        context.textMetrics = {
+            requestFont: () => ({
+                measureWidth: () => 60,
+                getHeight: () => fontHeight,
+            }),
+            waitUntilReady: async () => {
+                fontHeight = 25;
+            },
+        };
 
         /** @type {import("../spec/view.js").VConcatSpec} */
         const spec = {
@@ -592,13 +595,11 @@ describe("viewDataInit", () => {
         };
 
         const root = await context.createOrImportView(spec, null, null, "root");
-        root.getSize();
-        const invalidateSizeCache = vi.spyOn(root, "invalidateSizeCache");
+        const { px } = root.getSize().height;
 
         await initializeColumnarViewData(root);
 
-        expect(textMetrics.waitUntilReady).toHaveBeenCalled();
-        expect(invalidateSizeCache).toHaveBeenCalled();
+        expect(root.getSize().height.px).toBe(px + 15);
     });
 
     test("initial data load notifies semantic marks", async () => {

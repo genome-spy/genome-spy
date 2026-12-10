@@ -140,7 +140,6 @@ test("acid test aligns matrices and reserves nested annotations across resizing 
         const originalWidth = east.coords.width;
         const originalOverhang = findView(view, "rowBoard").getOverhang().right;
         hidden.add(histogram);
-        view._invalidateCacheByPrefix("size", "progeny");
         renderToLayout(view, Rectangle.create(0, 0, 1600, 1100));
         assertMatrixAlignment();
         expect(findView(view, "rowHistogram").isVisible()).toBe(false);
@@ -149,14 +148,12 @@ test("acid test aligns matrices and reserves nested annotations across resizing 
         );
 
         hidden.add(east.layoutParent);
-        view._invalidateCacheByPrefix("size", "progeny");
         renderToLayout(view, Rectangle.create(0, 0, 1600, 1100));
         assertMatrixAlignment();
         expect(findView(view, "rowValues").isVisible()).toBe(false);
         expect(north.coords.x).toBeLessThan(south.coords.x);
 
         hidden.clear();
-        view._invalidateCacheByPrefix("size", "progeny");
         renderToLayout(view, Rectangle.create(0, 0, 1600, 1100));
         assertMatrixAlignment();
         expect(findView(view, "rowHistogram").isVisible()).toBe(true);

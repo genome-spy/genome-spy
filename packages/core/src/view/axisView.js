@@ -2,6 +2,7 @@ import { isContinuous } from "vega-scale";
 
 import LayerView from "./layerView.js";
 import { FlexDimensions } from "./layout/flexLayout.js";
+import { refreshMeasurements } from "./layout/measure.js";
 import UnitView from "./unitView.js";
 import { markViewAsChrome, markViewAsNonAddressable } from "./viewSelectors.js";
 import { getConfiguredAxisDefaults } from "../config/axisConfig.js";
@@ -430,8 +431,8 @@ export default class AxisView extends LayerView {
         }
 
         this.#effectiveExtent = nextExtent;
+        refreshMeasurements();
         this.#axisExtentSetter(nextExtent);
-        this.invalidateSizeCache();
         this.context.requestLayoutReflow();
     }
 }

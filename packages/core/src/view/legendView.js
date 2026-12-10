@@ -29,6 +29,7 @@ import {
     sumSizeDefs,
     wrapFlexItems,
 } from "./layout/flexLayout.js";
+import { refreshMeasurements } from "./layout/measure.js";
 import Rectangle from "./layout/rectangle.js";
 import UnitView from "./unitView.js";
 import {
@@ -1044,6 +1045,7 @@ export class LegendRegionView extends ContainerView {
         const changed = !sameLines(this.#lines, lines);
         this.#lines = lines;
         this.#lineViews = legendViews;
+        if (changed) refreshMeasurements();
         return changed;
     }
 
@@ -1623,7 +1625,7 @@ export default class LegendView extends ContainerView {
             this.#effectiveExtent = nextExtent;
         }
         this.#stackedParallelSize = nextStackedParallelSize;
-        this.invalidateSizeCache();
+        refreshMeasurements();
         this.context.requestLayoutReflow();
     }
 

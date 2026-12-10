@@ -278,7 +278,6 @@ test("tuple cell transitions survive reflow without leaving the facet container"
             );
     const first = pointIn(child.facetCoords.get([1, "B"]));
     dispatcher.dispatch(first, mouse("mousemove", first));
-    facet.invalidateSizeCache();
     renderToLayout(root);
     dispatcher.dispatch(first, mouse("mousemove", first));
     expect(calls).toHaveLength(2);

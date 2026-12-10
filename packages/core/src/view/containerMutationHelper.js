@@ -142,7 +142,6 @@ export default class ContainerMutationHelper {
             throw error;
         }
 
-        this.container.invalidateSizeCache();
         this.container.context.requestLayoutReflow();
 
         return childView;
@@ -187,7 +186,6 @@ export default class ContainerMutationHelper {
             await this.initializeMutationViews(guideRoots);
 
             if (options.requestLayout !== false) {
-                this.container.invalidateSizeCache();
                 this.container.context.requestLayoutReflow();
             }
         } finally {

@@ -124,7 +124,6 @@ describe("container annotation contracts", () => {
             view.context.isViewConfiguredVisible = (view) =>
                 view.isVisibleInSpec();
             second.spec.visible = false;
-            view.invalidateSizeCache();
             renderToLayout(view);
             expect(layer.coords.width).toBeCloseTo(first.coords.width);
             expect(layer.coords.height).toBeCloseTo(first.coords.height);
@@ -134,7 +133,6 @@ describe("container annotation contracts", () => {
                 channel === "x" ? layer.coords.height : layer.coords.width
             );
             first.spec.visible = false;
-            view.invalidateSizeCache();
             const layout = renderToLayout(view);
             expect(JSON.stringify(layout)).not.toContain('"regions"');
             view.disposeSubtree();
@@ -519,7 +517,6 @@ describe("container annotation contracts", () => {
             const inner = /** @type {ConcatView} */ (view.children[0]);
             for (const track of inner.children) {
                 track.spec.width = width;
-                track.invalidateSizeCache();
             }
             renderToLayout(view);
             const annotation = view.getAnnotationLayer();

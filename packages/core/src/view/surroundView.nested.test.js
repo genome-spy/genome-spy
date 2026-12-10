@@ -590,7 +590,6 @@ describe("nested surround", () => {
             for (const [names, expected] of cases) {
                 hidden.clear();
                 for (const name of names) hidden.add(name);
-                view._invalidateCacheByPrefix("size", "progeny");
                 renderToLayout(view);
                 expect(plot(view, "matrix").coords.y).toBe(expected);
                 expect(plot(view, "category").coords.height).toBe(
@@ -858,7 +857,6 @@ describe("nested surround", () => {
         try {
             renderToLayout(view);
             plot(view, "colored").spec.visible = false;
-            view._invalidateCacheByPrefix("size", "progeny");
             expect(() => renderToLayout(view)).not.toThrow();
             expect(
                 view

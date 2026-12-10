@@ -2642,7 +2642,7 @@ describe("axis layout and visibility", () => {
         expect(view.getOverhang().left).toBe(view.sidebarCoords.width);
     });
 
-    test("invalidates size cache when filtering may change spec y-axis overhang", async () => {
+    test("measures changed y-axis overhang after filtering", async () => {
         /** @type {import("@genome-spy/app/spec/sampleView.js").SampleSpec} */
         const spec = {
             data: {
@@ -2694,7 +2694,6 @@ describe("axis layout and visibility", () => {
 
         expect(view.getOverhang().left).toBe(view.sidebarCoords.width);
 
-        const invalidateSizeCacheSpy = vi.spyOn(view, "invalidateSizeCache");
         view.provenance.store.dispatch(
             view.actions.filterByNominal({
                 attribute: {
@@ -2715,7 +2714,6 @@ describe("axis layout and visibility", () => {
         await Promise.resolve();
         view.sampleGroupView.updateGroups();
 
-        expect(invalidateSizeCacheSpy).toHaveBeenCalled();
         expect(view.getOverhang().left).toBeGreaterThan(
             view.sidebarCoords.width
         );
@@ -2814,7 +2812,6 @@ describe("axis layout and visibility", () => {
         visibleLayerName = "signal-b";
         renderASpy.mockClear();
         renderBSpy.mockClear();
-        view.invalidateSizeCache();
         view.arrange(renderContext, Rectangle.create(0, 0, 300, 220), {
             firstFacet: true,
         });
@@ -2995,7 +2992,6 @@ describe("axis layout and visibility", () => {
 
         lohVisible = false;
         renderSpy.mockClear();
-        view.invalidateSizeCache();
         view.arrange(renderContext, Rectangle.create(0, 0, 300, 220), {
             firstFacet: true,
         });

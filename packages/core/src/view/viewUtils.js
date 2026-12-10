@@ -1,4 +1,5 @@
 import { isObject, isString } from "vega-util";
+import { withMeasurements } from "./layout/measure.js";
 
 import UnitView from "./unitView.js";
 // eslint-disable-next-line no-unused-vars
@@ -258,7 +259,7 @@ export function findUniqueViewNames(root) {
  * @param {import("./view.js").default} viewRoot
  */
 export function calculateCanvasSize(viewRoot) {
-    const size = viewRoot.getSize();
+    const size = withMeasurements(() => viewRoot.getSize());
     const padding = viewRoot.getPadding();
 
     // If a dimension has an absolutely specified size (in pixels), use it for the canvas size.

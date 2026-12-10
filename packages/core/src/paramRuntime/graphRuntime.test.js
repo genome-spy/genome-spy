@@ -289,6 +289,37 @@ describe("GraphRuntime", () => {
         expect(seen).toEqual([[3, 6]]);
     });
 
+    test("streaming jobs retain rank order as the queue changes", () => {
+        const runtime = new GraphRuntime();
+        /** @type {string[]} */
+        const seen = [];
+        const cancelled = vi.fn();
+
+        runtime.requestUpdate(cancelled, 3);
+        runtime.requestUpdate(() => {
+            seen.push("first late job");
+            runtime.requestUpdate(() => seen.push("new publication"), 1);
+        }, Number.MAX_VALUE);
+        runtime.requestUpdate(
+            () => seen.push("second late job"),
+            Number.MAX_VALUE
+        );
+        runtime.requestUpdate(() => {
+            seen.push("initial publication");
+            runtime.cancelUpdate(cancelled);
+        }, 2);
+
+        runtime.flushNow();
+
+        expect(cancelled).not.toHaveBeenCalled();
+        expect(seen).toEqual([
+            "initial publication",
+            "first late job",
+            "new publication",
+            "second late job",
+        ]);
+    });
+
     test("computed equality suppresses unchanged arrays and disposal cancels work", () => {
         const runtime = new GraphRuntime();
         const input = runtime.createWritable("test", "input", "base", 1);
@@ -519,6 +550,26 @@ describe("GraphRuntime", () => {
         await runtime.whenPropagated();
         expect(derived.get()).toBe(4);
     });
+});
+
+test("a prerequisite leaves its requester ahead of other jobs of the same rank", () => {
+    const runtime = new GraphRuntime();
+    /** @type {string[]} */
+    const seen = [];
+    const publish = () => seen.push("prerequisite");
+
+    runtime.requestUpdate(
+        () => seen.push("requester"),
+        0,
+        undefined,
+        () => [publish]
+    );
+    runtime.requestUpdate(() => seen.push("sibling"));
+    runtime.requestUpdate(publish, 1);
+
+    runtime.flushNow();
+
+    expect(seen).toEqual(["prerequisite", "requester", "sibling"]);
 });
 
 test("cyclic pending publication prerequisites reject propagation without running jobs", async () => {

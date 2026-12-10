@@ -1,5 +1,6 @@
 import GridView from "./gridView/gridView.js";
 import Grid from "./layout/grid.js";
+import { refreshMeasurements } from "./layout/measure.js";
 import Padding, { applyOverhangConfig } from "./layout/padding.js";
 import {
     addPxToSizeDef,
@@ -390,9 +391,7 @@ export default class SurroundView extends GridView {
         }
         const previous = this.getOverhang();
         this.#preparedGrowth = { x: columnGrowth, y: rowGrowth };
-        // Remeasure locally. The parent repeats its allocation only when the
-        // reported overhang changes, and handles ancestor invalidation itself.
-        this._invalidateCacheByPrefix("size");
+        refreshMeasurements();
         const overhang = this.getOverhang();
         return SIDES.some((side) => previous[side] !== overhang[side]);
     }

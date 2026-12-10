@@ -290,7 +290,7 @@ export default class SampleGroupView extends LayerView {
      */
     async initializeChildren() {
         await super.initializeChildren();
-        this.registerSizeInvalidation();
+        this.registerSizeExpressions();
     }
 
     /**
@@ -338,7 +338,6 @@ export default class SampleGroupView extends LayerView {
         }
 
         this.#hasVisibleGroups = visible;
-        this.invalidateSizeCache();
         this.context.requestVisibilityRefresh?.();
     }
 

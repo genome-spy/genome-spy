@@ -1,16 +1,11 @@
+import { refreshMeasurements } from "./layout/measure.js";
 import {
     parseSizeDef,
     isSizeDef,
     FlexDimensions,
-    concreteSizeDefEquals,
     ZERO_FLEXDIMENSIONS,
 } from "./layout/flexLayout.js";
 import Padding from "./layout/padding.js";
-import {
-    getCachedOrCall,
-    initPropertyCache,
-    invalidatePrefix,
-} from "../utils/propertyCacher.js";
 import { isArray, isNumber, isString, span } from "vega-util";
 import { scaleLog } from "d3-scale";
 import { isFieldDef, getPrimaryChannel } from "../encoder/encoder.js";
@@ -261,8 +256,6 @@ export default class View {
             legend: {},
         };
 
-        initPropertyCache(this);
-
         this.options = {
             inheritEncoding: false,
             layoutSizeParams: "own",
@@ -468,9 +461,7 @@ export default class View {
     }
 
     getPadding() {
-        return this._cache("size/padding", () =>
-            Padding.createFromConfig(this.spec.padding)
-        );
+        return Padding.createFromConfig(this.spec.padding);
     }
 
     /**
@@ -575,7 +566,7 @@ export default class View {
         }
 
         this.#aspectRatioHeight = height;
-        this.invalidateSizeCache();
+        refreshMeasurements();
         return true;
     }
 
@@ -586,16 +577,14 @@ export default class View {
      * @returns {FlexDimensions}
      */
     getSize() {
-        return this._cache("size/size", () =>
-            this.isConfiguredVisible()
-                ? new FlexDimensions(
-                      this.#getDimensionSize("width"),
-                      this.aspectRatio === undefined
-                          ? this.#getDimensionSize("height")
-                          : { px: this.#aspectRatioHeight, grow: 0 }
-                  )
-                : ZERO_FLEXDIMENSIONS
-        );
+        return this.isConfiguredVisible()
+            ? new FlexDimensions(
+                  this.#getDimensionSize("width"),
+                  this.aspectRatio === undefined
+                      ? this.#getDimensionSize("height")
+                      : { px: this.#aspectRatioHeight, grow: 0 }
+              )
+            : ZERO_FLEXDIMENSIONS;
     }
 
     /**
@@ -612,7 +601,6 @@ export default class View {
 
         const size = this.getSize();
 
-        // TODO: Caching
         return new FlexDimensions(
             this.#getDimensionSize("viewportWidth") ?? size.width,
             this.#getDimensionSize("viewportHeight") ?? size.height
@@ -660,12 +648,10 @@ export default class View {
         const { value: dimensionValue, implicit } =
             this.#getDimensionValue(dimension);
         const value = this.resolveSizeValue(dimension, dimensionValue);
-        const needsStepInvalidation = isStepSize(value);
-
         const viewport =
             dimension == "viewportWidth" || dimension == "viewportHeight";
 
-        if (needsStepInvalidation) {
+        if (isStepSize(value)) {
             if (viewport) {
                 throw new ViewError(
                     `Cannot use step-based size with "${dimension}"!`,
@@ -680,7 +666,6 @@ export default class View {
             )?.getScale();
 
             if (scale) {
-                // Note: this and all ancestral views need to be refreshed when the domain is changed.
                 if (!("sizeForStep" in scale)) {
                     throw new ViewError(
                         `Cannot use step-based size with "${scale.type}" scale!`,
@@ -728,14 +713,15 @@ export default class View {
                     effectiveStepSize *= offsetSteps / (1 - paddingInner);
                 }
 
-                return {
-                    px: scale.sizeForStep(effectiveStepSize),
-                    grow: 0,
-                };
+                const px = scale.sizeForStep(effectiveStepSize);
+                return { px: this.#rememberSizeDemand(dimension, px), grow: 0 };
             } else if (implicit) {
                 // Vega-Lite treats a missing positional channel as one
                 // discrete step. Keep explicit step sizes strict.
-                return { px: stepSize, grow: 0 };
+                return {
+                    px: this.#rememberSizeDemand(dimension, stepSize),
+                    grow: 0,
+                };
             } else {
                 throw new ViewError(
                     `Cannot use step-based size with "${dimension}"!`,
@@ -783,7 +769,10 @@ export default class View {
             return undefined;
         }
 
-        const viewConfig = this.getConfig().view;
+        /** @type {import("../spec/config.js").ViewConfig | undefined} */
+        const viewConfig = mergeConfigScopes(
+            this.#configScopes.map(({ view }) => ({ view }))
+        ).view;
         if (!viewConfig) {
             return undefined;
         }
@@ -825,7 +814,7 @@ export default class View {
         const resolvedValue = this.#readSizeExprRef(dimension)();
 
         if (isFiniteNumber(resolvedValue) || resolvedValue === "container") {
-            return resolvedValue;
+            return this.#rememberSizeDemand(dimension, resolvedValue);
         }
 
         throw new ViewError(
@@ -834,11 +823,76 @@ export default class View {
         );
     }
 
-    registerSizeInvalidation() {
-        this.#registerSizeExprRefInvalidationFor("width");
-        this.#registerSizeExprRefInvalidationFor("height");
-        this.#registerSizeExprRefInvalidationFor("viewportWidth");
-        this.#registerSizeExprRefInvalidationFor("viewportHeight");
+    registerSizeExpressions() {
+        for (const dimension of /** @type {const} */ ([
+            "width",
+            "height",
+            "viewportWidth",
+            "viewportHeight",
+        ])) {
+            const { value } = this.#getDimensionValue(dimension);
+            const source = isStepSize(value) ? value.step : value;
+            if (!isExprRef(source)) continue;
+
+            const read = this.paramRuntime.createExpression(source);
+            this.#sizeExprRefReaders.set(dimension, read);
+            if (isExprRef(value)) {
+                const { dependencies } = read;
+                this.#observeSizeInputs(dimension, dependencies, read, true);
+            }
+        }
+    }
+
+    /** @type {Map<string, unknown>} Previous demand for reflow comparisons. */
+    #sizeDemand = new Map();
+
+    /**
+     * Run after streaming and domain publications, before an effect can draw.
+     * @param {string} dimension
+     * @param {import("../paramRuntime/types.js").ParamRef<any>[]} deps
+     * @param {() => unknown} read
+     * @param {boolean} [waitForMeasure] Defer scalar observation until the first size query.
+     */
+    #observeSizeInputs(dimension, deps, read, waitForMeasure = false) {
+        if (!deps.length) return;
+
+        const update = () => {
+            if (!this.isVisible()) {
+                this.#sizeDemand.delete(dimension);
+                return;
+            }
+            if (waitForMeasure && !this.#sizeDemand.has(dimension)) return;
+
+            const previous = this.#sizeDemand.get(dimension);
+            const next = read();
+            if (previous !== next) {
+                this.#sizeDemand.set(dimension, next);
+                refreshMeasurements();
+                this.context.requestLayoutReflow();
+            }
+        };
+        for (const dep of deps) {
+            this.registerDisposer(
+                dep.subscribe(() => {
+                    this.paramRuntime.requestUpdate(update, Number.MAX_VALUE);
+                    if (dep.propagation === "sync")
+                        this.paramRuntime.flushNow();
+                })
+            );
+        }
+        this.registerDisposer(() => this.paramRuntime.cancelUpdate(update));
+    }
+
+    /**
+     * A direct measurement must not overwrite an established comparison.
+     * @template {number | "container"} T
+     * @param {string} dimension
+     * @param {T} value
+     */
+    #rememberSizeDemand(dimension, value) {
+        if (!this.#sizeDemand.has(dimension))
+            this.#sizeDemand.set(dimension, value);
+        return value;
     }
 
     /**
@@ -855,62 +909,35 @@ export default class View {
      * @param {"width" | "height"} dimension
      * @param {import("../spec/channel.js").PrimaryPositionalChannel} channel
      */
-    #registerStepSizeInvalidationFor(dimension, channel) {
+    #observeStepSize(dimension, channel) {
         const { value, implicit } = this.#getDimensionValue(dimension);
-        if (!isStepSize(value)) {
-            return;
-        }
+        if (!isStepSize(value)) return;
 
         const resolution = this.getScaleResolution(channel);
-        if (!resolution) {
-            if (implicit) {
-                return;
-            }
-
+        if (!resolution && !implicit) {
             throw new ViewError(
                 "Cannot use 'step' size without a scale!",
                 this
             );
         }
 
-        const listener = () => {
-            // Lazy data can grow a step-sized view after the first layout pass.
-            // Reflow only when the resolved size actually changes.
-            const previousSize = this.getSize()[dimension];
-            this.invalidateSizeCache();
-            const newSize = this.getSize()[dimension];
-            if (!concreteSizeDefEquals(previousSize, newSize)) {
-                this.context.requestLayoutReflow();
-            }
-        };
-        const schedule = () => this.paramRuntime.requestUpdate(listener);
-        this.registerDisposer(resolution.getMappingRef().subscribe(schedule));
-        this.registerDisposer(() => this.paramRuntime.cancelUpdate(listener));
-
-        if (value.for != "position") {
-            const offsetChannel = dimension == "width" ? "xOffset" : "yOffset";
-            const offsetResolution = this.getScaleResolution(offsetChannel);
-            if (
-                offsetResolution &&
-                isDiscrete(offsetResolution.getResolvedScaleType())
-            ) {
-                this.registerDisposer(
-                    offsetResolution.getMappingRef().subscribe(schedule)
+        const deps =
+            this.#sizeExprRefReaders.get(dimension)?.dependencies.slice() ?? [];
+        if (resolution) {
+            deps.push(resolution.getMappingRef());
+            if (value.for !== "position") {
+                const offset = this.getScaleResolution(
+                    dimension === "width" ? "xOffset" : "yOffset"
                 );
+                if (offset && isDiscrete(offset.getResolvedScaleType())) {
+                    deps.push(offset.getMappingRef());
+                }
             }
         }
-    }
-
-    /**
-     * @param {"width" | "height" | "viewportWidth" | "viewportHeight"} dimension
-     */
-    #registerSizeExprRefInvalidationFor(dimension) {
-        const { value } = this.#getDimensionValue(dimension);
-        if (isExprRef(value)) {
-            this.#registerSizeExprRefReader(dimension, value);
-        } else if (isStepSize(value) && isExprRef(value.step)) {
-            this.#registerSizeExprRefReader(dimension + ".step", value.step);
-        }
+        this.#observeSizeInputs(dimension, deps, () => {
+            refreshMeasurements();
+            return this.getSize()[dimension].px;
+        });
     }
 
     /**
@@ -920,7 +947,7 @@ export default class View {
      */
     #resolveStepSizeExprRef(dimension, value) {
         const stepSize = isExprRef(value.step)
-            ? this.#readSizeExprRef(dimension + ".step")()
+            ? this.#readSizeExprRef(dimension)()
             : value.step;
 
         if (isFiniteNumber(stepSize)) {
@@ -931,20 +958,6 @@ export default class View {
             `"${dimension}.step" ExprRef must resolve to a finite number!`,
             this
         );
-    }
-
-    /**
-     * @param {string} key
-     * @param {import("../spec/parameter.js").ExprRef} source
-     */
-    #registerSizeExprRefReader(key, source) {
-        if (!this.#sizeExprRefReaders.has(key)) {
-            const reader = this.paramRuntime.watchExpression(source, () => {
-                this.invalidateSizeCache();
-                this.context.requestLayoutReflow();
-            });
-            this.#sizeExprRefReaders.set(key, reader);
-        }
     }
 
     /**
@@ -1426,8 +1439,8 @@ export default class View {
 
         // Mapping observation materializes scales; guides and assemblies must
         // already be configured before these subscriptions are installed.
-        this.#registerStepSizeInvalidationFor("width", "x");
-        this.#registerStepSizeInvalidationFor("height", "y");
+        this.#observeStepSize("width", "x");
+        this.#observeStepSize("height", "y");
 
         if (pendingParams.length) {
             this.#postScaleParamDataReady = false;
@@ -1741,44 +1754,6 @@ export default class View {
                   ? this.paramRuntime.evaluateAndGet(title.text)
                   : title.text;
         }
-    }
-
-    /**
-     * @param {any} key string
-     * @param {function(key?):T} callable A function that produces a value to be cached
-     * @returns {T}
-     * @template T
-     * @protected
-     */
-    _cache(key, callable) {
-        return getCachedOrCall(this, key, callable);
-    }
-
-    /**
-     *
-     * @param {string} key
-     * @param {"self" | "progeny" | "ancestors"} [direction]
-     */
-    _invalidateCacheByPrefix(key, direction = "self") {
-        switch (direction) {
-            case "self":
-                invalidatePrefix(this, key);
-                break;
-            case "ancestors":
-                for (const view of this.getLayoutAncestors()) {
-                    invalidatePrefix(view, key);
-                }
-                break;
-            case "progeny":
-                this.visit((view) => invalidatePrefix(view, key));
-                break;
-            default:
-        }
-    }
-
-    invalidateSizeCache() {
-        // Clear both "size" and "size/*" cache keys.
-        this._invalidateCacheByPrefix("size", "ancestors");
     }
 
     /**
