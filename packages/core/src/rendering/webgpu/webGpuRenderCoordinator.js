@@ -24,7 +24,7 @@ export default class WebGpuRenderCoordinator {
      * @param {import("./webGpuSurface.js").default} options.surface
      * @param {() => string | undefined} options.getBackground
      * @param {(type: import("../../genomeSpy.js").BroadcastEventType, payload?: any) => void} options.broadcast
-     * @param {(layout: import("../../view/layout/layoutResult.js").default) => void} options.onLayoutComputed
+     * @param {(layout: import("../canvasLayout.js").SettledCanvasLayout) => void} options.onLayoutComputed
      */
     constructor(options) {
         this.viewRoot = options.viewRoot;
@@ -43,7 +43,7 @@ export default class WebGpuRenderCoordinator {
             this.#framePlan = this.#compileFramePlan(pass.layoutResult);
             this.#layout = pass.layoutResult;
             this.#dirtyPickingBuffer = true;
-            this.onLayoutComputed(pass.layoutResult);
+            this.onLayoutComputed(pass);
             this.broadcast("layoutComputed");
         }
     }

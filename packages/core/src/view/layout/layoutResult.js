@@ -97,6 +97,14 @@ export default class LayoutResult {
         };
     }
 
+    /** @param {(mark: Mark) => boolean} predicate */
+    hasMark(predicate) {
+        return this.#commands.some(
+            (command) =>
+                command.type === "renderMark" && predicate(command.mark)
+        );
+    }
+
     /** @param {(mark: Mark) => boolean} include */
     getMarkOccurrences(include) {
         /** @type {Map<Mark, MarkOccurrence[]> | undefined} */

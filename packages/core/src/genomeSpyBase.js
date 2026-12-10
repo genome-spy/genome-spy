@@ -35,7 +35,6 @@ import { renderingModules } from "./rendering/renderingModuleRegistry.js";
 import {
     exportRasterUsingBackend,
     rasterizeSvgRunsUsingBackend,
-    withExportLayout,
 } from "./rendering/rasterization.js";
 import { createViewContext } from "./genomeSpy/viewContextFactory.js";
 import { prepareViewHierarchy } from "./genomeSpy/headlessBootstrap.js";
@@ -74,6 +73,9 @@ export default class GenomeSpy {
     #destructionCallbacks = [];
     /** @type {import("./rendering/renderingBackend.js").RenderingCoordinator} */
     #renderCoordinator;
+
+    /** @type {import("./rendering/canvasLayout.js").SettledCanvasLayout | undefined} */
+    #settledLayout;
 
     /** @type {import("./genomeSpy/interactionController.js").ResolveCellIndex | undefined} */
     #resolveCellIndex;
@@ -444,6 +446,7 @@ export default class GenomeSpy {
 
     #disposeInitializedResources() {
         this.#resolveCellIndex = undefined;
+        this.#settledLayout = undefined;
         if (this.viewRoot && this.#disposedViewRoot !== this.viewRoot) {
             this.viewRoot.disposeSubtree();
             this.#disposedViewRoot = this.viewRoot;
@@ -622,10 +625,11 @@ export default class GenomeSpy {
                 viewRoot: this.viewRoot,
                 getBackground: this.#getCanvasBackground,
                 broadcast: this.broadcast.bind(this),
-                onLayoutComputed: (layout) => {
+                onLayoutComputed: (pass) => {
+                    this.#settledLayout = pass;
                     this.#resolveCellIndex =
                         this.#renderingBackend.createCellIndexResolver?.(
-                            layout
+                            pass.layoutResult
                         );
                     this.#loadingIndicatorManager.updateLayout();
                 },
@@ -855,15 +859,14 @@ export default class GenomeSpy {
         clearColor = "white"
     ) {
         this.#prepareExport();
-        return withExportLayout(this.#beginExportLayout, () =>
-            this.#renderingBackend.exportCanvas({
-                viewRoot: this.viewRoot,
-                logicalWidth,
-                logicalHeight,
-                devicePixelRatio,
-                clearColor,
-            })
-        );
+        return this.#renderingBackend.exportCanvas({
+            viewRoot: this.viewRoot,
+            logicalWidth,
+            logicalHeight,
+            devicePixelRatio,
+            clearColor,
+            beginExportLayout: this.#beginExportLayout,
+        });
     }
 
     /**
@@ -956,7 +959,22 @@ export default class GenomeSpy {
         });
     }
 
-    #beginExportLayout = () => {
+    /** @type {import("./rendering/renderingBackend.js").BeginExportLayout} */
+    #beginExportLayout = (request) => {
+        if (request) {
+            this.#prepareExport();
+            const settled = this.#settledLayout;
+            if (
+                settled &&
+                settled.canvasSize.width === request.logicalWidth &&
+                settled.canvasSize.height === request.logicalHeight &&
+                (!request.acceptLayout ||
+                    request.acceptLayout(settled.layoutResult))
+            ) {
+                return { layoutResult: settled.layoutResult };
+            }
+        }
+
         /** @type {(() => void)[]} */
         const restorations = [];
         this.viewRoot.visit((view) => {
@@ -964,10 +982,12 @@ export default class GenomeSpy {
                 restorations.push(view.preservePresentation());
             }
         });
-        return () => {
-            for (const restore of restorations) restore();
-            this.computeLayout();
-            this.renderAll();
+        return {
+            restore: () => {
+                for (const restore of restorations) restore();
+                this.computeLayout();
+                this.renderAll();
+            },
         };
     };
 
@@ -1001,6 +1021,7 @@ export default class GenomeSpy {
     }
 
     computeLayout() {
+        this.#settledLayout = undefined;
         this.#layoutReflowRequested = false;
         this.#renderedPublicationRevision = undefined;
         this.#canvasWrapper.style.flexGrow =

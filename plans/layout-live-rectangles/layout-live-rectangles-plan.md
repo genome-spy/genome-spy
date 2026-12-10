@@ -303,3 +303,165 @@ and restoration.
 Verification passed 6,002 Vitest tests, 41 Chromium checks across Canvas2D,
 WebGL, and WebGPU, workspace TypeScript, repository lint, and release checks.
 The release preview resolves to a patch.
+
+## SLOC trimming pass
+
+Commit 0eb96a5b8 removes 103 net non-comment production JavaScript lines from
+the implementation. The full diff against cb3370ad9 now adds 808 and removes 626
+lines, a net increase of 182. The pass shares WebGL framebuffer readback and the
+export restoration scope, consolidates source rectangle construction and aligned
+grid geometry, and freezes SVG-owned results in place. The nested layout medians
+before and after the trim were 0.95 and 0.98 ms with fixed inputs and 1.21 and
+1.18 ms with changing inputs. The existing patch changeset still covers the
+branch behavior.
+
+## Export layout ownership exploration
+
+A completed [LayoutResult](../../packages/core/src/view/layout/layoutResult.js)
+owns ordered commands and their placements. Its views, mark encoders, and
+presentation sources still belong to the live hierarchy. An export that calls
+[View.arrange()](../../packages/core/src/view/view.js) writes the view's
+occurrence bounds, automatic width and height parameters, and triangle aspect
+parameter. Grid and facet arrangement also write hit geometry and scrollbar
+ranges. App's [SampleView](../../packages/app/src/sampleView/sampleView.js)
+updates its row scale and camera-dependent placement source.
+[GenomeSpy](../../packages/core/src/genomeSpyBase.js) currently preserves
+scrolling, restores the screen with a complete layout and redraw, and leaves
+readback or encoding to the backend.
+
+Two headless probes on the trimmed implementation establish the boundary.
+
+- A width-driven text mark displayed 100 at the screen width. Arranging the same
+  view for an export width of 180 produced the correct export label, and
+  replaying the old screen result then displayed 180. A separately prepared
+  runtime produced an export label of 180 while the live result still
+  displayed 100. Copying rectangle values alone cannot isolate the inputs to
+  encoders.
+- The
+  [scrollable sine facets](../../examples/core/facet/sine_offsets_scrollable.json)
+  were arranged at 381 × 233 logical pixels and scrolled 96 pixels. Replaying
+  the result preserved the live bounds reference and the scroll offset. All 64
+  point placements and their clips matched a fresh arrangement at DPR 1.
+  Arranging at DPR 1.25 changed the geometry. The probe compared numeric bounds
+  and clips. It did not establish pixel or SVG equivalence across renderers.
+
+### Reuse the settled result when inputs match
+
+The smallest candidate uses the existing
+[layout publication](../../packages/core/src/rendering/canvasLayout.js) as the
+source of geometry for synchronous export drawing. Carry the settled logical
+extent and arrangement DPR with the published result. Flush pending updates
+before using screen defaults. Reuse the result only when the requested logical
+extent and arrangement DPR match it and the export uses the same layout inputs.
+Keep export backgrounds, targets, and encoders local to the consumer. Borrow the
+result for a synchronous sample. A path that can await rasterization needs
+independent geometry or a rasterizer that stages all draws before yielding.
+
+Vega provides a precedent for replaying an existing layout into a separate
+renderer at an output scale. GenomeSpy also exposes an independent logical
+extent, and its layout uses DPR for pixel alignment. Plotly handles changed
+logical dimensions by constructing a separate plot with copied inputs. Applying
+that approach here would also need to preserve current data publications,
+mutated views, scale domains, parameters and selection, and App's sample
+grouping and camera.
+[Vega headless rendering](https://raw.githubusercontent.com/vega/vega/main/packages/vega-view/src/render-headless.js)
+·
+[Plotly image export](https://raw.githubusercontent.com/plotly/plotly.js/master/src/plot_api/to_image.js)
+
+Verify the candidate with the scrollable sine facets, a width-dependent guide or
+text mark, and the GenomeSpy paper spec grouped with peek active. Compare SVG
+structure and PNG output, prove a matching export needs zero arrangements, and
+exercise pending resize, DPR mismatch, and a held hybrid raster draw. Measure
+default export latency and production SLOC before keeping a separate
+matching-input path. A tentative commit is
+`refactor(core): reuse settled layout for matching exports`.
+
+### Matching export replay results
+
+The prototype uses the existing completed layout publication for PNG export,
+vector SVG and instance analysis. It compares logical width, logical height, and
+the arrangement DPR at draw time after flushing pending layout work. SVG
+considers the actual commands before borrowing the result and keeps hybrid
+rasterization on its export-owned layout. Resizing or changing the requested DPR
+still arranges export geometry and restores the interactive result before
+readback or encoding continues.
+
+In Chrome, each workload alternated the temporary layout and replay paths nine
+times on the same loaded visualization after warmup. That controls for variation
+in the paper spec between separate launches. PNG and SVG bytes, instance counts,
+screen bounds, and scroll offsets matched within the same session. Matching
+exports went from two arrangements to zero.
+
+| Workload                             | Fresh arrangement (ms) | Replay (ms) |
+| ------------------------------------ | ---------------------: | ----------: |
+| Paper, grouped by patient, PNG       |                   33.4 |        20.4 |
+| Paper, grouped by patient, SVG       |                   41.2 |        38.5 |
+| Scrollable sine facets, PNG          |                   22.2 |        19.4 |
+| Scrollable sine facets, SVG          |                    8.6 |         6.7 |
+| Scrollable sine facets, SVG analysis |                    5.0 |         2.9 |
+
+PNG measurements were more variable than vector export. An earlier paired run
+measured 24.6 to 19.0 ms for the paper PNG. Width-dependent text matched on
+Canvas2D and WebGPU with or without replay. Changed logical dimensions, changed
+DPR, and hybrid SVG also preserved output while using the temporary layout path.
+The new Canvas regression checks clipped scrolled geometry, zero arrangements
+for matching export formats, and a fallback on DPR mismatch.
+
+The replay path adds 52 net non-comment production JavaScript lines relative to
+the SLOC trim and brings the full diff to 234 net lines against cb3370ad9. The
+added code carries the already-published layout and its dimensions into a
+synchronous export scope shared by the consumers. The stable improvement is two
+fewer arrangement passes, including live layout and picking plan restoration.
+
+### Keep the resized export scope for now
+
+Full isolation at a different logical extent needs an owner for export-local
+layout-dependent expressions and any state they drive, such as guide data,
+scales, or encoded marks. Moving hit geometry into the result would help, but
+would leave that runtime dependency in place. A second full runtime would
+duplicate graph preparation and complicate transferring live state. The probes
+do not establish a smaller general replacement for the existing scope.
+
+There is a narrower opportunity in hybrid SVG. The built-in rasterizers stage
+pixels synchronously once their targets and modules are ready. Earlier backend
+preparation might avoid some geometry copying and Canvas2D fallback relayout.
+The exported SVG helpers also accept an asynchronous raster callback, so that
+compatibility path still needs a stable export sample. Evaluate the ownership
+and SLOC of any such change across both entry points before replacing the
+current implementation.
+
+### Use pixel ratio only for output resolution
+
+The public export options already describe pixel ratio as physical pixels per
+logical pixel. Match the published screen layout by logical width and height,
+and arrange temporary exports at the default logical DPR of 1. Renderers keep
+using the requested output ratio for their targets, clipping and readback.
+Accept the resulting differences in edge snapping relative to a fresh
+arrangement at the output DPR.
+
+A hybrid SVG will use the same export-owned layout for vector commands and all
+raster runs. Freeze that layout only once before starting rasterization,
+retaining the current scroll restoration and compatibility with asynchronous
+raster callbacks. Matching PNG and vector SVG can still borrow the settled
+screen layout synchronously. Asynchronous Canvas2D fallback still restores the
+requested dimensions for encoders before replaying the captured geometry.
+
+Check 1× and 2× PNG exports of scrolled Core and App layouts, temporary
+arrangement for a different logical size, and a fractional-scale hybrid export
+with a held raster callback. Compare layout passes, PNG dimensions, SVG
+placement and production SLOC against the replay prototype. The working commit
+title is `refactor(core): decouple export layout from output resolution`.
+
+Chrome exported 2400 × 1320 PNGs from the grouped paper and scrolled sine views
+at 2×, with zero arrangements and unchanged interactive scroll offsets. The sine
+fixture used a fractional display DPR. A width-dependent text fixture also
+needed zero arrangements for 2× PNG in Canvas2D and WebGPU. Changing the logical
+width still ran two passes, including live restoration. For hybrid SVG at 1.25×,
+the same fixture went from three passes to two across those backends and
+produced byte-identical SVG in the before and after runs. The held-raster
+regression checks that rasterization still sees the original captured scroll
+geometry after resolution-independent arrangement.
+
+This removes 38 production JavaScript lines from the replay prototype. The full
+branch is now 196 net lines above cb3370ad9, with 14 of those lines added after
+the committed SLOC trim.

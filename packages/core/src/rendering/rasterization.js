@@ -3,40 +3,55 @@ import Rectangle from "../view/layout/rectangle.js";
 import { renderingModules } from "./renderingModuleRegistry.js";
 
 /**
- * Restores the screen as soon as the export draw returns, before any pending
- * encoding or readback finishes.
+ * Borrows a compatible settled layout, or restores the screen as soon as the
+ * temporary export draw returns. Encoding and readback can outlive the draw.
  * @template T
- * @param {(() => () => void) | undefined} begin
- * @param {() => T} draw
+ * @param {import("./renderingBackend.js").BeginExportLayout | undefined} begin
+ * @param {(layout?: import("../view/layout/layoutResult.js").default) => T} draw
+ * @param {import("./renderingBackend.js").ExportLayoutRequest} [request]
  * @returns {T}
  */
-export function withExportLayout(begin, draw) {
-    const restore = begin?.();
+function withExportLayout(begin, draw, request) {
+    const scope = begin?.(request);
     try {
-        return draw();
+        return draw(scope?.layoutResult);
     } finally {
-        restore?.();
+        scope?.restore?.();
     }
 }
 
 /**
- * @param {Pick<import("./renderingBackend.js").SvgRunRasterizationOptions, "viewRoot" | "layoutResult" | "logicalWidth" | "logicalHeight" | "pixelRatio">} options
+ * Arranges temporary exports in logical pixels. The renderer applies the
+ * output scale to the completed layout.
+ * @param {Pick<import("./renderingBackend.js").SvgRunRasterizationOptions, "viewRoot" | "layoutResult" | "logicalWidth" | "logicalHeight"> & {pixelRatio?: number}} options
  */
 export function getRasterExportLayout({
     viewRoot,
     layoutResult,
     logicalWidth,
     logicalHeight,
-    pixelRatio,
 }) {
-    if (layoutResult) return layoutResult;
-    return createLayoutResult(
-        viewRoot,
-        Rectangle.create(0, 0, logicalWidth, logicalHeight),
-        {
-            devicePixelRatio: pixelRatio,
-            renderingOptions: { firstFacet: true },
-        }
+    return (
+        layoutResult ??
+        createLayoutResult(
+            viewRoot,
+            Rectangle.create(0, 0, logicalWidth, logicalHeight),
+            { renderingOptions: { firstFacet: true } }
+        )
+    );
+}
+
+/**
+ * @template T
+ * @param {Pick<import("./renderingBackend.js").RasterExportOptions, "beginExportLayout" | "viewRoot"> & import("./renderingBackend.js").ExportLayoutRequest} options
+ * @param {(layout: import("../view/layout/layoutResult.js").default) => T} draw
+ */
+export function drawExportLayout(options, draw) {
+    return withExportLayout(
+        options.beginExportLayout,
+        (layoutResult) =>
+            draw(getRasterExportLayout({ ...options, layoutResult })),
+        options
     );
 }
 

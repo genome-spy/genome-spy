@@ -1,23 +1,21 @@
 import { createFramebufferInfo } from "twgl.js";
 
 import BufferedViewRenderingContext from "./bufferedViewRenderingContext.js";
-import { createLayoutResult } from "../../view/layout/layoutResult.js";
-import Rectangle from "../../view/layout/rectangle.js";
-import { withExportLayout } from "../rasterization.js";
+import { drawExportLayout } from "../rasterization.js";
 import {
     framebufferToBlob,
     framebufferToDataUrl,
 } from "./gl/framebufferReadback.js";
 
 /**
- * @param {object} options
- * @param {import("./gl/webGLHelper.js").default} options.glHelper
- * @param {import("./rendererResources.js").default} options.markAdapter
- * @param {import("../../view/view.js").default} options.viewRoot
- * @param {number} [options.logicalWidth]
- * @param {number} [options.logicalHeight]
- * @param {number} [options.devicePixelRatio]
- * @param {string | null} [options.clearColor]
+ * @typedef {import("../renderingBackend.js").RasterExportOptions & {
+ *   glHelper: import("./gl/webGLHelper.js").default,
+ *   markAdapter: import("./rendererResources.js").default,
+ * }} WebGlExportOptions
+ */
+
+/**
+ * @param {WebGlExportOptions & {devicePixelRatio?: number}} options
  * @returns {string}
  * @deprecated Use exportRaster instead.
  */
@@ -26,72 +24,62 @@ export function exportCanvas({ devicePixelRatio: pixelRatio, ...options }) {
 }
 
 /**
- * @param {object} options
- * @param {import("./gl/webGLHelper.js").default} options.glHelper
- * @param {import("./rendererResources.js").default} options.markAdapter
- * @param {import("../../view/view.js").default} options.viewRoot
- * @param {number} [options.logicalWidth]
- * @param {number} [options.logicalHeight]
- * @param {number} [options.pixelRatio]
- * @param {string | null} [options.clearColor]
- * @param {"image/png"} [options.mimeType]
- * @param {() => () => void} [options.beginExportLayout]
+ * @param {WebGlExportOptions} options
  * @returns {Promise<Blob>}
  */
-export async function exportRaster({
-    mimeType = "image/png",
-    beginExportLayout,
-    ...options
-}) {
+export async function exportRaster({ mimeType = "image/png", ...options }) {
     if (mimeType != "image/png") {
         throw new Error(`Unsupported raster export MIME type: ${mimeType}`);
     }
 
-    return withExportLayout(beginExportLayout, () =>
-        renderImage(options, framebufferToBlob)
-    );
+    return renderImage(options, framebufferToBlob);
 }
 
 /**
  * @template T
- * @param {Parameters<typeof renderToFramebuffer>[0]} options
+ * @param {WebGlExportOptions} options
  * @param {(gl: WebGL2RenderingContext, framebuffer: import("twgl.js").FramebufferInfo, mimeType: string, options: {unpremultiplyAlpha: boolean}) => T} read
  * @returns {T}
  */
-function renderImage(options, read) {
-    const { gl, framebufferInfo } = renderToFramebuffer(options);
-    try {
-        return read(gl, framebufferInfo, "image/png", {
-            unpremultiplyAlpha: true,
+function renderImage({ glHelper, ...options }, read) {
+    const viewport = {
+        logicalWidth:
+            options.logicalWidth ?? glHelper.getLogicalCanvasSize().width,
+        logicalHeight:
+            options.logicalHeight ?? glHelper.getLogicalCanvasSize().height,
+        pixelRatio: options.pixelRatio ?? window.devicePixelRatio ?? 1,
+    };
+    return drawExportLayout({ ...options, ...viewport }, (layoutResult) => {
+        const { gl, framebufferInfo } = renderToFramebuffer({
+            ...options,
+            ...viewport,
+            glHelper,
+            layoutResult,
         });
-    } finally {
-        deleteFramebuffer(gl, framebufferInfo);
-    }
+        try {
+            return read(gl, framebufferInfo, "image/png", {
+                unpremultiplyAlpha: true,
+            });
+        } finally {
+            deleteFramebuffer(gl, framebufferInfo);
+        }
+    });
 }
 
 /**
- * @param {object} options
- * @param {import("./gl/webGLHelper.js").default} options.glHelper
- * @param {import("./rendererResources.js").default} options.markAdapter
- * @param {import("../../view/view.js").default} options.viewRoot
- * @param {number} [options.logicalWidth]
- * @param {number} [options.logicalHeight]
- * @param {number} [options.pixelRatio]
- * @param {string | null} [options.clearColor]
+ * @param {WebGlExportOptions & import("../renderingBackend.js").ExportViewport & {
+ *   layoutResult: import("../renderingBackend.js").LayoutResult, pixelRatio: number,
+ * }} options
  */
 function renderToFramebuffer({
     glHelper,
     markAdapter,
-    viewRoot,
     logicalWidth,
     logicalHeight,
     pixelRatio,
     clearColor = "white",
+    layoutResult,
 }) {
-    logicalWidth ??= glHelper.getLogicalCanvasSize().width;
-    logicalHeight ??= glHelper.getLogicalCanvasSize().height;
-    pixelRatio ??= window.devicePixelRatio ?? 1;
-
     const gl = glHelper.gl;
 
     const width = Math.floor(logicalWidth * pixelRatio);
@@ -141,11 +129,6 @@ function renderToFramebuffer({
             }
         );
 
-        const layoutResult = createLayoutResult(
-            viewRoot,
-            Rectangle.create(0, 0, logicalWidth, logicalHeight),
-            { devicePixelRatio: pixelRatio }
-        );
         layoutResult.collectRenderCommands(renderingContext);
         renderingContext.finish();
         renderingContext.render();

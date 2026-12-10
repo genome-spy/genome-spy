@@ -45,7 +45,6 @@ describe("WebGPU raster export", () => {
             viewRoot,
             expect.objectContaining({ width: 320, height: 180 }),
             {
-                devicePixelRatio: 1.5,
                 renderingOptions: { firstFacet: true },
             }
         );

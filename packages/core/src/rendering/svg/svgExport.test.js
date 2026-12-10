@@ -295,6 +295,7 @@ describe("SVG export", () => {
             );
         bar.setViewportOffset(30);
         const screenY = bar.dataParent.layoutCoords.snapshot().y;
+        const arrange = vi.spyOn(view, "arrange");
 
         await createSvgExport({
             viewRoot: view,
@@ -303,9 +304,11 @@ describe("SVG export", () => {
             rasterization: { maxVectorInstances: 0, pixelRatio: 1.25 },
             beginExportLayout: () => {
                 const restore = bar.preservePresentation();
-                return () => {
-                    restore();
-                    createLayoutResult(view, screen);
+                return {
+                    restore: () => {
+                        restore();
+                        createLayoutResult(view, screen);
+                    },
                 };
             },
             rasterizeSvgRuns: async (options) => {
@@ -317,7 +320,9 @@ describe("SVG export", () => {
                         .values()
                         .next().value[0];
                 const prepared = occurrence().coords;
-                expect(prepared.y).toBe(-29.6);
+                expect(arrange).toHaveBeenCalledOnce();
+                expect(prepared.y).toBe(-30);
+                expect(options.pixelRatio).toBe(1.25);
 
                 // The live host has restored its arrangement before readback.
                 await Promise.resolve();
@@ -330,6 +335,7 @@ describe("SVG export", () => {
                 rasterizeSvgRuns(options);
             },
         });
+        expect(arrange).toHaveBeenCalledTimes(2);
         expect(bar.viewportOffset).toBe(55);
     });
 

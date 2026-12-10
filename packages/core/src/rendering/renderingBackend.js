@@ -1,6 +1,12 @@
 import { warnOnce } from "../utils/warning.js";
 import { renderingModules } from "./renderingModuleRegistry.js";
 
+/** @typedef {import("./canvasLayout.js").SettledCanvasLayout} SettledCanvasLayout */
+/** @typedef {import("../view/layout/layoutResult.js").default} LayoutResult */
+/** @typedef {{logicalWidth: number, logicalHeight: number}} ExportViewport */
+/** @typedef {ExportViewport & {acceptLayout?: (layout: LayoutResult) => boolean}} ExportLayoutRequest */
+/** @typedef {(request?: ExportLayoutRequest) => {layoutResult?: LayoutResult, restore?: () => void}} BeginExportLayout */
+
 /**
  * @typedef {object} RenderingSurface
  * @property {HTMLCanvasElement} canvas
@@ -27,7 +33,7 @@ import { renderingModules } from "./renderingModuleRegistry.js";
  * @property {number} [pixelRatio]
  * @property {string | null} [clearColor]
  * @property {"image/png"} [mimeType]
- * @property {() => () => void} [beginExportLayout] Saves screen state before a synchronous export layout.
+ * @property {BeginExportLayout} [beginExportLayout] Saves screen state before a synchronous export layout.
  */
 
 /**
@@ -41,7 +47,7 @@ import { renderingModules } from "./renderingModuleRegistry.js";
  * @property {number} logicalWidth
  * @property {number} logicalHeight
  * @property {number} pixelRatio
- * @property {() => () => void} [beginExportLayout] Saves screen state if a fallback needs a temporary layout.
+ * @property {BeginExportLayout} [beginExportLayout] Saves screen state if a fallback needs a temporary layout.
  */
 
 /**
@@ -50,7 +56,7 @@ import { renderingModules } from "./renderingModuleRegistry.js";
  * @property {import("../fonts/textMetrics.js").TextMetricsProvider} textMetrics
  * @property {undefined} [glHelper] Legacy field retained for the unchanged WebGPU adapter.
  * @property {(mark: import("../marks/mark.js").default) => import("../types/viewContext.js").MarkRenderingDebugState} [getMarkRenderingDebugState]
- * @property {(options: {viewRoot: import("../view/view.js").default, getBackground: () => string | undefined, broadcast: (type: import("../genomeSpy.js").BroadcastEventType, payload?: any) => void, onLayoutComputed: (layout: import("../view/layout/layoutResult.js").default) => void}) => RenderingCoordinator} createRenderCoordinator
+ * @property {(options: {viewRoot: import("../view/view.js").default, getBackground: () => string | undefined, broadcast: (type: import("../genomeSpy.js").BroadcastEventType, payload?: any) => void, onLayoutComputed: (layout: SettledCanvasLayout) => void}) => RenderingCoordinator} createRenderCoordinator
  * @property {(x: number, y: number) => number | null | Promise<number | null>} [readPickingId]
  * @property {(layout: import("../view/layout/layoutResult.js").default) => import("../genomeSpy/interactionController.js").ResolveCellIndex} [createCellIndexResolver]
  * @property {(options: RasterExportOptions & {devicePixelRatio?: number}) => string} exportCanvas
