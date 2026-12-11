@@ -22,6 +22,7 @@ import { createSampleViewForTest } from "../testUtils/appTestUtils.js";
 import Provenance from "../state/provenance.js";
 import { SAMPLE_SLICE_NAME } from "./state/sampleSlice.js";
 import { LEGACY_LABEL_TITLE_TEXT_WARNING } from "./sampleViewSpecNormalizer.js";
+import * as menu from "../utils/ui/contextMenu.js";
 import WebGpuViewRenderingContext from "@genome-spy/core/rendering/webgpu/webGpuViewRenderingContext.js";
 import PlacementSource from "@genome-spy/core/view/layout/placementSource.js";
 import HeadlessTextMetricsProvider from "@genome-spy/core/fonts/headlessTextMetrics.js";
@@ -1704,6 +1705,45 @@ describe("provenance rewind and identity loading", () => {
 });
 
 describe("interaction routing", () => {
+    test("opens the plot context menu when the sample plot has no x scale", async () => {
+        const { view } = await createSampleViewForTest({
+            spec: {
+                data: { values: [{ sample: "A" }] },
+                samples: {},
+                spec: {
+                    mark: { type: "text", text: "Data" },
+                    encoding: { sample: { field: "sample" } },
+                },
+            },
+        });
+        view.arrange(
+            new NoOpRenderingContext({ picking: false }),
+            Rectangle.create(0, 0, 300, 220),
+            { firstFacet: true }
+        );
+
+        const bounds = view.childCoords;
+        const point = new Point(
+            bounds.x + bounds.width / 2,
+            bounds.y + bounds.height / 2
+        );
+        const contextMenu = vi
+            .spyOn(menu, "contextMenu")
+            .mockImplementation(() => undefined);
+        try {
+            const event = /** @type {MouseEvent} */ (new Event("contextmenu"));
+            view.propagateInteraction(new Interaction(point, event));
+
+            expect(contextMenu).toHaveBeenCalledWith(
+                { items: [expect.objectContaining({ label: "Open closeup" })] },
+                event
+            );
+        } finally {
+            contextMenu.mockRestore();
+            view.disposeSubtree();
+        }
+    });
+
     test("keeps context-menu peek focus at the pointer after mouseleave", async () => {
         /** @type {import("@genome-spy/app/spec/sampleView.js").SampleSpec} */
         const spec = {

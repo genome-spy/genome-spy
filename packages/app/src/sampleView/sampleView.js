@@ -1630,16 +1630,17 @@ export default class SampleView extends ContainerView {
         const mouseEvent = /** @type {MouseEvent} */ (event.uiEvent);
         const layoutRoot = this.getLayoutAncestors().at(-1);
 
-        const normalizedXPos = this.childCoords
-            .presented()
-            .normalizePoint(event.point.x, event.point.y).x;
-
+        const plotCoords = this.childCoords.presented();
         const sample = this.findSampleForMouseEvent(event);
-
         const view = this.#gridChild.view;
 
         const resolution = view.getScaleResolution("x");
-        const complexX = resolution.invertToComplex(normalizedXPos);
+        const hasPointContext = resolution && "invert" in resolution.getScale();
+        const complexX = hasPointContext
+            ? resolution.invertToComplex(
+                  plotCoords.normalizePoint(event.point.x, event.point.y).x
+              )
+            : undefined;
         const selectionInfo = this.#getActiveIntervalSelection();
         const selectionPoint = selectionInfo
             ? this.#getSelectionPoint(selectionInfo.view, event)
@@ -1668,30 +1669,35 @@ export default class SampleView extends ContainerView {
             }
         }
 
-        const uniqueFieldInfos = getContextMenuFieldInfos(
-            view,
-            layoutRoot,
-            !!selectionInterval
-        );
-        const unavailablePointQueryViews = selectionInterval
-            ? []
-            : getUnavailablePointQueryViews(view, layoutRoot);
+        const uniqueFieldInfos =
+            selectionInterval || hasPointContext
+                ? getContextMenuFieldInfos(
+                      view,
+                      layoutRoot,
+                      !!selectionInterval
+                  )
+                : [];
+        const unavailablePointQueryViews =
+            !selectionInterval && hasPointContext
+                ? getUnavailablePointQueryViews(view, layoutRoot)
+                : [];
 
         /** @type {import("../utils/ui/contextMenu.js").MenuItem[]} */
-        let items = [
-            this.makePeekMenuItem(
-                event.point.y - this.childCoords.presented().y,
-                sample?.id
-            ),
-            DIVIDER,
-            {
-                label: selectionIntervalLabel
-                    ? `Interval: ${selectionIntervalLabel}`
-                    : formatPointContextLabel(view, resolution, complexX),
-                type: "header",
-            },
-            DIVIDER,
+        const items = [
+            this.makePeekMenuItem(event.point.y - plotCoords.y, sample?.id),
         ];
+        if (selectionIntervalLabel || hasPointContext) {
+            items.push(
+                DIVIDER,
+                {
+                    label: selectionIntervalLabel
+                        ? `Interval: ${selectionIntervalLabel}`
+                        : formatPointContextLabel(view, resolution, complexX),
+                    type: "header",
+                },
+                DIVIDER
+            );
+        }
 
         const selectionExpansionResolution = resolveSelectionExpansionContext(
             this,
