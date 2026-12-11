@@ -4,5 +4,5 @@
 
 <!-- category: fix -->
 
-Reduce memory allocation and delays when filtering or grouping samples with
-summary tracks such as G scores.
+Speed up coverage summaries such as G scores when filtering or grouping samples,
+and reduce the memory used by transforms that update reordered rows.

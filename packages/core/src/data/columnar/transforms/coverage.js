@@ -1,6 +1,6 @@
 import { physicalIndex, rowCount } from "../block.js";
 import { bindSharedFields, iterateFilePartitions } from "../blockRows.js";
-import { fieldPath } from "../fields.js";
+import { fieldPath, markDenseColumn } from "../fields.js";
 import CoverageSweep from "../kernels/coverageSweep.js";
 
 /** @typedef {import("../block.js").Block} Block */
@@ -84,16 +84,15 @@ export function createCoverage(
         }
         flush();
 
-        return {
-            file,
-            length: starts.length,
-            columns: {
-                [asStart]: starts,
-                [asEnd]: ends,
-                [as]: depths,
-                ...(asChrom ? { [asChrom]: chromosomes } : {}),
-            },
+        const columns = {
+            [asStart]: starts,
+            [asEnd]: ends,
+            [as]: depths,
+            ...(asChrom ? { [asChrom]: chromosomes } : {}),
         };
+        for (const column of Object.values(columns)) markDenseColumn(column);
+
+        return { file, length: starts.length, columns };
     }
 
     return {

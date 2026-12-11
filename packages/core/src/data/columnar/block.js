@@ -58,6 +58,24 @@ export function mapBlocks(table, run) {
     }));
 }
 
+/** @param {Uint32Array} selection @param {number} physicalLength */
+function hasRepeatedIndices(selection, physicalLength) {
+    // Bound the bitmap to eight bytes per selected row.
+    if (physicalLength > selection.length * 64) {
+        return new Set(selection).size !== selection.length;
+    }
+
+    const seen = new Uint8Array(Math.ceil(physicalLength / 8));
+    for (let i = 0; i < selection.length; i++) {
+        const row = selection[i];
+        const byte = row >>> 3;
+        const bit = 1 << (row & 7);
+        if (seen[byte] & bit) return true;
+        seen[byte] |= bit;
+    }
+    return false;
+}
+
 /** @param {Block} block @returns {Block} */
 export function separateRepeatedRows(block) {
     const selection = block.selection;
@@ -66,7 +84,7 @@ export function separateRepeatedRows(block) {
     // A strictly increasing selection is already unique.
     let i = 1;
     while (i < selection.length && selection[i - 1] < selection[i]) i++;
-    if (i >= selection.length || new Set(selection).size === selection.length) {
+    if (i >= selection.length || !hasRepeatedIndices(selection, block.length)) {
         uniqueSelections.add(selection);
         return block;
     }

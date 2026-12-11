@@ -1,5 +1,6 @@
 import { describe, expect, onTestFinished, test, vi } from "vitest";
 import { createCoverage } from "./coverage.js";
+import { getDenseFlatColumn } from "../fields.js";
 import { packRows } from "../fromRows.js";
 import { readRows, runRows } from "../tests/fixtures.js";
 import { createHeadlessEngine } from "../../../genomeSpy/headlessBootstrap.js";
@@ -142,7 +143,7 @@ describe("Coverage transform", () => {
             ]
         ));
 
-    test("Chromosomes pass through", () => {
+    test("Chromosomes and coverage pass through as dense columns", () => {
         const reads = [
             { chrom: "chr1", start: 0, end: 1 },
             { chrom: "chr2", start: 0, end: 1 },
@@ -163,7 +164,16 @@ describe("Coverage transform", () => {
             end: "end",
         };
 
-        expect(transform(coverageConfig, reads)).toEqual(coverageSegments);
+        const result = createCoverage(coverageConfig).run(
+            [{ key: null, blocks: [packRows(reads)] }],
+            {},
+            {}
+        );
+        const [block] = result[0].blocks;
+        for (const [name, column] of Object.entries(block.columns)) {
+            expect(getDenseFlatColumn(block, name)).toBe(column);
+        }
+        expect(readRows(result)).toEqual(coverageSegments);
     });
 
     test("Typical weighted coverage", () =>
