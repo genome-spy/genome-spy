@@ -14,10 +14,10 @@ export default class CompositeViewRenderingContext extends ViewRenderingContext 
         this.contexts = contexts;
     }
 
-    /** @override */
-    beginSampleFacetBatch() {
+    /** @override @param {import("./viewRenderingContext.js").SampleFacetBatchBounds} [bounds] */
+    beginSampleFacetBatch(bounds) {
         for (const context of this.contexts) {
-            context.beginSampleFacetBatch();
+            context.beginSampleFacetBatch(bounds);
         }
     }
 

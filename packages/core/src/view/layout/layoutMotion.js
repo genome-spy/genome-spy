@@ -2,7 +2,6 @@ import Rectangle from "./rectangle.js";
 
 /** @typedef {import("../../rendering/canvasLayout.js").SettledCanvasLayout} LayoutPass */
 /** @typedef {import("./layoutResult.js").default} LayoutResult */
-/** @typedef {import("../view.js").default | import("../../marks/mark.js").default} Owner */
 /** @typedef {{ weight: number, start?: number }} Clock */
 /** @typedef {{ rect: Rectangle, kind?: number, displayed: Rectangle }} Slot */
 /**
@@ -164,7 +163,7 @@ export default class LayoutMotion {
 
 /** @param {LayoutResult} result */
 function collectBounds(result) {
-    /** @type {Map<Owner, Match>} */
+    /** @type {Map<object, Match>} */
     const matches = new Map();
     result.mapMotionBounds((owner, rect, kind) => {
         let match = matches.get(owner);

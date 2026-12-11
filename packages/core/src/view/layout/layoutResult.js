@@ -11,6 +11,7 @@ import {
 /** @typedef {import("../view.js").default} View */
 /** @typedef {import("../../marks/mark.js").default} Mark */
 /** @typedef {import("../../types/rendering.js").RenderingOptions} RenderingOptions */
+/** @typedef {import("../renderingContext/viewRenderingContext.js").SampleFacetBatchBounds} SampleFacetBatchBounds */
 /** @typedef {{coords: import("./rectangle.js").default, options: RenderingOptions}} MarkOccurrence */
 
 /**
@@ -105,25 +106,64 @@ export default class LayoutResult {
 
     /**
      * Map command rectangles and the first placement used by bounds queries.
-     * @param {(owner: View | Mark, rect: import("./rectangle.js").default, kind?: number) => import("./rectangle.js").default} map
+     * @param {(owner: object, rect: import("./rectangle.js").default, kind?: number) => import("./rectangle.js").default} map
      * @param {boolean} [publish]
      */
     mapMotionBounds(map, publish = false) {
+        /** @type {{ from: SampleFacetBatchBounds, to: SampleFacetBatchBounds } | undefined} */
+        let batch;
+        const batches = [];
+        /** @type {typeof map} */
+        const mapCoords = (owner, rect, kind) =>
+            batch?.from.coords === rect
+                ? batch.to.coords
+                : map(owner, rect, kind);
         /** @param {View | Mark} owner @param {import("../../types/rendering.js").ClipOptions} clip */
         const mapClip = (owner, clip) =>
             mapClipBounds(clip, ({ rect, clipX, clipY }) =>
-                map(owner, rect, Number(clipX) + 2 * Number(clipY))
+                batch?.from.clipRect === rect
+                    ? batch.to.clipRect
+                    : map(owner, rect, Number(clipX) + 2 * Number(clipY))
             );
         for (const command of this.#commands) {
-            if (command.type === "pushView") {
+            if (command.type === "beginSampleFacetBatch") {
+                batches.push(batch);
+                if (command.bounds) {
+                    const from = command.bounds;
+                    const { owner, coords, clipRect } = from;
+                    const to = {
+                        owner,
+                        coords: map(owner, coords),
+                        clipRect: map(owner, clipRect, 0),
+                    };
+                    batch = { from, to };
+                    if (publish) command.bounds = to;
+                }
+            } else if (command.type === "endSampleFacetBatch") {
+                batch = batches.pop();
+            } else if (command.type === "pushView") {
                 const { view, placement } = command;
-                command.coords = map(view, command.coords);
+                command.coords = mapCoords(view, command.coords);
                 if (!placement) continue;
                 const [facetId, bounds] = placement;
                 const source = viewBoundsSources.get(bounds);
-                const raw = map(view, source?.coords ?? bounds, 0);
-                const clip = source && mapClip(view, source.clip);
+                const raw = mapCoords(view, source?.coords ?? bounds, 0);
+                let clip = source && mapClip(view, source.clip);
                 if (publish) {
+                    // The destination clip may coincide with the pane even
+                    // while its presented bounds are still inset.
+                    if (
+                        !source &&
+                        batch?.from.coords === bounds &&
+                        batch.from.clipRect === bounds &&
+                        batch.to.clipRect !== raw
+                    ) {
+                        clip = {
+                            rect: batch.to.clipRect,
+                            clipX: true,
+                            clipY: true,
+                        };
+                    }
                     const presented = clipViewBounds(raw, clip);
                     placement[1] = presented;
                     view.facetCoords.set(facetId, presented);
@@ -228,10 +268,10 @@ class LayoutRecorder extends ViewRenderingContext {
         return this.#devicePixelRatio;
     }
 
-    /** @override */
-    beginSampleFacetBatch() {
+    /** @override @param {SampleFacetBatchBounds} [bounds] */
+    beginSampleFacetBatch(bounds) {
         this.#sampleFacetBatchDepth++;
-        this.#commands.push({ type: "beginSampleFacetBatch" });
+        this.#commands.push({ type: "beginSampleFacetBatch", bounds });
     }
 
     /** @override */
@@ -322,7 +362,7 @@ function snapshotRenderingOptions(options) {
 
 /**
  * @typedef {
- *   | { type: "beginSampleFacetBatch" }
+ *   | { type: "beginSampleFacetBatch", bounds?: SampleFacetBatchBounds }
  *   | { type: "endSampleFacetBatch" }
  *   | { type: "pushView", view: View, coords: import("./rectangle.js").default, placement?: [unknown, import("./rectangle.js").default] }
  *   | { type: "popView", view: View }
