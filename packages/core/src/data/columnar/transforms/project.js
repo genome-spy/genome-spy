@@ -60,7 +60,7 @@ export function createProject({ fields, as, exclude }, locate = fieldPath) {
                         if (path.length === 1)
                             return [
                                 names[i],
-                                requireColumn(block, path[0], path.location),
+                                requireColumn(block, path[0], path.diagnostic),
                             ];
 
                         const existing = findColumnPath(block, path);

@@ -51,9 +51,13 @@ export default class ColumnarReadout {
     /** @type {KeyIndex<number>} */
     #keyIndex = new KeyIndex();
 
-    /** @param {(error: unknown) => boolean} [reportProcessingError] */
-    constructor(reportProcessingError) {
+    /**
+     * @param {(error: unknown) => boolean} [reportProcessingError]
+     * @param {(field: string) => import("./columnar/fields.js").FieldPath} [locateKeyField]
+     */
+    constructor(reportProcessingError, locateKeyField = fieldPath) {
         this.reportProcessingError = reportProcessingError;
+        this.locateKeyField = locateKeyField;
     }
 
     get completed() {
@@ -219,7 +223,7 @@ export default class ColumnarReadout {
         const binding = accessor.fieldBinding;
         if (!binding) throw new Error("Sampling requires a field accessor.");
 
-        const { field, normalize, location } = binding;
+        const { field, normalize, diagnostic } = binding;
         const path = fieldPath(field);
         const slots = new ReservoirSlots(size);
         for (const { blocks } of this.snapshot.facets) {
@@ -227,7 +231,7 @@ export default class ColumnarReadout {
                 const length = rowCount(block);
                 if (!length) continue;
 
-                const read = bindField(block, path, location);
+                const read = bindField(block, path, diagnostic);
                 for (let i = 0; i < length; i++) {
                     const value = read(physicalIndex(block, i));
                     const slot = slots.take();
@@ -297,7 +301,7 @@ export default class ColumnarReadout {
                 } catch (error) {
                     const failure = annotateSpecError(
                         error,
-                        accessor.fieldBinding?.location
+                        accessor.fieldBinding?.diagnostic
                     );
                     if (this.reportProcessingError?.(failure))
                         return createDomain(type);
@@ -386,7 +390,7 @@ export default class ColumnarReadout {
      * @returns {Iterable<import("./keyIndex.js").KeyBatch<number>>}
      */
     *#keyBatches(snapshot, keyFields) {
-        const paths = keyFields.map(fieldPath);
+        const paths = keyFields.map(this.locateKeyField);
         let offset = 0;
         for (const { blocks } of snapshot.facets) {
             for (const block of blocks) {

@@ -3,11 +3,85 @@ import { initializeVisibleViewData } from "@genome-spy/core/genomeSpy/viewDataIn
 import { initializeColumnarViewData } from "@genome-spy/core/data/columnarViewBinding.js";
 import { updateViewDataset } from "@genome-spy/core/view/viewMutationApi.js";
 import { UNIQUE_ID_KEY } from "@genome-spy/core/data/columnar/kernels/identifierAllocator.js";
+import { createHeadlessViewContext } from "@genome-spy/core/genomeSpy/headlessBootstrap.js";
+import { RuleVertexBuilder } from "@genome-spy/core/rendering/webgl/gl/dataToVertices.js";
+import { formatErrorMessage } from "@genome-spy/core/utils/errorPresentation.js";
+import { getSpecErrorLocation } from "@genome-spy/core/utils/specError.js";
+import UnitView from "@genome-spy/core/view/unitView.js";
 import { createSampleViewForTest } from "../testUtils/appTestUtils.js";
 import { sampleSlice } from "./state/sampleSlice.js";
 import { AUGMENTED_KEY } from "../state/provenanceReducerBuilder.js";
 
 describe("sample facet summaries", () => {
+    it("reports an inherited fill read from a summary rule's own data", async () => {
+        const fill = {
+            field: "x",
+            type: /** @type {const} */ ("quantitative"),
+            scale: { domain: [0, 1] },
+        };
+        const context = createHeadlessViewContext();
+        context.getSpecOrigin = (fragment) =>
+            fragment === fill ? "/spec/encoding/fill" : undefined;
+        const base = createIdentitySummarySpec();
+        const { view } = await createSampleViewForTest({
+            context,
+            spec: {
+                ...base,
+                spec: {
+                    ...base.spec,
+                    encoding: { ...base.spec.encoding, fill },
+                    aggregateSamples: [
+                        {
+                            name: "summary",
+                            height: 40,
+                            layer: [
+                                {
+                                    name: "zero-line",
+                                    data: { values: [{}] },
+                                    mark: "rule",
+                                    encoding: {
+                                        x: null,
+                                        x2: null,
+                                        y: { datum: 0, type: "quantitative" },
+                                    },
+                                },
+                            ],
+                        },
+                    ],
+                },
+            },
+        });
+        try {
+            const rule = view.findDescendantByName("zero-line");
+            if (!(rule instanceof UnitView))
+                throw new Error("Missing rule view.");
+            const readout = rule.getDataReadout();
+            // The explicit fill domain lets initialization finish before geometry reads fill.
+            const builder = new RuleVertexBuilder({
+                encoders: rule.mark.encoders,
+                attributes: ["fill"],
+                numItems: readout.getItemCount(),
+            });
+            expect(() => builder.addReadout(readout)).toThrow(
+                expect.toSatisfy((error) => {
+                    const message = formatErrorMessage(error);
+                    expect(message).toContain(
+                        'At "samples/sampleSummaries/summary/zero-line"'
+                    );
+                    expect(message).toContain('encoding channel "fill"');
+                    expect(message).toContain('Invalid field "x"');
+                    expect(getSpecErrorLocation(error)).toEqual({
+                        origin: "/spec/encoding/fill",
+                        path: ["field"],
+                    });
+                    return true;
+                })
+            );
+        } finally {
+            view.dispose();
+        }
+    });
+
     /**
      * @param {import("@genome-spy/app/spec/sampleView.js").SampleSpec} spec
      * @param {boolean} [summaryVisible]
@@ -44,11 +118,8 @@ describe("sample facet summaries", () => {
         };
     }
 
-    /**
-     * @returns {import("@genome-spy/app/spec/sampleView.js").SampleSpec}
-     */
     function createIdentitySummarySpec() {
-        return {
+        return /** @satisfies {import("@genome-spy/app/spec/sampleView.js").SampleSpec} */ ({
             samples: {
                 identity: {
                     data: {
@@ -82,7 +153,7 @@ describe("sample facet summaries", () => {
                     },
                 ],
             },
-        };
+        });
     }
 
     /**

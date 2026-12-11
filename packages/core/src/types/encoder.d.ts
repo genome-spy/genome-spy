@@ -57,7 +57,7 @@ export interface Accessor<T = Scalar> {
     fieldBinding?: {
         field: string;
         normalize?: (value: Scalar) => Scalar;
-        location?: import("./embedApi.js").SpecLocation;
+        diagnostic?: import("../utils/specError.js").ErrorContext;
     };
 
     /**

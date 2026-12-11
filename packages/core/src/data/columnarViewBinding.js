@@ -7,7 +7,7 @@ import {
     createPublish,
 } from "./columnar/index.js";
 import ColumnarReadout from "./columnarReadout.js";
-import { fieldPath } from "./columnar/fields.js";
+import { fieldPath, locatedFieldPath } from "./columnar/fields.js";
 import {
     bindColumnarOperator,
     getLocusGenome,
@@ -27,7 +27,10 @@ import NamedSource, { isNamedData } from "./sources/namedSource.js";
 import UrlSource from "./sources/urlSource.js";
 import { getAuxiliaryDataInput } from "./transforms/auxiliaryData.js";
 import { isFieldDef } from "../encoder/encoder.js";
-import { isScaleAccessor } from "../encoder/accessor.js";
+import {
+    encodingFieldDiagnostic,
+    isScaleAccessor,
+} from "../encoder/accessor.js";
 import { annotateSpecError } from "../utils/specError.js";
 import UnitView from "../view/unitView.js";
 import {
@@ -62,6 +65,34 @@ const dictionaryPassthrough = new Set([
     "identifier",
     "publish",
 ]);
+
+/**
+ * Generated operators can read encoding fields before the mark is evaluated.
+ * @param {View} view
+ * @param {import("../spec/channel.js").Channel} channel
+ * @param {string} field
+ * @param {import("../spec/channel.js").ChannelDef | undefined} declaration
+ * @returns {import("./columnar/fields.js").FieldPath}
+ */
+function encodingFieldPath(view, channel, field, declaration) {
+    const diagnostic =
+        isFieldDef(declaration) && declaration.field === field
+            ? encodingFieldDiagnostic(view.paramRuntime, channel, declaration)
+            : undefined;
+    return locatedFieldPath(field, diagnostic);
+}
+
+/**
+ * @param {View} view
+ * @param {Pick<import("../spec/channel.js").Encoding, "sample" | "x">} encoding
+ * @returns {import("./columnar/fields.js").LocateField}
+ */
+function locateCollectField(view, encoding) {
+    return (field, property) => {
+        const channel = property === "groupby" ? "sample" : "x";
+        return encodingFieldPath(view, channel, field, encoding[channel]);
+    };
+}
 
 /** @param {Transform[]} transforms */
 function leadingProjection(transforms = []) {
@@ -419,14 +450,19 @@ export default class ColumnarViewBinding {
                 view,
                 linearize?.rewrittenEncoding
             );
-            if (groupby?.length || sort)
+            if (groupby?.length || sort) {
+                const locate = locateCollectField(view, {
+                    ...view.getEncoding(),
+                    ...linearize?.rewrittenEncoding,
+                });
                 relation = this.#own(
                     owner,
                     this.#graph.transform(
                         relation,
-                        createCollect({ groupby, sort })
+                        createCollect({ groupby, sort }, locate)
                     )
                 );
+            }
             this.#collect(owner, relation);
         }
         owner.relation = relation;
@@ -436,12 +472,20 @@ export default class ColumnarViewBinding {
 
     /** @param {BoundView} owner @param {Handle} relation */
     #collect(owner, relation) {
+        const { view } = owner;
         const handle = this.#own(
             owner,
-            this.#graph.collect(relation, owner.view.name)
+            this.#graph.collect(relation, view.name)
         );
-        owner.readout = new ColumnarReadout((error) =>
-            this.#reportReadoutError(handle, error)
+        owner.readout = new ColumnarReadout(
+            (error) => this.#reportReadoutError(handle, error),
+            (field) => {
+                const key = view.getEncoding().key;
+                const declaration = Array.isArray(key)
+                    ? key.find((def) => def?.field === field)
+                    : key;
+                return encodingFieldPath(view, "key", field, declaration);
+            }
         );
         this.#readouts.set(handle, owner.readout);
         this.#initializingEndpoints.add(handle);
@@ -683,11 +727,15 @@ export default class ColumnarViewBinding {
             x.type === "nominal" || x.type === "ordinal"
                 ? undefined
                 : { field: x.field, numeric: true };
+        const locate = locateCollectField(view, {
+            x,
+            sample: view.dataParent?.getEncoding().sample,
+        });
         const prepared = this.#own(
             owner,
             this.#graph.transform(
                 input,
-                createCollect({ groupby: binding.groupby, sort })
+                createCollect({ groupby: binding.groupby, sort }, locate)
             )
         );
         const membership = this.#parameter(
@@ -695,11 +743,12 @@ export default class ColumnarViewBinding {
             binding.membership(),
             owner
         );
+        const mergeField = sort && locate(sort.field, "field");
         const merged = this.#own(
             owner,
             this.#graph.transform(
                 prepared,
-                createMergeFacets({ field: sort?.field }),
+                createMergeFacets({ field: mergeField }),
                 { parameters: { groups: membership } }
             )
         );

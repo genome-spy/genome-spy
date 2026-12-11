@@ -5,7 +5,7 @@
  * @returns {string[] | undefined}
  */
 export function getEncodingKeyFields(encoding) {
-    return getNormalizedFieldsFromChannel(encoding?.key, "key");
+    return getEncodingFieldDefs(encoding?.key, "key")?.map((def) => def.field);
 }
 
 /**
@@ -15,15 +15,17 @@ export function getEncodingKeyFields(encoding) {
  * @returns {string[] | undefined}
  */
 export function getEncodingSearchFields(encoding) {
-    return getNormalizedFieldsFromChannel(encoding?.search, "search");
+    return getEncodingFieldDefs(encoding?.search, "search")?.map(
+        (def) => def.field
+    );
 }
 
 /**
  * @param {import("../spec/channel.js").FieldDefWithoutScale | import("../spec/channel.js").FieldDefWithoutScale[] | undefined} channelDef
  * @param {"key" | "search"} channelName
- * @returns {string[] | undefined}
+ * @returns {import("../spec/channel.js").FieldDefWithoutScale[] | undefined}
  */
-function getNormalizedFieldsFromChannel(channelDef, channelName) {
+export function getEncodingFieldDefs(channelDef, channelName) {
     if (!channelDef) {
         return;
     }
@@ -35,8 +37,6 @@ function getNormalizedFieldsFromChannel(channelDef, channelName) {
         );
     }
 
-    /** @type {string[]} */
-    const fields = [];
     for (const definition of definitions) {
         if (
             !definition ||
@@ -58,8 +58,7 @@ function getNormalizedFieldsFromChannel(channelDef, channelName) {
                     " channel field definition must include a string field name."
             );
         }
-        fields.push(fieldName);
     }
 
-    return fields;
+    return definitions;
 }

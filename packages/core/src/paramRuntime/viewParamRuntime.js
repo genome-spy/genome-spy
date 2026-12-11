@@ -188,6 +188,10 @@ export default class ViewParamRuntime {
         this.#selectionSource = view;
     }
 
+    get ownerView() {
+        return this.#selectionSource;
+    }
+
     /**
      * Returns the capability of the visible value slot, including compatible
      * selection declarations that push values into that slot from descendants.

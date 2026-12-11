@@ -1,5 +1,5 @@
 import { splitAccessPath } from "vega-util";
-import { annotateSpecError } from "../../utils/specError.js";
+import { missingFieldError, withReadError } from "../../utils/specError.js";
 import { physicalIndex, rowCount } from "./block.js";
 import { isDictionaryColumn } from "./dictionaryColumn.js";
 import { decodedStringValues, isLazyStringColumn } from "./lazyStringColumn.js";
@@ -12,8 +12,8 @@ import {
 } from "./nestedColumns.js";
 
 /** @typedef {import("./block.js").Block} Block */
-/** @typedef {import("../../types/embedApi.js").SpecLocation} SpecLocation */
-/** @typedef {readonly string[] & {location?: SpecLocation}} FieldPath */
+/** @typedef {import("../../utils/specError.js").ErrorContext} ErrorContext */
+/** @typedef {readonly string[] & {diagnostic?: ErrorContext}} FieldPath */
 /** @typedef {(field: string, property: string, index?: number, declaration?: object) => FieldPath} LocateField */
 
 const ordinaryRecord = Object.freeze({});
@@ -62,12 +62,12 @@ export function fieldPath(field) {
 
 /**
  * @param {string} field
- * @param {SpecLocation | undefined} location
+ * @param {ErrorContext | undefined} diagnostic
  * @returns {FieldPath}
  */
-export function locatedFieldPath(field, location) {
+export function locatedFieldPath(field, diagnostic) {
     const path = fieldPath(field);
-    return location ? Object.assign(path, { location }) : path;
+    return diagnostic ? Object.assign(path, { diagnostic }) : path;
 }
 
 /** @param {Block} block @param {string} name */
@@ -116,37 +116,38 @@ export function getDenseFlatColumn(block, name) {
         : undefined;
 }
 
-/** @param {Block} block @param {string} name @param {number} row */
-function missingField(block, name, row) {
+/**
+ * @param {Block} block
+ * @param {string} name
+ * @param {number} row
+ * @param {ErrorContext} [diagnostic]
+ */
+function missingField(block, name, row, diagnostic) {
     const fields = Object.keys(block.columns).filter((key) =>
         hasCell(block.columns[key], row)
     );
-    return new Error(
-        `Invalid field "${name}". Available fields or properties: ${fields.join(", ")}`
-    );
+    return missingFieldError(name, fields, diagnostic);
+}
+
+/**
+ * @param {Block} block
+ * @param {FieldPath} path
+ * @param {ErrorContext} [diagnostic]
+ * @returns {(row: number) => any}
+ */
+export function bindField(block, path, diagnostic = path.diagnostic) {
+    const wrapError = typeof diagnostic === "function" ? diagnostic : undefined;
+    const read = resolveField(block, path, wrapError);
+    return diagnostic && !wrapError ? withReadError(read, diagnostic) : read;
 }
 
 /**
  * @param {Block} block
  * @param {readonly string[]} path
- * @param {import("../../types/embedApi.js").SpecLocation} [location]
+ * @param {import("../../utils/specError.js").ErrorDecorator} [wrapError]
  * @returns {(row: number) => any}
  */
-export function bindField(block, path, location) {
-    location ??= /** @type {FieldPath} */ (path).location;
-    const read = resolveField(block, path);
-    if (!location) return read;
-    return (row) => {
-        try {
-            return read(row);
-        } catch (error) {
-            throw annotateSpecError(error, location);
-        }
-    };
-}
-
-/** @param {Block} block @param {readonly string[]} path @returns {(row: number) => any} */
-function resolveField(block, path) {
+function resolveField(block, path, wrapError) {
     const [name, ...nested] = path;
     const column = getColumn(block, name);
     const direct = nested.length ? findColumnPath(block, path) : undefined;
@@ -166,11 +167,11 @@ function resolveField(block, path) {
             if (Object.hasOwn(column, row)) return column[row];
             if (name in ordinaryRecord)
                 return Reflect.get(ordinaryRecord, name);
-            throw missingField(block, name, row);
+            throw missingField(block, name, row, wrapError);
         };
     }
 
-    return (row) => {
+    const read = (/** @type {number} */ row) => {
         let value;
         if (dense) {
             value = column[row];
@@ -179,11 +180,12 @@ function resolveField(block, path) {
         } else if (name in ordinaryRecord) {
             value = Reflect.get(ordinaryRecord, name);
         } else if (!nested.length) {
-            throw missingField(block, name, row);
+            throw missingField(block, name, row, wrapError);
         }
         for (const property of nested) value = value[property];
         return value;
     };
+    return nested.length && wrapError ? withReadError(read, wrapError) : read;
 }
 
 /**
@@ -212,19 +214,18 @@ export function firstMissingCell(block, column) {
  * Keep holes in unselected positions, and share storage for ordinary columns.
  * @param {Block} block
  * @param {string} name
- * @param {SpecLocation} [location]
+ * @param {ErrorContext} [diagnostic]
  * @returns {import("./block.js").Column}
  */
-export function requireColumn(block, name, location) {
+export function requireColumn(block, name, diagnostic) {
     const column = getColumn(block, name);
     const direct = column && !(name in ordinaryRecord);
     if (direct) {
         const row = firstMissingCell(block, column);
-        if (row !== undefined)
-            throw annotateSpecError(missingField(block, name, row), location);
+        if (row !== undefined) throw missingField(block, name, row, diagnostic);
         return column;
     }
-    const read = bindField(block, [name], location);
+    const read = bindField(block, [name], diagnostic);
     const values = new Array(block.length);
     for (let i = 0, count = rowCount(block); i < count; i++) {
         const row = physicalIndex(block, i);

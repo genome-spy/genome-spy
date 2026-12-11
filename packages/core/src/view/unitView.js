@@ -23,7 +23,8 @@ import {
     resolveCategoryInput,
     updateCategorySelection,
 } from "../selection/categorySelection.js";
-import { getEncodingSearchFields } from "../encoder/metadataChannels.js";
+import { getEncodingFieldDefs } from "../encoder/metadataChannels.js";
+import { createAccessor } from "../encoder/accessor.js";
 import {
     createEventPredicate,
     getEventFilterLocation,
@@ -69,7 +70,7 @@ export default class UnitView extends View {
      */
 
     /**
-     * @type {import("vega-util").AccessorFn[] | null}
+     * @type {import("../types/encoder.js").Accessor[] | null}
      */
     #searchAccessors = null;
 
@@ -424,12 +425,15 @@ export default class UnitView extends View {
     /**
      * Returns data accessors configured for the `search` channel.
      *
-     * @returns {import("vega-util").AccessorFn[]}
+     * @returns {import("../types/encoder.js").Accessor[]}
      */
     getSearchAccessors() {
         if (!this.#searchAccessors) {
-            const fields = getEncodingSearchFields(this.getEncoding()) ?? [];
-            this.#searchAccessors = fields.map((fieldName) => field(fieldName));
+            const definitions =
+                getEncodingFieldDefs(this.getEncoding().search, "search") ?? [];
+            this.#searchAccessors = definitions.map((definition) =>
+                createAccessor("search", definition, this.paramRuntime)
+            );
         }
 
         return this.#searchAccessors;

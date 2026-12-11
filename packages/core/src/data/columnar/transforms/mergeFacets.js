@@ -197,13 +197,13 @@ function mergeRuns(runs, position) {
  * App supplies group members in sample order. A merge field requires each
  * input facet to be sorted by that field. Without one, append the input facets
  * in member order.
- * @param {{field?: string}} spec
+ * @param {{field?: string | import("../fields.js").FieldPath}} spec
  * @param {string} [membership]
  * @returns {import("../graph.js").Operator}
  */
 export function createMergeFacets({ field }, membership = "groups") {
-    const position =
-        field === undefined ? undefined : bindSharedField(fieldPath(field));
+    const path = typeof field === "string" ? fieldPath(field) : field;
+    const position = path && bindSharedField(path);
     return {
         name: "mergeFacets",
         parameters: [membership],

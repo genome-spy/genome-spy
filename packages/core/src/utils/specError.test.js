@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { annotateSpecError, getSpecErrorLocation } from "./specError.js";
+import { formatErrorMessage } from "./errorPresentation.js";
 import {
     createHeadlessEngine,
     createHeadlessViewContext,
@@ -7,6 +8,7 @@ import {
 import { getEncoderAccessors } from "../encoder/encoder.js";
 import ViewParamRuntime from "../paramRuntime/viewParamRuntime.js";
 import { createRegexExtract } from "../data/columnar/transforms/regexExtract.js";
+import UnitView from "../view/unitView.js";
 
 afterEach(() => {
     vi.restoreAllMocks();
@@ -198,6 +200,107 @@ test.each(["point", "rect", "rule", "text"])(
             });
             return true;
         });
+    }
+);
+
+test.each([
+    { withOrigin: false, indexed: false },
+    { withOrigin: true, indexed: false },
+    { withOrigin: true, indexed: true },
+])(
+    "reports a missing inherited field (origin map: $withOrigin, index: $indexed)",
+    async ({ withOrigin, indexed }) => {
+        /** @type {import("../spec/channel.js").PositionFieldDef & { buildIndex: boolean }} */
+        const x = {
+            field: "start",
+            type: indexed ? "index" : "quantitative",
+            buildIndex: indexed,
+            // With a fixed domain, the generated sort must report the error.
+            scale: indexed ? { domain: [0, 10] } : undefined,
+        };
+        await expect(
+            createHeadlessEngine(
+                {
+                    data: {
+                        values: [
+                            { start: 1, value: 2 },
+                            { start: 3, value: 4 },
+                        ],
+                    },
+                    encoding: { x },
+                    layer: [
+                        { name: "segments", mark: "point" },
+                        {
+                            name: "summary",
+                            transform: [{ type: "project", fields: ["value"] }],
+                            mark: "point",
+                        },
+                    ],
+                },
+                { context: withOrigin ? locatedContext(x) : undefined }
+            )
+        ).rejects.toSatisfy((error) => {
+            const message = formatErrorMessage(error);
+            expect(message).toContain('At "viewRoot/summary"');
+            expect(message).toContain('encoding channel "x"');
+            expect(message).toContain(
+                'Invalid field "start". Available fields or properties: value'
+            );
+            expect(getSpecErrorLocation(error)).toEqual(
+                withOrigin
+                    ? { origin: "declaration", path: ["field"] }
+                    : undefined
+            );
+            return true;
+        });
+    }
+);
+
+test.each(/** @type {const} */ (["key", "search"]))(
+    "identifies the nested field when the %s channel read fails",
+    async (channel) => {
+        const declaration = { field: "metadata.label" };
+        const { view } = await createHeadlessEngine(
+            {
+                name: "lookup",
+                data: { values: [{ present: 1 }] },
+                mark: "point",
+                encoding: { [channel]: declaration },
+            },
+            { context: locatedContext(declaration) }
+        );
+        try {
+            if (!(view instanceof UnitView))
+                throw new Error("Missing unit view.");
+            const readout = view.getDataReadout();
+            expect(() =>
+                channel === "key"
+                    ? readout.findDatumByKey([declaration.field], ["A"])
+                    : view.getSearchAccessors()[0]({
+                          get metadata() {
+                              throw new Error(
+                                  'Access to "metadata.label" failed.'
+                              );
+                          },
+                      })
+            ).toThrow(
+                expect.toSatisfy((error) => {
+                    const message = formatErrorMessage(error);
+                    expect(message).toContain('At "lookup"');
+                    expect(message).toContain(`encoding channel "${channel}"`);
+                    expect(message).toContain(
+                        'Cannot read field "metadata.label"'
+                    );
+                    expect(getSpecErrorLocation(error)).toEqual({
+                        origin: "declaration",
+                        path: ["field"],
+                    });
+                    return true;
+                })
+            );
+        } finally {
+            view.dispose();
+        }
     }
 );
 
@@ -495,6 +598,7 @@ test.each([false, true])(
             type: /** @type {const} */ ("quantitative"),
         };
         const spec = {
+            name: "track",
             data: { url: "data.csv" },
             mark: /** @type {const} */ ("point"),
             encoding: { x: declaration },
@@ -526,6 +630,9 @@ test.each([false, true])(
         expect(entry).toMatchObject({
             status: "error",
             errorPhase: "processing",
+            message: expect.stringMatching(
+                /At "[^"]*track".*encoding channel "x"/
+            ),
             errorLocation: { origin: "encoding", path: ["field"] },
         });
         expect(consoleError).toHaveBeenCalledExactlyOnceWith(

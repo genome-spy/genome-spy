@@ -8,6 +8,36 @@ import {
 } from "./encoder.js";
 import { field } from "../utils/field.js";
 import { isExprRef } from "../paramRuntime/paramUtils.js";
+import { annotateSpecError, MissingFieldError } from "../utils/specError.js";
+
+/**
+ * Keeps the consuming view and the authored declaration on the same error.
+ *
+ * @param {Partial<Pick<import("../paramRuntime/viewParamRuntime.js").default, "getSpecLocation" | "ownerView">> | undefined} runtime
+ * @param {import("../spec/channel.js").Channel} channel
+ * @param {import("../spec/channel.js").FieldDefBase} declaration
+ * @returns {import("../utils/specError.js").ErrorContext | undefined}
+ */
+export function encodingFieldDiagnostic(runtime, channel, declaration) {
+    const location = runtime?.getSpecLocation?.(declaration, ["field"]);
+    const view = runtime?.ownerView;
+    if (!view) return location;
+
+    return (error) => {
+        const detail = error instanceof Error ? error.message : String(error);
+        const message =
+            error instanceof MissingFieldError
+                ? detail
+                : `Cannot read field ${JSON.stringify(declaration.field)}. ${detail}`;
+        return annotateSpecError(
+            new Error(
+                `At ${JSON.stringify(view.getPathString())} in encoding channel ${JSON.stringify(channel)}. ${message}`,
+                { cause: error }
+            ),
+            location
+        );
+    };
+}
 
 /**
  * Creates a raw accessor for a single channel definition branch and attaches
@@ -15,7 +45,7 @@ import { isExprRef } from "../paramRuntime/paramUtils.js";
  *
  * @param {import("../spec/channel.js").Channel} channel
  * @param {import("../spec/channel.js").ChannelDef | import("../spec/channel.js").Conditional<import("../spec/channel.js").ChannelDef>} channelDef
- * @param {Pick<import("../paramRuntime/viewParamRuntime.js").default, "createExpression"> & Partial<Pick<import("../paramRuntime/viewParamRuntime.js").default, "getSpecLocation">>} paramRuntime
+ * @param {Pick<import("../paramRuntime/viewParamRuntime.js").default, "createExpression"> & Partial<Pick<import("../paramRuntime/viewParamRuntime.js").default, "getSpecLocation" | "ownerView">>} paramRuntime
  * @param {import("../spec/channel.js").Type} [resolvedType] Inherited type for secondary positions.
  * @returns {import("../types/encoder.js").Accessor}
  */
@@ -96,10 +126,12 @@ export function createAccessor(
 
     if (isFieldDef(channelDef)) {
         try {
-            const location = paramRuntime?.getSpecLocation?.(channelDef, [
-                "field",
-            ]);
-            const read = field(channelDef.field, undefined, location);
+            const diagnostic = encodingFieldDiagnostic(
+                paramRuntime,
+                channel,
+                channelDef
+            );
+            const read = field(channelDef.field, undefined, diagnostic);
             const type = "type" in channelDef ? channelDef.type : resolvedType;
             // Typed arrays would otherwise coerce a missing null score to zero.
             const normalize =
@@ -116,7 +148,7 @@ export function createAccessor(
             accessor.fieldBinding = {
                 field: channelDef.field,
                 normalize,
-                location,
+                diagnostic,
             };
             return accessor;
         } catch (e) {

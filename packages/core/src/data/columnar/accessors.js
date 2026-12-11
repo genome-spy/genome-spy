@@ -31,7 +31,7 @@ export function bindRecord(block) {
 export function bindColumnarAccessor(block, accessor, readRecord) {
     const binding = accessor.fieldBinding;
     if (!binding) return (i) => accessor(readRecord(i));
-    const read = bindField(block, fieldPath(binding.field), binding.location);
+    const read = bindField(block, fieldPath(binding.field), binding.diagnostic);
     return binding.normalize
         ? (/** @type {number} */ i) => binding.normalize(read(i))
         : read;

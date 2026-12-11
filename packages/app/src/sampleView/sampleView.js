@@ -12,6 +12,7 @@ import Padding from "@genome-spy/core/view/layout/padding.js";
 import clamp from "@genome-spy/core/utils/clamp.js";
 import createDataSource from "@genome-spy/core/data/sources/dataSourceFactory.js";
 import { readDataSourceRows } from "@genome-spy/core/data/flowInit.js";
+import { cloneWithSpecOrigin } from "@genome-spy/core/utils/specOrigin.js";
 import UnitView from "@genome-spy/core/view/unitView.js";
 import SampleGroupView from "./sampleGroupView.js";
 import {
@@ -668,7 +669,9 @@ export default class SampleView extends ContainerView {
     }
 
     async initializeChildren() {
-        const childSpec = structuredClone(this.spec.spec);
+        const childSpec = this.context.getSpecOrigin
+            ? cloneWithSpecOrigin(this.spec.spec)
+            : structuredClone(this.spec.spec);
         childSpec.params ??= [];
         childSpec.params.push({
             name: "height",
