@@ -88,6 +88,35 @@ test("shares dictionary columns across selections and copies only when a batch n
     ]);
 });
 
+test("coalesces shared row selections across merge batches", () => {
+    const length = 10_000;
+    const block = {
+        length,
+        file: "shared",
+        columns: {
+            start: Uint32Array.from({ length }, (_, row) => length - 1 - row),
+        },
+    };
+    // Both samples are sorted by position and borrow the same reversed storage.
+    const even = Uint32Array.from(
+        { length: length / 2 },
+        (_, row) => length - 1 - row * 2
+    );
+    const odd = even.map((row) => row - 1);
+    const [group] = createMergeFacets({ field: "start" }).run(
+        [
+            { key: ["even"], blocks: [{ ...block, selection: even }] },
+            { key: ["odd"], blocks: [{ ...block, selection: odd }] },
+        ],
+        { groups: [{ key: ["group"], members: [["even"], ["odd"]] }] },
+        {}
+    );
+
+    expect(group.blocks).toHaveLength(1);
+    expect(group.blocks[0].columns).toBe(block.columns);
+    expect(group.blocks[0].selection).toEqual(block.columns.start);
+});
+
 test("batches interleaved complete rows while preserving ties and source layouts", () => {
     const first = packRows(
         [

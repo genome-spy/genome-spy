@@ -112,6 +112,24 @@ function mergeRuns(runs, position) {
                 })
             );
             blocks.push({ length, columns, file: block.file });
+            return;
+        }
+
+        const previous = blocks.at(-1);
+        if (
+            previous?.selection &&
+            previous.file === block.file &&
+            sharesRowStorage(previous, block)
+        ) {
+            // Both selections occupy adjacent ranges in the merge index buffer.
+            // Keep one output block so transforms allocate once for these columns.
+            blocks[blocks.length - 1] = {
+                ...previous,
+                selection: indices.subarray(
+                    start - previous.selection.length,
+                    end
+                ),
+            };
         } else {
             blocks.push({ ...block, selection: indices.subarray(start, end) });
         }
