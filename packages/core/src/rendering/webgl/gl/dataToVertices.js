@@ -4,6 +4,7 @@ import { isString } from "vega-util";
 import ArrayBuilder from "./arrayBuilder.js";
 import { SDF_PADDING } from "../fonts/bmFontMetrics.js";
 import {
+    getDiscreteRangeMapper,
     getEncoderDataAccessor,
     isValueDef,
 } from "../../../encoder/encoder.js";
@@ -101,6 +102,7 @@ export class GeometryBuilder {
                 discrete,
                 numComponents,
                 packedColor,
+                unscaledEnum,
             } = getAttributeAndArrayTypes(scale, channel, !!ce.categoryIndexer);
             const largeHpArray = [0, 0];
 
@@ -121,7 +123,9 @@ export class GeometryBuilder {
                   ? (value) => splitLargeHighPrecision(value, largeHpArray)
                   : packedColor
                     ? packCssColor
-                    : undefined;
+                    : unscaledEnum
+                      ? getDiscreteRangeMapper(channel)
+                      : undefined;
 
             const attributeName = makeAttributeName(sharedChannels ?? channel);
             for (const sharedChannel of sharedChannels ?? [channel]) {

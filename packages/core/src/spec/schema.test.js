@@ -1270,6 +1270,7 @@ describe("generated core schema", () => {
                     { start: 20, end: 80, direction: "+" },
                     { start: 20, end: 80, direction: "-" },
                     { start: 20, end: 80, direction: "both" },
+                    { start: 20, end: 80, direction: "none" },
                 ],
             },
             mark: "arrow",
@@ -1281,8 +1282,8 @@ describe("generated core schema", () => {
                     field: "direction",
                     type: "nominal",
                     scale: {
-                        domain: ["+", "-", "both"],
-                        range: ["forward", "reverse", "both"],
+                        domain: ["+", "-", "both", "none"],
+                        range: ["forward", "reverse", "both", "none"],
                     },
                 },
             },
@@ -1293,22 +1294,25 @@ describe("generated core schema", () => {
         );
     });
 
-    test("accepts bidirectional arrow values and rejects unknown directions", () => {
-        const markValueSpec = {
-            data: { values: [{ start: 20, end: 80 }] },
-            mark: { type: "arrow", direction: "both" },
-            encoding: {
-                x: { field: "start", type: "quantitative" },
-                x2: { field: "end" },
-                direction: { value: "both" },
-            },
-        };
-        expect(
-            validate(markValueSpec),
-            JSON.stringify(validate.errors, null, 2)
-        ).toBe(true);
+    test.each(["both", "none"])(
+        "accepts arrow direction %s and rejects unknown directions",
+        (direction) => {
+            const markValueSpec = {
+                data: { values: [{ start: 20, end: 80 }] },
+                mark: { type: "arrow", direction },
+                encoding: {
+                    x: { field: "start", type: "quantitative" },
+                    x2: { field: "end" },
+                    direction: { value: direction },
+                },
+            };
+            expect(
+                validate(markValueSpec),
+                JSON.stringify(validate.errors, null, 2)
+            ).toBe(true);
 
-        markValueSpec.mark.direction = "sideways";
-        expect(validate(markValueSpec)).toBe(false);
-    });
+            markValueSpec.mark.direction = "sideways";
+            expect(validate(markValueSpec)).toBe(false);
+        }
+    );
 });

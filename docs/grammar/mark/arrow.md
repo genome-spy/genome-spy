@@ -21,8 +21,13 @@ toward the secondary endpoint (`x2`, `y2`). The `direction` channel can
 override this and is often the most convenient way to map strand-like values
 such as `+` and `-` to `"forward"` and `"reverse"`. The `"both"` direction
 places equivalent arrowheads at both endpoints. Automatic direction scales use
-only `"forward"` and `"reverse"`; select `"both"` with an explicit mark value,
-encoding value, or scale range.
+only `"forward"` and `"reverse"`. Select `"both"` or `"none"` with an explicit
+mark value, encoding value, or scale range.
+
+Use `"none"` for a flat-ended stem. It skips arrowheads, repeated heads, and
+the start notch. A mark with `direction: "none"` and `stem: false` is invisible.
+You can mix `"none"`, `"forward"`, and `"reverse"` in one encoded layer to
+place a head on just the terminal segment of a multi-part shape.
 
 For a bidirectional arrow, `headSpacing` and `startNotch` are suppressed because
 neither a repeated direction nor a unique start is meaningful. Other head

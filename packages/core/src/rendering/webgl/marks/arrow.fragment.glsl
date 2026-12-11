@@ -126,6 +126,11 @@ float sdArrowHead(
 }
 
 float sdArrow(vec2 arrowPos, float arrowHalfLength, bool bidirectional) {
+    if (vDirection == DIRECTION_NONE) {
+        vec2 q = abs(arrowPos) - vec2(arrowHalfLength, vStemHalfWidth);
+        return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
+    }
+
     float stemDistance = sdStem(
         arrowPos,
         arrowHalfLength,

@@ -4,6 +4,7 @@ export const ARROW_DIRECTIONS = Object.freeze({
     forward: 0,
     reverse: 1,
     both: 2,
+    none: 3,
 });
 
 /**

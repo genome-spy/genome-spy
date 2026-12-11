@@ -315,6 +315,33 @@ describe("SoftwarePickingViewRenderingContext", () => {
         expect(buffer.read(50, 40)).toBe(0);
     });
 
+    test("picks a headless arrow within its flat ends", async () => {
+        const { view } = await createHeadlessEngine({
+            data: { values: [{}] },
+            mark: {
+                type: "arrow",
+                direction: "none",
+                headPlacement: "outside",
+                size: 10,
+                strokeWidth: 0,
+            },
+            encoding: {
+                x: { value: 0.2 },
+                x2: { value: 0.8 },
+                y: { value: 0.5 },
+            },
+        });
+        try {
+            const buffer = render(view);
+            expect(buffer.read(21, 54)).toBeGreaterThan(0);
+            expect(buffer.read(79, 54)).toBeGreaterThan(0);
+            expect(buffer.read(16, 50)).toBe(0);
+            expect(buffer.read(84, 50)).toBe(0);
+        } finally {
+            view.disposeSubtree();
+        }
+    });
+
     test("skips nonparticipating marks without allocating", async () => {
         const { view } = await createHeadlessEngine({
             data: { values: [{}] },

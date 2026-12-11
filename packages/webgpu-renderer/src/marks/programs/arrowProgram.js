@@ -63,6 +63,7 @@ ${POSITION_CLAMP_WGSL}
 const DIRECTION_FORWARD: u32 = 0u;
 const DIRECTION_REVERSE: u32 = 1u;
 const DIRECTION_BOTH: u32 = 2u;
+const DIRECTION_NONE: u32 = 3u;
 const HEAD_TRIANGLE: u32 = 0u;
 const HEAD_OPEN: u32 = 1u;
 const PLACEMENT_INSIDE: u32 = 0u;
@@ -333,7 +334,10 @@ fn effectiveHeadSlope(
     );
 }
 
-fn shade(in: VSOut) -> vec4<f32> {
+fn arrowDistance(in: VSOut) -> f32 {
+    if (in.direction == DIRECTION_NONE) {
+        return boxDistance(in.local, vec2<f32>(in.halfLength, in.stemHalfWidth));
+    }
     var p = in.local;
     let bidirectional = in.direction == DIRECTION_BOTH;
     if (in.direction == DIRECTION_REVERSE) {
@@ -398,7 +402,11 @@ fn shade(in: VSOut) -> vec4<f32> {
         }
     }
 
-    let d = min(stem, head);
+    return min(stem, head);
+}
+
+fn shade(in: VSOut) -> vec4<f32> {
+    let d = arrowDistance(in);
     if (pickingEnabled) {
         if (d >= in.strokeExtents.y) { discard; }
         return vec4<f32>(1.0);
@@ -425,17 +433,18 @@ fn vs_main(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> VS
         vec2<f32>(getScaled_x2Offset(i), getScaled_y2Offset(i)), i);
     var tangent = b - a;
     let lengthInPixels = length(tangent);
-    if (lengthInPixels == 0.0) {
+    let direction = u32(getScaled_direction(i));
+    let headless = direction == DIRECTION_NONE;
+    if (lengthInPixels == 0.0 || (headless && params.uStem == 0u)) {
         return culledArrow();
     }
     let axis = normalize(tangent);
     let normal = vec2<f32>(-axis.y, axis.x);
     let arrowSize = max(getScaled_size(i), params.uMinSize);
-    let headHalfWidth = max(params.uHeadWidth * arrowSize * 0.5, 0.0);
+    let headHalfWidth = select(max(params.uHeadWidth * arrowSize * 0.5, 0.0), 0.0, headless);
     let stemHalfWidth = select(-arrowSize * 0.5, arrowSize * 0.5, params.uStem != 0u);
-    let direction = u32(getScaled_direction(i));
     let bidirectional = direction == DIRECTION_BOTH;
-    let headRepeat = params.uHeadSpacing >= 0.0 && !bidirectional;
+    let headRepeat = params.uHeadSpacing >= 0.0 && !bidirectional && !headless;
     let headSlope = effectiveHeadSlope(
         lengthInPixels * 0.5,
         headHalfWidth,
@@ -450,7 +459,7 @@ fn vs_main(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> VS
         headSlope,
         params.uHeadShape == HEAD_OPEN
     );
-    let headStrokeWidth = select(0.0, abs(stemHalfWidth) * 2.0, params.uHeadShape == HEAD_OPEN);
+    let headStrokeWidth = select(0.0, abs(stemHalfWidth) * 2.0, params.uHeadShape == HEAD_OPEN && !headless);
     let outsideHeadOffset = select(
         0.0,
         headNotchOffset(

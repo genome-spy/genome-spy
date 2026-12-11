@@ -19,6 +19,8 @@ for (const dpr of [1, 2]) {
         expect(result.revealedPicks).toEqual([77, null]);
         expect(result.clippedPicks).toEqual([77, null]);
         expect(result.outsidePicks).toEqual([77, null]);
+        expect(result.headlessPicks).toEqual([77, 77, null, null]);
+        expect(result.hiddenHeadless).toEqual([false, null]);
         expect(result.zeroLength).toEqual([false, null]);
         for (const common of result.common) {
             expect(common.visible).toBe(true);
@@ -76,10 +78,11 @@ test("arrow scene retains opacity and stroke controls together", async ({
 
 /** @param {number} dpr */
 async function renderArrows(dpr) {
-    const [{ createRenderer }, { arrowMark }] = await Promise.all([
-        import("/src/index.js"),
-        import("/src/marks/arrow.js"),
-    ]);
+    const [{ createRenderer }, { arrowMark, ARROW_DIRECTIONS }] =
+        await Promise.all([
+            import("/src/index.js"),
+            import("/src/marks/arrow.js"),
+        ]);
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = 64 * dpr;
     document.body.append(canvas);
@@ -452,6 +455,22 @@ async function renderArrows(dpr) {
             (await capture()).some((v) => v !== 0),
             await renderer.pick(8, cy),
         ];
+        set({ x2: 56, direction: ARROW_DIRECTIONS.none });
+        mark.properties.headPlacement.set("outside");
+        mark.properties.startNotch.set(true);
+        mark.properties.headSpacing.set(2);
+        await capture();
+        const headlessPicks = [
+            await renderer.pick(9, cy + 3),
+            await renderer.pick(55, cy + 3),
+            await renderer.pick(6, cy),
+            await renderer.pick(58, cy),
+        ];
+        mark.properties.stem.set(false);
+        const hiddenHeadless = [
+            (await capture()).some(Boolean),
+            await renderer.pick(32, cy),
+        ];
         return {
             samples,
             repeatErrors,
@@ -464,6 +483,8 @@ async function renderArrows(dpr) {
             revealedPicks,
             clippedPicks,
             outsidePicks,
+            headlessPicks,
+            hiddenHeadless,
             zeroLength,
             validation:
                 (await renderer.device.popErrorScope())?.message ?? null,

@@ -629,7 +629,7 @@ export type SecondaryOffsetDef =
 
 export type ShapeDef = MarkPropDef<string | null, TypeForShape>;
 
-export type ArrowDirection = "forward" | "reverse" | "both";
+export type ArrowDirection = "forward" | "reverse" | "both" | "none";
 
 export type DirectionDef =
     | (ScaleFieldDef<TypeForShape> & FormatMixins)

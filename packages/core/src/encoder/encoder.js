@@ -735,16 +735,22 @@ export function getDiscreteRange(channel) {
                 "+",
             ];
         case "direction":
-            return ["forward", "reverse", "both"];
+            return ["forward", "reverse", "both", "none"];
         default:
     }
 }
+
+/** @type {Map<import("../spec/channel.js").Channel, (value: any) => number>} */
+const discreteRangeMappers = new Map();
 
 /**
  * @param {import("../spec/channel.js").Channel} channel
  * @returns {function(any):number}
  */
 export function getDiscreteRangeMapper(channel) {
+    const cached = discreteRangeMappers.get(channel);
+    if (cached) return cached;
+
     if (!isDiscreteChannel(channel)) {
         throw new Error("Not a discrete channel: " + channel);
     }
@@ -753,12 +759,14 @@ export function getDiscreteRangeMapper(channel) {
         getDiscreteRange(channel).map((value, i) => [value, i])
     );
 
-    return (value) => {
-        // TODO: Memoize previous
+    /** @param {any} value */
+    const mapper = (value) => {
         const mapped = valueMap.get(value);
         if (mapped !== undefined) {
             return mapped;
         }
         throw new Error(`Invalid value for "${channel}" channel: ${value}`);
     };
+    discreteRangeMappers.set(channel, mapper);
+    return mapper;
 }

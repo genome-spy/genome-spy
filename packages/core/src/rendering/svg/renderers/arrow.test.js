@@ -5,6 +5,47 @@ import { createHeadlessEngine } from "../../../genomeSpy/headlessBootstrap.js";
 import { createSvg } from "../index.js";
 
 describe("SVG arrow renderer", () => {
+    test.each([true, false])(
+        "exports a headless arrow with stem %s",
+        async (stem) => {
+            const { view } = await createHeadlessEngine({
+                data: { values: [{}] },
+                mark: {
+                    type: "arrow",
+                    direction: "none",
+                    size: 10,
+                    fill: "black",
+                    stroke: null,
+                    headPlacement: "outside",
+                    startNotch: true,
+                    headSpacing: 2,
+                    stem,
+                },
+                encoding: {
+                    x: { value: 0.2 },
+                    x2: { value: 0.8 },
+                    y: { value: 0.5 },
+                },
+            });
+            try {
+                const { svg } = createSvg({
+                    viewRoot: view,
+                    logicalWidth: 100,
+                    logicalHeight: 100,
+                    background: null,
+                });
+                const paths = Array.from(
+                    svg.querySelectorAll('[data-mark-type="arrow"] path')
+                );
+                expect(paths.map((path) => path.getAttribute("d"))).toEqual(
+                    stem ? ["M 80 50 L 80 55 L 20 55 L 20 45 L 80 45 Z"] : []
+                );
+            } finally {
+                view.disposeSubtree();
+            }
+        }
+    );
+
     test("exports basic forward and reverse arrows as paths", async () => {
         const { view } = await createHeadlessEngine({
             data: {

@@ -840,6 +840,8 @@ function makeFunctionCall(name, ...args) {
  */
 export function getAttributeAndArrayTypes(scale, channel, categoryIds = false) {
     const packedColor = scale?.type === "null" && isColorChannel(channel);
+    const unscaledEnum =
+        (!scale || scale.type === "null") && isDiscreteChannel(channel);
     const discrete = scale && isDiscrete(scale.type);
     const hp = scale && isIndexLikeDomainType(scale.type);
     const largeHp = hp && isLargeIndexDomain(scale.domain());
@@ -861,6 +863,7 @@ export function getAttributeAndArrayTypes(scale, channel, categoryIds = false) {
         hp,
         largeHp,
         packedColor,
+        unscaledEnum,
     });
 }
 

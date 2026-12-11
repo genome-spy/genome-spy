@@ -33,6 +33,7 @@ import {
  * @prop {number} headRepeatFootprint
  * @prop {number} geometryLength
  * @prop {boolean} bidirectional
+ * @prop {boolean} headless
  * @prop {boolean} stemContainsHead
  * @prop {"triangle" | "open"} renderedHeadShape
  * @prop {boolean} headShapeFallback
@@ -102,7 +103,9 @@ export function visitArrowInstances(
                       skeleton.normal,
                       skeleton.stemHalfWidth,
                       skeleton.rHeadSlope,
-                      properties.startNotch && !skeleton.bidirectional,
+                      properties.startNotch &&
+                          !skeleton.bidirectional &&
+                          !skeleton.headless,
                       skeleton.bidirectional
                   )
                 : null;
@@ -212,6 +215,7 @@ export function visitArrowSkeletonInstances(
         headRepeatFootprint: 0,
         geometryLength: 0,
         bidirectional: false,
+        headless: false,
         stemContainsHead: false,
         renderedHeadShape: "triangle",
         headShapeFallback: false,
@@ -222,6 +226,8 @@ export function visitArrowSkeletonInstances(
         projectXRange(datum, xRange);
         projectYRange(datum, yRange);
         const direction = resolveDirection(encoders.direction, datum);
+        const headless = direction == "none";
+        if (headless && !properties.stem) continue;
         const reverse = direction == "reverse";
         const bidirectional = direction == "both";
         let tailX = reverse ? xRange[1] : xRange[0];
@@ -242,25 +248,35 @@ export function visitArrowSkeletonInstances(
             properties.minSize
         );
         const stemHalfWidth = size / 2;
-        const headHalfWidth = Math.max(properties.headWidth * size, 0) / 2;
-        const rHeadSlope = effectiveHeadSlope({
-            segmentLength,
-            headHalfWidth,
-            stemHalfWidth: properties.stem ? stemHalfWidth : -stemHalfWidth,
-            configuredRHeadSlope: properties.configuredRHeadSlope,
-            configuredRHeadNotchSlope: properties.configuredRHeadNotchSlope,
-            headRepeat: properties.repeatHeads && !bidirectional,
-            headPlacement: properties.headPlacement,
-            startNotch: properties.startNotch && !bidirectional,
-            minStemLength: properties.minStemLength,
-            headShape: properties.headShape,
-            bidirectional,
-        });
+        const headHalfWidth = headless
+            ? 0
+            : Math.max(properties.headWidth * size, 0) / 2;
+        const headRepeat =
+            properties.repeatHeads && !bidirectional && !headless;
+        const rHeadSlope = headless
+            ? 0
+            : effectiveHeadSlope({
+                  segmentLength,
+                  headHalfWidth,
+                  stemHalfWidth: properties.stem
+                      ? stemHalfWidth
+                      : -stemHalfWidth,
+                  configuredRHeadSlope: properties.configuredRHeadSlope,
+                  configuredRHeadNotchSlope:
+                      properties.configuredRHeadNotchSlope,
+                  headRepeat,
+                  headPlacement: properties.headPlacement,
+                  startNotch: properties.startNotch && !bidirectional,
+                  minStemLength: properties.minStemLength,
+                  headShape: properties.headShape,
+                  bidirectional,
+              });
         const rHeadNotchSlope =
             properties.headShape == "open"
                 ? rHeadSlope
                 : Math.min(properties.configuredRHeadNotchSlope, rHeadSlope);
-        const headStrokeWidth = properties.headShape == "open" ? size : 0;
+        const headStrokeWidth =
+            !headless && properties.headShape == "open" ? size : 0;
         const outsideHeadOffset =
             properties.headPlacement == "outside"
                 ? headNotchOffset(
@@ -319,13 +335,12 @@ export function visitArrowSkeletonInstances(
                 : "triangle";
         const headRepeatFootprint =
             headAxisLength + headStrokeWidth / Math.hypot(rHeadSlope, 1);
-        const repeatSpacing =
-            !properties.repeatHeads || bidirectional
-                ? Infinity
-                : Math.max(
-                      (properties.headSpacing ?? 0) * size,
-                      headRepeatFootprint
-                  );
+        const repeatSpacing = !headRepeat
+            ? Infinity
+            : Math.max(
+                  (properties.headSpacing ?? 0) * size,
+                  headRepeatFootprint
+              );
 
         instance.datum = datum;
         setPoint(instance.tail, tailX, tailY);
@@ -345,13 +360,15 @@ export function visitArrowSkeletonInstances(
         instance.headRepeatFootprint = headRepeatFootprint;
         instance.geometryLength = Math.hypot(tipX - tailX, tipY - tailY);
         instance.bidirectional = bidirectional;
+        instance.headless = headless;
         instance.stemContainsHead =
             properties.stem &&
             renderedHeadShape == "triangle" &&
             (!properties.repeatHeads || bidirectional) &&
             headHalfWidth <= stemHalfWidth;
         instance.renderedHeadShape = renderedHeadShape;
-        instance.headShapeFallback = renderedHeadShape != properties.headShape;
+        instance.headShapeFallback =
+            !headless && renderedHeadShape != properties.headShape;
         visitor(instance);
     }
     return instanceCount;
@@ -360,7 +377,7 @@ export function visitArrowSkeletonInstances(
 /**
  * @param {import("../../../types/encoder.js").Encoder} encoder
  * @param {object} datum
- * @returns {"forward" | "reverse" | "both"}
+ * @returns {import("../../../spec/channel.js").ArrowDirection}
  */
 function resolveDirection(encoder, datum) {
     const direction = encodeString(encoder, datum);
@@ -368,6 +385,7 @@ function resolveDirection(encoder, datum) {
         case "forward":
         case "reverse":
         case "both":
+        case "none":
             return direction;
         default:
             throw new Error(
@@ -381,6 +399,8 @@ function resolveDirection(encoder, datum) {
  * @param {(x: number, y: number, tangent: ArrowPoint, normal: ArrowPoint) => void} visitor
  */
 export function visitArrowHeadPositions(instance, visitor) {
+    if (instance.headless) return;
+
     if (instance.bidirectional && !instance.stemContainsHead) {
         visitor(
             instance.tail.x,

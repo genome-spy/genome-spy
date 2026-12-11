@@ -123,10 +123,12 @@ describe("direction channel", () => {
             "forward",
             "reverse",
             "both",
+            "none",
         ]);
         expect(mapper("forward")).toBe(0);
         expect(mapper("reverse")).toBe(1);
         expect(mapper("both")).toBe(2);
+        expect(mapper("none")).toBe(3);
     });
 
     test("rejects unknown directions", () => {

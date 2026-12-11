@@ -33,6 +33,7 @@ import {
 } from "../gl/glslScaleGenerator.js";
 import {
     findChannelDefWithScale,
+    getDiscreteRangeMapper,
     getEncoderDataAccessor,
     getPrimaryChannel,
     getSecondaryChannel,
@@ -682,7 +683,7 @@ export default class WebGLMark {
                 dynamicMarkUniforms.push(uniformGlsl);
                 scaleCode.push(accessorGlsl);
 
-                const { largeHp, discrete, packedColor } =
+                const { largeHp, discrete, packedColor, unscaledEnum } =
                     getAttributeAndArrayTypes(scale, channel);
 
                 /**
@@ -698,7 +699,9 @@ export default class WebGLMark {
                       ? splitLargeHighPrecision
                       : packedColor
                         ? packCssColor
-                        : (d) => +d;
+                        : unscaledEnum
+                          ? getDiscreteRangeMapper(channel)
+                          : (d) => +d;
 
                 this.#callAfterShaderCompilation.push(() => {
                     this.registerMarkUniformValue(uniformName, datum, adjuster);

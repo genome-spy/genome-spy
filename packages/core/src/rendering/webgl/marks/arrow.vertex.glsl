@@ -198,10 +198,11 @@ void main(void) {
 
     float direction = getScaled_direction();
     bool bidirectional = direction == DIRECTION_BOTH;
+    bool headless = direction == DIRECTION_NONE;
 
     vec2 segmentInPixels = (b - a) * uViewportSize;
     float segmentLength = length(segmentInPixels);
-    if (segmentLength <= 0.0) {
+    if (segmentLength <= 0.0 || (headless && !uStem)) {
         gl_Position = vec4(0.0, 0.0, 0.0, 1.0);
         return;
     }
@@ -211,15 +212,15 @@ void main(void) {
     vHalfStrokeWidth = strokeWidth / 2.0;
 
     float arrowSize = max(getScaled_size(), uMinSize);
-    float headHalfWidth = resolveHeadHalfWidth(arrowSize);
+    float headHalfWidth = headless ? 0.0 : resolveHeadHalfWidth(arrowSize);
     float stemHalfWidth = resolveStemHalfWidth(arrowSize);
     float physicalStemHalfWidth = abs(stemHalfWidth);
-    float headStrokeWidth = uHeadShape == HEAD_SHAPE_OPEN
+    float headStrokeWidth = !headless && uHeadShape == HEAD_SHAPE_OPEN
         ? physicalStemHalfWidth * 2.0
         : 0.0;
     float configuredRHeadSlope = 1.0 / uHeadSlope;
     float configuredRHeadNotchSlope = 1.0 / uHeadNotchSlope;
-    bool headRepeat = uHeadSpacing >= 0.0 && !bidirectional;
+    bool headRepeat = uHeadSpacing >= 0.0 && !bidirectional && !headless;
     float rHeadSlope = effectiveHeadSlope(
         segmentLength * 0.5,
         headHalfWidth,

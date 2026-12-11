@@ -150,7 +150,7 @@ function renderArrow(baseMark, options) {
         baseMark
     );
     const properties = resolveArrowProperties(mark);
-    const headQuad = Array(8).fill(0);
+    const quad = Array(8).fill(0);
     return visitArrowSkeletonInstances(
         mark,
         properties,
@@ -158,6 +158,21 @@ function renderArrow(baseMark, options) {
         (instance) => {
             const id = getPickingId(mark, instance.datum);
             const strokePadding = instance.strokeWidth / 2;
+            if (instance.headless) {
+                const { tip, tail, tangent, normal, stemHalfWidth } = instance;
+                setOrientedQuad(
+                    quad,
+                    tip.x + tangent.x * strokePadding,
+                    tip.y + tangent.y * strokePadding,
+                    tail.x - tangent.x * strokePadding,
+                    tail.y - tangent.y * strokePadding,
+                    normal.x,
+                    normal.y,
+                    stemHalfWidth + strokePadding
+                );
+                options.rasterizer.fillConvexPolygon(id, quad);
+                return;
+            }
             if (properties.stem) {
                 options.rasterizer.strokeSegment(
                     id,
@@ -177,7 +192,7 @@ function renderArrow(baseMark, options) {
                 const backX = tipX - tangent.x * backDistance;
                 const backY = tipY - tangent.y * backDistance;
                 setOrientedQuad(
-                    headQuad,
+                    quad,
                     frontX,
                     frontY,
                     backX,
@@ -186,7 +201,7 @@ function renderArrow(baseMark, options) {
                     normal.y,
                     halfWidth
                 );
-                options.rasterizer.fillConvexPolygon(id, headQuad);
+                options.rasterizer.fillConvexPolygon(id, quad);
             });
         }
     );
