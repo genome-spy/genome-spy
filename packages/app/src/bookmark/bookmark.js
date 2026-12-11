@@ -1,4 +1,5 @@
 import { html } from "lit";
+import deepEqual from "@genome-spy/core/utils/deepEqual.js";
 import "../components/dialogs/bookmarkInfoBox.js";
 import { showMessageDialog } from "../components/generic/messageDialog.js";
 import { showDialog } from "../components/generic/baseDialog.js";
@@ -50,18 +51,25 @@ export function resetToDefaultState(app) {
 export async function restoreBookmark(entry, app) {
     try {
         if (entry.actions) {
-            if (app.provenance.isUndoable()) {
-                app.provenance.activateInitialState();
-                await app.getSampleView?.()?.awaitMetadataReady();
+            if (
+                !deepEqual(
+                    entry.actions,
+                    app.provenance.getBookmarkableActionHistory()
+                )
+            ) {
+                if (app.provenance.isUndoable()) {
+                    app.provenance.activateInitialState();
+                    await app.getSampleView?.()?.awaitMetadataReady();
+                }
+                if (!app.intentPipeline) {
+                    throw new Error(
+                        "Intent pipeline is required to restore bookmarks."
+                    );
+                }
+                await app.intentPipeline.submit(entry.actions, {
+                    submissionKind: "bookmark",
+                });
             }
-            if (!app.intentPipeline) {
-                throw new Error(
-                    "Intent pipeline is required to restore bookmarks."
-                );
-            }
-            await app.intentPipeline.submit(entry.actions, {
-                submissionKind: "bookmark",
-            });
             await app.paramProvenanceBridge?.whenApplied();
         }
 

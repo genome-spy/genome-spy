@@ -63,9 +63,10 @@ dialogs and error recovery choices.
   - Provenance actions (sample operations)
   - Scale domains (zoom/pan state)
   - View settings (visibility overrides)
-- Restoring a bookmark resets provenance to the initial state and replays the
-  actions (now via `IntentPipeline` when available), then applies scale domains
-  and view settings. The same structure backs URL hash state.
+- Restoring a bookmark with a different action history resets provenance to the
+  initial state and replays the actions via `IntentPipeline`. A matching history
+  reuses the active cohort. The restore still applies view settings and scale
+  domains and rebuilds attached plots. The same structure backs URL hash state.
 
 ## SampleView and attribute info
 

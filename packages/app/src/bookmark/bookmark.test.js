@@ -8,6 +8,8 @@ import SimpleBookmarkDatabase from "./simpleBookmarkDatabase.js";
  * @param {Record<string, any>} [overrides.storeState]
  * @param {() => Promise<void>} [overrides.submit]
  * @param {boolean} [overrides.undoable]
+ * @param {import("./databaseSchema.js").BookmarkEntry["actions"]} [overrides.activeActions]
+ * @param {Map<string, { zoomTo: (domain: number[]) => Promise<void> }>} [overrides.namedScales]
  * @param {() => Promise<any>} [overrides.getAgentApi]
  * @param {() => any} [overrides.getSampleView]
  * @param {() => void} [overrides.onReset]
@@ -31,29 +33,31 @@ function createBookmarkRestoreApp(overrides = {}) {
             getAgentApi: overrides.getAgentApi,
             provenance: {
                 isUndoable: () => overrides.undoable ?? false,
+                getBookmarkableActionHistory: () =>
+                    overrides.activeActions ?? [],
                 activateInitialState: vi.fn(() => overrides.onReset?.()),
                 activateState: vi.fn(),
             },
             genomeSpy: {
-                getNamedScaleResolutions: () => new Map(),
+                getNamedScaleResolutions: () =>
+                    overrides.namedScales ?? new Map(),
             },
         })
     );
 }
 
 describe("bookmark restore", () => {
-    it("resets provenance and submits actions through the intent pipeline", async () => {
-        // Non-obvious: we stub only the pieces used by restoreBookmark.
+    it("resets and replays when an action payload differs", async () => {
         /** @type {import("./databaseSchema.js").BookmarkEntry} */
         const entry = {
             name: "test-bookmark",
             actions: /** @type {any} */ ([
                 { type: "sample/add", payload: { value: 1 } },
-                { type: "sample/add", payload: { value: 2 } },
             ]),
         };
 
-        const app = createBookmarkRestoreApp({ undoable: true });
+        const activeActions = [{ type: "sample/add", payload: { value: 2 } }];
+        const app = createBookmarkRestoreApp({ undoable: true, activeActions });
 
         await restoreBookmark(entry, app);
 
@@ -104,10 +108,14 @@ describe("bookmark restore", () => {
         expect(calls).toEqual(["reset", "metadata-ready", "submit"]);
     });
 
-    it("rebuilds plot attachments after restoring bookmark state", async () => {
+    it("restores the view and plots without replaying matching actions", async () => {
+        const activeActions = [{ type: "sample/add", payload: { value: 1 } }];
         /** @type {import("./databaseSchema.js").BookmarkEntry} */
         const entry = {
             name: "plot-bookmark",
+            actions: structuredClone(activeActions),
+            viewSettings: { visibilities: { expression: true } },
+            scaleDomains: { position: [1, 2] },
             plots: [
                 {
                     kind: "sample_attribute_plot",
@@ -125,7 +133,11 @@ describe("bookmark restore", () => {
             kind: "sample_attribute_plot",
             title: "Boxplot of score",
         }));
+        const zoomTo = vi.fn(async () => undefined);
         const app = createBookmarkRestoreApp({
+            undoable: true,
+            activeActions,
+            namedScales: new Map([["position", { zoomTo }]]),
             getAgentApi: vi.fn(async () => ({
                 buildSampleAttributePlot,
             })),
@@ -133,6 +145,13 @@ describe("bookmark restore", () => {
 
         const results = await restoreBookmark(entry, app);
 
+        expect(app.provenance.activateInitialState).not.toHaveBeenCalled();
+        expect(app.intentPipeline.submit).not.toHaveBeenCalled();
+        expect(app.paramProvenanceBridge.whenApplied).toHaveBeenCalled();
+        expect(app.viewVisibility.restoreChoices).toHaveBeenCalledWith(
+            entry.viewSettings
+        );
+        expect(zoomTo).toHaveBeenCalledWith(entry.scaleDomains.position);
         expect(buildSampleAttributePlot).toHaveBeenCalledWith(
             entry.plots[0].definition
         );
