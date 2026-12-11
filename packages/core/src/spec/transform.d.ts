@@ -960,11 +960,12 @@ export interface SampleParams extends TransformParamsBase {
     type: "sample";
 
     /**
-     * The maximum sample size.
+     * The maximum number of rows per facet. An expression can update the limit
+     * as parameters change. The limit must be a positive integer.
      *
      * **Default:** `500`
      */
-    size?: number;
+    size?: number | ExprRef;
 }
 
 export interface MeasureTextParams extends TransformParamsBase {

@@ -266,7 +266,7 @@ function createOperator(
             return createLinearizeGenomicCoordinate(spec, input, locate);
         }
         case "sample":
-            return createSample(spec);
+            return createSample(spec, compile);
         case "aggregate":
             return createAggregate(spec, (property, index) =>
                 view.paramRuntime.getSpecLocation(spec, [property, index])

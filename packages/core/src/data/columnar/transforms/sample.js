@@ -1,15 +1,23 @@
 import { blockRows, selectBlockRuns } from "../blockRows.js";
 import { rowCount } from "../block.js";
+import { bindScalar } from "../expressions/scalar.js";
 import ReservoirSlots from "../kernels/reservoirSlots.js";
 
-/** @param {{size?: number}} [spec] @param {() => number} [random] @returns {import("../graph.js").Operator} */
-export function createSample({ size = 500 } = {}, random = Math.random) {
-    const limit = size || 500;
-    if (!Number.isInteger(limit) || limit < 1)
-        throw new Error("Sample size must be a positive integer.");
+/**
+ * @param {Pick<import("../../../spec/transform.js").SampleParams, "size">} [spec]
+ * @param {import("../expressions/scalar.js").ExpressionCompiler} [compile]
+ * @param {() => number} [random]
+ * @returns {import("../graph.js").Operator}
+ */
+export function createSample({ size } = {}, compile, random = Math.random) {
+    const sampleSize = bindScalar(size || 500, compile);
     return {
         name: "sample",
-        run(table) {
+        parameters: sampleSize.parameters,
+        run(table, values) {
+            const limit = sampleSize.read(values);
+            if (!Number.isInteger(limit) || limit < 1)
+                throw new Error("Sample size must be a positive integer.");
             return table.map((facet) => {
                 const count = facet.blocks.reduce(
                     (sum, block) => sum + rowCount(block),
