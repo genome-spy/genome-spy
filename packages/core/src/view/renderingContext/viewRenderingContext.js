@@ -1,5 +1,7 @@
 /**
  * @typedef {import("../view.js").default} View
+ * @typedef {import("../layout/rectangle.js").default} Rectangle
+ * @typedef {{owner: object, coords: Rectangle, clipRect: Rectangle}} SampleFacetBatchBounds
  */
 export default class ViewRenderingContext {
     /**
@@ -13,8 +15,9 @@ export default class ViewRenderingContext {
     /**
      * Opens a scope containing repeated renders of the same view hierarchy for
      * SampleView facets. Rendering contexts may use the scope for batching.
+     * @param {SampleFacetBatchBounds} [bounds] Shared pane bounds for layout motion.
      */
-    beginSampleFacetBatch() {
+    beginSampleFacetBatch(bounds) {
         //
     }
 

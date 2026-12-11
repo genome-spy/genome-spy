@@ -136,3 +136,18 @@ defaults. The public canvas size still reports width and height.
 
 All 6,007 tests and Core and App type checks passed. The resize diff adds 38 net
 non-comment production JavaScript lines over bcaa0a7f1, down from 60.
+
+## Sample pane motion when the displayed cohort changes
+
+The sample facet batch supplies its shared content and clip rectangles using the
+live location manager as a stable identity. Match those two rectangles once at
+the completed layout boundary and reuse them for draw commands and public bounds
+that reference them. Other placements still match by owner and occurrence.
+Bookmark restoration can publish its destination rows at the start of the
+motion. Verify both the layout replay and the MCCA bookmark that changes 590
+rows to four.
+
+In Chromium with WebGL, the copy ratios, mutations, clips, and selection shared
+the same bounds across ten horizontal positions moving into Bookmark 6 and eight
+positions moving back to the full cohort. The layout replay test covers the
+immediate row replacement and reversal while the clip is still inset.
