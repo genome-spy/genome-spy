@@ -12,6 +12,10 @@ the same specifications from Python chart definitions. If you are analyzing an
 existing GenomeSpy App, see [Analyzing Sample
 Collections](sample-collections/analyzing.md).
 
+For help authoring specifications with an agent, see
+[Using GenomeSpy with coding agents](using-genomespy-with-coding-agents.md) and
+the [plain-text documentation index](https://genomespy.app/docs/llms.txt).
+
 ## Try a JSON specification in the Playground
 
 The [Playground](https://genomespy.app/playground/) lets you edit a JSON

@@ -201,7 +201,7 @@ position (`pos`) fields as follows:
     "x": {
       "chrom": "Chr",
       "pos": "Pos",
-      "offset": -1.0,
+      "offset": 1,
       "type": "locus"
     },
     ...
@@ -231,8 +231,8 @@ linearized. The `offset` property is explained [below](#coordinate-counting).
 ## Coordinate counting
 
 The `offset` property allows for aligning and adjusting for different coordinate
-notations: zero or one based, closed or half-open. The offset is added to the
-final coordinate.
+notations: zero or one based, closed or half-open. GenomeSpy subtracts the offset
+from the input position. For a one-based position, use `"offset": 1`.
 
 GenomeSpy's [`"locus"`](scale.md#locus-scale) scale expects
 **half-open**, **zero-based** coordinates.

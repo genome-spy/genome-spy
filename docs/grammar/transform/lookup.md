@@ -128,3 +128,5 @@ chromosome table at every zoom level. Lookup keys match exactly, so use the
 assembly's chromosome names, such as `chr1` for hg38.
 
 EXAMPLE examples/docs/grammar/transform/lookup/gwas-manhattan.json height=245
+
+[Download the Manhattan plot JSON](../../example-specs/docs/grammar/transform/lookup/gwas-manhattan.json).

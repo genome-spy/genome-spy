@@ -11,6 +11,10 @@ and a high-performance, WebGL-powered graphics renderer.
 
 Documentation and examples can be found at https://genomespy.app/
 
+For agent-assisted authoring, see
+[Using GenomeSpy with coding agents](https://genomespy.app/docs/using-genomespy-with-coding-agents/)
+and the [plain-text documentation index](https://genomespy.app/docs/llms.txt).
+
 ## Monorepo
 
 GenomeSpy is organized into [npm workspaces](./packages/).
