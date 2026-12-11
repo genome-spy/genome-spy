@@ -482,7 +482,10 @@ export default class GenomeSpy {
 
         return createViewContext({
             dataFlow,
-            layoutMotion: this.#layoutMotion,
+            layoutMotion:
+                this.options.layoutTransitions === false
+                    ? undefined
+                    : this.#layoutMotion,
             getMarkRenderingDebugState:
                 this.#renderingBackend.getMarkRenderingDebugState,
             animator: this.animator,

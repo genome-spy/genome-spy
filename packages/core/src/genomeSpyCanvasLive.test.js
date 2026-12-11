@@ -271,6 +271,51 @@ test("content-height visibility changes grow before motion and shrink after it",
     }
 });
 
+test.each([
+    { layoutTransitions: false, reducedMotion: false },
+    { layoutTransitions: true, reducedMotion: true },
+])(
+    "settles layout immediately with layoutTransitions=$layoutTransitions and reduced motion=$reducedMotion",
+    async ({ layoutTransitions, reducedMotion }) => {
+        vi.stubGlobal("matchMedia", (/** @type {string} */ query) => ({
+            matches:
+                reducedMotion && query === "(prefers-reduced-motion: reduce)",
+            addEventListener() {},
+            removeEventListener() {},
+        }));
+
+        const container = document.createElement("div");
+        document.body.appendChild(container);
+        const api = await embed(
+            container,
+            {
+                padding: 0,
+                spacing: 0,
+                data: { values: [{}] },
+                vconcat: ["hide", "keep"].map((name) => ({
+                    name,
+                    width: 120,
+                    height: 40,
+                    mark: "rect",
+                })),
+            },
+            { renderer: "canvas", layoutTransitions }
+        );
+        try {
+            runAnimationFrame(0);
+            expect(api.getLogicalCanvasSize().height).toBe(80);
+
+            await api.views.get(track("hide")).visibility.setOverride(false);
+            runAnimationFrame(16);
+            expect(api.getLogicalCanvasSize().height).toBe(40);
+            expect(api.views.getLayoutBounds(track("keep")).y).toBe(0);
+        } finally {
+            api.finalize();
+            container.remove();
+        }
+    }
+);
+
 test("reordered drawing remains clipped to a scroll viewport during interruption", async () => {
     const container = document.createElement("div");
     document.body.appendChild(container);
