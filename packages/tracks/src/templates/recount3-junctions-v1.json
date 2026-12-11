@@ -1,0 +1,149 @@
+{
+  "data": {
+    "lazy": {
+      "type": "bigbed",
+      "url": {
+        "expr": "trackUrl"
+      },
+      "windowSize": 100000
+    }
+  },
+  "height": 80,
+  "layer": [
+    {
+      "encoding": {
+        "x": {
+          "chrom": "chrom",
+          "type": "locus",
+          "pos": "chromStart",
+          "axis": {
+            "title": null
+          }
+        },
+        "x2": {
+          "chrom": "chrom",
+          "pos": "chromEnd"
+        },
+        "y": {
+          "datum": 0.72,
+          "type": "quantitative",
+          "scale": {
+            "domain": [0, 1]
+          },
+          "axis": null
+        },
+        "y2": {
+          "datum": 0.13
+        },
+        "color": {
+          "field": "motifClass",
+          "type": "nominal",
+          "scale": {
+            "domain": ["GT/AG", "GC/AG", "AT/AC", "Other"],
+            "range": ["#657c9d", "#608d83", "#b08368", "#83858d"]
+          },
+          "legend": {
+            "direction": "horizontal",
+            "orient": "bottom",
+            "title": "Splice motif"
+          }
+        },
+        "tooltip": [
+          {
+            "field": "name",
+            "type": "nominal",
+            "title": "Junction ID"
+          },
+          {
+            "field": "strand",
+            "type": "nominal",
+            "title": "Strand"
+          },
+          {
+            "field": "sjPair",
+            "type": "nominal",
+            "title": "Reported motif pair"
+          },
+          {
+            "field": "readcount",
+            "type": "quantitative",
+            "title": "Supporting split reads"
+          },
+          {
+            "field": "samplecount",
+            "type": "quantitative",
+            "title": "Supporting samples"
+          },
+          {
+            "field": "chrom",
+            "type": "nominal",
+            "title": "Chromosome"
+          },
+          {
+            "field": "chromStart",
+            "type": "quantitative",
+            "title": "Start (0-based)"
+          },
+          {
+            "field": "chromEnd",
+            "type": "quantitative",
+            "title": "End (exclusive)"
+          }
+        ]
+      },
+      "mark": {
+        "type": "link",
+        "clampApex": true,
+        "linkShape": "dome",
+        "minPickingSize": 6,
+        "orient": "vertical",
+        "size": 1.5
+      },
+      "opacity": {
+        "expr": "if(((domain('x')[1] - domain('x')[0]) <= 100000),1,0)"
+      },
+      "transform": [
+        {
+          "type": "formula",
+          "as": "motifClass",
+          "expr": "if((indexof(['GT/AG','CT/AC'],datum.sjPair) >= 0),'GT/AG',if((indexof(['GC/AG','CT/GC'],datum.sjPair) >= 0),'GC/AG',if((indexof(['AT/AC','GT/AT'],datum.sjPair) >= 0),'AT/AC','Other')))"
+        }
+      ]
+    },
+    {
+      "data": {
+        "values": [{}]
+      },
+      "encoding": {
+        "text": {
+          "value": "Zoom to 100 kb or closer to see intervals"
+        }
+      },
+      "mark": {
+        "type": "text",
+        "color": "#647783",
+        "size": 11,
+        "x": 0.5,
+        "y": 0.5
+      },
+      "opacity": {
+        "expr": "if(((domain('x')[1] - domain('x')[0]) > 100000),1,0)"
+      }
+    }
+  ],
+  "params": [
+    {
+      "name": "trackUrl",
+      "value": ""
+    }
+  ],
+  "title": {
+    "color": "#6b7280",
+    "dx": 6,
+    "fontSize": 11,
+    "offset": -4,
+    "style": "overlay-title",
+    "text": "recount3 splice junctions"
+  },
+  "$schema": "https://cdn.jsdelivr.net/npm/@genome-spy/core@1.3.0/dist/schema.json"
+}

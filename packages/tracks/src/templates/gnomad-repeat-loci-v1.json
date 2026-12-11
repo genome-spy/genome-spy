@@ -1,0 +1,239 @@
+{
+  "data": {
+    "lazy": {
+      "type": "bigbed",
+      "url": {
+        "expr": "trackUrl"
+      },
+      "windowSize": 20000
+    }
+  },
+  "height": 84,
+  "layer": [
+    {
+      "encoding": {
+        "color": {
+          "field": "motifWidth",
+          "type": "nominal",
+          "scale": {
+            "domain": [
+              "1 bp",
+              "2 bp",
+              "3 bp",
+              "4 bp",
+              "5 bp",
+              "6 bp",
+              "Longer or complex"
+            ],
+            "range": [
+              "#7891ad",
+              "#88a096",
+              "#b38e72",
+              "#a58b9e",
+              "#99915d",
+              "#7798a0",
+              "#8b8e94"
+            ]
+          },
+          "legend": {
+            "columns": 3,
+            "orient": "bottom",
+            "title": "Reported motif length"
+          }
+        },
+        "tooltip": [
+          {
+            "field": "name",
+            "type": "nominal",
+            "title": "Repeat locus"
+          },
+          {
+            "field": "gene",
+            "type": "nominal",
+            "title": "Reported gene"
+          },
+          {
+            "field": "motif",
+            "type": "nominal",
+            "title": "Reported motif"
+          },
+          {
+            "field": "motifWidth",
+            "type": "nominal",
+            "title": "Motif length class"
+          },
+          {
+            "field": "isAdjacentRepeat",
+            "type": "nominal",
+            "title": "Adjacent repeat"
+          },
+          {
+            "field": "nSamples",
+            "type": "quantitative",
+            "title": "Genotyped samples"
+          },
+          {
+            "field": "nPass",
+            "type": "quantitative",
+            "title": "Samples passing filters"
+          },
+          {
+            "field": "chrom",
+            "type": "nominal",
+            "title": "Chromosome"
+          },
+          {
+            "field": "chromStart",
+            "type": "quantitative",
+            "title": "Start (0-based)"
+          },
+          {
+            "field": "chromEnd",
+            "type": "quantitative",
+            "title": "End (exclusive)"
+          }
+        ]
+      },
+      "layer": [
+        {
+          "encoding": {
+            "x": {
+              "chrom": "chrom",
+              "type": "locus",
+              "pos": "chromStart",
+              "axis": {
+                "title": null
+              }
+            },
+            "x2": {
+              "chrom": "chrom",
+              "pos": "chromEnd"
+            },
+            "y": {
+              "field": "annotationLane",
+              "type": "ordinal",
+              "band": 0.12,
+              "axis": null
+            },
+            "y2": {
+              "field": "annotationLane",
+              "band": 0.88
+            }
+          },
+          "mark": {
+            "type": "rect",
+            "color": "#657c9d",
+            "cornerRadius": 2,
+            "minWidth": 1,
+            "y": 0.25,
+            "y2": 0.75
+          }
+        },
+        {
+          "encoding": {
+            "color": {
+              "value": "#080b0e"
+            },
+            "text": {
+              "field": "name",
+              "type": "nominal"
+            },
+            "x": {
+              "chrom": "chrom",
+              "type": "locus",
+              "pos": "chromStart",
+              "axis": {
+                "title": null
+              }
+            },
+            "x2": {
+              "chrom": "chrom",
+              "pos": "chromEnd"
+            },
+            "y": {
+              "field": "annotationLane",
+              "type": "ordinal",
+              "axis": null
+            }
+          },
+          "mark": {
+            "type": "text",
+            "fitToBand": true,
+            "paddingX": 4,
+            "paddingY": 2,
+            "size": 10,
+            "tooltip": null
+          }
+        }
+      ],
+      "opacity": {
+        "expr": "if(((domain('x')[1] - domain('x')[0]) <= 20000),1,0)"
+      },
+      "transform": [
+        {
+          "type": "linearizeGenomicCoordinate",
+          "as": "annotationStart",
+          "chrom": "chrom",
+          "pos": "chromStart"
+        },
+        {
+          "type": "formula",
+          "as": "annotationEnd",
+          "expr": "((datum.annotationStart + datum.chromEnd) - datum.chromStart)"
+        },
+        {
+          "type": "collect",
+          "sort": {
+            "field": ["annotationStart"]
+          }
+        },
+        {
+          "type": "pileup",
+          "end": "annotationEnd",
+          "start": "annotationStart",
+          "as": "annotationLane"
+        },
+        {
+          "type": "formula",
+          "as": "motifWidth",
+          "expr": "if(test(regexp('^[ACGT]{1,6}$'),datum.motif),(format(length(datum.motif),'d') + ' bp'),'Longer or complex')"
+        }
+      ]
+    },
+    {
+      "data": {
+        "values": [{}]
+      },
+      "encoding": {
+        "text": {
+          "value": "Zoom to 20 kb or closer to see intervals"
+        }
+      },
+      "mark": {
+        "type": "text",
+        "color": "#647783",
+        "size": 11,
+        "x": 0.5,
+        "y": 0.5
+      },
+      "opacity": {
+        "expr": "if(((domain('x')[1] - domain('x')[0]) > 20000),1,0)"
+      }
+    }
+  ],
+  "params": [
+    {
+      "name": "trackUrl",
+      "value": ""
+    }
+  ],
+  "title": {
+    "color": "#6b7280",
+    "dx": 6,
+    "fontSize": 11,
+    "offset": -4,
+    "style": "overlay-title",
+    "text": "gnomAD tandem repeat loci"
+  },
+  "$schema": "https://cdn.jsdelivr.net/npm/@genome-spy/core@1.3.0/dist/schema.json"
+}

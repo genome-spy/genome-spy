@@ -1,0 +1,166 @@
+{
+  "data": {
+    "lazy": {
+      "addChrPrefix": false,
+      "indexUrl": {
+        "expr": "indexUrl"
+      },
+      "type": "vcf",
+      "url": {
+        "expr": "trackUrl"
+      },
+      "windowSize": 10000
+    }
+  },
+  "height": 36,
+  "layer": [
+    {
+      "encoding": {
+        "tooltip": [
+          {
+            "field": "chrom",
+            "type": "nominal",
+            "title": "Chromosome"
+          },
+          {
+            "field": "POS",
+            "type": "quantitative",
+            "title": "VCF position"
+          },
+          {
+            "field": "ID",
+            "type": "nominal",
+            "title": "Variant ID"
+          },
+          {
+            "field": "REF",
+            "type": "nominal"
+          },
+          {
+            "field": "ALT",
+            "type": "nominal"
+          },
+          {
+            "field": "filterStatus",
+            "type": "nominal",
+            "title": "Filter status"
+          }
+        ],
+        "x": {
+          "chrom": "chrom",
+          "type": "locus",
+          "pos": "start",
+          "axis": {
+            "title": null
+          }
+        },
+        "x2": {
+          "chrom": "chrom",
+          "pos": "POS"
+        }
+      },
+      "mark": {
+        "type": "rect",
+        "color": "#657c9d",
+        "cornerRadius": 2,
+        "minWidth": 2,
+        "y": 0.25,
+        "y2": 0.75
+      },
+      "opacity": {
+        "expr": "if(((domain('x')[1] - domain('x')[0]) <= 10000),1,0)"
+      },
+      "params": [
+        {
+          "name": "observedVcfChromosomeSizes",
+          "value": {
+            "chr1": 248956422,
+            "chr2": 242193529,
+            "chr3": 198295559,
+            "chr4": 190214555,
+            "chr5": 181538259,
+            "chr6": 170805979,
+            "chr7": 159345973,
+            "chr8": 145138636,
+            "chr9": 138394717,
+            "chr10": 133797422,
+            "chr11": 135086622,
+            "chr12": 133275309,
+            "chr13": 114364328,
+            "chr14": 107043718,
+            "chr15": 101991189,
+            "chr16": 90338345,
+            "chr17": 83257441,
+            "chr18": 80373285,
+            "chr19": 58617616,
+            "chr20": 64444167,
+            "chr21": 46709983,
+            "chr22": 50818468,
+            "chrX": 156040895,
+            "chrY": 57227415
+          }
+        }
+      ],
+      "transform": [
+        {
+          "type": "formula",
+          "as": "filterStatus",
+          "expr": "if(isArray(datum.FILTER),join(datum.FILTER,'; '),if(isValid(datum.FILTER),datum.FILTER,'Unavailable'))"
+        },
+        {
+          "type": "formula",
+          "as": "chrom",
+          "expr": "if(test(regexp('^chr'),datum.CHROM),datum.CHROM,('chr' + datum.CHROM))"
+        },
+        {
+          "type": "filter",
+          "expr": "(((datum.POS >= 1) && (datum.POS <= observedVcfChromosomeSizes[datum.chrom])) && (datum.POS === floor(datum.POS)))"
+        },
+        {
+          "type": "formula",
+          "as": "start",
+          "expr": "(datum.POS - 1)"
+        }
+      ]
+    },
+    {
+      "data": {
+        "values": [{}]
+      },
+      "encoding": {
+        "text": {
+          "value": "Zoom to 10 kb or closer to see variants"
+        }
+      },
+      "mark": {
+        "type": "text",
+        "color": "#647783",
+        "size": 11,
+        "x": 0.5,
+        "y": 0.5
+      },
+      "opacity": {
+        "expr": "if(((domain('x')[1] - domain('x')[0]) > 10000),1,0)"
+      }
+    }
+  ],
+  "params": [
+    {
+      "name": "trackUrl",
+      "value": ""
+    },
+    {
+      "name": "indexUrl",
+      "value": ""
+    }
+  ],
+  "title": {
+    "color": "#6b7280",
+    "dx": 6,
+    "fontSize": 11,
+    "offset": -4,
+    "style": "overlay-title",
+    "text": "Observed variants"
+  },
+  "$schema": "https://cdn.jsdelivr.net/npm/@genome-spy/core@1.3.0/dist/schema.json"
+}

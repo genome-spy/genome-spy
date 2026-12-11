@@ -1,0 +1,128 @@
+{
+  "version": 1,
+  "tracks": [
+    {
+      "id": "gc5Base",
+      "label": "GC content (5 bp)",
+      "group": "Sequence",
+      "assembly": "hg38",
+      "format": "bigwig",
+      "url": "https://hgdownload.soe.ucsc.edu/goldenPath/hg38/bigZips/hg38.gc5Base.bw",
+      "sourceUrl": "https://genome.ucsc.edu/cgi-bin/hgTrackUi?db=hg38&g=gc5BaseBw",
+      "termsUrl": "https://genome.ucsc.edu/license/",
+      "template": "templates/gc-content-v1.json"
+    },
+    {
+      "id": "encodeCcreCombined",
+      "label": "ENCODE3 cCRE registry",
+      "group": "Regulation",
+      "assembly": "hg38",
+      "format": "bigbed",
+      "url": "https://hgdownload.soe.ucsc.edu/gbdb/hg38/encode3/ccre/encodeCcreCombined.bb",
+      "sourceUrl": "https://genome.ucsc.edu/cgi-bin/hgTrackUi?db=hg38&g=encodeCcreCombined",
+      "termsUrl": "https://genome.ucsc.edu/license/",
+      "template": "templates/encode3-ccre-v1.json"
+    },
+    {
+      "id": "gnomadGenomesVariantsV3",
+      "label": "gnomAD v3.0 genome variants",
+      "group": "Variants",
+      "assembly": "hg38",
+      "format": "vcf",
+      "url": "https://hgdownload.soe.ucsc.edu/gbdb/hg38/gnomAD/vcf/gnomad.genomes.r3.0.sites.vcf.gz",
+      "indexUrl": "https://hgdownload.soe.ucsc.edu/gbdb/hg38/gnomAD/vcf/gnomad.genomes.r3.0.sites.vcf.gz.tbi",
+      "sourceUrl": "https://genome.ucsc.edu/cgi-bin/hgTrackUi?db=hg38&g=gnomadGenomesVariantsV3",
+      "termsUrl": "https://gnomad.broadinstitute.org/terms",
+      "template": "templates/gnomad-v3-v1.json"
+    },
+    {
+      "id": "fiberSeqCompendium_PS01524_peaks",
+      "label": "GM27730 Fiber-seq FIRE peaks",
+      "group": "Regulation",
+      "assembly": "hg38",
+      "format": "bigbed",
+      "ucscType": "bigNarrowPeak",
+      "url": "https://hgdownload.soe.ucsc.edu/gbdb/hg38/fiberSeq/PS01524/fire-peaks.ucsc.bb",
+      "sourceUrl": "https://genome.ucsc.edu/cgi-bin/hgTrackUi?db=hg38&g=fiberSeqCompendium_PS01524_peaks",
+      "termsUrl": "https://genome.ucsc.edu/license/",
+      "template": "templates/fiberseq-fire-v1.json"
+    },
+    {
+      "id": "ReMapTFs",
+      "label": "ReMap ChIP-seq peaks",
+      "group": "Regulation",
+      "assembly": "hg38",
+      "format": "bigbed",
+      "url": "https://hgdownload.soe.ucsc.edu/gbdb/hg38/reMap/reMap2022.bb",
+      "sourceUrl": "https://genome.ucsc.edu/cgi-bin/hgTrackUi?db=hg38&g=ReMap",
+      "termsUrl": "https://genome.ucsc.edu/license/",
+      "template": "templates/remap-peaks-v1.json"
+    },
+    {
+      "id": "cCREregistry",
+      "label": "ENCODE4 cCRE registry",
+      "group": "Regulation",
+      "assembly": "hg38",
+      "format": "bigbed",
+      "url": "https://hgdownload.soe.ucsc.edu/gbdb/hg38/encode4/ccre/encodeCcreRegistry.bb",
+      "sourceUrl": "https://genome.ucsc.edu/cgi-bin/hgTrackUi?db=hg38&g=cCREregistry",
+      "termsUrl": "https://genome.ucsc.edu/license/",
+      "template": "templates/encode4-ccre-registry-v1.json"
+    },
+    {
+      "id": "ENCFF414OGC_ENCFF806YEZ_ENCFF849TDM_ENCFF736UDR",
+      "label": "K562 ENCODE4 cCREs",
+      "group": "Regulation",
+      "assembly": "hg38",
+      "format": "bigbed",
+      "url": "https://hgdownload.soe.ucsc.edu/gbdb/hg38/encode4/ccre/coreCollection/ENCFF414OGC_ENCFF806YEZ_ENCFF849TDM_ENCFF736UDR.bb",
+      "sourceUrl": "https://genome.ucsc.edu/cgi-bin/hgTrackUi?db=hg38&g=ENCFF414OGC_ENCFF806YEZ_ENCFF849TDM_ENCFF736UDR",
+      "termsUrl": "https://genome.ucsc.edu/license/",
+      "template": "templates/encode4-ccre-biosample-v1.json"
+    },
+    {
+      "id": "lrSvAll",
+      "label": "Merged long-read structural variants",
+      "group": "Variants",
+      "assembly": "hg38",
+      "format": "bigbed",
+      "url": "https://hgdownload.soe.ucsc.edu/gbdb/hg38/lrSv/lrSvAll.bb",
+      "sourceUrl": "https://genome.ucsc.edu/cgi-bin/hgTrackUi?db=hg38&g=lrSvAll",
+      "termsUrl": "https://genome.ucsc.edu/license/",
+      "template": "templates/long-read-sv-v1.json"
+    },
+    {
+      "id": "phastCons470way",
+      "label": "470-way phastCons",
+      "group": "Conservation",
+      "assembly": "hg38",
+      "format": "bigwig",
+      "url": "https://hgdownload.soe.ucsc.edu/goldenPath/hg38/phastCons470way/hg38.phastCons470way.bw",
+      "sourceUrl": "https://genome.ucsc.edu/cgi-bin/hgTrackUi?db=hg38&g=cons470way",
+      "termsUrl": "https://genome.ucsc.edu/license/",
+      "template": "templates/phastcons-v1.json"
+    },
+    {
+      "id": "phyloP470wayBW",
+      "label": "470-way phyloP",
+      "group": "Conservation",
+      "assembly": "hg38",
+      "format": "bigwig",
+      "url": "https://hgdownload.soe.ucsc.edu/goldenPath/hg38/phyloP470way/hg38.phyloP470way.bw",
+      "sourceUrl": "https://genome.ucsc.edu/cgi-bin/hgTrackUi?db=hg38&g=cons470way",
+      "termsUrl": "https://genome.ucsc.edu/license/",
+      "template": "templates/phylop-v1.json"
+    },
+    {
+      "id": "adult_heart_models",
+      "label": "Adult heart long-read transcript models",
+      "group": "Genes",
+      "assembly": "hg38",
+      "format": "bigbed",
+      "url": "https://hgdownload.soe.ucsc.edu/gbdb/hg38/clsLongReadRna/cls-models-Heart.bb",
+      "sourceUrl": "https://genome.ucsc.edu/cgi-bin/hgTrackUi?db=hg38&g=adult_heart_models",
+      "termsUrl": "https://genome.ucsc.edu/license/",
+      "template": "templates/long-read-transcripts-v1.json"
+    }
+  ]
+}

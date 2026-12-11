@@ -1,0 +1,2152 @@
+{
+  "palettes": {
+    "sv": {
+      "title": "Structural variant type",
+      "colors": {
+        "DEL": "#a66369",
+        "INS": "#5c77a2",
+        "DUP": "#5f8871",
+        "INV": "#a67c4f",
+        "CPX": "#928744",
+        "MIXED": "#687882",
+        "INSDEL": "#9c6d56",
+        "TRA": "#926b8c",
+        "BND": "#52838b",
+        "Other": "#8b8e94"
+      }
+    },
+    "dbvar": {
+      "title": "Structural variant type",
+      "colors": {
+        "deletion": "#a66369",
+        "insertion": "#5c77a2",
+        "duplication": "#5f8871",
+        "inversion": "#a67c4f",
+        "copy number gain": "#68979a",
+        "copy number loss": "#bd8081",
+        "Other": "#8b8e94"
+      }
+    },
+    "mei": {
+      "title": "Mobile element class",
+      "colors": {
+        "Alu": "#7891ad",
+        "L1": "#b69374",
+        "SVA": "#78987f",
+        "HERVK": "#a78ca7",
+        "Other": "#8b8e94"
+      }
+    },
+    "strand": {
+      "title": "Strand",
+      "colors": {
+        "+": "#7891ad",
+        "-": "#b69374",
+        "Other": "#8b8e94"
+      }
+    },
+    "unipModif": {
+      "title": "Protein feature type",
+      "colors": {
+        "glycosylation site": "#7e9c86",
+        "modified residue": "#b69374",
+        "lipidation site": "#a78ca7",
+        "Other": "#8b8e94"
+      }
+    },
+    "unipStruct": {
+      "title": "Protein feature type",
+      "colors": {
+        "helix": "#7891ad",
+        "beta strand": "#b69374",
+        "turn": "#78987f",
+        "Other": "#8b8e94"
+      }
+    },
+    "unipOther": {
+      "title": "Protein feature type",
+      "colors": {
+        "compositionally biased region": "#7891ad",
+        "cross-link": "#a78ca7",
+        "initiator methionine": "#b69374",
+        "non-terminal residue": "#8f977c",
+        "propeptide": "#ae8386",
+        "short sequence motif": "#68979a",
+        "site": "#96976d",
+        "Other": "#8b8e94"
+      }
+    }
+  },
+  "profiles": [
+    {
+      "fields": [
+        {
+          "field": "hugoId",
+          "title": "HGNC gene ID"
+        },
+        {
+          "field": "ENSGid",
+          "title": "Ensembl gene ID"
+        },
+        {
+          "field": "spliceABscore",
+          "title": "Highest AbSplice score",
+          "numeric": true
+        },
+        {
+          "field": "maxScore",
+          "title": "Tissue score summary"
+        },
+        {
+          "field": "tissues",
+          "title": "Tissues"
+        }
+      ],
+      "window": 1000,
+      "files": {
+        "abSplice": "/gbdb/hg38/abSplice/AbSplice.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "name",
+          "title": "Source record ID"
+        }
+      ],
+      "window": 20000,
+      "label": "name",
+      "files": {
+        "affyCytoScanHD": "/gbdb/hg38/genotypeArrays/affyCytoScanHD.bb",
+        "bacRearray32k": "/gbdb/hg38/bbi/cloneEnd/bacRearray32k.bb",
+        "dbSnp153BadCoords": "/gbdb/hg38/snp/dbSnp153BadCoords.bb",
+        "encBlacklist": "/gbdb/hg38/problematic/encBlacklist.bb",
+        "genetiSureCytoCgh4x180": "/gbdb/hg38/snpCnvArrays/agilent/hg38.GenetiSure_Cyto_CGH_Microarray_4x180K_085589_D_BED_20200302.bb",
+        "genetiSureCytoCghSnp": "/gbdb/hg38/snpCnvArrays/agilent/hg38.GenetiSure_Cyto_CGH+SNP_Microarray_4x180K_085591_D_BED_20200302.bb",
+        "genetiSureCytoCghSnp8x60": "/gbdb/hg38/snpCnvArrays/agilent/hg38.GenetiSure_Cyto_CGH_Microarray_8x60K_085590_D_BED_20200302.bb",
+        "mpraVarDb": "/gbdb/hg38/mpra/mpravardb/mpravardb.bb",
+        "ncbiRefSeqGenomicDiff": "/gbdb/hg38/ncbiRefSeq/ncbiRefSeqGenomicDiff.bb",
+        "ncbiRefSeqOther": "/gbdb/hg38/ncbiRefSeq/ncbiRefSeqOther.bb",
+        "nmdEscGencode": "/gbdb/hg38/nmd/nmdEscRegions.bb",
+        "nmdEscMane": "/gbdb/hg38/nmd/nmdEscMane.bb",
+        "nmdEscNcbiRefSeq": "/gbdb/hg38/nmd/nmdEscNcbiRefSeq.bb",
+        "phastConsElements470way": "/goldenPath/hg38/phastCons470way/hg38.phastConsElements470way.bb",
+        "recombEvents": "/gbdb/hg38/recombRate/events.bb",
+        "snpArrayCytoSnp850k": "/gbdb/hg38/bbi/cytoSnp/cytoSnp850k.bb",
+        "snpArrayIllumina450k": "/gbdb/hg38/bbi/illumina/illumina450K.bb",
+        "snpArrayIllumina850k": "/gbdb/hg38/bbi/illumina/epic850K.bb",
+        "snpediaAll": "/gbdb/hg38/bbi/snpediaAll.bb",
+        "viennaVntr": "/gbdb/hg38/strVar/viennaVntr.bb"
+      }
+    },
+    {
+      "fields": [],
+      "window": 100000,
+      "files": {
+        "Agilent_Human_Exon_Clinical_Research_V2_Covered": "/gbdb/hg38/exomeProbesets/S30409818_Covered.bb",
+        "Agilent_Human_Exon_Clinical_Research_V2_Regions": "/gbdb/hg38/exomeProbesets/S30409818_Regions.bb",
+        "Agilent_Human_Exon_Focused_Covered": "/gbdb/hg38/exomeProbesets/S07084713_Covered.bb",
+        "Agilent_Human_Exon_Focused_Regions": "/gbdb/hg38/exomeProbesets/S07084713_Regions.bb",
+        "Agilent_Human_Exon_V4_Covered": "/gbdb/hg38/exomeProbesets/S04380110_Covered.bb",
+        "Agilent_Human_Exon_V4_Regions": "/gbdb/hg38/exomeProbesets/S04380110_Regions.bb",
+        "Agilent_Human_Exon_V5_UTRs_Covered": "/gbdb/hg38/exomeProbesets/S04380219_Covered.bb",
+        "Agilent_Human_Exon_V5_UTRs_Regions": "/gbdb/hg38/exomeProbesets/S04380219_Regions.bb",
+        "Agilent_Human_Exon_V6_COSMIC_Covered": "/gbdb/hg38/exomeProbesets/S07604715_Covered.bb",
+        "Agilent_Human_Exon_V6_COSMIC_Regions": "/gbdb/hg38/exomeProbesets/S07604715_Regions.bb",
+        "Agilent_Human_Exon_V6_Covered": "/gbdb/hg38/exomeProbesets/S07604514_Covered.bb",
+        "Agilent_Human_Exon_V6_Regions": "/gbdb/hg38/exomeProbesets/S07604514_Regions.bb",
+        "Agilent_Human_Exon_V6_UTRs_Covered": "/gbdb/hg38/exomeProbesets/S07604624_Covered.bb",
+        "Agilent_Human_Exon_V6_UTRs_Regions": "/gbdb/hg38/exomeProbesets/S07604624_Regions.bb",
+        "Agilent_Human_Exon_V7_Covered": "/gbdb/hg38/exomeProbesets/S31285117_Covered.bb",
+        "Agilent_Human_Exon_V7_Regions": "/gbdb/hg38/exomeProbesets/S31285117_Regions.bb",
+        "alldifficultregions": "/gbdb/hg38/problematic/GIAB/alldifficultregions.bb",
+        "alllowmapandsegdupregions": "/gbdb/hg38/problematic/GIAB/alllowmapandsegdupregions.bb",
+        "KAPA_HyperExome_hg38_capture_targets": "/gbdb/hg38/exomeProbesets/KAPA_HyperExome_hg38_capture_targets.bb",
+        "KAPA_HyperExome_hg38_primary_targets": "/gbdb/hg38/exomeProbesets/KAPA_HyperExome_hg38_primary_targets.bb",
+        "notinalldifficultregions": "/gbdb/hg38/problematic/GIAB/notinalldifficultregions.bb",
+        "notinalllowmapandsegdupregions": "/gbdb/hg38/problematic/GIAB/notinalllowmapandsegdupregions.bb",
+        "panmask151b": "/gbdb/hg38/problematic/hg38.pm151b-v3.easy.bb",
+        "SeqCap-EZ_MedExome_hg19_empirical_targets": "/gbdb/hg38/exomeProbesets/SeqCap_EZ_MedExome_hg38_empirical_targets.bb",
+        "SeqCap-EZ_MedExome_hg38_capture_targets": "/gbdb/hg38/exomeProbesets/SeqCap_EZ_MedExome_hg38_capture_targets.bb",
+        "SeqCap-EZ_MedExomePlusMito_hg19_capture_targets": "/gbdb/hg38/exomeProbesets/SeqCap_EZ_MedExomePlusMito_hg38_capture_targets.bb",
+        "SeqCap-EZ_MedExomePlusMito_hg19_empirical_targets": "/gbdb/hg38/exomeProbesets/SeqCap_EZ_MedExomePlusMito_hg38_empirical_targets.bb",
+        "Twist_Comp_Exome_Target": "/gbdb/hg38/exomeProbesets/Twist_ComprehensiveExome_targets_hg38.bb",
+        "Twist_Exome_RefSeq_Targets": "/gbdb/hg38/exomeProbesets/Twist_Exome_RefSeq_targets_hg38.bb",
+        "Twist_Exome_Target": "/gbdb/hg38/exomeProbesets/Twist_Exome_Target_hg38.bb",
+        "Twist_Exome_Target2": "/gbdb/hg38/exomeProbesets/TwistExome21.bb",
+        "ultraZoo": "/gbdb/hg38/unusualcons/zooUCEs.bigBed",
+        "xGen_Research_Probes_V1": "/gbdb/hg38/exomeProbesets/xgen-exome-research-panel-probes-hg38.bb",
+        "xGen_Research_Probes_V2": "/gbdb/hg38/exomeProbesets/xgen-exome-research-panel-v2-probes-hg38.bb",
+        "xGen_Research_Targets_V1": "/gbdb/hg38/exomeProbesets/xgen-exome-research-panel-targets-hg38.bb",
+        "xGen_Research_Targets_V2": "/gbdb/hg38/exomeProbesets/xgen-exome-research-panel-v2-targets-hg38.bb",
+        "zooUnicorns": "/gbdb/hg38/unusualcons/UNICORNs.bigBed"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "name",
+          "title": "Variant ID"
+        },
+        {
+          "field": "svType",
+          "title": "Reported structural type"
+        },
+        {
+          "field": "svLen",
+          "title": "Reported variant length (bp)",
+          "numeric": true
+        },
+        {
+          "field": "insLen",
+          "title": "Insertion length (bp)",
+          "numeric": true
+        },
+        {
+          "field": "AC",
+          "title": "Allele count",
+          "numeric": true
+        }
+      ],
+      "window": 20000,
+      "label": "name",
+      "category": {
+        "field": "svType",
+        "palette": "sv"
+      },
+      "files": {
+        "aou1kSv": "/gbdb/hg38/lrSv/aou1k.bb",
+        "chirmade101Sv": "/gbdb/hg38/lrSv/chirmade101.bb",
+        "colorsDbSv": "/gbdb/hg38/lrSv/colorsDb/sv.hg38.bb",
+        "lrSv1kLin": "/gbdb/hg38/lrSv/lin1218.bb",
+        "noyvertSv": "/gbdb/hg38/lrSv/noyvert.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "name",
+          "title": "Variant ID"
+        },
+        {
+          "field": "svType",
+          "title": "Reported structural type"
+        },
+        {
+          "field": "svLen",
+          "title": "Reported variant length (bp)",
+          "numeric": true
+        },
+        {
+          "field": "insLen",
+          "title": "Insertion length (bp)",
+          "numeric": true
+        },
+        {
+          "field": "alleleFreq",
+          "title": "Allele frequency",
+          "numeric": true
+        },
+        {
+          "field": "AC",
+          "title": "Allele count",
+          "numeric": true
+        },
+        {
+          "field": "alleleNumber",
+          "title": "Alleles considered",
+          "numeric": true
+        }
+      ],
+      "window": 20000,
+      "label": "name",
+      "category": {
+        "field": "svType",
+        "palette": "sv"
+      },
+      "files": {
+        "aprSv": "/gbdb/hg38/lrSv/apr.bb",
+        "cpc1Sv": "/gbdb/hg38/lrSv/cpc1.bb",
+        "hprc2v21Sv": "/gbdb/hg38/lrSv/hprc2v21.bb",
+        "lrSv1kgOnt": "/gbdb/hg38/lrSv/1kgOnt.bb",
+        "tommoJpSv": "/gbdb/hg38/lrSv/tommoJp.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "name",
+          "title": "Variant mention ID"
+        },
+        {
+          "field": "geneSym",
+          "title": "Gene Sym"
+        },
+        {
+          "field": "variant",
+          "title": "Variant"
+        },
+        {
+          "field": "pmid",
+          "title": "Pmid"
+        },
+        {
+          "field": "doi",
+          "title": "Doi"
+        },
+        {
+          "field": "title",
+          "title": "Publication title"
+        }
+      ],
+      "window": 20000,
+      "label": "name",
+      "files": {
+        "avada": "/gbdb/hg38/bbi/avada.bb"
+      }
+    },
+    {
+      "fields": [],
+      "window": 20000,
+      "files": {
+        "bionano": "/gbdb/hg38/bionano/hg38_CTTAAG_0kb_0labels.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "name",
+          "title": "Source record ID"
+        },
+        {
+          "field": "strand",
+          "title": "Strand"
+        }
+      ],
+      "window": 100000,
+      "label": "name",
+      "files": {
+        "bismap100Neg": "/gbdb/hg38/hoffmanMappability/k100.G2A-Converted.bb",
+        "bismap100Pos": "/gbdb/hg38/hoffmanMappability/k100.C2T-Converted.bb",
+        "bismap24Neg": "/gbdb/hg38/hoffmanMappability/k24.G2A-Converted.bb",
+        "bismap24Pos": "/gbdb/hg38/hoffmanMappability/k24.C2T-Converted.bb",
+        "bismap36Neg": "/gbdb/hg38/hoffmanMappability/k36.G2A-Converted.bb",
+        "bismap36Pos": "/gbdb/hg38/hoffmanMappability/k36.C2T-Converted.bb",
+        "bismap50Neg": "/gbdb/hg38/hoffmanMappability/k50.G2A-Converted.bb",
+        "bismap50Pos": "/gbdb/hg38/hoffmanMappability/k50.C2T-Converted.bb",
+        "umap100": "/gbdb/hg38/hoffmanMappability/k100.Unique.Mappability.bb",
+        "umap24": "/gbdb/hg38/hoffmanMappability/k24.Unique.Mappability.bb",
+        "umap36": "/gbdb/hg38/hoffmanMappability/k36.Unique.Mappability.bb",
+        "umap50": "/gbdb/hg38/hoffmanMappability/k50.Unique.Mappability.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "name",
+          "title": "Indel ID"
+        },
+        {
+          "field": "change",
+          "title": "Nucleotide change"
+        },
+        {
+          "field": "phred",
+          "title": "CADD PHRED score"
+        }
+      ],
+      "window": 1000,
+      "label": "name",
+      "files": {
+        "cadd1_7_Del": "/gbdb/hg38/cadd1.7/del.bb",
+        "cadd1_7_Ins": "/gbdb/hg38/cadd1.7/ins.bb",
+        "caddDel": "/gbdb/hg38/cadd/del.bb",
+        "caddIns": "/gbdb/hg38/cadd/ins.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "name",
+          "title": "Variant ID"
+        },
+        {
+          "field": "svType",
+          "title": "Reported structural type"
+        },
+        {
+          "field": "svLen",
+          "title": "Reported variant length (bp)",
+          "numeric": true
+        },
+        {
+          "field": "insLen",
+          "title": "Insertion length (bp)",
+          "numeric": true
+        },
+        {
+          "field": "alleleFreq",
+          "title": "Allele frequency",
+          "numeric": true
+        },
+        {
+          "field": "AC",
+          "title": "Allele count",
+          "numeric": true
+        }
+      ],
+      "window": 20000,
+      "label": "name",
+      "category": {
+        "field": "svType",
+        "palette": "sv"
+      },
+      "files": {
+        "cardSv": "/gbdb/hg38/lrSv/card.bb",
+        "ga4kSv": "/gbdb/hg38/lrSv/ga4kSv.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "name",
+          "title": "Source record ID"
+        },
+        {
+          "field": "alleleRegistryId",
+          "title": "Allele Registry Id"
+        },
+        {
+          "field": "clinvarId",
+          "title": "ClinVar ID"
+        },
+        {
+          "field": "lastReviewDate",
+          "title": "Last Review Date"
+        }
+      ],
+      "window": 20000,
+      "label": "name",
+      "files": {
+        "civic": "/gbdb/hg38/civic/civic.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "disease",
+          "title": "Disease"
+        },
+        {
+          "field": "panel",
+          "title": "Panel"
+        },
+        {
+          "field": "status",
+          "title": "Status"
+        }
+      ],
+      "window": 20000,
+      "files": {
+        "clinGenCspec": "/gbdb/hg38/bbi/clinGen/clinGenCspec.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "geneSymbol",
+          "title": "Gene Symbol"
+        },
+        {
+          "field": "HGNCid",
+          "title": "HGNC ID"
+        },
+        {
+          "field": "MONDOid",
+          "title": "MONDOid"
+        },
+        {
+          "field": "Classification",
+          "title": "Reported classification"
+        },
+        {
+          "field": "Inheritance",
+          "title": "Inheritance"
+        }
+      ],
+      "window": 20000,
+      "label": "geneSymbol",
+      "files": {
+        "clinGenGeneDisease": "/gbdb/hg38/bbi/clinGen/clinGenGeneDisease.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "geneSymbol",
+          "title": "Gene Symbol"
+        },
+        {
+          "field": "mondoID",
+          "title": "Mondo ID"
+        },
+        {
+          "field": "haploScore",
+          "title": "Haplo Score"
+        },
+        {
+          "field": "haploDescription",
+          "title": "Haplo Description"
+        },
+        {
+          "field": "dateLastEvaluated",
+          "title": "Date Last Evaluated"
+        }
+      ],
+      "window": 20000,
+      "label": "geneSymbol",
+      "files": {
+        "clinGenHaplo": "/gbdb/hg38/bbi/clinGen/clinGenHaplo.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "geneSymbol",
+          "title": "Gene Symbol"
+        },
+        {
+          "field": "mondoID",
+          "title": "Mondo ID"
+        },
+        {
+          "field": "triploScore",
+          "title": "Triplo Score"
+        },
+        {
+          "field": "triploDescription",
+          "title": "Triplo Description"
+        },
+        {
+          "field": "dateLastEvaluated",
+          "title": "Date Last Evaluated"
+        }
+      ],
+      "window": 20000,
+      "label": "geneSymbol",
+      "files": {
+        "clinGenTriplo": "/gbdb/hg38/bbi/clinGen/clinGenTriplo.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "name",
+          "title": "Source record ID"
+        },
+        {
+          "field": "note",
+          "title": "Note"
+        }
+      ],
+      "window": 20000,
+      "label": "name",
+      "files": {
+        "comments": "/gbdb/hg38/problematic/comments.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "name",
+          "title": "Source record ID"
+        },
+        {
+          "field": "strand",
+          "title": "Strand"
+        }
+      ],
+      "window": 20000,
+      "label": "name",
+      "files": {
+        "crisprAllTargets": "/gbdb/hg38/crisprAll/crispr.bb",
+        "hmaSummaryPutEnhancers": "/gbdb/hg38/dnaMethylationAtlas/hmaSummaryPutEnhancers.bb",
+        "hmaSummaryU250": "/gbdb/hg38/dnaMethylationAtlas/hmaSummaryU250.bb",
+        "hmaSummaryUnmethylated": "/gbdb/hg38/dnaMethylationAtlas/hmaSummaryUnmethylated.bb",
+        "interactions": "/gbdb/hg38/bbi/interactions.bb",
+        "yale_parents": "/gbdb/hg38/pseudogenes/pseudoPipeParents.bb",
+        "yale_pseudogenes": "/gbdb/hg38/pseudogenes/pseudoPipePgenes.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "name",
+          "title": "Source record ID"
+        },
+        {
+          "field": "type",
+          "title": "Reported structural type"
+        },
+        {
+          "field": "length",
+          "title": "Reported length range"
+        },
+        {
+          "field": "overlap",
+          "title": "Overlap"
+        },
+        {
+          "field": "frequency",
+          "title": "Frequency"
+        },
+        {
+          "field": "freq_range",
+          "title": "Reported frequency range"
+        },
+        {
+          "field": "pathogenic_acc",
+          "title": "Overlapping ClinVar accession"
+        }
+      ],
+      "window": 20000,
+      "label": "name",
+      "category": {
+        "field": "type",
+        "palette": "dbvar"
+      },
+      "files": {
+        "dbVar_conflict_pathogenic": "/gbdb/hg38/bbi/dbVar/conflict_pathogenic.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "name",
+          "title": "Source record ID"
+        },
+        {
+          "field": "type",
+          "title": "Reported structural type"
+        },
+        {
+          "field": "length",
+          "title": "Reported length range"
+        },
+        {
+          "field": "method",
+          "title": "Method"
+        },
+        {
+          "field": "study",
+          "title": "Reported study"
+        },
+        {
+          "field": "population",
+          "title": "Population"
+        }
+      ],
+      "window": 20000,
+      "label": "name",
+      "category": {
+        "field": "type",
+        "palette": "dbvar"
+      },
+      "files": {
+        "dbVar_other_healthy": "/gbdb/hg38/bbi/dbVar/normal_healthy.bb",
+        "dbVar_other_phenotype": "/gbdb/hg38/bbi/dbVar/normal_phenotype.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "name",
+          "title": "Source record ID"
+        },
+        {
+          "field": "type",
+          "title": "Reported structural type"
+        },
+        {
+          "field": "length",
+          "title": "Reported length range"
+        },
+        {
+          "field": "method",
+          "title": "Method"
+        },
+        {
+          "field": "study",
+          "title": "Reported study"
+        }
+      ],
+      "window": 20000,
+      "label": "name",
+      "category": {
+        "field": "type",
+        "palette": "dbvar"
+      },
+      "files": {
+        "dbVar_somatic_sv": "/gbdb/hg38/bbi/dbVar/somatic_sv.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "name",
+          "title": "Variant ID"
+        },
+        {
+          "field": "svType",
+          "title": "Reported structural type"
+        },
+        {
+          "field": "svLen",
+          "title": "Reported variant length (bp)",
+          "numeric": true
+        },
+        {
+          "field": "insLen",
+          "title": "Insertion length (bp)",
+          "numeric": true
+        },
+        {
+          "field": "AC",
+          "title": "Allele count"
+        }
+      ],
+      "window": 20000,
+      "label": "name",
+      "category": {
+        "field": "svType",
+        "palette": "sv"
+      },
+      "files": {
+        "decodeSv": "/gbdb/hg38/lrSv/decodeSv.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "dgvID",
+          "title": "Dgv ID"
+        },
+        {
+          "field": "name",
+          "title": "Source record ID"
+        },
+        {
+          "field": "variant_type",
+          "title": "Variant type"
+        },
+        {
+          "field": "variant_sub_type",
+          "title": "Variant sub type"
+        },
+        {
+          "field": "num_variants",
+          "title": "Num variants",
+          "numeric": true
+        },
+        {
+          "field": "num_studies",
+          "title": "Num studies",
+          "numeric": true
+        }
+      ],
+      "window": 20000,
+      "label": "name",
+      "files": {
+        "dgvGold": "/gbdb/hg38/dgv/dgvGold.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "name",
+          "title": "Source record ID"
+        },
+        {
+          "field": "varType",
+          "title": "Reported variant type"
+        },
+        {
+          "field": "sampleSize",
+          "title": "Study sample count",
+          "numeric": true
+        },
+        {
+          "field": "observedGains",
+          "title": "Observed Gains",
+          "numeric": true
+        },
+        {
+          "field": "observedLosses",
+          "title": "Observed Losses",
+          "numeric": true
+        }
+      ],
+      "window": 20000,
+      "label": "name",
+      "files": {
+        "dgvMerged": "/gbdb/hg38/dgv/dgvMerged.bb",
+        "dgvSupporting": "/gbdb/hg38/dgv/dgvSupporting.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "gene_name",
+          "title": "Gene name"
+        },
+        {
+          "field": "gene_id",
+          "title": "Gene ID"
+        },
+        {
+          "field": "transcript_id",
+          "title": "Transcript ID"
+        },
+        {
+          "field": "transcript_name",
+          "title": "Transcript name"
+        }
+      ],
+      "window": 20000,
+      "label": "gene_name",
+      "files": {
+        "encode4LongRnaTranscripts": "/gbdb/hg38/encode4/encode4LongRnaTranscripts.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "name",
+          "title": "Promoter ID"
+        },
+        {
+          "field": "strand",
+          "title": "Strand"
+        }
+      ],
+      "window": 20000,
+      "label": "name",
+      "category": {
+        "field": "strand",
+        "palette": "strand"
+      },
+      "files": {
+        "epdNewPromoter": "/gbdb/hg38/bbi/epdNewHuman006.hg38.bb",
+        "epdNewPromoterNonCoding": "/gbdb/hg38/bbi/epdNewHumanNc001.hg38.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "name",
+          "title": "Source record ID"
+        },
+        {
+          "field": "IlluminaName",
+          "title": "Illumina Name"
+        },
+        {
+          "field": "probeType",
+          "title": "Probe Type"
+        }
+      ],
+      "window": 20000,
+      "label": "name",
+      "files": {
+        "epicV2illuminaMethylation": "/gbdb/hg38/bbi/illumina/illuminaEPICv2.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "name",
+          "title": "Source record ID"
+        },
+        {
+          "field": "gene",
+          "title": "Gene"
+        },
+        {
+          "field": "uorfType",
+          "title": "Uorf Type"
+        },
+        {
+          "field": "rank",
+          "title": "Rank"
+        },
+        {
+          "field": "kozak",
+          "title": "Kozak"
+        }
+      ],
+      "window": 20000,
+      "label": "name",
+      "files": {
+        "fiveUltraUorfs": "/gbdb/hg38/ncOrfs/fiveUltraUorfs/fiveUltraUorfs.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "name",
+          "title": "Gene symbol"
+        },
+        {
+          "field": "hgnc_id",
+          "title": "HGNC ID"
+        },
+        {
+          "field": "disease_name",
+          "title": "Reported disease"
+        },
+        {
+          "field": "disease_MONDO",
+          "title": "MONDO ID"
+        },
+        {
+          "field": "allelic_requirement",
+          "title": "Allelic requirement"
+        },
+        {
+          "field": "confidence",
+          "title": "Reported confidence"
+        },
+        {
+          "field": "variant_consequence",
+          "title": "Reported variant consequence"
+        }
+      ],
+      "window": 20000,
+      "label": "name",
+      "files": {
+        "g2p": "/gbdb/hg38/g2p/g2p.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "gene_symbol",
+          "title": "Gene symbol"
+        },
+        {
+          "field": "disease_title",
+          "title": "Reported disease"
+        },
+        {
+          "field": "classification_title",
+          "title": "Reported classification"
+        },
+        {
+          "field": "classification_curie",
+          "title": "Classification curie"
+        },
+        {
+          "field": "moi_title",
+          "title": "Mode of inheritance"
+        },
+        {
+          "field": "submitter_title",
+          "title": "Submitter"
+        }
+      ],
+      "window": 20000,
+      "label": "gene_symbol",
+      "files": {
+        "genCC": "/gbdb/hg38/bbi/genCC.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "name",
+          "title": "Gene symbol"
+        },
+        {
+          "field": "diseaseCount",
+          "title": "Related disease count",
+          "numeric": true
+        },
+        {
+          "field": "diseases",
+          "title": "Related diseases"
+        }
+      ],
+      "window": 20000,
+      "label": "name",
+      "files": {
+        "geneReviews": "/gbdb/hg38/geneReviews/geneReviews.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "name",
+          "title": "Source record ID"
+        },
+        {
+          "field": "varType",
+          "title": "Reported variant type"
+        },
+        {
+          "field": "size",
+          "title": "Size",
+          "numeric": true
+        },
+        {
+          "field": "varRegion",
+          "title": "Variant region"
+        }
+      ],
+      "window": 20000,
+      "label": "name",
+      "files": {
+        "giabSv": "/gbdb/hg38/giab/structuralVariants/giabSv.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "ref",
+          "title": "Reference allele"
+        },
+        {
+          "field": "alt",
+          "title": "Alternate allele"
+        },
+        {
+          "field": "mpcMax",
+          "title": "Maximum MPC across transcripts",
+          "numeric": true
+        },
+        {
+          "field": "nTranscripts",
+          "title": "Transcripts scored",
+          "numeric": true
+        }
+      ],
+      "window": 1000,
+      "files": {
+        "gnomadMpcOverlaps": "/gbdb/hg38/gnomAD/mpc/mpcOverlaps.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "name",
+          "title": "Variant ID"
+        },
+        {
+          "field": "svType",
+          "title": "Reported structural type"
+        },
+        {
+          "field": "svLen",
+          "title": "Reported variant length (bp)",
+          "numeric": true
+        },
+        {
+          "field": "insLen",
+          "title": "Insertion length (bp)",
+          "numeric": true
+        },
+        {
+          "field": "AC",
+          "title": "Allele count",
+          "numeric": true
+        },
+        {
+          "field": "sampleCount",
+          "title": "Supporting samples",
+          "numeric": true
+        }
+      ],
+      "window": 20000,
+      "label": "name",
+      "category": {
+        "field": "svType",
+        "palette": "sv"
+      },
+      "files": {
+        "gustafsonSv": "/gbdb/hg38/lrSv/gustafson.bb",
+        "hgsvc2Sv": "/gbdb/hg38/lrSv/hgsvc2.bb",
+        "hgsvc3Sv": "/gbdb/hg38/lrSv/hgsvc3.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "name",
+          "title": "Variant ID"
+        },
+        {
+          "field": "svType",
+          "title": "Reported structural type"
+        },
+        {
+          "field": "svLen",
+          "title": "Reported variant length (bp)",
+          "numeric": true
+        },
+        {
+          "field": "insLen",
+          "title": "Insertion length (bp)",
+          "numeric": true
+        },
+        {
+          "field": "alleleFreq",
+          "title": "Allele frequency",
+          "numeric": true
+        },
+        {
+          "field": "AC",
+          "title": "Allele count",
+          "numeric": true
+        },
+        {
+          "field": "sampleCount",
+          "title": "Supporting samples",
+          "numeric": true
+        }
+      ],
+      "window": 20000,
+      "label": "name",
+      "category": {
+        "field": "svType",
+        "palette": "sv"
+      },
+      "files": {
+        "han945Sv": "/gbdb/hg38/lrSv/han945.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "name",
+          "title": "Source record ID"
+        }
+      ],
+      "window": 100000,
+      "label": "name",
+      "files": {
+        "haqers": "/gbdb/hg38/unusualcons/haqers.bb",
+        "har2649": "/gbdb/hg38/unusualcons/nchaes_merged_hg38.bb",
+        "hars312": "/gbdb/hg38/unusualcons/KeoughTableS1.bb",
+        "hcondels": "/gbdb/hg38/unusualcons/hcondels583.bb",
+        "highReproRegions": "/gbdb/hg38/problematic/highRepro/highRepro.bb",
+        "ucneChicken": "/gbdb/hg38/unusualcons/chicken.bb",
+        "ucneClusters": "/gbdb/hg38/unusualcons/clusters.bb",
+        "ucneParalogs": "/gbdb/hg38/unusualcons/paralogs.bb",
+        "ultras": "/gbdb/hg38/unusualcons/hg38.ultraConserved.bb",
+        "zooRoccs": "/gbdb/hg38/unusualcons/RoCCs.bigBed"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "name",
+          "title": "Source record ID"
+        },
+        {
+          "field": "querySize",
+          "title": "Query Size",
+          "numeric": true
+        },
+        {
+          "field": "strand",
+          "title": "Strand"
+        }
+      ],
+      "window": 20000,
+      "label": "name",
+      "files": {
+        "hprcArrDupBedV1": "/gbdb/hg38/hprcArrV1/hprcArrDupV1.bb",
+        "hprcArrInvBedV1": "/gbdb/hg38/hprcArrV1/hprcArrInvV1.bb",
+        "hprcDeletionsV1": "/gbdb/hg38/hprcArrV1/hprcDeletionsV1.bb",
+        "hprcDoubleV1": "/gbdb/hg38/hprcArrV1/hprcDoubleV1.bb",
+        "hprcInsertsV1": "/gbdb/hg38/hprcArrV1/hprcInsertsV1.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "name",
+          "title": "Source record ID"
+        },
+        {
+          "field": "lineage",
+          "title": "Lineage"
+        },
+        {
+          "field": "integrity",
+          "title": "Integrity"
+        },
+        {
+          "field": "sampleCount",
+          "title": "Supporting samples",
+          "numeric": true
+        }
+      ],
+      "window": 20000,
+      "label": "name",
+      "files": {
+        "meiEul1db": "/gbdb/hg38/mei/eul1db.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "name",
+          "title": "Source record ID"
+        },
+        {
+          "field": "family",
+          "title": "Family"
+        },
+        {
+          "field": "integrity",
+          "title": "Integrity"
+        }
+      ],
+      "window": 20000,
+      "label": "name",
+      "files": {
+        "meiEul1dbRef": "/gbdb/hg38/mei/eul1dbRef.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "name",
+          "title": "Source record ID"
+        },
+        {
+          "field": "teClass",
+          "title": "Mobile element class"
+        },
+        {
+          "field": "teType",
+          "title": "Mobile element type"
+        },
+        {
+          "field": "altAlleleCount",
+          "title": "Alternate allele count",
+          "numeric": true
+        },
+        {
+          "field": "alleleNumber",
+          "title": "Alleles considered",
+          "numeric": true
+        },
+        {
+          "field": "altAlleleFreq",
+          "title": "Alternate allele frequency",
+          "numeric": true
+        },
+        {
+          "field": "carrierCount",
+          "title": "Carrier Count",
+          "numeric": true
+        },
+        {
+          "field": "sampleCount",
+          "title": "Supporting samples",
+          "numeric": true
+        }
+      ],
+      "window": 20000,
+      "label": "name",
+      "category": {
+        "field": "teClass",
+        "palette": "mei"
+      },
+      "files": {
+        "meiHgsvc3": "/gbdb/hg38/mei/hgsvc3.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "name",
+          "title": "Source record ID"
+        },
+        {
+          "field": "teClass",
+          "title": "Mobile element class"
+        },
+        {
+          "field": "altAlleleCount",
+          "title": "Alternate allele count",
+          "numeric": true
+        },
+        {
+          "field": "alleleNumber",
+          "title": "Alleles considered",
+          "numeric": true
+        },
+        {
+          "field": "altAlleleFreq",
+          "title": "Alternate allele frequency",
+          "numeric": true
+        }
+      ],
+      "window": 20000,
+      "label": "name",
+      "category": {
+        "field": "teClass",
+        "palette": "mei"
+      },
+      "files": {
+        "meiHmeid": "/gbdb/hg38/mei/hmeid.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "name",
+          "title": "Source record ID"
+        },
+        {
+          "field": "sigCount",
+          "title": "Sig Count",
+          "numeric": true
+        },
+        {
+          "field": "direction",
+          "title": "Direction"
+        },
+        {
+          "field": "maxAbsDelta",
+          "title": "Max Abs Delta",
+          "numeric": true
+        },
+        {
+          "field": "disorderSummary",
+          "title": "Disorder Summary"
+        },
+        {
+          "field": "arraySource",
+          "title": "Array Source"
+        }
+      ],
+      "window": 20000,
+      "label": "name",
+      "files": {
+        "methaDory": "/gbdb/hg38/episignatures/methaDory.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "geneName",
+          "title": "Gene name"
+        },
+        {
+          "field": "name",
+          "title": "Source record ID"
+        },
+        {
+          "field": "_zscore",
+          "title": "Missense Z-score",
+          "numeric": true
+        }
+      ],
+      "window": 20000,
+      "label": "geneName",
+      "files": {
+        "missenseByGene": "/gbdb/hg38/gnomAD/pLI/missenseByGene.bb",
+        "missenseByTranscript": "/gbdb/hg38/gnomAD/pLI/missenseByTranscript.bb",
+        "missenseByTranscriptV4": "/gbdb/hg38/gnomAD/pLI/missenseByTranscript.v4.bb",
+        "missenseByTranscriptV4_1": "/gbdb/hg38/gnomAD/pLI/missenseByTranscript.v4.1.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "geneName",
+          "title": "Gene name"
+        },
+        {
+          "field": "name",
+          "title": "Source record ID"
+        },
+        {
+          "field": "_zscore",
+          "title": "Missense Z-score",
+          "numeric": true
+        },
+        {
+          "field": "constraintFlags",
+          "title": "Constraint Flags"
+        },
+        {
+          "field": "geneFlags",
+          "title": "Gene Flags"
+        },
+        {
+          "field": "qualityMetrics",
+          "title": "Quality Metrics"
+        }
+      ],
+      "window": 20000,
+      "label": "geneName",
+      "files": {
+        "missenseByTranscriptV4_1_1": "/gbdb/hg38/gnomAD/pLI/missenseByTranscript.v4.1.1.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "name",
+          "title": "MITOMAP record"
+        },
+        {
+          "field": "locus",
+          "title": "Locus"
+        },
+        {
+          "field": "disease",
+          "title": "Reported disease"
+        },
+        {
+          "field": "nucleotideChange",
+          "title": "Nucleotide change"
+        },
+        {
+          "field": "allele",
+          "title": "Allele"
+        },
+        {
+          "field": "clinStatus",
+          "title": "Clin Status"
+        },
+        {
+          "field": "GBfreq",
+          "title": "GenBank variant frequency"
+        }
+      ],
+      "window": 20000,
+      "label": "name",
+      "files": {
+        "mitoMapDiseaseMuts": "/gbdb/hg38/bbi/mitoMapDiseaseMuts.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "name",
+          "title": "MITOMAP record"
+        },
+        {
+          "field": "locus",
+          "title": "Locus"
+        },
+        {
+          "field": "nucleotideChange",
+          "title": "Nucleotide change"
+        },
+        {
+          "field": "GBfreq",
+          "title": "GenBank variant frequency"
+        }
+      ],
+      "window": 20000,
+      "label": "name",
+      "files": {
+        "mitoMapVars": "/gbdb/hg38/bbi/mitoMapVars.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "name",
+          "title": "Source record ID"
+        },
+        {
+          "field": "cell_line",
+          "title": "Cell line"
+        },
+        {
+          "field": "assay",
+          "title": "Assay"
+        },
+        {
+          "field": "raw_score",
+          "title": "Assay score across replicates",
+          "numeric": true
+        },
+        {
+          "field": "percentile_rank",
+          "title": "Percentile rank",
+          "numeric": true
+        },
+        {
+          "field": "variant_type",
+          "title": "Variant type"
+        },
+        {
+          "field": "PMID",
+          "title": "PMID"
+        }
+      ],
+      "window": 20000,
+      "label": "name",
+      "files": {
+        "mprabase": "/gbdb/hg38/mpra/mprabase/mprabase.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "name",
+          "title": "Source record ID"
+        },
+        {
+          "field": "hugo",
+          "title": "Gene symbol"
+        }
+      ],
+      "window": 20000,
+      "label": "name",
+      "files": {
+        "ncbiOrtho": "/gbdb/hg38/ncbiOrtho/ncbiOrtho.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "name",
+          "title": "Source record ID"
+        },
+        {
+          "field": "geneName",
+          "title": "Gene name"
+        },
+        {
+          "field": "transcriptId",
+          "title": "Transcript ID"
+        },
+        {
+          "field": "prediction",
+          "title": "Prediction",
+          "numeric": true
+        },
+        {
+          "field": "aaPosition",
+          "title": "Aa Position",
+          "numeric": true
+        }
+      ],
+      "window": 20000,
+      "label": "name",
+      "files": {
+        "nmdDetectiveAiBed": "/gbdb/hg38/nmd/nmdDetectAi.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "name",
+          "title": "NUMT segment ID"
+        },
+        {
+          "field": "strand",
+          "title": "Strand"
+        }
+      ],
+      "window": 20000,
+      "label": "name",
+      "category": {
+        "field": "strand",
+        "palette": "strand"
+      },
+      "files": {
+        "nuMtSeq": "/gbdb/hg38/bbi/nuMtSeq/nuMtSeq_hg38.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "name",
+          "title": "Source record ID"
+        },
+        {
+          "field": "geneSymbol",
+          "title": "Gene Symbol"
+        }
+      ],
+      "window": 20000,
+      "label": "name",
+      "files": {
+        "orphadata": "/gbdb/hg38/bbi/orphanet/orphadata.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "name",
+          "title": "Source record ID"
+        },
+        {
+          "field": "ensGene",
+          "title": "Ensembl gene ID"
+        },
+        {
+          "field": "pHaplo",
+          "title": "Predicted haploinsufficiency"
+        }
+      ],
+      "window": 20000,
+      "label": "name",
+      "files": {
+        "pHaplo": "/gbdb/hg38/bbi/dosageSensitivityCollins2022/pHaploDosageSensitivity.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "geneName",
+          "title": "Gene name"
+        },
+        {
+          "field": "name",
+          "title": "Source record ID"
+        },
+        {
+          "field": "_pli",
+          "title": "pLI",
+          "numeric": true
+        }
+      ],
+      "window": 20000,
+      "label": "geneName",
+      "files": {
+        "pliByGene": "/gbdb/hg38/gnomAD/pLI/pliByGene.bb",
+        "pliByTranscript": "/gbdb/hg38/gnomAD/pLI/pliByTranscript.bb",
+        "pliByTranscriptV4": "/gbdb/hg38/gnomAD/pLI/pliByTranscript.v4.bb",
+        "pliByTranscriptV4_1": "/gbdb/hg38/gnomAD/pLI/pliByTranscript.v4.1.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "geneName",
+          "title": "Gene name"
+        },
+        {
+          "field": "name",
+          "title": "Source record ID"
+        },
+        {
+          "field": "_pli",
+          "title": "pLI",
+          "numeric": true
+        },
+        {
+          "field": "constraintFlags",
+          "title": "Constraint Flags"
+        },
+        {
+          "field": "geneFlags",
+          "title": "Gene Flags"
+        },
+        {
+          "field": "qualityMetrics",
+          "title": "Quality Metrics"
+        }
+      ],
+      "window": 20000,
+      "label": "geneName",
+      "files": {
+        "pliByTranscriptV4_1_1": "/gbdb/hg38/gnomAD/pLI/pliByTranscript.v4.1.1.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "name",
+          "title": "Source record ID"
+        },
+        {
+          "field": "ensGene",
+          "title": "Ensembl gene ID"
+        },
+        {
+          "field": "pTriplo",
+          "title": "Predicted triplosensitivity"
+        }
+      ],
+      "window": 20000,
+      "label": "name",
+      "files": {
+        "pTriplo": "/gbdb/hg38/bbi/dosageSensitivityCollins2022/pTriploDosageSensitivity.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "name",
+          "title": "Variant mention ID"
+        }
+      ],
+      "window": 20000,
+      "label": "name",
+      "files": {
+        "pubtator": "/gbdb/hg38/pubs2/pubtatorDbSnp.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "name",
+          "title": "Source record ID"
+        },
+        {
+          "field": "crossover",
+          "title": "Crossover"
+        }
+      ],
+      "window": 20000,
+      "label": "name",
+      "files": {
+        "recombDnm": "/gbdb/hg38/recombRate/recombDenovo.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "name",
+          "title": "Reported feature"
+        },
+        {
+          "field": "geneIds",
+          "title": "Gene Ids"
+        },
+        {
+          "field": "soTerm",
+          "title": "Sequence Ontology term"
+        },
+        {
+          "field": "experiment",
+          "title": "Experiment"
+        },
+        {
+          "field": "function",
+          "title": "Function"
+        },
+        {
+          "field": "pubMedIds",
+          "title": "Pub Med Ids"
+        }
+      ],
+      "window": 20000,
+      "label": "name",
+      "files": {
+        "refSeqFuncElems": "/gbdb/hg38/ncbiRefSeq/refSeqFuncElems.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "name",
+          "title": "Source record ID"
+        }
+      ],
+      "window": 1000,
+      "label": "name",
+      "files": {
+        "revelOverlaps": "/gbdb/hg38/revel/overlap.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "name",
+          "title": "Source record ID"
+        },
+        {
+          "field": "gene",
+          "title": "Gene"
+        }
+      ],
+      "window": 100000,
+      "label": "name",
+      "files": {
+        "shorthcondels": "/gbdb/hg38/unusualcons/hcondels.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "name",
+          "title": "Annotation name"
+        },
+        {
+          "field": "uniProtId",
+          "title": "UniProt accession"
+        },
+        {
+          "field": "variationId",
+          "title": "UniProt variant ID"
+        },
+        {
+          "field": "mutation",
+          "title": "Coding sequence mutation"
+        },
+        {
+          "field": "varType",
+          "title": "Reported variant type"
+        },
+        {
+          "field": "status",
+          "title": "Status"
+        },
+        {
+          "field": "diseases",
+          "title": "Diseases"
+        },
+        {
+          "field": "dbSnpId",
+          "title": "dbSNP ID"
+        }
+      ],
+      "window": 20000,
+      "label": "name",
+      "files": {
+        "spMut": "/gbdb/hg38/uniprot/unipMut.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "name",
+          "title": "Source record ID"
+        },
+        {
+          "field": "gene",
+          "title": "Gene"
+        },
+        {
+          "field": "referenceMotif",
+          "title": "Reference repeat motif"
+        },
+        {
+          "field": "inheritance",
+          "title": "Inheritance"
+        },
+        {
+          "field": "disease",
+          "title": "Disease"
+        },
+        {
+          "field": "evidence",
+          "title": "Evidence"
+        }
+      ],
+      "window": 20000,
+      "label": "name",
+      "files": {
+        "strchive": "/gbdb/hg38/strVar/strchive.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "name",
+          "title": "Source record ID"
+        },
+        {
+          "field": "targetIdCnt",
+          "title": "Merged target count",
+          "numeric": true
+        }
+      ],
+      "window": 20000,
+      "label": "name",
+      "files": {
+        "target_regions": "/gbdb/hg38/clsLongReadRna/cls-targets.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "name",
+          "title": "Peak ID"
+        },
+        {
+          "field": "factor",
+          "title": "Transcription factor"
+        },
+        {
+          "field": "ubiquity",
+          "title": "Fraction of experiments with peak"
+        },
+        {
+          "field": "cCRE",
+          "title": "Overlapping cCRE"
+        }
+      ],
+      "window": 20000,
+      "label": "name",
+      "files": {
+        "TFrPeakClusters": "/gbdb/hg38/bbi/ENCODE4/TFrPeakClusters.bb",
+        "wgEncodeReg4TfPeaks": "/gbdb/hg38/encode4/regulation/tfRpeak/TFrPeakClusters.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "name",
+          "title": "Source record ID"
+        },
+        {
+          "field": "motif",
+          "title": "Reported repeat motif"
+        }
+      ],
+      "window": 20000,
+      "label": "name",
+      "files": {
+        "tommoStr": "/gbdb/hg38/strVar/tommoStr.bb",
+        "webstr": "/gbdb/hg38/strVar/webstr.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "name",
+          "title": "Source record ID"
+        },
+        {
+          "field": "referenceMotif",
+          "title": "Reference repeat motif"
+        }
+      ],
+      "window": 20000,
+      "label": "name",
+      "files": {
+        "trexplorer": "/gbdb/hg38/strVar/trexplorer.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "name",
+          "title": "Source record ID"
+        },
+        {
+          "field": "uniProtId",
+          "title": "UniProt accession"
+        },
+        {
+          "field": "status",
+          "title": "Status"
+        },
+        {
+          "field": "variationId",
+          "title": "UniProt variant ID"
+        },
+        {
+          "field": "varType",
+          "title": "Reported variant type"
+        },
+        {
+          "field": "mutation",
+          "title": "Mutation"
+        },
+        {
+          "field": "dbSnpId",
+          "title": "dbSNP ID"
+        }
+      ],
+      "window": 20000,
+      "label": "name",
+      "files": {
+        "unipMut": "/gbdb/hg38/uniprot/unipMut.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "name",
+          "title": "Variant mention ID"
+        },
+        {
+          "field": "doi",
+          "title": "Doi"
+        },
+        {
+          "field": "title",
+          "title": "Publication title"
+        }
+      ],
+      "window": 20000,
+      "label": "name",
+      "files": {
+        "varaico": "/gbdb/hg38/bbi/varaico.bb",
+        "varaicoSuppl": "/gbdb/hg38/bbi/varaicoSuppl.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "name",
+          "title": "Variant mention ID"
+        },
+        {
+          "field": "Variant",
+          "title": "Variant"
+        }
+      ],
+      "window": 20000,
+      "label": "name",
+      "files": {
+        "varChat": "/gbdb/hg38/bbi/varChat.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "name",
+          "title": "VISTA ID"
+        },
+        {
+          "field": "patternExpression",
+          "title": "Reported activity pattern"
+        }
+      ],
+      "window": 20000,
+      "label": "name",
+      "files": {
+        "vistaEnhancersBb": "/gbdb/hg38/vistaEnhancers/vistaEnhancers.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "name",
+          "title": "Protein feature"
+        },
+        {
+          "field": "annotationType",
+          "title": "Reported annotation type"
+        },
+        {
+          "field": "uniProtId",
+          "title": "UniProt accession"
+        },
+        {
+          "field": "longName",
+          "title": "Protein name"
+        },
+        {
+          "field": "position",
+          "title": "Protein position"
+        },
+        {
+          "field": "status",
+          "title": "UniProt curation status"
+        },
+        {
+          "field": "strand",
+          "title": "Strand"
+        }
+      ],
+      "window": 20000,
+      "label": "name",
+      "category": {
+        "field": "annotationType",
+        "palette": "unipModif"
+      },
+      "files": {
+        "unipModif": "/gbdb/hg38/uniprot/unipModif.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "name",
+          "title": "Protein feature"
+        },
+        {
+          "field": "annotationType",
+          "title": "Reported annotation type"
+        },
+        {
+          "field": "uniProtId",
+          "title": "UniProt accession"
+        },
+        {
+          "field": "longName",
+          "title": "Protein name"
+        },
+        {
+          "field": "position",
+          "title": "Protein position"
+        },
+        {
+          "field": "status",
+          "title": "UniProt curation status"
+        },
+        {
+          "field": "strand",
+          "title": "Strand"
+        }
+      ],
+      "window": 20000,
+      "label": "name",
+      "category": {
+        "field": "annotationType",
+        "palette": "unipStruct"
+      },
+      "files": {
+        "unipStruct": "/gbdb/hg38/uniprot/unipStruct.bb"
+      }
+    },
+    {
+      "fields": [
+        {
+          "field": "name",
+          "title": "Protein feature"
+        },
+        {
+          "field": "annotationType",
+          "title": "Reported annotation type"
+        },
+        {
+          "field": "uniProtId",
+          "title": "UniProt accession"
+        },
+        {
+          "field": "longName",
+          "title": "Protein name"
+        },
+        {
+          "field": "position",
+          "title": "Protein position"
+        },
+        {
+          "field": "status",
+          "title": "UniProt curation status"
+        },
+        {
+          "field": "strand",
+          "title": "Strand"
+        }
+      ],
+      "window": 20000,
+      "label": "name",
+      "category": {
+        "field": "annotationType",
+        "palette": "unipOther"
+      },
+      "files": {
+        "unipOther": "/gbdb/hg38/uniprot/unipOther.bb"
+      }
+    }
+  ]
+}

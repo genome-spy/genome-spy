@@ -1,0 +1,216 @@
+{
+  "data": {
+    "lazy": {
+      "type": "bigbed",
+      "url": {
+        "expr": "trackUrl"
+      },
+      "windowSize": 1000000
+    }
+  },
+  "height": 80,
+  "layer": [
+    {
+      "encoding": {
+        "color": {
+          "field": "cpp",
+          "type": "quantitative",
+          "scale": {
+            "clamp": true,
+            "domain": [0, 1],
+            "range": ["#8795a4", "#455f7d"]
+          },
+          "legend": {
+            "direction": "horizontal",
+            "orient": "bottom",
+            "title": "CAVIAR causal posterior probability"
+          }
+        },
+        "tooltip": [
+          {
+            "field": "eqtlName",
+            "type": "nominal",
+            "title": "Variant ID"
+          },
+          {
+            "field": "eqtlPos",
+            "type": "nominal",
+            "title": "Variant (UCSC coordinates)"
+          },
+          {
+            "field": "geneName",
+            "type": "nominal",
+            "title": "Target gene"
+          },
+          {
+            "field": "geneId",
+            "type": "nominal",
+            "title": "Ensembl gene ID"
+          },
+          {
+            "field": "geneStrand",
+            "type": "nominal",
+            "title": "Target strand"
+          },
+          {
+            "field": "targetTss",
+            "type": "quantitative",
+            "title": "Target TSS (0-based)"
+          },
+          {
+            "field": "tissue",
+            "type": "nominal",
+            "title": "GTEx tissue"
+          },
+          {
+            "field": "cpp",
+            "type": "quantitative",
+            "title": "CAVIAR causal posterior probability"
+          }
+        ]
+      },
+      "layer": [
+        {
+          "encoding": {
+            "x": {
+              "chrom": "chrom",
+              "type": "locus",
+              "pos": "arcStart",
+              "axis": {
+                "title": null
+              }
+            },
+            "x2": {
+              "chrom": "chrom",
+              "pos": "arcEnd"
+            },
+            "y": {
+              "datum": 0.72,
+              "type": "quantitative",
+              "scale": {
+                "domain": [0, 1]
+              },
+              "axis": null
+            },
+            "y2": {
+              "datum": 0.13
+            }
+          },
+          "mark": {
+            "type": "link",
+            "clampApex": true,
+            "linkShape": "dome",
+            "minPickingSize": 6,
+            "orient": "vertical",
+            "size": 1.5
+          }
+        },
+        {
+          "encoding": {
+            "x": {
+              "chrom": "chrom",
+              "type": "locus",
+              "pos": "arcStart",
+              "axis": {
+                "title": null
+              }
+            },
+            "y": {
+              "datum": 0.13,
+              "type": "quantitative",
+              "scale": {
+                "domain": [0, 1]
+              },
+              "axis": null
+            }
+          },
+          "mark": {
+            "type": "point",
+            "filled": true,
+            "size": 24
+          },
+          "transform": [
+            {
+              "type": "filter",
+              "expr": "(datum['arcStart'] === datum['arcEnd'])"
+            }
+          ]
+        }
+      ],
+      "opacity": {
+        "expr": "if(((domain('x')[1] - domain('x')[0]) <= 1000000),1,0)"
+      },
+      "transform": [
+        {
+          "type": "filter",
+          "expr": "(((((((((test(regexp('^[^:]+:[0-9]+-[0-9]+$'),datum.eqtlPos) && test(regexp('^[^:]+:[0-9]+-[0-9]+$'),datum.genePos)) && (split(datum.eqtlPos,':')[0] === datum.chrom)) && (split(datum.genePos,':')[0] === datum.chrom)) && (split(split(datum.eqtlPos,':')[1],'-')[0] === split(split(datum.eqtlPos,':')[1],'-')[1])) && (parseInt(split(split(datum.eqtlPos,':')[1],'-')[0]) === (datum.thickStart + 1))) && (datum.thickEnd === (datum.thickStart + 1))) && (datum.thickStart >= datum.chromStart)) && (datum.thickStart < datum.chromEnd)) && ((datum.geneStrand === '+') || (datum.geneStrand === '-')))"
+        },
+        {
+          "type": "formula",
+          "as": "variantAnchor",
+          "expr": "datum.thickStart"
+        },
+        {
+          "type": "formula",
+          "as": "targetTss",
+          "expr": "(parseInt(if((datum.geneStrand === '-'),split(split(datum.genePos,':')[1],'-')[1],split(split(datum.genePos,':')[1],'-')[0])) - 1)"
+        },
+        {
+          "type": "filter",
+          "expr": "((datum.targetTss >= datum.chromStart) && (datum.targetTss < datum.chromEnd))"
+        },
+        {
+          "type": "formula",
+          "as": "arcStart",
+          "expr": "min(datum.variantAnchor,datum.targetTss)"
+        },
+        {
+          "type": "formula",
+          "as": "arcEnd",
+          "expr": "max(datum.variantAnchor,datum.targetTss)"
+        },
+        {
+          "type": "collect",
+          "sort": {
+            "field": ["cpp"]
+          }
+        }
+      ]
+    },
+    {
+      "data": {
+        "values": [{}]
+      },
+      "encoding": {
+        "text": {
+          "value": "Zoom to 1 Mb or closer to see intervals"
+        }
+      },
+      "mark": {
+        "type": "text",
+        "color": "#647783",
+        "size": 11,
+        "x": 0.5,
+        "y": 0.5
+      },
+      "opacity": {
+        "expr": "if(((domain('x')[1] - domain('x')[0]) > 1000000),1,0)"
+      }
+    }
+  ],
+  "params": [
+    {
+      "name": "trackUrl",
+      "value": ""
+    }
+  ],
+  "title": {
+    "color": "#6b7280",
+    "dx": 6,
+    "fontSize": 11,
+    "offset": -4,
+    "style": "overlay-title",
+    "text": "GTEx cis-eQTL associations"
+  },
+  "$schema": "https://cdn.jsdelivr.net/npm/@genome-spy/core@1.3.0/dist/schema.json"
+}

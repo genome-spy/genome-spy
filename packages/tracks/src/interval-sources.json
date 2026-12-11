@@ -1,0 +1,64 @@
+{
+  "templates/dbvar-common-v1.json": {
+    "dbVar_common_1000g": "/gbdb/hg38/bbi/dbVar/common_1000g.bb",
+    "dbVar_common_abel": "/gbdb/hg38/bbi/dbVar/common_abel.bb",
+    "dbVar_common_african": "/gbdb/hg38/bbi/dbVar/common_african.bb",
+    "dbVar_common_american": "/gbdb/hg38/bbi/dbVar/common_american.bb",
+    "dbVar_common_byrska_bishop": "/gbdb/hg38/bbi/dbVar/common_byrska_bishop.bb",
+    "dbVar_common_decipher": "/gbdb/hg38/bbi/dbVar/common_decipher.bb",
+    "dbVar_common_east_asian": "/gbdb/hg38/bbi/dbVar/common_east_asian.bb",
+    "dbVar_common_european": "/gbdb/hg38/bbi/dbVar/common_european.bb",
+    "dbVar_common_global": "/gbdb/hg38/bbi/dbVar/common_global.bb",
+    "dbVar_common_gnomad": "/gbdb/hg38/bbi/dbVar/common_gnomad.bb",
+    "dbVar_common_lee": "/gbdb/hg38/bbi/dbVar/common_lee.bb",
+    "dbVar_common_other": "/gbdb/hg38/bbi/dbVar/common_other.bb",
+    "dbVar_common_south_asian": "/gbdb/hg38/bbi/dbVar/common_south_asian.bb"
+  },
+  "templates/gnomad-repeat-loci-v1.json": {
+    "gnomadStr": "/gbdb/hg38/gnomAD/gnomadStr.bb"
+  },
+  "templates/gnomad-sites-v3-1-1-v1.json": {
+    "gnomadGenomesVariantsV3_1_1": "/gbdb/hg38/gnomAD/v3.1.1/genomes.bb"
+  },
+  "templates/gnomad-sites-v3-1-v1.json": {
+    "gnomadGenomesVariantsV3_1": "/gbdb/hg38/gnomAD/v3.1/variants/genomes.bb"
+  },
+  "templates/gnomad-sites-v4-1-1-v1.json": {
+    "gnomadExomesVariantsV4_1": "/gbdb/hg38/gnomAD/v4.1.1/exomes/exomes.bb",
+    "gnomadGenomesVariantsV4_1": "/gbdb/hg38/gnomAD/v4.1.1/genomes/genomes.bb"
+  },
+  "templates/gtex-eqtl-caviar-v1.json": {
+    "gtexEqtlCaviar": "/gbdb/hg38/gtex/eQtl/gtexCaviar.bb"
+  },
+  "templates/gtex-eqtl-dapg-v1.json": {
+    "gtexEqtlDapg": "/gbdb/hg38/gtex/eQtl/gtexDapg.bb"
+  },
+  "templates/jaspar-classic-v1.json": {
+    "jaspar2018": "/gbdb/hg38/jaspar/JASPAR2018.bb",
+    "jaspar2020": "/gbdb/hg38/jaspar/JASPAR2020.bb"
+  },
+  "templates/jaspar-matches-v1.json": {
+    "jaspar2022": "/gbdb/hg38/jaspar/JASPAR2022.bb",
+    "jaspar2024": "/gbdb/hg38/jaspar/JASPAR2024.bb",
+    "jaspar2026": "/gbdb/hg38/jaspar/JASPAR2026.bb"
+  },
+  "templates/recount3-junctions-v1.json": {
+    "recount3_ccle": "/gbdb/hg38/recount3/ccle.bb",
+    "recount3_gtex": "/gbdb/hg38/recount3/gtexv2.bb",
+    "recount3_srav3h": "/gbdb/hg38/recount3/srav3h.bb",
+    "recount3_tcga": "/gbdb/hg38/recount3/tcgav2.bb"
+  },
+  "templates/uniprot-features-v1.json": {
+    "unipChain": "/gbdb/hg38/uniprot/unipChain.bb",
+    "unipConflict": "/gbdb/hg38/uniprot/unipConflict.bb",
+    "unipDisulfBond": "/gbdb/hg38/uniprot/unipDisulfBond.bb",
+    "unipDomain": "/gbdb/hg38/uniprot/unipDomain.bb",
+    "unipInterest": "/gbdb/hg38/uniprot/unipInterest.bb",
+    "unipLocCytopl": "/gbdb/hg38/uniprot/unipLocCytopl.bb",
+    "unipLocExtra": "/gbdb/hg38/uniprot/unipLocExtra.bb",
+    "unipLocSignal": "/gbdb/hg38/uniprot/unipLocSignal.bb",
+    "unipLocTransMemb": "/gbdb/hg38/uniprot/unipLocTransMemb.bb",
+    "unipRepeat": "/gbdb/hg38/uniprot/unipRepeat.bb",
+    "unipSplice": "/gbdb/hg38/uniprot/unipSplice.bb"
+  }
+}

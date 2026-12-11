@@ -1,0 +1,190 @@
+{
+  "data": {
+    "lazy": {
+      "type": "bigbed",
+      "url": {
+        "expr": "trackUrl"
+      },
+      "windowSize": 1000000
+    }
+  },
+  "height": 84,
+  "layer": [
+    {
+      "encoding": {
+        "tooltip": [
+          {
+            "field": "name",
+            "type": "nominal",
+            "title": "MaveDB score set"
+          },
+          {
+            "field": "legend",
+            "type": "nominal",
+            "title": "Assay description"
+          },
+          {
+            "field": "blockCount",
+            "type": "quantitative",
+            "title": "Mapped blocks"
+          },
+          {
+            "field": "strand",
+            "type": "nominal",
+            "title": "Strand"
+          },
+          {
+            "field": "chrom",
+            "type": "nominal",
+            "title": "Chromosome"
+          },
+          {
+            "field": "chromStart",
+            "type": "quantitative",
+            "title": "Start (0-based)"
+          },
+          {
+            "field": "chromEnd",
+            "type": "quantitative",
+            "title": "End (exclusive)"
+          }
+        ]
+      },
+      "layer": [
+        {
+          "encoding": {
+            "x": {
+              "chrom": "chrom",
+              "type": "locus",
+              "pos": "chromStart",
+              "axis": {
+                "title": null
+              }
+            },
+            "x2": {
+              "chrom": "chrom",
+              "pos": "chromEnd"
+            },
+            "y": {
+              "field": "annotationLane",
+              "type": "ordinal",
+              "band": 0.12,
+              "axis": null
+            },
+            "y2": {
+              "field": "annotationLane",
+              "band": 0.88
+            }
+          },
+          "mark": {
+            "type": "rect",
+            "color": "#657c9d",
+            "cornerRadius": 2,
+            "minWidth": 1,
+            "y": 0.25,
+            "y2": 0.75
+          }
+        },
+        {
+          "encoding": {
+            "color": {
+              "value": "#080b0e"
+            },
+            "text": {
+              "field": "name",
+              "type": "nominal"
+            },
+            "x": {
+              "chrom": "chrom",
+              "type": "locus",
+              "pos": "chromStart",
+              "axis": {
+                "title": null
+              }
+            },
+            "x2": {
+              "chrom": "chrom",
+              "pos": "chromEnd"
+            },
+            "y": {
+              "field": "annotationLane",
+              "type": "ordinal",
+              "axis": null
+            }
+          },
+          "mark": {
+            "type": "text",
+            "fitToBand": true,
+            "paddingX": 4,
+            "paddingY": 2,
+            "size": 10,
+            "tooltip": null
+          }
+        }
+      ],
+      "opacity": {
+        "expr": "if(((domain('x')[1] - domain('x')[0]) <= 1000000),1,0)"
+      },
+      "transform": [
+        {
+          "type": "linearizeGenomicCoordinate",
+          "as": "annotationStart",
+          "chrom": "chrom",
+          "pos": "chromStart"
+        },
+        {
+          "type": "formula",
+          "as": "annotationEnd",
+          "expr": "((datum.annotationStart + datum.chromEnd) - datum.chromStart)"
+        },
+        {
+          "type": "collect",
+          "sort": {
+            "field": ["annotationStart"]
+          }
+        },
+        {
+          "type": "pileup",
+          "end": "annotationEnd",
+          "start": "annotationStart",
+          "as": "annotationLane"
+        }
+      ]
+    },
+    {
+      "data": {
+        "values": [{}]
+      },
+      "encoding": {
+        "text": {
+          "value": "Zoom to 1 Mb or closer to see intervals"
+        }
+      },
+      "mark": {
+        "type": "text",
+        "color": "#647783",
+        "size": 11,
+        "x": 0.5,
+        "y": 0.5
+      },
+      "opacity": {
+        "expr": "if(((domain('x')[1] - domain('x')[0]) > 1000000),1,0)"
+      }
+    }
+  ],
+  "params": [
+    {
+      "name": "trackUrl",
+      "value": ""
+    }
+  ],
+  "title": {
+    "color": "#6b7280",
+    "dx": 6,
+    "fontSize": 11,
+    "offset": -4,
+    "style": "overlay-title",
+    "text": "MaveDB assay footprints"
+  },
+  "$schema": "https://cdn.jsdelivr.net/npm/@genome-spy/core@1.3.0/dist/schema.json"
+}

@@ -1,0 +1,266 @@
+{
+  "data": {
+    "lazy": {
+      "type": "bigbed",
+      "url": {
+        "expr": "trackUrl"
+      },
+      "windowSize": 1000
+    }
+  },
+  "height": 84,
+  "layer": [
+    {
+      "encoding": {
+        "color": {
+          "field": "annotationClass",
+          "type": "nominal",
+          "scale": {
+            "domain": ["pLoF", "missense", "synonymous", "other"],
+            "range": ["#b47e81", "#b4986a", "#7891ad", "#96999d"]
+          },
+          "legend": {
+            "columns": 4,
+            "orient": "bottom",
+            "title": "gnomAD annotation"
+          }
+        },
+        "tooltip": [
+          {
+            "field": "rsId",
+            "type": "nominal",
+            "title": "dbSNP ID"
+          },
+          {
+            "field": "ref",
+            "type": "nominal",
+            "title": "Reference allele"
+          },
+          {
+            "field": "alt",
+            "type": "nominal",
+            "title": "Alternate allele"
+          },
+          {
+            "field": "FILTER",
+            "type": "nominal",
+            "title": "Source filter"
+          },
+          {
+            "field": "annot",
+            "type": "nominal",
+            "title": "Reported annotation"
+          },
+          {
+            "field": "variation_type",
+            "type": "nominal",
+            "title": "Reported consequences"
+          },
+          {
+            "field": "genes",
+            "type": "nominal",
+            "title": "Reported genes"
+          },
+          {
+            "field": "AC",
+            "type": "nominal",
+            "title": "Reported allele count"
+          },
+          {
+            "field": "AN",
+            "type": "nominal",
+            "title": "Reported allele number"
+          },
+          {
+            "field": "AF",
+            "type": "nominal",
+            "title": "Reported allele frequency"
+          },
+          {
+            "field": "faf95",
+            "type": "nominal",
+            "title": "Filtering allele frequency (95% CI)"
+          },
+          {
+            "field": "nhomalt",
+            "type": "nominal",
+            "title": "Reported homozygote count"
+          },
+          {
+            "field": "popmax",
+            "type": "nominal",
+            "title": "Population with maximum AF"
+          },
+          {
+            "field": "AF_popmax",
+            "type": "nominal",
+            "title": "Maximum population AF"
+          },
+          {
+            "field": "chrom",
+            "type": "nominal",
+            "title": "Chromosome"
+          },
+          {
+            "field": "chromStart",
+            "type": "quantitative",
+            "title": "Start (0-based)"
+          },
+          {
+            "field": "chromEnd",
+            "type": "quantitative",
+            "title": "End (exclusive)"
+          }
+        ]
+      },
+      "layer": [
+        {
+          "encoding": {
+            "x": {
+              "chrom": "chrom",
+              "type": "locus",
+              "pos": "chromStart",
+              "axis": {
+                "title": null
+              }
+            },
+            "x2": {
+              "chrom": "chrom",
+              "pos": "chromEnd"
+            },
+            "y": {
+              "field": "annotationLane",
+              "type": "ordinal",
+              "band": 0.12,
+              "axis": null
+            },
+            "y2": {
+              "field": "annotationLane",
+              "band": 0.88
+            }
+          },
+          "mark": {
+            "type": "rect",
+            "color": "#657c9d",
+            "cornerRadius": 2,
+            "minWidth": 1,
+            "tooltip": {
+              "handler": "fullText"
+            },
+            "y": 0.25,
+            "y2": 0.75
+          }
+        },
+        {
+          "encoding": {
+            "color": {
+              "value": "#080b0e"
+            },
+            "text": {
+              "field": "alleleChange",
+              "type": "nominal"
+            },
+            "x": {
+              "chrom": "chrom",
+              "type": "locus",
+              "pos": "chromStart",
+              "axis": {
+                "title": null
+              }
+            },
+            "x2": {
+              "chrom": "chrom",
+              "pos": "chromEnd"
+            },
+            "y": {
+              "field": "annotationLane",
+              "type": "ordinal",
+              "axis": null
+            }
+          },
+          "mark": {
+            "type": "text",
+            "fitToBand": true,
+            "paddingX": 4,
+            "paddingY": 2,
+            "size": 10,
+            "tooltip": null
+          }
+        }
+      ],
+      "opacity": {
+        "expr": "if(((domain('x')[1] - domain('x')[0]) <= 1000),1,0)"
+      },
+      "transform": [
+        {
+          "type": "linearizeGenomicCoordinate",
+          "as": "annotationStart",
+          "chrom": "chrom",
+          "pos": "chromStart"
+        },
+        {
+          "type": "formula",
+          "as": "annotationEnd",
+          "expr": "((datum.annotationStart + datum.chromEnd) - datum.chromStart)"
+        },
+        {
+          "type": "collect",
+          "sort": {
+            "field": ["annotationStart"]
+          }
+        },
+        {
+          "type": "pileup",
+          "end": "annotationEnd",
+          "start": "annotationStart",
+          "as": "annotationLane"
+        },
+        {
+          "type": "formula",
+          "as": "alleleChange",
+          "expr": "((datum.ref + ' > ') + datum.alt)"
+        },
+        {
+          "type": "formula",
+          "as": "annotationClass",
+          "expr": "if((indexof(['pLoF','missense','synonymous','other'],datum.annot) >= 0),datum.annot,'other')"
+        }
+      ]
+    },
+    {
+      "data": {
+        "values": [{}]
+      },
+      "encoding": {
+        "text": {
+          "value": "Zoom to 1 kb or closer to see intervals"
+        }
+      },
+      "mark": {
+        "type": "text",
+        "color": "#647783",
+        "size": 11,
+        "x": 0.5,
+        "y": 0.5
+      },
+      "opacity": {
+        "expr": "if(((domain('x')[1] - domain('x')[0]) > 1000),1,0)"
+      }
+    }
+  ],
+  "params": [
+    {
+      "name": "trackUrl",
+      "value": ""
+    }
+  ],
+  "title": {
+    "color": "#6b7280",
+    "dx": 6,
+    "fontSize": 11,
+    "offset": -4,
+    "style": "overlay-title",
+    "text": "gnomAD site annotations"
+  },
+  "$schema": "https://cdn.jsdelivr.net/npm/@genome-spy/core@1.3.0/dist/schema.json"
+}

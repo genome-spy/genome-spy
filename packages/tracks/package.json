@@ -1,0 +1,34 @@
+{
+  "name": "@genome-spy/tracks",
+  "description": "Track catalogue and reusable genomic views for GenomeSpy.",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/catalogue.json",
+    "./catalogue.json": "./src/catalogue.json",
+    "./example.mjs": "./src/example.mjs",
+    "./interval-profiles.json": "./src/interval-profiles.json",
+    "./interval-sources.json": "./src/interval-sources.json",
+    "./intervalView.mjs": "./src/intervalView.mjs",
+    "./signal-profiles.json": "./src/signal-profiles.json",
+    "./templates/*.json": "./src/templates/*.json",
+    "./tooltip.mjs": "./src/tooltip.mjs",
+    "./vcf-sources.json": "./src/vcf-sources.json"
+  },
+  "files": [
+    "src/",
+    "!src/**/*.test.js",
+    "ARCHITECTURE.md",
+    "TRACKS.md"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/genome-spy/genome-spy.git",
+    "directory": "packages/tracks"
+  },
+  "scripts": {
+    "test": "vitest run"
+  }
+}

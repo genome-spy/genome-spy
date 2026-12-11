@@ -1,0 +1,17 @@
+{
+  "alfaVcf": {
+    "template": "templates/alfa-v1.json",
+    "url": "https://hgdownload.soe.ucsc.edu/gbdb/hg38/varFreqs/alfa/ALFA.vcf.gz",
+    "indexUrl": "https://hgdownload.soe.ucsc.edu/gbdb/hg38/varFreqs/alfa/ALFA.vcf.gz.tbi"
+  },
+  "hostseq": {
+    "template": "templates/hostseq-v1.json",
+    "url": "https://hgdownload.soe.ucsc.edu/gbdb/hg38/varFreqs/hostseq/hostseq.vcf.gz",
+    "indexUrl": "https://hgdownload.soe.ucsc.edu/gbdb/hg38/varFreqs/hostseq/hostseq.vcf.gz.tbi"
+  },
+  "schema": {
+    "template": "templates/schema-v1.json",
+    "url": "https://hgdownload.soe.ucsc.edu/gbdb/hg38/varFreqs/schema/SCHEMA_variant_results_withAF.vcf.gz",
+    "indexUrl": "https://hgdownload.soe.ucsc.edu/gbdb/hg38/varFreqs/schema/SCHEMA_variant_results_withAF.vcf.gz.tbi"
+  }
+}

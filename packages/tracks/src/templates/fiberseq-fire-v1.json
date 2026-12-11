@@ -1,0 +1,194 @@
+{
+  "data": {
+    "lazy": {
+      "type": "bigbed",
+      "url": {
+        "expr": "trackUrl"
+      },
+      "windowSize": 1000000
+    }
+  },
+  "height": 36,
+  "layer": [
+    {
+      "encoding": {
+        "tooltip": [
+          {
+            "field": "chrom",
+            "type": "nominal",
+            "title": "Chromosome"
+          },
+          {
+            "field": "chromStart",
+            "type": "quantitative",
+            "title": "Start (0-based)"
+          },
+          {
+            "field": "chromEnd",
+            "type": "quantitative",
+            "title": "End (exclusive)"
+          },
+          {
+            "field": "name",
+            "type": "nominal",
+            "title": "Peak name"
+          },
+          {
+            "field": "fireScore",
+            "type": "nominal",
+            "title": "FIRE score",
+            "format": ".5g"
+          },
+          {
+            "field": "fireFdr",
+            "type": "nominal",
+            "title": "FDR (-log10)",
+            "format": ".5g"
+          },
+          {
+            "field": "fireSummit",
+            "type": "nominal",
+            "title": "Summit (0-based)",
+            "format": ",d"
+          }
+        ]
+      },
+      "layer": [
+        {
+          "encoding": {
+            "color": {
+              "field": "signalValue",
+              "type": "quantitative",
+              "scale": {
+                "domain": [0, 100],
+                "range": ["#a9c5d6", "#245477"]
+              },
+              "legend": {
+                "direction": "horizontal",
+                "gradientLength": 112,
+                "gradientThickness": 8,
+                "orient": "bottom",
+                "title": "FIRE score",
+                "values": [0, 50, 100]
+              }
+            },
+            "x": {
+              "chrom": "chrom",
+              "type": "locus",
+              "pos": "chromStart",
+              "axis": {
+                "title": null
+              }
+            },
+            "x2": {
+              "chrom": "chrom",
+              "pos": "chromEnd"
+            }
+          },
+          "mark": {
+            "type": "rect",
+            "color": "#657c9d",
+            "cornerRadius": 2,
+            "minWidth": 1,
+            "y": 0.25,
+            "y2": 0.75
+          },
+          "transform": [
+            {
+              "type": "filter",
+              "expr": "((isValid(datum.signalValue) && (datum.signalValue >= 0)) && (datum.signalValue <= 100))"
+            }
+          ]
+        },
+        {
+          "encoding": {
+            "color": {
+              "value": "#858585"
+            },
+            "x": {
+              "chrom": "chrom",
+              "type": "locus",
+              "pos": "chromStart",
+              "axis": {
+                "title": null
+              }
+            },
+            "x2": {
+              "chrom": "chrom",
+              "pos": "chromEnd"
+            }
+          },
+          "mark": {
+            "type": "rect",
+            "color": "#657c9d",
+            "cornerRadius": 2,
+            "minWidth": 1,
+            "y": 0.25,
+            "y2": 0.75
+          },
+          "transform": [
+            {
+              "type": "filter",
+              "expr": "(!((isValid(datum.signalValue) && (datum.signalValue >= 0)) && (datum.signalValue <= 100)))"
+            }
+          ]
+        }
+      ],
+      "opacity": {
+        "expr": "if(((domain('x')[1] - domain('x')[0]) <= 1000000),1,0)"
+      },
+      "transform": [
+        {
+          "type": "formula",
+          "as": "fireScore",
+          "expr": "if(((isValid(datum.signalValue) && (datum.signalValue >= 0)) && (datum.signalValue <= 100)),datum.signalValue,'Unavailable')"
+        },
+        {
+          "type": "formula",
+          "as": "fireSummit",
+          "expr": "if((((isValid(datum.peak) && (datum.peak >= 0)) && (datum.peak === floor(datum.peak))) && ((datum.chromStart + datum.peak) < datum.chromEnd)),(datum.chromStart + datum.peak),'Unavailable')"
+        },
+        {
+          "type": "formula",
+          "as": "fireFdr",
+          "expr": "if((isValid(datum.qValue) && (datum.qValue >= 0)),datum.qValue,'Unavailable')"
+        }
+      ]
+    },
+    {
+      "data": {
+        "values": [{}]
+      },
+      "encoding": {
+        "text": {
+          "value": "Zoom to 1 Mb or closer to see intervals"
+        }
+      },
+      "mark": {
+        "type": "text",
+        "color": "#647783",
+        "size": 11,
+        "x": 0.5,
+        "y": 0.5
+      },
+      "opacity": {
+        "expr": "if(((domain('x')[1] - domain('x')[0]) > 1000000),1,0)"
+      }
+    }
+  ],
+  "params": [
+    {
+      "name": "trackUrl",
+      "value": ""
+    }
+  ],
+  "title": {
+    "color": "#6b7280",
+    "dx": 6,
+    "fontSize": 11,
+    "offset": -4,
+    "style": "overlay-title",
+    "text": "Fiber-seq FIRE peaks"
+  },
+  "$schema": "https://cdn.jsdelivr.net/npm/@genome-spy/core@1.3.0/dist/schema.json"
+}

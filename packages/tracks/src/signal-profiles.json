@@ -1,0 +1,632 @@
+[
+  {
+    "signal": "AlphaMissense score",
+    "domain": [0, 1],
+    "files": {
+      "alphaMissense_A": "/gbdb/hg38/alphaMissense/a.bw",
+      "alphaMissense_C": "/gbdb/hg38/alphaMissense/c.bw",
+      "alphaMissense_G": "/gbdb/hg38/alphaMissense/g.bw",
+      "alphaMissense_T": "/gbdb/hg38/alphaMissense/t.bw"
+    }
+  },
+  {
+    "signal": "Bisulfite mappability",
+    "domain": [0, 1],
+    "files": {
+      "bismap100Quantitative": "/gbdb/hg38/hoffmanMappability/k100.Bismap.MultiTrackMappability.bw",
+      "bismap24Quantitative": "/gbdb/hg38/hoffmanMappability/k24.Bismap.MultiTrackMappability.bw",
+      "bismap36Quantitative": "/gbdb/hg38/hoffmanMappability/k36.Bismap.MultiTrackMappability.bw",
+      "bismap50Quantitative": "/gbdb/hg38/hoffmanMappability/k50.Bismap.MultiTrackMappability.bw"
+    }
+  },
+  {
+    "signal": "CADD v1.6 PHRED score",
+    "files": {
+      "caddA": "/gbdb/hg38/cadd/a.bw",
+      "caddC": "/gbdb/hg38/cadd/c.bw",
+      "caddG": "/gbdb/hg38/cadd/g.bw",
+      "caddT": "/gbdb/hg38/cadd/t.bw"
+    }
+  },
+  {
+    "signal": "CADD v1.7 PHRED score",
+    "files": {
+      "cadd1_7_A": "/gbdb/hg38/cadd1.7/a.bw",
+      "cadd1_7_C": "/gbdb/hg38/cadd1.7/c.bw",
+      "cadd1_7_G": "/gbdb/hg38/cadd1.7/g.bw",
+      "cadd1_7_T": "/gbdb/hg38/cadd1.7/t.bw"
+    }
+  },
+  {
+    "signal": "ClinPred score",
+    "domain": [0, 1],
+    "files": {
+      "clinPredA": "/gbdb/hg38/clinPred/a.bw",
+      "clinPredC": "/gbdb/hg38/clinPred/c.bw",
+      "clinPredG": "/gbdb/hg38/clinPred/g.bw",
+      "clinPredT": "/gbdb/hg38/clinPred/t.bw"
+    }
+  },
+  {
+    "signal": "phyloP score",
+    "files": {
+      "phyloP241wayBW": "/goldenPath/hg38/cactus241way/cactus241way.phyloP.bw"
+    }
+  },
+  {
+    "signal": "phyloP score",
+    "files": {
+      "phyloP447wayBW": "/goldenPath/hg38/phyloP447way/hg38.phyloP447way.bw",
+      "phyloP447wayLRT": "/goldenPath/hg38/phyloP447way/hg38.phyloP447wayLRT.bw"
+    }
+  },
+  {
+    "signal": "Gnocchi Z-score",
+    "files": {
+      "gnomadConstraint": "/gbdb/hg38/gnomAD/mutConstraint/mutConstraint.bw"
+    }
+  },
+  {
+    "signal": "MPC missense score",
+    "files": {
+      "gnomadMpcA": "/gbdb/hg38/gnomAD/mpc/a.bw",
+      "gnomadMpcC": "/gbdb/hg38/gnomAD/mpc/c.bw",
+      "gnomadMpcG": "/gbdb/hg38/gnomAD/mpc/g.bw",
+      "gnomadMpcT": "/gbdb/hg38/gnomAD/mpc/t.bw"
+    }
+  },
+  {
+    "signal": "Missense O/E upper bound",
+    "files": {
+      "hmc": "/gbdb/hg38/hmc/hmc.bw"
+    }
+  },
+  {
+    "signal": "JARVIS score",
+    "files": {
+      "jarvis": "/gbdb/hg38/jarvis/jarvis.bw"
+    }
+  },
+  {
+    "signal": "Max. CAGE read count",
+    "files": {
+      "MaxCounts_Fwd": "/gbdb/hg38/fantom5/ctssMaxCounts.fwd.bw",
+      "MaxCounts_Rev": "/gbdb/hg38/fantom5/ctssMaxCounts.rev.bw"
+    }
+  },
+  {
+    "signal": "MutScore score",
+    "files": {
+      "mutScoreA": "/gbdb/hg38/mutscore/mutscoreA.bw",
+      "mutScoreC": "/gbdb/hg38/mutscore/mutscoreC.bw",
+      "mutScoreG": "/gbdb/hg38/mutscore/mutscoreG.bw",
+      "mutScoreT": "/gbdb/hg38/mutscore/mutscoreT.bw"
+    }
+  },
+  {
+    "signal": "NMDetective-A efficiency",
+    "files": {
+      "nmdDetectiveA": "/gbdb/hg38/nmd/NMDetectiveA.bw"
+    }
+  },
+  {
+    "signal": "NMDetective-A efficiency",
+    "files": {
+      "nmdDetectiveA_ptc": "/gbdb/hg38/nmd/nmdDectA-ptc.bw"
+    }
+  },
+  {
+    "signal": "NMDetective-AI efficiency",
+    "files": {
+      "nmdDetectiveAi": "/gbdb/hg38/nmd/nmdDetectAi.bw"
+    }
+  },
+  {
+    "signal": "NMDetective-B efficiency",
+    "files": {
+      "nmdDetectiveB": "/gbdb/hg38/nmd/NMDetectiveB.bw"
+    }
+  },
+  {
+    "signal": "NMDetective-B efficiency",
+    "files": {
+      "nmdDetectiveB_ptc": "/gbdb/hg38/nmd/nmdDectB-ptc.bw"
+    }
+  },
+  {
+    "signal": "Sequence contribution",
+    "files": {
+      "proCapNet_A673_contrib": "/gbdb/hg38/proCapNet/contrib/A673.proCapNet-contrib.bw",
+      "proCapNet_Caco-2_contrib": "/gbdb/hg38/proCapNet/contrib/Caco-2.proCapNet-contrib.bw",
+      "proCapNet_Calu3_contrib": "/gbdb/hg38/proCapNet/contrib/Calu3.proCapNet-contrib.bw",
+      "proCapNet_HUVEC_contrib": "/gbdb/hg38/proCapNet/contrib/HUVEC.proCapNet-contrib.bw",
+      "proCapNet_K562_contrib": "/gbdb/hg38/proCapNet/contrib/K562.proCapNet-contrib.bw",
+      "proCapNet_MCF10A_contrib": "/gbdb/hg38/proCapNet/contrib/MCF10A.proCapNet-contrib.bw"
+    }
+  },
+  {
+    "signal": "Observed PRO-cap signal",
+    "files": {
+      "encode4ProCap_A673_procap_neg": "/gbdb/hg38/encode4ProCap/A673.ENCSR046BCI.neg.bw",
+      "encode4ProCap_A673_procap_pos": "/gbdb/hg38/encode4ProCap/A673.ENCSR046BCI.pos.bw",
+      "encode4ProCap_Caco-2_procap_neg": "/gbdb/hg38/encode4ProCap/Caco-2.ENCSR100LIJ.neg.bw",
+      "encode4ProCap_Caco-2_procap_pos": "/gbdb/hg38/encode4ProCap/Caco-2.ENCSR100LIJ.pos.bw",
+      "encode4ProCap_Calu3_procap_neg": "/gbdb/hg38/encode4ProCap/Calu3.ENCSR935RNW.neg.bw",
+      "encode4ProCap_Calu3_procap_pos": "/gbdb/hg38/encode4ProCap/Calu3.ENCSR935RNW.pos.bw",
+      "encode4ProCap_HUVEC_procap_neg": "/gbdb/hg38/encode4ProCap/HUVEC.ENCSR098LLB.neg.bw",
+      "encode4ProCap_HUVEC_procap_pos": "/gbdb/hg38/encode4ProCap/HUVEC.ENCSR098LLB.pos.bw",
+      "encode4ProCap_K562_procap_neg": "/gbdb/hg38/encode4ProCap/K562.ENCSR261KBX.neg.bw",
+      "encode4ProCap_K562_procap_pos": "/gbdb/hg38/encode4ProCap/K562.ENCSR261KBX.pos.bw",
+      "encode4ProCap_MCF10A_procap_neg": "/gbdb/hg38/encode4ProCap/MCF10A.ENCSR799DGV.neg.bw",
+      "encode4ProCap_MCF10A_procap_pos": "/gbdb/hg38/encode4ProCap/MCF10A.ENCSR799DGV.pos.bw"
+    }
+  },
+  {
+    "signal": "Predicted PRO-cap signal",
+    "files": {
+      "proCapNet_A673_pred_neg": "/gbdb/hg38/proCapNet/pred/A673.proCapNet.neg.bw",
+      "proCapNet_A673_pred_pos": "/gbdb/hg38/proCapNet/pred/A673.proCapNet.pos.bw",
+      "proCapNet_Caco-2_pred_neg": "/gbdb/hg38/proCapNet/pred/Caco-2.proCapNet.neg.bw",
+      "proCapNet_Caco-2_pred_pos": "/gbdb/hg38/proCapNet/pred/Caco-2.proCapNet.pos.bw",
+      "proCapNet_Calu3_pred_neg": "/gbdb/hg38/proCapNet/pred/Calu3.proCapNet.neg.bw",
+      "proCapNet_Calu3_pred_pos": "/gbdb/hg38/proCapNet/pred/Calu3.proCapNet.pos.bw",
+      "proCapNet_HUVEC_pred_neg": "/gbdb/hg38/proCapNet/pred/HUVEC.proCapNet.neg.bw",
+      "proCapNet_HUVEC_pred_pos": "/gbdb/hg38/proCapNet/pred/HUVEC.proCapNet.pos.bw",
+      "proCapNet_K562_pred_neg": "/gbdb/hg38/proCapNet/pred/K562.proCapNet.neg.bw",
+      "proCapNet_K562_pred_pos": "/gbdb/hg38/proCapNet/pred/K562.proCapNet.pos.bw",
+      "proCapNet_MCF10A_pred_neg": "/gbdb/hg38/proCapNet/pred/MCF10A.proCapNet.neg.bw",
+      "proCapNet_MCF10A_pred_pos": "/gbdb/hg38/proCapNet/pred/MCF10A.proCapNet.pos.bw"
+    }
+  },
+  {
+    "signal": "Recombination rate",
+    "files": {
+      "recomb1000GAvg": "/gbdb/hg38/recombRate/recomb1000GAvg.bw",
+      "recombAvg": "/gbdb/hg38/recombRate/recombAvg.bw",
+      "recombMat": "/gbdb/hg38/recombRate/recombMat.bw",
+      "recombPat": "/gbdb/hg38/recombRate/recombPat.bw"
+    }
+  },
+  {
+    "signal": "ReMap peak density",
+    "files": {
+      "ReMapDensity": "/gbdb/hg38/reMap/reMapDensity2022.bw"
+    }
+  },
+  {
+    "signal": "REVEL score",
+    "domain": [0, 1],
+    "files": {
+      "revelA": "/gbdb/hg38/revel/a.bw",
+      "revelC": "/gbdb/hg38/revel/c.bw",
+      "revelG": "/gbdb/hg38/revel/g.bw",
+      "revelT": "/gbdb/hg38/revel/t.bw"
+    }
+  },
+  {
+    "signal": "Reference splice-site score",
+    "domain": [0, 1],
+    "files": {
+      "spliceAiAccMinus": "/gbdb/hg38/bbi/spliceAi/wildtype/spliceAiAcceptorMinus.bw",
+      "spliceAiAccPlus": "/gbdb/hg38/bbi/spliceAi/wildtype/spliceAiAcceptorPlus.bw",
+      "spliceAiDonorMinus": "/gbdb/hg38/bbi/spliceAi/wildtype/spliceAiDonorMinus.bw",
+      "spliceAiDonorPlus": "/gbdb/hg38/bbi/spliceAi/wildtype/spliceAiDonorPlus.bw"
+    }
+  },
+  {
+    "signal": "Total CAGE read count",
+    "files": {
+      "TotalCounts_Fwd": "/gbdb/hg38/fantom5/ctssTotalCounts.fwd.bw",
+      "TotalCounts_Rev": "/gbdb/hg38/fantom5/ctssTotalCounts.rev.bw"
+    }
+  },
+  {
+    "signal": "Depletion rank (file scale)",
+    "files": {
+      "ukbDepletion": "/gbdb/hg38/ukbDepletion/ukbDepletion.bw"
+    }
+  },
+  {
+    "signal": "Read mappability",
+    "domain": [0, 1],
+    "files": {
+      "umap100Quantitative": "/gbdb/hg38/hoffmanMappability/k100.Umap.MultiTrackMappability.bw",
+      "umap24Quantitative": "/gbdb/hg38/hoffmanMappability/k24.Umap.MultiTrackMappability.bw",
+      "umap36Quantitative": "/gbdb/hg38/hoffmanMappability/k36.Umap.MultiTrackMappability.bw",
+      "umap50Quantitative": "/gbdb/hg38/hoffmanMappability/k50.Umap.MultiTrackMappability.bw"
+    }
+  },
+  {
+    "signal": "Mean ATAC-seq signal",
+    "files": {
+      "wgEncodeReg4AtacAllAdipose": "/gbdb/hg38/encode4/regulation/organAve/adiposeATAC.bw",
+      "wgEncodeReg4AtacAllAdrenalGland": "/gbdb/hg38/encode4/regulation/organAve/adrenalGlandATAC.bw",
+      "wgEncodeReg4AtacAllBlood": "/gbdb/hg38/encode4/regulation/organAve/bloodATAC.bw",
+      "wgEncodeReg4AtacAllBloodVessel": "/gbdb/hg38/encode4/regulation/organAve/bloodVesselATAC.bw",
+      "wgEncodeReg4AtacAllBoneMarrow": "/gbdb/hg38/encode4/regulation/organAve/boneMarrowATAC.bw",
+      "wgEncodeReg4AtacAllBrain": "/gbdb/hg38/encode4/regulation/organAve/brainATAC.bw",
+      "wgEncodeReg4AtacAllBreast": "/gbdb/hg38/encode4/regulation/organAve/breastATAC.bw",
+      "wgEncodeReg4AtacAllEsophagus": "/gbdb/hg38/encode4/regulation/organAve/esophagusATAC.bw",
+      "wgEncodeReg4AtacAllGallbladder": "/gbdb/hg38/encode4/regulation/organAve/gallbladderATAC.bw",
+      "wgEncodeReg4AtacAllHeart": "/gbdb/hg38/encode4/regulation/organAve/heartATAC.bw",
+      "wgEncodeReg4AtacAllLargeIntestine": "/gbdb/hg38/encode4/regulation/organAve/largeIntestineATAC.bw",
+      "wgEncodeReg4AtacAllLiver": "/gbdb/hg38/encode4/regulation/organAve/liverATAC.bw",
+      "wgEncodeReg4AtacAllLung": "/gbdb/hg38/encode4/regulation/organAve/lungATAC.bw",
+      "wgEncodeReg4AtacAllMuscle": "/gbdb/hg38/encode4/regulation/organAve/muscleATAC.bw",
+      "wgEncodeReg4AtacAllNerve": "/gbdb/hg38/encode4/regulation/organAve/nerveATAC.bw",
+      "wgEncodeReg4AtacAllOvary": "/gbdb/hg38/encode4/regulation/organAve/ovaryATAC.bw",
+      "wgEncodeReg4AtacAllPancreas": "/gbdb/hg38/encode4/regulation/organAve/pancreasATAC.bw",
+      "wgEncodeReg4AtacAllProstate": "/gbdb/hg38/encode4/regulation/organAve/prostateATAC.bw",
+      "wgEncodeReg4AtacAllSkin": "/gbdb/hg38/encode4/regulation/organAve/skinATAC.bw",
+      "wgEncodeReg4AtacAllSmallIntestine": "/gbdb/hg38/encode4/regulation/organAve/smallIntestineATAC.bw",
+      "wgEncodeReg4AtacAllSpleen": "/gbdb/hg38/encode4/regulation/organAve/spleenATAC.bw",
+      "wgEncodeReg4AtacAllStomach": "/gbdb/hg38/encode4/regulation/organAve/stomachATAC.bw",
+      "wgEncodeReg4AtacAllTestis": "/gbdb/hg38/encode4/regulation/organAve/testisATAC.bw",
+      "wgEncodeReg4AtacAllThyroid": "/gbdb/hg38/encode4/regulation/organAve/thyroidATAC.bw",
+      "wgEncodeReg4AtacAllUrinaryBladder": "/gbdb/hg38/encode4/regulation/organAve/urinaryBladderATAC.bw",
+      "wgEncodeReg4AtacAllUterus": "/gbdb/hg38/encode4/regulation/organAve/uterusATAC.bw",
+      "wgEncodeReg4AtacBlood": "/gbdb/hg38/encode4/regulation/organAve/tpBloodATAC.bw",
+      "wgEncodeReg4AtacBrain": "/gbdb/hg38/encode4/regulation/organAve/tpBrainATAC.bw",
+      "wgEncodeReg4AtacBreast": "/gbdb/hg38/encode4/regulation/organAve/tpBreastATAC.bw",
+      "wgEncodeReg4AtacLargeIntestine": "/gbdb/hg38/encode4/regulation/organAve/tpLargeIntestineATAC.bw",
+      "wgEncodeReg4AtacLiver": "/gbdb/hg38/encode4/regulation/organAve/tpLiverATAC.bw",
+      "wgEncodeReg4AtacLung": "/gbdb/hg38/encode4/regulation/organAve/tpLungATAC.bw",
+      "wgEncodeReg4AtacPancreas": "/gbdb/hg38/encode4/regulation/organAve/tpPancreasATAC.bw",
+      "wgEncodeReg4AtacProstate": "/gbdb/hg38/encode4/regulation/organAve/tpProstateATAC.bw"
+    }
+  },
+  {
+    "signal": "Mean DNase-seq signal",
+    "files": {
+      "wgEncodeReg4DnaseAllAdipose": "/gbdb/hg38/encode4/regulation/organAve/adiposeDNase.bw",
+      "wgEncodeReg4DnaseAllAdrenalGland": "/gbdb/hg38/encode4/regulation/organAve/adrenalGlandDNase.bw",
+      "wgEncodeReg4DnaseAllBlood": "/gbdb/hg38/encode4/regulation/organAve/bloodDNase.bw",
+      "wgEncodeReg4DnaseAllBloodVessel": "/gbdb/hg38/encode4/regulation/organAve/bloodVesselDNase.bw",
+      "wgEncodeReg4DnaseAllBone": "/gbdb/hg38/encode4/regulation/organAve/boneDNase.bw",
+      "wgEncodeReg4DnaseAllBoneMarrow": "/gbdb/hg38/encode4/regulation/organAve/boneMarrowDNase.bw",
+      "wgEncodeReg4DnaseAllBrain": "/gbdb/hg38/encode4/regulation/organAve/brainDNase.bw",
+      "wgEncodeReg4DnaseAllBreast": "/gbdb/hg38/encode4/regulation/organAve/breastDNase.bw",
+      "wgEncodeReg4DnaseAllConnectiveTissue": "/gbdb/hg38/encode4/regulation/organAve/connectiveTissueDNase.bw",
+      "wgEncodeReg4DnaseAllEmbryo": "/gbdb/hg38/encode4/regulation/organAve/embryoDNase.bw",
+      "wgEncodeReg4DnaseAllEpithelium": "/gbdb/hg38/encode4/regulation/organAve/epitheliumDNase.bw",
+      "wgEncodeReg4DnaseAllEsophagus": "/gbdb/hg38/encode4/regulation/organAve/esophagusDNase.bw",
+      "wgEncodeReg4DnaseAllEye": "/gbdb/hg38/encode4/regulation/organAve/eyeDNase.bw",
+      "wgEncodeReg4DnaseAllGallbladder": "/gbdb/hg38/encode4/regulation/organAve/gallbladderDNase.bw",
+      "wgEncodeReg4DnaseAllHeart": "/gbdb/hg38/encode4/regulation/organAve/heartDNase.bw",
+      "wgEncodeReg4DnaseAllKidney": "/gbdb/hg38/encode4/regulation/organAve/kidneyDNase.bw",
+      "wgEncodeReg4DnaseAllLargeIntestine": "/gbdb/hg38/encode4/regulation/organAve/largeIntestineDNase.bw",
+      "wgEncodeReg4DnaseAllLimb": "/gbdb/hg38/encode4/regulation/organAve/limbDNase.bw",
+      "wgEncodeReg4DnaseAllLiver": "/gbdb/hg38/encode4/regulation/organAve/liverDNase.bw",
+      "wgEncodeReg4DnaseAllLung": "/gbdb/hg38/encode4/regulation/organAve/lungDNase.bw",
+      "wgEncodeReg4DnaseAllMouth": "/gbdb/hg38/encode4/regulation/organAve/mouthDNase.bw",
+      "wgEncodeReg4DnaseAllMuscle": "/gbdb/hg38/encode4/regulation/organAve/muscleDNase.bw",
+      "wgEncodeReg4DnaseAllNerve": "/gbdb/hg38/encode4/regulation/organAve/nerveDNase.bw",
+      "wgEncodeReg4DnaseAllNose": "/gbdb/hg38/encode4/regulation/organAve/noseDNase.bw",
+      "wgEncodeReg4DnaseAllOvary": "/gbdb/hg38/encode4/regulation/organAve/ovaryDNase.bw",
+      "wgEncodeReg4DnaseAllPancreas": "/gbdb/hg38/encode4/regulation/organAve/pancreasDNase.bw",
+      "wgEncodeReg4DnaseAllPenis": "/gbdb/hg38/encode4/regulation/organAve/penisDNase.bw",
+      "wgEncodeReg4DnaseAllPlacenta": "/gbdb/hg38/encode4/regulation/organAve/placentaDNase.bw",
+      "wgEncodeReg4DnaseAllProstate": "/gbdb/hg38/encode4/regulation/organAve/prostateDNase.bw",
+      "wgEncodeReg4DnaseAllSkin": "/gbdb/hg38/encode4/regulation/organAve/skinDNase.bw",
+      "wgEncodeReg4DnaseAllSmallIntestine": "/gbdb/hg38/encode4/regulation/organAve/smallIntestineDNase.bw",
+      "wgEncodeReg4DnaseAllSpinalCord": "/gbdb/hg38/encode4/regulation/organAve/spinalCordDNase.bw",
+      "wgEncodeReg4DnaseAllSpleen": "/gbdb/hg38/encode4/regulation/organAve/spleenDNase.bw",
+      "wgEncodeReg4DnaseAllStomach": "/gbdb/hg38/encode4/regulation/organAve/stomachDNase.bw",
+      "wgEncodeReg4DnaseAllTestis": "/gbdb/hg38/encode4/regulation/organAve/testisDNase.bw",
+      "wgEncodeReg4DnaseAllThymus": "/gbdb/hg38/encode4/regulation/organAve/thymusDNase.bw",
+      "wgEncodeReg4DnaseAllThyroid": "/gbdb/hg38/encode4/regulation/organAve/thyroidDNase.bw",
+      "wgEncodeReg4DnaseAllUrinaryBladder": "/gbdb/hg38/encode4/regulation/organAve/urinaryBladderDNase.bw",
+      "wgEncodeReg4DnaseAllUterus": "/gbdb/hg38/encode4/regulation/organAve/uterusDNase.bw",
+      "wgEncodeReg4DnaseAllVagina": "/gbdb/hg38/encode4/regulation/organAve/vaginaDNase.bw",
+      "wgEncodeReg4DnaseBlood": "/gbdb/hg38/encode4/regulation/organAve/tpBloodDNase.bw",
+      "wgEncodeReg4DnaseBone": "/gbdb/hg38/encode4/regulation/organAve/tpBoneDNase.bw",
+      "wgEncodeReg4DnaseBoneMarrow": "/gbdb/hg38/encode4/regulation/organAve/tpBoneMarrowDNase.bw",
+      "wgEncodeReg4DnaseBrain": "/gbdb/hg38/encode4/regulation/organAve/tpBrainDNase.bw",
+      "wgEncodeReg4DnaseBreast": "/gbdb/hg38/encode4/regulation/organAve/tpBreastDNase.bw",
+      "wgEncodeReg4DnaseConnectiveTissue": "/gbdb/hg38/encode4/regulation/organAve/tpConnectiveTissueDNase.bw",
+      "wgEncodeReg4DnaseEmbryo": "/gbdb/hg38/encode4/regulation/organAve/tpEmbryoDNase.bw",
+      "wgEncodeReg4DnaseEpithelium": "/gbdb/hg38/encode4/regulation/organAve/tpEpitheliumDNase.bw",
+      "wgEncodeReg4DnaseEye": "/gbdb/hg38/encode4/regulation/organAve/tpEyeDNase.bw",
+      "wgEncodeReg4DnaseHeart": "/gbdb/hg38/encode4/regulation/organAve/tpHeartDNase.bw",
+      "wgEncodeReg4DnaseKidney": "/gbdb/hg38/encode4/regulation/organAve/tpKidneyDNase.bw",
+      "wgEncodeReg4DnaseLargeIntestine": "/gbdb/hg38/encode4/regulation/organAve/tpLargeIntestineDNase.bw",
+      "wgEncodeReg4DnaseLiver": "/gbdb/hg38/encode4/regulation/organAve/tpLiverDNase.bw",
+      "wgEncodeReg4DnaseLung": "/gbdb/hg38/encode4/regulation/organAve/tpLungDNase.bw",
+      "wgEncodeReg4DnaseLymphoidTissue": "/gbdb/hg38/encode4/regulation/organAve/tpLymphoidTissueDNase.bw",
+      "wgEncodeReg4DnaseMouth": "/gbdb/hg38/encode4/regulation/organAve/tpMouthDNase.bw",
+      "wgEncodeReg4DnaseMuscle": "/gbdb/hg38/encode4/regulation/organAve/tpMuscleDNase.bw",
+      "wgEncodeReg4DnasePancreas": "/gbdb/hg38/encode4/regulation/organAve/tpPancreasDNase.bw",
+      "wgEncodeReg4DnasePenis": "/gbdb/hg38/encode4/regulation/organAve/tpPenisDNase.bw",
+      "wgEncodeReg4DnasePlacenta": "/gbdb/hg38/encode4/regulation/organAve/tpPlacentaDNase.bw",
+      "wgEncodeReg4DnaseProstate": "/gbdb/hg38/encode4/regulation/organAve/tpProstateDNase.bw",
+      "wgEncodeReg4DnaseSkin": "/gbdb/hg38/encode4/regulation/organAve/tpSkinDNase.bw",
+      "wgEncodeReg4DnaseTestis": "/gbdb/hg38/encode4/regulation/organAve/tpTestisDNase.bw",
+      "wgEncodeReg4DnaseUterus": "/gbdb/hg38/encode4/regulation/organAve/tpUterusDNase.bw"
+    }
+  },
+  {
+    "signal": "Mean CTCF signal",
+    "files": {
+      "wgEncodeReg4MarkCtcfAllAdipose": "/gbdb/hg38/encode4/regulation/organAve/adiposeCTCF.bw",
+      "wgEncodeReg4MarkCtcfAllAdrenalGland": "/gbdb/hg38/encode4/regulation/organAve/adrenalGlandCTCF.bw",
+      "wgEncodeReg4MarkCtcfAllBlood": "/gbdb/hg38/encode4/regulation/organAve/bloodCTCF.bw",
+      "wgEncodeReg4MarkCtcfAllBloodVessel": "/gbdb/hg38/encode4/regulation/organAve/bloodVesselCTCF.bw",
+      "wgEncodeReg4MarkCtcfAllBone": "/gbdb/hg38/encode4/regulation/organAve/boneCTCF.bw",
+      "wgEncodeReg4MarkCtcfAllBoneMarrow": "/gbdb/hg38/encode4/regulation/organAve/boneMarrowCTCF.bw",
+      "wgEncodeReg4MarkCtcfAllBrain": "/gbdb/hg38/encode4/regulation/organAve/brainCTCF.bw",
+      "wgEncodeReg4MarkCtcfAllBreast": "/gbdb/hg38/encode4/regulation/organAve/breastCTCF.bw",
+      "wgEncodeReg4MarkCtcfAllConnectiveTissue": "/gbdb/hg38/encode4/regulation/organAve/connectiveTissueCTCF.bw",
+      "wgEncodeReg4MarkCtcfAllEmbryo": "/gbdb/hg38/encode4/regulation/organAve/embryoCTCF.bw",
+      "wgEncodeReg4MarkCtcfAllEpithelium": "/gbdb/hg38/encode4/regulation/organAve/epitheliumCTCF.bw",
+      "wgEncodeReg4MarkCtcfAllEsophagus": "/gbdb/hg38/encode4/regulation/organAve/esophagusCTCF.bw",
+      "wgEncodeReg4MarkCtcfAllEye": "/gbdb/hg38/encode4/regulation/organAve/eyeCTCF.bw",
+      "wgEncodeReg4MarkCtcfAllHeart": "/gbdb/hg38/encode4/regulation/organAve/heartCTCF.bw",
+      "wgEncodeReg4MarkCtcfAllKidney": "/gbdb/hg38/encode4/regulation/organAve/kidneyCTCF.bw",
+      "wgEncodeReg4MarkCtcfAllLargeIntestine": "/gbdb/hg38/encode4/regulation/organAve/largeIntestineCTCF.bw",
+      "wgEncodeReg4MarkCtcfAllLiver": "/gbdb/hg38/encode4/regulation/organAve/liverCTCF.bw",
+      "wgEncodeReg4MarkCtcfAllLung": "/gbdb/hg38/encode4/regulation/organAve/lungCTCF.bw",
+      "wgEncodeReg4MarkCtcfAllMouth": "/gbdb/hg38/encode4/regulation/organAve/mouthCTCF.bw",
+      "wgEncodeReg4MarkCtcfAllMuscle": "/gbdb/hg38/encode4/regulation/organAve/muscleCTCF.bw",
+      "wgEncodeReg4MarkCtcfAllNerve": "/gbdb/hg38/encode4/regulation/organAve/nerveCTCF.bw",
+      "wgEncodeReg4MarkCtcfAllOvary": "/gbdb/hg38/encode4/regulation/organAve/ovaryCTCF.bw",
+      "wgEncodeReg4MarkCtcfAllPancreas": "/gbdb/hg38/encode4/regulation/organAve/pancreasCTCF.bw",
+      "wgEncodeReg4MarkCtcfAllParaythroidGland": "/gbdb/hg38/encode4/regulation/organAve/paraythroidGlandCTCF.bw",
+      "wgEncodeReg4MarkCtcfAllPenis": "/gbdb/hg38/encode4/regulation/organAve/penisCTCF.bw",
+      "wgEncodeReg4MarkCtcfAllPlacenta": "/gbdb/hg38/encode4/regulation/organAve/placentaCTCF.bw",
+      "wgEncodeReg4MarkCtcfAllProstate": "/gbdb/hg38/encode4/regulation/organAve/prostateCTCF.bw",
+      "wgEncodeReg4MarkCtcfAllSkin": "/gbdb/hg38/encode4/regulation/organAve/skinCTCF.bw",
+      "wgEncodeReg4MarkCtcfAllSmallIntestine": "/gbdb/hg38/encode4/regulation/organAve/smallIntestineCTCF.bw",
+      "wgEncodeReg4MarkCtcfAllSpinalCord": "/gbdb/hg38/encode4/regulation/organAve/spinalCordCTCF.bw",
+      "wgEncodeReg4MarkCtcfAllSpleen": "/gbdb/hg38/encode4/regulation/organAve/spleenCTCF.bw",
+      "wgEncodeReg4MarkCtcfAllStomach": "/gbdb/hg38/encode4/regulation/organAve/stomachCTCF.bw",
+      "wgEncodeReg4MarkCtcfAllTestis": "/gbdb/hg38/encode4/regulation/organAve/testisCTCF.bw",
+      "wgEncodeReg4MarkCtcfAllThyroid": "/gbdb/hg38/encode4/regulation/organAve/thyroidCTCF.bw",
+      "wgEncodeReg4MarkCtcfAllUterus": "/gbdb/hg38/encode4/regulation/organAve/uterusCTCF.bw",
+      "wgEncodeReg4MarkCtcfAllVagina": "/gbdb/hg38/encode4/regulation/organAve/vaginaCTCF.bw",
+      "wgEncodeReg4MarkCtcfBlood": "/gbdb/hg38/encode4/regulation/organAve/tpBloodCTCF.bw",
+      "wgEncodeReg4MarkCtcfBrain": "/gbdb/hg38/encode4/regulation/organAve/tpBrainCTCF.bw",
+      "wgEncodeReg4MarkCtcfBreast": "/gbdb/hg38/encode4/regulation/organAve/tpBreastCTCF.bw",
+      "wgEncodeReg4MarkCtcfConnectiveTissue": "/gbdb/hg38/encode4/regulation/organAve/tpConnectiveTissueCTCF.bw",
+      "wgEncodeReg4MarkCtcfEye": "/gbdb/hg38/encode4/regulation/organAve/tpEyeCTCF.bw",
+      "wgEncodeReg4MarkCtcfHeart": "/gbdb/hg38/encode4/regulation/organAve/tpHeartCTCF.bw",
+      "wgEncodeReg4MarkCtcfKidney": "/gbdb/hg38/encode4/regulation/organAve/tpKidneyCTCF.bw",
+      "wgEncodeReg4MarkCtcfLargeIntestine": "/gbdb/hg38/encode4/regulation/organAve/tpLargeIntestineCTCF.bw",
+      "wgEncodeReg4MarkCtcfLiver": "/gbdb/hg38/encode4/regulation/organAve/tpLiverCTCF.bw",
+      "wgEncodeReg4MarkCtcfLung": "/gbdb/hg38/encode4/regulation/organAve/tpLungCTCF.bw",
+      "wgEncodeReg4MarkCtcfMuscle": "/gbdb/hg38/encode4/regulation/organAve/tpMuscleCTCF.bw",
+      "wgEncodeReg4MarkCtcfPancreas": "/gbdb/hg38/encode4/regulation/organAve/tpPancreasCTCF.bw",
+      "wgEncodeReg4MarkCtcfProstate": "/gbdb/hg38/encode4/regulation/organAve/tpProstateCTCF.bw",
+      "wgEncodeReg4MarkCtcfSkin": "/gbdb/hg38/encode4/regulation/organAve/tpSkinCTCF.bw",
+      "wgEncodeReg4MarkCtcfUterus": "/gbdb/hg38/encode4/regulation/organAve/tpUterusCTCF.bw"
+    }
+  },
+  {
+    "signal": "Mean H3K27ac signal",
+    "files": {
+      "wgEncodeReg4MarkH3k27acAllAdipose": "/gbdb/hg38/encode4/regulation/organAve/adiposeH3K27ac.bw",
+      "wgEncodeReg4MarkH3k27acAllAdrenalGland": "/gbdb/hg38/encode4/regulation/organAve/adrenalGlandH3K27ac.bw",
+      "wgEncodeReg4MarkH3k27acAllBlood": "/gbdb/hg38/encode4/regulation/organAve/bloodH3K27ac.bw",
+      "wgEncodeReg4MarkH3k27acAllBloodVessel": "/gbdb/hg38/encode4/regulation/organAve/bloodVesselH3K27ac.bw",
+      "wgEncodeReg4MarkH3k27acAllBone": "/gbdb/hg38/encode4/regulation/organAve/boneH3K27ac.bw",
+      "wgEncodeReg4MarkH3k27acAllBoneMarrow": "/gbdb/hg38/encode4/regulation/organAve/boneMarrowH3K27ac.bw",
+      "wgEncodeReg4MarkH3k27acAllBrain": "/gbdb/hg38/encode4/regulation/organAve/brainH3K27ac.bw",
+      "wgEncodeReg4MarkH3k27acAllBreast": "/gbdb/hg38/encode4/regulation/organAve/breastH3K27ac.bw",
+      "wgEncodeReg4MarkH3k27acAllConnectiveTissue": "/gbdb/hg38/encode4/regulation/organAve/connectiveTissueH3K27ac.bw",
+      "wgEncodeReg4MarkH3k27acAllEmbryo": "/gbdb/hg38/encode4/regulation/organAve/embryoH3K27ac.bw",
+      "wgEncodeReg4MarkH3k27acAllEpithelium": "/gbdb/hg38/encode4/regulation/organAve/epitheliumH3K27ac.bw",
+      "wgEncodeReg4MarkH3k27acAllEsophagus": "/gbdb/hg38/encode4/regulation/organAve/esophagusH3K27ac.bw",
+      "wgEncodeReg4MarkH3k27acAllEye": "/gbdb/hg38/encode4/regulation/organAve/eyeH3K27ac.bw",
+      "wgEncodeReg4MarkH3k27acAllHeart": "/gbdb/hg38/encode4/regulation/organAve/heartH3K27ac.bw",
+      "wgEncodeReg4MarkH3k27acAllKidney": "/gbdb/hg38/encode4/regulation/organAve/kidneyH3K27ac.bw",
+      "wgEncodeReg4MarkH3k27acAllLargeIntestine": "/gbdb/hg38/encode4/regulation/organAve/largeIntestineH3K27ac.bw",
+      "wgEncodeReg4MarkH3k27acAllLiver": "/gbdb/hg38/encode4/regulation/organAve/liverH3K27ac.bw",
+      "wgEncodeReg4MarkH3k27acAllLung": "/gbdb/hg38/encode4/regulation/organAve/lungH3K27ac.bw",
+      "wgEncodeReg4MarkH3k27acAllMouth": "/gbdb/hg38/encode4/regulation/organAve/mouthH3K27ac.bw",
+      "wgEncodeReg4MarkH3k27acAllMuscle": "/gbdb/hg38/encode4/regulation/organAve/muscleH3K27ac.bw",
+      "wgEncodeReg4MarkH3k27acAllNerve": "/gbdb/hg38/encode4/regulation/organAve/nerveH3K27ac.bw",
+      "wgEncodeReg4MarkH3k27acAllOvary": "/gbdb/hg38/encode4/regulation/organAve/ovaryH3K27ac.bw",
+      "wgEncodeReg4MarkH3k27acAllPancreas": "/gbdb/hg38/encode4/regulation/organAve/pancreasH3K27ac.bw",
+      "wgEncodeReg4MarkH3k27acAllParaythroidGland": "/gbdb/hg38/encode4/regulation/organAve/paraythroidGlandH3K27ac.bw",
+      "wgEncodeReg4MarkH3k27acAllPenis": "/gbdb/hg38/encode4/regulation/organAve/penisH3K27ac.bw",
+      "wgEncodeReg4MarkH3k27acAllPlacenta": "/gbdb/hg38/encode4/regulation/organAve/placentaH3K27ac.bw",
+      "wgEncodeReg4MarkH3k27acAllProstate": "/gbdb/hg38/encode4/regulation/organAve/prostateH3K27ac.bw",
+      "wgEncodeReg4MarkH3k27acAllSkin": "/gbdb/hg38/encode4/regulation/organAve/skinH3K27ac.bw",
+      "wgEncodeReg4MarkH3k27acAllSmallIntestine": "/gbdb/hg38/encode4/regulation/organAve/smallIntestineH3K27ac.bw",
+      "wgEncodeReg4MarkH3k27acAllSpinalCord": "/gbdb/hg38/encode4/regulation/organAve/spinalCordH3K27ac.bw",
+      "wgEncodeReg4MarkH3k27acAllSpleen": "/gbdb/hg38/encode4/regulation/organAve/spleenH3K27ac.bw",
+      "wgEncodeReg4MarkH3k27acAllStomach": "/gbdb/hg38/encode4/regulation/organAve/stomachH3K27ac.bw",
+      "wgEncodeReg4MarkH3k27acAllTestis": "/gbdb/hg38/encode4/regulation/organAve/testisH3K27ac.bw",
+      "wgEncodeReg4MarkH3k27acAllThymus": "/gbdb/hg38/encode4/regulation/organAve/thymusH3K27ac.bw",
+      "wgEncodeReg4MarkH3k27acAllThyroid": "/gbdb/hg38/encode4/regulation/organAve/thyroidH3K27ac.bw",
+      "wgEncodeReg4MarkH3k27acAllUrinaryBladder": "/gbdb/hg38/encode4/regulation/organAve/urinaryBladderH3K27ac.bw",
+      "wgEncodeReg4MarkH3k27acAllUterus": "/gbdb/hg38/encode4/regulation/organAve/uterusH3K27ac.bw",
+      "wgEncodeReg4MarkH3k27acAllVagina": "/gbdb/hg38/encode4/regulation/organAve/vaginaH3K27ac.bw",
+      "wgEncodeReg4MarkH3k27acBlood": "/gbdb/hg38/encode4/regulation/organAve/tpBloodH3K27ac.bw",
+      "wgEncodeReg4MarkH3k27acBoneMarrow": "/gbdb/hg38/encode4/regulation/organAve/tpBoneMarrowH3K27ac.bw",
+      "wgEncodeReg4MarkH3k27acBrain": "/gbdb/hg38/encode4/regulation/organAve/tpBrainH3K27ac.bw",
+      "wgEncodeReg4MarkH3k27acBreast": "/gbdb/hg38/encode4/regulation/organAve/tpBreastH3K27ac.bw",
+      "wgEncodeReg4MarkH3k27acConnectiveTissue": "/gbdb/hg38/encode4/regulation/organAve/tpConnectiveTissueH3K27ac.bw",
+      "wgEncodeReg4MarkH3k27acEmbryo": "/gbdb/hg38/encode4/regulation/organAve/tpEmbryoH3K27ac.bw",
+      "wgEncodeReg4MarkH3k27acHeart": "/gbdb/hg38/encode4/regulation/organAve/tpHeartH3K27ac.bw",
+      "wgEncodeReg4MarkH3k27acKidney": "/gbdb/hg38/encode4/regulation/organAve/tpKidneyH3K27ac.bw",
+      "wgEncodeReg4MarkH3k27acLargeIntestine": "/gbdb/hg38/encode4/regulation/organAve/tpLargeIntestineH3K27ac.bw",
+      "wgEncodeReg4MarkH3k27acLiver": "/gbdb/hg38/encode4/regulation/organAve/tpLiverH3K27ac.bw",
+      "wgEncodeReg4MarkH3k27acLung": "/gbdb/hg38/encode4/regulation/organAve/tpLungH3K27ac.bw",
+      "wgEncodeReg4MarkH3k27acMuscle": "/gbdb/hg38/encode4/regulation/organAve/tpMuscleH3K27ac.bw",
+      "wgEncodeReg4MarkH3k27acPancreas": "/gbdb/hg38/encode4/regulation/organAve/tpPancreasH3K27ac.bw",
+      "wgEncodeReg4MarkH3k27acPenis": "/gbdb/hg38/encode4/regulation/organAve/tpPenisH3K27ac.bw",
+      "wgEncodeReg4MarkH3k27acProstate": "/gbdb/hg38/encode4/regulation/organAve/tpProstateH3K27ac.bw",
+      "wgEncodeReg4MarkH3k27acSkin": "/gbdb/hg38/encode4/regulation/organAve/tpSkinH3K27ac.bw",
+      "wgEncodeReg4MarkH3k27acUterus": "/gbdb/hg38/encode4/regulation/organAve/tpUterusH3K27ac.bw"
+    }
+  },
+  {
+    "signal": "Mean H3K4me3 signal",
+    "files": {
+      "wgEncodeReg4MarkH3k4me3AllAdipose": "/gbdb/hg38/encode4/regulation/organAve/adiposeH3K4me3.bw",
+      "wgEncodeReg4MarkH3k4me3AllAdrenalGland": "/gbdb/hg38/encode4/regulation/organAve/adrenalGlandH3K4me3.bw",
+      "wgEncodeReg4MarkH3k4me3AllBlood": "/gbdb/hg38/encode4/regulation/organAve/bloodH3K4me3.bw",
+      "wgEncodeReg4MarkH3k4me3AllBloodVessel": "/gbdb/hg38/encode4/regulation/organAve/bloodVesselH3K4me3.bw",
+      "wgEncodeReg4MarkH3k4me3AllBone": "/gbdb/hg38/encode4/regulation/organAve/boneH3K4me3.bw",
+      "wgEncodeReg4MarkH3k4me3AllBoneMarrow": "/gbdb/hg38/encode4/regulation/organAve/boneMarrowH3K4me3.bw",
+      "wgEncodeReg4MarkH3k4me3AllBrain": "/gbdb/hg38/encode4/regulation/organAve/brainH3K4me3.bw",
+      "wgEncodeReg4MarkH3k4me3AllBreast": "/gbdb/hg38/encode4/regulation/organAve/breastH3K4me3.bw",
+      "wgEncodeReg4MarkH3k4me3AllConnectiveTissue": "/gbdb/hg38/encode4/regulation/organAve/connectiveTissueH3K4me3.bw",
+      "wgEncodeReg4MarkH3k4me3AllEmbryo": "/gbdb/hg38/encode4/regulation/organAve/embryoH3K4me3.bw",
+      "wgEncodeReg4MarkH3k4me3AllEpithelium": "/gbdb/hg38/encode4/regulation/organAve/epitheliumH3K4me3.bw",
+      "wgEncodeReg4MarkH3k4me3AllEsophagus": "/gbdb/hg38/encode4/regulation/organAve/esophagusH3K4me3.bw",
+      "wgEncodeReg4MarkH3k4me3AllEye": "/gbdb/hg38/encode4/regulation/organAve/eyeH3K4me3.bw",
+      "wgEncodeReg4MarkH3k4me3AllHeart": "/gbdb/hg38/encode4/regulation/organAve/heartH3K4me3.bw",
+      "wgEncodeReg4MarkH3k4me3AllKidney": "/gbdb/hg38/encode4/regulation/organAve/kidneyH3K4me3.bw",
+      "wgEncodeReg4MarkH3k4me3AllLargeIntestine": "/gbdb/hg38/encode4/regulation/organAve/largeIntestineH3K4me3.bw",
+      "wgEncodeReg4MarkH3k4me3AllLiver": "/gbdb/hg38/encode4/regulation/organAve/liverH3K4me3.bw",
+      "wgEncodeReg4MarkH3k4me3AllLung": "/gbdb/hg38/encode4/regulation/organAve/lungH3K4me3.bw",
+      "wgEncodeReg4MarkH3k4me3AllMouth": "/gbdb/hg38/encode4/regulation/organAve/mouthH3K4me3.bw",
+      "wgEncodeReg4MarkH3k4me3AllMuscle": "/gbdb/hg38/encode4/regulation/organAve/muscleH3K4me3.bw",
+      "wgEncodeReg4MarkH3k4me3AllNerve": "/gbdb/hg38/encode4/regulation/organAve/nerveH3K4me3.bw",
+      "wgEncodeReg4MarkH3k4me3AllOvary": "/gbdb/hg38/encode4/regulation/organAve/ovaryH3K4me3.bw",
+      "wgEncodeReg4MarkH3k4me3AllPancreas": "/gbdb/hg38/encode4/regulation/organAve/pancreasH3K4me3.bw",
+      "wgEncodeReg4MarkH3k4me3AllParaythroidGland": "/gbdb/hg38/encode4/regulation/organAve/paraythroidGlandH3K4me3.bw",
+      "wgEncodeReg4MarkH3k4me3AllPenis": "/gbdb/hg38/encode4/regulation/organAve/penisH3K4me3.bw",
+      "wgEncodeReg4MarkH3k4me3AllPlacenta": "/gbdb/hg38/encode4/regulation/organAve/placentaH3K4me3.bw",
+      "wgEncodeReg4MarkH3k4me3AllProstate": "/gbdb/hg38/encode4/regulation/organAve/prostateH3K4me3.bw",
+      "wgEncodeReg4MarkH3k4me3AllSkin": "/gbdb/hg38/encode4/regulation/organAve/skinH3K4me3.bw",
+      "wgEncodeReg4MarkH3k4me3AllSmallIntestine": "/gbdb/hg38/encode4/regulation/organAve/smallIntestineH3K4me3.bw",
+      "wgEncodeReg4MarkH3k4me3AllSpinalCord": "/gbdb/hg38/encode4/regulation/organAve/spinalCordH3K4me3.bw",
+      "wgEncodeReg4MarkH3k4me3AllSpleen": "/gbdb/hg38/encode4/regulation/organAve/spleenH3K4me3.bw",
+      "wgEncodeReg4MarkH3k4me3AllStomach": "/gbdb/hg38/encode4/regulation/organAve/stomachH3K4me3.bw",
+      "wgEncodeReg4MarkH3k4me3AllTestis": "/gbdb/hg38/encode4/regulation/organAve/testisH3K4me3.bw",
+      "wgEncodeReg4MarkH3k4me3AllThymus": "/gbdb/hg38/encode4/regulation/organAve/thymusH3K4me3.bw",
+      "wgEncodeReg4MarkH3k4me3AllThyroid": "/gbdb/hg38/encode4/regulation/organAve/thyroidH3K4me3.bw",
+      "wgEncodeReg4MarkH3k4me3AllUrinaryBladder": "/gbdb/hg38/encode4/regulation/organAve/urinaryBladderH3K4me3.bw",
+      "wgEncodeReg4MarkH3k4me3AllUterus": "/gbdb/hg38/encode4/regulation/organAve/uterusH3K4me3.bw",
+      "wgEncodeReg4MarkH3k4me3AllVagina": "/gbdb/hg38/encode4/regulation/organAve/vaginaH3K4me3.bw",
+      "wgEncodeReg4MarkH3k4me3Blood": "/gbdb/hg38/encode4/regulation/organAve/tpBloodH3K4me3.bw",
+      "wgEncodeReg4MarkH3k4me3BoneMarrow": "/gbdb/hg38/encode4/regulation/organAve/tpBoneMarrowH3K4me3.bw",
+      "wgEncodeReg4MarkH3k4me3Brain": "/gbdb/hg38/encode4/regulation/organAve/tpBrainH3K4me3.bw",
+      "wgEncodeReg4MarkH3k4me3Breast": "/gbdb/hg38/encode4/regulation/organAve/tpBreastH3K4me3.bw",
+      "wgEncodeReg4MarkH3k4me3ConnectiveTissue": "/gbdb/hg38/encode4/regulation/organAve/tpConnectiveTissueH3K4me3.bw",
+      "wgEncodeReg4MarkH3k4me3Embryo": "/gbdb/hg38/encode4/regulation/organAve/tpEmbryoH3K4me3.bw",
+      "wgEncodeReg4MarkH3k4me3Eye": "/gbdb/hg38/encode4/regulation/organAve/tpEyeH3K4me3.bw",
+      "wgEncodeReg4MarkH3k4me3Heart": "/gbdb/hg38/encode4/regulation/organAve/tpHeartH3K4me3.bw",
+      "wgEncodeReg4MarkH3k4me3Kidney": "/gbdb/hg38/encode4/regulation/organAve/tpKidneyH3K4me3.bw",
+      "wgEncodeReg4MarkH3k4me3LargeIntestine": "/gbdb/hg38/encode4/regulation/organAve/tpLargeIntestineH3K4me3.bw",
+      "wgEncodeReg4MarkH3k4me3Liver": "/gbdb/hg38/encode4/regulation/organAve/tpLiverH3K4me3.bw",
+      "wgEncodeReg4MarkH3k4me3Lung": "/gbdb/hg38/encode4/regulation/organAve/tpLungH3K4me3.bw",
+      "wgEncodeReg4MarkH3k4me3Muscle": "/gbdb/hg38/encode4/regulation/organAve/tpMuscleH3K4me3.bw",
+      "wgEncodeReg4MarkH3k4me3Pancreas": "/gbdb/hg38/encode4/regulation/organAve/tpPancreasH3K4me3.bw",
+      "wgEncodeReg4MarkH3k4me3Penis": "/gbdb/hg38/encode4/regulation/organAve/tpPenisH3K4me3.bw",
+      "wgEncodeReg4MarkH3k4me3Prostate": "/gbdb/hg38/encode4/regulation/organAve/tpProstateH3K4me3.bw",
+      "wgEncodeReg4MarkH3k4me3Skin": "/gbdb/hg38/encode4/regulation/organAve/tpSkinH3K4me3.bw",
+      "wgEncodeReg4MarkH3k4me3Testis": "/gbdb/hg38/encode4/regulation/organAve/tpTestisH3K4me3.bw",
+      "wgEncodeReg4MarkH3k4me3Uterus": "/gbdb/hg38/encode4/regulation/organAve/tpUterusH3K4me3.bw"
+    }
+  },
+  {
+    "signal": "Mean RNA-seq signal",
+    "files": {
+      "wgEncodeReg4TxnAdiposeMinus": "/gbdb/hg38/encode4/regulation/organAve/adiposeMinus.bw",
+      "wgEncodeReg4TxnAdiposePlus": "/gbdb/hg38/encode4/regulation/organAve/adiposePlus.bw",
+      "wgEncodeReg4TxnAdrenalGlandMinus": "/gbdb/hg38/encode4/regulation/organAve/adrenalGlandMinus.bw",
+      "wgEncodeReg4TxnAdrenalGlandPlus": "/gbdb/hg38/encode4/regulation/organAve/adrenalGlandPlus.bw",
+      "wgEncodeReg4TxnAllBloodMinus": "/gbdb/hg38/encode4/regulation/organAve/bloodMinus.bw",
+      "wgEncodeReg4TxnAllBloodPlus": "/gbdb/hg38/encode4/regulation/organAve/bloodPlus.bw",
+      "wgEncodeReg4TxnAllBrainMinus": "/gbdb/hg38/encode4/regulation/organAve/brainMinus.bw",
+      "wgEncodeReg4TxnAllBrainPlus": "/gbdb/hg38/encode4/regulation/organAve/brainPlus.bw",
+      "wgEncodeReg4TxnAllBreastMinus": "/gbdb/hg38/encode4/regulation/organAve/breastMinus.bw",
+      "wgEncodeReg4TxnAllBreastPlus": "/gbdb/hg38/encode4/regulation/organAve/breastPlus.bw",
+      "wgEncodeReg4TxnAllConnectiveTissueMinus": "/gbdb/hg38/encode4/regulation/organAve/connectiveTissueMinus.bw",
+      "wgEncodeReg4TxnAllConnectiveTissuePlus": "/gbdb/hg38/encode4/regulation/organAve/connectiveTissuePlus.bw",
+      "wgEncodeReg4TxnAllEmbryoMinus": "/gbdb/hg38/encode4/regulation/organAve/embryoMinus.bw",
+      "wgEncodeReg4TxnAllEmbryoPlus": "/gbdb/hg38/encode4/regulation/organAve/embryoPlus.bw",
+      "wgEncodeReg4TxnAllEpitheliumMinus": "/gbdb/hg38/encode4/regulation/organAve/epitheliumMinus.bw",
+      "wgEncodeReg4TxnAllEpitheliumPlus": "/gbdb/hg38/encode4/regulation/organAve/epitheliumPlus.bw",
+      "wgEncodeReg4TxnAllHeartMinus": "/gbdb/hg38/encode4/regulation/organAve/heartMinus.bw",
+      "wgEncodeReg4TxnAllHeartPlus": "/gbdb/hg38/encode4/regulation/organAve/heartPlus.bw",
+      "wgEncodeReg4TxnAllKidneyMinus": "/gbdb/hg38/encode4/regulation/organAve/kidneyMinus.bw",
+      "wgEncodeReg4TxnAllKidneyPlus": "/gbdb/hg38/encode4/regulation/organAve/kidneyPlus.bw",
+      "wgEncodeReg4TxnAllLargeIntestineMinus": "/gbdb/hg38/encode4/regulation/organAve/largeIntestineMinus.bw",
+      "wgEncodeReg4TxnAllLargeIntestinePlus": "/gbdb/hg38/encode4/regulation/organAve/largeIntestinePlus.bw",
+      "wgEncodeReg4TxnAllLiverMinus": "/gbdb/hg38/encode4/regulation/organAve/liverMinus.bw",
+      "wgEncodeReg4TxnAllLiverPlus": "/gbdb/hg38/encode4/regulation/organAve/liverPlus.bw",
+      "wgEncodeReg4TxnAllLungMinus": "/gbdb/hg38/encode4/regulation/organAve/lungMinus.bw",
+      "wgEncodeReg4TxnAllLungPlus": "/gbdb/hg38/encode4/regulation/organAve/lungPlus.bw",
+      "wgEncodeReg4TxnAllMuscleMinus": "/gbdb/hg38/encode4/regulation/organAve/muscleMinus.bw",
+      "wgEncodeReg4TxnAllMusclePlus": "/gbdb/hg38/encode4/regulation/organAve/musclePlus.bw",
+      "wgEncodeReg4TxnAllPancreasMinus": "/gbdb/hg38/encode4/regulation/organAve/pancreasMinus.bw",
+      "wgEncodeReg4TxnAllPancreasPlus": "/gbdb/hg38/encode4/regulation/organAve/pancreasPlus.bw",
+      "wgEncodeReg4TxnAllProstateMinus": "/gbdb/hg38/encode4/regulation/organAve/prostateMinus.bw",
+      "wgEncodeReg4TxnAllProstatePlus": "/gbdb/hg38/encode4/regulation/organAve/prostatePlus.bw",
+      "wgEncodeReg4TxnAllSkinMinus": "/gbdb/hg38/encode4/regulation/organAve/skinMinus.bw",
+      "wgEncodeReg4TxnAllSkinPlus": "/gbdb/hg38/encode4/regulation/organAve/skinPlus.bw",
+      "wgEncodeReg4TxnBloodMinus": "/gbdb/hg38/encode4/regulation/organAve/tpBloodMinus.bw",
+      "wgEncodeReg4TxnBloodPlus": "/gbdb/hg38/encode4/regulation/organAve/tpBloodPlus.bw",
+      "wgEncodeReg4TxnBloodVesselMinus": "/gbdb/hg38/encode4/regulation/organAve/bloodVesselMinus.bw",
+      "wgEncodeReg4TxnBloodVesselPlus": "/gbdb/hg38/encode4/regulation/organAve/bloodVesselPlus.bw",
+      "wgEncodeReg4TxnBrainMinus": "/gbdb/hg38/encode4/regulation/organAve/tpBrainMinus.bw",
+      "wgEncodeReg4TxnBrainPlus": "/gbdb/hg38/encode4/regulation/organAve/tpBrainPlus.bw",
+      "wgEncodeReg4TxnBreastMinus": "/gbdb/hg38/encode4/regulation/organAve/tpBreastMinus.bw",
+      "wgEncodeReg4TxnBreastPlus": "/gbdb/hg38/encode4/regulation/organAve/tpBreastPlus.bw",
+      "wgEncodeReg4TxnConnectiveTissueMinus": "/gbdb/hg38/encode4/regulation/organAve/tpConnectiveTissueMinus.bw",
+      "wgEncodeReg4TxnConnectiveTissuePlus": "/gbdb/hg38/encode4/regulation/organAve/tpConnectiveTissuePlus.bw",
+      "wgEncodeReg4TxnEmbryoMinus": "/gbdb/hg38/encode4/regulation/organAve/tpEmbryoMinus.bw",
+      "wgEncodeReg4TxnEmbryoPlus": "/gbdb/hg38/encode4/regulation/organAve/tpEmbryoPlus.bw",
+      "wgEncodeReg4TxnEpitheliumMinus": "/gbdb/hg38/encode4/regulation/organAve/tpEpitheliumMinus.bw",
+      "wgEncodeReg4TxnEpitheliumPlus": "/gbdb/hg38/encode4/regulation/organAve/tpEpitheliumPlus.bw",
+      "wgEncodeReg4TxnEsophagusMinus": "/gbdb/hg38/encode4/regulation/organAve/esophagusMinus.bw",
+      "wgEncodeReg4TxnEsophagusPlus": "/gbdb/hg38/encode4/regulation/organAve/esophagusPlus.bw",
+      "wgEncodeReg4TxnEyeMinus": "/gbdb/hg38/encode4/regulation/organAve/eyeMinus.bw",
+      "wgEncodeReg4TxnEyePlus": "/gbdb/hg38/encode4/regulation/organAve/eyePlus.bw",
+      "wgEncodeReg4TxnGallbladderMinus": "/gbdb/hg38/encode4/regulation/organAve/gallbladderMinus.bw",
+      "wgEncodeReg4TxnGallbladderPlus": "/gbdb/hg38/encode4/regulation/organAve/gallbladderPlus.bw",
+      "wgEncodeReg4TxnHeartMinus": "/gbdb/hg38/encode4/regulation/organAve/tpHeartMinus.bw",
+      "wgEncodeReg4TxnHeartPlus": "/gbdb/hg38/encode4/regulation/organAve/tpHeartPlus.bw",
+      "wgEncodeReg4TxnKidneyMinus": "/gbdb/hg38/encode4/regulation/organAve/tpKidneyMinus.bw",
+      "wgEncodeReg4TxnKidneyPlus": "/gbdb/hg38/encode4/regulation/organAve/tpKidneyPlus.bw",
+      "wgEncodeReg4TxnLargeIntestineMinus": "/gbdb/hg38/encode4/regulation/organAve/tpLargeIntestineMinus.bw",
+      "wgEncodeReg4TxnLargeIntestinePlus": "/gbdb/hg38/encode4/regulation/organAve/tpLargeIntestinePlus.bw",
+      "wgEncodeReg4TxnLiverMinus": "/gbdb/hg38/encode4/regulation/organAve/tpLiverMinus.bw",
+      "wgEncodeReg4TxnLiverPlus": "/gbdb/hg38/encode4/regulation/organAve/tpLiverPlus.bw",
+      "wgEncodeReg4TxnLungMinus": "/gbdb/hg38/encode4/regulation/organAve/tpLungMinus.bw",
+      "wgEncodeReg4TxnLungPlus": "/gbdb/hg38/encode4/regulation/organAve/tpLungPlus.bw",
+      "wgEncodeReg4TxnMouthMinus": "/gbdb/hg38/encode4/regulation/organAve/mouthMinus.bw",
+      "wgEncodeReg4TxnMouthPlus": "/gbdb/hg38/encode4/regulation/organAve/mouthPlus.bw",
+      "wgEncodeReg4TxnMuscleMinus": "/gbdb/hg38/encode4/regulation/organAve/tpMuscleMinus.bw",
+      "wgEncodeReg4TxnMusclePlus": "/gbdb/hg38/encode4/regulation/organAve/tpMusclePlus.bw",
+      "wgEncodeReg4TxnNerveMinus": "/gbdb/hg38/encode4/regulation/organAve/nerveMinus.bw",
+      "wgEncodeReg4TxnNervePlus": "/gbdb/hg38/encode4/regulation/organAve/nervePlus.bw",
+      "wgEncodeReg4TxnNoseMinus": "/gbdb/hg38/encode4/regulation/organAve/noseMinus.bw",
+      "wgEncodeReg4TxnNosePlus": "/gbdb/hg38/encode4/regulation/organAve/nosePlus.bw",
+      "wgEncodeReg4TxnOvaryMinus": "/gbdb/hg38/encode4/regulation/organAve/ovaryMinus.bw",
+      "wgEncodeReg4TxnOvaryPlus": "/gbdb/hg38/encode4/regulation/organAve/ovaryPlus.bw",
+      "wgEncodeReg4TxnPancreasMinus": "/gbdb/hg38/encode4/regulation/organAve/tpPancreasMinus.bw",
+      "wgEncodeReg4TxnPancreasPlus": "/gbdb/hg38/encode4/regulation/organAve/tpPancreasPlus.bw",
+      "wgEncodeReg4TxnPlacentaMinus": "/gbdb/hg38/encode4/regulation/organAve/placentaMinus.bw",
+      "wgEncodeReg4TxnPlacentaPlus": "/gbdb/hg38/encode4/regulation/organAve/placentaPlus.bw",
+      "wgEncodeReg4TxnProstateMinus": "/gbdb/hg38/encode4/regulation/organAve/tpProstateMinus.bw",
+      "wgEncodeReg4TxnProstatePlus": "/gbdb/hg38/encode4/regulation/organAve/tpProstatePlus.bw",
+      "wgEncodeReg4TxnSkinMinus": "/gbdb/hg38/encode4/regulation/organAve/tpSkinMinus.bw",
+      "wgEncodeReg4TxnSkinPlus": "/gbdb/hg38/encode4/regulation/organAve/tpSkinPlus.bw",
+      "wgEncodeReg4TxnSmallIntestineMinus": "/gbdb/hg38/encode4/regulation/organAve/smallIntestineMinus.bw",
+      "wgEncodeReg4TxnSmallIntestinePlus": "/gbdb/hg38/encode4/regulation/organAve/smallIntestinePlus.bw",
+      "wgEncodeReg4TxnSpinalCordMinus": "/gbdb/hg38/encode4/regulation/organAve/spinalCordMinus.bw",
+      "wgEncodeReg4TxnSpinalCordPlus": "/gbdb/hg38/encode4/regulation/organAve/spinalCordPlus.bw",
+      "wgEncodeReg4TxnSpleenMinus": "/gbdb/hg38/encode4/regulation/organAve/spleenMinus.bw",
+      "wgEncodeReg4TxnSpleenPlus": "/gbdb/hg38/encode4/regulation/organAve/spleenPlus.bw",
+      "wgEncodeReg4TxnStomachMinus": "/gbdb/hg38/encode4/regulation/organAve/stomachMinus.bw",
+      "wgEncodeReg4TxnStomachPlus": "/gbdb/hg38/encode4/regulation/organAve/stomachPlus.bw",
+      "wgEncodeReg4TxnTestisMinus": "/gbdb/hg38/encode4/regulation/organAve/testisMinus.bw",
+      "wgEncodeReg4TxnTestisPlus": "/gbdb/hg38/encode4/regulation/organAve/testisPlus.bw",
+      "wgEncodeReg4TxnThyroidMinus": "/gbdb/hg38/encode4/regulation/organAve/thyroidMinus.bw",
+      "wgEncodeReg4TxnThyroidPlus": "/gbdb/hg38/encode4/regulation/organAve/thyroidPlus.bw",
+      "wgEncodeReg4TxnTracheaMinus": "/gbdb/hg38/encode4/regulation/organAve/tracheaMinus.bw",
+      "wgEncodeReg4TxnTracheaPlus": "/gbdb/hg38/encode4/regulation/organAve/tracheaPlus.bw",
+      "wgEncodeReg4TxnUrinaryBladderMinus": "/gbdb/hg38/encode4/regulation/organAve/urinaryBladderMinus.bw",
+      "wgEncodeReg4TxnUrinaryBladderPlus": "/gbdb/hg38/encode4/regulation/organAve/urinaryBladderPlus.bw",
+      "wgEncodeReg4TxnUterusMinus": "/gbdb/hg38/encode4/regulation/organAve/uterusMinus.bw",
+      "wgEncodeReg4TxnUterusPlus": "/gbdb/hg38/encode4/regulation/organAve/uterusPlus.bw",
+      "wgEncodeReg4TxnVaginaMinus": "/gbdb/hg38/encode4/regulation/organAve/vaginaMinus.bw",
+      "wgEncodeReg4TxnVaginaPlus": "/gbdb/hg38/encode4/regulation/organAve/vaginaPlus.bw"
+    }
+  }
+]

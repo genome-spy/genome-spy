@@ -38,6 +38,8 @@ GenomeSpy is a fully client-side visualization system with three main layers:
 - `packages/embed-examples`: standalone embedding examples
 - `packages/react-component`: React integration
 - `packages/playground`: interactive specification editor
+- `packages/tracks`:
+  [track catalogue and templates](packages/tracks/ARCHITECTURE.md)
 - `docs`: user-facing documentation site sources
 
 App and Playground consume shared, themeable controls from the standalone

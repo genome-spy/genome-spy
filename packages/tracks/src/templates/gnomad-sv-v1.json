@@ -1,0 +1,182 @@
+{
+  "data": {
+    "lazy": {
+      "type": "bigbed",
+      "url": {
+        "expr": "trackUrl"
+      },
+      "windowSize": 1000000
+    }
+  },
+  "height": 36,
+  "layer": [
+    {
+      "encoding": {
+        "x": {
+          "chrom": "chrom",
+          "type": "locus",
+          "pos": "chromStart",
+          "axis": {
+            "title": null
+          }
+        },
+        "x2": {
+          "chrom": "chrom",
+          "pos": "chromEnd"
+        },
+        "color": {
+          "field": "reportedType",
+          "type": "nominal",
+          "scale": {
+            "domain": [
+              "DEL",
+              "INS",
+              "DUP",
+              "INV",
+              "CPX",
+              "MIXED",
+              "INSDEL",
+              "TRA",
+              "BND",
+              "Other"
+            ],
+            "range": [
+              "#a66369",
+              "#5c77a2",
+              "#5f8871",
+              "#a67c4f",
+              "#928744",
+              "#687882",
+              "#9c6d56",
+              "#926b8c",
+              "#52838b",
+              "#7d7d7d"
+            ]
+          },
+          "legend": {
+            "columns": 5,
+            "direction": "horizontal",
+            "orient": "bottom",
+            "symbolSize": 60,
+            "title": "Variant type"
+          }
+        },
+        "tooltip": [
+          {
+            "field": "name",
+            "type": "nominal",
+            "title": "gnomAD variant ID"
+          },
+          {
+            "field": "svtype",
+            "type": "nominal",
+            "title": "Reported type"
+          },
+          {
+            "field": "svlen",
+            "type": "nominal",
+            "title": "Reported length (bp)"
+          },
+          {
+            "field": "ac",
+            "type": "nominal",
+            "title": "Allele count"
+          },
+          {
+            "field": "an",
+            "type": "nominal",
+            "title": "Alleles considered"
+          },
+          {
+            "field": "af",
+            "type": "nominal",
+            "title": "Allele frequency"
+          },
+          {
+            "field": "af_non_neuro",
+            "type": "nominal",
+            "title": "Non-neuro allele frequency"
+          },
+          {
+            "field": "af_controls",
+            "type": "nominal",
+            "title": "Controls allele frequency"
+          },
+          {
+            "field": "FILTER",
+            "type": "nominal",
+            "title": "Quality filter"
+          },
+          {
+            "field": "chrom",
+            "type": "nominal",
+            "title": "Chromosome"
+          },
+          {
+            "field": "chromStart",
+            "type": "quantitative",
+            "title": "Start (0-based)"
+          },
+          {
+            "field": "chromEnd",
+            "type": "quantitative",
+            "title": "End (exclusive)"
+          }
+        ]
+      },
+      "mark": {
+        "type": "rect",
+        "color": "#657c9d",
+        "cornerRadius": 2,
+        "minWidth": 1,
+        "y": 0.25,
+        "y2": 0.75
+      },
+      "opacity": {
+        "expr": "if(((domain('x')[1] - domain('x')[0]) <= 1000000),1,0)"
+      },
+      "transform": [
+        {
+          "type": "formula",
+          "as": "reportedType",
+          "expr": "if((indexof(['DEL','INS','DUP','INV','CPX','MIXED','INSDEL','TRA','BND','Other'],datum.svtype) >= 0),datum.svtype,'Other')"
+        }
+      ]
+    },
+    {
+      "data": {
+        "values": [{}]
+      },
+      "encoding": {
+        "text": {
+          "value": "Zoom to 1 Mb or closer to see intervals"
+        }
+      },
+      "mark": {
+        "type": "text",
+        "color": "#647783",
+        "size": 11,
+        "x": 0.5,
+        "y": 0.5
+      },
+      "opacity": {
+        "expr": "if(((domain('x')[1] - domain('x')[0]) > 1000000),1,0)"
+      }
+    }
+  ],
+  "params": [
+    {
+      "name": "trackUrl",
+      "value": ""
+    }
+  ],
+  "title": {
+    "color": "#6b7280",
+    "dx": 6,
+    "fontSize": 11,
+    "offset": -4,
+    "style": "overlay-title",
+    "text": "gnomAD v4.1 structural variants"
+  },
+  "$schema": "https://cdn.jsdelivr.net/npm/@genome-spy/core@1.3.0/dist/schema.json"
+}
