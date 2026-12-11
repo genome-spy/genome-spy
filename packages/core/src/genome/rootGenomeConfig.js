@@ -1,3 +1,4 @@
+import GenomeStore from "./genomeStore.js";
 import { getContigs } from "./genomes.js";
 
 /**
@@ -11,6 +12,20 @@ import { getContigs } from "./genomes.js";
  * @prop {string | undefined} defaultAssembly
  * @prop {string | undefined} deprecationWarning
  */
+
+/**
+ * @param {RootConfig} rootConfig
+ */
+export function createRootGenomeStore(rootConfig) {
+    const { genomesByName, defaultAssembly, deprecationWarning } =
+        resolveRootGenomeConfig(rootConfig);
+    const store = new GenomeStore(rootConfig.baseUrl);
+    store.configureGenomes(genomesByName, defaultAssembly);
+    if (deprecationWarning) {
+        console.warn(deprecationWarning);
+    }
+    return store;
+}
 
 /**
  * Resolves root-level genome configuration into a canonical map and default

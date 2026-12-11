@@ -83,7 +83,13 @@ export default class LoadingStatusRegistry {
                 listener(structuredClone(change));
             } catch (error) {
                 // Host callbacks must not turn a successful load into a failed one.
-                queueMicrotask(() => reportError(error));
+                queueMicrotask(() => {
+                    if (typeof globalThis.reportError === "function") {
+                        globalThis.reportError(error);
+                    } else {
+                        throw error;
+                    }
+                });
             }
         }
         this.invalidateIndicators();

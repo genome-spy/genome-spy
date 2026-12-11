@@ -28,7 +28,10 @@ description: >
    already transformed scores. Ask when a consequential detail is unknown. See
    [Genomic coordinates](https://genomespy.app/docs/grammar/genomic-coordinates/#coordinate-counting)
    and [Data input](https://genomespy.app/docs/grammar/data/).
-4. **Validate and render.** Validate against the target schema. Render with the
+4. **Validate and render.** Validate against the target schema. If your Core
+   version supports
+   [headless testing](https://genomespy.app/docs/api/headless/), check
+   transformed rows and scale state in Node. Render with the
    [JavaScript embed API](https://genomespy.app/docs/api/embedding/) and compare
    at least one plotted observation with the input. For genomic data, check a
    known locus at base-level precision. With browser access, exercise the

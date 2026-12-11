@@ -27,6 +27,10 @@ and its [`llms.txt`](https://genomespy.app/genome-spy-python/llms.txt).
 
 Browse the [full example catalog](examples/index.md) for other starting points.
 
+To check transformed data and scale state in Node, use
+[headless testing](api/headless.md). To open an interactive preview, use the
+[HTML embed template](getting-started.md#load-the-spec-from-a-file).
+
 ## Example prompt
 
 ```text

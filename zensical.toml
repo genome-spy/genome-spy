@@ -100,6 +100,7 @@ nav = [
         "api/index.md",
         { "API Reference" = "api/reference/index.md" },
         { "Embedding" = "api/embedding.md" },
+        "api/headless.md",
         "api/views.md",
         "api/runtime-state.md",
         "api/coordinates.md",
@@ -162,6 +163,7 @@ preprocess = "scripts/prepare-llms-markdown.py"
 ]
 "Embed and diagnose" = [
     "api/embedding.md",
+    "api/headless.md",
     "api/instance.md",
     "api/views.md",
     "api/editor-integration.md",

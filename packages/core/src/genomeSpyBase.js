@@ -15,13 +15,15 @@ import EventListenerRegistry from "./genomeSpy/eventListenerRegistry.js";
 import InputBindingManager from "./genomeSpy/inputBindingManager.js";
 import { createScrollbarOscillationGuard } from "./genomeSpy/scrollbarOscillationGuard.js";
 
-import { calculateCanvasSize } from "./view/viewUtils.js";
+import {
+    calculateCanvasSize,
+    getNamedScaleResolutions,
+} from "./view/viewUtils.js";
 import { refreshVisibility } from "./genomeSpy/viewDataInit.js";
 import UnitView from "./view/unitView.js";
 
 import Animator from "./utils/animator.js";
 import DataFlow from "./data/dataFlow.js";
-import GenomeStore from "./genome/genomeStore.js";
 import refseqGeneTooltipHandler from "./tooltip/refseqGeneTooltipHandler.js";
 import dataTooltipHandler from "./tooltip/dataTooltipHandler.js";
 import {
@@ -44,15 +46,12 @@ import {
 } from "./view/viewSelectors.js";
 import { resolveEmbedParam } from "./paramRuntime/embedParamApi.js";
 import { initializeViewGuides } from "./view/gridView/guideViewSync.js";
-import { resolveRootGenomeConfig } from "./genome/rootGenomeConfig.js";
+import { createRootGenomeStore } from "./genome/rootGenomeConfig.js";
 import {
     awaitSubtreeLazyReady,
     isEffectivelyVisible,
 } from "./view/dataReadiness.js";
-import { INTERNAL_DEFAULT_CONFIG } from "./config/defaultConfig.js";
-import { mergeConfigScopes } from "./config/mergeConfig.js";
-import { resolveBaseConfig } from "./config/resolveConfig.js";
-import { DEFAULT_THEME_NAME, resolveThemeSelection } from "./config/themes.js";
+import { resolveCoreBaseConfig } from "./config/resolveConfig.js";
 import { warnOnce } from "./utils/warning.js";
 import { formatErrorMessage, logError } from "./utils/errorPresentation.js";
 import {
@@ -155,7 +154,7 @@ export default class GenomeSpy {
             (error) => this.#reportRuntimeError(error)
         );
 
-        /** @type {GenomeStore} */
+        /** @type {import("./genome/genomeStore.js").default} */
         this.genomeStore = undefined;
 
         /**
@@ -458,7 +457,7 @@ export default class GenomeSpy {
     }
 
     async #prepareViewsAndData() {
-        await this.#initializeGenomeStore();
+        this.genomeStore = createRootGenomeStore(this.spec);
         const context = this.#createViewContext();
         await this.#initializeViewHierarchy(context);
         await initializeColumnarViewData(this.viewRoot, (flow) =>
@@ -467,29 +466,13 @@ export default class GenomeSpy {
         this.#finalizeViewInitialization(context);
     }
 
-    async #initializeGenomeStore() {
-        this.genomeStore = new GenomeStore(this.spec.baseUrl);
-
-        const { genomesByName, defaultAssembly, deprecationWarning } =
-            resolveRootGenomeConfig(this.spec);
-        this.genomeStore.configureGenomes(genomesByName, defaultAssembly);
-
-        if (deprecationWarning) {
-            console.warn(deprecationWarning);
-        }
-    }
-
     #createViewContext() {
         const dataFlow = new DataFlow();
         dataFlow.loadingStatusRegistry = this.#loadingStatusRegistry;
-        const baseConfig = resolveBaseConfig({
-            defaultConfig: INTERNAL_DEFAULT_CONFIG,
-            builtInTheme: resolveThemeSelection(DEFAULT_THEME_NAME),
-            theme: mergeConfigScopes([
-                this.options.theme,
-                resolveThemeSelection(this.spec.theme),
-            ]),
-        });
+        const baseConfig = resolveCoreBaseConfig(
+            this.spec.theme,
+            this.options.theme
+        );
 
         return createViewContext({
             dataFlow,
@@ -1081,16 +1064,7 @@ export default class GenomeSpy {
     }
 
     getNamedScaleResolutions() {
-        /** @type {Map<string, import("./scales/scaleResolution.js").default>} */
-        const resolutions = new Map();
-        this.viewRoot.visit((view) => {
-            for (const resolution of Object.values(view.resolutions.scale)) {
-                if (resolution.name) {
-                    resolutions.set(resolution.name, resolution);
-                }
-            }
-        });
-        return resolutions;
+        return getNamedScaleResolutions(this.viewRoot);
     }
 }
 

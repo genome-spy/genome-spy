@@ -32,6 +32,22 @@ export function isFacetMapping(def) {
 }
 
 /**
+ * @param {View} root
+ */
+export function getNamedScaleResolutions(root) {
+    /** @type {Map<string, import("../scales/scaleResolution.js").default>} */
+    const resolutions = new Map();
+    root.visit((view) => {
+        for (const resolution of Object.values(view.resolutions.scale)) {
+            if (resolution.name) {
+                resolutions.set(resolution.name, resolution);
+            }
+        }
+    });
+    return resolutions;
+}
+
+/**
  * Returns all marks in the order (DFS) they are rendered
  * @param {View} root
  */
