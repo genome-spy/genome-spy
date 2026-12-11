@@ -3,6 +3,7 @@ import { initializeColumnarViewData } from "@genome-spy/core/data/columnarViewBi
 
 import { render } from "lit";
 import { describe, expect, test, vi } from "vitest";
+import { getDefaultThemeColorsParams } from "@genome-spy/core/config/defaultThemeColors.js";
 import { prepareViewHierarchy } from "@genome-spy/core/genomeSpy/headlessBootstrap.js";
 import { initializeVisibleViewData } from "@genome-spy/core/genomeSpy/viewDataInit.js";
 import SoftwarePickingBuffer from "@genome-spy/core/rendering/canvas2d/picking/softwarePickingBuffer.js";
@@ -10,16 +11,121 @@ import SoftwarePickingRasterizer from "@genome-spy/core/rendering/canvas2d/picki
 import SoftwarePickingViewRenderingContext from "@genome-spy/core/rendering/canvas2d/picking/softwarePickingViewRenderingContext.js";
 import SvgViewRenderingContext from "@genome-spy/core/rendering/svg/svgViewRenderingContext.js";
 import { createSvg } from "@genome-spy/core/svg/index.js";
+import ConcatView from "@genome-spy/core/view/concatView.js";
+import { initializeViewGuides } from "@genome-spy/core/view/gridView/guideViewSync.js";
 import { createLayoutResult } from "@genome-spy/core/view/layout/layoutResult.js";
 import Rectangle from "@genome-spy/core/view/layout/rectangle.js";
 import UnitView from "@genome-spy/core/view/unitView.js";
-import { createSampleViewForTest } from "../testUtils/appTestUtils.js";
+import {
+    createAppTestContext,
+    createSampleViewForTest,
+} from "../testUtils/appTestUtils.js";
+import SampleView from "./sampleView.js";
 import {
     createSampleLabelTooltipHandler,
     SAMPLE_LABEL_TOOLTIP_HANDLER,
 } from "./sampleLabelTooltip.js";
 
 describe("SampleView SVG export", () => {
+    test("aligns and clips the metadata heatmap below a titled sticky summary", async () => {
+        const { context, provenance, intentExecutor } = createAppTestContext();
+        // The implicit root grid allocates the explicit SampleView viewport.
+        const root = new ConcatView(
+            {
+                vconcat: [],
+                params: getDefaultThemeColorsParams(),
+                config: { mark: { color: "black" } },
+            },
+            context,
+            null,
+            null,
+            "root"
+        );
+        const samples = Array.from({ length: 16 }, (_, i) => `S${i}`);
+        const view = new SampleView(
+            {
+                viewportHeight: 180,
+                samples: {},
+                sampleLayout: { sampleHeight: 20 },
+                data: { values: samples.map((sample) => ({ sample, x: 1 })) },
+                spec: {
+                    name: "segments",
+                    title: "Copy-number segments",
+                    mark: "rect",
+                    encoding: {
+                        sample: { field: "sample" },
+                        x: { field: "x", type: "quantitative" },
+                        x2: { datum: 0 },
+                    },
+                    aggregateSamples: [
+                        { title: "G score", height: 24, mark: "rect" },
+                    ],
+                },
+            },
+            context,
+            root,
+            root,
+            "samples",
+            provenance,
+            intentExecutor
+        );
+        await view.initializeChildren();
+        root.appendChild(view);
+        await initializeViewGuides(root);
+        prepareViewHierarchy(root);
+        await initializeColumnarViewData(root);
+        provenance.store.dispatch(
+            view.actions.addMetadata({
+                columnarMetadata: {
+                    sample: samples,
+                    cohort: samples.map(() => "A"),
+                },
+                attributeDefs: { cohort: { type: "nominal" } },
+            })
+        );
+        await view.metadataView.awaitMetadataReady();
+
+        const render = () =>
+            createSvg({
+                viewRoot: root,
+                logicalWidth: 400,
+                logicalHeight: 220,
+            }).svg;
+        render();
+        context.animator.requestTransition = (callback) =>
+            callback(performance.now() + 1000);
+        await view.locationManager.togglePeek(true, 60, samples[0]);
+        view.locationManager.setScrollOffset(50);
+        expect(view.locationManager.isCloseup()).toBe(true);
+        expect(view.locationManager.getScrollOffset()).toBe(50);
+
+        const svg = render();
+        const plots = Array.from(
+            svg.querySelectorAll(
+                '[data-name="segments"] [data-mark-type="rect"] rect'
+            )
+        );
+        const cells = Array.from(
+            svg.querySelectorAll(
+                '[data-name="attribute-cohort-value"] [data-mark-type="rect"] rect'
+            )
+        );
+        expect(plots.length).toBeGreaterThan(1);
+        const verticalBounds = (/** @type {Element} */ rect) => [
+            rect.getAttribute("y"),
+            rect.getAttribute("height"),
+        ];
+        expect(cells.map(verticalBounds)).toEqual(plots.map(verticalBounds));
+
+        const verticalClip = (/** @type {Element} */ mark) => {
+            const clip = mark.closest("[clip-path]").getAttribute("clip-path");
+            return verticalBounds(
+                svg.querySelector(clip.slice(4, -1) + " rect")
+            );
+        };
+        expect(verticalClip(cells[0])).toEqual(verticalClip(plots[0]));
+    });
+
     test("exports repeated plots and band-positioned sample labels", async () => {
         const { view } = await createSampleViewForTest({
             initializeFlow: false,

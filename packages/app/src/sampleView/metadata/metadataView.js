@@ -17,6 +17,11 @@ import { checkForDuplicateScaleNames } from "@genome-spy/core/view/viewUtils.js"
 import { finalizeViewConfiguration } from "@genome-spy/core/genomeSpy/viewHierarchyConfig.js";
 import { initializeVisibleViewData } from "@genome-spy/core/genomeSpy/viewDataInit.js";
 import { updateViewDataset } from "@genome-spy/core/view/viewMutationApi.js";
+import {
+    combineClipOptions,
+    createClipOptions,
+    normalizeClipOptions,
+} from "@genome-spy/core/view/renderingContext/clipOptions.js";
 import { subscribeTo } from "../../state/subscribeTo.js";
 import {
     buildPathTree,
@@ -190,11 +195,16 @@ export class MetadataView extends ConcatView {
         }
 
         const contentCoords = coords.shrink(this.getOverhang());
-        super.arrange(context, coords, {
-            ...options,
-            clipRect:
-                this.#sampleView.locationManager.clipBySummary(contentCoords),
-        });
+        const contentClip = createClipOptions(
+            this.#sampleView.locationManager.clipBySummary(contentCoords),
+            true,
+            true
+        );
+        const clip = combineClipOptions(
+            normalizeClipOptions(options),
+            contentClip
+        );
+        super.arrange(context, coords, { ...options, clip });
     }
 
     /**

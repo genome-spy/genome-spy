@@ -1514,6 +1514,9 @@ export default class GridView extends ContainerView {
                     : view.getSize().height.px;
 
             /**
+             * Growing dimensions are allocated as plot slots. Restore the
+             * view's overhang to obtain the outer bounds passed to arrange.
+             *
              * @param {FlexDimensions} size
              * @param {"width" | "height"} dimension
              * @param {boolean} explicitViewport
@@ -1521,7 +1524,8 @@ export default class GridView extends ContainerView {
             const getLen = (size, dimension, explicitViewport) =>
                 explicitViewport
                     ? size[dimension].grow
-                        ? (dimension == "width" ? colLocSize : rowLocSize).size
+                        ? (dimension == "width" ? colLocSize : rowLocSize)
+                              .size + overhang[dimension]
                         : size[dimension].px
                     : (dimension === "width" ? colLocSize.size : plotHeight) +
                       overhang[dimension];
