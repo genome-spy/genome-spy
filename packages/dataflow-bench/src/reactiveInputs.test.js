@@ -191,7 +191,7 @@ test("sample has distinct rows and identifier handles repeated physical position
     };
     const pipeline = columnPipeline([
         createIdentifier(),
-        createSample({ size: 2 }, () => 0.4),
+        createSample({ size: 2 }, undefined, () => 0.4),
     ]);
     pipeline.submit([{ key: null, blocks: [block] }]);
     expect(new Set(pipeline.read().map((row) => row.__uniqueId)).size).toBe(2);
