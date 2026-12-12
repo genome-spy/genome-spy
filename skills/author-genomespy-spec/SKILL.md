@@ -9,33 +9,34 @@ description: >
 
 1. **Identify the deliverable and runtime.** Check the installed package or CDN
    version. For a new project, choose and pin a version. Use
-   [GenomeSpy Core](https://genomespy.app/docs/getting-started/) for standalone
-   charts, tracks, and JavaScript embeds. Use the
-   [GenomeSpy App documentation](https://genomespy.app/docs/sample-collections/visualizing/)
+   [GenomeSpy Core](https://genomespy.app/docs/getting-started/index.md) for
+   standalone charts, tracks, and JavaScript embeds. Use the
+   [GenomeSpy App documentation](https://genomespy.app/docs/sample-collections/visualizing/index.md)
    for sample collections that need App analysis features. A temporary local
    embed can verify a JSON-only deliverable.
 2. **Read the closest official example's JSON.** Browse
-   [examples by task](https://genomespy.app/docs/using-genomespy-with-coding-agents/#find-a-starting-example)
-   or the [full catalog](https://genomespy.app/docs/examples/). Identify the
-   example's data URLs, field mappings, transforms, assembly, and scale domains
-   before adapting them. Verify unfamiliar properties against the
-   [Core schema](https://genomespy.app/docs/grammar/#schema-assisted-editing) or
-   [App schema](https://genomespy.app/docs/sample-collections/visualizing/#schema-assisted-editing)
+   [examples by task](https://genomespy.app/docs/using-genomespy-with-coding-agents/index.md#find-a-starting-example)
+   or the [full catalog](https://genomespy.app/docs/examples/index.md). Identify
+   the example's data URLs, field mappings, transforms, assembly, and scale
+   domains before adapting them. Verify unfamiliar properties against the
+   [Core schema](https://genomespy.app/docs/grammar/index.md#schema-assisted-editing)
+   or
+   [App schema](https://genomespy.app/docs/sample-collections/visualizing/index.md#schema-assisted-editing)
    for the target version. Vega-Lite syntax is only partially compatible.
 3. **Check the input.** Inspect the columns and a bounded sample. Establish the
    assembly, contig names, and coordinate convention from the data or its
    metadata. For example, check whether a GWAS table supplies p-values or
    already transformed scores. Ask when a consequential detail is unknown. See
-   [Genomic coordinates](https://genomespy.app/docs/grammar/genomic-coordinates/#coordinate-counting)
-   and [Data input](https://genomespy.app/docs/grammar/data/).
+   [Genomic coordinates](https://genomespy.app/docs/grammar/genomic-coordinates/index.md#coordinate-counting)
+   and [Data input](https://genomespy.app/docs/grammar/data/index.md).
 4. **Validate and render.** Validate against the target schema. If your Core
    version supports
-   [headless testing](https://genomespy.app/docs/api/headless/), check
+   [headless testing](https://genomespy.app/docs/api/headless/index.md), check
    transformed rows and scale state in Node. Render with the
-   [JavaScript embed API](https://genomespy.app/docs/api/embedding/) and compare
-   at least one plotted observation with the input. For genomic data, check a
-   known locus at base-level precision. With browser access, exercise the
-   requested interaction. Report which checks you performed.
+   [JavaScript embed API](https://genomespy.app/docs/api/embedding/index.md) and
+   compare at least one plotted observation with the input. For genomic data,
+   check a known locus at base-level precision. With browser access, exercise
+   the requested interaction. Report which checks you performed.
 
 For loading failures, empty plots, or unexpected values, use
 [Runtime diagnostics](references/runtime-diagnostics.md).

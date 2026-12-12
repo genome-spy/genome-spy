@@ -5,8 +5,9 @@ Use these checks with the documented API for your installed GenomeSpy version.
 ## The specification fails to open
 
 Validate the JSON against its
-[Core schema](https://genomespy.app/docs/grammar/#schema-assisted-editing) or
-[App schema](https://genomespy.app/docs/sample-collections/visualizing/#schema-assisted-editing)
+[Core schema](https://genomespy.app/docs/grammar/index.md#schema-assisted-editing)
+or
+[App schema](https://genomespy.app/docs/sample-collections/visualizing/index.md#schema-assisted-editing)
 first. A schema checks structure and property types. Encoding fields,
 expressions, and URLs also need runtime checks against the loaded data.
 
@@ -21,9 +22,10 @@ const api = await embed(container, spec).catch((error) => {
 ```
 
 A rejection means initialization failed. For errors reported after startup, see
-the [`onError` callback](https://genomespy.app/docs/api/embedding/#api-object).
+the
+[`onError` callback](https://genomespy.app/docs/api/embedding/index.md#api-object).
 If the host maps errors to specification text, see
-[locating specification errors](https://genomespy.app/docs/api/editor-integration/#locating-specification-errors).
+[locating specification errors](https://genomespy.app/docs/api/editor-integration/index.md#locating-specification-errors).
 
 ## The spec validates, but the plot is empty or incomplete
 
@@ -42,7 +44,7 @@ the failing declaration and `origin` identifies the source's data definition.
 For a failed URL, check the browser's Network panel for the actual request, HTTP
 status, or cross-origin error. A processing error calls for checking parsed
 column names, data types, and fields after transforms. See the
-[data-loading API](https://genomespy.app/docs/api/instance/#data-loading).
+[data-loading API](https://genomespy.app/docs/api/instance/index.md#data-loading).
 
 If the affected view uses lazy data, wait for the current visible requests
 before checking its output. Use a time bound appropriate to the source.
@@ -60,13 +62,13 @@ try {
 Inspect entries with `status: "error"` and, on timeout, entries still marked
 `"loading"`. This wait only covers the current visible requests. Show the
 relevant track and navigate to the region you need before waiting. See
-[waiting for visible lazy data](https://genomespy.app/docs/api/instance/#waiting-for-visible-lazy-data).
+[waiting for visible lazy data](https://genomespy.app/docs/api/instance/index.md#waiting-for-visible-lazy-data).
 
 ## Data loaded, but marks are missing or values are unexpected
 
 For a named top-level unit view, read a small sample of transformed rows. Set
 `view` to the unit's authored `name`. For nested views, resolve the unit using
-its [view selector](https://genomespy.app/docs/api/views/).
+its [view selector](https://genomespy.app/docs/api/views/index.md).
 
 ```js
 const unit = api.views.get({ scope: [], view: "observations" });
@@ -79,4 +81,4 @@ transforms. An empty result can explain missing marks. If the rows look right,
 check the scale domains and mark settings, then inspect the rendered plot. Use
 `scope: "viewport"` to check which records fall within the current positional
 domains. For supported scopes and bounded summaries, see
-[reading transformed records](https://genomespy.app/docs/api/views/#reading-transformed-records).
+[reading transformed records](https://genomespy.app/docs/api/views/index.md#reading-transformed-records).
