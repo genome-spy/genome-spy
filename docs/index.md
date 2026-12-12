@@ -8,7 +8,7 @@ title: Interactive Genomic Visualization with GenomeSpy
 
 GenomeSpy is a toolkit for creating interactive visualizations of genomic and
 other data. Its [visualization grammar](grammar/index.md) uses
-[JSON specifications](getting-started.md) to describe what to display and how it
+[JSON specifications](getting-started/index.md) to describe what to display and how it
 should appear. You can combine charts and genome tracks into custom views, such
 as a genome browser. Software developers can write the JSON directly;
 bioinformaticians and data scientists may prefer

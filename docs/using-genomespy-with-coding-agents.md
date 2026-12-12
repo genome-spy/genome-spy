@@ -18,23 +18,36 @@ and its [`llms.txt`](https://genomespy.app/genome-spy-python/llms.txt).
 
 ## Find a starting example
 
-| Task                        | Example                                                                               | Raw specification                                                                                 | What to adapt                                                                                         |
-| --------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| GWAS Manhattan plot         | [Synthetic GWAS associations](grammar/transform/lookup.md#color-points-by-chromosome) | [JSON](example-specs/docs/grammar/transform/lookup/gwas-manhattan.json)                           | Assembly, chromosome and position fields, coordinate offset, p-value transform, and chromosome domain |
-| Aligned genome tracks       | [Composing a genome browser](examples/genomic-data/genome-browser.md)                 | [JSON](example-specs/docs/examples/genomic-data/genome-browser.json)                              | Track imports, data URLs, shared assembly, and initial genomic region                                 |
-| Compare a sample collection | [Multiple Cell Lines](https://genomespy.app/examples/?spec=PARPiCL/parpicl.json)      | [JSON](https://raw.githubusercontent.com/genome-spy/website-examples/master/PARPiCL/parpicl.json) | Sample IDs, metadata, and track data URLs                                                             |
-| Clustered heatmap           | [Clustered Heatmap with Dendrograms](examples/generic/clustered-heatmap.md)           | [JSON](example-specs/docs/examples/generic/clustered-heatmap.json)                                | Row and column identifiers, values, and clustering inputs                                             |
+| Task                           | Example                                                                                  | Raw specification                                                                   | What to adapt                                                                                                            |
+| ------------------------------ | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| GWAS Manhattan plot            | [Synthetic GWAS associations](grammar/transform/lookup.md#color-points-by-chromosome)    | [JSON](example-specs/docs/grammar/transform/lookup/gwas-manhattan.json)             | Assembly, chromosome and position fields, coordinate offset, p-value transform, and x domain (chr1–chr6 in this example) |
+| Aligned genome tracks          | [BAM reads and coverage](grammar/data/lazy.md#bam)                                       | [JSON](example-specs/docs/grammar/data/lazy/bam-read-alignments.json)               | BAM source, assembly, initial locus, and track encodings                                                                 |
+| Compare genomic samples in App | [Five H3K27ac BigWigs](grammar/data/multi-url.md#app-example)                            | [JSON](example-specs/app/multi-url-bigwig.json)                                     | Sample IDs and labels, BigWig URL template, assembly, and initial locus                                                  |
+| Clustered heatmap              | [Categorical clustered heatmap](grammar/transform/dendrogram.md#categorical-band-scales) | [JSON](example-specs/docs/grammar/transform/dendrogram/clustered-heatmap-band.json) | Sample and gene fields, values, and the trees that order the band scales                                                 |
 
-Browse the [example gallery](examples/index.md) for other starting points. For a
-complete index of the documentation examples, open the
+Browse the
 [Playground example catalog](https://genomespy.app/playground/example-catalog.json)
-and filter for entries whose `sourceGroup` is `docs`. Each entry includes a
-title, a description, and a `specUrl` relative to the site root. Follow
-`documentation[].markdownUrl` for the Markdown version when available.
+for other starting points across Core and App. Entries in the `docs` group are
+curated for the documentation. Each entry includes a title, a description, and a
+`specUrl` relative to the site root. Follow `documentation[].markdownUrl` for
+the Markdown version when available, or browse the
+[example gallery](examples/index.md) for worked examples.
 
 To check transformed data and scale state in Node, use
 [headless testing](api/headless.md). To open an interactive preview, use the
-[HTML embed template](getting-started.md#load-the-spec-from-a-file).
+[HTML embed template](getting-started/index.md#load-the-spec-from-a-file).
+
+## TypeScript declarations
+
+Look up the type name shown in a schema block in the declaration files for the
+GenomeSpy version you use. Start with `RootSpec` or `AppRootSpec` and follow
+their imports when you need more detail.
+
+SNIPPET grammar/spec-declarations.md.inc
+
+The source links use the release versions in this documentation. For a different
+package version, use its matching `v<version>` Git tag. Validate the finished
+JSON against that version's schema.
 
 ## Example prompt
 

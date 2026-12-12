@@ -46,9 +46,9 @@ EXAMPLE examples/docs/grammar/index/single-view-specification.json height=200
 
 The root of a specification can be a unit view or a composition view. It can
 also define settings for the whole specification, including
-[genome assemblies](genomic-coordinates.md), [themes and
-configuration](config.md), the background, and the base URL for external
-resources.
+[genome assemblies](genomic-coordinates.md),
+[themes and configuration](config.md), the background, and the base URL for
+external resources.
 
 [Composition views](composition/index.md) arrange child views into a hierarchy.
 For example, [`layer`](composition/layer.md) overlays views to create custom
@@ -63,10 +63,9 @@ descendants.
 [Parameters](parameters.md) add values, input controls, and interactive
 selections to a specification. [Expressions](expressions.md) can derive values
 from parameters and drive [mark properties](mark/index.md#properties), while
-[conditional encodings](conditional-encoding.md) and transformations can
-respond to parameter values and selections. This allows interaction to change
-visual properties and data while preserving the declarative specification
-model.
+[conditional encodings](conditional-encoding.md) and transformations can respond
+to parameter values and selections. This allows interaction to change visual
+properties and data while preserving the declarative specification model.
 
 ## Schema-assisted editing
 
@@ -86,25 +85,16 @@ Minor (`v1.2.json`) and exact (`v1.2.3.json`) URLs are available when tighter
 reproducibility is needed. Update the URL when upgrading to a new major version.
 Schemas are also available from jsDelivr and unpkg.
 
-GenomeSpy App specifications use a different schema; see [Visualizing Sample
-Collections](../sample-collections/visualizing.md#schema-assisted-editing).
+GenomeSpy App specifications use a different schema; see
+[Visualizing Sample Collections](../sample-collections/visualizing.md#schema-assisted-editing).
 
-VS Code supports JSON schemas without an extension. Its [JSON
-documentation](https://code.visualstudio.com/docs/languages/json#_json-schemas-and-settings)
+VS Code supports JSON schemas without an extension. Its
+[JSON documentation](https://code.visualstudio.com/docs/languages/json#_json-schemas-and-settings)
 also explains how to associate schemas through workspace or user settings.
 
 The Playground selects the Core schema automatically, and inline documentation
 examples omit `$schema`. Schema validation cannot verify external resources,
 data fields, or expression behavior.
-
-The Playground also underlines declarations with reported loading failures,
-missing encoding fields, invalid expressions (including syntax errors and unknown
-parameter names), duplicate parameter names, missing `push: "outer"` targets, or
-transform construction failures such as invalid regular expressions. These checks
-run as the visualization loads and executes. Flat field mappings and static
-top-level `datum` references in expressions require the property to exist on every
-processed row, even if its value is `undefined` or `null`. Nested properties and
-computed expression keys are not checked.
 
 ### Validate from the terminal
 
@@ -118,17 +108,8 @@ Use the schema for the Core or App version that will run your spec. If you have
 the matching schema locally, pass its file path to `--schemafile`. Validation
 failures report JSON paths and exit with a nonzero status.
 
-### TypeScript declarations
-
-Look up the type name shown in a schema block in the declaration files for the
-GenomeSpy version you use. Start with `RootSpec` or `AppRootSpec` and follow
-their imports when you need more detail.
-
-SNIPPET grammar/spec-declarations.md.inc
-
-The source links use the release versions in this documentation. For a
-different package version, use its matching `v<version>` Git tag. Validate
-the finished JSON against that version's schema.
+For the types behind the schema, see
+[TypeScript declarations](../using-genomespy-with-coding-agents.md#typescript-declarations).
 
 ## Unit view reference
 
