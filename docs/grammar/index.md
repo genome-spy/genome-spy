@@ -106,6 +106,18 @@ top-level `datum` references in expressions require the property to exist on eve
 processed row, even if its value is `undefined` or `null`. Nested properties and
 computed expression keys are not checked.
 
+### Validate from the terminal
+
+Use [`uvx`](https://docs.astral.sh/uv/guides/tools/) to run
+[`check-jsonschema`](https://check-jsonschema.readthedocs.io/en/latest/usage.html)
+from the directory containing `spec.json`.
+
+SNIPPET grammar/validate-spec.md.inc
+
+Use the schema for the Core or App version that will run your spec. If you have
+the matching schema locally, pass its file path to `--schemafile`. Validation
+failures report JSON paths and exit with a nonzero status.
+
 ### TypeScript declarations
 
 Look up the type name shown in a schema block in the declaration files for the

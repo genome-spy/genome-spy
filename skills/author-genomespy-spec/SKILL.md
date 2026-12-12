@@ -29,8 +29,10 @@ description: >
    already transformed scores. Ask when a consequential detail is unknown. See
    [Genomic coordinates](https://genomespy.app/docs/grammar/genomic-coordinates/index.md#coordinate-counting)
    and [Data input](https://genomespy.app/docs/grammar/data/index.md).
-4. **Validate and render.** Validate against the target schema. If your Core
-   version supports
+4. **Validate and render.** Validate against the target schema in your editor or
+   with the
+   [terminal validation command](https://genomespy.app/docs/grammar/index.md#validate-from-the-terminal).
+   If your Core version supports
    [headless testing](https://genomespy.app/docs/api/headless/index.md), check
    transformed rows and scale state in Node. Render with the
    [JavaScript embed API](https://genomespy.app/docs/api/embedding/index.md) and
