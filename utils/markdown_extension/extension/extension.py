@@ -226,31 +226,28 @@ class MyPreprocessor(Preprocessor):
         except ValueError as exc:
             return ['Cannot preprocess example file {}: {}'.format(example_path, exc)]
 
-        base_url = 'example-specs/'
-
+        public_spec_path = DOCS_EXAMPLE_PUBLIC_PREFIX + get_public_example_path(
+            example_path
+        )
+        # Keep the embed markup and data-example attributes in sync with
+        # scripts/prepare-llms-markdown.py, which extracts the links from them.
         attributes = [
-            'base-url="{}"'.format(base_url),
+            'base-url="example-specs/"',
+            'data-example-spec="{}"'.format(escape(public_spec_path)),
         ]
         if os.path.isfile(os.path.splitext(source_path)[0] + '.png'):
             screenshot_path = os.path.splitext(example_path)[0] + '.png'
             screenshot_url = docs_baseurl + '/example-specs/' + get_public_example_path(
                 screenshot_path
             )
-            # scripts/prepare-llms-markdown.py matches this attribute on the
-            # embed tag. Keep the matcher in sync if the markup changes.
             attributes.append(
                 'data-example-screenshot="{}"'.format(escape(screenshot_url))
             )
             self.setOpenGraphMetadata(screenshot_url, spec)
 
         if runtime == 'core':
-            playground_spec_path = DOCS_EXAMPLE_PUBLIC_PREFIX + get_public_example_path(
-                example_path
-            )
             attributes.append(
-                'playground-url="/playground/?spec={}"'.format(
-                    playground_spec_path
-                )
+                'playground-url="/playground/?spec={}"'.format(public_spec_path)
             )
         python_example = PYTHON_GALLERY_EXAMPLES.get(example_path)
         if python_example:

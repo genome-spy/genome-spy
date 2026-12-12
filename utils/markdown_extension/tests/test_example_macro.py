@@ -37,6 +37,7 @@ class ExampleMacroTest(unittest.TestCase):
 
         html = '\n'.join(lines)
         self.assertIn('runtime="app"', html)
+        self.assertIn('data-example-spec="/docs/example-specs/app/track.json"', html)
         self.assertIn('base-url="example-specs/"', html)
         self.assertIn('height="200"', html)
         self.assertIn('spechidden="true"', html)
@@ -56,7 +57,9 @@ class ExampleMacroTest(unittest.TestCase):
             'playground-url="/playground/?spec=/docs/example-specs/docs/demo/track.json"',
             html,
         )
-        self.assertIn('playground-url=', html)
+        self.assertIn(
+            'data-example-spec="/docs/example-specs/docs/demo/track.json"', html
+        )
         self.assertNotIn('python-url=', html)
 
     def test_auto_height_is_passed_to_the_embed(self) -> None:

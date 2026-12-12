@@ -1,4 +1,4 @@
-"""Prepare example screenshots and documentation links for Markdown export."""
+"""Prepare example and documentation links for Markdown export."""
 
 import re
 import tomllib
@@ -12,12 +12,13 @@ with (ROOT / "zensical.toml").open("rb") as config_file:
 SITE_URL = PROJECT["site_url"]
 DOCS_DIR = ROOT / PROJECT.get("docs_dir", "docs")
 PAGE_LINK = re.compile(r'(<a\b[^<>]*?\shref=")([^"]+)(")')
-# Match the opening tag and double-quoted attribute emitted by the EXAMPLE
-# macro. A change to either can silently drop screenshot links from the
-# Markdown export. Check a generated page when changing this markup.
+# Match the custom tag and double-quoted attributes emitted by EXAMPLE.
+# Changes to that markup can leave inline specs or omit links in the export.
+# Check a generated Markdown page when changing either side.
 EXAMPLE_EMBED = re.compile(
-    r'(<genome-spy-doc-embed\b[^<>]*?\sdata-example-screenshot="([^"]+)"[^<>]*>)'
+    r"<genome-spy-doc-embed\b([^<>]*)>.*?</genome-spy-doc-embed>", re.DOTALL
 )
+EXAMPLE_ASSET = re.compile(r'\sdata-example-(spec|screenshot)="([^"]+)"')
 
 
 def page_url(path: Path) -> str:
@@ -37,8 +38,20 @@ EXPORTED_PAGES = {
 }
 
 
+def example_links(match: re.Match[str]) -> str:
+    assets = dict(EXAMPLE_ASSET.findall(match[1]))
+    if "spec" not in assets:
+        return match.group()
+
+    spec_url = urljoin(SITE_URL, assets["spec"])
+    links = [f'<a href="{spec_url}">Example JSON</a>']
+    if "screenshot" in assets:
+        links.append(f'<a href="{assets["screenshot"]}">Example screenshot</a>')
+    return "<p>" + " · ".join(links) + "</p>"
+
+
 def preprocess(html: str, output: str) -> str:
-    """Expose static example previews and keep unlisted page links on HTML."""
+    """Link to example assets and keep unlisted page links on HTML."""
     current_url = urljoin(SITE_URL, output)
 
     def keep_html_link(match: re.Match[str]) -> str:
@@ -55,4 +68,4 @@ def preprocess(html: str, output: str) -> str:
 
     # Zensical rewrites relative page links to Markdown even for unlisted pages.
     html = PAGE_LINK.sub(keep_html_link, html)
-    return EXAMPLE_EMBED.sub(r'<p><a href="\2">Example screenshot</a></p>\1', html)
+    return EXAMPLE_EMBED.sub(example_links, html)
