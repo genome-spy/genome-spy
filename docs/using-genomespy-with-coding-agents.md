@@ -25,7 +25,12 @@ and its [`llms.txt`](https://genomespy.app/genome-spy-python/llms.txt).
 | Compare a sample collection | [Multiple Cell Lines](https://genomespy.app/examples/?spec=PARPiCL/parpicl.json)      | [JSON](https://raw.githubusercontent.com/genome-spy/website-examples/master/PARPiCL/parpicl.json) | Sample IDs, metadata, and track data URLs                                                             |
 | Clustered heatmap           | [Clustered Heatmap with Dendrograms](examples/generic/clustered-heatmap.md)           | [JSON](example-specs/docs/examples/generic/clustered-heatmap.json)                                | Row and column identifiers, values, and clustering inputs                                             |
 
-Browse the [full example catalog](examples/index.md) for other starting points.
+Browse the [example gallery](examples/index.md) for other starting points. For a
+complete index of the documentation examples, open the
+[Playground example catalog](https://genomespy.app/playground/example-catalog.json)
+and filter for entries whose `sourceGroup` is `docs`. Each entry includes a
+title, a description, and a `specUrl` relative to the site root. Follow
+`documentation[].markdownUrl` for the Markdown version when available.
 
 To check transformed data and scale state in Node, use
 [headless testing](api/headless.md). To open an interactive preview, use the

@@ -16,9 +16,10 @@ description: >
    embed can verify a JSON-only deliverable.
 2. **Read the closest official example's JSON.** Browse
    [examples by task](https://genomespy.app/docs/using-genomespy-with-coding-agents/index.md#find-a-starting-example)
-   or the [full catalog](https://genomespy.app/docs/examples/index.md). Identify
-   the example's data URLs, field mappings, transforms, assembly, and scale
-   domains before adapting them. Verify unfamiliar properties against the
+   or search titles and descriptions in the
+   [Playground example catalog](https://genomespy.app/playground/example-catalog.json).
+   Identify the example's data URLs, field mappings, transforms, assembly, and
+   scale domains before adapting them. Verify unfamiliar properties against the
    [Core schema](https://genomespy.app/docs/grammar/index.md#schema-assisted-editing)
    or
    [App schema](https://genomespy.app/docs/sample-collections/visualizing/index.md#schema-assisted-editing)

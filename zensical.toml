@@ -160,6 +160,7 @@ preprocess = "scripts/prepare-llms-markdown.py"
     "grammar/data/lazy.md",
     "grammar/genomic-coordinates.md",
     "grammar/composition/index.md",
+    "grammar/scale.md",
 ]
 "Embed and diagnose" = [
     "api/embedding.md",

@@ -8,8 +8,14 @@ const CURATED_GROUPS = ["docs", "core", "app"];
  * @param {string} examplesDir
  * @param {string} specUrlRoot
  * @param {string} docsDir
+ * @param {string} siteDir Zensical output directory, which may be absent.
  */
-export function generateExampleCatalog(examplesDir, specUrlRoot, docsDir) {
+export function generateExampleCatalog(
+    examplesDir,
+    specUrlRoot,
+    docsDir,
+    siteDir
+) {
     /** @type {ReturnType<typeof createCatalogEntry>[]} */
     const entries = [];
 
@@ -36,7 +42,7 @@ export function generateExampleCatalog(examplesDir, specUrlRoot, docsDir) {
         });
     }
 
-    addDocumentationReferences(entries, docsDir);
+    addDocumentationReferences(entries, docsDir, siteDir);
     return entries.sort(compareEntries);
 }
 
@@ -45,8 +51,9 @@ export function generateExampleCatalog(examplesDir, specUrlRoot, docsDir) {
  *
  * @param {ReturnType<typeof createCatalogEntry>[]} entries
  * @param {string} docsDir
+ * @param {string} siteDir
  */
-function addDocumentationReferences(entries, docsDir) {
+function addDocumentationReferences(entries, docsDir, siteDir) {
     const bySpecPath = new Map(entries.map((entry) => [entry.specPath, entry]));
     /** @type {string[]} */
     const pages = [];
@@ -76,12 +83,15 @@ function addDocumentationReferences(entries, docsDir) {
                   .match(/^title:\s*(.+)$/m)?.[1]
                   .replace(/^['"]|['"]$/g, "") ??
               humanizeSegment(path.basename(page, ".md")));
-        const pageUrl = new URL(
-            pagePath
-                .replace(/(?:^|\/)index\.md$/, "/")
-                .replace(/\.md$/, "/")
-                .replace(/^\//, ""),
-            "https://genomespy.app/docs/"
+        const pageRoute = pagePath
+            .replace(/(?:^|\/)index\.md$/, "/")
+            .replace(/\.md$/, "/")
+            .replace(/^\//, "");
+        const pageUrl = new URL(pageRoute, "https://genomespy.app/docs/");
+        // Zensical emits Markdown for selected pages. Checking its output also
+        // lets Playground work without a documentation build.
+        const hasMarkdown = fs.existsSync(
+            path.join(siteDir, pageRoute, "index.md")
         );
         // Explicit IDs are reserved before automatic heading IDs are assigned.
         const usedIds = new Set(
@@ -126,7 +136,16 @@ function addDocumentationReferences(entries, docsDir) {
             if (!seenSpecPaths.has(specPath)) {
                 const url = new URL(pageUrl);
                 url.hash = sectionId;
-                entry.documentation.push({ title, url: url.href });
+                const reference = { title, url: url.href };
+                entry.documentation.push(
+                    hasMarkdown
+                        ? {
+                              ...reference,
+                              markdownUrl: new URL("index.md" + url.hash, url)
+                                  .href,
+                          }
+                        : reference
+                );
                 seenSpecPaths.add(specPath);
             }
         }
@@ -222,7 +241,12 @@ function createCatalogEntry(absolutePath, relativePath, specUrlRoot, spec) {
     const pathSegments = relativePath.split("/");
     const sourceGroup = pathSegments[0];
     const categorySegments = trimTrailingIndex(pathSegments.slice(1, -1));
-    const title = getCatalogTitle(spec.description, pathSegments.at(-1));
+    const description = spec.description;
+    const [title, summary] = Array.isArray(description)
+        ? description.filter(
+              (line) => typeof line === "string" && line.trim().length > 0
+          )
+        : [typeof description === "string" ? description : ""];
     const screenshotPath = specPath.replace(/\.json$/, ".png");
     const hasScreenshot = fs.existsSync(
         absolutePath.replace(/\.json$/, ".png")
@@ -230,8 +254,10 @@ function createCatalogEntry(absolutePath, relativePath, specUrlRoot, spec) {
 
     return {
         id: relativePath.replace(/\.json$/, ""),
-        title,
-        description: normalizeDescription(spec.description),
+        title: title?.trim()
+            ? title
+            : humanizeSegment(path.basename(relativePath, ".json")),
+        description: summary ?? title ?? "",
         sourceGroup,
         sourceLabel: humanizeSegment(sourceGroup),
         category: categorySegments.length
@@ -244,7 +270,8 @@ function createCatalogEntry(absolutePath, relativePath, specUrlRoot, spec) {
             ? `${specUrlRoot}/${publicRelativePath.replace(/\.json$/, ".png")}`
             : null,
         sourceMode: "shared-example",
-        documentation: /** @type {{title: string, url: string}[]} */ ([]),
+        documentation:
+            /** @type {{title: string, url: string, markdownUrl?: string}[]} */ ([]),
     };
 }
 
@@ -284,39 +311,6 @@ function compareStrings(a, b) {
 }
 
 /**
- * @param {string | string[] | undefined} description
- */
-function normalizeDescription(description) {
-    if (Array.isArray(description)) {
-        return firstDescriptionLine(description) ?? "";
-    } else if (typeof description === "string") {
-        return description;
-    } else {
-        return "";
-    }
-}
-
-/**
- * @param {string | string[] | undefined} description
- * @param {string | undefined} fileName
- */
-function getCatalogTitle(description, fileName) {
-    if (Array.isArray(description)) {
-        const firstLine = firstDescriptionLine(description);
-        if (firstLine) {
-            return firstLine;
-        }
-    } else if (
-        typeof description === "string" &&
-        description.trim().length > 0
-    ) {
-        return description;
-    }
-
-    return humanizeSegment((fileName || "example").replace(/\.json$/, ""));
-}
-
-/**
  * @param {string} segment
  */
 function humanizeSegment(segment) {
@@ -333,13 +327,4 @@ function humanizeSegment(segment) {
  */
 function trimTrailingIndex(segments) {
     return segments.at(-1) === "index" ? segments.slice(0, -1) : segments;
-}
-
-/**
- * @param {string[]} description
- */
-function firstDescriptionLine(description) {
-    return description.find(
-        (line) => typeof line === "string" && line.trim().length > 0
-    );
 }
