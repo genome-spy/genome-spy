@@ -37,6 +37,7 @@ class ExampleMacroTest(unittest.TestCase):
 
         html = '\n'.join(lines)
         self.assertIn('runtime="app"', html)
+        self.assertIn('data-example-spec="/docs/example-specs/app/track.json"', html)
         self.assertIn('base-url="example-specs/"', html)
         self.assertIn('height="200"', html)
         self.assertIn('spechidden="true"', html)
@@ -56,7 +57,9 @@ class ExampleMacroTest(unittest.TestCase):
             'playground-url="/playground/?spec=/docs/example-specs/docs/demo/track.json"',
             html,
         )
-        self.assertIn('playground-url=', html)
+        self.assertIn(
+            'data-example-spec="/docs/example-specs/docs/demo/track.json"', html
+        )
         self.assertNotIn('python-url=', html)
 
     def test_auto_height_is_passed_to_the_embed(self) -> None:
@@ -115,9 +118,13 @@ class ExampleMacroTest(unittest.TestCase):
             screenshot_path = repo_root / 'examples' / 'docs' / 'demo' / 'track.png'
             screenshot_path.write_bytes(b'not a real image')
 
-            preprocessor.getExample('examples/docs/demo/track.json')
+            lines = preprocessor.getExample('examples/docs/demo/track.json')
             preprocessor.getExample('examples/docs/demo/track.json')
 
+        self.assertIn(
+            'data-example-screenshot="https://genomespy.app/docs/example-specs/docs/demo/track.png"',
+            lines[0],
+        )
         self.assertEqual(
             page.meta['og_image'],
             'https://genomespy.app/docs/example-specs/docs/demo/track.png',
@@ -166,8 +173,9 @@ class ExampleMacroTest(unittest.TestCase):
                 }
             )
 
-            preprocessor.getExample('examples/docs/demo/track.json')
+            lines = preprocessor.getExample('examples/docs/demo/track.json')
 
+        self.assertNotIn('data-example-screenshot=', lines[0])
         self.assertEqual(page.meta, {})
 
     def test_rejects_app_example_without_app_runtime(self) -> None:

@@ -369,10 +369,10 @@ export function createViewMutationApi(
                 return getHandleType(view);
             },
 
-            isAlive: () => isLiveView(view, getRootView),
+            isAlive: () => isActive() && isLiveView(view, getRootView),
 
             parent: () => {
-                if (!isLiveView(view, getRootView) || !view.layoutParent) {
+                if (!handle.isAlive() || !view.layoutParent) {
                     return undefined;
                 }
 
@@ -381,7 +381,7 @@ export function createViewMutationApi(
 
             children: () => {
                 const children = getLayoutChildren(view);
-                if (!isLiveView(view, getRootView) || !children) {
+                if (!handle.isAlive() || !children) {
                     return [];
                 }
 

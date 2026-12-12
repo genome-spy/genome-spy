@@ -77,6 +77,8 @@ function createHeadlessAnimator() {
  *   genomeStore?: GenomeStore,
  *   textMetrics?: import("../fonts/textMetrics.js").TextMetricsProvider,
  *   animator?: import("../utils/animator.js").default,
+ *   getSpecOrigin?: ViewContext["getSpecOrigin"],
+ *   reportError?: ViewContext["reportError"],
  *   baseConfig?: ReturnType<typeof resolveBaseConfig>,
  *   getNamedDataFromProvider?: (name: string) => any[] | undefined,
  *   getCurrentHover?: () => any,
@@ -123,6 +125,9 @@ export function createHeadlessViewContext(options = {}) {
         textMetrics: options.textMetrics ?? new HeadlessTextMetricsProvider(),
         animator: options.animator ?? createHeadlessAnimator(),
         requestLayoutReflow: options.requestLayoutReflow ?? (() => undefined),
+        renderImmediately: () => undefined,
+        getSpecOrigin: options.getSpecOrigin,
+        reportError: options.reportError,
         updateTooltip: options.updateTooltip ?? (() => undefined),
         getNamedDataFromProvider:
             options.getNamedDataFromProvider ?? (() => undefined),
@@ -205,9 +210,14 @@ export async function createHeadlessEngine(spec, options = {}) {
         VIEW_ROOT_NAME
     );
 
-    options.onViewHierarchyCreated?.(view);
-    await initializeViewGuides(view);
-    prepareViewHierarchy(view);
+    try {
+        options.onViewHierarchyCreated?.(view);
+        await initializeViewGuides(view);
+        prepareViewHierarchy(view);
+    } catch (error) {
+        view.disposeSubtree({ checkDependencies: false });
+        throw error;
+    }
 
     await initializeColumnarViewData(view, options.onDataFlowBuilt);
 

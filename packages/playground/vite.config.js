@@ -9,6 +9,7 @@ const configDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(configDir, "..", "..");
 const examplesDir = path.join(repoRoot, "examples");
 const docsDir = path.join(repoRoot, "docs");
+const siteDir = path.join(repoRoot, "site");
 const vegaDatasetsDir = path.join(
     repoRoot,
     "node_modules",
@@ -53,7 +54,8 @@ export default defineConfig({
                             generateExampleCatalog(
                                 examplesDir,
                                 "/examples",
-                                docsDir
+                                docsDir,
+                                siteDir
                             ),
                             null,
                             2
@@ -74,7 +76,8 @@ export default defineConfig({
                         generateExampleCatalog(
                             examplesDir,
                             "/docs/example-specs",
-                            docsDir
+                            docsDir,
+                            siteDir
                         ),
                         null,
                         2

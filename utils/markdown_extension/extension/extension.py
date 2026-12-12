@@ -3,6 +3,7 @@ import json
 import os
 import re
 import shlex
+from html import escape
 from urllib.parse import unquote
 
 from markdown.preprocessors import Preprocessor
@@ -84,8 +85,17 @@ class MyPreprocessor(Preprocessor):
                 prop_list = []
                 if m.group(3):
                     prop_list = m.group(3).split()
-                schema = self.schema if m.group(1) == 'SCHEMA' else self.app_schema
-                new_lines.extend(self.getType(m.group(2), prop_list, schema))
+                is_core = m.group(1) == 'SCHEMA'
+                schema = self.schema if is_core else self.app_schema
+                schema_kind = 'Core' if is_core else 'App'
+                type_name = m.group(2)
+                # The Markdown export uses this marker to label the type block.
+                new_lines.extend([
+                    '',
+                    f'<div data-schema-kind="{schema_kind}" data-schema-type="{type_name}"></div>',
+                    '',
+                    *self.getType(type_name, prop_list, schema),
+                ])
             elif example_match:
                 new_lines.extend(self.getExample(example_match.group(1)))
             elif example_gallery_match:
@@ -220,26 +230,33 @@ class MyPreprocessor(Preprocessor):
         except ValueError as exc:
             return ['Cannot parse example file {}: {}'.format(example_path, exc)]
 
-        self.setOpenGraphMetadata(example_path, source_path, spec)
-
         try:
             spec_text = self.stripSchemaLine(spec_text)
         except ValueError as exc:
             return ['Cannot preprocess example file {}: {}'.format(example_path, exc)]
 
-        base_url = 'example-specs/'
-
+        public_spec_path = DOCS_EXAMPLE_PUBLIC_PREFIX + get_public_example_path(
+            example_path
+        )
+        # Keep the embed markup and data-example attributes in sync with
+        # scripts/prepare-llms-markdown.py, which extracts the links from them.
         attributes = [
-            'base-url="{}"'.format(base_url),
+            'base-url="example-specs/"',
+            'data-example-spec="{}"'.format(escape(public_spec_path)),
         ]
-        if runtime == 'core':
-            playground_spec_path = DOCS_EXAMPLE_PUBLIC_PREFIX + get_public_example_path(
-                example_path
+        if os.path.isfile(os.path.splitext(source_path)[0] + '.png'):
+            screenshot_path = os.path.splitext(example_path)[0] + '.png'
+            screenshot_url = docs_baseurl + '/example-specs/' + get_public_example_path(
+                screenshot_path
             )
             attributes.append(
-                'playground-url="/playground/?spec={}"'.format(
-                    playground_spec_path
-                )
+                'data-example-screenshot="{}"'.format(escape(screenshot_url))
+            )
+            self.setOpenGraphMetadata(screenshot_url, spec)
+
+        if runtime == 'core':
+            attributes.append(
+                'playground-url="/playground/?spec={}"'.format(public_spec_path)
             )
         python_example = PYTHON_GALLERY_EXAMPLES.get(example_path)
         if python_example:
@@ -269,18 +286,13 @@ class MyPreprocessor(Preprocessor):
         return lines
 
     def setOpenGraphMetadata(
-        self, example_path: str, source_path: str, spec: dict
+        self, screenshot_url: str, spec: dict
     ) -> None:
         """Record the first available example screenshot for the page."""
         page_meta = self.getPageMeta()
         if page_meta is None or page_meta.get('og_image'):
             return
 
-        screenshot_source_path = os.path.splitext(source_path)[0] + '.png'
-        if not os.path.isfile(screenshot_source_path):
-            return
-
-        screenshot_path = os.path.splitext(example_path)[0] + '.png'
         description = get_description(spec)
         title = spec.get('title')
         image_alt = description or (
@@ -289,9 +301,7 @@ class MyPreprocessor(Preprocessor):
             else 'GenomeSpy example visualization'
         )
 
-        page_meta['og_image'] = docs_baseurl + '/example-specs/' + get_public_example_path(
-            screenshot_path
-        )
+        page_meta['og_image'] = screenshot_url
         page_meta['og_image_alt'] = image_alt
 
     def getSnippet(self, argument_string):
@@ -316,6 +326,9 @@ class MyPreprocessor(Preprocessor):
                 snippet_text = f.read().rstrip('\n')
         except IOError:
             return ['Cannot open snippet file: {}'.format(snippet_path)]
+
+        if snippet_path.endswith('.md.inc'):
+            return snippet_text.splitlines()
 
         language = self.getSnippetLanguage(source_path)
         fence_attributes = self.formatFenceAttributes(tokens[1:])

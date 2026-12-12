@@ -163,6 +163,8 @@ export default class View {
      */
     #disposers = [];
 
+    #disposed = false;
+
     /**
      * @type {"none" | "pending" | "ready"}
      */
@@ -1369,10 +1371,15 @@ export default class View {
         );
     }
 
+    get isDisposed() {
+        return this.#disposed;
+    }
+
     /**
      * Release resources owned by this view.
      */
     dispose() {
+        this.#disposed = true;
         this.preparePresentation = undefined;
         this.context.columnarBinding?.disposeViews([this]);
         for (const disposer of this.#disposers) {

@@ -5,12 +5,16 @@ title: Getting Started with GenomeSpy
 # Getting Started
 
 GenomeSpy Core visualizations are defined by [JSON
-specifications](grammar/index.md) that describe the data and how it should be
+specifications](../grammar/index.md) that describe the data and how it should be
 displayed. You can try a specification in the Playground or embed one in a web
 page. [GenomeSpy for Python](https://genomespy.app/genome-spy-python/) can build
 the same specifications from Python chart definitions. If you are analyzing an
 existing GenomeSpy App, see [Analyzing Sample
-Collections](sample-collections/analyzing.md).
+Collections](../sample-collections/analyzing.md).
+
+For help authoring specifications with an agent, see
+[Using GenomeSpy with coding agents](../using-genomespy-with-coding-agents.md) and
+the [plain-text documentation index](https://genomespy.app/docs/llms.txt).
 
 ## Try a JSON specification in the Playground
 
@@ -35,7 +39,7 @@ HTML page:
    browser.
 
 When writing JSON, turn on [editor suggestions and error
-checking](grammar/index.md#schema-assisted-editing). They catch common mistakes
+checking](../grammar/index.md#schema-assisted-editing). They catch common mistakes
 as you type and show the available properties and their documentation.
 
 ### HTML templates
@@ -47,7 +51,7 @@ loaded by your page.
 The `embed` function initializes a visualization into the HTML element given as
 the first parameter using the specification given as the second parameter. The
 function returns a promise that resolves into an object that provides the
-current public API. For details, see the [JavaScript API](api/index.md).
+current public API. For details, see the [JavaScript API](../api/index.md).
 
 #### Load the spec from a file
 
@@ -96,7 +100,7 @@ to install the package and create your first chart.
 
 If you have access to a configured GenomeSpy App, you can analyze its sample
 collection without writing a specification. Start with
-[Analyzing Sample Collections](sample-collections/analyzing.md).
+[Analyzing Sample Collections](../sample-collections/analyzing.md).
 
 ## Observable notebooks
 

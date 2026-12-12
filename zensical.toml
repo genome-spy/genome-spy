@@ -7,7 +7,10 @@ extra_javascript = [{ path = "app/index.js", type = "module" }]
 extra_css = ["stylesheets/extra.css", "stylesheets/api-reference.css"]
 nav = [
     { "Introduction" = "index.md" },
-    { "Getting Started" = "getting-started.md" },
+    { "Getting Started" = [
+        { "Getting Started" = "getting-started/index.md" },
+        { "Coding agents" = "using-genomespy-with-coding-agents.md" },
+    ] },
     { "Grammar" = [
         { "Grammar" = "grammar/index.md" },
         { "Data Input" = [
@@ -99,6 +102,7 @@ nav = [
         "api/index.md",
         { "API Reference" = "api/reference/index.md" },
         { "Embedding" = "api/embedding.md" },
+        "api/headless.md",
         "api/views.md",
         "api/runtime-state.md",
         "api/coordinates.md",
@@ -135,6 +139,37 @@ nav = [
         "examples/generic/mouse-brain-cell-atlas.md",
     ] },
     "license.md",
+]
+
+[project.plugins.llmstxt]
+preprocess = "scripts/prepare-llms-markdown.py"
+
+[project.plugins.llmstxt.sections]
+"Get started" = [
+    { "using-genomespy-with-coding-agents.md" = "Install the spec-authoring skill and find example JSON by task." },
+    "getting-started/index.md",
+]
+"Find an example" = [
+    "examples/index.md",
+    { "grammar/transform/lookup.md" = "Includes a synthetic GWAS Manhattan plot." },
+    "examples/genomic-data/genome-browser.md",
+    "sample-collections/visualizing.md",
+]
+"Write a specification" = [
+    { "grammar/index.md" = "Visualization grammar and schema-assisted editing." },
+    "grammar/data/index.md",
+    "grammar/data/eager.md",
+    "grammar/data/lazy.md",
+    "grammar/genomic-coordinates.md",
+    "grammar/composition/index.md",
+    "grammar/scale.md",
+]
+"Embed and diagnose" = [
+    "api/embedding.md",
+    "api/headless.md",
+    "api/instance.md",
+    "api/views.md",
+    "api/editor-integration.md",
 ]
 
 [project.theme]

@@ -95,6 +95,7 @@ export default class ContainerMutationHelper {
         );
 
         try {
+            this.#ensureContainerIsLive();
             finalizeOutputDeclarations(childView);
             for (const { view, resolution } of mapViewLevelScaleProps(
                 childView
@@ -124,19 +125,25 @@ export default class ContainerMutationHelper {
                 this.container.context.genomeStore
             );
 
+            this.#ensureContainerIsLive();
+
             // Guide views are container-specific. Sync them after configs and
             // assemblies are ready so generated guide marks can initialize.
             const guideRoots =
                 await this.options.syncMutationGuideViews?.(insertionResult);
+            this.#ensureContainerIsLive();
             await this.initializeMutationViews(guideRoots, childView);
+            this.#ensureContainerIsLive();
         } catch (error) {
-            if (viewInserted) {
-                await this.#rollbackInsertedChild(insertIndex, error);
-            } else {
+            if (!viewInserted) {
                 if (specInserted) specs.splice(insertIndex, 1);
                 const sources = this.container.context.dataFlow.dataSources;
-                childView.disposeSubtree();
+                childView.disposeSubtree({
+                    checkDependencies: !this.container.isDisposed,
+                });
                 await awaitDisposedSources(sources);
+            } else if (!this.container.isDisposed) {
+                await this.#rollbackInsertedChild(insertIndex, error);
             }
 
             throw error;
@@ -145,6 +152,12 @@ export default class ContainerMutationHelper {
         this.container.context.requestLayoutReflow();
 
         return childView;
+    }
+
+    #ensureContainerIsLive() {
+        if (this.container.isDisposed) {
+            throw new Error("Cannot finish an insertion into a disposed view.");
+        }
     }
 
     /**

@@ -26,7 +26,8 @@ function catalog(specUrlRoot = "/examples") {
     return generateExampleCatalog(
         path.join(root, "examples"),
         specUrlRoot,
-        path.join(root, "docs")
+        path.join(root, "docs"),
+        path.join(root, "site")
     );
 }
 
@@ -54,6 +55,7 @@ test("indexes all embedding pages once, with titles and published routes", () =>
             "- [Shared](details.md) shared.json",
         ].join("\n"),
         "docs/example-specs/generated.md": "EXAMPLE examples/docs/missing.json",
+        "site/index.md": "# Home",
     });
 
     const entries = catalog();
@@ -68,7 +70,11 @@ test("indexes all embedding pages once, with titles and published routes", () =>
             title: "Grammar",
             url: "https://genomespy.app/docs/grammar/",
         },
-        { title: "Home", url: "https://genomespy.app/docs/" },
+        {
+            title: "Home",
+            url: "https://genomespy.app/docs/",
+            markdownUrl: "https://genomespy.app/docs/index.md",
+        },
     ]);
     expect(
         entries.find((entry) => entry.id === "core/unreferenced").documentation
@@ -77,6 +83,34 @@ test("indexes all embedding pages once, with titles and published routes", () =>
     const published = catalog("/docs/example-specs");
     expect(published[0].specUrl).toBe("/docs/example-specs/docs/shared.json");
     expect(published[0].documentation).toEqual(entries[0].documentation);
+});
+
+test("uses the explanatory line of a description array for the catalog", () => {
+    writeFixture({
+        "examples/docs/banded.json": JSON.stringify({
+            description: [
+                "Banded tracks",
+                "",
+                "Aligns tracks by genomic position.",
+                "Data source: synthetic",
+            ],
+            mark: "point",
+        }),
+        "examples/docs/compact.json":
+            '{"description":["Compact example"],"mark":"point"}',
+        "examples/docs/simple.json":
+            '{"description":"Simple example","mark":"point"}',
+        "docs/index.md": "# Docs",
+    });
+
+    expect(catalog()).toMatchObject([
+        {
+            title: "Banded tracks",
+            description: "Aligns tracks by genomic position.",
+        },
+        { title: "Compact example", description: "Compact example" },
+        { title: "Simple example", description: "Simple example" },
+    ]);
 });
 
 test("rejects broken example references with the consuming page", () => {
@@ -105,6 +139,7 @@ test("targets the nearest section with formatted, repeated, and explicit heading
                 '{"mark":"point"}',
             ])
         ),
+        "site/sections/index.md": "# Repeat",
         "docs/sections.md": [
             "# Repeat",
             "EXAMPLE examples/docs/top.json",
@@ -139,4 +174,8 @@ test("targets the nearest section with formatted, repeated, and explicit heading
     expect(hashes.get("docs/second")).toEqual(["#repeat_2"]);
     expect(hashes.get("docs/explicit")).toEqual(["#kept-id"]);
     expect(hashes.get("docs/reserved")).toEqual(["#later_1"]);
+    expect(
+        entries.find((entry) => entry.id === "docs/explicit").documentation[0]
+            .markdownUrl
+    ).toBe("https://genomespy.app/docs/sections/index.md#kept-id");
 });

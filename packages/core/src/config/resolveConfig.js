@@ -1,4 +1,6 @@
 import { mergeConfigScopes } from "./mergeConfig.js";
+import { INTERNAL_DEFAULT_CONFIG } from "./defaultConfig.js";
+import { DEFAULT_THEME_NAME, resolveThemeSelection } from "./themes.js";
 
 /**
  * @param {object} options
@@ -11,6 +13,18 @@ export function resolveBaseConfig({ defaultConfig, builtInTheme, theme }) {
     return /** @type {import("../spec/config.js").GenomeSpyConfig} */ (
         mergeConfigScopes([defaultConfig, builtInTheme, theme])
     );
+}
+
+/**
+ * @param {import("../spec/root.js").RootConfig["theme"]} [theme]
+ * @param {import("../spec/config.js").GenomeSpyConfig} [overrides]
+ */
+export function resolveCoreBaseConfig(theme, overrides) {
+    return resolveBaseConfig({
+        defaultConfig: INTERNAL_DEFAULT_CONFIG,
+        builtInTheme: resolveThemeSelection(DEFAULT_THEME_NAME),
+        theme: mergeConfigScopes([overrides, resolveThemeSelection(theme)]),
+    });
 }
 
 /**

@@ -14,7 +14,7 @@ title: Visualizing Genomic Sample Collections
 You can use the following HTML template to create a web page for your
 visualization. The template loads the app from a content delivery network
 and the visualization specification from a separate `spec.json` file placed
-in the same directory. See the [getting started](../getting-started.md#local-web-server)
+in the same directory. See the [getting started](../getting-started/index.md#local-web-server)
 page for more information.
 
 SNIPPET sample-collections/app-module-spec-file.html
@@ -35,9 +35,13 @@ resolutions.
 
 ### Schema-assisted editing
 
-Follow the general [schema-assisted editing
-instructions](../grammar/index.md#schema-assisted-editing), but use the App
-schema: `https://genomespy.app/schema/app/v<major>.json`.
+Follow the general
+[schema-assisted editing instructions](../grammar/index.md#schema-assisted-editing)
+and use the App schema at `https://genomespy.app/schema/app/v<major>.json`.
+See [terminal validation](../grammar/index.md#validate-from-the-terminal) for the
+App command and
+[TypeScript declarations](../using-genomespy-with-coding-agents.md#typescript-declarations)
+for `AppRootSpec` and the App declaration directory.
 
 ## Specifying a Sample View
 
