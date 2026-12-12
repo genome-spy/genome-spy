@@ -44,7 +44,10 @@ files, read the rows in Node and pass them through `data.values` or the
 
 `createHeadless()` rejects on initialization errors. Check
 `plot.dataLoading.getSnapshot()` for individual sources that failed even when
-the instance initialized. See [data loading](instance.md#data-loading).
+the instance initialized. See [data loading](instance.md#data-loading). Import
+`getSpecErrorLocation` from `@genome-spy/core/headless` and supply a
+`getSpecOrigin` callback to identify declarations in rejected initialization
+errors. See [editor integration](editor-integration.md) for the location format.
 
 Use the same [view handles](views.md) and [runtime state APIs](runtime-state.md)
 as in a browser embed. Await `plot.whenPropagated()` after changing a parameter

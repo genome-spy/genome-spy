@@ -48,6 +48,7 @@ jobs:
                     --json "$RUNNER_TEMP/preview.json" \
                     ./packages/core \
                     ./packages/app \
+                    ./packages/cli \
                     ./packages/inspector \
                     ./packages/react-component
 

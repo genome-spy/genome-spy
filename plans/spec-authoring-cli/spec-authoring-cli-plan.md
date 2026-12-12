@@ -62,21 +62,26 @@ public Core exports and finalize the headless instance after the check. Keep
 rendering and grammar code independent of the CLI. Removing the CLI would then
 touch its workspace, release wiring, and documentation.
 
-**Local inputs.** First prove that a short-lived HTTP listener on an ephemeral
-loopback port can serve relative imports and eager data through Core's loader.
-The working directory is the file root. Require the entry path and served files
-to resolve to regular files inside that root, including symlink targets. Resolve
-the entry's relative `baseUrl` against the spec's directory and treat it as a
-directory even when the trailing slash is omitted. Preserve an absolute HTTP(S)
-`baseUrl`. Let Core resolve child imports and their data from each child's base
-URL. Preserve sibling references inside the file root and close the listener on
-success or failure. See
+**Local inputs.** Resolve project URLs against a virtual HTTP origin in the
+checker worker. Start a short-lived loopback listener on the first fetch for
+that origin. This lets inline specs and remote resources run without a listener
+and keeps normal URL resolution in Core. The working directory is the file root.
+Require the entry path and served files to resolve to regular files inside that
+root, including symlink targets. Resolve the entry's relative `baseUrl` against
+the spec's directory and treat it as a directory even when the trailing slash is
+omitted. Preserve an absolute HTTP(S) `baseUrl`. Let Core resolve child imports
+and their data from each child's base URL. Preserve sibling references inside
+the file root and close the listener on success or failure. See
 [headless options](../../packages/core/src/types/headless.d.ts) and
 [Core's import loader](../../packages/core/src/view/viewUtils.js). This reuses
 Core's fetch path without rewriting data definitions or maintaining another spec
 loader. Test indexed viewport requests as part of `dev`.
 
-**Diagnostics.** Reuse the same object-to-origin approach as
+**Diagnostics.** Report the schema stage as entry-document validation. Infer
+string discriminators from schema literals. Report an unknown tag at its field
+with the allowed values when the union is closed. Use authored fields to rank
+branches sharing a tag, and resolve nested unions together at each JSON path.
+Use the same object-to-origin approach as
 [Playground](../../packages/playground/src/index.js) for the entry document. Use
 Ajv instance paths and Core's `getSpecErrorLocation()`, loading origin, and view
 path where available. Re-export the existing error-location helper from
@@ -188,6 +193,36 @@ API addition.
   diagnose and repair the typo using the shipped command. Verify the fixed spec
   and the expected value independently. Run the focused CLI suite and the
   applicable static, packing, and release checks.
+
+## Implementation verification
+
+The Core checker is implemented in the CLI workspace. The focused run passed 27
+CLI, Core headless, and release-tool tests. The seven packed-command cases
+passed on the development manifests and again after Changesets versioned a
+disposable snapshot to Core and CLI 1.5.0. That rehearsal included clean
+installs on both sides of the version bump, a rebuilt Core archive, and a fresh
+consumer install.
+
+The authoring-skill exercise identified a TSV encoding typo at
+`/encoding/x/field`. After the correction, the packed command returned
+transformed values of 38 and 30, which matched the input independently. Lint,
+Core and CLI TypeScript checks, Changesets checks, and the documentation build
+passed. The generated Markdown includes the CLI workflow.
+
+The review fixes passed ten packed checks, including an inline heatmap with
+socket listening disabled, a formula typo with unrelated branches filtered out,
+and an invalid import attributed to runtime initialization. The same formatter
+surfaced the formula typo against the App schema.
+
+The centralized selector passed thirteen packed checks and three focused CLI
+unit tests. The regressions cover known and unknown lazy tags, nested marks,
+shared transform tags, and App-style backend tags including an open alternative.
+The generated App schema also produced focused pointers for its metadata backend
+and nested transform errors.
+
+App schema validation, browser-backed checks, and HTML generation remain
+follow-ups in #828. Initial registry publication and hosted preview are release
+operations.
 
 Keep this plan for draft review, reconcile remaining work before retiring it,
 and follow the repository's plan-retirement workflow before merge.

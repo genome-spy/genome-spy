@@ -33,9 +33,30 @@ curated for the documentation. Each entry includes a title, a description, and a
 the Markdown version when available, or browse the
 [example gallery](examples/index.md) for worked examples.
 
-To check transformed data and scale state in Node, use
-[headless testing](api/headless.md). To open an interactive preview, use the
-[HTML embed template](getting-started/index.md#load-the-spec-from-a-file).
+## Check a Core spec from the terminal
+
+For a project with a compatible Core release, install the matching CLI and run
+the check from the project directory.
+
+```sh
+npm install --save-dev @genome-spy/cli
+npm exec -- genomespy check spec.json --json
+npm exec -- genomespy check spec.json --json --view observations
+```
+
+The report shows which checks passed or failed. The schema check covers the
+entry JSON document. Core loads and checks imported views during initialization.
+For example, if the report points to `/encoding/x/field`, compare that field
+with the input headers and any fields added by transforms. Fix the mapping and
+rerun the check. Use `--view` with the name of a unit view to confirm the
+correction in a small sample of transformed rows. Keep local specs and
+referenced files inside the working directory.
+
+Use [terminal schema validation](grammar/index.md#validate-from-the-terminal)
+for App specs or projects without the CLI. Use [headless testing](api/headless.md)
+for custom Core assertions about rows and scale state. Use the
+[HTML embed template](getting-started/index.md#load-the-spec-from-a-file)
+to check visual output, interaction, and viewport-dependent data.
 
 ## TypeScript declarations
 

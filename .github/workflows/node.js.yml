@@ -42,6 +42,7 @@ jobs:
             - run: npm run build
               env:
                   GENOMESPY_WEBGPU_STATIC_CHECKS_DONE: "1"
+            - run: npm -w @genome-spy/cli run test:packed
             - name: Test App Agent and its production bundles
               run: npm test -- --project @genome-spy/app-agent --reporter=agent
               env:

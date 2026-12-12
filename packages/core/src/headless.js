@@ -14,6 +14,8 @@ import {
 } from "./view/viewMutationApi.js";
 import { getNamedScaleResolutions } from "./view/viewUtils.js";
 
+export { getSpecErrorLocation } from "./utils/specError.js";
+
 /**
  * Initialize a Core spec and its dataflow without a browser. Use dataLoading
  * to check individual URL sources after initialization and finalize to dispose.

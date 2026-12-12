@@ -128,7 +128,10 @@ export default {
             if (internal.length) {
                 // Match the fixture baseline even after the checkout is versioned.
                 manifest[field] = Object.fromEntries(
-                    internal.map(([name]) => [name, "^1.0.0"])
+                    internal.map(([name, range]) => [
+                        name,
+                        range === actual.version ? "1.0.0" : "^1.0.0",
+                    ])
                 );
             }
         }
@@ -183,7 +186,7 @@ describe("fixed post-1.0 releases", () => {
             );
             const baseline = git(cwd, ["rev-parse", "HEAD"]);
             const plan = await readReleasePlan(cwd);
-            expect(plan.releases).toHaveLength(8);
+            expect(plan.releases).toHaveLength(9);
             expect(
                 new Set(plan.releases.map((release) => release.newVersion))
             ).toEqual(new Set([version]));
@@ -217,6 +220,15 @@ describe("fixed post-1.0 releases", () => {
                 path.join(cwd, "packages/app/package.json")
             );
             expect(app.dependencies["@genome-spy/core"]).toBe(`^${version}`);
+            const cli = await readJson(
+                path.join(cwd, "packages/cli/package.json")
+            );
+            expect(cli.peerDependencies["@genome-spy/core"]).toBe(version);
+            expect(
+                lock.packages["packages/cli"].peerDependencies[
+                    "@genome-spy/core"
+                ]
+            ).toBe(version);
             expect(await readdir(path.join(cwd, ".changeset"))).toEqual([
                 "config.json",
             ]);
@@ -263,7 +275,7 @@ describe("fixed post-1.0 releases", () => {
         manifest.private = false;
         await writeJson(filename, manifest);
         await expect(checkChangesets(cwd)).rejects.toThrow(
-            "Only App, Core, Inspector, and React"
+            "Unexpected public package set."
         );
     });
 });
@@ -581,6 +593,13 @@ test("verifies public archives, Core's packing lifecycle, and missing build outp
     // Bundle smoke tests can clear dist after the full build wrote the schema.
     app.exports = { "./schema.json": "./dist/schema.json" };
     await writeJson(appPath, app);
+    const cliDir = path.join(cwd, "packages/cli");
+    const cliPath = path.join(cliDir, "package.json");
+    const cli = await readJson(cliPath);
+    cli.bin = (
+        await readJson(path.join(repoRoot, "packages/cli/package.json"))
+    ).bin;
+    await writeJson(cliPath, cli);
     async function pack() {
         const packed = JSON.parse(
             execFileSync(
@@ -609,12 +628,19 @@ test("verifies public archives, Core's packing lifecycle, and missing build outp
     );
     await mkdir(path.join(cwd, "packages/app/dist"));
     await writeFile(path.join(cwd, "packages/app/dist/schema.json"), "{}\n");
+    await pack();
+    await expect(verifyPackedPackages(cwd, packedFile)).rejects.toThrow(
+        "@genome-spy/cli is missing archived entry src/cli.js"
+    );
+    await mkdir(path.join(cliDir, "src"));
+    await writeFile(path.join(cliDir, "src/cli.js"), "#!/usr/bin/env node\n");
     const packed = await pack();
     await expect(
         verifyPackedPackages(cwd, packedFile)
     ).resolves.toBeUndefined();
     expect(packed.map((pkg) => pkg.name).sort()).toEqual([
         "@genome-spy/app",
+        "@genome-spy/cli",
         "@genome-spy/core",
         "@genome-spy/inspector",
         "@genome-spy/react-component",
