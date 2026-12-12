@@ -85,8 +85,17 @@ class MyPreprocessor(Preprocessor):
                 prop_list = []
                 if m.group(3):
                     prop_list = m.group(3).split()
-                schema = self.schema if m.group(1) == 'SCHEMA' else self.app_schema
-                new_lines.extend(self.getType(m.group(2), prop_list, schema))
+                is_core = m.group(1) == 'SCHEMA'
+                schema = self.schema if is_core else self.app_schema
+                schema_kind = 'Core' if is_core else 'App'
+                type_name = m.group(2)
+                # The Markdown export uses this marker to label the type block.
+                new_lines.extend([
+                    '',
+                    f'<div data-schema-kind="{schema_kind}" data-schema-type="{type_name}"></div>',
+                    '',
+                    *self.getType(type_name, prop_list, schema),
+                ])
             elif example_match:
                 new_lines.extend(self.getExample(example_match.group(1)))
             elif example_gallery_match:
@@ -317,6 +326,9 @@ class MyPreprocessor(Preprocessor):
                 snippet_text = f.read().rstrip('\n')
         except IOError:
             return ['Cannot open snippet file: {}'.format(snippet_path)]
+
+        if snippet_path.endswith('.md.inc'):
+            return snippet_text.splitlines()
 
         language = self.getSnippetLanguage(source_path)
         fence_attributes = self.formatFenceAttributes(tokens[1:])

@@ -37,7 +37,9 @@ resolutions.
 
 Follow the general [schema-assisted editing
 instructions](../grammar/index.md#schema-assisted-editing), but use the App
-schema: `https://genomespy.app/schema/app/v<major>.json`.
+schema: `https://genomespy.app/schema/app/v<major>.json`. See the
+[TypeScript declarations](../grammar/index.md#typescript-declarations) for
+`AppRootSpec` and the App declaration directory.
 
 ## Specifying a Sample View
 

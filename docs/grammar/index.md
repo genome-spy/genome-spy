@@ -106,6 +106,18 @@ top-level `datum` references in expressions require the property to exist on eve
 processed row, even if its value is `undefined` or `null`. Nested properties and
 computed expression keys are not checked.
 
+### TypeScript declarations
+
+Look up the type name shown in a schema block in the declaration files for the
+GenomeSpy version you use. Start with `RootSpec` or `AppRootSpec` and follow
+their imports when you need more detail.
+
+SNIPPET grammar/spec-declarations.md.inc
+
+The source links use the release versions in this documentation. For a
+different package version, use its matching `v<version>` Git tag. Validate
+the finished JSON against that version's schema.
+
 ## Unit view reference
 
 The following reference lists all properties available on unit views. Most are

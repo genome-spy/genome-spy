@@ -19,6 +19,9 @@ EXAMPLE_EMBED = re.compile(
     r"<genome-spy-doc-embed\b([^<>]*)>.*?</genome-spy-doc-embed>", re.DOTALL
 )
 EXAMPLE_ASSET = re.compile(r'\sdata-example-(spec|screenshot)="([^"]+)"')
+SCHEMA_TYPE = re.compile(
+    r'<div data-schema-kind="(Core|App)" data-schema-type="(\w+)"></div>'
+)
 
 
 def page_url(path: Path) -> str:
@@ -51,7 +54,7 @@ def example_links(match: re.Match[str]) -> str:
 
 
 def preprocess(html: str, output: str) -> str:
-    """Link to example assets and keep unlisted page links on HTML."""
+    """Label schema blocks, link example assets, and keep unlisted links on HTML."""
     current_url = urljoin(SITE_URL, output)
 
     def keep_html_link(match: re.Match[str]) -> str:
@@ -68,4 +71,5 @@ def preprocess(html: str, output: str) -> str:
 
     # Zensical rewrites relative page links to Markdown even for unlisted pages.
     html = PAGE_LINK.sub(keep_html_link, html)
-    return EXAMPLE_EMBED.sub(example_links, html)
+    html = EXAMPLE_EMBED.sub(example_links, html)
+    return SCHEMA_TYPE.sub(r"<p>\1 schema type <code>\2</code></p>", html)
