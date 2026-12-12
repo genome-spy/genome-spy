@@ -47,10 +47,12 @@ files, read the rows in Node and pass them through `data.values` or the
 the instance initialized. See [data loading](instance.md#data-loading).
 
 Use the same [view handles](views.md) and [runtime state APIs](runtime-state.md)
-as in a browser embed. After a programmatic parameter change, await
-`plot.whenPropagated()` before checking derived rows or scale domains. You can
-also use [datum search](search.md) to verify the exact interval encoded for a
-named record.
+as in a browser embed. Await `plot.whenPropagated()` after changing a parameter
+to let queued computations settle. If the change triggers a fetch,
+[subscribe to loading updates](instance.md#data-loading) before changing the
+parameter. Read rows after the affected source reports `"complete"` and handle
+`"error"` as a failed load. Use [datum search](search.md) to verify the exact
+interval encoded for a named record.
 
 Use a [browser embed](embedding.md) for visual output, pointer input, and remote
 lazy tracks that load according to the visible viewport. Headless testing

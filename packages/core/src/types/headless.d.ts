@@ -23,6 +23,9 @@ export type HeadlessResult = Pick<
     | "getScaleResolutionByName"
     | "finalize"
 > & {
-    /** Waits for queued parameter and dataflow computations to settle. */
+    /**
+     * Waits for queued parameter and dataflow computations to settle.
+     * Track network requests triggered by changes through `dataLoading`.
+     */
     whenPropagated: () => Promise<void>;
 };

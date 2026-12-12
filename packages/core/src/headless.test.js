@@ -174,3 +174,42 @@ test("rejects initialization errors from the real dataflow", async () => {
         })
     );
 });
+
+test("rejects a pending import when the instance is finalized", async () => {
+    /** @type {PromiseWithResolvers<Response>} */
+    const response = Promise.withResolvers();
+    /** @type {PromiseWithResolvers<void>} */
+    const started = Promise.withResolvers();
+    const importUrl = "https://example.test/track.json";
+    const fetchResource = vi
+        .spyOn(globalThis, "fetch")
+        .mockImplementation((url) => {
+            if (url === importUrl) {
+                started.resolve();
+                return response.promise;
+            }
+
+            return Promise.resolve(Response.json([{ value: 42 }]));
+        });
+    onTestFinished(() => fetchResource.mockRestore());
+
+    const instance = await createHeadless({
+        baseUrl: "https://example.test/",
+        vconcat: [{ data: { values: [{}] }, mark: "point" }],
+    });
+    onTestFinished(instance.finalize);
+    const insertion = instance.views.insert("root", {
+        import: { url: "track.json" },
+    });
+    const rejected = expect(insertion).rejects.toThrow(/disposed view/);
+    await started.promise;
+
+    // Release the import after disposal. Its URL data loader must never start.
+    instance.finalize();
+    response.resolve(
+        Response.json({ data: { url: "late.json" }, mark: "point" })
+    );
+
+    await rejected;
+    expect(fetchResource).toHaveBeenCalledTimes(1);
+});

@@ -15,6 +15,7 @@ browser embed.
 > **whenPropagated**: () => `Promise`<`void`\>
 
 Waits for queued parameter and dataflow computations to settle.
+Track network requests triggered by changes through `dataLoading`.
 
 #### Returns
 
