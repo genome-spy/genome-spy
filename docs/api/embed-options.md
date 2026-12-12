@@ -34,6 +34,18 @@ and can override it with `preventViewDefault()`.
 Omitting the option, or using `wheelBehavior: "default"`, retains ordinary
 wheel chart navigation. The option is fixed when the instance is embedded.
 
+## Layout transitions
+
+Core and App animate layout reflow after changes such as moving or hiding a
+view, subject to the user's reduced-motion preference. Set `layoutTransitions`
+to `false` to apply the new layout immediately.
+
+```js
+const api = await embed(container, spec, {
+  layoutTransitions: false,
+});
+```
+
 ## Rendering backend
 
 GenomeSpy uses WebGL2 when available. The default `renderer: "auto"` setting

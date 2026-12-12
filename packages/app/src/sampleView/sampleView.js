@@ -1270,9 +1270,11 @@ export default class SampleView extends ContainerView {
         const hasPassThroughOptions =
             Object.keys(passThroughOptions).length > 0;
 
-        // Rendering contexts can batch the repeated hierarchy by logical mark,
-        // as the buffered WebGL renderer already does for draw requests.
-        context.beginSampleFacetBatch();
+        context.beginSampleFacetBatch({
+            owner: this.locationManager,
+            coords,
+            clipRect,
+        });
         try {
             // Render the view for each sample, pass location and facet id as options
             for (const [index, opt] of sampleOptions.entries()) {

@@ -5,6 +5,7 @@ import {
 } from "twgl.js";
 import { readNumericRasterCell } from "../../../data/rasterTile.js";
 import clamp from "../../../utils/clamp.js";
+import { presentClip } from "../../../view/renderingContext/clipOptions.js";
 import ViewError from "../../../view/viewError.js";
 import { createVisibleBounds } from "../../immediate/bounds.js";
 import {
@@ -274,11 +275,12 @@ export default class WebGLRasterMark {
         pixelOffset = RASTER_COORDINATE_OFFSET,
         framebufferSize
     ) {
+        coords = coords.presented();
         this.#coords = coords;
         this.#bounds = createVisibleBounds(
             canvasSize.width,
             canvasSize.height,
-            clip
+            presentClip(clip)
         );
         this.#dpr = dpr;
         this.#pixelOffset = pixelOffset;

@@ -48,8 +48,9 @@ export default class Canvas2DSurface {
         }
     }
 
-    invalidateSize() {
-        this.#sizeHelper.invalidate();
+    /** @param {number} [minimumHeight] */
+    invalidateSize(minimumHeight) {
+        this.#sizeHelper.invalidate(minimumHeight);
         return this.#adjustCanvas();
     }
 
