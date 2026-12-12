@@ -100,7 +100,7 @@ export type SelectionPredicate = BooleanPredicate<SelectionPredicateAtom>;
 export type ScalarInputConfig = Readonly<{
     /** Per-instance values in mark-series order. Scalar `u32` series may use
      * `Uint8Array` or `Uint16Array` for packed storage. */
-    data: TypedArray;
+    data: NumericSeriesData;
     /** WGSL scalar type used to pack and read the values. */
     type: ScalarType;
 }>;
@@ -261,6 +261,24 @@ export type ChannelSlotGroup<T> = Partial<T> & {
     conditions?: Record<number, T>;
 };
 
+declare const sharedSeriesColumnBrand: unique symbol;
+
+/** One column of a renderer-owned shared series group. */
+export interface SharedSeriesColumn {
+    readonly [sharedSeriesColumnBrand]: true;
+}
+
+export type SharedSeriesInput =
+    Float32Array | Uint8Array | Uint16Array | Uint32Array;
+
+export interface SharedSeries<K extends string> {
+    readonly count: number;
+    column(name: K): SharedSeriesColumn;
+    /** Release the creator's reference. Already bound marks retain theirs. */
+    release(): void;
+}
+
+export type NumericSeriesData = TypedArray | SharedSeriesColumn;
 export type SeriesData = TypedArray | string | string[];
 
 export type SeriesSlotHandle<
@@ -755,7 +773,7 @@ export type RequireKeys<T, K extends keyof T> = T & Required<Pick<T, K>>;
 export type SeriesChannelConfigInput = {
     /** Columnar data for this channel. Scalar `u32` series may use
      * `Uint8Array` or `Uint16Array` for packed storage. */
-    data?: TypedArray;
+    data?: NumericSeriesData;
 
     /** Scalar element type for series data. */
     type?: ScalarType;
@@ -1444,6 +1462,16 @@ export class Renderer {
      * still be supplied directly to a channel.
      */
     createSharedScale(scale: ChannelScale): SharedScaleHandle | undefined;
+
+    /**
+     * Share immutable scalar columns in the same instance order across analytic
+     * point marks. Returns undefined when the group exceeds a device byte limit.
+     * Each mark may bind a subset through its channel or input `data` properties.
+     * Every series of a borrowing mark comes from the same immutable group.
+     */
+    createSharedSeries<K extends string>(
+        columns: Readonly<Record<K, SharedSeriesInput>>
+    ): SharedSeries<K> | undefined;
 
     /** Log the GPU resources reserved by a mark to the console. */
     debugResources(markId: MarkId, label?: string): void;

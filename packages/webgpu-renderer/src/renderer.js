@@ -8,6 +8,7 @@ import { ProgramTemplateCache } from "./marks/programs/internal/programTemplateC
 import { TextureCompositor, TransientTexturePool } from "./renderGroups.js";
 import RenderPassState from "./renderPassState.js";
 import { createSharedScale } from "./marks/programs/internal/sharedScale.js";
+import { createSharedSeries } from "./marks/programs/internal/sharedSeries.js";
 
 const TRANSPARENT = { r: 0, g: 0, b: 0, a: 0 };
 
@@ -680,6 +681,15 @@ export class Renderer {
     }
 
     /**
+     * @template {string} K
+     * @param {Readonly<Record<K, import("./index.d.ts").SharedSeriesInput>>} columns
+     */
+    createSharedSeries(columns) {
+        this._assertAlive();
+        return createSharedSeries(this, columns);
+    }
+
+    /**
      * @returns {void}
      */
     markPickingDirty() {
@@ -716,6 +726,11 @@ export class Renderer {
         this._assertAlive();
         this.#ownedResources.add(resource);
         return resource;
+    }
+
+    /** @param {{ destroy: () => void }} resource @internal */
+    _disownResource(resource) {
+        this.#ownedResources.delete(resource);
     }
 
     /**

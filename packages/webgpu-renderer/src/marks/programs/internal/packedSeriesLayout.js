@@ -130,11 +130,16 @@ export function buildPackedSeriesLayout(
  * @param {Record<string, TypedArray>} [params.arrays]
  * @param {PackedSeriesLayout} params.layout
  * @param {number} params.count
+ * @param {Uint32Array} [params.words] Zeroed storage to pack into.
  * @returns {Uint32Array}
  */
-export function packSeriesArrays({ channels, arrays, layout, count }) {
-    const words = new Uint32Array(count * layout.stride);
-
+export function packSeriesArrays({
+    channels,
+    arrays,
+    layout,
+    count,
+    words = new Uint32Array(count * layout.stride),
+}) {
     const packedEntries = new Set();
 
     for (const entry of layout.entries.values()) {

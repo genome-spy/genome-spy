@@ -2,7 +2,14 @@ import { pointStrokeAlign } from "../../marks/point.js";
 import RasterMark from "../../marks/raster.js";
 import { readNumericRasterCell } from "../../data/rasterTile.js";
 import { physicalIndex, rowCount } from "../../data/columnar/block.js";
-import { bindField } from "../../data/columnar/fields.js";
+import {
+    bindField,
+    fieldPath,
+    getDenseFlatColumn,
+    getDictionaryColumn,
+} from "../../data/columnar/fields.js";
+import { createCategoryIndexer } from "../../selection/categorySelection.js";
+import { finiteNumber } from "../../encoder/accessor.js";
 import { getResolvedTriangleDirection } from "../../view/triangleProjection.js";
 import {
     collectAppearanceSelections,
@@ -62,6 +69,80 @@ const CATEGORY_SELECTION_BINDINGS = new WeakMap();
 
 /** @type {WeakMap<import("../../marks/mark.js").default, Map<string, 1|2|4>>} */
 const CATEGORY_SERIES_WIDTHS = new WeakMap();
+
+export const POINT_SERIES_SHARING_MIN_COUNT = 10_001;
+
+/** @typedef {Float32Array | Uint8Array | Uint16Array | Uint32Array} SharedArray */
+/** @type {WeakMap<object, WeakMap<object, Map<object, WeakRef<SharedArray>>>>} */
+const preparedSeries = new WeakMap();
+/** @type {WeakMap<object, ReturnType<typeof createCategoryIndexer>>} */
+const projectedCategoryIndexers = new WeakMap();
+
+/**
+ * @param {import("../../marks/mark.js").default} mark
+ * @param {MarkData} data
+ * @param {Accessor} accessor
+ * @param {typeof getDictionaryColumn | typeof getDenseFlatColumn} getColumn
+ */
+function shareableColumn(mark, data, accessor, getColumn) {
+    if (
+        data.length < POINT_SERIES_SHARING_MIN_COUNT ||
+        data.blocks.length !== 1 ||
+        mark.getType() !== "point"
+    )
+        return;
+    const binding = accessor.fieldBinding;
+    if (!binding) return;
+    const path = fieldPath(binding.field);
+    if (path.length === 1) return getColumn(data.blocks[0], path[0]);
+}
+
+/** @param {MarkData} data @param {object} column */
+function preparedColumn(data, column) {
+    let orders = preparedSeries.get(column);
+    if (!orders) preparedSeries.set(column, (orders = new WeakMap()));
+    const order = data.blocks[0].selection ?? column;
+    let encodings = orders.get(order);
+    if (!encodings) orders.set(order, (encodings = new Map()));
+    return encodings;
+}
+
+/**
+ * @template {SharedArray} T
+ * @param {import("../../marks/mark.js").default} mark
+ * @param {string} channel
+ * @param {MarkData} data
+ * @param {object | undefined} column
+ * @param {object} encoding
+ * @param {() => T} create
+ * @param {number} [minimumWidth]
+ * @returns {T}
+ */
+function prepareSharedSeries(
+    mark,
+    channel,
+    data,
+    column,
+    encoding,
+    create,
+    minimumWidth = 0
+) {
+    if (!column) return create();
+    const cache = preparedColumn(data, column);
+    const cached = /** @type {T | undefined} */ (cache.get(encoding)?.deref());
+    if (cached && cached.BYTES_PER_ELEMENT >= minimumWidth) {
+        // Preserve the ordinary renderer's mark-local alias layout.
+        for (const [name, entry] of SERIES_CACHE.get(mark)?.channels ?? []) {
+            if (name !== channel && entry.series === cached) {
+                return /** @type {T} */ (cached.slice());
+            }
+        }
+        return cached;
+    }
+    const array = create();
+    cache.set(encoding, new WeakRef(array));
+    return array;
+}
 
 /** Values evaluated by Core can depend on scales without a renderer scale slot.
  * @type {WeakMap<object, import("../../scales/scaleResolution.js").default | undefined>}
@@ -273,16 +354,30 @@ export function createWebGpuMarkConfig(mark, coords, data, placementIndex) {
         const { scale, categoryIndexer } = encoder;
         config.inputs ??= {};
         if (categoryIndexer) {
+            const column = shareableColumn(
+                mark,
+                data,
+                accessor,
+                getDictionaryColumn
+            );
+            let indexer = categoryIndexer;
+            if (column) {
+                indexer =
+                    projectedCategoryIndexers.get(column) ??
+                    createCategoryIndexer();
+                projectedCategoryIndexers.set(column, indexer);
+            }
             config.inputs[name] = {
                 data: toCategorySeries(
                     mark,
                     name,
                     data,
                     accessor,
-                    categoryIndexer,
-                    categoryIndexer
+                    indexer,
+                    indexer
                 ),
                 type: "u32",
+                categoryIndexer: indexer,
             };
             continue;
         }
@@ -2301,11 +2396,27 @@ function createUniqueIdChannel(mark, data) {
     const accessor = encoder.branches[0].accessor;
     return {
         uniqueId: {
-            data: getCachedSeries(mark, "uniqueId", data, accessor, () =>
-                toUint32Array(data, accessor, (value) =>
-                    readUnsignedInteger(mark, "uniqueId", value)
-                )
-            ),
+            data: getCachedSeries(mark, "uniqueId", data, accessor, () => {
+                const create = () =>
+                    toUint32Array(data, accessor, (value) =>
+                        readUnsignedInteger(mark, "uniqueId", value)
+                    );
+                return accessor.fieldBinding?.normalize
+                    ? create()
+                    : prepareSharedSeries(
+                          mark,
+                          "uniqueId",
+                          data,
+                          shareableColumn(
+                              mark,
+                              data,
+                              accessor,
+                              getDenseFlatColumn
+                          ),
+                          Uint32Array,
+                          create
+                      );
+            }),
             type: "u32",
         },
     };
@@ -2364,22 +2475,34 @@ function assertUnconditional(mark, channel, encoder) {
  * @param {import("../../types/encoder.js").Accessor} accessor
  */
 function toFloat32Array(mark, channel, data, accessor) {
-    return getCachedSeries(mark, channel, data, accessor, () =>
-        data.writeSeries(
-            accessor,
-            new Float32Array(data.length),
-            (rawValue) => {
-                const value = Number(rawValue);
-                if (!Number.isFinite(value) && !Number.isNaN(value)) {
-                    throw unsupported(
-                        mark,
-                        `Channel "${channel}" contains an infinite value.`
-                    );
+    return getCachedSeries(mark, channel, data, accessor, () => {
+        const normalize = accessor.fieldBinding?.normalize;
+        const create = () =>
+            data.writeSeries(
+                accessor,
+                new Float32Array(data.length),
+                (rawValue) => {
+                    const value = Number(rawValue);
+                    if (!Number.isFinite(value) && !Number.isNaN(value)) {
+                        throw unsupported(
+                            mark,
+                            `Channel "${channel}" contains an infinite value.`
+                        );
+                    }
+                    return value;
                 }
-                return value;
-            }
-        )
-    );
+            );
+        return !normalize || normalize === finiteNumber
+            ? prepareSharedSeries(
+                  mark,
+                  channel,
+                  data,
+                  shareableColumn(mark, data, accessor, getDenseFlatColumn),
+                  normalize ?? Float32Array,
+                  create
+              )
+            : create();
+    });
 }
 
 /** @param {MarkData} data @param {import("../../types/encoder.js").Encoder} encoder */
@@ -2413,29 +2536,46 @@ function toUint32Array(data, accessor, convert, indexer) {
  */
 function toCategorySeries(mark, channel, data, accessor, convert, indexer) {
     return getCachedSeries(mark, channel, data, accessor, () => {
-        const values = toUint32Array(data, accessor, convert, indexer);
-        // Raster strip endpoints go into the tile buffer's full-word layout.
-        if (mark instanceof RasterMark) return values;
+        if (mark instanceof RasterMark) {
+            return toUint32Array(data, accessor, convert, indexer);
+        }
 
         let widths = CATEGORY_SERIES_WIDTHS.get(mark);
         if (!widths) CATEGORY_SERIES_WIDTHS.set(mark, (widths = new Map()));
 
         // Keep the format across filtering and updates that happen to omit large IDs.
         let width = widths.get(channel) ?? 1;
-        if (width === 4) return values;
-        for (const id of values) {
-            if (id > 0xffff) {
-                width = 4;
-                break;
-            }
-            if (id > 0xff) width = 2;
-        }
-        widths.set(channel, width);
-        return width === 1
-            ? new Uint8Array(values)
-            : width === 2
-              ? new Uint16Array(values)
-              : values;
+        const column =
+            indexer &&
+            !accessor.fieldBinding?.normalize &&
+            shareableColumn(mark, data, accessor, getDictionaryColumn);
+        const prepared = prepareSharedSeries(
+            mark,
+            channel,
+            data,
+            column || undefined,
+            indexer,
+            () => {
+                const values = toUint32Array(data, accessor, convert, indexer);
+                if (width !== 4) {
+                    for (const id of values) {
+                        if (id > 0xffff) return values;
+                        if (id > 0xff) width = 2;
+                    }
+                }
+                return width === 1
+                    ? new Uint8Array(values)
+                    : width === 2
+                      ? new Uint16Array(values)
+                      : values;
+            },
+            width
+        );
+        widths.set(
+            channel,
+            /** @type {1 | 2 | 4} */ (prepared.BYTES_PER_ELEMENT)
+        );
+        return prepared;
     });
 }
 
