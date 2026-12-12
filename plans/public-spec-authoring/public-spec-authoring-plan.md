@@ -47,3 +47,14 @@ Tentative commit: `docs: add a public GenomeSpy spec-authoring skill`.
   spec blocks. The docs build and 21 Markdown extension tests passed. Checked
   23 screenshot links under `/docs/`; the BED item colors example has no
   generated screenshot.
+
+## Closeout
+
+The authoring guide sits under Getting Started and links to versioned Core and
+App declarations and the existing Playground catalog. The catalog links to
+Markdown documentation where it is exported. The strict docs build and the
+guide's example and declaration link checks passed.
+
+The pre-merge verification uses the generated site. Checking the live skill
+and index URLs belongs to the deployment that publishes them. The browser
+authoring workflow is tracked in [#532](https://github.com/genome-spy/genome-spy/issues/532).

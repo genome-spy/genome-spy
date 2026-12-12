@@ -57,3 +57,10 @@ lazy loading are outside this first contract.
 - The full documentation build, lint, and release checks passed. The new
   reference page appears in the generated plain-text index. The build again
   detected existing Project type-index drift, which is outside this change.
+
+## Closeout
+
+Both milestones are complete. Verification on the rebased branch covered the
+headless tests, the Core TypeScript check with the lockfile dependencies, and
+the GitHub build, unit tests, and Playground browser tests. Command-line
+authoring is tracked in [#828](https://github.com/genome-spy/genome-spy/issues/828).
