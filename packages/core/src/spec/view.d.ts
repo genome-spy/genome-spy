@@ -387,7 +387,7 @@ export interface ViewSpecBase extends ResolveSpec {
     /**
      * The default visibility of the view. An invisible view is removed from the
      * layout and not rendered. For context, see [toggleable view
-     * visibility](https://genomespy.app/docs/sample-collections/visualizing/#toggleable-view-visibility).
+     * visibility](https://genomespy.app/docs/sample-collections/app-features/#toggleable-view-visibility).
      *
      * **Default:** `true`
      */

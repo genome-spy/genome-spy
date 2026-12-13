@@ -38,7 +38,7 @@ description: >
    `--view NAME` to inspect transformed rows in a named unit view. See the
    [CLI authoring workflow](https://genomespy.app/docs/using-genomespy-with-coding-agents/index.md#check-a-core-spec-from-the-terminal).
    For App specs or projects without the CLI, use
-   [terminal schema validation](https://genomespy.app/docs/grammar/index.md#validate-from-the-terminal).
+   [terminal schema validation](https://genomespy.app/docs/grammar/index.md#schema-only-validation).
    Use [Core headless testing](https://genomespy.app/docs/api/headless/index.md)
    for custom assertions about rows and scale state. Render with the
    [JavaScript embed API](https://genomespy.app/docs/api/embedding/index.md) and

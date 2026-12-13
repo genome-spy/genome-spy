@@ -1,11 +1,11 @@
 # GenomeSpy CLI
 
 Use `genomespy check` to validate a Core JSON specification and run its initial
-dataflow in Node. Install the CLI version that matches the Core version in your
-project and run it from your project directory.
+dataflow in Node. Run the command from your project directory. Replace `X.Y.Z`
+with the exact installed version reported by `npm ls @genome-spy/core`.
 
 ```sh
-npm install --save-dev @genome-spy/cli
+npm install --save-dev --save-exact @genome-spy/cli@X.Y.Z
 npm exec -- genomespy check spec.json
 npm exec -- genomespy check spec.json --json --view observations
 ```
