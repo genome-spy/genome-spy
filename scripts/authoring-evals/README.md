@@ -55,6 +55,9 @@ and browser tools and use the same instruction.
 > Read TASK.md and complete it. Start with the supplied GenomeSpy docs at
 > http://127.0.0.1:8765/docs/llms.txt.
 
+Let the agent choose how to verify its work. Use the transcript to record
+whether it chose a CLI, compiler, or browser check before submission.
+
 After both sessions finish, stop the docs server and grade the submissions from
 the GenomeSpy checkout.
 

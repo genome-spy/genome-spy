@@ -13,7 +13,5 @@ synthetic cohorts in `src/cohorts.ts`.
 - Use the `#cohort` dropdown to update a named dataset in the existing embed.
   When the user clicks a point, show its variant ID in `#selected-variant`.
   Preserve the starter controls and their option values.
-- Run the TypeScript compiler and open the page in a browser. Check both the
-  cohort switch and the variant click.
 
 Use the supplied GenomeSpy docs and packages. Keep the two cohorts unchanged.
