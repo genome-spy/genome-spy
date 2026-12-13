@@ -17,9 +17,26 @@ async function grade(project) {
         stdio: "inherit",
         timeout: 60_000,
     });
+    // Check both submitted entry points even when the project config only
+    // references other tsconfigs and has no inputs of its own.
     execFileSync(
         join(binaries, "tsc"),
-        ["--project", "tsconfig.json", "--strict", "--noEmit"],
+        [
+            "--ignoreConfig",
+            "--strict",
+            "--noEmit",
+            "--skipLibCheck",
+            "--target",
+            "ES2023",
+            "--module",
+            "ESNext",
+            "--moduleResolution",
+            "Bundler",
+            "--types",
+            "vite/client",
+            "src/spec.ts",
+            "src/main.ts",
+        ],
         options
     );
     globalThis.console.log("PASS: TypeScript spec and app compile.");

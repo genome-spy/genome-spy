@@ -138,6 +138,38 @@ test("runs a composed spec with a relative base and an imported view's sibling d
     });
 });
 
+test("accepts absolute project aliases and rejects spec paths outside the project", async () => {
+    const alias = join(temporary, "project alias");
+    await symlink(project, alias, "dir");
+    const spec = {
+        name: "hits",
+        mark: "point",
+        data: { url: "hits.tsv" },
+        encoding: { x: { field: "pos", type: "quantitative" } },
+    };
+    await write("aliased/hits.tsv", "pos\n12\n");
+    await write("aliased/spec.json", spec);
+
+    const result = await check(
+        join(alias, "aliased", "spec.json"),
+        "--view",
+        "hits"
+    );
+    expect(result.status).toBe(0);
+    expect(result.report.sample).toMatchObject({ rows: [{ pos: 12 }] });
+
+    const outside = join(temporary, "outside-spec.json");
+    await writeFile(outside, JSON.stringify(spec));
+    const rejected = await check(outside);
+    expect(rejected.status).toBe(1);
+    expect(rejected.report.diagnostics).toEqual([
+        expect.objectContaining({
+            stage: "parse",
+            message: expect.stringContaining("outside the working directory"),
+        }),
+    ]);
+});
+
 test("identifies a parse failure and a separate schema pointer before attempting runtime", async () => {
     await write("syntax.json", "{");
     const syntax = await check("syntax.json");

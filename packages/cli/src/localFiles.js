@@ -5,26 +5,46 @@ import { isAbsolute, relative, resolve, sep } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { once } from "node:events";
 
-/** @param {string} root @param {string} filename */
-export async function resolveLocalFile(root, filename) {
+/**
+ * @param {string} root
+ * @param {string} filename
+ * @param {{ allowAbsoluteAlias?: boolean }} [options]
+ */
+export async function resolveLocalFile(
+    root,
+    filename,
+    { allowAbsoluteAlias = false } = {}
+) {
     const absolute = resolve(root, filename);
-    checkWithinRoot(root, absolute);
+    const aliased =
+        allowAbsoluteAlias &&
+        isAbsolute(filename) &&
+        !isWithinRoot(root, absolute);
+    if (!aliased) checkWithinRoot(root, absolute);
     const canonical = await realpath(absolute);
     checkWithinRoot(root, canonical);
     if (!(await stat(canonical)).isFile()) {
         throw new Error("Expected a regular file: " + filename);
     }
-    return canonical;
+
+    // Keep an in-project spec's authored location for relative URLs. An
+    // absolute path via a directory alias needs an in-project spelling.
+    return { canonical, location: aliased ? canonical : absolute };
+}
+
+/** @param {string} root @param {string} file */
+function isWithinRoot(root, file) {
+    const fromRoot = relative(root, file);
+    return (
+        fromRoot !== ".." &&
+        !fromRoot.startsWith(".." + sep) &&
+        !isAbsolute(fromRoot)
+    );
 }
 
 /** @param {string} root @param {string} file */
 function checkWithinRoot(root, file) {
-    const fromRoot = relative(root, file);
-    if (
-        fromRoot === ".." ||
-        fromRoot.startsWith(".." + sep) ||
-        isAbsolute(fromRoot)
-    ) {
+    if (!isWithinRoot(root, file)) {
         throw new Error("Path is outside the working directory: " + file);
     }
 }
@@ -122,11 +142,11 @@ async function serveLocalFiles(root, prefix) {
             return;
         }
 
-        const file = await resolveLocalFile(
+        const { canonical } = await resolveLocalFile(
             root,
             decodeURIComponent(path.slice(prefix.length))
         );
-        const handle = await open(file, "r");
+        const handle = await open(canonical, "r");
         try {
             response.setHeader("Content-Length", (await handle.stat()).size);
             await pipeline(handle.createReadStream(), response);

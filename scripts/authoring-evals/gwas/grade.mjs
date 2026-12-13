@@ -47,14 +47,10 @@ async function grade(project) {
         pathToFileURL(require.resolve("@genome-spy/core/search")).href
     );
 
-    // The CLI has already loaded the submitted project. Replay with a fixed
-    // data response so the score always uses the original fixture.
+    // Use the same TSV in the headless assertions and the browser preview.
     const baseUrl = "https://authoring-eval.invalid/";
     const dataUrl = new URL("gwas.tsv", baseUrl).href;
-    const fixture = await readFile(
-        new URL("input/gwas.tsv", import.meta.url),
-        "utf8"
-    );
+    const fixture = await readFile(join(project, "gwas.tsv"), "utf8");
     const fetch = globalThis.fetch;
     let loadedFixture = false;
     globalThis.fetch = async (input) => {

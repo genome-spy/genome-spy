@@ -85,10 +85,12 @@ async function check({ file, view }) {
     try {
         begin("parse");
         const root = await realpath(process.cwd());
-        const entry = await resolveLocalFile(root, file);
+        const entry = await resolveLocalFile(root, file, {
+            allowAbsoluteAlias: true,
+        });
         /** @type {unknown} */
         const input = JSON.parse(
-            (await readFile(entry, "utf8")).replace(/^\uFEFF/, "")
+            (await readFile(entry.canonical, "utf8")).replace(/^\uFEFF/, "")
         );
         report.checks.parse = "passed";
 
@@ -136,7 +138,7 @@ async function check({ file, view }) {
                 input
             );
         try {
-            localFiles = prepareLocalFiles(root, file, spec.baseUrl);
+            localFiles = prepareLocalFiles(root, entry.location, spec.baseUrl);
         } catch (error) {
             diagnostic(errorMessage(error), { origin: "/baseUrl" });
             report.checks.runtime = "failed";
