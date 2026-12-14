@@ -74,6 +74,7 @@
   "ProjectParams": "/grammar/transform/project/#parameters",
   "PublishParams": "/grammar/transform/publish/#parameters",
   "RangeConfig": "/grammar/config/#scale-defaults",
+  "RankedMatrixParams": "/grammar/transform/ranked-matrix/#parameters",
   "RasterProps": "/grammar/mark/raster/#properties",
   "RectConfig": "/grammar/mark/rect/#properties",
   "RectProps": "/grammar/mark/rect/#properties",

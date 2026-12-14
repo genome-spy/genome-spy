@@ -678,10 +678,13 @@ export default class ColumnarViewBinding {
                     this.#authoredIdentifiers.add(relation);
                 if (
                     spec.type === "filterScoredLabels" ||
-                    spec.type === "axisLabelLayout"
+                    spec.type === "axisLabelLayout" ||
+                    spec.type === "rankedMatrix"
                 )
                     this.#domainSensitiveChannels.set(relation, [
-                        spec.channel ?? "x",
+                        spec.type === "rankedMatrix"
+                            ? "x"
+                            : (spec.channel ?? "x"),
                     ]);
                 if (debounce !== undefined)
                     this.#timers.set(relation, { delay: debounce });

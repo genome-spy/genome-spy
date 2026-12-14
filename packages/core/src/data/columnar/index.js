@@ -17,6 +17,7 @@ export { createFlattenSequence } from "./transforms/flattenSequence.js";
 export { createFlattenCompressedExons } from "./transforms/flattenCompressedExons.js";
 export { createFlattenCigar } from "./transforms/flattenCigar.js";
 export { createAlignmentMismatches } from "./transforms/alignmentMismatches.js";
+export { createRankedMatrix } from "./transforms/rankedMatrix.js";
 export { createRegexExtract } from "./transforms/regexExtract.js";
 export { createRegexFold } from "./transforms/regexFold.js";
 export { createLinearizeGenomicCoordinate } from "./transforms/linearizeGenomicCoordinate.js";

@@ -28,6 +28,7 @@ import {
     createPackLegendLabels,
     createPileup,
     createProject,
+    createRankedMatrix,
     createRegexExtract,
     createRegexFold,
     createSample,
@@ -285,6 +286,11 @@ function createOperator(
             return createFlattenDelimited(spec, locate);
         case "alignmentMismatches":
             return createAlignmentMismatches(spec, locate);
+        case "rankedMatrix": {
+            const domain = "\0matrixDomain";
+            refs.set(domain, view.getScaleResolution("x").getDomainRef());
+            return createRankedMatrix(spec, domain, locate);
+        }
         case "regexExtract":
             return createRegexExtract(spec, locate);
         case "regexFold":

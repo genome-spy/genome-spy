@@ -48,6 +48,7 @@ nav = [
             "grammar/transform/pileup.md",
             "grammar/transform/project.md",
             "grammar/transform/publish.md",
+            { "RankedMatrix" = "grammar/transform/ranked-matrix.md" },
             { "RegexExtract" = "grammar/transform/regex-extract.md" },
             { "RegexFold" = "grammar/transform/regex-fold.md" },
             "grammar/transform/sample.md",

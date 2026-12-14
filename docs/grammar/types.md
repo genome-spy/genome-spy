@@ -749,6 +749,10 @@ See the [PublishParams documentation](transform/publish.md#parameters).
 
 See the [RangeConfig documentation](config.md#scale-defaults).
 
+## RankedMatrixParams
+
+See the [RankedMatrixParams documentation](transform/ranked-matrix.md#parameters).
+
 ## RasterDimensionDef
 
 SCHEMA RasterDimensionDef

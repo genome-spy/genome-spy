@@ -336,6 +336,24 @@ interface ProjectExcludeParams extends TransformParamsBase {
 
 export type ProjectParams = ProjectFieldsParams | ProjectExcludeParams;
 
+/**
+ * Lay out a symmetric matrix as raster tiles across the visible x domain.
+ * Each input record has integer bounds `start` (inclusive), `end` (exclusive)
+ * and sorted `positions` in the same linearized coordinates.
+ */
+export interface RankedMatrixParams extends TransformParamsBase {
+    type: "rankedMatrix";
+
+    /** Object of numeric arrays in lower-triangle row order, including the diagonal. */
+    field: Field;
+
+    /** Array of labels in position order. */
+    labels: Field;
+
+    /** Additional top-level input columns to retain on each tile. */
+    copy?: string[];
+}
+
 export interface RegexExtractParams extends TransformParamsBase {
     type: "regexExtract";
 
@@ -1455,6 +1473,7 @@ export type TransformParams =
     | MergeFacetsParams
     | PileupParams
     | ProjectParams
+    | RankedMatrixParams
     | RegexExtractParams
     | RegexFoldParams
     | SampleParams
