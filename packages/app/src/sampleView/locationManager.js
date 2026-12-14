@@ -371,33 +371,21 @@ export class LocationManager {
 
     /**
      * @param {import("@genome-spy/core/view/layout/rectangle.js").default} coords
+     * @param {import("@genome-spy/core/view/layout/rectangle.js").default} clipRect
+     * @param {readonly import("./sampleViewTypes.js").HierarchicalGroupLocation[]} groups Groups in ascending depth order.
      */
-    getGroupBackgroundRects(coords) {
-        const locations = this.getLocations();
-        if (!locations) {
-            return [];
-        }
-
-        const groups = locations.groups;
-        const maxDepth = groups.reduce(
-            (depth, group) => Math.max(depth, group.key.depth),
-            0
-        );
-        const leafGroups = groups.filter((d) => d.key.depth == maxDepth);
+    getGroupBackgroundRects(coords, clipRect, groups) {
+        const maxDepth = groups.at(-1)?.key.depth;
+        const leafGroups = groups.filter((d) => d.key.depth === maxDepth);
 
         const summaryHeight = this.#locationContext.getSummaryHeight();
-
-        const clipRect = this.clipBySummary(coords);
 
         return leafGroups.map(({ locSize }) => {
             const span = Rectangle.fromPresentation((out) => {
                 out.y = locSize.location + summaryHeight;
                 out.height = locSize.size - summaryHeight;
             }).translateBy(coords);
-            return {
-                coords: coords.withVerticalSpan(span).intersect(clipRect),
-                clipRect,
-            };
+            return coords.withVerticalSpan(span).intersect(clipRect);
         });
     }
 

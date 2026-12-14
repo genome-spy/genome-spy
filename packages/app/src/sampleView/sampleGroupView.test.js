@@ -222,17 +222,29 @@ it.each([300, 40])(
     }
 );
 
-it("animates the plot as an existing group column widens", async () => {
+it("keeps the plot and its grid aligned as groups split", async () => {
     const { view, context } = await createSampleViewForTest({
         initializeFlow: false,
         disableGroupUpdates: false,
         spec: {
-            data: { values: [{ sample: "A" }, { sample: "B" }] },
+            data: {
+                values: [
+                    { sample: "A", x: 0.25 },
+                    { sample: "B", x: 0.75 },
+                ],
+            },
             samples: {},
             spec: {
                 name: "plot",
                 mark: "point",
-                encoding: { sample: { field: "sample" } },
+                encoding: {
+                    sample: { field: "sample" },
+                    x: {
+                        field: "x",
+                        type: "quantitative",
+                        axis: { grid: true },
+                    },
+                },
             },
         },
     });
@@ -259,7 +271,7 @@ it("animates the plot as an existing group column widens", async () => {
     const plot = root
         .getDescendants()
         .find((descendant) => descendant.name === "plot");
-    const plotLeft = () => plot.facetCoords.values().next().value.presented().x;
+    const plotBounds = () => plot.facetCoords.values().next().value.presented();
     const surface = {
         getLogicalCanvasSize: () => ({ width: 400, height: 160 }),
         getDevicePixelRatio: () => 1,
@@ -278,21 +290,46 @@ it("animates the plot as an existing group column widens", async () => {
     };
     await groupBy("patient");
     await refreshVisibility(root);
+    const grid = /** @type {UnitView} */ (
+        root
+            .getDescendants()
+            .find((descendant) => descendant.name === "grid_lines")
+    );
 
     // Start from the painted single-level layout, with the column already visible.
     context.animator.transitionsEnabled = true;
     const motion = (context.layoutMotion = new LayoutMotion(context.animator));
     motion.painted(settleCanvasLayout(root, surface));
-    const start = plotLeft();
+    const start = plotBounds().x;
     await groupBy("time");
-    settleCanvasLayout(root, surface);
+    const { layoutResult } = settleCanvasLayout(root, surface);
+    const gridDraws = layoutResult
+        .getMarkOccurrences((mark) => mark === grid.mark)
+        .get(grid.mark);
+    expect(gridDraws).toHaveLength(2);
+
+    const expectAlignedGrid = () => {
+        const { x, width } = plotBounds();
+        const horizontal = [x, width];
+        for (const { coords, options } of gridDraws) {
+            const grid = coords.presented();
+            const clip = options.clip.rect.presented();
+            expect([grid.x, grid.width]).toEqual(horizontal);
+            expect([clip.x, clip.width]).toEqual(horizontal);
+        }
+    };
     motion.advance(0);
-    expect(plotLeft()).toBeCloseTo(start);
+    expect(plotBounds().x).toBeCloseTo(start);
+    expectAlignedGrid();
     motion.advance(110);
-    const intermediate = plotLeft();
+    const intermediate = plotBounds().x;
+    expectAlignedGrid();
+    expect(gridDraws[0].coords.presented().y).toBeLessThan(
+        gridDraws[1].coords.presented().y
+    );
     motion.advance(220);
     expect(intermediate).toBeGreaterThan(start);
-    expect(intermediate).toBeLessThan(plotLeft());
+    expect(intermediate).toBeLessThan(plotBounds().x);
 });
 
 describe("SampleGroupView helpers", () => {

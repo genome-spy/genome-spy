@@ -108,15 +108,17 @@ test("animates a shared sample pane and clip across a change in row count", () =
     const arrange = (rows, coords, clipRect = coords) => {
         const clip = { rect: clipRect, clipX: true, clipY: true };
         const root = createView("root", (context) => {
-            context.beginSampleFacetBatch({ owner, coords, clipRect });
-            view.facetCoords.clear();
-            for (const row of rows) {
-                view.facetCoords.set(row, clipViewBounds(coords, clip));
-                context.pushView(view, coords);
-                context.renderMark(mark, { facetId: [row], clip });
-                context.popView(view);
-            }
-            context.endSampleFacetBatch();
+            context.withSamplePaneBounds({ owner, coords, clipRect }, () => {
+                context.beginSampleFacetBatch();
+                view.facetCoords.clear();
+                for (const row of rows) {
+                    view.facetCoords.set(row, clipViewBounds(coords, clip));
+                    context.pushView(view, coords);
+                    context.renderMark(mark, { facetId: [row], clip });
+                    context.popView(view);
+                }
+                context.endSampleFacetBatch();
+            });
         });
         const canvasSize = { width: 120, height: 40 };
         return {

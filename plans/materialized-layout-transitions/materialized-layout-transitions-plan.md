@@ -139,9 +139,9 @@ non-comment production JavaScript lines over bcaa0a7f1, down from 60.
 
 ## Sample pane motion when the displayed cohort changes
 
-The sample facet batch supplies its shared content and clip rectangles using the
-live location manager as a stable identity. Match those two rectangles once at
-the completed layout boundary and reuse them for draw commands and public bounds
+The sample pane supplies its shared content and clip rectangles using the live
+location manager as a stable identity. Match those two rectangles once at the
+completed layout boundary and reuse them for draw commands and public bounds
 that reference them. Other placements still match by owner and occurrence.
 Bookmark restoration can publish its destination rows at the start of the
 motion. Verify both the layout replay and the MCCA bookmark that changes 590
@@ -151,3 +151,13 @@ In Chromium with WebGL, the copy ratios, mutations, clips, and selection shared
 the same bounds across ten horizontal positions moving into Bookmark 6 and eight
 positions moving back to the full cohort. The layout replay test covers the
 immediate row replacement and reversal while the clip is still inset.
+
+Record the shared pane before arranging group decorations. The pane scope
+follows the draw order, and sample facet batching remains inside it. Group
+backgrounds, grids, and strokes use the pane's animated horizontal span and
+retain their own vertical bounds. The pane clip remains shared as the number of
+group draws changes.
+
+In Chromium, grouping by sample time under patient in the paper example changed
+the grid from three draws to six. The grid bounds and clip matched the sample
+pane on every measured frame, including after undo.

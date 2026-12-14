@@ -11,7 +11,7 @@ import {
 /** @typedef {import("../view.js").default} View */
 /** @typedef {import("../../marks/mark.js").default} Mark */
 /** @typedef {import("../../types/rendering.js").RenderingOptions} RenderingOptions */
-/** @typedef {import("../renderingContext/viewRenderingContext.js").SampleFacetBatchBounds} SampleFacetBatchBounds */
+/** @typedef {import("../renderingContext/viewRenderingContext.js").SamplePaneBounds} SamplePaneBounds */
 /** @typedef {{coords: import("./rectangle.js").default, options: RenderingOptions}} MarkOccurrence */
 
 /**
@@ -110,37 +110,39 @@ export default class LayoutResult {
      * @param {boolean} [publish]
      */
     mapMotionBounds(map, publish = false) {
-        /** @type {{ from: SampleFacetBatchBounds, to: SampleFacetBatchBounds } | undefined} */
-        let batch;
-        const batches = [];
+        /** @type {{ from: SamplePaneBounds, to: SamplePaneBounds } | undefined} */
+        let pane;
+        const panes = [];
         /** @type {typeof map} */
-        const mapCoords = (owner, rect, kind) =>
-            batch?.from.coords === rect
-                ? batch.to.coords
-                : map(owner, rect, kind);
+        const mapCoords = (owner, rect, kind) => {
+            if (pane?.from.coords === rect) return pane.to.coords;
+            const mapped = map(owner, rect, kind);
+            return pane?.from.groupRects?.has(rect) &&
+                pane.from.coords !== pane.to.coords
+                ? pane.to.coords.withVerticalSpan(mapped)
+                : mapped;
+        };
         /** @param {View | Mark} owner @param {import("../../types/rendering.js").ClipOptions} clip */
         const mapClip = (owner, clip) =>
             mapClipBounds(clip, ({ rect, clipX, clipY }) =>
-                batch?.from.clipRect === rect
-                    ? batch.to.clipRect
+                pane?.from.clipRect === rect
+                    ? pane.to.clipRect
                     : map(owner, rect, Number(clipX) + 2 * Number(clipY))
             );
         for (const command of this.#commands) {
-            if (command.type === "beginSampleFacetBatch") {
-                batches.push(batch);
-                if (command.bounds) {
-                    const from = command.bounds;
-                    const { owner, coords, clipRect } = from;
-                    const to = {
-                        owner,
-                        coords: map(owner, coords),
-                        clipRect: map(owner, clipRect, 0),
-                    };
-                    batch = { from, to };
-                    if (publish) command.bounds = to;
-                }
-            } else if (command.type === "endSampleFacetBatch") {
-                batch = batches.pop();
+            if (command.type === "beginSamplePane") {
+                panes.push(pane);
+                const from = command.bounds;
+                const { owner, coords, clipRect } = from;
+                const to = {
+                    owner,
+                    coords: map(owner, coords),
+                    clipRect: map(owner, clipRect, 0),
+                };
+                pane = { from, to };
+                if (publish) command.bounds = to;
+            } else if (command.type === "endSamplePane") {
+                pane = panes.pop();
             } else if (command.type === "pushView") {
                 const { view, placement } = command;
                 command.coords = mapCoords(view, command.coords);
@@ -154,12 +156,12 @@ export default class LayoutResult {
                     // while its presented bounds are still inset.
                     if (
                         !source &&
-                        batch?.from.coords === bounds &&
-                        batch.from.clipRect === bounds &&
-                        batch.to.clipRect !== raw
+                        pane?.from.coords === bounds &&
+                        pane.from.clipRect === bounds &&
+                        pane.to.clipRect !== raw
                     ) {
                         clip = {
-                            rect: batch.to.clipRect,
+                            rect: pane.to.clipRect,
                             clipX: true,
                             clipY: true,
                         };
@@ -215,6 +217,9 @@ export default class LayoutResult {
         this.present(() => {
             for (const command of this.#commands) {
                 switch (command.type) {
+                    case "beginSamplePane":
+                    case "endSamplePane":
+                        break;
                     case "beginSampleFacetBatch":
                         context.beginSampleFacetBatch();
                         break;
@@ -268,10 +273,20 @@ class LayoutRecorder extends ViewRenderingContext {
         return this.#devicePixelRatio;
     }
 
-    /** @override @param {SampleFacetBatchBounds} [bounds] */
-    beginSampleFacetBatch(bounds) {
+    /** @override @param {SamplePaneBounds} bounds @param {() => void} arrange */
+    withSamplePaneBounds(bounds, arrange) {
+        this.#commands.push({ type: "beginSamplePane", bounds });
+        try {
+            arrange();
+        } finally {
+            this.#commands.push({ type: "endSamplePane" });
+        }
+    }
+
+    /** @override */
+    beginSampleFacetBatch() {
         this.#sampleFacetBatchDepth++;
-        this.#commands.push({ type: "beginSampleFacetBatch", bounds });
+        this.#commands.push({ type: "beginSampleFacetBatch" });
     }
 
     /** @override */
@@ -362,7 +377,9 @@ function snapshotRenderingOptions(options) {
 
 /**
  * @typedef {
- *   | { type: "beginSampleFacetBatch", bounds?: SampleFacetBatchBounds }
+ *   | { type: "beginSamplePane", bounds: SamplePaneBounds }
+ *   | { type: "endSamplePane" }
+ *   | { type: "beginSampleFacetBatch" }
  *   | { type: "endSampleFacetBatch" }
  *   | { type: "pushView", view: View, coords: import("./rectangle.js").default, placement?: [unknown, import("./rectangle.js").default] }
  *   | { type: "popView", view: View }
