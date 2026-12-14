@@ -76,6 +76,26 @@ The data source is based on [GMOD](http://gmod.org/)'s
 [indexedfasta-js 5.0.7](https://github.com/GMOD/indexedfasta-js/tree/v5.0.7)
 library.
 
+## UCSC 2bit
+
+The `"twobit"` source reads the visible reference sequence from a UCSC 2bit
+file. The file contains its own index. Configure the locus scale with an
+assembly whose contig names and lengths match the reference.
+
+Like indexed FASTA, the source returns rows with `chrom`, a zero-based `start`,
+and `sequence`. The sequence preserves unknown bases and lowercase soft masking.
+The reader supports little-endian 2bit files.
+
+### Parameters {#twobit-parameters}
+
+SCHEMA TwoBitData
+
+### Example {#twobit-example}
+
+EXAMPLE examples/docs/grammar/data/lazy/twobit-sequence-track.json height=60
+
+The example uses a synthetic reference with two short contigs.
+
 ## BigWig
 
 The `"bigwig"` source enables the retrieval of dense, continuous data, such as

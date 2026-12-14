@@ -1097,6 +1097,10 @@ SCHEMA TransitionedValueParameter
 
 SCHEMA TruncateTextParams
 
+## TwoBitData
+
+See the [TwoBitData documentation](data/lazy.md#twobit-parameters).
+
 ## Type
 
 SCHEMA Type

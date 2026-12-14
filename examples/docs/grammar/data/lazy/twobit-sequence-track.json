@@ -1,0 +1,46 @@
+{
+  "description": [
+    "2bit Reference Sequence",
+    "Displays bases from two synthetic contigs, including lowercase soft-masked bases and unknown bases."
+  ],
+
+  "genomes": {
+    "example": {
+      "contigs": [
+        { "name": "chrA", "size": 8 },
+        { "name": "chrB", "size": 8 }
+      ]
+    }
+  },
+
+  "data": {
+    "lazy": {
+      "type": "twobit",
+      "url": "data/twobit-reference.2bit"
+    }
+  },
+
+  "transform": [
+    {
+      "type": "flattenSequence",
+      "field": "sequence",
+      "as": ["offset", "base"]
+    },
+    { "type": "formula", "expr": "datum.start + datum.offset", "as": "pos" }
+  ],
+
+  "scales": {
+    "x": {
+      "domain": [
+        { "chrom": "chrA", "pos": 0 },
+        { "chrom": "chrB", "pos": 7 }
+      ]
+    }
+  },
+
+  "mark": { "type": "text", "size": 18, "fitToBand": true },
+  "encoding": {
+    "x": { "chrom": "chrom", "pos": "pos", "type": "locus" },
+    "text": { "field": "base" }
+  }
+}

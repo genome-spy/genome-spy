@@ -28,6 +28,12 @@ If a local fixture is adapted from an external public dataset, document the
 provenance in the consuming example or docs page instead of treating it as an
 opaque vendor drop.
 
+## Synthetic 2bit reference
+
+`twobit-reference.2bit` contains two eight-base contigs, `chrA` (`ACTnNgtA`) and
+`chrB` (`TGCATGCA`). The lowercase bases and Ns exercise soft masking and
+unknown bases in the sequence track.
+
 ## Synthetic GWAS
 
 `gwas-manhattan.tsv` contains 5,000 unique zero-based positions sampled

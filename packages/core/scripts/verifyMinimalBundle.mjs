@@ -20,6 +20,7 @@ const forbiddenSources = [
     "src/data/formats/vcf.js",
     "src/data/sources/lazy/registerBuiltInLazySources.js",
     "src/data/sources/lazy/indexedFastaSource.js",
+    "src/data/sources/lazy/twoBitSource.js",
     "src/data/sources/lazy/bigWigSource.js",
     "src/data/sources/lazy/figWigSource.js",
     "src/data/sources/lazy/hiGlassSource.js",
