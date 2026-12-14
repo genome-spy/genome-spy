@@ -1,13 +1,45 @@
+import process from "node:process";
 import { expect, test } from "playwright/test";
 
-test.use({ reducedMotion: "reduce" });
+test.use({
+    reducedMotion: "reduce",
+    launchOptions: {
+        args: [
+            "--enable-unsafe-webgpu",
+            "--enable-features=WebGPU",
+            "--ignore-gpu-blocklist",
+            ...(process.platform === "darwin" ? ["--use-angle=metal"] : []),
+        ],
+    },
+});
 
-test("WebGL rotates a clipped track, including point sprites and picking", async ({
-    page,
-    baseURL,
-}) => {
+for (const renderer of ["webgl", "webgpu"]) {
+    test(
+        renderer +
+            " rotates a clipped track, including point sprites and picking",
+        async ({ page, baseURL }) => {
+            await checkDrawing(page, baseURL, renderer);
+        }
+    );
+}
+
+/**
+ * @param {import("playwright/test").Page} page
+ * @param {string} baseURL
+ * @param {string} renderer
+ */
+async function checkDrawing(page, baseURL, renderer) {
     await page.goto(baseURL + "/");
-    const result = await page.evaluate(async () => {
+    if (renderer === "webgpu")
+        test.skip(
+            !(await page.evaluate(
+                async () => !!(await globalThis.navigator.gpu?.requestAdapter())
+            )),
+            "No WebGPU adapter"
+        );
+    const result = await page.evaluate(async (renderer) => {
+        if (renderer === "webgpu")
+            await import("/rendering/webgpu/register.js");
         const { default: GenomeSpy } = await import("/genomeSpy.js");
         const host = globalThis.document.createElement("div");
         globalThis.document.body.replaceChildren(host);
@@ -19,6 +51,7 @@ test("WebGL rotates a clipped track, including point sprites and picking", async
                 templates: {
                     track: {
                         height: 60,
+                        opacity: 0.85,
                         layer: [
                             {
                                 name: "segment",
@@ -78,7 +111,7 @@ test("WebGL rotates a clipped track, including point sprites and picking", async
                 ],
                 height: 400,
             },
-            { renderer: "webgl" }
+            { renderer }
         );
         engine.viewFactory.options.probeRotation = true;
         if (!(await engine.launch())) throw new Error("Launch failed");
@@ -119,12 +152,12 @@ test("WebGL rotates a clipped track, including point sprites and picking", async
         } finally {
             engine.destroy();
         }
-    });
+    }, renderer);
     expect(result.hit).toBe("arrow");
     expect(result.id).toBe("target");
     expect(result.rule).toEqual([false, true, true]);
     expect(result.widths[1]).toBeGreaterThan(result.widths[0] + 4);
-});
+}
 
 test("a rotated XY brush and ruler keep local channels alongside a physical ruler", async ({
     page,
@@ -238,13 +271,11 @@ test("a rotated XY brush and ruler keep local channels alongside a physical rule
             .toMatchObject({ box: { x: [25, 75], y: [15, 52.5] } });
         await drag(60, 200, 75, 150);
         await page.mouse.move(x - 30, y + 200);
-        await expect
-            .poll(read)
-            .toEqual({
-                cross: { x: null, y: null },
-                physical: 50,
-                box: { x: [37.5, 87.5], y: [7.5, 45] },
-            });
+        await expect.poll(read).toEqual({
+            cross: { x: null, y: null },
+            physical: 50,
+            box: { x: [37.5, 87.5], y: [7.5, 45] },
+        });
     } finally {
         await page.evaluate(() => globalThis.engine.destroy());
     }

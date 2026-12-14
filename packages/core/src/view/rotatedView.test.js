@@ -8,7 +8,7 @@ import histogram from "../../../../examples/core/vertical-tracks/marginal-histog
 import refseq from "../../../../examples/docs/examples/genomic-data/scored-refSeq-genes.json" with { type: "json" };
 import { expect, test } from "vitest";
 import { createHeadlessEngine, createTestViewContext } from "./testUtils.js";
-import { createSvg } from "../rendering/svg/index.js";
+import { createSvg, createSvgExport } from "../rendering/svg/index.js";
 import SurroundView from "./surroundView.js";
 import ConcatView from "./concatView.js";
 
@@ -381,4 +381,32 @@ test("dynamic imports register and release local x contributions on host y", asy
     await view.removeChildAt(1);
     expect(added.isDisposed).toBe(true);
     expect(resolution.getDomain()).toEqual(before);
+});
+
+test("SVG keeps dense rotated marks in the local vector group", async () => {
+    const { view } = await probe({
+        templates: {
+            track: {
+                height: 40,
+                data: { values: [{ pos: 1 }, { pos: 2 }] },
+                mark: "point",
+                encoding: {
+                    x: { field: "pos", type: "quantitative", axis: null },
+                },
+            },
+        },
+        scales: { y: { type: "linear", domain: [0, 10] } },
+        hconcat: [{ import: { template: "track", transpose: true } }],
+    });
+    const { svg } = await createSvgExport({
+        viewRoot: view,
+        logicalWidth: 100,
+        logicalHeight: 300,
+        background: null,
+        rasterization: { maxVectorInstances: 1 },
+        rasterizeSvgRuns: async () => {
+            throw new Error("Unexpected canvas crop");
+        },
+    });
+    expect(svg.querySelectorAll("circle")).toHaveLength(2);
 });

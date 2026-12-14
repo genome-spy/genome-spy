@@ -158,9 +158,8 @@ lookup, measurement, navigation, alignment, drawing and picking.
    track and brush behavior across chromosome gaps need separate checks.
    Explicit left-axis titles can still turn upside down.
 2. **Other renderers.** Canvas2D resets transforms for offscreen opacity groups.
-   WebGPU passes viewport and scissor rectangles to a separate renderer that
-   would need the local basis too. Check hybrid SVG raster runs, moving clips
-   and the common WebGL shader cost before proposing a permanent contract.
+   Check hybrid SVG raster runs, moving clips and the common WebGL shader
+   cost before proposing a permanent contract.
 3. **Ownership.** Check bookmarks, imported parameter overrides, inherited
    configuration, lazy readiness and discarded subtrees. The probe rejects
    explicit root x scales and assumes a single rotated unit or layer with
@@ -195,3 +194,23 @@ Keep the switch internal. No new grammar, migration or release.
    grammar change. Removal should touch only adapter frame conversion and
    the generic renderer draw contract, leaving scale and mark definitions
    independent. Avoid a general transform API or per-mark encoding rewrites.
+
+## WebGPU investigation results
+
+The renderer accepts a per-draw counterclockwise quarter turn. Its standalone
+orientation scene reuses one retained mark in two viewports. Core owns the
+choice of orientation, conversion to canvas rectangles and side-dependent
+scale defaults. The renderer knows nothing about tracks, channels or sides.
+
+With the internal switch enabled, the same histogram template grew outward
+on both sides and highlighted the same brushed bins. The RefSeq example
+picked TP53, published a y interval and responded to pan and zoom. The
+external NCBI tooltip request failed CORS. In the synteny example the ruler
+reported the same locus across the plot and aligned tracks and cleared on exit.
+The Core browser test covers translated, clipped geometry, opacity, picking
+and double-resolution PNG export on WebGL and WebGPU.
+
+Rotated WebGPU marks require a single occurrence without a placement set.
+SVG keeps dense rotated vectors in their local group because embedded images
+are cropped in canvas coordinates. Raster-only marks in rotated SVG groups
+fail explicitly. Canvas2D rotation remains open.

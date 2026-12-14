@@ -424,6 +424,11 @@ export default class SvgViewRenderingContext extends ViewRenderingContext {
         }
 
         if (this.requiresRasterization(mark)) {
+            if (this.#localFrame) {
+                throw new Error(
+                    "Rotated raster marks cannot be embedded in SVG."
+                );
+            }
             this.#visitRasterMark(mark, options, visibleBounds);
             return;
         }
@@ -439,6 +444,8 @@ export default class SvgViewRenderingContext extends ViewRenderingContext {
         if (
             !this.#countingInstances &&
             this.#maxVectorInstances != null &&
+            // Raster runs crop canvas pixels, but the SVG group is still local.
+            !this.#localFrame &&
             visibleInstanceCount > this.#maxVectorInstances
         ) {
             this.#recordRasterTarget(mark, visibleBounds);

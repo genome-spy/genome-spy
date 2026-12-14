@@ -6,6 +6,7 @@ import {
     presentClip,
 } from "../../view/renderingContext/clipOptions.js";
 import { RASTER_COORDINATE_OFFSET } from "../renderingConstants.js";
+import RotatedView from "../../view/rotatedView.js";
 import Rectangle from "../../view/layout/rectangle.js";
 import {
     countPerformance,
@@ -23,7 +24,7 @@ import { resolveMarkXIndexQuery } from "../xIndex/markXIndex.js";
  * Compiles a completed Core layout into an adapter-owned retained frame plan.
  */
 export default class WebGpuViewRenderingContext extends ViewRenderingContext {
-    /** @type {{view: import("../../view/view.js").default, coords: import("../../view/layout/rectangle.js").default}[]} */
+    /** @type {{view: import("../../view/view.js").default, coords: Rectangle, rotationFrame?: Rectangle}[]} */
     #viewStack = [];
 
     /** @type {Set<import("../../view/view.js").default>} */
@@ -102,11 +103,17 @@ export default class WebGpuViewRenderingContext extends ViewRenderingContext {
      */
     pushView(view, coords) {
         this.#views.add(view);
-        this.#viewStack.push({ view, coords });
+        const parent = peek(this.#viewStack);
+        const rotationFrame =
+            view.layoutParent instanceof RotatedView
+                ? parent.coords
+                : parent?.rotationFrame;
+        this.#viewStack.push({ view, coords, rotationFrame });
         this.#paintCommands.push({
             type: "pushView",
             view,
             coords: [coords],
+            rotationFrame,
             localOpacity: false,
             clipX: false,
             clipY: false,
@@ -140,7 +147,12 @@ export default class WebGpuViewRenderingContext extends ViewRenderingContext {
         }
         const coords = this.currentCoords;
         const markCoords = this.#pixelOffset
-            ? coords.translate(this.#pixelOffset, this.#pixelOffset)
+            ? coords.translate(
+                  options.rotationFrame
+                      ? -this.#pixelOffset
+                      : this.#pixelOffset,
+                  this.#pixelOffset
+              )
             : coords;
         let state = this.#marks.get(mark);
         if (!state) {
@@ -361,6 +373,15 @@ export default class WebGpuViewRenderingContext extends ViewRenderingContext {
 
         const resolvedSource = explicitSources.values().next().value;
         state.generatedSource = !resolvedSource && state.occurrences.length > 1;
+        if (
+            (state.generatedSource || resolvedSource) &&
+            state.occurrences.some((o) => o.options.rotationFrame)
+        ) {
+            throw createViewError(
+                state.mark,
+                "Rotated draws do not support placement sets."
+            );
+        }
         if (state.generatedSource) {
             const rectangles = (state.generatedRectangles = new Float32Array(
                 state.occurrences.length * 4
@@ -397,6 +418,8 @@ export default class WebGpuViewRenderingContext extends ViewRenderingContext {
             );
         }
         writeDrawRect(state.viewport, state.ownerCoords.presented());
+        const frame = state.occurrences[0].options.rotationFrame;
+        if (frame) turnRect(state.viewport, frame, canvas);
         const viewOpacity =
             this.globalOptions.applyViewOpacity === false
                 ? 1
@@ -769,6 +792,7 @@ function createOccurrenceDraw(occurrence, state) {
         firstInstance: 0,
         instanceCount: 0,
     };
+    if (occurrence.options.rotationFrame) draw.orientation = "rotate-90-ccw";
     if (
         occurrence.markClip !== "never" &&
         (occurrence.clip || occurrence.markClip)
@@ -832,14 +856,13 @@ function refreshVisibleRange(occurrence, state, draw) {
             draw.visibleRange.cullY && clip?.clipY
                 ? clip.rect
                 : occurrence.coords.presented();
+        const origin = state.ownerCoords.presented();
         const x = xCoords.x;
         const y = yCoords.y;
-        draw.visibleRange.x1 =
-            (draw.visibleRange.cullX ? x : 0) - state.viewport.x;
-        draw.visibleRange.x2 = x + xCoords.width - state.viewport.x;
-        draw.visibleRange.y1 =
-            (draw.visibleRange.cullY ? y : 0) - state.viewport.y;
-        draw.visibleRange.y2 = y + yCoords.height - state.viewport.y;
+        draw.visibleRange.x1 = (draw.visibleRange.cullX ? x : 0) - origin.x;
+        draw.visibleRange.x2 = x + xCoords.width - origin.x;
+        draw.visibleRange.y1 = (draw.visibleRange.cullY ? y : 0) - origin.y;
+        draw.visibleRange.y2 = y + yCoords.height - origin.y;
     }
 }
 
@@ -852,6 +875,23 @@ function writeDrawRect(target, source) {
     target.y = source.y;
     target.width = source.width;
     target.height = source.height;
+}
+
+/**
+ * Turn a local rectangle into canvas bounds, leaving unclipped axes unbounded.
+ * @param {import("@genome-spy/webgpu-renderer").DrawRect} rect
+ * @param {Rectangle} frame
+ * @param {{width: number, height: number}} canvas
+ * @param {boolean} [clipX]
+ * @param {boolean} [clipY]
+ */
+function turnRect(rect, frame, canvas, clipX = true, clipY = true) {
+    const { x, y, width, height } = rect;
+    const plot = frame.presented();
+    rect.x = clipY ? plot.x + y : 0;
+    rect.y = clipX ? plot.y2 - x - width : 0;
+    rect.width = clipY ? height : canvas.width;
+    rect.height = clipX ? width : canvas.height;
 }
 
 /**
@@ -898,6 +938,15 @@ function writeOccurrenceScissor(occurrence, scissor, canvas) {
             : height;
         scissor.y = top;
     }
+    const frame = occurrence.options.rotationFrame;
+    if (frame)
+        turnRect(
+            scissor,
+            frame,
+            canvas,
+            !!clip?.clipX || markClip === true || markClip === "x",
+            !!clip?.clipY || markClip === true || markClip === "y"
+        );
 }
 
 /**
@@ -966,6 +1015,14 @@ function writeScopeBounds(command, target) {
     command.bounds.height = command.clipY
         ? Math.max(0, y2 - y1)
         : target.height;
+    if (command.rotationFrame)
+        turnRect(
+            command.bounds,
+            command.rotationFrame,
+            target,
+            command.clipX,
+            command.clipY
+        );
 }
 
 /**
@@ -998,7 +1055,7 @@ function writeScopeBounds(command, target) {
  * @typedef {
  *   | {type: "beginSampleFacetBatch"}
  *   | {type: "endSampleFacetBatch"}
- *   | {type: "pushView", view: import("../../view/view.js").default, label?: string, coords: Rectangle[], localOpacity: boolean, clipX: boolean, clipY: boolean, bounds: import("@genome-spy/webgpu-renderer").DrawRect}
+ *   | {type: "pushView", view: import("../../view/view.js").default, label?: string, coords: Rectangle[], rotationFrame?: Rectangle, localOpacity: boolean, clipX: boolean, clipY: boolean, bounds: import("@genome-spy/webgpu-renderer").DrawRect}
  *   | {type: "popView"}
  *   | {type: "occurrence", occurrence: Occurrence}
  * } PaintCommand
