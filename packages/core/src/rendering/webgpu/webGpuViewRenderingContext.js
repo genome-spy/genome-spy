@@ -3,6 +3,7 @@ import ViewRenderingContext from "../../view/renderingContext/viewRenderingConte
 import {
     getViewClipFlags,
     normalizeClipOptions,
+    prepareMarkClipOptionsFromClip,
     presentClip,
 } from "../../view/renderingContext/clipOptions.js";
 import { RASTER_COORDINATE_OFFSET } from "../renderingConstants.js";
@@ -185,14 +186,19 @@ export default class WebGpuViewRenderingContext extends ViewRenderingContext {
             this.#marks.set(mark, state);
         }
 
+        const clip = normalizeClipOptions(options);
         /** @type {Occurrence} */
         const occurrence = {
             state,
             options,
             coords,
             markCoords,
-            clip: normalizeClipOptions(options),
-            markClip: mark.properties.clip,
+            clip,
+            markClip: prepareMarkClipOptionsFromClip(
+                clip,
+                mark.properties.clip,
+                coords
+            ),
             cull: mark.properties.cullByVisibleRange,
             range: { firstInstance: 0, instanceCount: 0 },
             placementIndex: state.occurrences.length,
@@ -540,7 +546,7 @@ export default class WebGpuViewRenderingContext extends ViewRenderingContext {
         // all placements use one retained mark and one local scale range.
         const frame = occurrence.options.rotationFrame;
         if (frame) {
-            writeDrawRect(draw.viewport, state.ownerCoords.presented());
+            writeDrawRect(draw.viewport, state.viewport);
             turnRect(draw.viewport, frame, canvas);
         }
         const placementIndex = state.generatedSource
@@ -602,13 +608,8 @@ export default class WebGpuViewRenderingContext extends ViewRenderingContext {
         refreshVisibleRange(occurrence, state, draw);
         if (state.mark.getType() === "point" && !draw.placement) {
             const view = state.mark.unitView;
-            const { clip, markClip } = occurrence;
-            const clippedX =
-                !!draw.scissor &&
-                (clip?.clipX || markClip === true || markClip === "x");
-            const clippedY =
-                !!draw.scissor &&
-                (clip?.clipY || markClip === true || markClip === "y");
+            const clippedX = occurrence.markClip?.clipX;
+            const clippedY = occurrence.markClip?.clipY;
             // A score or index range can still contain many offscreen quads.
             // Let the renderer cull within that range on a zoomed, clipped axis.
             const zoomedX =
@@ -795,12 +796,7 @@ function createOccurrenceDraw(occurrence, state) {
         instanceCount: 0,
     };
     if (occurrence.options.rotationFrame) draw.orientation = "rotate-90-ccw";
-    if (
-        occurrence.markClip !== "never" &&
-        (occurrence.clip || occurrence.markClip)
-    ) {
-        draw.scissor = createDrawRect();
-    }
+    if (occurrence.markClip) draw.scissor = createDrawRect();
     if (occurrence.cull) {
         const cullX = occurrence.cull === true || occurrence.cull === "x";
         const cullY = occurrence.cull === true || occurrence.cull === "y";
@@ -858,7 +854,7 @@ function refreshVisibleRange(occurrence, state, draw) {
             draw.visibleRange.cullY && clip?.clipY
                 ? clip.rect
                 : occurrence.coords.presented();
-        const origin = state.ownerCoords.presented();
+        const origin = state.viewport;
         const x = xCoords.x;
         const y = yCoords.y;
         draw.visibleRange.x1 = (draw.visibleRange.cullX ? x : 0) - origin.x;
@@ -870,7 +866,7 @@ function refreshVisibleRange(occurrence, state, draw) {
 
 /**
  * @param {import("@genome-spy/webgpu-renderer").DrawRect} target
- * @param {Rectangle} source
+ * @param {import("@genome-spy/webgpu-renderer").DrawRect} source
  */
 function writeDrawRect(target, source) {
     target.x = source.x;
@@ -918,37 +914,13 @@ function writeOccurrencePlacements(state, canvas, rectangles) {
  * @param {{width: number, height: number}} canvas
  */
 function writeOccurrenceScissor(occurrence, scissor, canvas) {
-    const clip = presentClip(occurrence.clip);
-    const markClip = occurrence.markClip;
-    scissor.x = clip?.clipX ? clip.rect.x : 0;
-    scissor.y = clip?.clipY ? clip.rect.y : 0;
-    scissor.width = clip?.clipX ? clip.rect.width : canvas.width;
-    scissor.height = clip?.clipY ? clip.rect.height : canvas.height;
-    if (markClip === true || markClip === "x") {
-        const { x, width } = occurrence.coords.presented();
-        const left = clip?.clipX ? Math.max(scissor.x, x) : x;
-        scissor.width = clip?.clipX
-            ? Math.min(scissor.x + scissor.width, x + width) - left
-            : width;
-        scissor.x = left;
-    }
-    if (markClip === true || markClip === "y") {
-        const { y, height } = occurrence.coords.presented();
-        const top = clip?.clipY ? Math.max(scissor.y, y) : y;
-        scissor.height = clip?.clipY
-            ? Math.min(scissor.y + scissor.height, y + height) - top
-            : height;
-        scissor.y = top;
-    }
+    const { rect, clipX, clipY } = presentClip(occurrence.markClip);
+    scissor.x = clipX ? rect.x : 0;
+    scissor.y = clipY ? rect.y : 0;
+    scissor.width = clipX ? rect.width : canvas.width;
+    scissor.height = clipY ? rect.height : canvas.height;
     const frame = occurrence.options.rotationFrame;
-    if (frame)
-        turnRect(
-            scissor,
-            frame,
-            canvas,
-            !!clip?.clipX || markClip === true || markClip === "x",
-            !!clip?.clipY || markClip === true || markClip === "y"
-        );
+    if (frame) turnRect(scissor, frame, canvas, clipX, clipY);
 }
 
 /**
@@ -1079,7 +1051,7 @@ function writeScopeBounds(command, target) {
  * @property {Rectangle} coords
  * @property {Rectangle} markCoords
  * @property {import("../../types/rendering.js").ClipOptions | undefined} clip
- * @property {import("../../spec/mark.js").MarkProps["clip"]} markClip
+ * @property {import("../../types/rendering.js").ClipOptions | undefined} markClip
  * @property {import("../../spec/mark.js").MarkProps["cullByVisibleRange"]} cull
  * @property {import("./webGpuMarkData.js").PackedMarkRange} range
  * @property {number} placementIndex
