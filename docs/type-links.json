@@ -113,6 +113,7 @@
   "Title": "/grammar/title/#properties",
   "TitleConfig": "/grammar/title/#config-properties",
   "TransitionedMultiscaleStops": "/grammar/composition/multiscale/#transitionedmultiscalestops",
+  "TwoBitData": "/grammar/data/lazy/#twobit-parameters",
   "UnitSpec": "/grammar/#unit-view-reference",
   "UrlData": "/grammar/data/eager/#url-data",
   "UrlImport": "/grammar/import/#urlimport",

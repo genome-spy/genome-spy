@@ -1,0 +1,39 @@
+{
+  "description": [
+    "2bit Reference Sequence",
+    "Shows a region of chromosome 7 from the UCSC Genome Browser's hg38 reference."
+  ],
+
+  "assembly": "hg38",
+
+  "data": {
+    "lazy": {
+      "type": "twobit",
+      "url": "https://hgdownload.soe.ucsc.edu/goldenPath/hg38/bigZips/latest/hg38.2bit"
+    }
+  },
+
+  "transform": [
+    {
+      "type": "flattenSequence",
+      "field": "sequence",
+      "as": ["offset", "base"]
+    },
+    { "type": "formula", "expr": "datum.start + datum.offset", "as": "pos" }
+  ],
+
+  "scales": {
+    "x": {
+      "domain": [
+        { "chrom": "chr7", "pos": 20003500 },
+        { "chrom": "chr7", "pos": 20003540 }
+      ]
+    }
+  },
+
+  "mark": { "type": "text", "size": 18, "fitToBand": true },
+  "encoding": {
+    "x": { "chrom": "chrom", "pos": "pos", "type": "locus" },
+    "text": { "field": "base" }
+  }
+}

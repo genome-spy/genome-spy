@@ -66,6 +66,7 @@
     "@gmod/indexedfasta": "^5.0.2",
     "@gmod/range-cache-filehandle": "^1.6.0",
     "@gmod/tabix": "3.9.1",
+    "@gmod/twobit": "^6.0.14",
     "@gmod/vcf": "^7.0.0",
     "@types/d3-array": "^3.2.2",
     "@types/d3-dsv": "^3.0.7",

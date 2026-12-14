@@ -1,5 +1,6 @@
 import "./registerCoreLazySources.js";
 import "./indexedFastaSource.js";
+import "./twoBitSource.js";
 import "./bigWigSource.js";
 import "./figWigSource.js";
 import "./bigBedSource.js";

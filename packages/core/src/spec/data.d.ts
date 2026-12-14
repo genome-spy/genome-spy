@@ -348,6 +348,7 @@ export type LazyDataParams =
     | HiGlassData
     | HicData
     | IndexedFastaData
+    | TwoBitData
     | BigWigData
     | FigWigData
     | BigBedData
@@ -572,6 +573,32 @@ export interface IndexedFastaData extends DebouncedData {
      * when the length of the visible domain smaller than the window size.
      *
      * __Default value:__ `7000`
+     */
+    windowSize?: number;
+}
+
+/** Reads reference sequence from an indexed UCSC .2bit file. */
+export interface TwoBitData extends DebouncedData {
+    type: "twobit";
+
+    /**
+     * Which channel's scale domain to monitor.
+     *
+     * __Default value:__ `"x"`.
+     */
+    channel?: PrimaryPositionalChannel;
+
+    /**
+     * URL of the .2bit file. The server must support HTTP byte-range requests.
+     * URL templates must resolve to one URL.
+     */
+    url: SingleUrlSourceRef;
+
+    /**
+     * Size of each fetched window in base pairs. Sequence is fetched when the
+     * visible domain spans at most this many base pairs.
+     *
+     * __Default value:__ `7000`.
      */
     windowSize?: number;
 }
