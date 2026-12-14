@@ -1,4 +1,23 @@
-# Rotated view boundary experiment
+# Rotated view boundary
+
+## Outcome
+
+All transposed imports use the same boundary. The import rewrite and factory
+switch are gone. The child keeps its horizontal grammar, including expressions
+and local input. The wrapper connects local x to host y and maps events back
+into the child. New import-site controls use physical coordinates. The
+[import documentation](../../docs/grammar/import.md) describes the supported
+views, scale defaults and brush precedence.
+
+Canvas2D, WebGL and WebGPU draw and pick in the rotated frame. Hybrid SVG
+exports split raster runs at frame boundaries, crop in canvas coordinates and
+compensate for the enclosing SVG transform when placing the image. WebGPU
+placement sets stay local to each draw. Core supplies the physical frame for
+each occurrence, so the standalone renderer needs no track-specific logic.
+
+## Investigation history
+
+The following notes describe intermediate prototypes and their limitations.
 
 Compare a local Cartesian frame with the import rewrite at 10ad240c1. Keep the
 ordinary imports and public grammar unchanged. Reuse the comparison examples. Use a
@@ -44,10 +63,9 @@ verify axis length again after resizing.
 
 ## Evidence and decision
 
-Continue investigating the boundary. Keep this branch experimental. The [headless tests](../../packages/core/src/view/rotatedView.test.js) and
-[browser test](../../packages/core/tests/rotatedView.playwright.js) enable
-`engine.viewFactory.options.probeRotation` before launch. A normal browser session still uses the static
-prototype, including its known limitations.
+The [headless tests](../../packages/core/src/view/rotatedView.test.js) and
+[browser tests](../../packages/core/tests/rotatedView.playwright.js) originally
+selected the boundary through a private factory option.
 
 The wrapper measures the horizontal child to obtain thickness. The child gets a
 local rectangle at the origin and a clip computed from the intersection with the
@@ -145,7 +163,7 @@ rulers agreed at chr17:7,707,121. Shift-drag selected a 34,722-base interval.
 Wheel zoom halved the shared span and preserved the selected bounds. Both
 rulers still agreed at chr17:7,642,305. The template change was in memory.
 
-## Decision and remaining risks
+## Risks identified during the prototype
 
 Keep the boundary as the leading experiment for authored track logic.
 Its main advantage is that expressions, lane sizing and transforms keep their
@@ -164,8 +182,6 @@ lookup, measurement, navigation, alignment, drawing and picking.
    configuration, lazy readiness and discarded subtrees. The probe rejects
    explicit root x scales and assumes a single rotated unit or layer with
    guides. Nested rotation and scrolling remain untested.
-
-Keep the switch internal. No new grammar, migration or release.
 
 ## Right-side defaults and WebGPU milestones
 
@@ -209,8 +225,3 @@ external NCBI tooltip request failed CORS. In the synteny example the ruler
 reported the same locus across the plot and aligned tracks and cleared on exit.
 The Core browser test covers translated, clipped geometry, opacity, picking
 and double-resolution PNG export on WebGL and WebGPU.
-
-Rotated WebGPU marks require a single occurrence without a placement set.
-SVG keeps dense rotated vectors in their local group because embedded images
-are cropped in canvas coordinates. Raster-only marks in rotated SVG groups
-fail explicitly. Canvas2D rotation remains open.

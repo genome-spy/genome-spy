@@ -1,10 +1,12 @@
 # Reuse horizontal tracks on a vertical axis
 
-Retain `import.transpose` for Cartesian tracks. The same source worked in both
-orientations with no changes to scale resolution, interaction or rendering.
-Retire this plan before merging the branch.
+The [rotated boundary](rotated-boundary.md) now implements `import.transpose`.
+The original rewrite described below was removed. See the [completion
+milestones](#completion-of-the-rotated-boundary-supersedes-the-rewrite-milestones)
+for the implementation and [import documentation](../../docs/grammar/import.md)
+for the supported grammar. Retire this plan before merging the branch.
 
-## Results
+## Historical results of the static rewrite
 
 - The TP53 and synteny examples import the original RefSeq and cytoband files.
   Import-site `axisY` settings hide duplicate guides. The chromosome strip uses
