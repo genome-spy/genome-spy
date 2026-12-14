@@ -1,4 +1,3 @@
-import RotatedView from "../../view/rotatedView.js";
 import { normalizeLinkArcFade } from "../immediate/linkFading.js";
 import { peek } from "../../utils/arrayUtils.js";
 import {
@@ -301,7 +300,7 @@ export default class SvgViewRenderingContext extends ViewRenderingContext {
      */
     pushView(view, coords) {
         coords = coords.presented();
-        if (view.layoutParent instanceof RotatedView) {
+        if (view.options?.rotatedRoot) {
             this.#flushRasterRun();
             this.#rotationFrame = peek(this.#viewStack).coords;
         }
@@ -352,7 +351,7 @@ export default class SvgViewRenderingContext extends ViewRenderingContext {
                     ? { opacity: formatSvgUnitless(opacity) }
                     : {}),
             });
-            if (view.layoutParent instanceof RotatedView) {
+            if (view.options?.rotatedRoot) {
                 const frame = parentEntry.coords;
                 group.setAttribute(
                     "transform",
@@ -378,7 +377,7 @@ export default class SvgViewRenderingContext extends ViewRenderingContext {
      * @override
      */
     popView(view) {
-        if (view.layoutParent instanceof RotatedView) {
+        if (view.options?.rotatedRoot) {
             this.#flushRasterRun();
             this.#rotationFrame = undefined;
         }

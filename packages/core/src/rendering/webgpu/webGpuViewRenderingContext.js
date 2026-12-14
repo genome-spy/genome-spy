@@ -7,7 +7,6 @@ import {
     presentClip,
 } from "../../view/renderingContext/clipOptions.js";
 import { RASTER_COORDINATE_OFFSET } from "../renderingConstants.js";
-import RotatedView from "../../view/rotatedView.js";
 import Rectangle from "../../view/layout/rectangle.js";
 import {
     countPerformance,
@@ -107,10 +106,9 @@ export default class WebGpuViewRenderingContext extends ViewRenderingContext {
     pushView(view, coords) {
         this.#views.add(view);
         const parent = peek(this.#viewStack);
-        const rotationFrame =
-            view.layoutParent instanceof RotatedView
-                ? parent.coords
-                : parent?.rotationFrame;
+        const rotationFrame = view.options?.rotatedRoot
+            ? parent.coords
+            : parent?.rotationFrame;
         this.#viewStack.push({ view, coords, rotationFrame });
         this.#paintCommands.push({
             type: "pushView",

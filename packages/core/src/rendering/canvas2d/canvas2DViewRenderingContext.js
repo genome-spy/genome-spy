@@ -147,14 +147,7 @@ export default class Canvas2DViewRenderingContext extends ViewRenderingContext {
             // the turn only while painting into the current target.
             const frame = this.#rotationFrame;
             const bounds = normalizeOffscreenBounds(
-                frame
-                    ? {
-                          x: frame.x + coords.y,
-                          y: frame.y2 - coords.x2,
-                          width: coords.height,
-                          height: coords.width,
-                      }
-                    : coords,
+                frame ? coords.turnIn(frame) : coords,
                 this.devicePixelRatio,
                 this.#targetBounds,
                 frame ? { clipX: clip.clipY, clipY: clip.clipX } : clip
