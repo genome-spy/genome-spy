@@ -100,7 +100,7 @@
           }
         ],
         "config": {
-          "axisY": {
+          "axisLocus": {
             "domain": false,
             "labels": false,
             "ticks": false,
@@ -126,7 +126,7 @@
           }
         ],
         "config": {
-          "axisY": {
+          "axisLocus": {
             "domain": false,
             "labels": false,
             "ticks": false,

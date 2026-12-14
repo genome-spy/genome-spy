@@ -1,7 +1,7 @@
 # Rotated view boundary experiment
 
 Compare a local Cartesian frame with the import rewrite at 10ad240c1. Keep the
-existing examples, ordinary imports and public grammar unchanged. Use a
+ordinary imports and public grammar unchanged. Reuse the comparison examples. Use a
 private factory option for this investigation. Like the surrounding tracks
 in the [original comparison](vertical-tracks-plan.md), a side plot has one
 aligned dimension. The experiment keeps a horizontal child intact and places it
@@ -93,6 +93,31 @@ Manual checks with the switch enabled produced these results.
   physical resolution.
 - The marginal histogram rendered with the side bars growing leftward.
 
+## Guide experiment
+
+A one-child vertical concat inside the wrapper gives the original track a
+normal grid to generate axes and grid lines. The wrapper reserves the rotated
+guide extents as padding. This keeps guide space out of the rectangle used
+for wheel anchors, rulers and brushing. Each descendant now gets its own
+physical bounds. Clipping against the outer canvas lets endpoint text extend
+beyond the track when there is space.
+
+A local left axis put the GC title upside down. Prefer the local right axis
+for y when the author omits orient. Its title turns upright above the plot.
+The grid supplies a 90° label angle to cancel the group rotation. Explicit
+orientations still turn with the track. The side histogram retains its
+90-pixel plot, with zero at the right and counts increasing leftward.
+
+The examples used axisY to suppress duplicate genomic axes. Inside a rotated
+track the genomic channel is x. The gene-detail and synteny examples now use
+axisLocus, which also works in the static prototype. No track source changed.
+
+The local grid initially inherited the surrounding controllers a second time.
+It now skips controller creation. With guides visible, the scatterplot and side
+histogram reported the same y value (18.64), and a drag in the scatterplot
+updated both brush fields. Picking TP53, selecting an interval, zooming and
+panning worked again. All five synteny surfaces agreed on chr9:138,004,039.
+
 ## Decision and remaining risks
 
 Keep the boundary as the leading experiment for authored track logic.
@@ -101,18 +126,17 @@ original meanings. The cost moves into several shared systems. Deleting the
 wrapper also requires removing hooks in view creation, scale registration and
 lookup, measurement, navigation, alignment, drawing and picking.
 
-1. **Guides are the next decision.** GridView creates axes for its direct
-   children. Local axes have no layout host inside this wrapper. Try a local
-   grid with a rotated frequency axis and check margins and label direction.
-   A physical axis outside the wrapper would need the reversed local y range.
-   Check XY brushes with the perpendicular scale before generalizing input.
+1. **Input ownership.** The physical host handles input. Selections declared
+   inside the imported spec have no local controller. Decide whether to reject
+   them or support a local brush with inverse pointer mapping. Test a genuine
+   two-dimensional local selection before claiming general rotation. Explicit
+   left-axis titles can still turn upside down.
 2. **Other renderers.** Canvas2D resets transforms for offscreen opacity groups.
    WebGPU passes viewport and scissor rectangles to a separate renderer that
    would need the local basis too. Check hybrid SVG raster runs, moving clips
    and the common WebGL shader cost before proposing a permanent contract.
 3. **Ownership.** Check bookmarks, imported parameter overrides, inherited
    configuration, lazy readiness and discarded subtrees. The probe rejects
-   explicit root x scales and assumes a single frame of coincident unit or
-   layer bounds. Nested rotation and scrolling remain untested.
+   explicit root x scales and assumes a single rotated unit or layer with guides. Nested rotation and scrolling remain untested.
 
 Keep the switch internal. No new grammar, migration or release.

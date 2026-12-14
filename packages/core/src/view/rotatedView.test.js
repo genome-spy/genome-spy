@@ -95,7 +95,7 @@ test("a local expression follows physical y and the actual frame through resize 
     // The local x position exceeds the physical canvas width. Culling must use
     // local bounds too, even though the group is transformed only on output.
     const group = svg.querySelector('[data-name="inner"]');
-    expect(group.getAttribute("transform")).toBe(
+    expect(group.closest("[transform]").getAttribute("transform")).toBe(
         "translate(0 700) rotate(-90)"
     );
     expect(+group.querySelector("circle").getAttribute("cx")).toBe(630);
@@ -155,12 +155,19 @@ test("original RefSeq pipeline remains horizontal", async () => {
     const { view, render } = await probe({
         assembly: "hg38",
         templates: { genes },
+        params: [{ name: "position", ruler: { encodings: ["y"] } }],
         scales: { y: { type: "locus", domain: [0, 10000] } },
         hconcat: [
             { name: "side", import: { template: "genes", transpose: true } },
         ],
     });
     const svg = await render();
+    expect(
+        Array.from(
+            svg.querySelectorAll('[data-name="side"] text'),
+            (el) => el.textContent
+        )
+    ).toContain("chr1");
     const arrows = view.findDescendantByName("arrows");
     expect(view.findDescendantByName("side").coords.width).toBe(69);
     expect(arrows.getScaleResolution("y").getScale().domain()).toEqual([0, 3]);
@@ -207,11 +214,25 @@ test("both histogram sources see the outer xy brush", async () => {
     );
     const svg = await render(640, 450);
     const side = view.findDescendantByName("depth-histogram");
+    const center = view.findDescendantByName("beaks");
+    expect(side.coords.y).toBe(center.coords.y);
+    expect(side.coords.height).toBe(center.coords.height);
+    // Local y becomes screen x. Zero sits at the right edge, with the
+    // counter-rotated frequency labels above the bars.
+    const ticks = Array.from(
+        svg.querySelectorAll('[data-name="depth-histogram"] text')
+    );
+    const zero = ticks.find((tick) => Number(tick.textContent) === 0);
+    const transform = zero
+        .getAttribute("transform")
+        .match(/translate\(([.0-9]+) ([.0-9]+)\) rotate\(90\)/);
+    expect(+transform[1]).toBeGreaterThan(side.coords.height);
+    expect(+transform[2]).toBe(side.coords.width);
     const selected = side
         .getDescendants()
         .find((child) => child.name === "selected");
     expect(selected.getScaleResolution("x")).toBe(
-        view.findDescendantByName("beaks").getScaleResolution("y")
+        center.getScaleResolution("y")
     );
     expect(
         Array.from(selected.getDataReadout().getData(), (row) => [

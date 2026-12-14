@@ -1553,7 +1553,7 @@ export default class WebGLMark {
      * @param {ClipOptions} [cullClip]
      * @param {number} [pixelOffset]
      * @param {{width:number,height:number}} [_framebufferSize]
-     * @param {import("../../../types/rendering.js").RenderingOptions["rotation"]} [rotation]
+     * @param {import("../../../types/rendering.js").RenderingOptions["rotationFrame"]} [rotationFrame]
      * @returns {boolean} true if the viewport is renderable (size > 0)
      */
     setViewport(
@@ -1564,7 +1564,7 @@ export default class WebGLMark {
         cullClip,
         pixelOffset = RASTER_COORDINATE_OFFSET,
         _framebufferSize,
-        rotation
+        rotationFrame
     ) {
         coords = coords.presented();
         clip = presentClip(clip);
@@ -1573,7 +1573,7 @@ export default class WebGLMark {
         const gl = this.gl;
         const props = this.properties;
 
-        const frame = rotation?.frame.presented();
+        const frame = rotationFrame?.presented();
         const xOffset = frame ? -pixelOffset : pixelOffset;
         const yOffset = pixelOffset;
 

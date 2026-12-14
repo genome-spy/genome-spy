@@ -243,7 +243,8 @@ export default class GridChild {
             });
         }
 
-        if (!hasChromeAncestor(view)) {
+        // The physical wrapper already owns inherited input controllers.
+        if (!hasChromeAncestor(view) && !layoutParent.options.rotatedRoot) {
             this.#setupIntervalSelection();
             this.#setupRulers();
         }
@@ -550,9 +551,12 @@ export default class GridChild {
             // Pick a default orient based on what is available.
             // This logic is needed for layer views that have independent axes.
             if (!props.orient) {
-                props.orient = CHANNEL_ORIENTS[channel].find(
-                    (orient) => !axes[orient]
-                );
+                // A local right axis turns into a top axis with an upright title.
+                const orientations =
+                    this.layoutParent.options.rotatedRoot && channel === "y"
+                        ? CHANNEL_ORIENTS[channel].toReversed()
+                        : CHANNEL_ORIENTS[channel];
+                props.orient = orientations.find((orient) => !axes[orient]);
                 if (!props.orient) {
                     throw new Error(
                         "No slots available for an axis! Perhaps a LayerView has more than two children?"

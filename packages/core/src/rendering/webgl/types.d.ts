@@ -37,6 +37,6 @@ export interface WebGLMark {
         cullClip?: ClipOptions,
         pixelOffset?: number,
         framebufferSize?: { width: number; height: number },
-        rotation?: RenderingOptions["rotation"]
+        rotationFrame?: RenderingOptions["rotationFrame"]
     ): boolean;
 }

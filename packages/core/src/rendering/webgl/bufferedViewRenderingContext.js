@@ -329,7 +329,7 @@ export default class BufferedViewRenderingContext extends ViewRenderingContext {
                                 request.cullClip,
                                 this.#pixelOffset,
                                 this.#framebufferInfo,
-                                request.options.rotation
+                                request.options.rotationFrame
                             );
                         })
                     );

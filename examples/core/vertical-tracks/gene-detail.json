@@ -38,7 +38,7 @@
         "transpose": true
       },
       "config": {
-        "axisY": {
+        "axisLocus": {
           "domain": false,
           "labels": false,
           "ticks": false,
@@ -53,7 +53,7 @@
         "transpose": true
       },
       "config": {
-        "axisY": {
+        "axisLocus": {
           "domain": false,
           "labels": false,
           "ticks": false,

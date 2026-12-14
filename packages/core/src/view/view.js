@@ -5,6 +5,7 @@ import {
     FlexDimensions,
     ZERO_FLEXDIMENSIONS,
 } from "./layout/flexLayout.js";
+import Rectangle from "./layout/rectangle.js";
 import Padding from "./layout/padding.js";
 import { isArray, isNumber, isString, span } from "vega-util";
 import { scaleLog } from "d3-scale";
@@ -1540,12 +1541,19 @@ export default class View {
         if (options.firstFacet) {
             this.facetCoords.clear();
         }
+        // Picking and exported bounds are physical, including individual guides.
+        const visible = clipViewBounds(coords, normalizeClipOptions(options));
+        const frame = options.rotationFrame;
         this.facetCoords.set(
             options.facetId,
-            // Picking and exported bounds use canvas coordinates. Scale lengths
-            // and layout parameters use the local rectangle above.
-            options.rotation?.visible ??
-                clipViewBounds(coords, normalizeClipOptions(options))
+            frame
+                ? Rectangle.create(
+                      frame.x + visible.y,
+                      frame.y2 - visible.x2,
+                      visible.height,
+                      visible.width
+                  )
+                : visible
         );
 
         if (
