@@ -2,6 +2,21 @@
 
 Use these checks with the documented API for your installed GenomeSpy version.
 
+## Inspect a live dev preview
+
+After the plot renders, run the browser checks below in the dev preview's
+console or with a browser tool that can evaluate JavaScript in the tab.
+
+```js
+const api = window.__genomeSpy.api;
+```
+
+This is the active `EmbedResult`. Read it again after each reload. Use
+`api.debug.getViewRoot()` and `await api.debug.getModules()` to inspect the same
+runtime state as the Inspector, including the view tree, scales, parameters, and
+dataflow.
+[Inspector snapshot example](https://genomespy.app/docs/api/inspector/index.md#debug-scope)
+
 ## The specification fails to open
 
 For a Core project with the matching CLI installed, start from the project

@@ -14,4 +14,5 @@ error locations from the Core headless entry.
 
 Run `genomespy dev` to open a live browser preview with the installed Core
 runtime. The preview serves the local files referenced by the spec and accepts
-explicit grants for additional data paths.
+explicit grants for additional data paths. Browser tools can inspect the live
+embed through the same debug hooks as the Inspector.

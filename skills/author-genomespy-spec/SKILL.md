@@ -58,7 +58,11 @@ interactive analysis of sample collections and cohorts.
    and representative data. Use the browser or preview tools already available.
    Check expected marks, axes, and clipping, and exercise the interaction you
    changed. When the app or browser is unavailable, run the applicable spec,
-   type, or integration checks and report what remains unverified.
+   type, or integration checks and report what remains unverified. In the dev
+   preview's browser tab, use `window.__genomeSpy.api` to inspect the live plot.
+   Read it again after a reload.
+   [Live runtime diagnostics](references/runtime-diagnostics.md#inspect-a-live-dev-preview)
+   ·
    [Preview workflow](https://genomespy.app/docs/using-genomespy-with-coding-agents/index.md#preview-and-hand-off-a-visualization)
 6. **Give the user a way to open the result.** For a visualization request,
    provide a working preview URL or the exact launch command, working directory,

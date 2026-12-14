@@ -78,6 +78,10 @@ The command uses the installed Core bundle and reloads the preview when you save
 the entry spec, an import, or a loaded local file. Set `--port N` to choose the
 port. Stop the server with Ctrl+C.
 
+In the dev preview's browser tab, use `window.__genomeSpy.api` to inspect the
+live visualization. Read it again after a reload.
+[Inspector snapshot example](api/inspector.md#debug-scope)
+
 A small HTML page can also embed the authored spec. Point it at the spec file
 and preserve any relative paths to data. With `index.html` at the serving root,
 run `python3 -m http.server --bind 127.0.0.1 8000` from that directory and open

@@ -253,7 +253,8 @@ function previewPage(bundle, revision) {
         if (!response.ok) throw new Error(await response.text());
         const spec = await response.json();
         // Core displays its own diagnostic before rejecting the embed.
-        await embed("#plot", spec).catch(() => undefined);
+        const api = await embed("#plot", spec).catch(() => undefined);
+        if (api) window.__genomeSpy = { api };
     } catch (error) {
         document.querySelector("#error").textContent = error.message;
     }

@@ -171,6 +171,7 @@ preprocess = "scripts/prepare-llms-markdown.py"
     "api/headless.md",
     "api/instance.md",
     "api/views.md",
+    "api/inspector.md",
     "api/editor-integration.md",
 ]
 
