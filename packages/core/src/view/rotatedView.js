@@ -8,7 +8,7 @@ import {
 } from "./renderingContext/clipOptions.js";
 
 /**
- * Headless experiment. The container owns physical coordinates while its
+ * Rotation experiment. The container owns physical coordinates while its
  * single child is arranged exactly as a horizontal track.
  * @extends {ContainerView<import("../spec/view.js").LayerSpec>}
  */
@@ -61,9 +61,21 @@ export default class RotatedView extends ContainerView {
         );
         this.track.arrange(context, local, {
             ...options,
+            rotation: { frame: coords, visible },
             clip: undefined,
             clipRect,
         });
         context.popView(this);
     }
+}
+
+/** Resolve a physical alignment check against a track's authored channels.
+ * @param {import("./view.js").default} view
+ * @param {import("../spec/channel.js").PrimaryPositionalChannel} channel
+ */
+export function localTrackChannel(view, channel) {
+    for (let ancestor = view; ancestor; ancestor = ancestor.layoutParent) {
+        if (ancestor.options.rotatedRoot) return channel === "x" ? "y" : "x";
+    }
+    return channel;
 }

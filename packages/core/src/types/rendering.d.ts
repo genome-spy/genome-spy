@@ -28,6 +28,9 @@ export interface PlacementRenderingOptions {
 }
 
 export interface RenderingOptions {
+    /** Physical placement of a locally horizontal unit/layer subtree. */
+    rotation?: { frame: Rectangle; visible: Rectangle };
+
     /**
      * Which facet to render (if faceting is being used)
      */

@@ -106,7 +106,8 @@ test("a local expression follows physical y and the actual frame through resize 
     expect(svg.querySelector(clip + " rect").getAttribute("width")).toBe("700");
     expect(track.getScaleResolution("x")).toBe(scale);
     expect(physical.coords.width).toBe(40);
-    expect(track.coords.width).toBe(physical.coords.height);
+    expect(track.layoutCoords.width).toBe(physical.coords.height);
+    expect(track.coords.height).toBe(physical.coords.height);
     expect(scale.getAxisLength()).toBe(physical.coords.height);
     expect(track.paramRuntime.getValue("ratio")).toBeCloseTo(
         (10 * 40) / physical.coords.height

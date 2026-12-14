@@ -1552,6 +1552,8 @@ export default class WebGLMark {
      * @param {ClipOptions} [clip]
      * @param {ClipOptions} [cullClip]
      * @param {number} [pixelOffset]
+     * @param {{width:number,height:number}} [_framebufferSize]
+     * @param {import("../../../types/rendering.js").RenderingOptions["rotation"]} [rotation]
      * @returns {boolean} true if the viewport is renderable (size > 0)
      */
     setViewport(
@@ -1560,7 +1562,9 @@ export default class WebGLMark {
         coords,
         clip,
         cullClip,
-        pixelOffset = RASTER_COORDINATE_OFFSET
+        pixelOffset = RASTER_COORDINATE_OFFSET,
+        _framebufferSize,
+        rotation
     ) {
         coords = coords.presented();
         clip = presentClip(clip);
@@ -1569,7 +1573,8 @@ export default class WebGLMark {
         const gl = this.gl;
         const props = this.properties;
 
-        const xOffset = pixelOffset;
+        const frame = rotation?.frame.presented();
+        const xOffset = frame ? -pixelOffset : pixelOffset;
         const yOffset = pixelOffset;
 
         /** @type {object} */
@@ -1578,7 +1583,7 @@ export default class WebGLMark {
         const viewportScope = createViewportScope(
             canvasSize,
             coords,
-            props.clip === "never" ? undefined : clip,
+            frame ? cullClip : props.clip === "never" ? undefined : clip,
             false
         );
         const scopedCoords = viewportScope.coords;
@@ -1588,12 +1593,23 @@ export default class WebGLMark {
                 return false;
             }
 
-            const physicalGlCoords = [
-                scopedCoords.x,
-                canvasSize.height - scopedCoords.y2,
-                scopedCoords.width,
-                scopedCoords.height,
-            ].map((x) => x * dpr);
+            // Keep the clip and scale factors local, including rule clipping.
+            // Only the framebuffer viewport and final vertex positions turn.
+            const physicalGlCoords = (
+                frame
+                    ? [
+                          frame.x + scopedCoords.y,
+                          canvasSize.height - frame.y2 + scopedCoords.x,
+                          scopedCoords.height,
+                          scopedCoords.width,
+                      ]
+                    : [
+                          scopedCoords.x,
+                          canvasSize.height - scopedCoords.y2,
+                          scopedCoords.width,
+                          scopedCoords.height,
+                      ]
+            ).map((x) => x * dpr);
 
             // Because glViewport accepts only integers, we subtract the rounding
             // errors from xyOffsets to guarantee that graphics in clipped
@@ -1602,8 +1618,10 @@ export default class WebGLMark {
                 /** @type {[number, number, number, number]} */ (
                     physicalGlCoords.map((x) => Math.floor(x))
                 );
-            const xError = physicalGlCoords[0] - roundedCoords[0];
-            const yError = physicalGlCoords[1] - roundedCoords[1];
+            const dx = physicalGlCoords[0] - roundedCoords[0];
+            const dy = physicalGlCoords[1] - roundedCoords[1];
+            const xError = frame ? dy : dx;
+            const yError = frame ? -dx : dy;
 
             gl.viewport(...roundedCoords);
             gl.scissor(...roundedCoords);
@@ -1651,6 +1669,7 @@ export default class WebGLMark {
 
         setBlockUniforms(this.viewUniformInfo, {
             ...uniforms,
+            uQuarterTurn: !!frame,
             uViewportSize: [coords.width, coords.height],
             uLogicalVisibleRect: createLogicalVisibleRect(coords, cullClip),
             uCullByVisibleRange: [

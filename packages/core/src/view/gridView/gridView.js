@@ -27,7 +27,7 @@ import {
     propagateInteraction,
     propagateInteractionSurface,
 } from "../interactionRouting.js";
-import RotatedView from "../rotatedView.js";
+import RotatedView, { localTrackChannel } from "../rotatedView.js";
 import UnitView from "../unitView.js";
 import { interactionToZoom } from "../zoom.js";
 import GridChild from "./gridChild.js";
@@ -573,7 +573,11 @@ export default class GridView extends ContainerView {
 
                 for (const placement of placements) {
                     for (const view of placement.views) {
-                        if (view.getScaleResolution(channel) !== resolution) {
+                        if (
+                            view.getScaleResolution(
+                                localTrackChannel(view, channel)
+                            ) !== resolution
+                        ) {
                             throw new Error(
                                 `Container annotations require all visible tracks to use the shared ${channel} scale resolution.`
                             );

@@ -1,4 +1,4 @@
-import RotatedView from "./rotatedView.js";
+import RotatedView, { localTrackChannel } from "./rotatedView.js";
 import GridView from "./gridView/gridView.js";
 import Grid from "./layout/grid.js";
 import { refreshMeasurements } from "./layout/measure.js";
@@ -581,18 +581,9 @@ export default class SurroundView extends GridView {
         }
     }
 
-    /** @param {View} root @param {Channel} channel @param {Region} region @param {Channel} [local] */
-    #validateAlignedScale(root, channel, region, local = channel) {
+    /** @param {View} root @param {Channel} channel @param {Region} region */
+    #validateAlignedScale(root, channel, region) {
         root.visit((view) => {
-            if (view instanceof RotatedView) {
-                this.#validateAlignedScale(
-                    view.track,
-                    channel,
-                    region,
-                    channel === "y" ? "x" : "y"
-                );
-                return VISIT_SKIP;
-            }
             if (view instanceof SurroundView) {
                 this.#validateAlignedScale(view.#center, channel, region);
                 return VISIT_SKIP;
@@ -600,6 +591,7 @@ export default class SurroundView extends GridView {
             if (!(view instanceof UnitView) || isInChromeSubtree(view)) {
                 return;
             }
+            const local = localTrackChannel(view, channel);
             for (const encoded of /** @type {const} */ ([
                 local,
                 local === "x" ? "x2" : "y2",

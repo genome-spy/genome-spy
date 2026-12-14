@@ -60,7 +60,7 @@ export function getTopLevelSpecView(viewRoot) {
  * @typedef {object} ViewFactoryOptions
  * @property {boolean} [allowImport] allows imports from urls
  * @property {boolean} [wrapRoot]
- * @property {boolean} [probeRotation] Headless SVG experiment only.
+ * @property {boolean} [probeRotation] Internal SVG and WebGL experiment only.
  *
  * @typedef {import("../types/viewContext.js").CreateViewOptions} CreateViewOptions
  */

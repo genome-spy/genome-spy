@@ -1542,7 +1542,10 @@ export default class View {
         }
         this.facetCoords.set(
             options.facetId,
-            clipViewBounds(coords, normalizeClipOptions(options))
+            // Picking and exported bounds use canvas coordinates. Scale lengths
+            // and layout parameters use the local rectangle above.
+            options.rotation?.visible ??
+                clipViewBounds(coords, normalizeClipOptions(options))
         );
 
         if (

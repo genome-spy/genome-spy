@@ -18,6 +18,7 @@ uniform View {
     // that is rendered with the specified opacity.
     lowp float uViewOpacity;
     bool uPickingEnabled;
+    bool uQuarterTurn;
 };
 
 
@@ -26,7 +27,8 @@ uniform View {
  * (0, 0) is at the bottom left corner.
  */
 vec4 unitToNdc(vec2 coord) {
-    return vec4((coord * uViewScale + uViewOffset) * 2.0 - 1.0, 0.0, 1.0);
+    vec2 p = (coord * uViewScale + uViewOffset) * 2.0 - 1.0;
+    return vec4(uQuarterTurn ? vec2(-p.y, p.x) : p, 0.0, 1.0);
 }
 
 vec4 unitToNdc(float x, float y) {

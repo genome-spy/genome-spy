@@ -30,7 +30,7 @@ export interface Hover {
 export type DataLoadingStatus = "loading" | "complete" | "error";
 
 export interface ViewOptions {
-    /** Local horizontal root inside an experimental rotated SVG plot. */
+    /** Local horizontal root inside an experimental rotated plot. */
     rotatedRoot?: boolean;
     /**
      * Batch registration when building several views that share existing scales.
