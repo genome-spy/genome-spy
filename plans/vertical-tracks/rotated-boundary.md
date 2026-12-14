@@ -94,3 +94,22 @@ point at u = 630 survives culling on a 240 × 700 canvas.
    validation and SVG. This is a wider dependency surface than the static
    rewrite. Avoid per-mark rules or a general coordinate system API until the
    input and GPU paths establish what needs to be shared.
+
+## Continuation
+
+1. **Physical navigation.** Let the grid treat the wrapper as a single zoom
+   target. Its y axis alone handles aligned wheel and drag input. Keep
+   Interaction.point in canvas coordinates for host controllers and route
+   pointer visits to the child. Test wheel claiming, resolution identity and
+   the pointer anchor in a surround. Do not expose local lane zoom.
+   Commit `chore(core): isolate rotated track navigation`.
+2. **WebGL placement.** Pass the physical viewport from arrangement to the
+   WebGL adapter. Keep local dimensions for geometry and change the final
+   coordinate mapping for drawing and picking together. Check sprite
+   direction, clipping, tooltip hits, shared rulers and real zoom input.
+   Exercise the RefSeq and histogram examples with the internal option.
+   Commit `chore(core): exercise rotated WebGL tracks and picking`.
+
+Keep the switch internal. No new grammar, migration or release. Check
+the original SVG and static suites for regressions. Evaluate the remaining
+WebGPU, Canvas2D and axis costs before proceeding beyond these experiments.

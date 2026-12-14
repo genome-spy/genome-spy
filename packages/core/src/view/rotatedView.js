@@ -1,3 +1,4 @@
+import { propagateInteraction } from "./interactionRouting.js";
 import ContainerView from "./containerView.js";
 import { FlexDimensions } from "./layout/flexLayout.js";
 import Rectangle from "./layout/rectangle.js";
@@ -28,6 +29,13 @@ export default class RotatedView extends ContainerView {
 
     *[Symbol.iterator]() {
         if (this.track) yield this.track;
+    }
+
+    /** @param {import("../utils/interaction.js").default} event */
+    propagateInteraction(event) {
+        propagateInteraction(this, event, () =>
+            this.track.propagateInteraction(event)
+        );
     }
 
     getSize() {

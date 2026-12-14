@@ -27,6 +27,7 @@ import {
     propagateInteraction,
     propagateInteractionSurface,
 } from "../interactionRouting.js";
+import RotatedView from "../rotatedView.js";
 import UnitView from "../unitView.js";
 import { interactionToZoom } from "../zoom.js";
 import GridChild from "./gridChild.js";
@@ -2026,7 +2027,10 @@ export default class GridView extends ContainerView {
                 }
                 return zoomed || scrolledX || scrolledY;
             },
-            sameFacet ? hover : undefined,
+            // The local y encoder is a lane, not a physical zoom anchor.
+            sameFacet && !(pointedChild?.view instanceof RotatedView)
+                ? hover
+                : undefined,
             this.context.animator,
             // When dragging can scroll, lock to one axis so that a vertical
             // drag doesn't also pan horizontally (and vice versa).

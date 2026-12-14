@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
 import { getMarkXIndexScaleResolution } from "../rendering/xIndex/markXIndex.js";
+import Interaction from "../utils/interaction.js";
+import Point from "./layout/point.js";
+import { getZoomableResolutions } from "./gridView/zoomNavigationUtils.js";
 import UnitView from "./unitView.js";
 import histogram from "../../../../examples/core/vertical-tracks/marginal-histograms.json" with { type: "json" };
 import refseq from "../../../../examples/docs/examples/genomic-data/scored-refSeq-genes.json" with { type: "json" };
@@ -56,10 +59,16 @@ test("a local expression follows physical y and the actual frame through resize 
                         expr: "span(domain('x')) * height / width",
                     },
                 ],
-                data: { values: [{ pos: 9 }] },
+                data: { values: [{ pos: 9, lane: 0.2 }] },
                 mark: { type: "point", clip: true },
                 encoding: {
                     x: { field: "pos", type: "quantitative", axis: null },
+                    y: {
+                        field: "lane",
+                        type: "quantitative",
+                        scale: { domain: [0, 1] },
+                        axis: null,
+                    },
                 },
             },
         },
@@ -102,7 +111,26 @@ test("a local expression follows physical y and the actual frame through resize 
     expect(track.paramRuntime.getValue("ratio")).toBeCloseTo(
         (10 * 40) / physical.coords.height
     );
-    await scale.zoomTo([5, 10], false);
+    const targets = getZoomableResolutions(physical);
+    expect(targets.x.size).toBe(0);
+    expect(targets.y).toEqual(new Set([scale]));
+    // Screen y=175 is three quarters of the way up the locus.
+    if (!(track instanceof UnitView)) throw new Error("Missing track");
+    view.context.getCurrentHover = () => ({
+        mark: track.mark,
+        datum: { pos: 9, lane: 0.2 },
+        uniqueId: 1,
+    });
+    const point = new Point(8, 175);
+    const wheel = new WheelEvent("wheel", { deltaY: -300, cancelable: true });
+    const claim = new Interaction(point, {
+        type: "wheelclaimprobe",
+        sourceEvent: wheel,
+    });
+    view.propagateInteraction(claim);
+    expect(claim.wheelOwner).toBe(physical);
+    view.propagateInteraction(new Interaction(point, wheel));
+    expect(scale.getDomain()).toEqual([3.75, 8.75]);
     await render(220, 500);
     expect(scale.getAxisLength()).toBe(physical.coords.height);
     expect(track.paramRuntime.getValue("ratio")).toBeCloseTo(

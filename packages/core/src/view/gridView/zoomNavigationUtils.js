@@ -1,3 +1,5 @@
+import RotatedView from "../rotatedView.js";
+import { VISIT_SKIP } from "../view.js";
 import LayerView from "../layerView.js";
 import UnitView from "../unitView.js";
 import { isFacetSpec } from "../viewSpecGuards.js";
@@ -18,7 +20,11 @@ export function getZoomInteractionTarget(view, point, coords) {
         return facetCoords
             ? { view: facet.child, coords: facetCoords }
             : undefined;
-    } else if (view instanceof UnitView || view instanceof LayerView) {
+    } else if (
+        view instanceof UnitView ||
+        view instanceof LayerView ||
+        view instanceof RotatedView
+    ) {
         return { view, coords };
     }
 }
@@ -38,6 +44,12 @@ export function getZoomableResolutions(view) {
 
     // Find all resolutions (scales) that are candidates for zooming
     view.visit((v) => {
+        // Local x is the same resolution as the wrapper's physical y.
+        if (v instanceof RotatedView) {
+            const aligned = v.getScaleResolution("y");
+            if (aligned?.isZoomable()) resolutions.y.add(aligned);
+            return VISIT_SKIP;
+        }
         for (const [channel, resolutionSet] of Object.entries(resolutions)) {
             const resolution = v.getScaleResolution(channel);
             if (resolution && resolution.isZoomable()) {
