@@ -1,0 +1,52 @@
+{
+  "description": [
+    "BigWig GC content example.",
+    "Data source: UCSC hg38 GC Percent in 5-base windows (`goldenPath/hg38/bigZips/latest/hg38.gc5Base.bw`). Terms: UCSC downloadable data files are freely reusable."
+  ],
+  "assembly": "hg38",
+  "view": {
+    "stroke": "lightgray"
+  },
+  "data": {
+    "lazy": {
+      "type": "bigwig",
+      "url": "https://data.genomespy.app/genomes/hg38/hg38.gc5Base.bw"
+    }
+  },
+  "encoding": {
+    "y": {
+      "field": "score",
+      "type": "quantitative",
+      "scale": {
+        "domain": [0, 100]
+      },
+      "axis": {
+        "title": "GC (%)",
+        "grid": true,
+        "gridDash": [2, 2],
+        "tickCount": 3
+      }
+    },
+    "x": {
+      "chrom": "chrom",
+      "pos": "start",
+      "type": "locus",
+      "axis": {
+        "orient": "bottom",
+        "title": null,
+        "chromLabels": false,
+        "chromTicks": false
+      }
+    },
+    "x2": {
+      "chrom": "chrom",
+      "pos": "end"
+    }
+  },
+  "mark": {
+    "type": "rect",
+    "color": "#397b86",
+    "minWidth": 0.5
+  },
+  "height": 100
+}

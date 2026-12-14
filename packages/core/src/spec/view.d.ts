@@ -703,6 +703,13 @@ export interface UrlImport {
      * Imports a specification from the specified URL.
      */
     url: string;
+
+    /**
+     * Turn a horizontal Cartesian unit or layered track a quarter turn
+     * counterclockwise. The imported x dimension follows the parent's y scale.
+     * See [vertical tracks](../../grammar/import.md#vertical-tracks) for limits.
+     */
+    transpose?: boolean;
 }
 
 export interface TemplateImport {
@@ -711,6 +718,13 @@ export interface TemplateImport {
      * first in the current view, then ascending through ancestors.
      */
     template: string;
+
+    /**
+     * Turn a horizontal Cartesian unit or layered track a quarter turn
+     * counterclockwise. The imported x dimension follows the parent's y scale.
+     * See [vertical tracks](../../grammar/import.md#vertical-tracks) for limits.
+     */
+    transpose?: boolean;
 }
 
 export interface ImportSpec {

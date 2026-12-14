@@ -1,6 +1,6 @@
 # Reuse horizontal tracks on a vertical axis
 
-Proposed experiment for GenomeSpy Core. The public spelling and the decision to
+Import-time experiment for GenomeSpy Core. The public spelling and the decision to
 ship are open. This plan covers a prototype and the evidence needed to decide.
 
 ## Goal
@@ -55,9 +55,8 @@ mapping independent of this experiment.
   [x indexing](../../packages/core/src/rendering/xIndex/markXIndex.js) is a
   separate, lower-priority task once vertical tracks prove useful.
 
-The investigation examples under `examples/core/vertical-tracks/` are local
-worktree fixtures and are outside this commit. The milestones below use tracked
-sources and describe the comparisons so a clean checkout can reproduce them.
+The implementation uses the existing import boundary. It adds no renderer or
+interaction state. The original hand-written vertical fixtures remain local.
 
 ## Prototype contract
 
@@ -149,24 +148,24 @@ separate case. Partial editing of a two-dimensional brush is out of scope.
 
 ### 1. Prove import-time conversion on small tracks
 
-- [ ] Add the provisional option to URL and named-template imports in
+- [x] Add the provisional option to URL and named-template imports in
       [view.d.ts](../../packages/core/src/spec/view.d.ts) and one focused
       normalizer beside the factory. Start with
       [cytobands](../../examples/docs/examples/genomic-data/cytobands.json) and
       [BigWig GC](../../examples/docs/grammar/data/lazy/bigwig-gc-content.json).
       Use a shared source with an explicit thickness for the GC comparison.
-- [ ] Use a small inline template twice in one surround. Check scale identity,
+- [x] Use a small inline template twice in one surround. Check scale identity,
       independent perpendicular domains, allocated thickness, ranged labels and
       separator rules through headless layout and SVG. Cover a plain y count
       with no scale settings, reversed lanes and an explicit bottom axis. Check
       an ordinary import and a URL import with relative data. Exercise lazy y
       loading in a browser.
-- [ ] Insert and remove a named template on a live shared scale. Reject a
+- [x] Insert and remove a named template on a live shared scale. Reject a
       conflicting external perpendicular scale, a child of a triangle plot and a
       layer using `domain('x')` or layout `width`. Accept `datum.width`. Verify
       a useful error location, unchanged sibling template and no leaked members
       or subscriptions after rejection.
-- [ ] Record the experimental convention and restrictions alongside the
+- [x] Record the experimental convention and restrictions alongside the
       prototype. No existing spec needs migration.
 
 Tentative commit — `feat(core): transpose imported Cartesian tracks`

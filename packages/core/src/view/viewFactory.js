@@ -2,6 +2,7 @@ import { cloneWithSpecOrigin, inheritSpecOrigin } from "../utils/specOrigin.js";
 // eslint-disable-next-line no-unused-vars
 import View from "./view.js";
 
+import { transposeTrack } from "./transposeTrack.js";
 import UnitView from "./unitView.js";
 import LayerView from "./layerView.js";
 import ConcatView from "./concatView.js";
@@ -284,6 +285,9 @@ export class ViewFactory {
                 throw new Error("Invalid import: " + JSON.stringify(spec));
             }
 
+            if (spec.import.transpose) {
+                transposeTrack(importedSpec, dataParent);
+            }
             validator?.(importedSpec);
 
             applyParamsToImportedSpec(importedSpec, spec);
