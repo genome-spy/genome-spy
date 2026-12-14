@@ -56,6 +56,47 @@ async function checkDrawing(page, baseURL, renderer) {
                         opacity: 0.85,
                         layer: [
                             {
+                                // Only the second column of row zero is opaque.
+                                data: {
+                                    values: [
+                                        {
+                                            dimensions: {
+                                                column: {
+                                                    origin: 0,
+                                                    step: 5,
+                                                    count: 2,
+                                                },
+                                                row: {
+                                                    origin: 0,
+                                                    step: 1,
+                                                    count: 2,
+                                                },
+                                            },
+                                            fields: {
+                                                rgba: [0, 0xff00ff00, 0, 0],
+                                            },
+                                        },
+                                    ],
+                                },
+                                mark: {
+                                    type: "raster",
+                                    tooltip: { handler: "default" },
+                                },
+                                encoding: {
+                                    x: {
+                                        dimension: "column",
+                                        type: "quantitative",
+                                        axis: null,
+                                    },
+                                    y: {
+                                        dimension: "row",
+                                        type: "quantitative",
+                                        axis: null,
+                                    },
+                                    color: { field: "rgba", scale: null },
+                                },
+                            },
+                            {
                                 name: "segment",
                                 mark: {
                                     type: "rule",
@@ -126,6 +167,7 @@ async function checkDrawing(page, baseURL, renderer) {
                 engine.viewRoot.findDescendantByName("side").coords;
             const center = { x: x + width / 2, y: y + height * 0.9 };
             const picked = await engine.pick(center);
+            const cell = await engine.pick({ x: x + 45, y: y + 100 });
             const { blob } = await engine.exportRaster({ pixelRatio: 2 });
             const bitmap = await globalThis.createImageBitmap(blob);
             const ctx = new globalThis.OffscreenCanvas(
@@ -146,6 +188,11 @@ async function checkDrawing(page, baseURL, renderer) {
                 }).filter(Boolean).length;
             const widths = [redWidth(-6), redWidth(6)];
             const rule = [blue(9, 100), blue(9, 300), blue(9, 398)];
+            const green = () => {
+                const [r, g, b] = pixel(x + 45, y + 100);
+                return g - Math.max(r, b) > 150;
+            };
+            const raster = green();
             const hybrid = await engine.exportSvg({
                 rasterization: { maxVectorInstances: 0, pixelRatio: 2 },
             });
@@ -159,6 +206,9 @@ async function checkDrawing(page, baseURL, renderer) {
                 globalThis.URL.revokeObjectURL(image.src);
             }
             return {
+                raster,
+                hybridRaster: green(),
+                cell: cell.hit?.cellIndex,
                 widths,
                 rule,
                 runs: hybrid.rasterized.length,
@@ -171,6 +221,9 @@ async function checkDrawing(page, baseURL, renderer) {
             engine.destroy();
         }
     }, renderer);
+    expect(result.raster).toBe(true);
+    expect(result.hybridRaster).toBe(true);
+    expect(result.cell).toBe(1);
     expect(result.hit).toBe("arrow");
     expect(result.id).toBe("target");
     expect(result.runs).toBeGreaterThanOrEqual(2);
