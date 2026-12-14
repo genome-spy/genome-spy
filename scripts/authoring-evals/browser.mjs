@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { access, stat } from "node:fs/promises";
-import { join, resolve, sep } from "node:path";
+import { realpath } from "node:fs/promises";
+import { join } from "node:path";
 import { URL } from "node:url";
 import { chromium } from "playwright";
+import { resolveLocalFile } from "../../packages/cli/src/localFiles.js";
 
 /** @typedef {import("@genome-spy/core/types/embedApi.js").EmbedResult} EmbedResult */
 /** @typedef {import("playwright").Page} Page */
@@ -14,7 +15,8 @@ import { chromium } from "playwright";
  * @param {(page: Page, api: EmbedHandle, loaded: Set<string>) => Promise<void>} check
  */
 export async function withPreview(root, check) {
-    await access(join(root, "index.html"));
+    const projectRoot = await realpath(root);
+    await resolveLocalFile(projectRoot, "index.html");
     const browser = await chromium.launch({
         args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
     });
@@ -32,24 +34,27 @@ export async function withPreview(root, check) {
         const loaded = new Set();
         await page.route("**/*", async (route) => {
             const url = new URL(route.request().url());
-            const file = resolve(root, "." + decodeURIComponent(url.pathname));
-            if (url.origin !== origin || !file.startsWith(root + sep)) {
+            if (url.origin !== origin) {
                 errors.push("Browser resource must be local: " + url.href);
                 await route.abort();
                 return;
             }
 
-            const info = await stat(file).catch(() => undefined);
-            if (!info?.isFile()) {
+            try {
+                const { canonical } = await resolveLocalFile(
+                    projectRoot,
+                    "." + decodeURIComponent(url.pathname)
+                );
+                await route.fulfill({ path: canonical });
+                loaded.add(url.pathname);
+            } catch {
                 if (url.pathname !== "/favicon.ico") {
-                    errors.push("Missing browser resource: " + url.pathname);
+                    errors.push(
+                        "Unavailable browser resource: " + url.pathname
+                    );
                 }
                 await route.fulfill({ status: 404 });
-                return;
             }
-
-            await route.fulfill({ path: file });
-            loaded.add(url.pathname);
         });
 
         try {
