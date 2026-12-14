@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { compileExpression } from "../../../paramRuntime/expressionCompiler.js";
 import { snapshot } from "../collector.js";
 import { packRows } from "../fromRows.js";
-import { dictionaryColumn } from "../dictionaryColumn.js";
+import { dictionaryColumn, isDictionaryColumn } from "../dictionaryColumn.js";
 import { materializeRows } from "../block.js";
 import { Graph } from "../graph.js";
 import { createCategoricalCoverage } from "./categoricalCoverage.js";
@@ -34,6 +34,9 @@ test.each([false, true])(
         const [result] = collect.run([{ key: null, blocks }], {}, {});
         expect(result.blocks).toHaveLength(1);
         expect(result.blocks[0].file).toBe(file);
+        expect(isDictionaryColumn(result.blocks[0].columns.label)).toBe(
+            !plainFirst
+        );
         expect(Array.from(materializeRows(result.blocks))).toEqual(
             Array.from({ length: 128 }, (_, position) => ({
                 position,
@@ -42,6 +45,67 @@ test.each([false, true])(
         );
     }
 );
+
+test("remaps interleaved dictionary labels and preserves null bits across ties", () => {
+    const file = {};
+    const blocks = [
+        ["blue", "red", null, "blue"],
+        ["red", "green", "blue", null],
+    ].map((dictionary) => ({
+        file,
+        length: 32,
+        columns: {
+            position: Uint32Array.from({ length: 32 }, (_, i) => i),
+            label: dictionaryColumn(
+                Uint8Array.from({ length: 32 }, (_, i) => i % 4),
+                dictionary,
+                // Clear bit four in each byte. The null label itself stays valid.
+                new Uint8Array(4).fill(0xef)
+            ),
+        },
+    }));
+    const collect = createCollect({ sort: { field: "position" } });
+    const [result] = collect.run([{ key: null, blocks }], {}, {});
+    const [block] = result.blocks;
+    expect(result.blocks).toHaveLength(1);
+    expect(block.columns.label).toMatchObject({
+        kind: "dictionary",
+        codes: expect.any(Uint8Array),
+        validity: Uint8Array.from({ length: 8 }, (_, i) => (i % 2 ? 252 : 255)),
+    });
+    expect(Array.from(materializeRows(result.blocks))).toEqual(
+        Array.from(materializeRows(blocks)).sort(
+            (a, b) => Number(a.position) - Number(b.position)
+        )
+    );
+});
+
+test.each([256, 257])("gathers a union of %i labels", (size) => {
+    const file = {};
+    const blocks = [0, 128].map((start) => {
+        const length = start ? size - start : 128;
+        return {
+            file,
+            length,
+            columns: {
+                position: Uint32Array.from({ length }, (_, i) => i),
+                label: dictionaryColumn(
+                    Uint8Array.from({ length }, (_, i) => i),
+                    Array.from({ length }, (_, i) => String(i + start))
+                ),
+            },
+        };
+    });
+    const collect = createCollect({ sort: { field: "position" } });
+    const [result] = collect.run([{ key: null, blocks }], {}, {});
+    expect(result.blocks).toHaveLength(1);
+    expect(isDictionaryColumn(result.blocks[0].columns.label)).toBe(
+        size === 256
+    );
+    expect(Array.from(materializeRows(result.blocks)).at(-1).label).toBe(
+        String(size - 1)
+    );
+});
 
 test.each(
     /** @type {const} */ ([

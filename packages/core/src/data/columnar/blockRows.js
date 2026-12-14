@@ -11,6 +11,7 @@ import { hasCell, isList, isStruct, readCell } from "./nestedColumns.js";
 
 /** @typedef {import("./block.js").Block} Block */
 /** @typedef {import("./block.js").Columns} Columns */
+/** @typedef {import("./dictionaryColumn.js").Dictionary} Dictionary */
 /** @typedef {Readonly<{block: Block, index: number}>} BlockRow */
 
 /** @param {readonly Block[]} blocks @returns {IterableIterator<BlockRow>} */
@@ -86,6 +87,57 @@ export function hasDictionaryColumns(block) {
 }
 
 /**
+ * Keep shared dictionaries of any size. For distinct dictionaries, keep
+ * the union byte-sized and limit the number and total size of remap tables.
+ * @param {Block} first
+ * @param {Set<Block>} blocks
+ * @param {string} name
+ * @param {number} length
+ * @returns {{dictionary: Dictionary, remaps?: Map<Dictionary, Uint8Array>} | undefined}
+ */
+function gatherDictionary(first, blocks, name, length) {
+    const dictionary = getDictionaryColumn(first, name)?.dictionary;
+    if (!dictionary) return;
+    let shared = true;
+    for (const block of blocks) {
+        const source = getDictionaryColumn(block, name)?.dictionary;
+        if (!source) return;
+        if (source !== dictionary) shared = false;
+    }
+    if (shared) return { dictionary };
+
+    /** @type {Map<Dictionary, Uint8Array>} */
+    const remaps = new Map();
+    /** @type {Map<string | null, number>} */
+    const slots = new Map();
+    let remaining = length;
+    for (const block of blocks) {
+        const source = getDictionaryColumn(block, name).dictionary;
+        if (remaps.has(source)) continue;
+        if (
+            remaps.size === 256 ||
+            source.length > 256 ||
+            source.length > remaining
+        )
+            return;
+        remaining -= source.length;
+        const remap = new Uint8Array(source.length);
+        for (let i = 0; i < source.length; i++) {
+            const label = source[i];
+            let code = slots.get(label);
+            if (code === undefined) {
+                if (slots.size === 256) return;
+                code = slots.size;
+                slots.set(label, code);
+            }
+            remap[i] = code;
+        }
+        remaps.set(source, remap);
+    }
+    return { dictionary: Array.from(slots.keys()), remaps };
+}
+
+/**
  * Arrow batches from one file may alternate row by row after a global sort.
  * Gather the logical values when selections would produce many tiny blocks.
  * @template Row
@@ -139,17 +191,9 @@ function gatherInterleavedDictionaryRows(
     const plain = [];
     const columns = Object.fromEntries(
         names.map((name) => {
-            const dictionary = getDictionaryColumn(first, name)?.dictionary;
-            if (
-                dictionary &&
-                blocks
-                    .values()
-                    .every(
-                        (block) =>
-                            getDictionaryColumn(block, name)?.dictionary ===
-                            dictionary
-                    )
-            ) {
+            const encoding = gatherDictionary(first, blocks, name, length);
+            if (encoding) {
+                const { dictionary, remaps } = encoding;
                 const codes = allocateDictionaryCodes(
                     length,
                     dictionary.length
@@ -165,7 +209,10 @@ function gatherInterleavedDictionaryRows(
                     if (lane.validity && !isValidCode(lane.validity, row)) {
                         validity = invalidateCode(validity, length, i);
                     } else {
-                        codes[i] = lane.codes[row];
+                        const code = lane.codes[row];
+                        codes[i] = remaps
+                            ? remaps.get(lane.dictionary)[code]
+                            : code;
                     }
                 }
                 return [name, dictionaryColumn(codes, dictionary, validity)];
@@ -181,7 +228,11 @@ function gatherInterleavedDictionaryRows(
         const row = indexFor(rows[i]);
         for (const lane of plain) {
             const column = columns[lane.name];
-            if (hasCell(column, row)) lane.values[i] = readCell(column, row);
+            // Numeric sort keys in typed arrays have no holes or encoded cells.
+            if (ArrayBuffer.isView(column) && row >= 0 && row < column.length)
+                lane.values[i] = column[row];
+            else if (hasCell(column, row))
+                lane.values[i] = readCell(column, row);
             else lane.dense = false;
         }
     }
