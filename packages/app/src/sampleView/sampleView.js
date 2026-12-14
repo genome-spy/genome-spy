@@ -1,5 +1,6 @@
 import ContainerView from "@genome-spy/core/view/containerView.js";
 import { html } from "lit";
+import { lruMemoize } from "@reduxjs/toolkit";
 import { invertBandPosition } from "@genome-spy/core/scales/bandMapping.js";
 import { invertScalePosition } from "@genome-spy/core/scales/scalePosition.js";
 import {
@@ -15,8 +16,8 @@ import { readDataSourceRows } from "@genome-spy/core/data/flowInit.js";
 import { cloneWithSpecOrigin } from "@genome-spy/core/utils/specOrigin.js";
 import UnitView from "@genome-spy/core/view/unitView.js";
 import SampleGroupView from "./sampleGroupView.js";
+import { collectGroupSamples } from "./state/groupOperations.js";
 import {
-    getFlattenedGroupHierarchy,
     getNonemptyGroupPaths,
     SAMPLE_SLICE_NAME,
     sampleSlice,
@@ -170,9 +171,6 @@ export default class SampleView extends ContainerView {
         "Subtree data readiness was aborted."
     );
 
-    /** @type {(param: any) => void} */
-    #sampleHeightParam;
-
     /** @type {(value: string[]) => void} */
     #visibleSamplesParam;
 
@@ -181,9 +179,6 @@ export default class SampleView extends ContainerView {
 
     /** @type {(value: Record<string, any>) => void} */
     #visibleSampleMetadataParam;
-
-    /** @type {(value: number) => void} */
-    #scrollbarOpacitySetter;
 
     /** @type {import("@genome-spy/core/types/rendering.js").RenderingOptions[]} */
     #sampleRenderOptions = [];
@@ -597,7 +592,10 @@ export default class SampleView extends ContainerView {
                 this.#preparedLayoutHeight || this.childCoords.height,
             getSummaryHeight: () => this.#summaryHeight,
             onLocationUpdate: ({ sampleHeight }) => {
-                this.#sampleHeightParam?.(sampleHeight);
+                this.#gridChild?.view.paramRuntime.setValue(
+                    "height",
+                    sampleHeight
+                );
                 this.#syncRowScale();
             },
             viewContext: this.context,
@@ -716,9 +714,6 @@ export default class SampleView extends ContainerView {
         );
         this.#initializingChildren.length = 0;
 
-        this.#sampleHeightParam = (value) => {
-            this.#gridChild.view.paramRuntime.setValue("height", value);
-        };
         this.#updateVisibleSamplesParam();
 
         /**
@@ -785,21 +780,13 @@ export default class SampleView extends ContainerView {
 
             event.stopPropagation();
         };
-        this.#sidebarView.addInteractionListener(
-            "wheel",
-            stopSidebarZoomInteraction,
-            true
-        );
-        this.#sidebarView.addInteractionListener(
-            "mousedown",
-            stopSidebarZoomInteraction,
-            true
-        );
-        this.#sidebarView.addInteractionListener(
-            "touchgesture",
-            stopSidebarZoomInteraction,
-            true
-        );
+        for (const type of ["wheel", "mousedown", "touchgesture"]) {
+            this.#sidebarView.addInteractionListener(
+                type,
+                stopSidebarZoomInteraction,
+                true
+            );
+        }
 
         this.#gridChild.scrollbars.vertical = new Scrollbar(
             this.#gridChild,
@@ -811,12 +798,6 @@ export default class SampleView extends ContainerView {
                 },
             }
         );
-        this.#scrollbarOpacitySetter = (value) => {
-            this.#gridChild.scrollbars.vertical.paramRuntime.setValue(
-                "scrollbarOpacity",
-                value
-            );
-        };
 
         await this.#createSummaryViews();
         await this.sampleGroupView.initializeChildren();
@@ -1055,16 +1036,11 @@ export default class SampleView extends ContainerView {
         return this.provenance.getPresentState()[SAMPLE_SLICE_NAME];
     }
 
-    get leafSamples() {
-        // TODO: Memoize using createSelector or something
-        const sampleGroups =
-            /** @type {import("./state/sampleState.js").SampleGroup[]} */ (
-                getFlattenedGroupHierarchy(this.sampleHierarchy).map((path) =>
-                    path.at(-1)
-                )
-            );
+    // Keep only the current display order, independent of the undo history.
+    #selectLeafSamples = lruMemoize(collectGroupSamples);
 
-        return sampleGroups.map((sampleGroup) => sampleGroup.samples).flat();
+    get leafSamples() {
+        return this.#selectLeafSamples(this.sampleHierarchy.rootGroup);
     }
 
     /**
@@ -1443,7 +1419,10 @@ export default class SampleView extends ContainerView {
             notify: false,
             syncSmoother: true,
         });
-        this.#scrollbarOpacitySetter(this.locationManager.getPeekState());
+        vScrollbar.paramRuntime.setValue(
+            "scrollbarOpacity",
+            this.locationManager.getPeekState()
+        );
     };
 
     /** @returns {boolean} */
@@ -2000,34 +1979,18 @@ export default class SampleView extends ContainerView {
             }
 
             if (inMainPane) {
-                propagateInteractionSurface(
-                    event,
-                    () => true,
-                    () => this.#gridChild.view.propagateInteraction(event),
-                    () =>
-                        interactionToZoom(
-                            event,
-                            mainPaneZoomCoords,
-                            (zoomEvent) =>
-                                this.#handleZoom(
-                                    mainPaneZoomCoords,
-                                    this.#gridChild.view,
-                                    zoomEvent
-                                ),
-                            this.context.getCurrentHover(),
-                            this.context.animator
-                        )
-                );
-            } else if (inMainPaneZoomSurface) {
+                this.#gridChild.view.propagateInteraction(event);
+                if (event.stopped) {
+                    return;
+                }
+            }
+
+            if (inMainPane || inMainPaneZoomSurface) {
                 interactionToZoom(
                     event,
                     mainPaneZoomCoords,
                     (zoomEvent) =>
-                        this.#handleZoom(
-                            mainPaneZoomCoords,
-                            this.#gridChild.view,
-                            zoomEvent
-                        ),
+                        this.#handleZoom(mainPaneZoomCoords, zoomEvent),
                     this.context.getCurrentHover(),
                     this.context.animator
                 );
@@ -2048,11 +2011,10 @@ export default class SampleView extends ContainerView {
     /**
      *
      * @param {import("@genome-spy/core/view/layout/rectangle.js").default} coords Coordinates
-     * @param {View} view
      * @param {import("@genome-spy/core/view/zoom.js").ZoomEvent} zoomEvent
      * @returns {boolean} `true` when the pane supports zooming
      */
-    #handleZoom(coords, view, zoomEvent) {
+    #handleZoom(coords, zoomEvent) {
         const resolution = this.#gridChild.view.getScaleResolution("x");
         if (!resolution || !resolution.isZoomable()) {
             return false;

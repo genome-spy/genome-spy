@@ -301,23 +301,23 @@ export function ungroup(rootGroup, level) {
     applyToGroupParentsAtLevel(rootGroup, level, (parent) => {
         const tempGroup = /** @type {unknown} */ (parent);
         const sampleGroup = /** @type {SampleGroup} */ (tempGroup);
-        sampleGroup.samples = parent.groups.flatMap((group) =>
-            collectGroupSamples(group)
-        );
+        sampleGroup.samples = collectGroupSamples(parent);
         delete parent.groups;
     });
 }
 
 /**
  * @param {Group} group
+ * @param {string[]} [samples]
  * @returns {string[]}
  */
-function collectGroupSamples(group) {
+export function collectGroupSamples(group, samples = []) {
     if (isGroupGroup(group)) {
-        return group.groups.flatMap((child) => collectGroupSamples(child));
+        for (const child of group.groups) collectGroupSamples(child, samples);
+    } else {
+        for (const id of group.samples) samples.push(id);
     }
-
-    return group.samples;
+    return samples;
 }
 
 /**

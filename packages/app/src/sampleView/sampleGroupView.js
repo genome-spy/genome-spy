@@ -2,8 +2,7 @@ import { updateViewDataset } from "@genome-spy/core/view/viewMutationApi.js";
 import LayerView from "@genome-spy/core/view/layerView.js";
 import { contextMenu } from "../utils/ui/contextMenu.js";
 import { iterateGroupHierarchy } from "./state/sampleSlice.js";
-import { isString } from "vega-util";
-import { render } from "lit";
+import templateResultToString from "../utils/templateResultToString.js";
 import { showRetainGroupsByRankDialog } from "./groupDialogs/retainGroupsByRankDialog.js";
 import { showRetainGroupsBySizeDialog } from "./groupDialogs/retainGroupsBySizeDialog.js";
 import { faFilter, faObjectGroup } from "@fortawesome/free-solid-svg-icons";
@@ -42,16 +41,7 @@ export default class SampleGroupView extends LayerView {
                     tooltip: null,
                 },
                 encoding: {
-                    text: { field: "_title" },
-                    opacity: {
-                        field: "_NA",
-                        type: "nominal",
-                        scale: {
-                            type: "ordinal",
-                            domain: [false, true],
-                            range: [1.0, 0.3],
-                        },
-                    },
+                    text: { expr: "datum.title || datum.name" },
                 },
             },
         ];
@@ -70,27 +60,6 @@ export default class SampleGroupView extends LayerView {
 
             datasets: { groups: [] },
             data: { name: "groups" },
-
-            transform: [
-                { type: "filter", expr: "datum._depth > 0" },
-                {
-                    type: "formula",
-                    as: "_title",
-                    // The following fails if title is zero (number).
-                    // TODO: Implement isValid() from https://github.com/vega/vega/tree/main/packages/vega-functions
-                    expr: "datum.title || datum.name",
-                },
-                {
-                    type: "formula",
-                    as: "_NA",
-                    expr: "datum._title === null",
-                },
-                {
-                    type: "formula",
-                    as: "_title",
-                    expr: "datum._title !== null ? datum._title: 'NA'",
-                },
-            ],
 
             encoding: {
                 // Structural group intervals share the App row camera with
@@ -301,29 +270,27 @@ export default class SampleGroupView extends LayerView {
     }
 
     updateGroups() {
-        const groupLocations =
-            this.sampleView.locationManager.getLocations()?.groups ?? [];
-        const hasVisibleGroups = groupLocations.some((g) => g.key.depth > 0);
-
-        this.#setGroupColumnVisibility(hasVisibleGroups);
+        const groups = (
+            this.sampleView.locationManager.getLocations()?.groups ?? []
+        ).filter(({ key }) => key.depth > 0);
+        this.#setGroupColumnVisibility(groups.length > 0);
 
         const attributeTitles = this.#getAttributeTitles();
 
-        const data = groupLocations.map((g) => ({
-            ...this.sampleView.locationManager.getGroupSampleBounds(
-                g.key.group
-            ),
-            _depth: g.key.depth,
-            _rawGroup: g.key.group,
-            attribute: attributeTitles[g.key.depth],
-            // Name identifies a group
-            name: g.key.group.name,
-            // Formulas require a consistent row shape even when title equals name.
-            title: g.key.group.title,
-            ...(g.key.group.generatedTitle
-                ? { interval: g.key.group.generatedTitle }
+        const data = groups.map(({ key }) => ({
+            startRank: key.startRank,
+            endRank: key.endRank,
+            firstLeaf: key.firstLeaf,
+            lastLeaf: key.lastLeaf,
+            _depth: key.depth,
+            _rawGroup: key.group,
+            attribute: attributeTitles[key.depth],
+            name: key.group.name,
+            title: key.group.title,
+            ...(key.group.generatedTitle
+                ? { interval: key.group.generatedTitle }
                 : {}),
-            n: g.key.n,
+            n: key.n,
         }));
 
         updateViewDataset(this, "groups", data);
@@ -342,29 +309,20 @@ export default class SampleGroupView extends LayerView {
     }
 
     #getAttributeTitles() {
-        // Titles may be Lit's TemplateResults, which must be converted to strings.
-        const div = document.createElement("div");
+        const { groupMetadata } = this.sampleView.sampleHierarchy;
+        const titles = groupMetadata.map(({ attribute }) => {
+            const { title } =
+                this.sampleView.compositeAttributeInfoSource.getAttributeInfo(
+                    attribute
+                );
+            if (!title) return "unknown";
+            return typeof title === "string"
+                ? title
+                : templateResultToString(title);
+        });
 
-        return [null, ...this.sampleView.sampleHierarchy.groupMetadata].map(
-            (entry) => {
-                if (!entry) {
-                    return "unknown";
-                }
-                const title =
-                    this.sampleView.compositeAttributeInfoSource.getAttributeInfo(
-                        entry.attribute
-                    ).title;
-
-                if (!title) {
-                    return "unknown";
-                } else if (isString(title)) {
-                    return title;
-                } else {
-                    render(title, div);
-                    return div.textContent.replace(/\s+/g, " ").trim();
-                }
-            }
-        );
+        // Group depths start at one.
+        return ["unknown", ...titles];
     }
 }
 
