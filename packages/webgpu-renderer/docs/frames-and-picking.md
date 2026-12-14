@@ -44,8 +44,9 @@ renderer.render({
 
 Specify scale ranges and directional visibility in local pixels. Keep the
 viewport, scissor, compositing bounds and picking coordinates in canvas pixels.
-A draw does not rescale retained pixel ranges to fit a new panel. Rotated
-draws currently require marks without placement sets.
+A draw does not rescale retained pixel ranges to fit a new panel. Placement
+rectangles and clipping axes turn with the mark. For example, clipping to
+local `"x"` limits the vertical extent of a quarter-turned placement.
 
 ## Reusing marks across panels
 

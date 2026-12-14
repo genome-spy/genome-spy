@@ -1304,7 +1304,8 @@ export type DrawCommand = {
      * "identity". With "rotate-90-ccw", local width is viewport.height and
      * local height is viewport.width. Local (u, v) maps to (x + v, y + height - u).
      * Scale ranges and visibleRange stay local. Scissors and scope bounds stay
-     * in canvas coordinates. Rotated draws do not support placement sets.
+     * in canvas coordinates. Placement rectangles and clipToPlacement axes
+     * are relative to the local draw before rotation.
      */
     orientation?: "identity" | "rotate-90-ccw";
     /** Logical-pixel clipping rectangle in canvas coordinates. Defaults to the full canvas. */

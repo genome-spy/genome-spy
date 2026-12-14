@@ -1124,11 +1124,6 @@ export class Renderer {
         if (!rotated && orientation !== "identity") {
             throw new RendererError("Unknown draw orientation: " + orientation);
         }
-        if (rotated && command.placement) {
-            throw new RendererError(
-                "Rotated draws do not support placement sets."
-            );
-        }
         const viewport = { ...(command.viewport ?? canvas) };
         assertRect("viewport", viewport, true);
 
@@ -1194,21 +1189,28 @@ export class Renderer {
             if (index !== undefined && placement.clipToPlacement) {
                 const base = index * 4;
                 const rectangles = set._rectangles;
-                const placementRect = {
-                    x: viewport.x + rectangles[base] * viewport.width,
-                    y: viewport.y + rectangles[base + 1] * viewport.height,
-                    width: rectangles[base + 2] * viewport.width,
-                    height: rectangles[base + 3] * viewport.height,
-                };
+                // Placement rectangles and clip axes are local to the draw.
+                // Convert to normalized canvas axes before intersecting scissors.
+                const u = rectangles[base],
+                    v = rectangles[base + 1];
+                const w = rectangles[base + 2],
+                    h = rectangles[base + 3];
                 const clip = placement.clipToPlacement;
+                const clipX = clip.includes(rotated ? "y" : "x");
+                const clipY = clip.includes(rotated ? "x" : "y");
                 scissor = intersectRects(scissor, {
-                    x: clip.includes("x") ? placementRect.x : canvas.x,
-                    y: clip.includes("y") ? placementRect.y : canvas.y,
-                    width: clip.includes("x")
-                        ? placementRect.width
+                    x: clipX
+                        ? viewport.x + (rotated ? v : u) * viewport.width
+                        : canvas.x,
+                    y: clipY
+                        ? viewport.y +
+                          (rotated ? 1 - u - w : v) * viewport.height
+                        : canvas.y,
+                    width: clipX
+                        ? (rotated ? h : w) * viewport.width
                         : canvas.width,
-                    height: clip.includes("y")
-                        ? placementRect.height
+                    height: clipY
+                        ? (rotated ? w : h) * viewport.height
                         : canvas.height,
                 });
             }

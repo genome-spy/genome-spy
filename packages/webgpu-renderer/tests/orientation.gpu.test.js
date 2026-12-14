@@ -88,3 +88,83 @@ test("one retained triangle turns with its draw through clipping, opacity, picki
     expect(base).toBeGreaterThan(100);
     expect(tip).toBe(0);
 });
+
+test("local placement clips turn with retained draws and instances", async ({
+    page,
+}) => {
+    await ensureWebGPU(page);
+    const result = await page.evaluate(async () => {
+        const { createRenderer } = await import("/src/index.js");
+        const { rectMark } = await import("/src/marks/rect.js");
+        const canvas = document.createElement("canvas");
+        canvas.width = 240;
+        canvas.height = 320;
+        const renderer = await createRenderer(canvas);
+        renderer.updateGlobals({ width: 120, height: 160, dpr: 2 });
+        const set = renderer.createPlacementSet({
+            rectangles: new Float32Array([0.25, 0.5, 0.5, 0.25]),
+        });
+        const viewport = { x: 20, y: 12, width: 64, height: 128 };
+        const results = [];
+        for (const perDraw of [true, false]) {
+            const mark = renderer.createMark(rectMark, {
+                count: 1,
+                placementIndex: perDraw
+                    ? { source: "draw" }
+                    : { data: new Uint32Array([0]), type: "u32" },
+                channels: {
+                    uniqueId: { value: 42, type: "u32" },
+                    x: { value: 0, scale: undefined },
+                    x2: { value: 160, scale: undefined },
+                    y: { value: 0, scale: undefined },
+                    y2: { value: 96, scale: undefined },
+                    fill: { value: [1, 0, 0, 1] },
+                },
+            });
+            const draw = {
+                mark,
+                viewport,
+                orientation: "rotate-90-ccw",
+                placement: {
+                    set,
+                    index: perDraw ? 0 : undefined,
+                    clipToPlacement: "x",
+                },
+            };
+            const frame = {
+                items: [{ bounds: viewport, opacity: 0.5, items: [draw] }],
+            };
+            renderer.render(frame);
+            // After turning, x spans 52..76, y is clipped to 44..108.
+            const ctx = new OffscreenCanvas(240, 320).getContext("2d");
+            ctx.drawImage(canvas, 0, 0);
+            const red = (x, y) => {
+                const [r, , b] = ctx.getImageData(x * 2, y * 2, 1, 1).data;
+                return r - b > 90;
+            };
+            const pixels = [red(56, 60), red(72, 60), red(56, 36)];
+            const hits = await Promise.all(
+                [
+                    [56, 60],
+                    [72, 60],
+                    [56, 36],
+                ].map(([x, y]) => renderer.pick(x, y))
+            );
+            set.replace({ rectangles: new Float32Array([0, 0, 0.5, 0.25]) });
+            renderer.render(frame);
+            const moved = await renderer.pick(26, 104);
+            results.push({ pixels, hits, moved });
+            set.replace({
+                rectangles: new Float32Array([0.25, 0.5, 0.5, 0.25]),
+            });
+        }
+        renderer.destroy();
+        return results;
+    });
+    for (const entry of result)
+        expect(entry).toEqual({
+            pixels: [true, true, false],
+            hits: [42, 42, null],
+            moved: 42,
+        });
+});

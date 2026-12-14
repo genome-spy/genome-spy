@@ -892,6 +892,11 @@ struct Globals {
 
 @group(0) @binding(0) var<uniform> globals: Globals;
 
+// Fragment positions are relative to the active attachment in device pixels.
+fn localTargetPixel(position: vec2<f32>) -> vec2<f32> {
+    return select(position, vec2<f32>(globals.renderTargetSize.x * globals.dpr - position.y, position.x), globals.quarterTurn != 0u);
+}
+
 fn targetUnitToClip(unit: vec2<f32>) -> vec2<f32> {
     let clip = unit * vec2<f32>(2.0, -2.0) + vec2<f32>(-1.0, 1.0);
     return select(clip, vec2<f32>(-clip.y, clip.x), globals.quarterTurn != 0u);
@@ -953,10 +958,7 @@ fn applyPlacementPixel(pixel: vec2<f32>, i: u32) -> vec2<f32> {
 }
 
 fn isInsidePlacementClip(position: vec4<f32>, placementClip: vec4<f32>) -> bool {
-    // TODO: Add the crop origin before comparing against canvas-space bounds.
-    // An offset opacity group can lose marks with clipToPlacement enabled.
-    // GenomeSpy's view adapter currently leaves this option unset.
-    let logicalPosition = position.xy / globals.dpr;
+    let logicalPosition = globals.renderTargetOrigin + localTargetPixel(position.xy) / globals.dpr;
     return ((globals.placementClipMode & 1u) == 0u ||
         (logicalPosition.x >= placementClip.x && logicalPosition.x <= placementClip.z)) &&
         ((globals.placementClipMode & 2u) == 0u ||

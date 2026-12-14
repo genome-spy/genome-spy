@@ -334,7 +334,7 @@ fn rasterRowColor(in: VSOut, x: AxisSamples, row: u32) -> vec4<f32> {
 }
 
 fn shade(in: VSOut) -> vec4<f32> {
-    let pixel = select(in.pos.xy, vec2<f32>(globals.renderTargetSize.x * globals.dpr - in.pos.y, in.pos.x), globals.quarterTurn != 0u);
+    let pixel = localTargetPixel(in.pos.xy);
 #if defined(PLACEMENT_ENABLED)
     if (!isInsidePlacementClip(in.pos, in.placementClip)) { discard; }
 #endif
