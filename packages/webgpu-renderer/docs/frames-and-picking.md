@@ -21,6 +21,32 @@ Pass `onInvalidate` to `createRenderer` to schedule a new frame when
 asynchronous work, such as text atlas preparation, completes. The host submits
 that frame.
 
+## Turning a draw
+
+A retained mark can appear in both a horizontal and a vertical panel. These
+draws use the same local coordinates, 240 pixels across and 60 pixels down.
+The second draw turns the entire geometry a quarter turn counterclockwise.
+A right-pointing triangle points up and its local origin moves to the bottom
+left of the second viewport.
+
+```js
+renderer.render({
+  draws: [
+    { mark, viewport: { x: 20, y: 20, width: 240, height: 60 } },
+    {
+      mark,
+      viewport: { x: 280, y: 20, width: 60, height: 240 },
+      orientation: "rotate-90-ccw",
+    },
+  ],
+});
+```
+
+Specify scale ranges and directional visibility in local pixels. Keep the
+viewport, scissor, compositing bounds and picking coordinates in canvas pixels.
+A draw does not rescale retained pixel ranges to fit a new panel. Rotated
+draws currently require marks without placement sets.
+
 ## Reusing marks across panels
 
 Use `renderer.createPlacementSet({ rectangles })` to retain normalized

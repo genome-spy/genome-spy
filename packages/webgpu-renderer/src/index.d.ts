@@ -1299,6 +1299,14 @@ export type DrawCommand = {
      * Defaults to the full logical canvas.
      */
     viewport?: DrawRect;
+    /**
+     * Turn the completed draw inside its canvas-space viewport. Defaults to
+     * "identity". With "rotate-90-ccw", local width is viewport.height and
+     * local height is viewport.width. Local (u, v) maps to (x + v, y + height - u).
+     * Scale ranges and visibleRange stay local. Scissors and scope bounds stay
+     * in canvas coordinates. Rotated draws do not support placement sets.
+     */
+    orientation?: "identity" | "rotate-90-ccw";
     /** Logical-pixel clipping rectangle in canvas coordinates. Defaults to the full canvas. */
     scissor?: DrawRect;
     /** Optional directional culling bounds in logical pixels. Point marks use quad overlap. */

@@ -334,6 +334,8 @@ export class Renderer {
     /** @type {ReturnType<typeof createGlobalUniformStaging>} */
     #globalUniformStaging;
 
+    #localBounds = { x: 0, y: 0, width: 0, height: 0 };
+
     /** @type {GPUBuffer} */
     #globalUniformBuffer;
 
@@ -571,7 +573,16 @@ export class Renderer {
     #stageDrawGlobals(draw, target, picking, compactionScissor) {
         const { floats, integers } = this.#globalUniformStaging;
         const { width, height, dpr } = this._globals;
-        const { viewport, visibleRange } = draw;
+        const { viewport, visibleRange, rotated } = draw;
+        // Express the canvas and active attachment in the draw's axes. This
+        // keeps clipping and pixel arithmetic local until the final projection.
+        if (rotated && compactionScissor) {
+            compactionScissor = localRect(
+                compactionScissor,
+                height * dpr,
+                this.#localBounds
+            );
+        }
         const offset = (draw.uniformIndex * this.#globalUniformStride) / 4;
         floats[offset] = viewport.width;
         floats[offset + 1] = viewport.height;
@@ -600,18 +611,22 @@ export class Renderer {
         floats[offset + 8] = cullX ? 1 : 0;
         floats[offset + 9] = cullY ? 1 : 0;
         integers[offset + 10] = draw.firstInstance;
+        integers[offset + 11] = rotated ? 1 : 0;
         floats[offset + 12] = viewport.x;
         floats[offset + 13] = viewport.y;
-        floats[offset + 14] = width;
-        floats[offset + 15] = height;
+        floats[offset + 14] = rotated ? height : width;
+        floats[offset + 15] = rotated ? width : height;
         integers[offset + 16] = draw.placement?.index ?? 0;
         integers[offset + 17] = draw.placement?.clipMode ?? 0;
         integers[offset + 18] = draw.placement?.count ?? 0;
         integers[offset + 19] = picking ? 0 : draw.orderPass;
-        floats[offset + 20] = target.x / dpr;
-        floats[offset + 21] = target.y / dpr;
-        floats[offset + 22] = target.width / dpr;
-        floats[offset + 23] = target.height / dpr;
+        const attachment = rotated
+            ? localRect(target, height * dpr, this.#localBounds)
+            : target;
+        floats[offset + 20] = attachment.x / dpr;
+        floats[offset + 21] = attachment.y / dpr;
+        floats[offset + 22] = attachment.width / dpr;
+        floats[offset + 23] = attachment.height / dpr;
     }
 
     /** @param {number} drawCount */
@@ -1104,6 +1119,16 @@ export class Renderer {
             throw new RendererError(`No such mark: ${markId}`);
         }
 
+        const { orientation = "identity" } = command;
+        const rotated = orientation === "rotate-90-ccw";
+        if (!rotated && orientation !== "identity") {
+            throw new RendererError("Unknown draw orientation: " + orientation);
+        }
+        if (rotated && command.placement) {
+            throw new RendererError(
+                "Rotated draws do not support placement sets."
+            );
+        }
         const viewport = { ...(command.viewport ?? canvas) };
         assertRect("viewport", viewport, true);
 
@@ -1201,7 +1226,10 @@ export class Renderer {
             requiredSampleCount: mark.antialiasing === "multisample" ? 4 : 1,
             uniformIndex,
             markId,
-            viewport,
+            rotated,
+            viewport: rotated
+                ? localRect(viewport, canvas.height, viewport)
+                : viewport,
             scissor,
             visibleRange: normalizeVisibleRange(command.visibleRange, canvas),
             firstInstance: resolvedRange.firstInstance,
@@ -1960,6 +1988,7 @@ function wrapMethod(target, name, before) {
  *   type: "draw",
  *   requiredSampleCount: 1 | 4,
  *   markId: import("./index.d.ts").MarkId,
+ *   rotated: boolean,
  *   viewport: import("./index.d.ts").DrawRect,
  *   scissor: import("./index.d.ts").DrawRect,
  *   visibleRange: import("./index.d.ts").DrawVisibleRange,
@@ -2105,6 +2134,20 @@ function normalizeVisibleRange(visibleRange, canvas) {
     }
 
     return visibleRange;
+}
+
+/**
+ * Inverse of a counterclockwise quarter turn in top-left pixel coordinates.
+ * @param {import("./index.d.ts").DrawRect} rect
+ * @param {number} canvasHeight In the same units as rect.
+ * @param {import("./index.d.ts").DrawRect} out
+ */
+function localRect({ x, y, width, height }, canvasHeight, out) {
+    out.x = canvasHeight - y - height;
+    out.y = x;
+    out.width = height;
+    out.height = width;
+    return out;
 }
 
 /**

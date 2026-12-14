@@ -273,6 +273,19 @@ test("large circle draws preserve visibility and stable paint order", async ({
             ]);
             xScale.update({ domain: [0, size] });
 
+            // Local (44,32) maps to (32,32) while the other rows move
+            // outside the narrow horizontal scissor. The GPU culls in local axes.
+            const turned = {
+                ...draw,
+                orientation: /** @type {const} */ ("rotate-90-ccw"),
+                compactVisibility: /** @type {const} */ ("scissor"),
+                viewport: { x: 0, y: 16, width: 40, height: 60 },
+                scissor: { x: 0, y: 28, width: 64, height: 8 },
+            };
+            const rotated = await render([turned]);
+            renderer.renderPicking({ draws: [turned] });
+            const rotatedPick = await renderer.pick(32, 32);
+
             const beforeViewport = dispatches;
             renderer.renderPicking({
                 draws: [{ ...draw, visibleRange: { ...visibleRange, x2: 38 } }],
@@ -309,6 +322,8 @@ test("large circle draws preserve visibility and stable paint order", async ({
                     edgeInstances,
                     edgePick,
                     edgePickBuild,
+                    rotated,
+                    rotatedPick,
                     panned,
                     pannedDirect,
                     viewportPick,
@@ -390,12 +405,17 @@ test("large circle draws preserve visibility and stable paint order", async ({
         edgeInstances: 6,
         edgePick: 6,
         edgePickBuild: 0,
+        rotatedPick: 7,
         viewportPick: null,
         viewportBuild: 3,
         thresholdPick: null,
         restored: 4,
         changedData: null,
         repeated: 0,
+    });
+    expect(result.visibility.rotated).toEqual({
+        pixels: [128, 0, 0, 128, 0, 0, 0, 0, 0, 0, 0, 0],
+        indirect: 1,
     });
     expect(result.visibility.panned).toEqual({
         pixels: result.visibility.pannedDirect.pixels,

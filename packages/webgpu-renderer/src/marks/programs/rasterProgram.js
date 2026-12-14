@@ -276,7 +276,7 @@ fn vs_main(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> VS
     out.cellsPerPixel = shape / span;
     let source = mix(clipStart, clipEnd, vertices[v]);
     let pixel = ${triangle ? "vec2<f32>(0.5 * (source.x + source.y), out.triangle.x + 0.5 * out.triangle.y * (source.x - source.y))" : "source"};
-    out.pos = vec4<f32>(pixel / targetSize * vec2<f32>(2.0, -2.0) + vec2<f32>(-1.0, 1.0), 0.0, 1.0);
+    out.pos = vec4<f32>(targetUnitToClip(pixel / targetSize), 0.0, 1.0);
 #if defined(PLACEMENT_ENABLED)
     out.placementClip = placementClipBounds(i);
 #endif
@@ -334,6 +334,7 @@ fn rasterRowColor(in: VSOut, x: AxisSamples, row: u32) -> vec4<f32> {
 }
 
 fn shade(in: VSOut) -> vec4<f32> {
+    let pixel = select(in.pos.xy, vec2<f32>(globals.renderTargetSize.x * globals.dpr - in.pos.y, in.pos.x), globals.quarterTurn != 0u);
 #if defined(PLACEMENT_ENABLED)
     if (!isInsidePlacementClip(in.pos, in.placementClip)) { discard; }
 #endif
@@ -346,14 +347,14 @@ fn shade(in: VSOut) -> vec4<f32> {
 ${
     triangle
         ? /* wgsl */ `
-    if (any(in.pos.xy < in.triangleClip.xy) || any(in.pos.xy >= in.triangleClip.zw)) { discard; }
-    let separation = (in.pos.y - in.triangle.x) * in.triangle.y;
-    let source = in.pos.x + vec2<f32>(separation, -separation);
+    if (any(pixel < in.triangleClip.xy) || any(pixel >= in.triangleClip.zw)) { discard; }
+    let separation = (pixel.y - in.triangle.x) * in.triangle.y;
+    let source = pixel.x + vec2<f32>(separation, -separation);
     let center = (source - in.anchorPixel) * in.cellsPerPixel;
     return rasterCenterColor(in, center);
 `
         : /* wgsl */ `
-    let center = (in.pos.xy - in.anchorPixel) * in.cellsPerPixel;
+    let center = (pixel - in.anchorPixel) * in.cellsPerPixel;
     if (pickingEnabled) { return rasterCenterColor(in, center); }
     let width = abs(in.cellsPerPixel);
     let x = rasterAxisSamples(center.x, width.x, in.anchor.x, in.grid.x);

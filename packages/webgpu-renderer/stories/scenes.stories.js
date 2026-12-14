@@ -1,4 +1,5 @@
 import { renderScene } from "./sceneRunner.js";
+import runOrientationScene from "../examples/orientationScene.js";
 import runBasicScene from "../examples/basicScene.js";
 import runHatchScene from "../examples/hatchScene.js";
 import runBarScene from "../examples/barScene.js";
@@ -482,4 +483,8 @@ export const OrthogonalLinks = withSource("runOrthogonalLinkScene", null, {
         opacity: { control: { type: "range", min: 0.1, max: 1, step: 0.1 } },
     },
     render: (args) => renderScene(runOrthogonalLinkScene, args),
+});
+
+export const DrawOrientation = withSource("runOrientationScene", null, {
+    render: () => renderScene(runOrientationScene, {}),
 });
