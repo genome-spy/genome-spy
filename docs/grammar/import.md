@@ -74,23 +74,22 @@ EXAMPLE examples/docs/grammar/import/named-template-repeat.json height=250
 
 ## Vertical tracks
 
-Use the same horizontal track above and to the left of a matrix. In this
-[`surround`](./composition/surround.md) fragment, the top track follows the
-matrix's x scale and the left track follows its y scale.
+Set `"transpose": true` inside `import` to reuse a horizontal track vertically.
+This [surround](./composition/surround.md) imports the same cytoband and
+RefSeq gene tracks twice. The top tracks follow the x scale. The transposed
+tracks on the left follow the y scale.
 
-```json
-{
-  "surround": {
-    "top": [{ "name": "columns", "import": { "url": "tracks/genes.json" } }],
-    "left": [
-      {
-        "name": "rows",
-        "import": { "url": "tracks/genes.json", "transpose": true }
-      }
-    ]
-  }
-}
-```
+Both axes initially show 0.5–11.5 Mb on chromosome 17 in hg38. Move the
+pointer over the center to compare positions. The diagonal connects matching
+coordinates. Zoom over the top or left tracks to change one axis at a time.
+
+EXAMPLE examples/docs/grammar/import/vertical-tracks.json height=540 spechidden
+
+!!! disclaimer ""
+
+    See the [cytoband](../examples/genomic-data/cytobands.md) and
+    [RefSeq gene annotation](../examples/genomic-data/refseq-genes.md)
+    examples for data sources and applicable disclaimers.
 
 For a named template, use
 `"import": { "template": "genes", "transpose": true }`. The turn is always 90

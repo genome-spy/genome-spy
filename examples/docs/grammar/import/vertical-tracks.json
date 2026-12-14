@@ -1,0 +1,111 @@
+{
+  "description": "Cytobands and RefSeq genes on both axes",
+
+  "assembly": "hg38",
+
+  "scales": {
+    "x": {
+      "type": "locus",
+      "domain": [
+        { "chrom": "chr17", "pos": 500000 },
+        { "chrom": "chr17", "pos": 11500000 }
+      ]
+    },
+    "y": {
+      "type": "locus",
+      "domain": [
+        { "chrom": "chr17", "pos": 500000 },
+        { "chrom": "chr17", "pos": 11500000 }
+      ]
+    }
+  },
+
+  "spacing": 4,
+
+  "surround": {
+    "top": [
+      {
+        "name": "topBands",
+        "import": { "url": "docs/examples/genomic-data/cytobands.json" }
+      },
+      {
+        "name": "topGenes",
+        "import": {
+          "url": "docs/examples/genomic-data/scored-refSeq-genes.json"
+        }
+      }
+    ],
+    "left": [
+      {
+        "name": "leftBands",
+        "import": {
+          "url": "docs/examples/genomic-data/cytobands.json",
+          "transpose": true
+        }
+      },
+      {
+        "name": "leftGenes",
+        "import": {
+          "url": "docs/examples/genomic-data/scored-refSeq-genes.json",
+          "transpose": true
+        }
+      }
+    ]
+  },
+
+  "spec": {
+    "height": 380,
+    "axes": {
+      "x": { "title": null },
+      "y": { "title": null, "orient": "right" }
+    },
+    "view": { "stroke": "#c2cbd2" },
+    "params": [
+      {
+        "name": "position",
+        "ruler": {
+          "encodings": ["x", "y"],
+          "mark": { "stroke": "#577483", "strokeDash": [4, 3] }
+        }
+      }
+    ],
+    "data": { "lazy": { "type": "axisGenome", "channel": "x" } },
+    "mark": {
+      "type": "rule",
+      "color": "#527d99",
+      "clip": true,
+      "tooltip": null
+    },
+    "encoding": {
+      "x": { "field": "continuousStart", "type": "locus" },
+      "x2": { "field": "continuousEnd" },
+      "y": {
+        "field": "continuousStart",
+        "type": "locus"
+      },
+      "y2": { "field": "continuousEnd" }
+    },
+
+    "config": {
+      "axisLocus": {
+        "labels": true,
+        "ticks": true,
+        "domain": true,
+        "chromLabels": true,
+        "maxExtent": 45
+      }
+    }
+  },
+
+  "config": {
+    "axisLocus": {
+      "domain": false,
+      "labels": false,
+      "ticks": false,
+      "chromLabels": false,
+      "chromTicks": false,
+      "minExtent": 0,
+      "maxExtent": 0
+    }
+  }
+}
