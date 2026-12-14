@@ -42,16 +42,7 @@ export default class SampleGroupView extends LayerView {
                     tooltip: null,
                 },
                 encoding: {
-                    text: { field: "_title" },
-                    opacity: {
-                        field: "_NA",
-                        type: "nominal",
-                        scale: {
-                            type: "ordinal",
-                            domain: [false, true],
-                            range: [1.0, 0.3],
-                        },
-                    },
+                    text: { expr: "datum.title || datum.name" },
                 },
             },
         ];
@@ -71,26 +62,7 @@ export default class SampleGroupView extends LayerView {
             datasets: { groups: [] },
             data: { name: "groups" },
 
-            transform: [
-                { type: "filter", expr: "datum._depth > 0" },
-                {
-                    type: "formula",
-                    as: "_title",
-                    // The following fails if title is zero (number).
-                    // TODO: Implement isValid() from https://github.com/vega/vega/tree/main/packages/vega-functions
-                    expr: "datum.title || datum.name",
-                },
-                {
-                    type: "formula",
-                    as: "_NA",
-                    expr: "datum._title === null",
-                },
-                {
-                    type: "formula",
-                    as: "_title",
-                    expr: "datum._title !== null ? datum._title: 'NA'",
-                },
-            ],
+            transform: [{ type: "filter", expr: "datum._depth > 0" }],
 
             encoding: {
                 // Structural group intervals share the App row camera with

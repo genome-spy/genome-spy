@@ -72,11 +72,11 @@ it.each([300, 40])(
             view.actions.addMetadata({
                 columnarMetadata: {
                     sample: ["A", "B", "C", "D"],
-                    outer: ["X", "X", "X", "Y"],
+                    outer: [0, 0, 0, 1],
                     inner: ["first", "first", "last", "last"],
                 },
                 attributeDefs: {
-                    outer: { type: "nominal", scale: { domain: ["X", "Y"] } },
+                    outer: { type: "nominal", scale: { domain: [0, 1] } },
                     inner: {
                         type: "nominal",
                         scale: { domain: ["first", "last"] },
@@ -148,7 +148,14 @@ it.each([300, 40])(
             const texts = svg.querySelectorAll(
                 '[data-name="sample-groups"] text'
             );
-            expect(texts).toHaveLength(expected.length);
+            // Numeric zero must survive the group title fallback.
+            expect(Array.from(texts, (text) => text.textContent)).toEqual([
+                "0",
+                "1",
+                "first",
+                "last",
+                "last",
+            ]);
             texts.forEach((text, i) => {
                 const y = +text
                     .getAttribute("transform")
