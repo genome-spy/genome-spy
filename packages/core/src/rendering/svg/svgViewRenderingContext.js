@@ -64,6 +64,7 @@ import { createLinkArcFadeMask } from "./linkArcFadeMask.js";
  * @prop {SVGElement} opacityScope
  * @prop {Comment} anchor
  * @prop {import("../immediate/bounds.js").RenderBounds} bounds
+ * @prop {string} [inverseTransform] Canvas to local coordinates.
  * @prop {SVGImageElement | undefined} image
  */
 
@@ -117,7 +118,7 @@ export default class SvgViewRenderingContext extends ViewRenderingContext {
     #clipPaths = new Map();
 
     /** @type {import("../../view/layout/rectangle.js").default} */
-    #localFrame;
+    #rotationFrame;
 
     /** @type {WeakMap<import("../../view/view.js").default, string>} */
     #edgeFadeMasks = new WeakMap();
@@ -300,7 +301,10 @@ export default class SvgViewRenderingContext extends ViewRenderingContext {
      */
     pushView(view, coords) {
         coords = coords.presented();
-        if (view.layoutParent instanceof RotatedView) this.#localFrame = coords;
+        if (view.layoutParent instanceof RotatedView) {
+            this.#flushRasterRun();
+            this.#rotationFrame = peek(this.#viewStack).coords;
+        }
         const path = view.getPathString();
         const parentEntry = peek(this.#viewStack);
         const exportExcluded =
@@ -374,8 +378,10 @@ export default class SvgViewRenderingContext extends ViewRenderingContext {
      * @override
      */
     popView(view) {
-        if (view.layoutParent instanceof RotatedView)
-            this.#localFrame = undefined;
+        if (view.layoutParent instanceof RotatedView) {
+            this.#flushRasterRun();
+            this.#rotationFrame = undefined;
+        }
         const entry = this.#viewStack.pop();
         if (entry?.view !== view) {
             throw new Error("Unbalanced SVG view rendering context stack.");
@@ -415,8 +421,8 @@ export default class SvgViewRenderingContext extends ViewRenderingContext {
             this.currentCoords
         );
         const visibleBounds = createVisibleBounds(
-            this.#localFrame?.width ?? this.width,
-            this.#localFrame?.height ?? this.height,
+            this.#rotationFrame?.height ?? this.width,
+            this.#rotationFrame?.width ?? this.height,
             markClip
         );
         if (!hasVisibleArea(visibleBounds)) {
@@ -424,11 +430,6 @@ export default class SvgViewRenderingContext extends ViewRenderingContext {
         }
 
         if (this.requiresRasterization(mark)) {
-            if (this.#localFrame) {
-                throw new Error(
-                    "Rotated raster marks cannot be embedded in SVG."
-                );
-            }
             this.#visitRasterMark(mark, options, visibleBounds);
             return;
         }
@@ -444,8 +445,6 @@ export default class SvgViewRenderingContext extends ViewRenderingContext {
         if (
             !this.#countingInstances &&
             this.#maxVectorInstances != null &&
-            // Raster runs crop canvas pixels, but the SVG group is still local.
-            !this.#localFrame &&
             visibleInstanceCount > this.#maxVectorInstances
         ) {
             this.#recordRasterTarget(mark, visibleBounds);
@@ -684,6 +683,19 @@ export default class SvgViewRenderingContext extends ViewRenderingContext {
             return;
         }
 
+        const frame = this.#rotationFrame;
+        if (frame) {
+            // Backends crop the already turned canvas. Undo the enclosing
+            // SVG transform only for that image, preserving opacity and order.
+            const { x1, x2, y1, y2 } = run.bounds;
+            run.bounds = {
+                x1: frame.x + y1,
+                x2: frame.x + y2,
+                y1: frame.y2 - x2,
+                y2: frame.y2 - x1,
+            };
+            run.inverseTransform = `rotate(90) translate(${-frame.x} ${-frame.y2})`;
+        }
         this.#rasterRuns.push(run);
         this.#pendingRasterRun = undefined;
     }
@@ -700,6 +712,8 @@ export default class SvgViewRenderingContext extends ViewRenderingContext {
         const image = /** @type {SVGImageElement} */ (
             createSvgElement("image", { preserveAspectRatio: "none" })
         );
+        if (run.inverseTransform)
+            image.setAttribute("transform", run.inverseTransform);
         group.appendChild(image);
 
         const anchorParent = /** @type {SVGElement} */ (run.anchor.parentNode);
@@ -777,10 +791,10 @@ export default class SvgViewRenderingContext extends ViewRenderingContext {
         const y = clip.clipY ? rect.y : 0;
         const width = clip.clipX
             ? rect.width
-            : (this.#localFrame?.width ?? this.width);
+            : (this.#rotationFrame?.height ?? this.width);
         const height = clip.clipY
             ? rect.height
-            : (this.#localFrame?.height ?? this.height);
+            : (this.#rotationFrame?.width ?? this.height);
         const formatted = [x, y, width, height].map(formatSvgNumber);
         const key = formatted.join(",");
         let id = this.#clipPaths.get(key);

@@ -144,11 +144,28 @@ async function checkDrawing(page, baseURL, renderer) {
                     const [r, , b] = pixel(center.x - 20 + i, center.y + dy);
                     return r - b > 150;
                 }).filter(Boolean).length;
+            const widths = [redWidth(-6), redWidth(6)];
+            const rule = [blue(9, 100), blue(9, 300), blue(9, 398)];
+            const hybrid = await engine.exportSvg({
+                rasterization: { maxVectorInstances: 0, pixelRatio: 2 },
+            });
+            const image = new globalThis.Image();
+            image.src = globalThis.URL.createObjectURL(hybrid.blob);
+            try {
+                await image.decode();
+                ctx.clearRect(0, 0, bitmap.width, bitmap.height);
+                ctx.drawImage(image, 0, 0, bitmap.width, bitmap.height);
+            } finally {
+                globalThis.URL.revokeObjectURL(image.src);
+            }
             return {
+                widths,
+                rule,
+                runs: hybrid.rasterized.length,
                 hit: picked.hit?.mark.unitView.name,
                 id: picked.hit?.datum.id,
-                rule: [blue(9, 100), blue(9, 300), blue(9, 398)],
-                widths: [redWidth(-6), redWidth(6)],
+                hybridRule: [blue(9, 100), blue(9, 300), blue(9, 398)],
+                hybridWidths: [redWidth(-6), redWidth(6)],
             };
         } finally {
             engine.destroy();
@@ -156,6 +173,9 @@ async function checkDrawing(page, baseURL, renderer) {
     }, renderer);
     expect(result.hit).toBe("arrow");
     expect(result.id).toBe("target");
+    expect(result.runs).toBeGreaterThanOrEqual(2);
+    expect(result.hybridRule).toEqual(result.rule);
+    expect(result.hybridWidths[1]).toBeGreaterThan(result.hybridWidths[0] + 4);
     expect(result.rule).toEqual([false, true, true]);
     expect(result.widths[1]).toBeGreaterThan(result.widths[0] + 4);
 }

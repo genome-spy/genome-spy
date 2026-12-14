@@ -27,6 +27,31 @@ const { rasterizeSvgRuns } = vi.hoisted(() => ({
 }));
 
 describe("SVG export", () => {
+    test("adjacent rotated raster tracks have separate physical crops", async () => {
+        const { view } = await createHeadlessEngine({
+            templates: { track: { ...rasterLayer(), height: 20 } },
+            spacing: 10,
+            hconcat: [
+                { import: { template: "track", transpose: true } },
+                { import: { template: "track", transpose: true } },
+            ],
+        });
+        const { svg } = await createSvgExport({
+            viewRoot: view,
+            logicalWidth: 50,
+            logicalHeight: 160,
+            background: null,
+            rasterizeSvgRuns: async (options) => {
+                expect(options.runs.map((run) => run.bounds)).toEqual([
+                    { x1: 0, x2: 20, y1: 0, y2: 160 },
+                    { x1: 30, x2: 50, y1: 0, y2: 160 },
+                ]);
+                rasterizeSvgRuns(options);
+            },
+        });
+        expect(svg.querySelectorAll("image")).toHaveLength(2);
+    });
+
     test("fades nested mixed-mark views without changing encoded paint opacity", async () => {
         const { view } = await createHeadlessEngine({
             name: "outer",
