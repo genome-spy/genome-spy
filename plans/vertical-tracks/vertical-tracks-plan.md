@@ -1,7 +1,31 @@
 # Reuse horizontal tracks on a vertical axis
 
-Import-time experiment for GenomeSpy Core. The public spelling and the decision to
-ship are open. This plan covers a prototype and the evidence needed to decide.
+Retain `import.transpose` for Cartesian tracks. The same source worked in both
+orientations with no changes to scale resolution, interaction or rendering.
+Retire this plan before merging the branch.
+
+## Results
+
+- The TP53 and synteny examples import the original RefSeq and cytoband files.
+  Import-site `axisY` settings hide duplicate guides. The chromosome strip uses
+  the same `axisGenome` intervals as the native axis. The tuned RefSeq settings
+  live only in the SVG test. TP53 picking, interval brushing and BigWig loading
+  worked after rotation. All five synteny ruler positions agreed at chr9
+  65,456,440 and cleared on exit.
+- The penguin histograms each counted 126 rows initially and 174 after an
+  asymmetric drag. Moving to either margin cleared the other ruler. All three
+  compositions rendered in WebGL, Canvas2D and the WebGPU comparison runner.
+  Canvas2D warned about native text edge fading. SVG tests covered labels,
+  strand offsets, separators, exons and semantic zoom.
+- Standalone GFF3 loaded with a horizontal scrolling viewport. Surround still
+  restricts side viewports. ClinVar loaded 5,344 points and stems. Sashimi
+  requires a bound parameter, a screen-dependent domain and link marks. BAM uses
+  a vertical concat, scrolling and an expression tied to domain('x'). Leave both
+  outside this option.
+- Keep `transpose` as a single boolean and document the signed mapping. Right
+  placement keeps the baseline on the right. Reversing the host y axis changes
+  position order without mirroring strand glyphs. No runtime orientation state,
+  template branches or indexing changes were needed.
 
 ## Goal
 
@@ -11,7 +35,7 @@ genomic positions follow the matrix's y scale. Each track uses its own x scale
 for transcript lanes, GC percentage or histogram counts.
 
 Try a static transformation at import time. For example, these two entries in a
-surround would load the same source. The option is illustrative.
+surround would load the same source. The left import opts in.
 
 ```json
 {
@@ -207,20 +231,20 @@ Tentative commit —
 
 ### 3. Decide whether to retain the option
 
-- [ ] Probe GFF3 annotations and ClinVar, then sashimi arcs and BAM tracks in
+- [x] Probe GFF3 annotations and ClinVar, then sashimi arcs and BAM tracks in
       [the genomic examples](../../examples/docs/examples/genomic-data/). Record
       unsupported viewport, link, expression and composition requirements.
       Distinguish standalone scrolling from surround's existing viewport limits.
-- [ ] Decide whether `transpose` conveys the signed mapping or a quarter-turn
+- [x] Decide whether `transpose` conveys the signed mapping or a quarter-turn
       name is clearer. Check opposite sides, reversed scales, guide suppression
       and how much shared-source styling the usable examples required.
-- [ ] Ship only if ordinary tracks can be reused without orientation branches in
+- [x] Ship only if ordinary tracks can be reused without orientation branches in
       their sources or new behavior in runtime consumers. If the rules grow into
       a second interpretation of the grammar, stop and compare a dedicated track
       operator with explicit primary and perpendicular dimensions.
       Orientation-aware template branches and runtime coordinate virtualization
       remain out of scope.
-- [ ] If retained, document the supported subset and errors in the import
+- [x] If retained, document the supported subset and errors in the import
       reference, regenerate schemas, verify the examples and add a Core minor
       changeset. Otherwise remove the experimental option and its consumers.
       Reconcile and retire this plan before merge.

@@ -7,6 +7,11 @@ import { getResolvedTriangleDirection } from "./triangleProjection.js";
 
 /** @typedef {Record<string, any>} Declaration */
 
+/** @param {Declaration} source */
+function transposeChannel(source) {
+    source.channel = source.channel === "y" ? "x" : "y";
+}
+
 const sides = new Map([
     ["top", "left"],
     ["left", "bottom"],
@@ -53,7 +58,10 @@ export function transposeTrack(spec, parent) {
 
     /** @param {Declaration} object @param {string} key */
     function checkExpression(object, key) {
-        const { globals, usesScaleHelper } = analyzeExpression(object[key]);
+        const { globals, usesScaleHelper } = analyzeExpression(
+            object[key],
+            getSpecLocation(object, parent.context.getSpecOrigin, [key])
+        );
         if (
             usesScaleHelper ||
             globals.includes("width") ||
@@ -67,6 +75,9 @@ export function transposeTrack(spec, parent) {
     function checkExpressions(object) {
         if (!object || typeof object !== "object") return;
         for (const [key, value] of Object.entries(object)) {
+            // Inline rows, field mappings and handler options can contain arbitrary keys.
+            if (key === "fields" || key === "tooltip") continue;
+            if (key === "values" && !object.unitsPerPixel) continue;
             if (
                 (key === "expr" || key === "test") &&
                 typeof value === "string"
@@ -102,14 +113,15 @@ export function transposeTrack(spec, parent) {
         if (owner.range || typeof owner.reverse === "object") {
             reject(
                 owner,
-                "reverse",
+                owner.range ? "range" : "reverse",
                 "custom ranges and dynamic reversal are unsupported"
             );
         }
-        const discrete = isDiscrete(
-            owner.type ?? getDefaultScaleType("y", field?.type)
-        );
-        owner.reverse = !(owner.reverse ?? discrete);
+        // Discrete y scales default to reversed, while discrete x scales do not.
+        const reverse =
+            owner.reverse ??
+            isDiscrete(owner.type ?? getDefaultScaleType("y", field?.type));
+        owner.reverse = !reverse;
     }
 
     /** @param {Declaration} view */
@@ -129,12 +141,14 @@ export function transposeTrack(spec, parent) {
                 reject(view, key, "expected a Cartesian unit or layer");
         }
         for (const param of view.params ?? []) {
-            if (param.select || param.ruler || param.bind)
-                reject(
-                    param,
-                    "params",
-                    "declare controllers at the import site"
-                );
+            for (const key of ["select", "ruler", "bind"]) {
+                if (param[key])
+                    reject(
+                        param,
+                        key,
+                        "declare controllers at the import site"
+                    );
+            }
             if (param.expr) checkExpression(param, "expr");
         }
         for (const key of [
@@ -147,6 +161,8 @@ export function transposeTrack(spec, parent) {
             "width",
             "height",
             "visible",
+            "title",
+            "view",
             "viewportHeight",
             "viewportWidth",
         ]) {
@@ -171,7 +187,7 @@ export function transposeTrack(spec, parent) {
                 reject(lazy, "type", lazy.type);
             }
             checkExpressions(lazy);
-            lazy.channel = lazy.channel === "y" ? "x" : "y";
+            transposeChannel(lazy);
         }
         for (const transform of view.transform ?? []) {
             if (
@@ -179,16 +195,20 @@ export function transposeTrack(spec, parent) {
                     transform.type
                 )
             ) {
-                transform.channel = transform.channel === "y" ? "x" : "y";
+                transposeChannel(transform);
+            } else if (transform.type === "lookup" && transform.from.lazy) {
+                transposeChannel(transform.from.lazy);
             } else if (
                 transform.channel ||
-                transform.type === "coordinateLookup"
+                ["coordinateLookup", "displace2d", "branch", "cross"].includes(
+                    transform.type
+                )
             ) {
                 reject(transform, "type", transform.type);
             }
         }
-        if (view.opacity?.unitsPerPixel) {
-            view.opacity.channel = view.opacity.channel === "y" ? "x" : "y";
+        if (view.opacity?.unitsPerPixel && view.opacity.channel !== "auto") {
+            transposeChannel(view.opacity);
         }
     }
 
@@ -210,10 +230,8 @@ export function transposeTrack(spec, parent) {
             if (!group.scale || "reverse" in scale || view.scales?.y)
                 group.scale = scale;
         }
-        if (
-            view.resolve?.scale?.y === "forced" ||
-            view.resolve?.scale?.default === "forced"
-        ) {
+        const resolution = view.resolve?.scale;
+        if ((resolution?.y ?? resolution?.default) === "forced") {
             reject(
                 view,
                 "resolve",
@@ -254,8 +272,6 @@ export function transposeTrack(spec, parent) {
             reject(encoding, "angle", "use a constant mark angle");
         for (const key of ["x", "x2"]) {
             const position = encoding[key];
-            if (position?.condition)
-                reject(encoding, key, "conditional positions");
             if (position && "value" in position) reflect(position, "value", 1);
             else if (position?.scale === null) {
                 if ("expr" in position) reflect(encoding, key, 1);
@@ -295,54 +311,53 @@ export function transposeTrack(spec, parent) {
             if (mark?.[y] != null) reflect(mark, y, 0);
         }
 
-        if (mark) {
-            if (!["rect", "rule", "point", "text"].includes(mark.type))
-                reject(view, "mark", mark.type);
+        if (!mark) return;
+        if (!["rect", "rule", "point", "text"].includes(mark.type))
+            reject(view, "mark", mark.type);
+        if (
+            mark.type === "rule" &&
+            (effective.x || mark.x != null) &&
+            (effective.y || mark.y != null) &&
+            !effective.x2 &&
+            !effective.y2 &&
+            mark.x2 == null &&
+            mark.y2 == null
+        ) {
+            reject(view, "mark", "specify a rule endpoint explicitly");
+        }
+        for (const key of [
+            "dx",
+            "dy",
+            "shadowOffsetX",
+            "shadowOffsetY",
+            "fillGradientStrength",
+            "hatch",
+        ]) {
+            if (key in mark) reject(mark, key, "directional style");
+        }
+        for (const key in mark) {
             if (
-                mark.type === "rule" &&
-                effective.x &&
-                effective.y &&
-                !effective.x2 &&
-                !effective.y2 &&
-                mark.x2 == null &&
-                mark.y2 == null
-            ) {
-                reject(view, "mark", "specify a rule endpoint explicitly");
-            }
-            for (const key of [
-                "dx",
-                "dy",
-                "shadowOffsetX",
-                "shadowOffsetY",
-                "fillGradientStrength",
-                "hatch",
-            ]) {
-                if (key in mark) reject(mark, key, "directional style");
-            }
-            for (const key in mark) {
-                if (
-                    key.startsWith("viewportEdgeFade") ||
-                    (key.startsWith("cornerRadius") && key !== "cornerRadius")
-                )
-                    reject(mark, key, "directional style");
-            }
-            view.mark = mark;
-            swap(mark, "minWidth", "minHeight");
-            swap(mark, "paddingX", "paddingY");
-            swap(mark, "x", "y");
-            swap(mark, "x2", "y2");
-            for (const key of ["x", "x2"]) {
-                if (key in mark) reflect(mark, key, 1);
-            }
-            for (const key of ["clamp", "clip", "cullByVisibleRange"]) {
-                if (mark[key] === "x" || mark[key] === "y")
-                    mark[key] = mark[key] === "x" ? "y" : "x";
-            }
-            if (mark.type === "point" || mark.type === "text") {
-                if (typeof mark.angle === "object")
-                    reject(mark, "angle", "expected a constant angle");
-                mark.angle = (mark.angle ?? 0) - 90;
-            }
+                key.startsWith("viewportEdgeFade") ||
+                (key.startsWith("cornerRadius") && key !== "cornerRadius")
+            )
+                reject(mark, key, "directional style");
+        }
+        view.mark = mark;
+        swap(mark, "minWidth", "minHeight");
+        swap(mark, "paddingX", "paddingY");
+        swap(mark, "x", "y");
+        swap(mark, "x2", "y2");
+        for (const key of ["x", "x2"]) {
+            if (key in mark) reflect(mark, key, 1);
+        }
+        for (const key of ["clamp", "clip", "cullByVisibleRange"]) {
+            if (mark[key] === "x" || mark[key] === "y")
+                mark[key] = mark[key] === "x" ? "y" : "x";
+        }
+        if (mark.type === "point" || mark.type === "text") {
+            if (typeof mark.angle === "object")
+                reject(mark, "angle", "expected a constant angle");
+            mark.angle = (mark.angle ?? 0) - 90;
         }
     }
 
@@ -357,7 +372,12 @@ export function transposeTrack(spec, parent) {
         if (view.layer) {
             const resolution = view.resolve?.scale;
             for (const child of view.layer) {
-                if ((resolution?.x ?? resolution?.default) === "independent") {
+                const policy = child.resolve?.scale;
+                if (
+                    (resolution?.x ?? resolution?.default) === "independent" ||
+                    (policy?.y ?? policy?.default) === "excluded" ||
+                    child.scales?.y
+                ) {
                     const local = {};
                     visit(child, effective, local);
                     invert(local);

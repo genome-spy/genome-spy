@@ -345,3 +345,63 @@ test("both histogram orientations filter on both original brush fields before bi
         [18, 1],
     ]);
 });
+
+test("the parent controls genomic direction even on the opposite side", async () => {
+    const { view } = await createHeadlessEngine({
+        data: { values: [{ pos: 2, count: 5 }] },
+        templates: {
+            track: {
+                height: 20,
+                mark: "rect",
+                encoding: { x: quantitative("pos"), y: quantitative("count") },
+            },
+        },
+        scales: { y: { domain: [0, 10], reverse: true } },
+        spec: { mark: "point", encoding: { y: quantitative("pos") } },
+        surround: {
+            right: [
+                {
+                    name: "opposite",
+                    import: { template: "track", transpose: true },
+                },
+            ],
+        },
+    });
+    if (!(view instanceof SurroundView)) throw new Error("Expected surround");
+    const side = view.findDescendantByName("opposite");
+    expect(side.getScaleResolution("y").getScale()(0)).toBe(1);
+    // Placement does not mirror a quarter turn. Zero is still at the right edge.
+    expect(side.getScaleResolution("x").getScale()(0)).toBe(1);
+});
+
+test.each([
+    [{ mark: "link" }, "link"],
+    [
+        { mark: "point", encoding: { xOffset: quantitative("value") } },
+        "direct pixel offset",
+    ],
+    [
+        {
+            mark: "rule",
+            encoding: { x: quantitative("start"), y: quantitative("end") },
+        },
+        "rule endpoint",
+    ],
+    [{ mark: { type: "rect", cornerRadiusTopLeft: 2 } }, "cornerRadiusTopLeft"],
+    [
+        { mark: "point", params: [{ name: "brush", select: "interval" }] },
+        "import site",
+    ],
+    [{ import: { template: "another" } }, "import"],
+])("rejects unsupported track declarations (%s)", async (track, reason) => {
+    await expect(
+        createHeadlessEngine({
+            templates: {
+                track: /** @type {import("../spec/view.js").ViewSpec} */ (
+                    track
+                ),
+            },
+            hconcat: [{ import: { template: "track", transpose: true } }],
+        })
+    ).rejects.toThrow(reason);
+});

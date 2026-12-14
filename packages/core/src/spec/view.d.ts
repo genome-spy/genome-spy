@@ -707,7 +707,7 @@ export interface UrlImport {
     /**
      * Turn a horizontal Cartesian unit or layered track a quarter turn
      * counterclockwise. The imported x dimension follows the parent's y scale.
-     * See [vertical tracks](../../grammar/import.md#vertical-tracks) for limits.
+     * See [vertical tracks](https://genomespy.app/docs/grammar/import/#vertical-tracks) for limits.
      */
     transpose?: boolean;
 }
@@ -722,7 +722,7 @@ export interface TemplateImport {
     /**
      * Turn a horizontal Cartesian unit or layered track a quarter turn
      * counterclockwise. The imported x dimension follows the parent's y scale.
-     * See [vertical tracks](../../grammar/import.md#vertical-tracks) for limits.
+     * See [vertical tracks](https://genomespy.app/docs/grammar/import/#vertical-tracks) for limits.
      */
     transpose?: boolean;
 }

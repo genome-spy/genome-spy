@@ -72,6 +72,59 @@ different parameters and choosing which instance is shown by default.
 
 EXAMPLE examples/docs/grammar/import/named-template-repeat.json height=250
 
+## Vertical tracks
+
+Use the same horizontal track above and to the left of a matrix. In this
+[`surround`](./composition/surround.md) fragment, the top track follows the
+matrix's x scale and the left track follows its y scale.
+
+```json
+{
+  "surround": {
+    "top": [{ "name": "columns", "import": { "url": "tracks/genes.json" } }],
+    "left": [
+      {
+        "name": "rows",
+        "import": { "url": "tracks/genes.json", "transpose": true }
+      }
+    ]
+  }
+}
+```
+
+For a named template, use
+`"import": { "template": "genes", "transpose": true }`. The turn is always 90
+degrees counterclockwise, even on the right side. The track's height becomes its
+width, including any lane step. A histogram's bottom baseline moves to the right
+edge, so bars grow to the left. Text and point symbols turn with the track.
+Generated axes use their new channel's layout.
+
+Keep the track's original x dimension flexible when using it in a side region.
+Its y scale for lanes or counts must stay local to the track. The host sets the
+direction of the shared genomic scale. Reversing that scale changes position
+order but leaves glyph rotation unchanged.
+
+Declare rulers and selections on the host or in the import's `params`, using the
+displayed channels. For example, use `"encodings": ["y"]` for a vertical genomic
+interval. Data fields and references to an outer brush retain their original
+meanings. Import-site [configuration](#import-site-config) also uses the
+displayed channels.
+
+### Supported tracks
+
+Use Cartesian unit or layered views with `rect`, `rule`, `text`, and `point`
+marks. Single-axis lazy data, genomic coordinate conversion, scored labels and
+zoom-dependent opacity follow the transposed channel. Direct pixel offsets can
+use expressions such as `datum.labelWidth / 2`. Specify a second endpoint for
+rules with both x and y positions.
+
+GenomeSpy rejects unsupported declarations during import. These include nested
+imports, concatenation, facets, projections, track-owned interaction controls,
+scaled offsets, custom perpendicular scale ranges, and expressions that read
+`width`, `height` or scale helpers such as `domain('x')`. A field such as
+`datum.width` is fine. For tracks that need screen-dependent logic or link
+marks, author the vertical view directly.
+
 ## Import-site config
 
 Import specs can also provide `config`. Import-site config is merged before the
