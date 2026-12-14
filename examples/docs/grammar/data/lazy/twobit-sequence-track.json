@@ -1,22 +1,15 @@
 {
   "description": [
     "2bit Reference Sequence",
-    "Displays bases from two synthetic contigs, including lowercase soft-masked bases and unknown bases."
+    "Shows a region of chromosome 7 from the UCSC Genome Browser's hg38 reference."
   ],
 
-  "genomes": {
-    "example": {
-      "contigs": [
-        { "name": "chrA", "size": 8 },
-        { "name": "chrB", "size": 8 }
-      ]
-    }
-  },
+  "assembly": "hg38",
 
   "data": {
     "lazy": {
       "type": "twobit",
-      "url": "data/twobit-reference.2bit"
+      "url": "https://hgdownload.soe.ucsc.edu/goldenPath/hg38/bigZips/latest/hg38.2bit"
     }
   },
 
@@ -32,8 +25,8 @@
   "scales": {
     "x": {
       "domain": [
-        { "chrom": "chrA", "pos": 0 },
-        { "chrom": "chrB", "pos": 7 }
+        { "chrom": "chr7", "pos": 20003500 },
+        { "chrom": "chr7", "pos": 20003540 }
       ]
     }
   },

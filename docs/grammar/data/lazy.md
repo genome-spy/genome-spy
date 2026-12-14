@@ -92,9 +92,15 @@ SCHEMA TwoBitData
 
 ### Example {#twobit-example}
 
+The track shows the same hg38 interval as the indexed FASTA example above.
+
 EXAMPLE examples/docs/grammar/data/lazy/twobit-sequence-track.json height=60
 
-The example uses a synthetic reference with two short contigs.
+!!! disclaimer ""
+
+    Reference sequence from the UCSC Genome Browser's hg38 (GRCh38) assembly.
+    The track reads `hg38.2bit` directly from UCSC.
+    [UCSC hg38 downloads](https://hgdownload.soe.ucsc.edu/goldenPath/hg38/bigZips/latest/)
 
 ## BigWig
 

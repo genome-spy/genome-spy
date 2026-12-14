@@ -6,13 +6,13 @@ import TwoBitSource from "./twoBitSource.js";
 it("loads 2bit ranges across contigs and exposes coordinates and masked bases", async () => {
     const bytes = readFileSync(
         new URL(
-            "../../../../../../examples/data/twobit-reference.2bit",
+            "../../../../testFixtures/twobit-reference.2bit",
             import.meta.url
         )
     );
     const reference = "https://references.example/data/twobit-reference.2bit";
 
-    // Serve the example's real 2bit bytes at the HTTP boundary.
+    // Serve a synthetic 2bit fixture with masked and unknown bases over HTTP.
     const fetch = vi.fn(
         async (
             /** @type {string} */ url,
