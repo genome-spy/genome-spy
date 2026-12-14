@@ -9,6 +9,7 @@ import ScaleResolution, {
     NOMINAL,
     ORDINAL,
 } from "@genome-spy/core/scales/scaleResolution.js";
+import { createCancelToken } from "@genome-spy/core/utils/transition.js";
 import { easeQuadInOut } from "d3-ease";
 import { ActionCreators } from "redux-undo";
 import { contextMenu, DIVIDER } from "../../utils/ui/contextMenu.js";
@@ -59,6 +60,12 @@ export class MetadataView extends ConcatView {
      * @type {Map<string, UnitView>}
      */
     #attributeViews = new Map();
+
+    /** @type {string | undefined} */
+    #highlightedAttribute;
+
+    #backgroundOpacity = 1;
+    #highlightCancelToken = createCancelToken();
 
     #metadataGeneration = 0;
 
@@ -118,14 +125,6 @@ export class MetadataView extends ConcatView {
 
         this.#sampleView = sampleView;
 
-        this._attributeHighlighState = {
-            /** Current opacity of attributes that are NOT hovered */
-            backgroundOpacity: 1.0,
-            /** @type {string} */
-            currentAttribute: undefined,
-            abortController: new AbortController(),
-        };
-
         this.#attributeInfoSource = (attribute) =>
             this.getAttributeInfo(/** @type {string} */ (attribute.specifier));
 
@@ -151,11 +150,8 @@ export class MetadataView extends ConcatView {
 
         /** @type {import("@genome-spy/core/view/view.js").InteractionListener} */
         const mouseMoveListener = (event) => {
-            const view = event.target;
             const sample = this.#sampleView.findSampleForMouseEvent(event);
-            const attributeName = /** @type {string} */ (
-                this.#getAttributeInfoForView(view)?.attribute.specifier
-            );
+            const attributeName = this.#viewToAttribute.get(event.target);
 
             if (sample && event.mouseEvent.buttons === 0) {
                 const id = JSON.stringify([sample.id, attributeName]);
@@ -210,76 +206,36 @@ export class MetadataView extends ConcatView {
     /**
      * Dim attributes that are not hovered
      *
-     * @param {string} attribute The hovered attribute
+     * @param {string | undefined} attribute The hovered attribute
      */
     #handleAttributeHighlight(attribute) {
-        const state = this._attributeHighlighState;
-
-        if (attribute == state.currentAttribute) {
+        const previous = this.#highlightedAttribute;
+        if (attribute === previous) {
             return;
         }
 
-        if (attribute) {
-            const enteringHighlightState = !state.currentAttribute;
-            state.currentAttribute = attribute;
-
-            if (enteringHighlightState) {
-                this.#transitionAttributeHighlight(0.1, {
-                    duration: 1000,
-                    delay: state.backgroundOpacity < 1.0 ? 0 : 500,
+        this.#highlightedAttribute = attribute;
+        // Switching columns keeps the current delay or fade in progress.
+        if (!previous || !attribute) {
+            this.#highlightCancelToken.canceled = true;
+            const to = attribute ? 0.1 : 1;
+            if (this.#backgroundOpacity !== to) {
+                this.#highlightCancelToken = createCancelToken();
+                void this.context.animator.transition({
+                    from: this.#backgroundOpacity,
+                    to,
+                    duration: attribute ? 1000 : 200,
+                    delay: this.#backgroundOpacity === 1 ? 500 : 0,
+                    onUpdate: (value) => {
+                        this.#backgroundOpacity = value;
+                    },
+                    easingFunction: easeQuadInOut,
+                    cancelToken: this.#highlightCancelToken,
                 });
             }
-
-            this.context.animator.requestRender();
-            return;
         }
 
-        if (!state.currentAttribute) {
-            return;
-        }
-
-        state.currentAttribute = undefined;
-        this.#transitionAttributeHighlight(1.0, {
-            duration: 200,
-            delay: 0,
-        });
         this.context.animator.requestRender();
-    }
-
-    /**
-     * @param {number} to
-     * @param {{ duration: number, delay: number }} options
-     */
-    #transitionAttributeHighlight(to, options) {
-        const state = this._attributeHighlighState;
-
-        state.abortController.abort();
-        state.abortController = new AbortController();
-
-        this.context.animator
-            .transition({
-                from: state.backgroundOpacity,
-                to,
-                ...options,
-                onUpdate: (value) => {
-                    state.backgroundOpacity = value;
-                },
-                easingFunction: easeQuadInOut,
-                signal: state.abortController.signal,
-            })
-            .catch((e) => {
-                // nop
-            });
-    }
-
-    /**
-     * @param {string} attribute
-     */
-    #getAttributeOpacity(attribute) {
-        const state = this._attributeHighlighState;
-        return attribute == state.currentAttribute
-            ? 1.0
-            : state.backgroundOpacity;
     }
 
     /**
@@ -305,11 +261,9 @@ export class MetadataView extends ConcatView {
             DIVIDER,
         ];
 
-        const attributeInfo = this.#getAttributeInfoForView(event.target);
-        if (attributeInfo) {
-            const name = /** @type {string} */ (
-                attributeInfo.attribute.specifier
-            );
+        const name = this.#viewToAttribute.get(event.target);
+        if (name) {
+            const attributeInfo = this.getAttributeInfo(name);
             const attributeValue = metadatum?.[name];
             items.push(
                 ...generateAttributeContextMenu(
@@ -539,7 +493,9 @@ export class MetadataView extends ConcatView {
 
                     layerView.opacityFunction = (parentOpacity) =>
                         parentOpacity *
-                        this.#getAttributeOpacity(attributeName);
+                        (attributeName === this.#highlightedAttribute
+                            ? 1
+                            : this.#backgroundOpacity);
 
                     container.appendChild(layerView);
                     this.#attributeViews.set(attributeName, foregroundView);
@@ -614,17 +570,6 @@ export class MetadataView extends ConcatView {
         return Array.from(this.#attributeViews.entries())
             .filter(([, view]) => view.isVisible())
             .map(([attributeName]) => attributeName);
-    }
-
-    /**
-     * @param {View} view
-     */
-    #getAttributeInfoForView(view) {
-        const attributeName = this.#viewToAttribute.get(view);
-        if (!attributeName) {
-            return;
-        }
-        return this.getAttributeInfo(attributeName);
     }
 
     /**
@@ -812,7 +757,7 @@ export class MetadataView extends ConcatView {
             SAMPLE_ATTRIBUTE,
             this.#attributeInfoSource
         );
-        this._attributeHighlighState.abortController.abort();
+        this.#highlightCancelToken.canceled = true;
     }
 }
 
@@ -838,17 +783,22 @@ function createAttributeSpec(
     const escapedField = `datum[${JSON.stringify(attributeName)}]`;
 
     /** @type {import("@genome-spy/core/spec/view.js").UnitSpec} */
-    const foregroundSpec = {
-        name: getAttributeForegroundViewName(attributeName),
-        transform: [{ type: "filter", expr: `${escapedField} != null` }],
+    const cell = {
         mark: {
             type: "rect",
             xOffset: -0.5,
             yOffset: 0,
             y2Offset: 0,
         },
+        opacity: { expr: "_sampleRowStep > 0 ? 1 : 0" },
+    };
+
+    /** @type {import("@genome-spy/core/spec/view.js").UnitSpec} */
+    const foregroundSpec = {
+        ...cell,
+        name: getAttributeForegroundViewName(attributeName),
+        transform: [{ type: "filter", expr: `${escapedField} != null` }],
         encoding: {
-            y: { field: sampleIdField, type: "nominal", axis: null },
             color: {
                 field: escapedEncodingField,
                 type: attributeDef.type,
@@ -859,7 +809,6 @@ function createAttributeSpec(
                 legend: null,
             },
         },
-        opacity: { expr: "_sampleRowStep > 0 ? 1 : 0" },
     };
 
     if (attributeDef.barScale && attributeDef.type == "quantitative") {
@@ -893,6 +842,9 @@ function createAttributeSpec(
         description: attributeDef.description,
         visible: attributeDef.visible ?? true,
         width: attributeDef.width ?? metadataDef?.attributeWidth ?? 10,
+        encoding: {
+            y: { field: sampleIdField, type: "nominal", axis: null },
+        },
         layer: [foregroundSpec],
     };
 
@@ -902,16 +854,9 @@ function createAttributeSpec(
     );
     if (missingValueColor !== null) {
         attributeSpec.layer.unshift({
+            ...cell,
             name: getAttributeBackgroundViewName(attributeName),
-            opacity: { expr: "_sampleRowStep > 0 ? 1 : 0" },
-            mark: {
-                type: "rect",
-                xOffset: -0.5,
-                yOffset: 0,
-                y2Offset: 0,
-            },
             encoding: {
-                y: { field: sampleIdField, type: "nominal", axis: null },
                 fill: { value: missingValueColor },
                 fillOpacity: { value: 1 },
                 stroke: { value: null },

@@ -92,7 +92,10 @@ async function waitForCondition(condition) {
  */
 async function createMetadataViewTestHarness(options = {}) {
     const { MetadataView } = await import("./metadataView.js");
-    const transition = vi.fn(() => Promise.resolve());
+    const transition = vi.fn(
+        /** @param {import("@genome-spy/core/utils/transition.js").TransitionOptions} options */
+        (options) => Promise.resolve()
+    );
     const requestRender = vi.fn();
     const context = createTestViewContext();
     context.animator =
@@ -195,14 +198,12 @@ async function createMetadataViewTestHarness(options = {}) {
                 .find((view) => view.name === `attribute-${attribute}`),
         ])
     );
-    requestRender.mockClear();
 
     return {
         context,
         store,
         sampleView,
         metadataView,
-        requestRender,
         transition,
         attributeViews,
     };
@@ -1210,52 +1211,53 @@ describe("MetadataView", () => {
         metadataView.disposeSubtree();
     });
 
-    it("switches highlighted attributes without restarting the dimming transition", async () => {
-        const { metadataView, requestRender, transition, attributeViews } =
+    it("keeps the same fade across gaps and column changes", async () => {
+        const { metadataView, transition, attributeViews } =
             await createMetadataViewTestHarness();
+        const { foo, bar } = attributeViews;
+
+        /** @param {import("@genome-spy/core/view/view.js").default} target */
+        const move = (target) =>
+            metadataView.handleInteraction(
+                /** @type {any} */ ({ type: "mousemove", target }),
+                false
+            );
+
+        move(foo);
+        const [fade] = transition.mock.calls[0];
+        expect(fade).toMatchObject({ to: 0.1, duration: 1000, delay: 500 });
+        fade.onUpdate(0.5);
+
+        move(metadataView); // Gap between columns
+        expect(foo.getOpacity()).toBe(1);
+        expect(bar.getOpacity()).toBe(0.5);
+
+        move(bar);
+        expect(foo.getOpacity()).toBe(0.5);
+        expect(bar.getOpacity()).toBe(1);
+        expect(transition).toHaveBeenCalledTimes(1);
 
         metadataView.handleInteraction(
-            /** @type {any} */ ({
-                type: "mousemove",
-                target: attributeViews.foo,
-            }),
+            /** @type {any} */ ({ type: "mouseleave" }),
             false
         );
-
-        expect(metadataView._attributeHighlighState.currentAttribute).toBe(
-            "foo"
-        );
-        expect(transition).toHaveBeenCalledTimes(1);
-        const enterTransition = /** @type {any[][]} */ (
-            transition.mock.calls
-        )[0];
-        expect(enterTransition).toBeDefined();
-        expect(enterTransition[0]).toMatchObject({
-            to: 0.1,
-            duration: 1000,
-            delay: 500,
+        const [restore] = transition.mock.calls[1];
+        expect(fade.cancelToken.canceled).toBe(true);
+        expect(restore).toMatchObject({
+            from: 0.5,
+            to: 1,
+            duration: 200,
+            delay: 0,
         });
-        expect(requestRender).toHaveBeenCalledTimes(1);
-
-        metadataView.handleInteraction(
-            /** @type {any} */ ({
-                type: "mousemove",
-                target: attributeViews.bar,
-            }),
-            false
-        );
-
-        expect(metadataView._attributeHighlighState.currentAttribute).toBe(
-            "bar"
-        );
-        expect(transition).toHaveBeenCalledTimes(1);
-        expect(requestRender).toHaveBeenCalledTimes(2);
+        restore.onUpdate(0.8);
+        expect(foo.getOpacity()).toBe(0.8);
+        expect(bar.getOpacity()).toBe(0.8);
 
         metadataView.disposeSubtree();
     });
 
-    it("keeps the current highlight when the pointer moves over gaps between attributes", async () => {
-        const { metadataView, requestRender, transition, attributeViews } =
+    it("cancels a pending fade without animating fully opaque columns", async () => {
+        const { metadataView, transition, attributeViews } =
             await createMetadataViewTestHarness();
 
         metadataView.handleInteraction(
@@ -1265,24 +1267,13 @@ describe("MetadataView", () => {
             }),
             false
         );
-
-        transition.mockClear();
-        requestRender.mockClear();
-
         metadataView.handleInteraction(
-            /** @type {any} */ ({
-                type: "mousemove",
-                target: metadataView,
-            }),
+            /** @type {any} */ ({ type: "mouseleave" }),
             false
         );
 
-        expect(metadataView._attributeHighlighState.currentAttribute).toBe(
-            "foo"
-        );
-        expect(transition).not.toHaveBeenCalled();
-        expect(requestRender).not.toHaveBeenCalled();
-
+        expect(transition).toHaveBeenCalledTimes(1);
+        expect(transition.mock.calls[0][0].cancelToken.canceled).toBe(true);
         metadataView.disposeSubtree();
     });
 
@@ -1369,46 +1360,5 @@ describe("MetadataView", () => {
             HTMLElement.prototype.scrollIntoView = originalScrollIntoView;
             metadataView.disposeSubtree();
         }
-    });
-
-    it("clears attribute highlight on mouseleave without an exit delay", async () => {
-        const { metadataView, requestRender, transition, attributeViews } =
-            await createMetadataViewTestHarness();
-
-        metadataView.handleInteraction(
-            /** @type {any} */ ({
-                type: "mousemove",
-                target: attributeViews.foo,
-            }),
-            false
-        );
-
-        transition.mockClear();
-        requestRender.mockClear();
-        metadataView._attributeHighlighState.backgroundOpacity = 0.1;
-
-        metadataView.handleInteraction(
-            /** @type {any} */ ({
-                type: "mouseleave",
-            }),
-            false
-        );
-
-        expect(metadataView._attributeHighlighState.currentAttribute).toBe(
-            undefined
-        );
-        expect(transition).toHaveBeenCalledTimes(1);
-        const leaveTransition = /** @type {any[][]} */ (
-            transition.mock.calls
-        )[0];
-        expect(leaveTransition).toBeDefined();
-        expect(leaveTransition[0]).toMatchObject({
-            to: 1.0,
-            duration: 200,
-            delay: 0,
-        });
-        expect(requestRender).toHaveBeenCalledTimes(1);
-
-        metadataView.disposeSubtree();
     });
 });
