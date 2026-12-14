@@ -1,0 +1,54 @@
+{
+  "title": "Synthetic GWAS associations",
+  "width": 760,
+  "height": 320,
+  "assembly": "hg38",
+  "scales": {
+    "x": {
+      "domain": [
+        {
+          "chrom": "chr1"
+        },
+        {
+          "chrom": "chr2",
+          "pos": 230000000
+        }
+      ]
+    },
+    "y": {
+      "domain": [0, 10]
+    }
+  },
+  "data": {
+    "url": "gwas.tsv"
+  },
+  "transform": [
+    {
+      "type": "formula",
+      "expr": "-log(datum.p) / LN10",
+      "as": "score"
+    }
+  ],
+  "mark": "point",
+  "encoding": {
+    "x": {
+      "type": "locus",
+      "chrom": "chrom",
+      "pos": "pos",
+      "offset": 1,
+      "axis": {
+        "title": "GRCh38 position"
+      }
+    },
+    "y": {
+      "type": "quantitative",
+      "field": "score",
+      "axis": {
+        "title": "-log10(p)"
+      }
+    },
+    "search": {
+      "field": "id"
+    }
+  }
+}

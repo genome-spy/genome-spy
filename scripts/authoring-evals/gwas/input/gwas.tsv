@@ -1,0 +1,5 @@
+chrom	pos	id	p
+chr1	32000001	rsEval1	0.01
+chr1	156000001	rsEval2	0.000001
+chr2	49000001	rsEval3	0.0001
+chr2	186000001	rsEval4	0.000000001

@@ -1,0 +1,45 @@
+{
+  "name": "manhattan",
+  "height": 280,
+  "scales": {
+    "y": {
+      "domain": [0, 11]
+    }
+  },
+  "layer": [
+    {
+      "name": "threshold",
+      "data": {
+        "values": [
+          {
+            "score": 7.301029995664
+          }
+        ]
+      },
+      "mark": {
+        "type": "rule",
+        "color": "#64748b",
+        "strokeDash": [5, 4],
+        "size": 1
+      }
+    },
+    {
+      "import": {
+        "url": "gwas/associations.json"
+      }
+    }
+  ],
+  "encoding": {
+    "y": {
+      "type": "quantitative",
+      "field": "score",
+      "axis": {
+        "title": "-log10(p)"
+      }
+    }
+  },
+  "view": {
+    "stroke": "#d3d3d3",
+    "strokeWidth": 1
+  }
+}

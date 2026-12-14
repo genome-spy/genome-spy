@@ -1,0 +1,59 @@
+{
+  "name": "reference-track",
+  "title": {
+    "text": "Reference loci",
+    "anchor": "start"
+  },
+  "height": 30,
+  "data": {
+    "url": "../data/reference-loci.tsv"
+  },
+  "encoding": {
+    "x": {
+      "type": "locus",
+      "chrom": "chrom",
+      "pos": "start",
+      "axis": {
+        "title": "Genomic position (GRCh38)"
+      }
+    }
+  },
+  "layer": [
+    {
+      "name": "locus-intervals",
+      "mark": {
+        "type": "rect",
+        "color": "#487682"
+      },
+      "encoding": {
+        "search": {
+          "field": "variant_id"
+        },
+        "x2": {
+          "chrom": "chrom",
+          "pos": "end"
+        }
+      }
+    },
+    {
+      "name": "locus-labels",
+      "mark": {
+        "type": "text",
+        "align": "left",
+        "dx": 12,
+        "size": 12,
+        "color": "#1a353d"
+      },
+      "encoding": {
+        "text": {
+          "field": "label",
+          "type": "nominal"
+        }
+      }
+    }
+  ],
+  "view": {
+    "stroke": "#d3d3d3",
+    "strokeWidth": 1
+  }
+}

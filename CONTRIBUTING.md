@@ -313,8 +313,13 @@ using remote data require network access.
 
 ### Set up npm trusted publishing once
 
-For each of `@genome-spy/core`, `@genome-spy/app`, `@genome-spy/inspector`, and
-`@genome-spy/react-component`, open its npm package settings and add a GitHub
+For a new public package, create the registry entry by
+[publishing its reviewed archive with public access](https://docs.npmjs.com/creating-and-publishing-an-organization-scoped-package/#publishing-a-public-organization-scoped-package).
+Use the fixed-group release version, then configure the package's trusted
+publisher for subsequent releases.
+
+For each of `@genome-spy/core`, `@genome-spy/app`, `@genome-spy/cli`,
+`@genome-spy/inspector`, and `@genome-spy/react-component`, open its npm package settings and add a GitHub
 Actions trusted publisher with:
 
 - Organization: `genome-spy`
@@ -362,7 +367,7 @@ For failed runs:
 
 ### Publish a package preview
 
-The [preview workflow](.github/workflows/preview.yml) publishes the four public
+The [preview workflow](.github/workflows/preview.yml) publishes the five public
 packages to [pkg.pr.new](https://pkg.pr.new/) for testing. Install the
 [pkg.pr.new GitHub App](https://github.com/apps/pkg-pr-new) on the repository
 first.
@@ -401,7 +406,7 @@ node scripts/verifyPackedPackages.mjs /tmp/genomespy-pack/packed-packages.json
 git diff --exit-code -- packages/*/package.json
 ```
 
-Packing runs the actual `prepack`/`postpack` lifecycle and writes only the four
+Packing runs the actual `prepack`/`postpack` lifecycle and writes the five
 public tarballs. Inspect their manifests and entry files before release.
 `npm run release:publish` performs a real publication; do not run it, push tags,
 or create GitHub releases during rehearsal.

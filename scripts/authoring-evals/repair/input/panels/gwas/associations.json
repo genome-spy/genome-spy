@@ -1,0 +1,81 @@
+{
+  "name": "association-track",
+  "data": {
+    "url": "../data/associations.tsv"
+  },
+  "transform": [
+    {
+      "type": "formula",
+      "expr": "-log(datum.p_value) / LN10",
+      "as": "score"
+    }
+  ],
+  "encoding": {
+    "x": {
+      "type": "locus",
+      "chrom": "chrom",
+      "pos": "position",
+      "offset": 0,
+      "axis": null
+    }
+  },
+  "layer": [
+    {
+      "name": "associations",
+      "mark": {
+        "type": "point",
+        "color": "#236783",
+        "size": 85
+      },
+      "encoding": {
+        "search": {
+          "field": "variant_id"
+        }
+      }
+    },
+    {
+      "name": "significant-hits",
+      "transform": [
+        {
+          "type": "filter",
+          "expr": "datum.p_value <= 5e-8"
+        }
+      ],
+      "layer": [
+        {
+          "name": "hit-rings",
+          "mark": {
+            "type": "point",
+            "size": 250,
+            "fillOpacity": 0,
+            "stroke": "#c65124",
+            "strokeWidth": 1.8
+          },
+          "encoding": {
+            "search": {
+              "field": "variant_id"
+            }
+          }
+        },
+        {
+          "name": "hit-labels",
+          "mark": {
+            "type": "text",
+            "dy": -17,
+            "size": 12,
+            "color": "#733515"
+          },
+          "encoding": {
+            "search": {
+              "field": "variant_id"
+            },
+            "text": {
+              "field": "rsid",
+              "type": "nominal"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

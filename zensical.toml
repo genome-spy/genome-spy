@@ -152,6 +152,8 @@ preprocess = "scripts/prepare-llms-markdown.py"
 "Find an example" = [
     "examples/index.md",
     { "grammar/transform/lookup.md" = "Includes a synthetic GWAS Manhattan plot." },
+    { "grammar/data/multi-url.md" = "Includes an App example with multiple BigWig tracks." },
+    { "grammar/transform/dendrogram.md" = "Includes a categorical clustered heatmap." },
     "examples/genomic-data/genome-browser.md",
     "sample-collections/visualizing.md",
 ]
@@ -163,13 +165,16 @@ preprocess = "scripts/prepare-llms-markdown.py"
     "grammar/genomic-coordinates.md",
     "grammar/composition/index.md",
     "grammar/scale.md",
+    "sample-collections/metadata-sources.md",
 ]
 "Embed and diagnose" = [
     "api/embedding.md",
     "api/headless.md",
     "api/instance.md",
     "api/views.md",
+    "api/inspector.md",
     "api/editor-integration.md",
+    "sample-collections/analyzing.md",
 ]
 
 [project.theme]

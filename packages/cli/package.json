@@ -1,0 +1,38 @@
+{
+  "name": "@genome-spy/cli",
+  "description": "Command-line tools for GenomeSpy specification authoring",
+  "version": "1.4.0",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "genomespy": "./src/cli.js"
+  },
+  "files": [
+    "src/*.js",
+    "!src/*.test.js"
+  ],
+  "engines": {
+    "node": "^22.22.1 || ^24 || >=26"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/genome-spy/genome-spy.git",
+    "directory": "packages/cli"
+  },
+  "scripts": {
+    "test:tsc": "tsc -p tsconfig.json --noEmit",
+    "test:packed": "vitest run --config vitest.packed.config.js --reporter=agent"
+  },
+  "dependencies": {
+    "ajv": "^8.18.0"
+  },
+  "peerDependencies": {
+    "@genome-spy/app": "1.4.0",
+    "@genome-spy/core": "1.4.0"
+  },
+  "peerDependenciesMeta": {
+    "@genome-spy/app": {
+      "optional": true
+    }
+  }
+}

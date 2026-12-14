@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Variant explorer</title>
+    </head>
+    <body>
+        <main>
+            <h1>Variant explorer</h1>
+            <label for="cohort">Cohort</label>
+            <select id="cohort">
+                <option value="a">Cohort A</option>
+                <option value="b">Cohort B</option>
+            </select>
+            <div id="plot"></div>
+            <p>Selected variant <output id="selected-variant">None</output></p>
+        </main>
+        <script type="module" src="/src/main.ts"></script>
+    </body>
+</html>

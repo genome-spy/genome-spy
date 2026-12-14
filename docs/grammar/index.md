@@ -98,7 +98,23 @@ data fields, or expression behavior.
 
 ### Validate from the terminal
 
-Use [`uvx`](https://docs.astral.sh/uv/guides/tools/) to run
+For Core specifications, install the CLI version that matches your project's
+Core version and run the check from the project directory.
+
+```sh
+npm exec -- genomespy check spec.json
+```
+
+The CLI validates the entry specification against the installed Core schema
+and runs its initial dataflow to catch problems such as missing data files and
+incorrect field mappings. Add `--json` for structured diagnostics. See the
+[CLI authoring workflow](../using-genomespy-with-coding-agents.md#check-a-core-spec-from-the-terminal)
+for installation and debugging examples.
+
+#### Schema-only validation
+
+For App specifications or a standalone schema check, use
+[`uvx`](https://docs.astral.sh/uv/guides/tools/) to run
 [`check-jsonschema`](https://check-jsonschema.readthedocs.io/en/latest/usage.html)
 from the directory containing `spec.json`.
 

@@ -37,6 +37,7 @@ dist/
 /coverage/
 .vitest/
 /site/
+/scripts/authoring-evals/runs/
 /packages/*/stats.html
 /packages/*/storybook-static/
 

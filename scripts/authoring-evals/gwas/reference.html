@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <title>GWAS Manhattan plot</title>
+    </head>
+    <body>
+        <main id="plot"></main>
+        <script type="module">
+            import { embed } from "./node_modules/@genome-spy/core/dist/bundle/index.es.js";
+
+            window.genomeSpy = await embed(
+                document.getElementById("plot"),
+                "./spec.json"
+            );
+        </script>
+    </body>
+</html>

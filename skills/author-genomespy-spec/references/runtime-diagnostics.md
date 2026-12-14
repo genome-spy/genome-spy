@@ -2,17 +2,40 @@
 
 Use these checks with the documented API for your installed GenomeSpy version.
 
+## Inspect a live dev preview
+
+After the plot renders, run the browser checks below in the dev preview's
+console or with a browser tool that can evaluate JavaScript in the tab.
+
+```js
+const api = window.__genomeSpy.api;
+```
+
+This is the active `EmbedResult`. Read it again after each reload. Use
+`api.debug.getViewRoot()` and `await api.debug.getModules()` to inspect the same
+runtime state as the Inspector, including the view tree, scales, parameters, and
+dataflow.
+[Inspector snapshot example](https://genomespy.app/docs/api/inspector/index.md#debug-scope)
+
 ## The specification fails to open
 
-Validate the JSON against its
-[Core schema](https://genomespy.app/docs/grammar/index.md#schema-assisted-editing)
-or
-[App schema](https://genomespy.app/docs/sample-collections/visualizing/index.md#schema-assisted-editing)
-first. A schema checks structure and property types. Encoding fields,
-expressions, and URLs also need runtime checks against the loaded data.
+For a Core project with the matching CLI installed, start from the project
+directory.
 
-Await the application's `embed()` call and keep the returned `EmbedResult`. In
-these examples, `embed`, `container`, and `spec` come from the host application.
+```sh
+npm exec -- genomespy check spec.json --json
+```
+
+The report identifies schema, initialization, and data-loading failures. Use the
+diagnostic's message and any file or JSON Pointer it supplies to locate the
+problem, then rerun the check after editing. For an App spec, add `--target app`
+for an entry schema check and use `genomespy dev spec.json --target app` for
+runtime verification. For a project without the CLI, start with
+[standalone schema validation](https://genomespy.app/docs/grammar/index.md#schema-only-validation).
+
+When debugging in the browser, await `embed()` and keep the returned
+`EmbedResult`. In these examples, `embed`, `container`, and `spec` come from the
+host application.
 
 ```js
 const api = await embed(container, spec).catch((error) => {

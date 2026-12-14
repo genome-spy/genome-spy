@@ -78,7 +78,7 @@
     "release:publish": "npm run release:verify && changeset publish --no-git-tag",
     "release:plan": "changeset publish-plan",
     "release:verify": "node scripts/release.mjs verify",
-    "release:pack": "npm pack -w @genome-spy/core -w @genome-spy/app -w @genome-spy/inspector -w @genome-spy/react-component"
+    "release:pack": "npm pack -w @genome-spy/core -w @genome-spy/app -w @genome-spy/cli -w @genome-spy/inspector -w @genome-spy/react-component"
   },
   "workspaces": [
     "./packages/*"

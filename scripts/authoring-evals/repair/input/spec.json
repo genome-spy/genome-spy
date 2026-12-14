@@ -1,0 +1,37 @@
+{
+  "assembly": "hg38",
+  "width": 840,
+  "spacing": 24,
+  "resolve": {
+    "scale": {
+      "x": "shared"
+    }
+  },
+  "scales": {
+    "x": {
+      "domain": [
+        {
+          "chrom": "chr1"
+        },
+        {
+          "chrom": "chr2",
+          "pos": 230000000
+        }
+      ],
+      "gapPositions": "chromosomes",
+      "gapWidth": 10
+    }
+  },
+  "vconcat": [
+    {
+      "import": {
+        "url": "panels/manhattan.json"
+      }
+    },
+    {
+      "import": {
+        "url": "panels/reference.json"
+      }
+    }
+  ]
+}

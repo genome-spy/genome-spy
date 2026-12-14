@@ -58,7 +58,10 @@ export async function verifyPackedPackages(cwd, packedFile) {
         if (files.includes("package.prepack-backup.json")) {
             throw new Error(`Manifest backup leaked into ${pkg.name}.`);
         }
-        const entries = entryPaths(manifest.exports ?? {});
+        const entries = [
+            ...entryPaths(manifest.exports ?? {}),
+            ...entryPaths(manifest.bin ?? {}),
+        ];
         for (const field of [
             "main",
             "module",
@@ -90,6 +93,6 @@ export async function verifyPackedPackages(cwd, packedFile) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
     await verifyPackedPackages(process.cwd(), path.resolve(process.argv[2]));
     process.stdout.write(
-        "All public package archives contain their runtime and type entries.\n"
+        "All public package archives contain their runtime, type, and command entries.\n"
     );
 }

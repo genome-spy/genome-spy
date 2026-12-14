@@ -48,6 +48,7 @@ jobs:
                     --json "$RUNNER_TEMP/preview.json" \
                     ./packages/core \
                     ./packages/app \
+                    ./packages/cli \
                     ./packages/inspector \
                     ./packages/react-component
 
@@ -63,17 +64,24 @@ jobs:
                       fs.readFileSync(process.env.PREVIEW_METADATA, "utf8")
                   );
 
+                  const core = packages.find(({ name }) => name === "@genome-spy/core");
+                  if (!core) throw new Error("The Core preview package is missing.");
+
                   const summary = [
                       `Preview of commit ${process.env.GITHUB_SHA}`,
                       "",
-                      ...packages.flatMap(({ name, url }) => [
-                          `**${name}**`,
-                          "",
-                          "```sh",
-                          `npm install ${url}`,
-                          "```",
-                          "",
-                      ]),
+                      ...packages.flatMap(({ name, url }) => {
+                          // The CLI's peer dependency resolves to this Core preview.
+                          const urls = name === "@genome-spy/cli" ? [core.url, url] : [url];
+                          return [
+                              `**${name}**`,
+                              "",
+                              "```sh",
+                              `npm install ${urls.join(" ")}`,
+                              "```",
+                              "",
+                          ];
+                      }),
                   ].join("\n");
 
                   fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
