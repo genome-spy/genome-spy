@@ -35,9 +35,9 @@ the Markdown version when available, or browse the
 
 ## Check a Core spec from the terminal
 
-Run the check from the project directory. Install the CLI at the exact
-version of Core reported by `npm ls @genome-spy/core`. The example uses the
-version covered by this guide.
+Run the check from the project directory. Install the CLI at the exact version
+of Core reported by `npm ls @genome-spy/core`. The example uses the version
+covered by this guide.
 
 SNIPPET grammar/check-core-spec.md.inc
 
@@ -49,11 +49,36 @@ rerun the check. Use `--view` with the name of a unit view to confirm the
 correction in a small sample of transformed rows. Keep local specs and
 referenced files inside the working directory.
 
-Use [terminal schema validation](grammar/index.md#schema-only-validation)
-for App specs or projects without the CLI. Use [headless testing](api/headless.md)
-for custom Core assertions about rows and scale state. Use the
+Use terminal schema validation for App specs or projects without the CLI. For
+Core, headless tests can confirm transformed values and scale state. For genomic
+data, verify at least one encoded locus against the input coordinate convention
+at base-level precision.
+[Terminal schema validation](grammar/index.md#schema-only-validation) ·
+[Core headless testing](api/headless.md)
+
+## Preview and hand off a visualization
+
+For a standalone plot, reuse an existing preview or create a small HTML page
+that embeds the authored spec. Point it at the spec file and preserve any
+relative paths to data. With `index.html` at the serving root, run
+`python3 -m http.server --bind 127.0.0.1 8000` from that directory and open
+`http://127.0.0.1:8000/`.
 [HTML embed template](getting-started/index.md#load-the-spec-from-a-file)
-to check visual output, interaction, and viewport-dependent data.
+
+For an embedded plot, use the host app's usual dev workflow when feasible. Open
+the route with representative data and any required selection, such as a
+particular cohort. Include that route and state in the handoff so the user can
+reach the same view.
+
+Use the browser or preview tools already available. Check that the expected
+marks appear and axes are readable, and look for unintended clipping. Try the
+interaction affected by the change, such as switching a dataset. If the browser
+or host app is unavailable, run the applicable spec, type, or existing
+integration checks and report what remains unverified. An isolated preview can
+help verify the spec when the host app depends on unavailable services.
+
+Give the user a working preview URL or the exact launch command, working
+directory, and page to open.
 
 ## TypeScript declarations
 
@@ -73,7 +98,6 @@ JSON against that version's schema.
 Read the GenomeSpy skill at
 https://raw.githubusercontent.com/genome-spy/genome-spy/master/skills/author-genomespy-spec/SKILL.md
 
-Create a GWAS Manhattan plot spec for ./data/gwas.tsv using GenomeSpy.
+Create a GWAS Manhattan plot for ./data/gwas.tsv using GenomeSpy.
 Use ./data/README.md for the assembly and coordinate convention.
-Render the plot and verify one variant against the table.
 ```

@@ -7,13 +7,17 @@ description: >
 
 # Author a GenomeSpy specification
 
+GenomeSpy is a browser-based toolkit for interactive genomic visualization.
+GenomeSpy Core uses declarative JSON specifications to turn data into charts,
+genome tracks, and linked views. GenomeSpy App builds on Core to support
+interactive analysis of sample collections and cohorts.
+
 1. **Identify the deliverable and runtime.** Check the installed package or CDN
    version. For a new project, choose and pin a version. Use
    [GenomeSpy Core](https://genomespy.app/docs/getting-started/index.md) for
    standalone charts, tracks, and JavaScript embeds. Use the
    [GenomeSpy App documentation](https://genomespy.app/docs/sample-collections/visualizing/index.md)
-   for sample collections that need App analysis features. A temporary local
-   embed can verify a JSON-only deliverable.
+   for sample collections that need App analysis features.
 2. **Read the closest official example's JSON.** Browse
    [examples by task](https://genomespy.app/docs/using-genomespy-with-coding-agents/index.md#find-a-starting-example)
    or search titles and descriptions in the
@@ -30,7 +34,7 @@ description: >
    already transformed scores. Ask when a consequential detail is unknown. See
    [Genomic coordinates](https://genomespy.app/docs/grammar/genomic-coordinates/index.md#coordinate-counting)
    and [Data input](https://genomespy.app/docs/grammar/data/index.md).
-4. **Validate and render.** For Core projects with a compatible
+4. **Validate the spec and data.** For Core projects with a compatible
    `@genome-spy/cli`, run `npm exec -- genomespy check spec.json --json` from
    the project directory. The schema check covers the entry JSON. Core checks
    imported views during initialization. Follow the file and JSON Pointer in the
@@ -40,11 +44,22 @@ description: >
    For App specs or projects without the CLI, use
    [terminal schema validation](https://genomespy.app/docs/grammar/index.md#schema-only-validation).
    Use [Core headless testing](https://genomespy.app/docs/api/headless/index.md)
-   for custom assertions about rows and scale state. Render with the
-   [JavaScript embed API](https://genomespy.app/docs/api/embedding/index.md) and
-   compare at least one plotted observation with the input. For genomic data,
-   check a known locus at base-level precision. With browser access, exercise
-   the requested interaction. Report which checks you performed.
+   for custom assertions about rows and scale state. Compare at least one
+   plotted value with the input. For genomic data, verify a known encoded locus
+   at base-level precision.
+5. **Preview in the target environment.** For a standalone visualization, use an
+   existing preview or serve a small HTML embed with its spec and data. For an
+   embedded visualization, try the host app's usual route and representative
+   data. Use the browser or preview tools already available. Check expected
+   marks, axes, and clipping, and exercise the interaction you changed. When the
+   app or browser is unavailable, run the applicable spec, type, or integration
+   checks and report what remains unverified.
+   [Preview workflow](https://genomespy.app/docs/using-genomespy-with-coding-agents/index.md#preview-and-hand-off-a-visualization)
+6. **Give the user a way to open the result.** For a visualization request,
+   provide a working preview URL or the exact launch command, working directory,
+   and page to open. For an embed, include the app route and any data or UI
+   state needed to see the plot. For a spec-only request, keep the requested
+   deliverable and give concrete instructions for viewing it.
 
 For loading failures, empty plots, or unexpected values, use
 [Runtime diagnostics](references/runtime-diagnostics.md).
