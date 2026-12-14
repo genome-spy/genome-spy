@@ -1,5 +1,6 @@
 import ContainerView from "@genome-spy/core/view/containerView.js";
 import { html } from "lit";
+import { lruMemoize } from "@reduxjs/toolkit";
 import { invertBandPosition } from "@genome-spy/core/scales/bandMapping.js";
 import { invertScalePosition } from "@genome-spy/core/scales/scalePosition.js";
 import {
@@ -15,8 +16,8 @@ import { readDataSourceRows } from "@genome-spy/core/data/flowInit.js";
 import { cloneWithSpecOrigin } from "@genome-spy/core/utils/specOrigin.js";
 import UnitView from "@genome-spy/core/view/unitView.js";
 import SampleGroupView from "./sampleGroupView.js";
+import { collectGroupSamples } from "./state/groupOperations.js";
 import {
-    getFlattenedGroupHierarchy,
     getNonemptyGroupPaths,
     SAMPLE_SLICE_NAME,
     sampleSlice,
@@ -1035,16 +1036,11 @@ export default class SampleView extends ContainerView {
         return this.provenance.getPresentState()[SAMPLE_SLICE_NAME];
     }
 
-    get leafSamples() {
-        // TODO: Memoize using createSelector or something
-        const sampleGroups =
-            /** @type {import("./state/sampleState.js").SampleGroup[]} */ (
-                getFlattenedGroupHierarchy(this.sampleHierarchy).map((path) =>
-                    path.at(-1)
-                )
-            );
+    // Keep only the current display order, independent of the undo history.
+    #selectLeafSamples = lruMemoize(collectGroupSamples);
 
-        return sampleGroups.map((sampleGroup) => sampleGroup.samples).flat();
+    get leafSamples() {
+        return this.#selectLeafSamples(this.sampleHierarchy.rootGroup);
     }
 
     /**

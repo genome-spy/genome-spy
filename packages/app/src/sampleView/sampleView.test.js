@@ -496,6 +496,7 @@ describe("sample data and metadata wiring", () => {
                 ],
             })
         );
+        const order = view.leafSamples;
         view.provenance.store.dispatch(
             view.actions.addMetadata({
                 columnarMetadata: {
@@ -509,6 +510,7 @@ describe("sample data and metadata wiring", () => {
         );
         await Promise.resolve();
 
+        expect(view.leafSamples).toBe(order);
         const metadata = facetsView.paramRuntime.findValue(
             "visibleSampleMetadata"
         );
