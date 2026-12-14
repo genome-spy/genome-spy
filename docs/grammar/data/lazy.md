@@ -102,6 +102,9 @@ EXAMPLE examples/docs/grammar/data/lazy/twobit-sequence-track.json height=60
     The track reads `hg38.2bit` directly from UCSC.
     [UCSC hg38 downloads](https://hgdownload.soe.ucsc.edu/goldenPath/hg38/bigZips/latest/)
 
+The data source is based on [GMOD](https://gmod.org/)'s
+[twobit-js 6.0.14](https://github.com/GMOD/twobit-js/tree/v6.0.14) library.
+
 ## BigWig
 
 The `"bigwig"` source enables the retrieval of dense, continuous data, such as
