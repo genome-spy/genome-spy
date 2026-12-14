@@ -111,7 +111,9 @@ transforms, rulers and selections. For example, `width` gives the length of
 the vertical track and `domain('x')` follows the host's y domain. New rulers
 and selections declared at the import site use the displayed channels. Use
 `"encodings": ["y"]` there to brush a vertical interval. Overrides of existing
-parameters retain their original scope.
+parameters retain their original scope. If two brushes accept the same drag,
+a local brush gets the gesture before an import-site brush. Container brushes
+capture first unless a nearer declaration shadows the parameter.
 
 Use a Cartesian unit or layered view in its own plot. Leave the track's width
 flexible and omit viewport sizes. Declare the shared scale on the host's y

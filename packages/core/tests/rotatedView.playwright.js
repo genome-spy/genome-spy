@@ -2,6 +2,7 @@ import process from "node:process";
 import { expect, test } from "playwright/test";
 
 test.use({
+    hasTouch: true,
     reducedMotion: "reduce",
     launchOptions: {
         args: [
@@ -173,11 +174,19 @@ test("a rotated XY brush and ruler keep local channels alongside a physical rule
                 data: { values: [{ pos: 10, score: 10 }] },
                 params: [
                     {
+                        name: "box",
+                        select: {
+                            type: "interval",
+                            encodings: ["y"],
+                            extent: "container",
+                        },
+                    },
+                    {
                         name: "physical",
                         ruler: { encodings: ["y"], display: "none" },
                     },
                 ],
-                scales: { y: { type: "linear", domain: [0, 100] } },
+                scales: { y: { type: "linear", domain: [0, 100], zoom: true } },
                 templates: {
                     track: {
                         name: "local",
@@ -223,6 +232,12 @@ test("a rotated XY brush and ruler keep local channels alongside a physical rule
                     },
                     {
                         name: "side",
+                        params: [
+                            {
+                                name: "outerBrush",
+                                select: { type: "interval", encodings: ["y"] },
+                            },
+                        ],
                         import: { template: "track", transpose: true },
                     },
                 ],
@@ -258,10 +273,13 @@ test("a rotated XY brush and ruler keep local channels alongside a physical rule
         await expect
             .poll(read)
             .toMatchObject({ cross: { x: 75, y: 45 }, physical: 75 });
+        // The local brush gets the first chance on the way out of the plot.
+        await page.keyboard.down("Shift");
         await drag(30, 100, 90, 300);
         await expect
             .poll(read)
             .toMatchObject({ box: { x: [25, 75], y: [15, 45] } });
+        await page.keyboard.up("Shift");
         // Resizing the left edge changes only the upper bound of local y.
         await drag(30, 200, 15, 200);
         await expect
@@ -274,6 +292,66 @@ test("a rotated XY brush and ruler keep local channels alongside a physical rule
             physical: 50,
             box: { x: [37.5, 87.5], y: [7.5, 45] },
         });
+        const navigation = () =>
+            page.evaluate(() => {
+                const engine = globalThis.engine;
+                const resolution = engine.viewRoot
+                    .findDescendantByName("side")
+                    .getScaleResolution("y");
+                const [a, b] = resolution.getDomain();
+                return {
+                    outer: engine.getParam("outerBrush").getValue().intervals,
+                    span: b - a,
+                    start: a,
+                };
+            });
+        // Keep pointer ownership even if the drag leaves the track.
+        await page.keyboard.down("Shift");
+        await drag(10, 350, -20, 300);
+        await page.keyboard.up("Shift");
+        await expect
+            .poll(read)
+            .toMatchObject({ box: { x: [12.5, 25], y: [55, 60] } });
+        expect(await navigation()).toEqual({
+            outer: { y: null },
+            span: 100,
+            start: 0,
+        });
+        // The container brush is still usable in the neighboring plot.
+        await page.keyboard.down("Shift");
+        await drag(-30, 100, -30, 300);
+        await page.keyboard.up("Shift");
+        await expect
+            .poll(() =>
+                page.evaluate(
+                    () =>
+                        globalThis.engine.viewRoot
+                            .findDescendantByName("side")
+                            .dataParent.paramRuntime.getValue("box").intervals.y
+                )
+            )
+            .toEqual([25, 75]);
+        await page.mouse.move(x + 90, y + 200);
+        await page.mouse.wheel(0, -300);
+        await expect
+            .poll(async () => (await navigation()).span)
+            .toBeLessThan(90);
+        const before = (await navigation()).start;
+        const session = await page.context().newCDPSession(page);
+        for (const [type, dy] of [
+            ["touchStart", 150],
+            ["touchMove", 190],
+            ["touchMove", 220],
+            ["touchEnd", 0],
+        ]) {
+            await session.send("Input.dispatchTouchEvent", {
+                type,
+                touchPoints: dy ? [{ x: x + 90, y: y + dy }] : [],
+            });
+        }
+        await expect
+            .poll(async () => (await navigation()).start)
+            .toBeGreaterThan(before);
     } finally {
         await page.evaluate(() => globalThis.engine.destroy());
     }

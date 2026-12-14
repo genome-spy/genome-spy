@@ -425,7 +425,12 @@ export default class GridView extends ContainerView {
             return false;
         }
 
-        for (const owner of pointedChild.view.getDataAncestors()) {
+        // The wrapper and its single local plot share a hit surface. A
+        // local parameter can shadow a capturing container brush too.
+        const plot = pointedChild.view instanceof RotatedView
+            ? pointedChild.view.grid.children[0]
+            : pointedChild.view;
+        for (const owner of plot.getDataAncestors()) {
             if (owner === this) {
                 return true;
             }
