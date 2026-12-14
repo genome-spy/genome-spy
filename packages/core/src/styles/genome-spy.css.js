@@ -86,6 +86,11 @@ opacity: 0;
 
 &.loading {
 opacity: 0.5;
+transition-delay: 100ms;
+
+@starting-style {
+opacity: 0;
+}
 }
 
 &.error {
