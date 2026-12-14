@@ -852,11 +852,10 @@ export default class GenomeSpy {
         devicePixelRatio,
         clearColor = "white"
     ) {
-        const { contentHeight } = this.#prepareExport();
+        const viewport = this.#prepareExport({ logicalWidth, logicalHeight });
         return this.#renderingBackend.exportCanvas({
             viewRoot: this.viewRoot,
-            logicalWidth,
-            logicalHeight: logicalHeight ?? contentHeight,
+            ...viewport,
             devicePixelRatio,
             clearColor,
             beginExportLayout: this.#beginExportLayout,
@@ -870,7 +869,7 @@ export default class GenomeSpy {
      * @returns {Promise<import("./types/embedApi.js").RasterExportResult>}
      */
     async exportRaster(options = {}) {
-        const { contentHeight } = this.#prepareExport();
+        const viewport = this.#prepareExport(options);
         const background = getExportBackground(
             this.#getCanvasBackground(),
             options
@@ -878,8 +877,7 @@ export default class GenomeSpy {
 
         const blob = await exportRasterUsingBackend(this.#renderingBackend, {
             viewRoot: this.viewRoot,
-            logicalWidth: options.logicalWidth,
-            logicalHeight: options.logicalHeight ?? contentHeight,
+            ...viewport,
             pixelRatio: options.pixelRatio,
             clearColor: background,
             mimeType: options.mimeType,
@@ -900,9 +898,7 @@ export default class GenomeSpy {
      * @returns {Promise<import("./types/embedApi.js").SvgExportResult>}
      */
     async exportSvg(options = {}) {
-        const { width, height, contentHeight } = this.#prepareExport();
-        const logicalWidth = options.logicalWidth ?? width;
-        const logicalHeight = options.logicalHeight ?? contentHeight ?? height;
+        const viewport = this.#prepareExport(options);
         const background = getExportBackground(
             this.#getCanvasBackground(),
             options
@@ -916,8 +912,7 @@ export default class GenomeSpy {
                     this.#renderingBackend,
                     rasterOptions
                 ),
-            logicalWidth,
-            logicalHeight,
+            ...viewport,
             background,
             rasterization: options.rasterization,
             beginExportLayout: this.#beginExportLayout,
@@ -939,14 +934,11 @@ export default class GenomeSpy {
      * @returns {Promise<import("./types/embedApi.js").SvgExportAnalysis>}
      */
     async analyzeSvgExport(options = {}) {
-        const { width, height, contentHeight } = this.#prepareExport();
-        const logicalWidth = options.logicalWidth ?? width;
-        const logicalHeight = options.logicalHeight ?? contentHeight ?? height;
+        const viewport = this.#prepareExport(options);
         const svgModule = await loadSvgRenderer();
         return svgModule.analyzeSvgExport({
             viewRoot: this.viewRoot,
-            logicalWidth,
-            logicalHeight,
+            ...viewport,
             beginExportLayout: this.#beginExportLayout,
         });
     }
@@ -982,13 +974,17 @@ export default class GenomeSpy {
         };
     };
 
-    #prepareExport() {
+    /** @param {{logicalWidth?: number, logicalHeight?: number}} [options] */
+    #prepareExport({ logicalWidth, logicalHeight } = {}) {
         this.viewRoot.paramRuntime.flushNow();
         if (this.#layoutReflowRequested) this.computeLayout();
-        return (
+        const { width, height, contentHeight } =
             this.#settledLayout?.canvasSize ??
-            this.#surface.getLogicalCanvasSize()
-        );
+            this.#surface.getLogicalCanvasSize();
+        return {
+            logicalWidth: logicalWidth ?? width,
+            logicalHeight: logicalHeight ?? contentHeight ?? height,
+        };
     }
 
     getLogicalCanvasSize() {

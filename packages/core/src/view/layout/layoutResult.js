@@ -3,6 +3,7 @@ import { withPresentation } from "./rectangle.js";
 import ViewRenderingContext from "../renderingContext/viewRenderingContext.js";
 import {
     clipViewBounds,
+    createClipOptions,
     mapClipBounds,
     normalizeClipOptions,
     viewBoundsSources,
@@ -12,6 +13,8 @@ import {
 /** @typedef {import("../../marks/mark.js").default} Mark */
 /** @typedef {import("../../types/rendering.js").RenderingOptions} RenderingOptions */
 /** @typedef {import("../renderingContext/viewRenderingContext.js").SamplePaneBounds} SamplePaneBounds */
+/** @typedef {import("../../types/rendering.js").ClipOptions} ClipOptions */
+/** @typedef {{ from: SamplePaneBounds, to: SamplePaneBounds, insetClip?: ClipOptions }} SamplePaneMotion */
 /** @typedef {{coords: import("./rectangle.js").default, options: RenderingOptions}} MarkOccurrence */
 
 /**
@@ -110,7 +113,7 @@ export default class LayoutResult {
      * @param {boolean} [publish]
      */
     mapMotionBounds(map, publish = false) {
-        /** @type {{ from: SamplePaneBounds, to: SamplePaneBounds } | undefined} */
+        /** @type {SamplePaneMotion | undefined} */
         let pane;
         const panes = [];
         /** @type {typeof map} */
@@ -122,7 +125,7 @@ export default class LayoutResult {
                 ? pane.to.coords.withVerticalSpan(mapped)
                 : mapped;
         };
-        /** @param {View | Mark} owner @param {import("../../types/rendering.js").ClipOptions} clip */
+        /** @param {View | Mark} owner @param {ClipOptions} clip */
         const mapClip = (owner, clip) =>
             mapClipBounds(clip, ({ rect, clipX, clipY }) =>
                 pane?.from.clipRect === rect
@@ -139,7 +142,12 @@ export default class LayoutResult {
                     coords: map(owner, coords),
                     clipRect: map(owner, clipRect, 0),
                 };
-                pane = { from, to };
+                // An inset clip can outlive an inset-free destination pane.
+                const insetClip =
+                    coords === clipRect && to.coords !== to.clipRect
+                        ? createClipOptions(to.clipRect, true, true)
+                        : undefined;
+                pane = { from, to, insetClip };
                 if (publish) command.bounds = to;
             } else if (command.type === "endSamplePane") {
                 pane = panes.pop();
@@ -150,22 +158,12 @@ export default class LayoutResult {
                 const [facetId, bounds] = placement;
                 const source = viewBoundsSources.get(bounds);
                 const raw = mapCoords(view, source?.coords ?? bounds, 0);
-                let clip = source && mapClip(view, source.clip);
+                const clip = source
+                    ? mapClip(view, source.clip)
+                    : pane?.from.coords === bounds
+                      ? pane.insetClip
+                      : undefined;
                 if (publish) {
-                    // The destination clip may coincide with the pane even
-                    // while its presented bounds are still inset.
-                    if (
-                        !source &&
-                        pane?.from.coords === bounds &&
-                        pane.from.clipRect === bounds &&
-                        pane.to.clipRect !== raw
-                    ) {
-                        clip = {
-                            rect: pane.to.clipRect,
-                            clipX: true,
-                            clipY: true,
-                        };
-                    }
                     const presented = clipViewBounds(raw, clip);
                     placement[1] = presented;
                     view.facetCoords.set(facetId, presented);
@@ -276,11 +274,8 @@ class LayoutRecorder extends ViewRenderingContext {
     /** @override @param {SamplePaneBounds} bounds @param {() => void} arrange */
     withSamplePaneBounds(bounds, arrange) {
         this.#commands.push({ type: "beginSamplePane", bounds });
-        try {
-            arrange();
-        } finally {
-            this.#commands.push({ type: "endSamplePane" });
-        }
+        arrange();
+        this.#commands.push({ type: "endSamplePane" });
     }
 
     /** @override */

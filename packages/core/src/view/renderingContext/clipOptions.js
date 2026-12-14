@@ -21,18 +21,10 @@ export function presentClip(clip) {
  * @param {import("../../types/rendering.js").RenderingOptions} options
  * @returns {import("../../types/rendering.js").ClipOptions | undefined}
  */
-export function normalizeClipOptions(options) {
-    if (options.clip) {
-        return options.clip;
-    } else if (options.clipRect) {
-        return {
-            rect: options.clipRect,
-            clipX: true,
-            clipY: true,
-        };
-    } else {
-        return undefined;
-    }
+export function normalizeClipOptions({ clip, clipRect }) {
+    return (
+        clip ?? (clipRect ? createClipOptions(clipRect, true, true) : undefined)
+    );
 }
 
 /**
@@ -70,17 +62,12 @@ export function createClipOptions(rect, clipX, clipY) {
  * @returns {import("../layout/rectangle.js").default}
  */
 export function clipCoords(coords, clip) {
-    if (!clip) {
-        return coords;
-    } else if (clip.clipX && clip.clipY) {
-        return coords.intersect(clip.rect);
-    } else if (clip.clipX) {
-        return coords.intersectX(clip.rect);
-    } else if (clip.clipY) {
-        return coords.intersectY(clip.rect);
-    } else {
-        return coords;
+    if (clip?.clipX) {
+        return clip.clipY
+            ? coords.intersect(clip.rect)
+            : coords.intersectX(clip.rect);
     }
+    return clip?.clipY ? coords.intersectY(clip.rect) : coords;
 }
 
 /**

@@ -47,8 +47,7 @@ export default class LayoutMotion {
     /** @param {LayoutPass | undefined} pass */
     painted(pass) {
         this.#painted = pass;
-        if (!this.#clock) return;
-        if (!this.#clock.weight) this.#clock = undefined;
+        if (this.#clock?.weight === 0) this.#clock = undefined;
     }
 
     /** Sample the previous placement before arrangement replaces App inputs. */
@@ -120,10 +119,8 @@ export default class LayoutMotion {
                 }, true)
             );
             for (const match of before.values()) {
-                if (match.slots.length) {
-                    match.valid = false;
-                    targetChanged = true;
-                }
+                match.valid &&= match.slots.length === 0;
+                targetChanged ||= !match.valid;
                 if (match.valid && match.wrappers.size) this.#clock = next;
                 match.wrappers.clear();
             }
