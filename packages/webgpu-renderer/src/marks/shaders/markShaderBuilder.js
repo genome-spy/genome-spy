@@ -570,8 +570,12 @@ ${clauses.join("\n")}
             : scalarType === "u32"
               ? words
               : `bitcast<${type}>(${words})`;
+        const paint = layoutEntry.paintRegion;
+        const regionBase = paint
+            ? `(arrayLength(&series) / ${paint.totalStride}u) * ${paint.geometryStride}u + `
+            : "";
         bufferReaders.push(`fn read_${name}(i: u32) -> ${type} {
-    let base = ${offset}u + i * ${stride}u;
+    let base = ${regionBase}${offset}u + i * ${stride}u;
     return ${value};
 }`);
     }
