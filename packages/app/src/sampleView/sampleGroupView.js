@@ -2,8 +2,7 @@ import { updateViewDataset } from "@genome-spy/core/view/viewMutationApi.js";
 import LayerView from "@genome-spy/core/view/layerView.js";
 import { contextMenu } from "../utils/ui/contextMenu.js";
 import { iterateGroupHierarchy } from "./state/sampleSlice.js";
-import { isString } from "vega-util";
-import { render } from "lit";
+import templateResultToString from "../utils/templateResultToString.js";
 import { showRetainGroupsByRankDialog } from "./groupDialogs/retainGroupsByRankDialog.js";
 import { showRetainGroupsBySizeDialog } from "./groupDialogs/retainGroupsBySizeDialog.js";
 import { faFilter, faObjectGroup } from "@fortawesome/free-solid-svg-icons";
@@ -314,29 +313,20 @@ export default class SampleGroupView extends LayerView {
     }
 
     #getAttributeTitles() {
-        // Titles may be Lit's TemplateResults, which must be converted to strings.
-        const div = document.createElement("div");
+        const { groupMetadata } = this.sampleView.sampleHierarchy;
+        const titles = groupMetadata.map(({ attribute }) => {
+            const { title } =
+                this.sampleView.compositeAttributeInfoSource.getAttributeInfo(
+                    attribute
+                );
+            if (!title) return "unknown";
+            return typeof title === "string"
+                ? title
+                : templateResultToString(title);
+        });
 
-        return [null, ...this.sampleView.sampleHierarchy.groupMetadata].map(
-            (entry) => {
-                if (!entry) {
-                    return "unknown";
-                }
-                const title =
-                    this.sampleView.compositeAttributeInfoSource.getAttributeInfo(
-                        entry.attribute
-                    ).title;
-
-                if (!title) {
-                    return "unknown";
-                } else if (isString(title)) {
-                    return title;
-                } else {
-                    render(title, div);
-                    return div.textContent.replace(/\s+/g, " ").trim();
-                }
-            }
-        );
+        // Group depths start at one.
+        return ["unknown", ...titles];
     }
 }
 
