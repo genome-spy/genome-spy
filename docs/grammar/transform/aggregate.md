@@ -13,6 +13,8 @@ SCHEMA AggregateParams
 
 Aggregate functions are applied to the data fields in each group.
 
+- `"values"` returns an array for each field in each group, preserving input
+  order, duplicates, and `null`s.
 - `"count"`: Count the number of rows in each group.
 - `"valid"`: Count the number of non-null and non-NaN values.
 - `"sum"`: Sum the values.
