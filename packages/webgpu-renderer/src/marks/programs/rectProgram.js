@@ -309,15 +309,6 @@ fn vs_main(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> VS
         return culledRect();
     }
 
-    var quad = array<vec2<f32>, 6>(
-        vec2<f32>(0.0, 0.0),
-        vec2<f32>(1.0, 0.0),
-        vec2<f32>(0.0, 1.0),
-        vec2<f32>(0.0, 1.0),
-        vec2<f32>(1.0, 0.0),
-        vec2<f32>(1.0, 1.0)
-    );
-
     let a = projectClampedPosition(vec2<f32>(getScaled_x(i), getScaled_y(i)),
         vec2<f32>(getScaled_xOffset(i), getScaled_yOffset(i)), i);
     let b = projectClampedPosition(vec2<f32>(getScaled_x2(i), getScaled_y2(i)),
@@ -343,7 +334,8 @@ fn vs_main(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> VS
     var w = x2 - x;
     var h = y2 - y;
 
-    let local = quad[v];
+    // Visit the top pair, then the bottom pair. The strip shares their diagonal.
+    let local = vec2<f32>(f32(v & 1u), f32(v >> 1u));
     var px = x + local.x * w;
     var py = y + local.y * h;
 
@@ -530,6 +522,20 @@ export default class RectProgram extends BaseProgram {
     /** @override @protected */
     get specializePlacementClip() {
         return true;
+    }
+
+    /**
+     * @override
+     * @protected
+     * @returns {GPUPrimitiveTopology}
+     */
+    get primitiveTopology() {
+        return "triangle-strip";
+    }
+
+    /** @override */
+    get verticesPerInstance() {
+        return 4;
     }
 
     /** @override */
