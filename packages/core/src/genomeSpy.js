@@ -1,6 +1,6 @@
 /**
- * Events that are broadcasted to all views.
- * @typedef {"dataFlowBuilt" | "layout" | "layoutComputed" | "subtreeDataReady"} BroadcastEventType
+ * Events visible to explicit broadcast listeners.
+ * @typedef {"dataFlowBuilt" | "layout" | "layoutComputed" | "layoutPresented" | "subtreeDataReady"} BroadcastEventType
  */
 
 // These side-effect imports make the default runtime fat for convenience.

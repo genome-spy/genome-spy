@@ -37,8 +37,9 @@ wheel chart navigation. The option is fixed when the instance is embedded.
 ## Layout transitions
 
 Core and App animate layout reflow after changes such as moving or hiding a
-view, subject to the user's reduced-motion preference. Set `layoutTransitions`
-to `false` to apply the new layout immediately.
+view, subject to the user's reduced-motion preference. New canvas gestures
+pause while views are moving. Set `layoutTransitions` to `false` to apply the
+new layout immediately.
 
 ```js
 const api = await embed(container, spec, {

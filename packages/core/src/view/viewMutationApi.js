@@ -702,14 +702,17 @@ export function createViewMutationApi(
      */
     function subscribeToLayout(listener) {
         const context = getRootView().context;
-        const broadcastListener = () => listener();
-        context.addBroadcastListener("layoutComputed", broadcastListener);
+        const computed = () => {
+            if (!context.layoutMotion?.active) listener();
+        };
+        const presented = () => listener();
+        context.addBroadcastListener("layoutComputed", computed);
+        context.addBroadcastListener("layoutPresented", presented);
 
-        return () =>
-            context.removeBroadcastListener(
-                "layoutComputed",
-                broadcastListener
-            );
+        return () => {
+            context.removeBroadcastListener("layoutComputed", computed);
+            context.removeBroadcastListener("layoutPresented", presented);
+        };
     }
 
     /**

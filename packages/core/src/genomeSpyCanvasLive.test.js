@@ -18,6 +18,7 @@ import "./rendering/registerWebGL.js";
 import GenomeSpy from "./genomeSpyBase.js";
 import { createEmbed } from "./embedFactory.js";
 import { intervalSelection } from "./selection/index.js";
+import { startPointerDrag } from "./utils/pointerDrag.js";
 
 const embed = createEmbed(/** @type {any} */ (GenomeSpy));
 
@@ -367,6 +368,141 @@ test("reordered drawing remains clipped to a scroll viewport during interruption
         expect(ctx.rect.mock.calls).toContainEqual(clip);
         runAnimationFrame(323);
         expect(api.views.getLayoutBounds(track("top"))).toEqual(initial);
+    } finally {
+        api.finalize();
+        container.remove();
+    }
+});
+
+test("layout subscribers follow a fixed-size reorder through the final frame", async () => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const api = await embed(
+        container,
+        {
+            padding: 0,
+            spacing: 0,
+            data: { values: [{}] },
+            vconcat: ["top", "middle", "bottom"].map((name) => ({
+                name,
+                width: 100,
+                height: 40,
+                mark: "rect",
+            })),
+        },
+        { renderer: "canvas" }
+    );
+    try {
+        runAnimationFrame(0);
+        const bottom = api.views.get(track("bottom"));
+        const bounds = vi.fn(() => api.views.getLayoutBounds(bottom).y);
+        const unsubscribe = api.views.subscribeToLayout(bounds);
+        await api.views.move(bottom, { index: 0 });
+        runAnimationFrame(16);
+        runAnimationFrame(126);
+        runAnimationFrame(236);
+
+        expect(bounds.mock.results.map(({ value }) => value)).toEqual([
+            80, 10, 0,
+        ]);
+        unsubscribe();
+        await api.views.move(bottom, { index: 2 });
+        runAnimationFrame(252);
+        expect(bounds).toHaveBeenCalledTimes(3);
+    } finally {
+        api.finalize();
+        container.remove();
+    }
+});
+
+test("reorder pauses new canvas gestures while preserving releases", async () => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const api = await embed(
+        container,
+        {
+            padding: 0,
+            spacing: 0,
+            data: { values: [{}] },
+            vconcat: ["top", "middle", "bottom"].map((name) => ({
+                name,
+                width: 100,
+                height: 40,
+                mark: "rect",
+            })),
+        },
+        { renderer: "canvas" }
+    );
+    try {
+        const canvas = container.querySelector("canvas");
+        installPointerCapture(canvas);
+        vi.spyOn(canvas, "clientWidth", "get").mockReturnValue(100);
+        vi.spyOn(canvas, "clientHeight", "get").mockReturnValue(120);
+        const root = /** @type {import("./view/view.js").default} */ (
+            api.debug.getViewRoot()
+        );
+        const wheel = vi.fn();
+        const press = vi.fn();
+        const release = vi.fn();
+        const click = vi.fn();
+        for (const view of root
+            .getDescendants()
+            .filter((view) => view.name === "top" || view.name === "middle")) {
+            view.addInteractionListener("wheel", () => wheel(view.name));
+            view.addInteractionListener("mousedown", (event) => {
+                press(view.name);
+                if (view.name === "middle") {
+                    startPointerDrag(event.mouseEvent, {
+                        onMove: () => {},
+                        onRelease: release,
+                    });
+                }
+            });
+        }
+        root.addInteractionListener("click", click, true);
+        const point = { clientX: 50, clientY: 60 };
+        const dispatchWheel = () =>
+            canvas.dispatchEvent(
+                new WheelEvent("wheel", {
+                    ...point,
+                    deltaY: 12,
+                    cancelable: true,
+                })
+            );
+        runAnimationFrame(0);
+        dispatchWheel();
+        expect(wheel).toHaveBeenLastCalledWith("middle");
+        wheel.mockClear();
+        canvas.dispatchEvent(createPointerEvent("pointerdown", point));
+        expect(canvas.hasPointerCapture(1)).toBe(true);
+        press.mockClear();
+
+        await api.views.move(track("bottom"), { index: 0 });
+        runAnimationFrame(16);
+        expect(api.views.getLayoutBounds(track("middle")).y).toBe(40);
+        dispatchWheel();
+        canvas.dispatchEvent(createPointerEvent("pointerup", point));
+        canvas.dispatchEvent(createPointerEvent("pointerdown", point));
+        canvas.dispatchEvent(
+            createPointerEvent("pointerdown", {
+                ...point,
+                pointerType: "touch",
+            })
+        );
+        expect(wheel).not.toHaveBeenCalled();
+        expect(press).not.toHaveBeenCalled();
+        expect(release).toHaveBeenCalledOnce();
+        expect(canvas.hasPointerCapture(1)).toBe(false);
+
+        runAnimationFrame(236);
+        canvas.dispatchEvent(new MouseEvent("click", { ...point, detail: 1 }));
+        expect(click).not.toHaveBeenCalled();
+        dispatchWheel();
+        canvas.dispatchEvent(createPointerEvent("pointerdown", point));
+        canvas.dispatchEvent(new MouseEvent("click", { ...point, detail: 1 }));
+        expect(click).toHaveBeenCalledOnce();
+        expect(wheel).toHaveBeenLastCalledWith("top");
+        expect(press).toHaveBeenLastCalledWith("top");
     } finally {
         api.finalize();
         container.remove();

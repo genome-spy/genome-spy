@@ -161,3 +161,15 @@ group draws changes.
 In Chromium, grouping by sample time under patient in the paper example changed
 the grid from three draws to six. The grid bounds and clip matched the sample
 pane on every measured frame, including after undo.
+
+## Merge review
+
+View routing uses destination geometry during motion. Pause new canvas gestures
+until the displayed geometry catches up, while allowing active gestures to
+release or cancel. Publish painted bounds to layout subscribers during motion so
+external controls reach the final positions. Core lifecycle tests exercise both
+contracts during a fixed-size reorder.
+
+This PR covers reflow of surviving views. Enter and exit effects, arbitrary
+facet matching, horizontal canvas resize animation, and animation of data-driven
+size changes are deferred.

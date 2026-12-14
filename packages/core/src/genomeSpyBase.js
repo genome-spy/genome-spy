@@ -60,10 +60,7 @@ import {
     getExportBackground,
 } from "./genomeSpy/canvasBackground.js";
 
-/**
- * Events that are broadcasted to all views.
- * @typedef {"dataFlowBuilt" | "layout" | "layoutComputed" | "subtreeDataReady"} BroadcastEventType
- */
+/** @typedef {import("./genomeSpy.js").BroadcastEventType} BroadcastEventType */
 
 export default class GenomeSpy {
     /** @type {() => string | undefined} */
@@ -621,7 +618,7 @@ export default class GenomeSpy {
                 onLayoutComputed: (pass) => {
                     this.#settledLayout = pass;
                     if (this.#layoutMotion.active)
-                        this.#interactionController?.clearPicking();
+                        this.#interactionController?.suspendForLayoutMotion();
                     this.#resolveCellIndex =
                         this.#renderingBackend.createCellIndexResolver?.(
                             pass.layoutResult
@@ -671,6 +668,7 @@ export default class GenomeSpy {
             readPickingId: this.#renderingBackend.readPickingId,
             resolveCellIndex: (...args) => this.#resolveCellIndex?.(...args),
             reportError: this.#reportRuntimeError.bind(this),
+            canRouteViewInput: () => !this.#layoutMotion.active,
             canPick: () =>
                 !this.#layoutMotion.active &&
                 Boolean(this.viewRoot?.hasRendered()) &&
@@ -1049,6 +1047,7 @@ export default class GenomeSpy {
             this.computeLayout();
         }
         if (this.#layoutMotion.advance(timestamp)) this.computeLayout();
+        const moving = this.#layoutMotion.active;
 
         this.#interactionController?.invalidatePendingPicks();
         // Capture the publication used to draw this frame before any observer
@@ -1058,6 +1057,12 @@ export default class GenomeSpy {
         this.#renderCoordinator.renderAll();
         this.#layoutMotion.painted(this.#settledLayout);
         this.#renderedPublicationRevision = revision;
+        if (moving) {
+            this.#extraBroadcastListeners.emit("layoutPresented", {
+                type: "layoutPresented",
+                payload: undefined,
+            });
+        }
     }
 
     renderPickingFramebuffer() {

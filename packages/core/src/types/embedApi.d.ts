@@ -916,10 +916,10 @@ export interface ViewApi {
     getLayoutBounds: (address: ViewAddress) => ViewLayoutBounds | undefined;
 
     /**
-     * Subscribes to completed layout updates.
+     * Subscribes to updates to rendered layout bounds.
      *
-     * The listener is called after a layout/render pass has updated view
-     * bounds. Returns an unsubscribe function.
+     * The listener is called after layout updates and after frames during
+     * layout transitions. Returns an unsubscribe function.
      */
     subscribeToLayout: (listener: () => void) => () => void;
 

@@ -72,6 +72,7 @@ export default class InteractionController {
     #hoverTrackingSuspensionCount = 0;
     #postRenderHoverRefreshRequested = false;
     #pickingRequestId = 0;
+    #layoutMotionRevision = 0;
     /** @type {EventListenerRegistry<NativeInteractionEvent>} */
     #nativeEventListeners = new EventListenerRegistry();
     /** @type {Set<{ view: import("../view/view.js").default, type: string, listener: (event: MarkInteractionEvent) => void | Promise<void> }>} */
@@ -84,6 +85,9 @@ export default class InteractionController {
     #reportError = (error) => console.error(error);
     /** @type {() => boolean} */
     #canPick = () => true;
+
+    /** @type {() => boolean} */
+    #canRouteViewInput;
 
     #dismissStickyTooltip() {
         this.#tooltip.sticky = false;
@@ -104,6 +108,7 @@ export default class InteractionController {
      * @param {ResolveCellIndex} [options.resolveCellIndex]
      * @param {(error: unknown) => void} [options.reportError]
      * @param {() => boolean} [options.canPick]
+     * @param {() => boolean} [options.canRouteViewInput]
      * @param {"default" | "cooperative"} [options.wheelBehavior]
      */
     constructor({
@@ -118,6 +123,7 @@ export default class InteractionController {
         resolveCellIndex,
         reportError,
         canPick,
+        canRouteViewInput = () => true,
         wheelBehavior = "default",
     }) {
         this.#viewRoot = viewRoot;
@@ -132,6 +138,7 @@ export default class InteractionController {
         this.#resolveCellIndex = resolveCellIndex;
         this.#reportError = reportError ?? this.#reportError;
         this.#canPick = canPick ?? this.#canPick;
+        this.#canRouteViewInput = canRouteViewInput;
         this.#interactionDispatcher = new InteractionDispatcher({ viewRoot });
         this.#cursorManager = new CursorManager({ canvas });
 
@@ -214,7 +221,9 @@ export default class InteractionController {
         return hit ? { status: "hit", hit } : { status: "empty" };
     }
 
-    clearPicking() {
+    suspendForLayoutMotion() {
+        this.#layoutMotionRevision++;
+        this.#stopWheelInteraction();
         this.invalidatePendingPicks();
         this.#clearHover();
         this.#clearTooltip();
@@ -308,6 +317,8 @@ export default class InteractionController {
         let lastWheelEvent = performance.now();
         let longPressTriggered = false;
         let lastPressWasTouch = false;
+        /** @type {number | undefined} */
+        let pressLayoutRevision = this.#layoutMotionRevision;
         /** @type {{ id: number, button: number, timer?: ReturnType<typeof setTimeout> } | undefined} */
         let press;
 
@@ -387,6 +398,7 @@ export default class InteractionController {
          * @param {MouseEvent} event
          */
         const startHoverPick = (point, event) => {
+            if (!this.#canRouteViewInput()) return;
             const request = {};
             activeHoverPick = request;
             /** @type {InternalMarkHit | null | undefined} */
@@ -410,7 +422,7 @@ export default class InteractionController {
                     return;
                 }
                 activeHoverPick = undefined;
-                if (applied) {
+                if (applied && this.#canRouteViewInput()) {
                     dispatchInteraction(point, event, eventHit);
                 }
                 const queued = queuedMouseMove;
@@ -427,7 +439,7 @@ export default class InteractionController {
         const dispatchPicked = (pick, dispatch) => {
             const task = pick.then((applied) => {
                 if (pendingDiscrete === task) pendingDiscrete = undefined;
-                if (applied) dispatch();
+                if (applied && this.#canRouteViewInput()) dispatch();
             });
             pendingDiscrete = task;
         };
@@ -473,11 +485,22 @@ export default class InteractionController {
                     return;
                 }
 
+                // Captured drags receive releases directly from the canvas.
+                if (!this.#canRouteViewInput()) return;
+
                 /** @type {Promise<boolean> | undefined} */
                 let markPickPromise;
                 /** @type {InternalMarkHit | null | undefined} */
                 let eventHit;
                 if (markEventTypes.includes(type)) {
+                    const fromPress =
+                        event.detail > 0 ||
+                        (type === "contextmenu" && event.button === 2);
+                    if (
+                        fromPress &&
+                        pressLayoutRevision !== this.#layoutMotionRevision
+                    )
+                        return;
                     markPickPromise = this.#handlePicking(
                         point.x,
                         point.y,
@@ -758,6 +781,8 @@ export default class InteractionController {
             const { type, pointerId } = event;
             const started = type === "pointerdown";
             const moved = type === "pointermove";
+            const canRoute = this.#canRouteViewInput();
+            if (started && !canRoute) return;
             if (!started && !touches.has(pointerId)) return;
 
             if (started) {
@@ -803,6 +828,7 @@ export default class InteractionController {
                 if (
                     !canceled &&
                     withinTapDistance &&
+                    canRoute &&
                     !this.#isInteractionFrozen()
                 ) {
                     const point = this.#toCanvasPoint(event);
@@ -814,11 +840,15 @@ export default class InteractionController {
                     }
                 }
                 if (canceled || !current) {
-                    dispatchTouchGesture(previous, canceled ? "cancel" : "end");
+                    dispatchTouchGesture(
+                        previous,
+                        canceled || !canRoute ? "cancel" : "end"
+                    );
                 }
                 return;
             }
 
+            if (!canRoute) return;
             if (start) cancelTouchDrag = startTouchTool(start, event);
             if (cancelTouchDrag) return;
 
@@ -889,7 +919,10 @@ export default class InteractionController {
 
             switch (type) {
                 case "pointerdown":
-                    startPress(event);
+                    pressLayoutRevision = this.#canRouteViewInput()
+                        ? this.#layoutMotionRevision
+                        : undefined;
+                    if (pressLayoutRevision !== undefined) startPress(event);
                     break;
                 case "pointermove":
                 case "pointerup": {
