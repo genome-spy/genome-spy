@@ -5,7 +5,6 @@ import {
     FlexDimensions,
     ZERO_FLEXDIMENSIONS,
 } from "./layout/flexLayout.js";
-import Rectangle from "./layout/rectangle.js";
 import Padding from "./layout/padding.js";
 import { isArray, isNumber, isString, span } from "vega-util";
 import { scaleLog } from "d3-scale";
@@ -1546,14 +1545,7 @@ export default class View {
         const frame = options.rotationFrame;
         this.facetCoords.set(
             options.facetId,
-            frame
-                ? Rectangle.create(
-                      frame.x + visible.y,
-                      frame.y2 - visible.x2,
-                      visible.height,
-                      visible.width
-                  )
-                : visible
+            frame ? visible.turnIn(frame) : visible
         );
 
         if (

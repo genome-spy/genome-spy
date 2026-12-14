@@ -989,6 +989,59 @@ describe("WebGpuViewRenderingContext", () => {
         expect(surface.updateMark).toHaveBeenCalledTimes(4);
     });
 
+    test("one retained mark follows each rotated placement through culling and picking", () => {
+        const source = new PlacementSource();
+        source.replaceTopology(
+            [["a"], ["b"]],
+            new Float32Array([0, 0, 1, 0.5, 0, 0.5, 1, 0.5])
+        );
+        const surface = {
+            getDevicePixelRatio: () => 1,
+            getLogicalCanvasSize: () => ({ width: 300, height: 200 }),
+            updateMark: vi.fn(),
+            prepareDraw: vi.fn(),
+        };
+        const context = createContext(surface);
+        const view = createView();
+        const mark = {
+            isPickingParticipant: () => true,
+            encoders: {},
+            getType: () => "point",
+            properties: { clip: true },
+            unitView: {
+                getEffectiveOpacity: () => 1,
+                getCollector: () => ({}),
+            },
+        };
+        const coords = Rectangle.create(0, 0, 160, 40);
+        for (const [index, x] of [
+            [0, 20],
+            [1, 190],
+            [1, 310],
+        ]) {
+            context.pushView(/** @type {any} */ (view), coords);
+            context.renderMark(/** @type {any} */ (mark), {
+                rotationFrame: Rectangle.create(x, 12, 40, 160),
+                placement: {
+                    source,
+                    index,
+                    topologyRevision: source.getSnapshot().topology.revision,
+                },
+            });
+            context.popView(/** @type {any} */ (view));
+        }
+        context.finish();
+        const expected = [20, 190].map((x, index) => ({
+            orientation: "rotate-90-ccw",
+            viewport: { x: x + 0.5, y: 12.5, width: 40, height: 160 },
+            scissor: { x, y: 12, width: 40, height: 160 },
+            placement: { index },
+        }));
+        expect(collectDraws(context.render())).toMatchObject(expected);
+        expect(context.renderPicking()).toMatchObject(expected);
+        expect(surface.updateMark).toHaveBeenCalledOnce();
+    });
+
     test("preserves repeated sample rectangle ranges for one MSAA group", () => {
         const source = new PlacementSource();
         source.replaceTopology(

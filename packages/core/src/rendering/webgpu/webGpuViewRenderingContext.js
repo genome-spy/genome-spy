@@ -33,6 +33,8 @@ export default class WebGpuViewRenderingContext extends ViewRenderingContext {
     /** @type {Map<import("../../marks/mark.js").default, MarkState>} */
     #marks = new Map();
 
+    #placementBounds = createDrawRect();
+
     /** @type {PaintCommand[]} */
     #paintCommands = [];
 
@@ -112,8 +114,8 @@ export default class WebGpuViewRenderingContext extends ViewRenderingContext {
         this.#paintCommands.push({
             type: "pushView",
             view,
-            coords: [coords],
-            rotationFrame,
+            coords: [rotationFrame ? coords.turnIn(rotationFrame) : coords],
+            rotated: !!rotationFrame,
             localOpacity: false,
             clipX: false,
             clipY: false,
@@ -334,8 +336,8 @@ export default class WebGpuViewRenderingContext extends ViewRenderingContext {
                 command.localOpacity =
                     this.globalOptions.applyViewOpacity !== false &&
                     command.view.hasLocalOpacity();
-                command.clipX = clip.clipX;
-                command.clipY = clip.clipY;
+                command.clipX = command.rotated ? clip.clipY : clip.clipX;
+                command.clipY = command.rotated ? clip.clipX : clip.clipY;
                 if (command.coords.length > 1) {
                     command.coords = Array.from(new Set(command.coords));
                 }
@@ -373,15 +375,6 @@ export default class WebGpuViewRenderingContext extends ViewRenderingContext {
 
         const resolvedSource = explicitSources.values().next().value;
         state.generatedSource = !resolvedSource && state.occurrences.length > 1;
-        if (
-            (state.generatedSource || resolvedSource) &&
-            state.occurrences.some((o) => o.options.rotationFrame)
-        ) {
-            throw createViewError(
-                state.mark,
-                "Rotated draws do not support placement sets."
-            );
-        }
         if (state.generatedSource) {
             const rectangles = (state.generatedRectangles = new Float32Array(
                 state.occurrences.length * 4
@@ -418,8 +411,7 @@ export default class WebGpuViewRenderingContext extends ViewRenderingContext {
             );
         }
         writeDrawRect(state.viewport, state.ownerCoords.presented());
-        const frame = state.occurrences[0].options.rotationFrame;
-        if (frame) turnRect(state.viewport, frame, canvas);
+
         const viewOpacity =
             this.globalOptions.applyViewOpacity === false
                 ? 1
@@ -544,6 +536,13 @@ export default class WebGpuViewRenderingContext extends ViewRenderingContext {
         if (!draw) {
             throw new Error("Occurrence draw has not been compiled.");
         }
+        // Each occurrence can have a different physical frame, even when
+        // all placements use one retained mark and one local scale range.
+        const frame = occurrence.options.rotationFrame;
+        if (frame) {
+            writeDrawRect(draw.viewport, state.ownerCoords.presented());
+            turnRect(draw.viewport, frame, canvas);
+        }
         const placementIndex = state.generatedSource
             ? occurrence.placementIndex
             : occurrence.options.placement?.index;
@@ -559,6 +558,7 @@ export default class WebGpuViewRenderingContext extends ViewRenderingContext {
                     occurrence,
                     placementIndex,
                     draw.scissor,
+                    this.#placementBounds,
                     canvas
                 )
             ) {
@@ -788,7 +788,9 @@ function createOccurrenceDraw(occurrence, state) {
                 -1
             ),
         },
-        viewport: state.viewport,
+        viewport: occurrence.options.rotationFrame
+            ? createDrawRect()
+            : state.viewport,
         firstInstance: 0,
         instanceCount: 0,
     };
@@ -955,19 +957,23 @@ function writeOccurrenceScissor(occurrence, scissor, canvas) {
  * @param {Occurrence} occurrence
  * @param {number} index
  * @param {import("@genome-spy/webgpu-renderer").DrawRect | undefined} scissor
+ * @param {import("@genome-spy/webgpu-renderer").DrawRect} bounds
  * @param {{width: number, height: number}} canvas
  */
-function preparePlacementScissor(occurrence, index, scissor, canvas) {
+function preparePlacementScissor(occurrence, index, scissor, bounds, canvas) {
     const { source, viewport: owner } = occurrence.state;
     const rectangles = source.getSnapshot().rectangles;
     const offset = index * 4;
     if (offset + 3 >= rectangles.length) return false;
 
-    const y = owner.y + rectangles[offset + 1] * owner.height;
-    const height = rectangles[offset + 3] * owner.height;
+    bounds.x = owner.x + rectangles[offset] * owner.width;
+    bounds.y = owner.y + rectangles[offset + 1] * owner.height;
+    bounds.width = rectangles[offset + 2] * owner.width;
+    bounds.height = rectangles[offset + 3] * owner.height;
+    const frame = occurrence.options.rotationFrame;
+    if (frame) turnRect(bounds, frame, canvas);
+    const { x, y, width, height } = bounds;
     if (!(height > 0 && y < canvas.height && y + height > 0)) return false;
-    const x = owner.x + rectangles[offset] * owner.width;
-    const width = rectangles[offset + 2] * owner.width;
     if (!(width > 0 && x < canvas.width && x + width > 0)) return false;
 
     if (!scissor) return canvas.width > 0 && canvas.height > 0;
@@ -1015,14 +1021,6 @@ function writeScopeBounds(command, target) {
     command.bounds.height = command.clipY
         ? Math.max(0, y2 - y1)
         : target.height;
-    if (command.rotationFrame)
-        turnRect(
-            command.bounds,
-            command.rotationFrame,
-            target,
-            command.clipX,
-            command.clipY
-        );
 }
 
 /**
@@ -1055,7 +1053,7 @@ function writeScopeBounds(command, target) {
  * @typedef {
  *   | {type: "beginSampleFacetBatch"}
  *   | {type: "endSampleFacetBatch"}
- *   | {type: "pushView", view: import("../../view/view.js").default, label?: string, coords: Rectangle[], rotationFrame?: Rectangle, localOpacity: boolean, clipX: boolean, clipY: boolean, bounds: import("@genome-spy/webgpu-renderer").DrawRect}
+ *   | {type: "pushView", view: import("../../view/view.js").default, label?: string, coords: Rectangle[], rotated: boolean, localOpacity: boolean, clipX: boolean, clipY: boolean, bounds: import("@genome-spy/webgpu-renderer").DrawRect}
  *   | {type: "popView"}
  *   | {type: "occurrence", occurrence: Occurrence}
  * } PaintCommand
