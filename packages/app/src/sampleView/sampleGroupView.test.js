@@ -4,7 +4,9 @@ import { initializeColumnarViewData } from "@genome-spy/core/data/columnarViewBi
 import { describe, expect, it } from "vitest";
 import { prepareViewHierarchy } from "@genome-spy/core/genomeSpy/headlessBootstrap.js";
 import { refreshVisibility } from "@genome-spy/core/genomeSpy/viewDataInit.js";
+import { settleCanvasLayout } from "@genome-spy/core/rendering/canvasLayout.js";
 import { createSvg } from "@genome-spy/core/svg/index.js";
+import LayoutMotion from "@genome-spy/core/view/layout/layoutMotion.js";
 import UnitView from "@genome-spy/core/view/unitView.js";
 import { flushMicrotasks } from "../state/testUtils.js";
 import { createSampleViewForTest } from "../testUtils/appTestUtils.js";
@@ -219,6 +221,79 @@ it.each([300, 40])(
         }
     }
 );
+
+it("animates the plot as an existing group column widens", async () => {
+    const { view, context } = await createSampleViewForTest({
+        initializeFlow: false,
+        disableGroupUpdates: false,
+        spec: {
+            data: { values: [{ sample: "A" }, { sample: "B" }] },
+            samples: {},
+            spec: {
+                name: "plot",
+                mark: "point",
+                encoding: { sample: { field: "sample" } },
+            },
+        },
+    });
+    const root =
+        /** @type {import("@genome-spy/core/view/view.js").default} */ (
+            /** @type {unknown} */ (view)
+        );
+    prepareViewHierarchy(root);
+    await initializeColumnarViewData(root);
+    view.provenance.store.dispatch(
+        view.actions.addMetadata({
+            columnarMetadata: {
+                sample: ["A", "B"],
+                patient: ["P", "P"],
+                time: ["first", "last"],
+            },
+            attributeDefs: {
+                patient: { type: "nominal", scale: { domain: ["P"] } },
+                time: { type: "nominal", scale: { domain: ["first", "last"] } },
+            },
+        })
+    );
+    await view.metadataView.awaitMetadataReady();
+    const plot = root
+        .getDescendants()
+        .find((descendant) => descendant.name === "plot");
+    const plotLeft = () => plot.facetCoords.values().next().value.presented().x;
+    const surface = {
+        getLogicalCanvasSize: () => ({ width: 400, height: 160 }),
+        getDevicePixelRatio: () => 1,
+        invalidateSize: () => false,
+    };
+    settleCanvasLayout(root, surface);
+
+    /** @param {string} specifier */
+    const groupBy = async (specifier) => {
+        view.dispatchAttributeAction(
+            view.actions.groupByNominal({
+                attribute: { type: "SAMPLE_ATTRIBUTE", specifier },
+            })
+        );
+        await flushMicrotasks();
+    };
+    await groupBy("patient");
+    await refreshVisibility(root);
+
+    // Start from the painted single-level layout, with the column already visible.
+    context.animator.transitionsEnabled = true;
+    const motion = (context.layoutMotion = new LayoutMotion(context.animator));
+    motion.painted(settleCanvasLayout(root, surface));
+    const start = plotLeft();
+    await groupBy("time");
+    settleCanvasLayout(root, surface);
+    motion.advance(0);
+    expect(plotLeft()).toBeCloseTo(start);
+    motion.advance(110);
+    const intermediate = plotLeft();
+    motion.advance(220);
+    expect(intermediate).toBeGreaterThan(start);
+    expect(intermediate).toBeLessThan(plotLeft());
+});
 
 describe("SampleGroupView helpers", () => {
     it("resolves group levels from horizontal level regions", () => {
