@@ -1682,6 +1682,14 @@ export default class View {
                 view.resolutions[type][
                     /** @type {keyof View["resolutions"][T]} */ (primary)
                 ];
+            if (
+                !resolution &&
+                type === "scale" &&
+                primary === "x" &&
+                view.options.rotatedRoot
+            ) {
+                return view.dataParent.#getResolution("y", type);
+            }
             if (resolution || view.isResolutionBoundary(primary))
                 return resolution;
         }

@@ -1,3 +1,4 @@
+import RotatedView from "../../view/rotatedView.js";
 import { normalizeLinkArcFade } from "../immediate/linkFading.js";
 import { peek } from "../../utils/arrayUtils.js";
 import {
@@ -114,6 +115,9 @@ export default class SvgViewRenderingContext extends ViewRenderingContext {
 
     /** @type {Map<string, string>} */
     #clipPaths = new Map();
+
+    /** @type {import("../../view/layout/rectangle.js").default} */
+    #localFrame;
 
     /** @type {WeakMap<import("../../view/view.js").default, string>} */
     #edgeFadeMasks = new WeakMap();
@@ -296,6 +300,7 @@ export default class SvgViewRenderingContext extends ViewRenderingContext {
      */
     pushView(view, coords) {
         coords = coords.presented();
+        if (view.layoutParent instanceof RotatedView) this.#localFrame = coords;
         const path = view.getPathString();
         const parentEntry = peek(this.#viewStack);
         const exportExcluded =
@@ -343,6 +348,13 @@ export default class SvgViewRenderingContext extends ViewRenderingContext {
                     ? { opacity: formatSvgUnitless(opacity) }
                     : {}),
             });
+            if (view.layoutParent instanceof RotatedView) {
+                const frame = parentEntry.coords;
+                group.setAttribute(
+                    "transform",
+                    `translate(${frame.x} ${frame.y2}) rotate(-90)`
+                );
+            }
             const title = createSvgElement("title");
             title.textContent = path;
             group.appendChild(title);
@@ -362,6 +374,8 @@ export default class SvgViewRenderingContext extends ViewRenderingContext {
      * @override
      */
     popView(view) {
+        if (view.layoutParent instanceof RotatedView)
+            this.#localFrame = undefined;
         const entry = this.#viewStack.pop();
         if (entry?.view !== view) {
             throw new Error("Unbalanced SVG view rendering context stack.");
@@ -401,8 +415,8 @@ export default class SvgViewRenderingContext extends ViewRenderingContext {
             this.currentCoords
         );
         const visibleBounds = createVisibleBounds(
-            this.width,
-            this.height,
+            this.#localFrame?.width ?? this.width,
+            this.#localFrame?.height ?? this.height,
             markClip
         );
         if (!hasVisibleArea(visibleBounds)) {
@@ -754,8 +768,12 @@ export default class SvgViewRenderingContext extends ViewRenderingContext {
         const rect = clip.rect;
         const x = clip.clipX ? rect.x : 0;
         const y = clip.clipY ? rect.y : 0;
-        const width = clip.clipX ? rect.width : this.width;
-        const height = clip.clipY ? rect.height : this.height;
+        const width = clip.clipX
+            ? rect.width
+            : (this.#localFrame?.width ?? this.width);
+        const height = clip.clipY
+            ? rect.height
+            : (this.#localFrame?.height ?? this.height);
         const formatted = [x, y, width, height].map(formatSvgNumber);
         const key = formatted.join(",");
         let id = this.#clipPaths.get(key);

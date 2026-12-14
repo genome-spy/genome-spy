@@ -1,3 +1,4 @@
+import RotatedView from "./rotatedView.js";
 import GridView from "./gridView/gridView.js";
 import Grid from "./layout/grid.js";
 import { refreshMeasurements } from "./layout/measure.js";
@@ -580,9 +581,18 @@ export default class SurroundView extends GridView {
         }
     }
 
-    /** @param {View} root @param {Channel} channel @param {Region} region */
-    #validateAlignedScale(root, channel, region) {
+    /** @param {View} root @param {Channel} channel @param {Region} region @param {Channel} [local] */
+    #validateAlignedScale(root, channel, region, local = channel) {
         root.visit((view) => {
+            if (view instanceof RotatedView) {
+                this.#validateAlignedScale(
+                    view.track,
+                    channel,
+                    region,
+                    channel === "y" ? "x" : "y"
+                );
+                return VISIT_SKIP;
+            }
             if (view instanceof SurroundView) {
                 this.#validateAlignedScale(view.#center, channel, region);
                 return VISIT_SKIP;
@@ -591,8 +601,8 @@ export default class SurroundView extends GridView {
                 return;
             }
             for (const encoded of /** @type {const} */ ([
-                channel,
-                channel === "x" ? "x2" : "y2",
+                local,
+                local === "x" ? "x2" : "y2",
             ])) {
                 const def = findChannelDefWithScale(
                     view.mark.encoding[encoded]
@@ -658,7 +668,11 @@ export default class SurroundView extends GridView {
                 if (!view.isConfiguredVisible() || isInChromeSubtree(view)) {
                     return VISIT_SKIP;
                 }
-                if (view instanceof UnitView || view instanceof SurroundView) {
+                if (
+                    view instanceof UnitView ||
+                    view instanceof SurroundView ||
+                    view instanceof RotatedView
+                ) {
                     const plot = view.getAlignmentCoords(channel);
                     if (
                         Math.abs(plot[channel] - center[channel]) > tolerance ||
@@ -670,7 +684,11 @@ export default class SurroundView extends GridView {
                             view
                         );
                     }
-                    if (view instanceof SurroundView) return VISIT_SKIP;
+                    if (
+                        view instanceof SurroundView ||
+                        view instanceof RotatedView
+                    )
+                        return VISIT_SKIP;
                 }
             });
         }

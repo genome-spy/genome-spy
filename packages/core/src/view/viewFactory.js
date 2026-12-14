@@ -3,6 +3,7 @@ import { cloneWithSpecOrigin, inheritSpecOrigin } from "../utils/specOrigin.js";
 import View from "./view.js";
 
 import { transposeTrack } from "./transposeTrack.js";
+import RotatedView from "./rotatedView.js";
 import UnitView from "./unitView.js";
 import LayerView from "./layerView.js";
 import ConcatView from "./concatView.js";
@@ -59,6 +60,7 @@ export function getTopLevelSpecView(viewRoot) {
  * @typedef {object} ViewFactoryOptions
  * @property {boolean} [allowImport] allows imports from urls
  * @property {boolean} [wrapRoot]
+ * @property {boolean} [probeRotation] Headless SVG experiment only.
  *
  * @typedef {import("../types/viewContext.js").CreateViewOptions} CreateViewOptions
  */
@@ -91,6 +93,7 @@ export class ViewFactory {
         this.options = {
             allowImport: true,
             wrapRoot: true,
+            probeRotation: false,
             ...options,
         };
 
@@ -258,6 +261,7 @@ export class ViewFactory {
     ) {
         /** @type {ViewSpec} */
         let viewSpec;
+        let rotate = false;
         const importScopeName = isImportSpec(spec)
             ? (spec.name ?? null)
             : undefined;
@@ -285,7 +289,19 @@ export class ViewFactory {
                 throw new Error("Invalid import: " + JSON.stringify(spec));
             }
 
-            if (spec.import.transpose) {
+            rotate = spec.import.transpose && this.options.probeRotation;
+            if (rotate) {
+                if (
+                    (!isLayerSpec(importedSpec) && !isUnitSpec(importedSpec)) ||
+                    importedSpec.width != null ||
+                    importedSpec.scales?.x
+                ) {
+                    throw new Error(
+                        "Expected a flexible horizontal track sharing the host scale"
+                    );
+                }
+                importedSpec = { layer: [importedSpec] };
+            } else if (spec.import.transpose) {
                 transposeTrack(importedSpec, dataParent);
             }
             validator?.(importedSpec);
@@ -346,14 +362,23 @@ export class ViewFactory {
             };
         }
 
-        const view = this.createView(
-            viewSpec,
-            context,
-            layoutParent,
-            dataParent,
-            defaultName,
-            options
-        );
+        const view = rotate
+            ? new RotatedView(
+                  /** @type {LayerSpec} */ (viewSpec),
+                  context,
+                  layoutParent,
+                  dataParent,
+                  defaultName,
+                  options
+              )
+            : this.createView(
+                  viewSpec,
+                  context,
+                  layoutParent,
+                  dataParent,
+                  defaultName,
+                  options
+              );
 
         try {
             validatePlotAspectRatio(view);

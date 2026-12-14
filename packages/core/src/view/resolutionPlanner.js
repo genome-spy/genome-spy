@@ -275,7 +275,13 @@ function registerScaleResolutionMembers(view) {
     forEachEncodedChannel(view, (channel, definition) => {
         const planned = getResolutionMember(view, "scale", channel, definition);
         if (!planned) return;
-        const { view: host, targetChannel, channelDef, direct } = planned;
+        const { channelDef, direct } = planned;
+        // Only the owner changes. A local x2 still reads its original accessor.
+        let { view: host, targetChannel } = planned;
+        if (!direct && host.options.rotatedRoot && targetChannel === "x") {
+            targetChannel = "y";
+            host = getResolutionView(host.dataParent, "scale", targetChannel);
+        }
         const resolution = (host.resolutions.scale[targetChannel] ??=
             new ScaleResolution(targetChannel, host, direct));
 
