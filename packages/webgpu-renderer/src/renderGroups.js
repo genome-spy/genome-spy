@@ -109,7 +109,9 @@ export class TransientTexturePool {
             sampleCount,
             usage:
                 GPUTextureUsage.RENDER_ATTACHMENT |
-                (sampleCount === 1 ? GPUTextureUsage.TEXTURE_BINDING : 0),
+                (sampleCount === 1
+                    ? GPUTextureUsage.TEXTURE_BINDING
+                    : (GPUTextureUsage.TRANSIENT_ATTACHMENT ?? 0)),
         });
         const entry = /** @type {TransientTexture} */ ({
             key,
