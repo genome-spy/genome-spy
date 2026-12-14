@@ -86,6 +86,10 @@ export function determineRectAntialiasing(channels) {
 const RECT_SHADER_BODY = /* wgsl */ `
 ${POSITION_CLAMP_WGSL}
 
+#if defined(PLACEMENT_ENABLED)
+override clipToPlacement: bool = true;
+#endif
+
 fn clampMinSize(pos: ptr<function, f32>, frac: f32, size: f32, minSize: f32) -> f32 {
     if (minSize > 0.0 && size < minSize) {
         (*pos) = (*pos) + (frac - 0.5) * (minSize - size);
@@ -254,7 +258,7 @@ fn hatchPattern(uv: vec2<f32>, halfStrokeWidth: f32, patternType: i32) -> f32 {
 }
 
 struct VSOut {
-#if defined(PLACEMENT_CLIP_ENABLED)
+#if defined(PLACEMENT_ENABLED)
     @location(15) @interpolate(flat) placementClip: vec4<f32>,
 #endif
     @builtin(position) pos: vec4<f32>,
@@ -277,7 +281,7 @@ struct VSOut {
 
 fn culledRect() -> VSOut {
     var out: VSOut;
-#if defined(PLACEMENT_CLIP_ENABLED)
+#if defined(PLACEMENT_ENABLED)
     out.placementClip = vec4<f32>(-1e9);
 #endif
     out.pos = vec4<f32>(0.0);
@@ -390,7 +394,7 @@ fn vs_main(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> VS
     let clip = localPixelToClip(vec2<f32>(px, py));
 
     var out: VSOut;
-#if defined(PLACEMENT_CLIP_ENABLED)
+#if defined(PLACEMENT_ENABLED)
     out.placementClip = placementClipBounds(i);
 #endif
     out.pos = vec4<f32>(clip, 0.0, 1.0);
@@ -488,8 +492,8 @@ fn shade(in: VSOut) -> vec4<f32> {
 
 @fragment
 fn fs_main(in: VSOut) -> @location(0) vec4<f32> {
-#if defined(PLACEMENT_CLIP_ENABLED)
-    if (!isInsidePlacementClip(in.pos, in.placementClip)) { discard; }
+#if defined(PLACEMENT_ENABLED)
+    if (clipToPlacement && !isInsidePlacementClip(in.pos, in.placementClip)) { discard; }
 #endif
     return shade(in) * select(in.opacityFactors.y, 1.0, pickingEnabled);
 }
@@ -499,31 +503,28 @@ export default class RectProgram extends BaseProgram {
     /** @type {(() => boolean) | undefined} @protected */
     _checkOpaque;
 
-    #opaque = false;
-
     /** @param {ConstructorParameters<typeof BaseProgram>} args */
     constructor(...args) {
         super(...args);
 
-        if (this.antialiasing === "multisample") {
-            const opaqueFill = this.#checkChannelComponent("fill", 1, 3);
-            const fullFillOpacity = this.#checkChannelComponent(
-                "fillOpacity",
-                1
-            );
-            const fullOpacity = this.#checkChannelComponent("opacity", 1);
-            const fullMinOpacity = this.#checkChannelComponent("minOpacity", 1);
-            const zeroMinOpacity = this.#checkChannelComponent("minOpacity", 0);
-            const noMinWidth = this.#checkChannelComponent("minWidth", 0);
-            const noMinHeight = this.#checkChannelComponent("minHeight", 0);
-            this._checkOpaque = () =>
-                opaqueFill() &&
-                fullFillOpacity() &&
-                fullOpacity() &&
-                (fullMinOpacity() ||
-                    (zeroMinOpacity() && noMinWidth() && noMinHeight()));
-            this.#opaque = this._checkOpaque();
-        }
+        if (this.antialiasing !== "multisample") return;
+
+        const test = this.#checkChannelComponent.bind(this);
+        const fills = [
+            test("fill", 1, 3),
+            test("fillOpacity", 1),
+            test("opacity", 1),
+        ];
+        const fullMinOpacity = test("minOpacity", 1);
+        const noExpansion = [
+            test("minOpacity", 0),
+            test("minWidth", 0),
+            test("minHeight", 0),
+        ];
+        this._checkOpaque = () =>
+            fills.every((check) => check()) &&
+            (fullMinOpacity() || noExpansion.every((check) => check()));
+        this.opaque = this._checkOpaque();
     }
 
     /** @override @protected */
@@ -531,16 +532,11 @@ export default class RectProgram extends BaseProgram {
         return true;
     }
 
-    /** @override @protected */
-    get opaque() {
-        return this.#opaque;
-    }
-
     /** @override */
     _writeUniforms() {
         super._writeUniforms();
         // The previous eligibility remains active until a slot batch uploads.
-        if (this._checkOpaque) this.#opaque = this._checkOpaque();
+        if (this._checkOpaque) this.opaque = this._checkOpaque();
     }
 
     /**
@@ -552,72 +548,55 @@ export default class RectProgram extends BaseProgram {
      * @returns {() => boolean}
      */
     #checkChannelComponent(name, expected, component = 0) {
-        /** @param {import("../../index.d.ts").NumericValue} value */
-        const checkLiteral = (value) => {
-            const actual =
-                typeof value === "number"
-                    ? component === 0
-                        ? value
-                        : 0
-                    : (value[component] ?? 0);
-            const matches = actual === expected;
-            return () => matches;
-        };
-        /** @param {string} branchName */
-        const checkBranch = (branchName) => {
-            const channel = this._channels[branchName];
+        const { data, entries } = this._uniformBufferState;
+        /** @type {import("../../utils/uniformLayout.js").UniformEntry[]} */
+        const uniforms = [];
+        /** @type {Pick<import("../../index.d.ts").ChannelCondition, "channelName"|"value">[]} */
+        const branches = [
+            { channelName: name },
+            ...(this._channels[name].conditions ?? []),
+        ];
+        for (const { channelName, value: literal } of branches) {
+            const channel = channelName
+                ? this._channels[channelName]
+                : undefined;
+            const scale = channel?.scale;
+            let value = channel ? undefined : literal;
+            let uniform;
             // The built-in threshold shader returns exactly one range entry.
             if (
-                channel.scale?.type === "threshold" &&
-                channel.scale.definition === thresholdScaleDef
-            )
-                return this.#checkUniformComponent(
-                    RANGE_PREFIX + branchName,
-                    expected,
-                    component
-                );
-            if (
-                !isValueChannelConfig(channel) ||
-                (channel.scale && channel.scale.type !== "identity")
+                scale?.type === "threshold" &&
+                scale.definition === thresholdScaleDef
             ) {
-                return () => false;
+                uniform = entries.get(RANGE_PREFIX + channelName);
+            } else if (channel) {
+                if (
+                    !isValueChannelConfig(channel) ||
+                    (scale && scale.type !== "identity")
+                )
+                    return () => false;
+                if (channel.dynamic) uniform = entries.get("u_" + channelName);
+                else value = channel.value;
             }
-            return channel.dynamic
-                ? this.#checkUniformComponent(
-                      "u_" + branchName,
-                      expected,
-                      component
-                  )
-                : checkLiteral(channel.value);
-        };
-        const fallback = checkBranch(name);
-        const conditions = (this._channels[name].conditions ?? []).map(
-            (condition) =>
-                condition.channelName
-                    ? checkBranch(condition.channelName)
-                    : checkLiteral(condition.value)
-        );
-        return () => fallback() && conditions.every((check) => check());
-    }
+            if (value !== undefined) {
+                const components = typeof value === "number" ? [value] : value;
+                if ((components[component] ?? 0) !== expected)
+                    return () => false;
+                continue;
+            }
+            if (uniform?.type !== "f32" || component >= uniform.components)
+                return () => false;
+            uniforms.push(uniform);
+        }
 
-    /**
-     * @param {string} name
-     * @param {number} expected
-     * @param {number} component
-     * @returns {() => boolean}
-     */
-    #checkUniformComponent(name, expected, component) {
-        const { data, entries } = this._uniformBufferState;
-        const entry = entries.get(name);
-        if (entry?.type !== "f32" || component >= entry.components)
-            return () => false;
-
-        const { offset, stride = 0, arrayLength = 1 } = entry;
-        const values = new Float32Array(data, offset);
+        const values = new Float32Array(data);
         return () => {
-            for (let i = 0; i < arrayLength; i++) {
-                if (values[i * (stride / 4) + component] !== expected)
-                    return false;
+            for (const { offset, stride = 0, arrayLength = 1 } of uniforms) {
+                const start = offset / 4 + component;
+                for (let i = 0; i < arrayLength; i++) {
+                    if (values[start + i * (stride / 4)] !== expected)
+                        return false;
+                }
             }
             return true;
         };

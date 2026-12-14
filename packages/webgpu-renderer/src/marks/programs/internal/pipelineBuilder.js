@@ -99,12 +99,7 @@ export function buildPipelines({
     specializePlacementClip = false,
     label,
 }) {
-    const {
-        shaderCode,
-        unclippedShaderCode,
-        resourceBindings,
-        resourceLayout,
-    } = buildMarkShader({
+    const { shaderCode, resourceBindings, resourceLayout } = buildMarkShader({
         compiledChannels,
         uniformLayout,
         shaderBody,
@@ -115,12 +110,12 @@ export function buildPipelines({
         scalarSlots,
         extraResources,
         placementIndex,
-        specializePlacementClip,
     });
 
     const usesPlacementLayout = Boolean(
         placementIndex && placementBindGroupLayout
     );
+    const hasClipOverride = specializePlacementClip && usesPlacementLayout;
     const markBindings = [
         {
             entry: {
@@ -168,7 +163,7 @@ export function buildPipelines({
         primitiveTopology,
         usesPlacementLayout,
         usesPickingEnabledInVertex,
-        !!unclippedShaderCode
+        hasClipOverride
     );
 
     const code = compaction
@@ -230,26 +225,17 @@ export function buildPipelines({
         };
         /** @type {Map<number, GPURenderPipeline>} */
         const pipelines = new Map();
-        /** @type {GPUShaderModule | undefined} */
-        let unclippedModule;
         /** @param {1 | 4} sampleCount */
         const getPipeline = (
             sampleCount,
             clipToPlacement = false,
             opaque = false
         ) => {
-            const unclipped = unclippedShaderCode && !clipToPlacement;
-            // Sample counts occupy the low bits. Clip and blend variants can
-            // share the shader and layout while keeping their own pipelines.
+            const unclipped = hasClipOverride && !clipToPlacement;
+            // Sample counts occupy the low bits.
             const key = sampleCount | (unclipped ? 8 : 0) | (opaque ? 16 : 0);
             let pipeline = pipelines.get(key);
             if (!pipeline) {
-                const shader = unclipped
-                    ? (unclippedModule ??= device.createShaderModule({
-                          label: gpuLabel(labelOwner, "unclipped shader"),
-                          code: unclippedShaderCode,
-                      }))
-                    : module;
                 pipeline = device.createRenderPipeline({
                     label: gpuLabel(
                         labelOwner,
@@ -258,10 +244,9 @@ export function buildPipelines({
                             : `${sampleCount}x render pipeline`
                     ),
                     ...common,
-                    vertex: { ...common.vertex, module: shader },
                     fragment: {
                         ...common.fragment,
-                        module: shader,
+                        ...(unclipped && { constants: { clipToPlacement: 0 } }),
                         targets: [
                             { format, blend: opaque ? undefined : blendState },
                         ],

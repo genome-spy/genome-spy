@@ -681,9 +681,7 @@ export default class BaseProgram {
     }
 
     /** Whether every covered sample has source alpha 1. @protected */
-    get opaque() {
-        return false;
-    }
+    opaque = false;
 
     /**
      * Returns the immutable edge-antialiasing strategy for this program.
