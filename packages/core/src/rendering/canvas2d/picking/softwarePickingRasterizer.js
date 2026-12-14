@@ -437,33 +437,27 @@ export default class SoftwarePickingRasterizer {
     #fillSpan(id, row, left, right, contains) {
         this.#spans++;
         const ids = this.buffer.ids;
-        if (this.#rotated) {
-            // Increasing local x walks upwards through the canvas. Coverage
-            // predicates must still see the original local pixel centers.
-            const stride = this.buffer.width;
-            let index =
-                (this.#originY - left - 1) * stride + this.#originX + row;
-            for (let col = left; col < right; col++, index -= stride) {
-                if (!contains || contains(col + 0.5, row + 0.5))
-                    ids[index] = id;
-            }
+        const width = this.buffer.width;
+        if (!this.#rotated && !contains) {
+            // Direct stores are faster for small picking footprints.
+            const start = row * width + left;
+            const end = row * width + right;
+            if (right - left > 16) ids.fill(id >>> 0, start, end);
+            else for (let i = start; i < end; i++) ids[i] = id;
             return;
         }
-        const offset = row * this.buffer.width;
-        if (contains) {
-            for (let column = left; column < right; column++) {
-                if (contains(column + 0.5, row + 0.5))
-                    ids[offset + column] = id;
-            }
-        } else {
-            ids.fill(id >>> 0, offset + left, offset + right);
+
+        // Increasing local x walks upwards through a rotated ID buffer.
+        const step = this.#rotated ? -width : 1;
+        let index = this.#rotated
+            ? (this.#originY - left - 1) * width + this.#originX + row
+            : row * width + left;
+        for (let col = left; col < right; col++, index += step) {
+            if (!contains || contains(col + 0.5, row + 0.5)) ids[index] = id;
         }
     }
 
     /**
-     * Small picking footprints are faster with direct stores than repeated
-     * TypedArray.fill() calls. Wide spans retain the native bulk operation.
-     *
      * @param {number} id
      * @param {number} x
      * @param {number} y
@@ -479,32 +473,8 @@ export default class SoftwarePickingRasterizer {
             return;
         }
 
-        if (this.#rotated) {
-            for (let row = top; row < bottom; row++)
-                this.#fillSpan(id, row, left, right, contains);
-            return;
-        }
-        const value = id >>> 0;
-        const ids = this.buffer.ids;
-        const rowWidth = this.buffer.width;
-        const span = right - left;
         for (let row = top; row < bottom; row++) {
-            this.#spans++;
-            const start = row * rowWidth + left;
-            const end = start + span;
-            if (contains) {
-                for (let column = left; column < right; column++) {
-                    if (contains(column + 0.5, row + 0.5)) {
-                        ids[row * rowWidth + column] = value;
-                    }
-                }
-            } else if (span > 16) {
-                ids.fill(value, start, end);
-            } else {
-                for (let offset = start; offset < end; offset++) {
-                    ids[offset] = value;
-                }
-            }
+            this.#fillSpan(id, row, left, right, contains);
         }
     }
 }
