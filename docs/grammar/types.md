@@ -661,6 +661,10 @@ SCHEMA PaddingConfig
 
 SCHEMA Paddings
 
+## PairwiseParams
+
+See the [PairwiseParams documentation](transform/pairwise.md#parameters).
+
 ## ParamTransition
 
 See the [ParamTransition documentation](parameters.md#transition-properties).

@@ -26,6 +26,7 @@ import {
     createLookup,
     createMeasureText,
     createPackLegendLabels,
+    createPairwise,
     createPileup,
     createProject,
     createRegexExtract,
@@ -191,6 +192,8 @@ function createOperator(
     dictionaryHint
 ) {
     switch (spec.type) {
+        case "pairwise":
+            return createPairwise(spec, compile, facetBindings, locate);
         case "filter": {
             if ("expr" in spec)
                 return createFilter(spec, compile, facetBindings);

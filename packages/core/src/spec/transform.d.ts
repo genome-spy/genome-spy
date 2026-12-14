@@ -240,6 +240,26 @@ export interface CrossParams extends TransformParamsBase {
     from: CrossInput;
 }
 
+/** Compute one symmetric matrix per record from up to 1,024 equal-length vectors. */
+export interface PairwiseParams extends TransformParamsBase {
+    type: "pairwise";
+
+    /**
+     * List of numeric arrays. Values are coerced to numbers. Nulls and
+     * nonfinite values are omitted separately for each pair.
+     */
+    field: Field;
+
+    /**
+     * Symmetric numeric expression over datum.n (shared observations),
+     * sx, sy (sums), sxx, syy (sums of squares) and sxy (sum of products).
+     */
+    expr: string;
+
+    /** Output object with packed lower-triangle arrays `value` and `count`, including the diagonal. */
+    as: string;
+}
+
 export interface LookupAxisGenomeInput extends Omit<LazyData, "lazy"> {
     /** Selects the locus scale that supplies the chromosome table. */
     lazy: AxisGenomeData;
@@ -1453,6 +1473,7 @@ export type TransformParams =
     | TruncateTextParams
     | PackLegendLabelsParams
     | MergeFacetsParams
+    | PairwiseParams
     | PileupParams
     | ProjectParams
     | RegexExtractParams

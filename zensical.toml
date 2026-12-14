@@ -45,6 +45,7 @@ nav = [
             "grammar/transform/lookup.md",
             { "CoordinateLookup" = "grammar/transform/coordinate-lookup.md" },
             { "MeasureText" = "grammar/transform/measure-text.md" },
+            "grammar/transform/pairwise.md",
             "grammar/transform/pileup.md",
             "grammar/transform/project.md",
             "grammar/transform/publish.md",
