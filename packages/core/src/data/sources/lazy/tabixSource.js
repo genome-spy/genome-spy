@@ -1,3 +1,4 @@
+import { shallowArrayEquals } from "../../../utils/arrayUtils.js";
 import { withoutExprRef } from "../../../paramRuntime/paramUtils.js";
 import {
     attachDescriptorFieldsToData,
@@ -20,6 +21,9 @@ export default class TabixSource extends IntervalUrlSource {
      * @prop {P} parserContext
      * @prop {string} url
      */
+
+    /** @type {{genome: import("../../../genome/genome.js").default, windowSize: number, handles: TabixHandle[], interval: number[], data: [TabixHandle, T[]][][]}[]} */
+    #windows = [];
 
     /**
      * @param {import("../../../spec/data.js").TabixData} params
@@ -46,6 +50,14 @@ export default class TabixSource extends IntervalUrlSource {
         if (!withoutExprRef(this.params.url)) {
             throw new Error("No URL provided for TabixSource");
         }
+
+        this.windowCacheSize = params.windowCacheSize ?? 0;
+        if (
+            !Number.isSafeInteger(this.windowCacheSize) ||
+            this.windowCacheSize < 0
+        )
+            throw new Error("windowCacheSize must be a nonnegative integer.");
+        this.registerDisposer(() => (this.#windows.length = 0));
 
         this.setupUrlLoading({
             loadsIndex: true,
@@ -99,9 +111,17 @@ export default class TabixSource extends IntervalUrlSource {
         };
     }
 
+    /** @param {number[]} domain @param {number} windowSize */
+    quantizeWindow(domain, windowSize) {
+        if (!this.windowCacheSize)
+            return super.quantizeWindow(domain, windowSize);
+
+        // Snap outwards and keep at least one step of context on both sides.
+        const step = Math.max(1, Math.ceil(windowSize / 16));
+        return super.quantizeWindow([domain[0] - step, domain[1] + step], step);
+    }
+
     /**
-     * Listen to the domain change event and update data when the covered windows change.
-     *
      * @param {number[]} interval linearized domain
      * @param {TabixHandle[]} handles
      * @param {AbortSignal} signal
@@ -109,7 +129,23 @@ export default class TabixSource extends IntervalUrlSource {
      * @returns {Promise<{interval: number[], data: [TabixHandle, T[]][][]}>}
      */
     async loadWindow(interval, handles, signal, progress) {
-        return {
+        const genome = this.genome;
+        const windowSize = withoutExprRef(this.params.windowSize);
+        const hit = this.#windows.findIndex(
+            (w) =>
+                w.genome === genome &&
+                w.windowSize === windowSize &&
+                w.interval[0] <= interval[0] &&
+                w.interval[1] >= interval[1] &&
+                shallowArrayEquals(w.handles, handles)
+        );
+        if (hit >= 0) {
+            const [cached] = this.#windows.splice(hit, 1);
+            this.#windows.unshift(cached);
+            return cached;
+        }
+
+        const loaded = {
             interval,
             data: await this.discretizeAndLoad(
                 interval,
@@ -155,6 +191,27 @@ export default class TabixSource extends IntervalUrlSource {
                 handles.length === 1 ? progress : undefined
             ),
         };
+
+        if (this.windowCacheSize && !signal.aborted) {
+            this.#windows.unshift({
+                genome,
+                windowSize,
+                handles,
+                ...loaded,
+            });
+            if (this.#windows.length > this.windowCacheSize) {
+                // Prefer the oldest duplicate resolution so a long pan at
+                // one zoom level doesn't evict every other level.
+                const sizes = new Set();
+                let evict = this.windowCacheSize;
+                for (const [i, window] of this.#windows.entries()) {
+                    if (sizes.has(window.windowSize)) evict = i;
+                    sizes.add(window.windowSize);
+                }
+                this.#windows.splice(evict, 1);
+            }
+        }
+        return loaded;
     }
 
     /**
@@ -186,7 +243,12 @@ export default class TabixSource extends IntervalUrlSource {
                 chunks
             );
         }
-        this.complete();
+        this.complete(
+            true,
+            undefined,
+            this.supportsDictionaryEncoding,
+            this.windowCacheSize ? featureChunksByHandle : undefined
+        );
     }
 
     /**

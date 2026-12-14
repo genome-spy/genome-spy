@@ -800,6 +800,17 @@ export interface TabixData extends DebouncedData {
      * __Default value:__ `3000000`
      */
     windowSize?: number | ExprRef;
+
+    /**
+     * Number of decoded windows to keep, including the current window.
+     * Positive values load overlapping windows with extra flanking records
+     * for panning. These records participate in downstream transforms.
+     * Memory use depends on the number and size of records in each window.
+     *
+     * __Default value:__ `0` (fixed windows without decoded-window caching)
+     * @minimum 0
+     */
+    windowCacheSize?: number;
 }
 
 export interface TabixTsvData extends TabixData {

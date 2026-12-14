@@ -79,14 +79,15 @@ function createSource(Source, params, chromosome = "chr1") {
         /** @returns {undefined} */ () => undefined
     );
     scale.type = "locus";
-    scale.genome = () => ({
+    const genome = {
         totalSize: 10000,
         continuousToDiscreteChromosomeIntervals: (
             /** @type {number[]} */ interval
         ) => [
             { chrom: chromosome, startPos: interval[0], endPos: interval[1] },
         ],
-    });
+    };
+    scale.genome = () => genome;
     scaleResolution = {
         addEventListener: /** @returns {undefined} */ () => undefined,
         getAxisLength: () => 100,
@@ -455,11 +456,13 @@ it("preserves mappings across reactive prefix changes and handle reuse", async (
     const { source, rows, setPrefix, paramRuntime } = createSource(VcfSource, {
         type: "vcf",
         url: "variants.vcf.gz",
+        windowCacheSize: 4,
         addChrPrefix: /** @type {any} */ ({ expr: "prefix" }),
     });
     const chromosome = () => rows().map((datum) => datum.CHROM);
 
-    await source.requestInterval([100, 101]);
+    // Include the flanking bases so later prefix changes can replay this window.
+    await source.requestInterval([99, 102]);
     expect(chromosome()).toEqual(["chr1"]);
     // Literal "true"/"false" prefixes must not share handles with booleans.
     for (const [

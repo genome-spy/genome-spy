@@ -204,11 +204,13 @@ export default class DataSource {
      * @param {boolean} [successful]
      * @param {unknown} [error]
      * @param {boolean} [encodeCategories] Whether Core may encode hinted string columns.
+     * @param {object} [reuseKey] Stable identity of an immutable publication, including file order and coverage.
      */
     complete(
         successful = true,
         error,
-        encodeCategories = this.supportsDictionaryEncoding
+        encodeCategories = this.supportsDictionaryEncoding,
+        reuseKey
     ) {
         this.completed = true;
         this.resultError = error;
@@ -227,6 +229,7 @@ export default class DataSource {
                   status: "ready",
                   files,
                   loadedDomain: coverage?.slice(),
+                  ...(reuseKey && { reuseKey }),
                   ...(encodeCategories && { encodeCategories }),
               }
             : {

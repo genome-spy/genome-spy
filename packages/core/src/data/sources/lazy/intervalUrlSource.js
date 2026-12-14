@@ -74,9 +74,6 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
     /** @type {Promise<void>} */
     #disposalPromise = Promise.resolve();
 
-    /** @type {number[]} */
-    #lastQuantizedInterval = [0, 0];
-
     #lastWindowSize = 0;
 
     /** @type {number[] | undefined} */
@@ -230,7 +227,6 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
     /** @protected */
     reloadUrlDescriptors() {
         this.#cancelRequest();
-        this.#lastQuantizedInterval = [0, 0];
         this.#lastWindowSize = 0;
         this.invalidateData();
         this.#pendingReload = true;
@@ -245,7 +241,6 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
     reloadLastDomain(domain) {
         this.#pendingReload ||= this.#activeWindow !== undefined;
         this.#cancelRequest();
-        this.#lastQuantizedInterval = [0, 0];
         this.#lastWindowSize = 0;
         this._lastLoadedDomain = undefined;
         this.onDomainChanged(
@@ -298,7 +293,9 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
     #coversCurrentDomain(interval) {
         const domain = this.#lastDomain;
         if (!domain) return true;
-        if (this.#getWindowSizeForDomain(domain) === undefined) return false;
+        // A pending window may overlap a pan back into published coverage.
+        const size = this.#getWindowSizeForDomain(domain);
+        if (size === undefined || this.#hasCoverage(domain, size)) return false;
 
         const start = Math.max(0, domain[0]);
         const end = Math.min(this.genome.totalSize, domain[1]);
@@ -489,13 +486,20 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
      * @protected
      */
     getChangedWindow(interval, windowSize) {
-        const quantized = this.quantizeWindow(interval, windowSize);
-        const last = this.#lastQuantizedInterval;
-        return windowSize !== this.#lastWindowSize ||
-            quantized[0] < last[0] ||
-            quantized[1] > last[1]
-            ? quantized
-            : undefined;
+        if (!this.#hasCoverage(interval, windowSize)) {
+            return this.quantizeWindow(interval, windowSize);
+        }
+    }
+
+    /** @param {number[]} domain @param {number} windowSize */
+    #hasCoverage(domain, windowSize) {
+        const last = this._lastLoadedDomain;
+        return (
+            last &&
+            windowSize === this.#lastWindowSize &&
+            Math.max(0, domain[0]) >= last[0] &&
+            Math.min(this.genome.totalSize, domain[1]) <= last[1]
+        );
     }
 
     /**
@@ -595,7 +599,6 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
      */
     #publishLoaded(data, interval, handles, windowSize) {
         this._lastLoadedDomain = Array.from(interval);
-        this.#lastQuantizedInterval = Array.from(interval);
         if (windowSize !== undefined) this.#lastWindowSize = windowSize;
         try {
             this.publishInterval(data, interval, handles);
