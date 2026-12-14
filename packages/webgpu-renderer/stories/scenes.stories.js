@@ -3,6 +3,7 @@ import runBasicScene from "../examples/basicScene.js";
 import runHatchScene from "../examples/hatchScene.js";
 import runBarScene from "../examples/barScene.js";
 import runPointScene from "../examples/pointScene.js";
+import runSharedSeriesScene from "../examples/sharedSeriesScene.js";
 import runPathPointScene from "../examples/pathPointScene.js";
 import runPathTextScene from "../examples/pathTextScene.js";
 import runTextEffectsScene from "../examples/textEffectsScene.js";
@@ -116,6 +117,10 @@ export const Points = withSource("runPointScene", null, {
     args: { opacity: 1, strokeAlign: 1, strokeOpacity: 1 },
     argTypes: pointStrokeControls,
     render: (args) => renderScene(runPointScene, args),
+});
+
+export const SharedSeries = withSource("runSharedSeriesScene", null, {
+    render: () => renderScene(runSharedSeriesScene),
 });
 
 export const PathPoints = withSource(

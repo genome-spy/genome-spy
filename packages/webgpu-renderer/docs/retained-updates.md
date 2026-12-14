@@ -45,6 +45,23 @@ Packed series data can exceed the device's storage binding limit even when each
 source array fits individually. Mark creation and replacement report the
 required and available capacity when the packed data exceeds the limit.
 
+### Sharing columns across circle marks
+
+Use `renderer.createSharedSeries({ x, y, groupId })` when fixed-circle marks
+read the same rows. Bind any subset through `data: shared.column("x")` on scalar
+channels and predicate inputs. Each series on a borrowing mark comes from that
+group. Scales, constant channels, and selections belong to each mark.
+
+The renderer packs the arrays during creation. Supply the same positive row
+count in each `Float32Array`, `Uint8Array`, `Uint16Array`, or `Uint32Array`. If
+the packed buffer exceeds the device's byte limit, the factory returns
+`undefined` and callers can supply arrays directly.
+
+Create a new group and new marks when replacing shared data. Call
+`shared.release()` when all borrowers have been created. Existing marks hold the
+buffer until they are destroyed.
+[Scatter plot matrix example](../examples/sharedSeriesScene.js)
+
 ### Text strings
 
 Text marks take strings, and each position or style series has one entry per

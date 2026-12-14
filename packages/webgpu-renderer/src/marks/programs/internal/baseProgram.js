@@ -9,6 +9,7 @@ import {
     isValueChannelConfig,
 } from "../../../types.js";
 import { UniformBuffer } from "../../../utils/uniformBuffer.js";
+import { getSharedSeriesColumn } from "./sharedSeries.js";
 import { SeriesBufferManager } from "./seriesBuffers.js";
 import { buildBindGroup } from "./bindGroupBuilder.js";
 import { ScaleResourceManager } from "./scaleResources.js";
@@ -76,6 +77,7 @@ function normalizeScalarInputs(inputs, channelNames) {
             !config ||
             typeof config !== "object" ||
             (!getFragmentInput(config) &&
+                !getSharedSeriesColumn(config.data) &&
                 (!ArrayBuffer.isView(config.data) ||
                     config.data instanceof DataView))
         ) {
@@ -355,7 +357,8 @@ export default class BaseProgram {
             this._channels,
             this.channelSpecs,
             this.label,
-            !cellPredicates
+            !cellPredicates,
+            OrderCompaction ? renderer : undefined
         );
         this.count = config.count ?? this._seriesBuffers.inferCount() ?? 1;
         const initialSeries = this._seriesBuffers.prepareSeries({}, this.count);
@@ -530,6 +533,7 @@ export default class BaseProgram {
                 }
             }
         );
+        this._seriesBuffers.retainSharedSeries();
     }
 
     /**
