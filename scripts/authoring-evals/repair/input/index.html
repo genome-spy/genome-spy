@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>GWAS and reference loci</title>
+        <style>
+            body {
+                margin: 0;
+                background: #f3f6f7;
+                color: #172f39;
+                font:
+                    15px system-ui,
+                    sans-serif;
+            }
+            main {
+                max-width: 930px;
+                margin: 24px auto;
+                padding: 0 16px;
+            }
+            h1 {
+                font-size: 30px;
+                margin: 0 0 4px;
+            }
+            p {
+                margin: 0 0 16px;
+            }
+            #plot {
+                background: white;
+                border: 1px solid #d6e0e4;
+                border-radius: 8px;
+                padding: 16px;
+            }
+        </style>
+    </head>
+    <body>
+        <main>
+            <h1>GWAS and reference loci</h1>
+            <p>
+                Rings mark associations with p ≤ 5 × 10⁻⁸. The dashed line shows
+                the threshold.
+            </p>
+            <div id="plot"></div>
+        </main>
+        <script type="module">
+            import { embed } from "./node_modules/@genome-spy/core/dist/bundle/index.es.js";
+
+            window.genomeSpy = await embed(
+                document.getElementById("plot"),
+                "./spec.json"
+            );
+        </script>
+    </body>
+</html>

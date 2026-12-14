@@ -8,6 +8,10 @@ installed.
   opens the submitted preview in Chromium.
 - `embed` compiles a TypeScript spec and Vite app, then uses Chromium to switch
   cohorts and click a rendered point.
+- `repair` asks the agent to restore a layered GWAS panel with imported views.
+  The grader checks genomic alignment and rendered annotations.
+- `gwas-open` gives the agent a GWAS table and an open-ended request. A manual
+  review checks the running visualization.
 
 ## Prepare a branch run
 
@@ -26,14 +30,14 @@ Reuse the tarballs for docs or skill edits. Reuse the generated site for
 CLI-only edits. Keep each pair of trials in a new run directory.
 
 ```sh
-task=gwas  # or embed
+task=gwas  # gwas, embed, repair, or gwas-open
 run=$(mktemp -d)/"$task"
 node scripts/authoring-evals/prepare.mjs "$run" --task "$task"
 for trial in docs-only skill-plus-docs; do
-    if [ "$task" = gwas ]; then
-        npm --prefix "$run/$trial" install --ignore-scripts "$packs"/*.tgz
-    else
+    if [ "$task" = embed ]; then
         npm --prefix "$run/$trial" install --ignore-scripts "$packs"/genome-spy-core-*.tgz
+    else
+        npm --prefix "$run/$trial" install --ignore-scripts "$packs"/*.tgz
     fi
 done
 python3 -m http.server 8765 --bind 127.0.0.1 --directory "$run/preview"
@@ -50,16 +54,22 @@ Start a fresh agent session in each trial directory, outside the GenomeSpy
 checkout. Use a profile without a globally installed GenomeSpy skill. The
 `skill-plus-docs` project includes the skill under `.agents/skills/`, which
 Codex can discover from the project. Give both sessions access to the same shell
-and browser tools and use the same instruction.
+and browser tools and use the same instruction in both sessions. For `gwas`,
+`embed`, and `repair`, use this prompt.
 
 > Read TASK.md and complete it. Start with the supplied GenomeSpy docs at
 > http://127.0.0.1:8765/docs/llms.txt.
 
+For `gwas-open`, the staged README provides the data conventions and a link to
+the branch docs. Give the agent only this prompt.
+
+> Can you visualize these GWAS results with GenomeSpy?
+
 Let the agent choose how to verify its work. Use the transcript to record
 whether it chose a CLI, compiler, or browser check before submission.
 
-After both sessions finish, stop the docs server and grade the submissions from
-the GenomeSpy checkout.
+Grade `gwas-open` using the [manual rubric](gwas-open/grade.md). For the other
+tasks, run the grader from the GenomeSpy checkout after both sessions finish.
 
 ```sh
 for trial in docs-only skill-plus-docs; do
@@ -69,7 +79,9 @@ done
 
 Review each `render.png` for readable axes and visible points. The GWAS
 screenshot should show all four associations. The embed screenshot should show
-Cohort B and the selected ID. Treat an initial pair as a smoke test.
+Cohort B and the selected ID. The repair screenshot should show both outlined
+tracks, all six points, the significance line, and two ringed and labeled hits.
+Treat an initial pair as a smoke test. Stop the docs server after grading.
 
 ## Keep results
 
@@ -94,14 +106,24 @@ Use a separate project with the task's input files and packages installed.
   should pass both stages. Change `"quantitative"` to `"quantitve"` in `spec.ts`
   to check the compiler failure. Restore the spec and remove the click handler's
   update to check the browser failure.
+- For repair, grade the starter to see the failed TSV load. Copy
+  `repair/reference/.` over the project, then grade again to render the working
+  reference. On that reference, set the shared x encoding's `offset` to `0` to
+  check the alignment failure, or change the hit-label field to `rsid` to check
+  the rendered-label failure. The CLI should accept both partial repairs.
 
 ## Check a release
 
 Use the same task and grader with the live docs at
 `https://genomespy.app/docs/llms.txt`. Create two fresh projects from the task's
 `input/` directory, install the exact Core release from npm and its matching CLI
-for GWAS, and copy the skill from the corresponding Git tag into the skill
-project. Record the released version with the results.
+for the GWAS and repair tasks, and copy the skill from the corresponding Git tag
+into the skill project. Record the released version with the results.
+
+To test public discovery with `gwas-open`, give the agent the TSV and the data
+conventions from the README in a fresh workspace with normal web and npm access.
+Use the same one-sentence prompt and manual rubric. Record which published docs
+and package versions the agent finds.
 
 ## Prior art
 

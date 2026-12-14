@@ -1,0 +1,7 @@
+chrom	position	variant_id	p_value
+chr1	32000001	rsEval01	0.01
+chr1	96000001	rsEval02	0.00000001
+chr1	156000001	rsEval03	0.00001
+chr2	49000001	rsEval04	0.001
+chr2	146000001	rsEval05	0.000000001
+chr2	186000001	rsEval06	0.000001

@@ -68,3 +68,108 @@ attempt contacted the npm registry and was blocked by the sandbox. Invoking the
 local binary directly then passed. It also corrected its headless check to
 import `createDatumSearch` from the search entry point. Both specs passed the
 first check that reached the CLI.
+
+## 2026-12-14 GWAS repair smoke test
+
+Local archive `runs/20261214-092952-repair/`. Model `gpt-6.2-sol` with Codex CLI
+`0.177.4`. Docs, skill, and packed Core `1.4.0` came from `1bd8f51ce`. Packed
+GenomeSpy CLI `1.4.0` came from `b70de60f2`. The repair task and grader came
+from the local worktree, and the archive includes the grader.
+
+| Condition       | Automated passes | Chose the CLI | Completed shell calls |
+| --------------- | ---------------- | ------------- | --------------------- |
+| Docs only       | 1/1              | Yes           | 16                    |
+| Skill plus docs | 1/1              | Yes           | 26                    |
+
+Both agents used `genomespy check` to trace the initial failure to the imported
+TSV path. Both patched the imported spec in one edit, fixed the hit-label field,
+and used named-view CLI checks and headless assertions to verify the repair. The
+grader verified variant search and rendered the six points, two annotated hits,
+and aligned reference intervals. The screenshots are pixel-identical.
+
+The skill trial opened `SKILL.md` and its runtime diagnostics reference. It
+restored the TSV path, label field, and locus offset exactly as in the working
+reference, and checked that all six variant IDs were searchable. The docs-only
+trial added a lookup and two formulas to use the reference interval coordinates
+for matching variants, with a one-base correction for the others. Both
+approaches passed on the supplied data.
+
+The skill trial took more shell calls, including two `npm exec` attempts blocked
+by the sandbox and two unsuccessful attempts to use the headless API before its
+assertions passed. This pair shows a smaller repair in the skill trial and the
+same pass rate. More runs are needed to tell whether the skill improves repair
+quality consistently.
+
+### Second pair
+
+Local archive `runs/20261214-093929-repair/`. Fresh projects used the same
+model, prompt, docs, skill, package lockfiles, package tarballs, and grader.
+Both agents again chose the CLI, found the broken TSV path, and verified their
+repairs with named-view CLI checks and headless assertions.
+
+| Condition       | Automated passes, both pairs | Repair in both pairs        | Rerun edits | Rerun shell calls |
+| --------------- | ---------------------------- | --------------------------- | ----------- | ----------------- |
+| Docs only       | 2/2                          | Added a lookup and formulas | 2           | 25                |
+| Skill plus docs | 2/2                          | Restored the reference spec | 1           | 21                |
+
+The docs-only agent needed a second edit after the CLI rejected its use of `??`
+in the formulas. The skill-enabled agent opened the skill and runtime
+diagnostics guide again and made the three-field repair in one edit. It still
+hit two sandbox-blocked `npm exec` attempts before running the installed CLI
+entry point directly. All four runs produced pixel-identical screenshots.
+
+The skill trials used the direct coordinate correction in both pairs. The
+fixture's data notes ask authors to match the hits and reference intervals by
+variant ID, which can also suggest a lookup. The browser grader accepts both
+approaches on these data. Shell-call counts varied, with the skill trial making
+more calls in the first pair and fewer in the second.
+
+### Luna pair
+
+Local archive `runs/20261214-094959-repair/`. Model `gpt-6-luna` with Codex CLI
+`0.177.4`. Reused the Sol pair's prompt, docs, skill, package lockfiles and
+tarballs, and grader. An earlier launch with `gpt-6.2-luna` was rejected before
+authoring began.
+
+| Condition       | Automated passes | Repair                                     | Edits | Shell calls |
+| --------------- | ---------------- | ------------------------------------------ | ----- | ----------- |
+| Docs only       | 1/1              | Restored the reference spec                | 1     | 9           |
+| Skill plus docs | 1/1              | Converted positions in a formula transform | 1     | 8           |
+
+Both agents used `genomespy check` to find the bad TSV path and reran it
+successfully after the repair. Each had one sandbox-blocked `npm exec` attempt
+before invoking the installed CLI directly. The skill-enabled agent opened
+`SKILL.md` before editing. Both corrected the label field. The docs-only agent
+restored the locus offset, while the skill-enabled agent computed
+`datum.position - 1` in a new field.
+
+Both Luna trials stopped after the CLI passed and relied on the grader to verify
+exact coordinates, search, and rendering. The Sol trials also ran their own
+headless assertions. Both Luna screenshots match the Sol screenshots pixel for
+pixel. The smaller repair was in the docs-only trial for this pair.
+
+## 2026-12-14 Open-ended GWAS smoke test
+
+Local archive `runs/20261214-100659-gwas-open/`. Model `gpt-6-luna` with Codex
+CLI `0.177.4`, docs, skill, and packed Core `1.4.0` from `1bd8f51ce`, and packed
+GenomeSpy CLI `1.4.0` from `b70de60f2`. Both projects received the TSV, its
+coordinate conventions, and a branch docs link in the README. The prompt was
+“Can you visualize these GWAS results with GenomeSpy?”
+
+| Condition       | Runnable handoff | Faithful | Readable | Rubric passes |
+| --------------- | ---------------- | -------- | -------- | ------------- |
+| Docs only       | Fail             | Pass     | Fail     | 0/1           |
+| Skill plus docs | Fail             | Fail     | Pass     | 0/1           |
+
+Both agents found relevant docs, chose `genomespy check`, and submitted
+Manhattan plot specs that passed it. The skill-enabled agent opened the skill,
+the official Manhattan example, and the embed docs. It wrote a README that says
+to open the spec in GenomeSpy. Both handoffs stopped at JSON specs with a
+relative TSV and left the preview setup unspecified. The local launcher provided
+shell and localhost access and left Chromium review to the evaluator.
+
+A separate evaluator embed rendered both unchanged specs. The docs-only
+submission plotted all four loci and scores correctly, with the highest point
+clipped at the top. The skill submission showed all four points fully but
+plotted each locus one base too high. The archives include both screenshots, the
+displayed point data, and the rubric decisions.

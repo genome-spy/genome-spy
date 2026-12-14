@@ -10,6 +10,7 @@ import { join, resolve } from "node:path";
 import { URL } from "node:url";
 import { parseArgs } from "node:util";
 
+const tasks = ["gwas", "embed", "repair", "gwas-open"];
 const {
     positionals: [directory, origin = "http://127.0.0.1:8765"],
     values: { task },
@@ -17,9 +18,9 @@ const {
     options: { task: { type: "string", default: "gwas" } },
     allowPositionals: true,
 });
-if (!directory || !["gwas", "embed"].includes(task)) {
+if (!directory || !tasks.includes(task)) {
     throw new Error(
-        "Usage: node prepare.mjs <new-run-directory> [preview-origin] [--task gwas|embed]"
+        `Usage: node prepare.mjs <new-run-directory> [preview-origin] [--task ${tasks.join("|")}]`
     );
 }
 
@@ -58,6 +59,13 @@ for (const project of ["docs-only", "skill-plus-docs"]) {
     cpSync(join(import.meta.dirname, task, "input"), destination, {
         recursive: true,
     });
+    if (task === "gwas-open") {
+        cpSync(
+            join(import.meta.dirname, "gwas", "input", "gwas.tsv"),
+            join(destination, "gwas.tsv")
+        );
+        rebaseDocsLinks(destination);
+    }
     const manifest = join(destination, "package.json");
     if (!existsSync(manifest)) {
         writeFileSync(
@@ -78,5 +86,5 @@ const stagedSkill = join(
 cpSync(skill, stagedSkill, { recursive: true });
 rebaseDocsLinks(stagedSkill);
 globalThis.console.log(
-    "Start both trials at " + new URL("llms.txt", previewDocs).href
+    "Preview docs are at " + new URL("llms.txt", previewDocs).href
 );
