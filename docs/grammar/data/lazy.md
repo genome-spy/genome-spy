@@ -312,6 +312,10 @@ for the supported syntax). If the file uses bare chromosome names, set
 Advanced multi-file Tabix views can use a URL template together with an
 `indexUrl` template. See [URL templates and multiple files](multi-url.md).
 
+When switching between files at different resolutions, use the same
+parameter in the `url` and `windowSize` expressions. Set `debounce` to
+zero to request each resolution during continuous zoom.
+
 ### Parameters
 
 SCHEMA TabixTsvData
