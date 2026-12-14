@@ -1108,6 +1108,10 @@ export default class ScaleResolution {
             const props = resolveScalePropsBase({
                 channel: this.channel,
                 dataType: this.type,
+                reverseQuantitativeY:
+                    !this.direct &&
+                    this.#resolutionView.dataParent?.options
+                        .reverseQuantitativeY,
                 orderedMembers: this.#getOrderedMembers(),
                 viewLevelScaleProps: this.#viewLevelScaleProps,
                 isExplicitDomain: this.isDomainDefinedExplicitly(),

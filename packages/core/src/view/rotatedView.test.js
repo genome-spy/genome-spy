@@ -207,9 +207,23 @@ test("both histogram sources see the outer xy brush", async () => {
         "Beak Length (mm)": length,
         "Beak Depth (mm)": depth,
     }));
+    const fixed = structuredClone(histogram.templates.bars);
+    Object.assign(fixed.encoding.y.scale, { reverse: false });
+    const right = {
+        ...histogram.surround.left,
+        views: ["bars", "fixed"].map((template) => ({
+            name: template,
+            import: { template, transpose: true },
+        })),
+    };
     const { view, render } = await probe(
         /** @type {import("../spec/root.js").RootSpec} */ (
-            /** @type {unknown} */ ({ ...histogram, data: { values } })
+            /** @type {unknown} */ ({
+                ...histogram,
+                data: { values },
+                templates: { ...histogram.templates, fixed },
+                surround: { ...histogram.surround, right },
+            })
         )
     );
     const svg = await render(640, 450);
@@ -251,6 +265,23 @@ test("both histogram sources see the outer xy brush", async () => {
         expect(
             +bar.getAttribute("y") + +bar.getAttribute("height")
         ).toBeCloseTo(side.coords.width, 0);
+    }
+    // Reusing the template across sides must preserve the shared position scale.
+    for (const name of ["bars", "fixed"]) {
+        const track = view.findDescendantByName(name);
+        const mark = track
+            .getDescendants()
+            .find((child) => child.name === "selected");
+        expect(mark.getScaleResolution("x")).toBe(
+            center.getScaleResolution("y")
+        );
+        const bar = svg.querySelector(
+            `[data-name="${name}"] [data-name="selected"] rect`
+        );
+        expect(+bar.getAttribute("y")).toBeCloseTo(
+            name === "bars" ? 0 : track.coords.width / 2,
+            0
+        );
     }
     const top = view
         .findDescendantByName("length-histogram")

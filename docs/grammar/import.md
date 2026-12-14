@@ -95,8 +95,10 @@ matrix's x scale and the left track follows its y scale.
 For a named template, use
 `"import": { "template": "genes", "transpose": true }`. The turn is always 90
 degrees counterclockwise, even on the right side. The track's height becomes its
-width, including any lane step. A histogram's bottom baseline moves to the right
-edge, so bars grow to the left. Text and point symbols turn with the track.
+width, including any lane step. Histogram bars grow leftward by default.
+In `surround.right`, the track's quantitative y scale reverses by default so
+bars grow to the right. Set `reverse: false` on that scale in the source track
+to keep the leftward direction. Text and point symbols turn with the track.
 Generated axes use their new channel's layout.
 
 Keep the track's original x dimension flexible when using it in a side region.

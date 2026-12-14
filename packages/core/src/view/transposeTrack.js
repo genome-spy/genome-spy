@@ -120,7 +120,9 @@ export function transposeTrack(spec, parent) {
         // Discrete y scales default to reversed, while discrete x scales do not.
         const reverse =
             owner.reverse ??
-            isDiscrete(owner.type ?? getDefaultScaleType("y", field?.type));
+            (isDiscrete(owner.type ?? getDefaultScaleType("y", field?.type)) ||
+                (parent.options.surroundSide === "right" &&
+                    field?.type === "quantitative"));
         owner.reverse = !reverse;
     }
 

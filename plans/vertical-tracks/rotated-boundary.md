@@ -167,3 +167,31 @@ lookup, measurement, navigation, alignment, drawing and picking.
    guides. Nested rotation and scrolling remain untested.
 
 Keep the switch internal. No new grammar, migration or release.
+
+## Right-side defaults and WebGPU milestones
+
+1. `chore(core): default right-side quantitative signals to outward growth`.
+   Pass the right surround placement through the implicit concat into the
+   rotated plot. In scale default resolution, reverse only an otherwise
+   unconfigured local quantitative y direction. Honor authored reverse and
+   range. Preserve lane ordering, the aligned scale, plain concat and bottom
+   plots. Check one template in both margins and an override in SVG.
+2. `feat(webgpu-renderer): support quarter turns on draw commands`.
+   Following the existing WebGL trial and the normal SVG group rotation
+   convention, rotate completed geometry in a generic draw frame. Use a
+   physical viewport and scissor in logical canvas pixels. A CCW turn maps
+   local (u,v) to (left + v, bottom - u). Local extents exchange dimensions.
+   Keep scale ranges, visible ranges and offsets local. Reuse a retained
+   mark with compatible local ranges. Reject unsupported placement combinations
+   explicitly. Verify an asymmetric mark, clipping, picking, opacity and
+   detached export, including ordinary draws. Document the independent API
+   and demonstrate it with a standalone story. No Core types or imports.
+3. `chore(core): submit rotated tracks through WebGPU draw frames`.
+   In webGpuViewRenderingContext.js map viewport, directional clipping and
+   scope bounds at submission. Preserve local owner ranges and visible
+   bounds. Validate with the Core browser test and live histogram and RefSeq
+   tracks. Check the same picking and export paths, including a translated
+   track. Defer repeated placements and hybrid SVG rotation. No public Core
+   grammar change. Removal should touch only adapter frame conversion and
+   the generic renderer draw contract, leaving scale and mark definitions
+   independent. Avoid a general transform API or per-mark encoding rewrites.

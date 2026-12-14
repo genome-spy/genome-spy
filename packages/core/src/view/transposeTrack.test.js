@@ -370,8 +370,8 @@ test("the parent controls genomic direction even on the opposite side", async ()
     if (!(view instanceof SurroundView)) throw new Error("Expected surround");
     const side = view.findDescendantByName("opposite");
     expect(side.getScaleResolution("y").getScale()(0)).toBe(1);
-    // Placement does not mirror a quarter turn. Zero is still at the right edge.
-    expect(side.getScaleResolution("x").getScale()(0)).toBe(1);
+    // The local count baseline moves to the inner edge independently.
+    expect(side.getScaleResolution("x").getScale()(0)).toBe(0);
 });
 
 test.each([

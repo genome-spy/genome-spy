@@ -183,6 +183,7 @@ export default class SurroundView extends GridView {
                     inheritEncoding: true,
                     collapseWhenEmpty: true,
                     alignedChannel: aligned,
+                    surroundSide: side,
                     resolutionBoundaryChannels: [perpendicular],
                     childSpecValidator: (spec) =>
                         this.#validatePlot(spec, side),

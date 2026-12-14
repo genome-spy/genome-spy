@@ -34,6 +34,7 @@ import { INDEX, LOCUS } from "./scaleResolutionConstants.js";
  * @param {import("../spec/channel.js").Type} options.dataType
  * @param {ScaleResolutionMember[]} options.orderedMembers
  * @param {{ view: import("../view/view.js").default, props: Scale } | undefined} [options.viewLevelScaleProps]
+ * @param {boolean} [options.reverseQuantitativeY]
  * @param {boolean} options.isExplicitDomain
  * @param {import("../spec/config.js").GenomeSpyConfig[]} options.configScopes
  * @param {(channel: import("../spec/channel.js").ChannelWithScale) => import("./scaleResolution.js").default | undefined} [options.getOwnerScaleResolution]
@@ -42,6 +43,7 @@ import { INDEX, LOCUS } from "./scaleResolutionConstants.js";
 export function resolveScalePropsBase({
     channel,
     dataType,
+    reverseQuantitativeY,
     orderedMembers,
     viewLevelScaleProps,
     isExplicitDomain,
@@ -161,11 +163,14 @@ export function resolveScalePropsBase({
         }
     }
 
-    // Reverse discrete y axis
+    // Right-side signals grow outward unless the author specified a direction.
     if (
         channel == "y" &&
-        isDiscrete(props.type) &&
-        props.reverse == undefined
+        props.reverse == undefined &&
+        (isDiscrete(props.type) ||
+            (reverseQuantitativeY &&
+                dataType === "quantitative" &&
+                props.range === undefined))
     ) {
         props.reverse = true;
     }

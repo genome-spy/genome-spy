@@ -34,7 +34,12 @@ export default class RotatedView extends ContainerView {
                 this,
                 "track",
                 undefined,
-                { rotatedRoot: true, resolutionBoundaryChannels: ["x", "y"] }
+                {
+                    rotatedRoot: true,
+                    reverseQuantitativeY:
+                        this.layoutParent.options.surroundSide === "right",
+                    resolutionBoundaryChannels: ["x", "y"],
+                }
             )
         );
     }
