@@ -170,9 +170,6 @@ export default class SampleView extends ContainerView {
         "Subtree data readiness was aborted."
     );
 
-    /** @type {(param: any) => void} */
-    #sampleHeightParam;
-
     /** @type {(value: string[]) => void} */
     #visibleSamplesParam;
 
@@ -181,9 +178,6 @@ export default class SampleView extends ContainerView {
 
     /** @type {(value: Record<string, any>) => void} */
     #visibleSampleMetadataParam;
-
-    /** @type {(value: number) => void} */
-    #scrollbarOpacitySetter;
 
     /** @type {import("@genome-spy/core/types/rendering.js").RenderingOptions[]} */
     #sampleRenderOptions = [];
@@ -597,7 +591,10 @@ export default class SampleView extends ContainerView {
                 this.#preparedLayoutHeight || this.childCoords.height,
             getSummaryHeight: () => this.#summaryHeight,
             onLocationUpdate: ({ sampleHeight }) => {
-                this.#sampleHeightParam?.(sampleHeight);
+                this.#gridChild?.view.paramRuntime.setValue(
+                    "height",
+                    sampleHeight
+                );
                 this.#syncRowScale();
             },
             viewContext: this.context,
@@ -716,9 +713,6 @@ export default class SampleView extends ContainerView {
         );
         this.#initializingChildren.length = 0;
 
-        this.#sampleHeightParam = (value) => {
-            this.#gridChild.view.paramRuntime.setValue("height", value);
-        };
         this.#updateVisibleSamplesParam();
 
         /**
@@ -811,12 +805,6 @@ export default class SampleView extends ContainerView {
                 },
             }
         );
-        this.#scrollbarOpacitySetter = (value) => {
-            this.#gridChild.scrollbars.vertical.paramRuntime.setValue(
-                "scrollbarOpacity",
-                value
-            );
-        };
 
         await this.#createSummaryViews();
         await this.sampleGroupView.initializeChildren();
@@ -1443,7 +1431,10 @@ export default class SampleView extends ContainerView {
             notify: false,
             syncSmoother: true,
         });
-        this.#scrollbarOpacitySetter(this.locationManager.getPeekState());
+        vScrollbar.paramRuntime.setValue(
+            "scrollbarOpacity",
+            this.locationManager.getPeekState()
+        );
     };
 
     /** @returns {boolean} */
