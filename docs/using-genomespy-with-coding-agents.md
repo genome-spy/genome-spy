@@ -58,10 +58,29 @@ at base-level precision.
 
 ## Preview and hand off a visualization
 
-For a standalone plot, reuse an existing preview or create a small HTML page
-that embeds the authored spec. Point it at the spec file and preserve any
-relative paths to data. With `index.html` at the serving root, run
-`python3 -m http.server --bind 127.0.0.1 8000` from that directory and open
+For a standalone Core plot, reuse an existing preview or run the installed CLI
+from the project directory and open the printed URL.
+
+```sh
+npm exec -- genomespy dev spec.json
+```
+
+If `npm exec` tries to contact the registry with the CLI already installed, run
+`./node_modules/.bin/genomespy dev spec.json` directly on Unix.
+
+Run from the common project directory when the spec imports siblings, such as
+`foo/spec.json` importing `../includes/cytobands.json`. The preview serves local
+imports and data referenced by literal URLs. Add repeatable `--allow PATH`
+options for specific files or directories selected at runtime. Grant the
+smallest scope that contains the required data.
+
+The command uses the installed Core bundle and reloads the preview when you save
+the entry spec, an import, or a loaded local file. Set `--port N` to choose the
+port. Stop the server with Ctrl+C.
+
+A small HTML page can also embed the authored spec. Point it at the spec file
+and preserve any relative paths to data. With `index.html` at the serving root,
+run `python3 -m http.server --bind 127.0.0.1 8000` from that directory and open
 `http://127.0.0.1:8000/`.
 [HTML embed template](getting-started/index.md#load-the-spec-from-a-file)
 

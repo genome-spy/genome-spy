@@ -10,7 +10,20 @@ import { once } from "node:events";
  * @param {string} filename
  * @param {{ allowAbsoluteAlias?: boolean }} [options]
  */
-export async function resolveLocalFile(
+export async function resolveLocalFile(root, filename, options) {
+    const file = await resolveLocalPath(root, filename, options);
+    if (!(await stat(file.canonical)).isFile()) {
+        throw new Error("Expected a regular file: " + filename);
+    }
+    return file;
+}
+
+/**
+ * @param {string} root
+ * @param {string} filename
+ * @param {{ allowAbsoluteAlias?: boolean }} [options]
+ */
+export async function resolveLocalPath(
     root,
     filename,
     { allowAbsoluteAlias = false } = {}
@@ -23,17 +36,13 @@ export async function resolveLocalFile(
     if (!aliased) checkWithinRoot(root, absolute);
     const canonical = await realpath(absolute);
     checkWithinRoot(root, canonical);
-    if (!(await stat(canonical)).isFile()) {
-        throw new Error("Expected a regular file: " + filename);
-    }
-
     // Keep an in-project spec's authored location for relative URLs. An
     // absolute path via a directory alias needs an in-project spelling.
     return { canonical, location: aliased ? canonical : absolute };
 }
 
 /** @param {string} root @param {string} file */
-function isWithinRoot(root, file) {
+export function isWithinRoot(root, file) {
     const fromRoot = relative(root, file);
     return (
         fromRoot !== ".." &&
@@ -62,9 +71,8 @@ const localOrigin = "http://genomespy-local.invalid";
 export function prepareLocalFiles(root, entry, authoredBaseUrl) {
     const prefix = "/" + randomUUID() + "/";
     const rootUrl = localOrigin + prefix;
-    const relativePath = relative(root, resolve(root, entry));
     const entryUrl = new URL(
-        relativePath.split(sep).map(encodeURIComponent).join("/"),
+        encodeRelativePath(root, resolve(root, entry)),
         rootUrl
     );
     const baseUrl = baseDirectoryUrl(entryUrl, authoredBaseUrl);
@@ -156,8 +164,13 @@ async function serveLocalFiles(root, prefix) {
     }
 }
 
+/** @param {string} root @param {string} file */
+export function encodeRelativePath(root, file) {
+    return relative(root, file).split(sep).map(encodeURIComponent).join("/");
+}
+
 /** @param {URL} entry @param {string | undefined} authored */
-function baseDirectoryUrl(entry, authored) {
+export function baseDirectoryUrl(entry, authored) {
     const base = new URL(authored || ".", entry);
     if (
         !["http:", "https:"].includes(base.protocol) ||

@@ -1,10 +1,11 @@
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
 import {
     copyFile,
     mkdir,
     mkdtemp,
     readFile,
+    realpath,
     rename,
     rm,
     symlink,
@@ -15,6 +16,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { createInterface } from "node:readline";
 import { afterAll, beforeAll, expect, test } from "vitest";
 
 const exec = promisify(execFile);
@@ -442,5 +444,198 @@ test("reports usage and missing or incompatible Core in JSON mode", async () => 
         });
     } finally {
         await writeFile(manifest, original);
+    }
+});
+
+test("scopes a packed preview to its sibling imports, data, and explicit grants", async () => {
+    const entry = "foo/spec.json";
+    const importPath = "includes/points.json";
+    const view = {
+        mark: "point",
+        baseUrl: "../preview data",
+        data: { url: "values.tsv" },
+        transform: [
+            { type: "lookup", from: { url: "lookup.tsv" }, key: "value" },
+            { type: "lookup", from: { url: "pending.tsv" }, key: "value" },
+        ],
+        encoding: { x: { field: "value", type: "quantitative" } },
+    };
+    await write(entry, {
+        data: { values: [{ url: "../unrelated.txt" }] },
+        layer: [
+            { import: { url: "../" + importPath } },
+            {
+                mark: "point",
+                data: { lazy: { type: "bam", url: "../reads/sample.bam" } },
+            },
+        ],
+    });
+    await write(importPath, view);
+    await write("preview data/values.tsv", "value\n21\n");
+    await write("preview data/lookup.tsv", "value\n21\n");
+    await write("reads/sample.bam.bai", "test index bytes");
+    await write("unrelated.txt", "unreferenced data");
+    await write("explicit.tsv", "value\n31\n");
+    await write("tracks/dynamic.tsv", "value\n41\n");
+    await write("tracks/.env", "harmless test marker");
+    await symlink(
+        join(project, "unrelated.txt"),
+        join(project, "tracks", "unrelated.txt")
+    );
+    await symlink(
+        join(project, "tracks", ".env"),
+        join(project, "tracks", "alias.tsv")
+    );
+    const outside = join(temporary, "private-preview.tsv");
+    await writeFile(outside, "value\n90\n");
+    await symlink(outside, join(project, "tracks", "outside.tsv"));
+
+    const child = spawn(
+        bin,
+        ["dev", entry, "--allow", "tracks", "--allow", "explicit.tsv"],
+        {
+            cwd: project,
+        }
+    );
+    const closed = once(child, "close");
+    const lines = createInterface({ input: child.stdout });
+    let stderr = "";
+    child.stderr.setEncoding("utf8").on("data", (chunk) => {
+        stderr += chunk;
+    });
+    try {
+        const [line] = await Promise.race([
+            once(lines, "line", { signal: AbortSignal.timeout(10_000) }),
+            closed.then(([code]) => {
+                throw new Error(`Preview exited ${code}: ${stderr}`);
+            }),
+        ]);
+        const url = new URL(line.replace(/^GenomeSpy preview: /, ""));
+        expect(url.hostname).toBe("127.0.0.1");
+        const page = await fetch(url);
+        expect(await page.text()).toContain("./runtime/index.es.js");
+        expect(page.headers.get("cross-origin-resource-policy")).toBe(
+            "same-origin"
+        );
+        expect(page.headers.get("referrer-policy")).toBe("no-referrer");
+        const module = await fetch(new URL("runtime/index.es.js", url));
+        expect(module.status).toBe(200);
+        expect(module.headers.get("content-type")).toContain("text/javascript");
+        await module.body.cancel();
+
+        const payload = await fetch(new URL("spec", url));
+        expect(payload.status).toBe(200);
+        const spec = await payload.json();
+        expect(spec.baseUrl).toBe(new URL("project/foo/", url).href);
+        const imported = await fetch(
+            new URL(spec.layer[0].import.url, spec.baseUrl)
+        );
+        expect(await imported.json()).toEqual(view);
+
+        const importedBase = new URL(view.baseUrl + "/", imported.url);
+        const data = new URL(view.data.url, importedBase);
+        expect(
+            await (await fetch(new URL("lookup.tsv", importedBase))).text()
+        ).toBe("value\n21\n");
+        for (const [range, contentRange, expected] of [
+            ["bytes=6-7", "bytes 6-7/9", "21"],
+            ["bytes=6-", "bytes 6-8/9", "21\n"],
+            ["bytes=-2", "bytes 7-8/9", "1\n"],
+        ]) {
+            const response = await fetch(data, { headers: { Range: range } });
+            expect(response.status).toBe(206);
+            expect(response.headers.get("content-range")).toBe(contentRange);
+            expect(await response.text()).toBe(expected);
+        }
+        const pending = new URL("pending.tsv", importedBase);
+        expect((await fetch(pending)).status).toBe(404);
+        await write("preview data/pending.tsv", "value\n25\n");
+        expect((await fetch(new URL("spec", url))).status).toBe(200);
+        expect(await (await fetch(pending)).text()).toBe("value\n25\n");
+
+        const index = await fetch(
+            new URL("project/reads/sample.bam.bai", url),
+            {
+                headers: { Range: "bytes=0-3" },
+            }
+        );
+        expect(index.status).toBe(206);
+        expect(await index.text()).toBe("test");
+
+        const unsatisfiable = await fetch(data, {
+            headers: { Range: "bytes=9-" },
+        });
+        expect(unsatisfiable.status).toBe(416);
+        expect(unsatisfiable.headers.get("content-range")).toBe("bytes */9");
+        for (const path of [
+            "unrelated.txt",
+            "tracks/unrelated.txt",
+            "tracks/outside.tsv",
+            "tracks/.env",
+            "tracks/alias.tsv",
+        ]) {
+            expect((await fetch(new URL("project/" + path, url))).status).toBe(
+                404
+            );
+        }
+        expect(
+            await (
+                await fetch(new URL("project/tracks/dynamic.tsv", url))
+            ).text()
+        ).toBe("value\n41\n");
+        expect(
+            await (await fetch(new URL("project/explicit.tsv", url))).text()
+        ).toBe("value\n31\n");
+
+        const events = await fetch(new URL("changes", url), {
+            signal: AbortSignal.timeout(8_000),
+        });
+        const reader = events.body
+            .pipeThrough(new TextDecoderStream())
+            .getReader();
+        let unread = "";
+        async function nextEvent() {
+            let delimiter = unread.indexOf("\n\n");
+            while (delimiter === -1) {
+                const { done, value } = await reader.read();
+                if (done) throw new Error("Preview closed the change stream.");
+                unread += value;
+                delimiter = unread.indexOf("\n\n");
+            }
+            const event = unread.slice(0, delimiter);
+            unread = unread.slice(delimiter + 2);
+            return event;
+        }
+        try {
+            expect(await nextEvent()).toBe("data: 0");
+            await write("preview data/values.tsv", "value\n22\n");
+            expect(await nextEvent()).toBe("data: 1");
+            expect(await (await fetch(data)).text()).toBe("value\n22\n");
+
+            await write(importPath, { mark: "point" });
+            expect(await nextEvent()).toBe("data: 2");
+            expect((await fetch(data)).status).toBe(404);
+
+            const saved = join(project, "foo", "saved.json");
+            await rename(join(project, entry), saved);
+            expect(await nextEvent()).toBe("data: 3");
+            const missing = await fetch(new URL("spec", url));
+            expect(missing.status).toBe(422);
+            const diagnostic = await missing.text();
+            expect(diagnostic).toContain(
+                "Could not read " + join("foo", "spec.json")
+            );
+            expect(diagnostic).not.toContain(await realpath(project));
+
+            await rename(saved, join(project, entry));
+            expect(await nextEvent()).toBe("data: 4");
+            expect((await fetch(new URL("spec", url))).status).toBe(200);
+        } finally {
+            await reader.cancel();
+        }
+    } finally {
+        lines.close();
+        child.kill();
+        await closed;
     }
 });

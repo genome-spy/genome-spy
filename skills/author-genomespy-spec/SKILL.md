@@ -47,13 +47,18 @@ interactive analysis of sample collections and cohorts.
    for custom assertions about rows and scale state. Compare at least one
    plotted value with the input. For genomic data, verify a known encoded locus
    at base-level precision.
-5. **Preview in the target environment.** For a standalone visualization, use an
-   existing preview or serve a small HTML embed with its spec and data. For an
-   embedded visualization, try the host app's usual route and representative
-   data. Use the browser or preview tools already available. Check expected
-   marks, axes, and clipping, and exercise the interaction you changed. When the
-   app or browser is unavailable, run the applicable spec, type, or integration
-   checks and report what remains unverified.
+5. **Preview in the target environment.** For a standalone Core visualization,
+   use an existing preview or run `npm exec -- genomespy dev spec.json` with the
+   installed CLI and open the printed URL. If `npm exec` tries to contact the
+   registry, invoke the local executable directly
+   (`./node_modules/.bin/genomespy dev spec.json` on Unix). Run from the common
+   project directory to keep sibling imports working. Grant specific additional
+   paths with `--allow PATH` for data selected at runtime. A small HTML embed is
+   another option. For an embedded visualization, try the host app's usual route
+   and representative data. Use the browser or preview tools already available.
+   Check expected marks, axes, and clipping, and exercise the interaction you
+   changed. When the app or browser is unavailable, run the applicable spec,
+   type, or integration checks and report what remains unverified.
    [Preview workflow](https://genomespy.app/docs/using-genomespy-with-coding-agents/index.md#preview-and-hand-off-a-visualization)
 6. **Give the user a way to open the result.** For a visualization request,
    provide a working preview URL or the exact launch command, working directory,

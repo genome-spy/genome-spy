@@ -23,6 +23,35 @@ passed, 1 means a check failed, and 2 means the arguments or installation
 prevented the check. The default deadline is 60 seconds. Set `--timeout-ms` for
 slower checks.
 
-Use a browser preview to check visual appearance, interaction, App specs, and
-viewport-dependent data. See the
-[authoring guide](https://genomespy.app/docs/using-genomespy-with-coding-agents/index.md).
+## Preview a Core spec
+
+Run from the common project directory and open the printed URL in a browser. For
+example, `foo/spec.json` can import `../includes/cytobands.json` while keeping
+both files in their original locations.
+
+```sh
+npm exec -- genomespy dev foo/spec.json
+```
+
+The loopback server uses the installed Core bundle and serves the entry spec,
+local imports, and data and indexes referenced by literal URLs. Use repeatable
+`--allow PATH` grants for files or directories selected at runtime, including
+URL templates, paths read from URL-list files, and assets in named view
+templates.
+
+```sh
+npm exec -- genomespy dev foo/spec.json --allow data/cohorts --allow data/index.bai
+```
+
+Each granted directory makes its eligible files available to the preview. Paths
+and symlink targets stay inside the working directory. Hidden files, private key
+files, and project `node_modules` stay inaccessible.
+
+The preview reloads when you save the entry spec, a reachable import, or a local
+file the preview has loaded. Byte-range requests support indexed tracks. Choose
+a fixed port with `--port N`, or let the command pick an available port. Press
+Ctrl+C to stop the server.
+
+For a visualization embedded in an existing app, use that app's usual preview to
+verify integration.
+[Authoring guide](https://genomespy.app/docs/using-genomespy-with-coding-agents/index.md)

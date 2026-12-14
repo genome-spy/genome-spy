@@ -1,6 +1,6 @@
 # GenomeSpy CLI for spec authoring
 
-This plan covers the first deliverable in
+This plan covers the Core checker and live preview in
 [#828](https://github.com/genome-spy/genome-spy/issues/828). The public
 [spec-authoring skill](../../skills/author-genomespy-spec/SKILL.md) should give
 agents one repeatable way to edit a local Core spec, diagnose a problem, fix it,
@@ -220,9 +220,75 @@ shared transform tags, and App-style backend tags including an open alternative.
 The generated App schema also produced focused pointers for its metadata backend
 and nested transform errors.
 
-App schema validation, browser-backed checks, and HTML generation remain
-follow-ups in #828. Initial registry publication and hosted preview are release
-operations.
+App schema validation, browser-backed Inspector queries, and HTML generation
+remain follow-ups in #828. Initial registry publication and hosted preview are
+release operations.
 
 Keep this plan for draft review, reconcile remaining work before retiring it,
 and follow the repository's plan-retirement workflow before merge.
+
+## Core live preview
+
+Add `genomespy dev spec.json [--port N]` as the next delivery for #828. Start a
+loopback listener on an available port by default and print a preview URL. Allow
+a fixed port for repeatable handoffs. The browser uses the installed Core bundle
+and its normal embed lifecycle. Saving the entry spec or a local resource used
+by the preview reloads the page. A Core diagnostic or a broken entry file should
+remain visible while the user edits and retries.
+
+The CLI owns the listener, viewer page, and watched local files. Reuse the
+checker’s canonical file checks and entry-base resolution. Serve project files
+under a dedicated URL prefix rooted at the working directory. Serve the
+installed browser bundle and its chunks under a separate prefix. Use Core’s
+usual import and data loaders, and support single byte ranges for indexed
+resources. Keep the existing check command and its JSON contract. The first
+preview covers standalone Core specs. App support, Inspector queries, and
+generated websites are follow-ups. Removing the preview should affect its
+command, viewer, tests, and docs. Shared file helpers still belong to the
+checker.
+
+One milestone delivers the command and updates the CLI README, agent guide,
+authoring skill, and existing release fragment. Verify the packed command with
+nested imports, an authored relative base URL, a local range request, and reload
+after an edit. Open the packed preview in Chromium and inspect a real plot and
+recovery after an invalid edit. Run focused CLI checks and rebuild the agent
+docs. The tentative commit is `feat(cli): preview Core specs in the browser`.
+
+The packed CLI suite passed all 15 cases. The new case covers the HTML and
+browser module, a nested spec with a relative base URL, byte ranges, an
+out-of-project symlink, and reload after changes to the entry and a loaded data
+file. Chromium rendered the layered GWAS plot from a fresh tarball install and
+reloaded after invalid JSON and a missing import. Core displayed its native
+import diagnostic and the plot returned after the entry was restored.
+TypeScript, lint, release policy, and the HTML and Markdown docs build passed.
+
+### Scope files to the preview
+
+Use the working directory as the outer path boundary so a nested entry can load
+sibling imports and their data without moving either. Build the public file set
+from the entry and local URL imports, static data declarations, and their known
+default index sidecars. Keep the spec grammar traversal on the CLI side and
+restrict it to view and data declarations. Inline rows and URL lists loaded at
+runtime do not grant file access. A repeatable `--allow PATH` grants an
+additional file or directory within the working directory for runtime URLs and
+external indexes. The graph is rebuilt on observed edits to replace stale
+grants.
+
+Check logical and canonical paths for protected files, and check canonical
+targets again when opening resources. Keep the browser bundle in its own
+directory. Block cross-origin resource embedding and suppress referrers from the
+per-run preview URL. Translate file read failures to project-relative browser
+diagnostics and keep raw exceptions in the terminal.
+
+Extend the packed test with a sibling import, its data and byte ranges, an
+unrelated file, an explicit grant, and protection for hidden files. Verify a
+changed import removes an old grant and that a missing entry recovers without
+revealing its absolute path. Document the grants beside the preview command.
+This stays in the existing preview milestone and release fragment.
+
+The scoped preview passed all 15 packed CLI cases, including grant revocation
+after an import edit and a project-relative error for the missing entry. A fresh
+packed install rendered a Chromium preview from `foo/spec.json` with sibling
+imports and shared TSVs. An unrelated file in that same project returned 404.
+TypeScript, lint, formatting, release policy, and the regenerated agent docs
+passed. The independent re-review found no remaining blocker.

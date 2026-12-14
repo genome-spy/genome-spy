@@ -10,8 +10,11 @@ import {
 } from "./report.js";
 
 const DEFAULT_TIMEOUT_MS = 60_000;
-const usage =
+const checkUsage =
     "Usage: genomespy check <spec.json> [--json] [--view NAME] [--timeout-ms N]";
+const usage =
+    checkUsage +
+    "\n       genomespy dev <spec.json> [--port N] [--allow PATH]...";
 
 /** @typedef {import("./report.js").Report} Report */
 /** @typedef {{file: string, view?: string, timeout: number}} CheckOptions */
@@ -24,13 +27,19 @@ async function main(args) {
         return 0;
     }
 
+    if (args[0] === "dev") {
+        const { runDev } = await import("./dev.js");
+        return runDev(args.slice(1));
+    }
+
     /** @type {Report} */
     let report;
     /** @type {CheckOptions} */
     let options;
     let json = args.includes("--json");
     try {
-        if (args[0] !== "check") throw new Error("Expected the check command.");
+        if (args[0] !== "check")
+            throw new Error("Expected the check or dev command.");
         const { positionals, values } = parseArgs({
             args: args.slice(1),
             allowPositionals: true,
@@ -42,7 +51,7 @@ async function main(args) {
             },
         });
         if (values.help) {
-            process.stdout.write(usage + "\n");
+            process.stdout.write(checkUsage + "\n");
             return 0;
         }
         json = values.json === true;
