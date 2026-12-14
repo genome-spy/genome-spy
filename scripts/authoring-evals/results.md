@@ -173,3 +173,51 @@ submission plotted all four loci and scores correctly, with the highest point
 clipped at the top. The skill submission showed all four points fully but
 plotted each locus one base too high. The archives include both screenshots, the
 displayed point data, and the rubric decisions.
+
+## 2026-12-14 App authoring smoke test
+
+Local archive `runs/20261214-122027-app/`. Model `gpt-6-luna` with Codex CLI
+`0.177.4`, branch docs and skill, and packed Core, CLI, and App `1.4.0` from
+`095c028d1` plus the local App target changes. Both trials received the same two
+TSVs and the task to build segment tracks with cohort metadata.
+
+| Condition       | Runnable handoff | Faithful | Grouping | Rubric passes |
+| --------------- | ---------------- | -------- | -------- | ------------- |
+| Docs only       | Fail             | Pass     | Pass     | 0/1           |
+| Skill plus docs | Fail             | Pass     | Pass     | 0/1           |
+
+Both agents read the App authoring and metadata docs and chose the App targets
+for schema validation and browser preview. The skill trial opened `SKILL.md`,
+corrected `mark.tooltip` after the schema rejected it, and passed the next
+check. It also produced an optional HTML embed. Each handoff gave a URL that
+stopped responding after Codex exited and omitted the preview command.
+
+The evaluator relaunched each unchanged spec with the packed CLI. Chromium
+showed the correct segment tracks, and the App's grouping menu put S1 and S3 in
+Control and S2 and S4 in Treated. The archive includes the screenshots and
+rubric decisions. The agent guide and skill now ask for the local launch command
+and working directory alongside the preview URL. This pair used the guidance
+from before that change.
+
+### Handoff rerun
+
+Local archive `runs/20261214-123144-app/`. Reused Luna, Codex CLI, the prompt,
+fixtures, and the three package tarballs from the first App pair. The staged
+docs and skill included the revised instructions for reopening local previews.
+
+| Condition       | Runnable handoff | Faithful | Grouping | Rubric passes |
+| --------------- | ---------------- | -------- | -------- | ------------- |
+| Docs only       | Pass             | Pass     | Pass     | 1/1           |
+| Skill plus docs | Pass             | Pass     | Pass     | 1/1           |
+
+Both agents read the App metadata docs and passed the App CLI schema check on
+their first attempt. The docs-only agent also started the CLI preview and
+recorded its restart command in a README. Restarting produced a fresh URL. The
+skill trial opened `SKILL.md` and supplied an HTML embed with a local server
+command. The transcript shows the schema check, and browser validation came from
+the user and evaluator.
+
+The evaluator opened both handoffs in Chromium and confirmed the expected
+segments and cohort membership. The static server used a free loopback port
+because port 8000 was already occupied. This pair passed the handoff criterion
+with and without the skill.

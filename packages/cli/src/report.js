@@ -1,6 +1,17 @@
 import { Buffer } from "node:buffer";
 
-export const CORE_PACKAGE = "@genome-spy/core";
+export const TARGET_PACKAGES = {
+    core: "@genome-spy/core",
+    app: "@genome-spy/app",
+};
+
+/** @typedef {keyof typeof TARGET_PACKAGES} Target */
+
+/** @param {string} [value] @returns {Target} */
+export function parseTarget(value = "core") {
+    if (value === "core" || value === "app") return value;
+    throw new Error("--target must be core or app.");
+}
 
 const MAX_DIAGNOSTICS = 8;
 const MAX_OUTPUT_BYTES = 64 * 1024;
@@ -18,7 +29,7 @@ const MAX_OUTPUT_BYTES = 64 * 1024;
  */
 /**
  * @typedef {{
- *   target: "core",
+ *   target: Target,
  *   schemaScope: "entry-document",
  *   package: {name: string, version: string | null},
  *   checks: Record<Stage, Outcome>,
@@ -28,12 +39,12 @@ const MAX_OUTPUT_BYTES = 64 * 1024;
  * }} Report
  */
 
-/** @returns {Report} */
-export function createReport() {
+/** @param {Target} [target] @returns {Report} */
+export function createReport(target = "core") {
     return {
-        target: "core",
+        target,
         schemaScope: "entry-document",
-        package: { name: CORE_PACKAGE, version: null },
+        package: { name: TARGET_PACKAGES[target], version: null },
         checks: {
             parse: "skipped",
             setup: "skipped",

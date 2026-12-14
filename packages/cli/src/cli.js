@@ -6,18 +6,20 @@ import {
     addDiagnostic,
     createReport,
     errorMessage,
+    parseTarget,
     serializeReport,
 } from "./report.js";
 
 const DEFAULT_TIMEOUT_MS = 60_000;
 const checkUsage =
-    "Usage: genomespy check <spec.json> [--json] [--view NAME] [--timeout-ms N]";
+    "Usage: genomespy check <spec.json> [--target core|app] [--schema-only] [--json] [--view NAME] [--timeout-ms N]";
 const usage =
     checkUsage +
-    "\n       genomespy dev <spec.json> [--port N] [--allow PATH]...";
+    "\n       genomespy dev <spec.json> [--target core|app] [--port N] [--allow PATH]...";
 
 /** @typedef {import("./report.js").Report} Report */
-/** @typedef {{file: string, view?: string, timeout: number}} CheckOptions */
+/** @typedef {import("./report.js").Target} Target */
+/** @typedef {{file: string, target: Target, schemaOnly: boolean, view?: string, timeout: number}} CheckOptions */
 /** @typedef {{checks: Report["checks"], package: Report["package"]}} Progress */
 
 /** @param {string[]} args */
@@ -37,6 +39,7 @@ async function main(args) {
     /** @type {CheckOptions} */
     let options;
     let json = args.includes("--json");
+    let target = parseTarget();
     try {
         if (args[0] !== "check")
             throw new Error("Expected the check or dev command.");
@@ -45,6 +48,8 @@ async function main(args) {
             allowPositionals: true,
             options: {
                 json: { type: "boolean" },
+                target: { type: "string" },
+                "schema-only": { type: "boolean" },
                 view: { type: "string" },
                 "timeout-ms": { type: "string" },
                 help: { type: "boolean", short: "h" },
@@ -55,10 +60,15 @@ async function main(args) {
             return 0;
         }
         json = values.json === true;
+        target = parseTarget(values.target);
+        const schemaOnly = target === "app" || values["schema-only"] === true;
         if (positionals.length !== 1) {
             throw new Error(
-                "Provide one path to a GenomeSpy Core JSON specification."
+                "Provide one path to a GenomeSpy JSON specification."
             );
+        }
+        if (schemaOnly && values.view !== undefined) {
+            throw new Error("--view requires a runtime check.");
         }
         if (values.view === "")
             throw new Error("Provide a view name after --view.");
@@ -72,9 +82,15 @@ async function main(args) {
                 "--timeout-ms must be an integer from 1 to 2147483647."
             );
         }
-        options = { file: positionals[0], view: values.view, timeout };
+        options = {
+            file: positionals[0],
+            target,
+            schemaOnly,
+            view: values.view,
+            timeout,
+        };
     } catch (error) {
-        report = createReport();
+        report = createReport(target);
         report.checks.setup = "failed";
         addDiagnostic(report, { stage: "setup", message: errorMessage(error) });
     }
@@ -89,7 +105,7 @@ async function main(args) {
 
 /** @param {CheckOptions} options @returns {Promise<Report>} */
 async function runCheck(options) {
-    let report = createReport();
+    let report = createReport(options.target);
     /** @type {Worker | undefined} */
     let worker;
     /** @type {ReturnType<typeof setTimeout>} */
@@ -157,7 +173,11 @@ function activeStage(report) {
 /** @param {Report} report */
 function writeText(report) {
     const version = report.package.version;
-    if (version) process.stdout.write("GenomeSpy Core " + version + "\n");
+    if (version) {
+        const name =
+            report.target === "app" ? "GenomeSpy App " : "GenomeSpy Core ";
+        process.stdout.write(name + version + "\n");
+    }
     for (const diagnostic of report.diagnostics) {
         const location =
             [diagnostic.file, diagnostic.pointer].filter(Boolean).join(" ") ||
@@ -172,7 +192,9 @@ function writeText(report) {
     }
     if (!report.diagnostics.length) {
         process.stdout.write(
-            "Entry document schema and initial dataflow checks passed.\n"
+            report.checks.runtime === "skipped"
+                ? "Entry document schema check passed. Runtime checks skipped.\n"
+                : "Entry document schema and initial dataflow checks passed.\n"
         );
     }
     if (report.sample) {

@@ -27,6 +27,12 @@
     "ajv": "^8.18.0"
   },
   "peerDependencies": {
+    "@genome-spy/app": "1.4.0",
     "@genome-spy/core": "1.4.0"
+  },
+  "peerDependenciesMeta": {
+    "@genome-spy/app": {
+      "optional": true
+    }
   }
 }

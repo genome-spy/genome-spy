@@ -30,6 +30,8 @@ let project;
 let bin;
 /** @type {string} */
 let coreVersion;
+/** @type {{ filename: string, version: string }} */
+let appArchive;
 
 beforeAll(async () => {
     temporary = await mkdtemp(join(tmpdir(), "genomespy packed "));
@@ -43,6 +45,8 @@ beforeAll(async () => {
             "pack",
             "-w",
             "@genome-spy/core",
+            "-w",
+            "@genome-spy/app",
             "-w",
             "@genome-spy/cli",
             "--pack-destination",
@@ -58,6 +62,7 @@ beforeAll(async () => {
     coreVersion = archives.find(
         (archive) => archive.name === "@genome-spy/core"
     ).version;
+    appArchive = archives.find((archive) => archive.name === "@genome-spy/app");
     await exec(
         "npm",
         [
@@ -66,7 +71,9 @@ beforeAll(async () => {
             "--no-audit",
             "--no-fund",
             "--prefer-offline",
-            ...archives.map(({ filename }) => join(temporary, filename)),
+            ...archives
+                .filter((archive) => archive !== appArchive)
+                .map(({ filename }) => join(temporary, filename)),
         ],
         { cwd: project, timeout: 60_000 }
     );
@@ -282,6 +289,10 @@ test("locates a field typo in valid JSON, then returns transformed rows after re
     };
     await write("measures.tsv", "value\n21\n");
     await write("observations.json", spec);
+    const schemaOnly = await check("observations.json", "--schema-only");
+    expect(schemaOnly.status).toBe(0);
+    expect(schemaOnly.report.checks.runtime).toBe("skipped");
+
     const broken = await check("observations.json");
     expect(broken.status).toBe(1);
     expect(broken.report.checks.schema).toBe("passed");
@@ -447,6 +458,31 @@ test("reports usage and missing or incompatible Core in JSON mode", async () => 
     }
 });
 
+/** @param {string[]} args @param {(url: URL) => Promise<void>} verify */
+async function withDev(args, verify) {
+    const child = spawn(bin, ["dev", ...args], { cwd: project });
+    const closed = once(child, "close");
+    const lines = createInterface({ input: child.stdout });
+    let stderr = "";
+    child.stderr.setEncoding("utf8").on("data", (chunk) => {
+        stderr += chunk;
+    });
+    try {
+        const [line] = await Promise.race([
+            once(lines, "line", { signal: AbortSignal.timeout(10_000) }),
+            closed.then(([code]) => {
+                throw new Error(`Preview exited ${code}: ${stderr}`);
+            }),
+        ]);
+        const url = new URL(line.replace(/^GenomeSpy preview: /, ""));
+        await verify(url);
+    } finally {
+        lines.close();
+        child.kill();
+        await closed;
+    }
+}
+
 test("scopes a packed preview to its sibling imports, data, and explicit grants", async () => {
     const entry = "foo/spec.json";
     const importPath = "includes/points.json";
@@ -490,27 +526,8 @@ test("scopes a packed preview to its sibling imports, data, and explicit grants"
     await writeFile(outside, "value\n90\n");
     await symlink(outside, join(project, "tracks", "outside.tsv"));
 
-    const child = spawn(
-        bin,
-        ["dev", entry, "--allow", "tracks", "--allow", "explicit.tsv"],
-        {
-            cwd: project,
-        }
-    );
-    const closed = once(child, "close");
-    const lines = createInterface({ input: child.stdout });
-    let stderr = "";
-    child.stderr.setEncoding("utf8").on("data", (chunk) => {
-        stderr += chunk;
-    });
-    try {
-        const [line] = await Promise.race([
-            once(lines, "line", { signal: AbortSignal.timeout(10_000) }),
-            closed.then(([code]) => {
-                throw new Error(`Preview exited ${code}: ${stderr}`);
-            }),
-        ]);
-        const url = new URL(line.replace(/^GenomeSpy preview: /, ""));
+    const args = [entry, "--allow", "tracks", "--allow", "explicit.tsv"];
+    await withDev(args, async (url) => {
         expect(url.hostname).toBe("127.0.0.1");
         const page = await fetch(url);
         expect(await page.text()).toContain("./runtime/index.es.js");
@@ -542,7 +559,9 @@ test("scopes a packed preview to its sibling imports, data, and explicit grants"
             ["bytes=6-", "bytes 6-8/9", "21\n"],
             ["bytes=-2", "bytes 7-8/9", "1\n"],
         ]) {
-            const response = await fetch(data, { headers: { Range: range } });
+            const response = await fetch(data, {
+                headers: { Range: range },
+            });
             expect(response.status).toBe(206);
             expect(response.headers.get("content-range")).toBe(contentRange);
             expect(await response.text()).toBe(expected);
@@ -633,9 +652,76 @@ test("scopes a packed preview to its sibling imports, data, and explicit grants"
         } finally {
             await reader.cancel();
         }
-    } finally {
-        lines.close();
-        child.kill();
-        await closed;
+    });
+});
+
+test("uses the optional App package for its schema and browser preview", async () => {
+    const fixture = join(repo, "scripts", "authoring-evals", "app");
+    const spec = JSON.parse(
+        await readFile(join(fixture, "reference.json"), "utf8")
+    );
+    spec.samples = { identity: { data: { url: "identity.tsv" } } };
+    spec.bookmarks = { remote: { url: "bookmarks.json" } };
+    await write("app.json", spec);
+    const missing = await check("app.json", "--target", "app");
+    expect(missing.status).toBe(2);
+    expect(missing.report).toMatchObject({
+        target: "app",
+        package: { name: "@genome-spy/app" },
+        checks: { setup: "failed" },
+    });
+
+    await exec(
+        "npm",
+        [
+            "install",
+            "--ignore-scripts",
+            "--no-audit",
+            "--no-fund",
+            "--prefer-offline",
+            join(temporary, appArchive.filename),
+        ],
+        { cwd: project, timeout: 60_000 }
+    );
+    const shape = await check("app.json", "--target", "app");
+    expect(shape.status).toBe(0);
+    expect(shape.report).toMatchObject({
+        target: "app",
+        schemaScope: "entry-document",
+        package: { name: "@genome-spy/app", version: appArchive.version },
+        checks: { schema: "passed", runtime: "skipped", data: "skipped" },
+    });
+    await write("invalid-app.json", { ...spec, samples: { identity: 42 } });
+    const invalid = await check("invalid-app.json", "--target", "app");
+    expect(invalid.status).toBe(1);
+    expect(invalid.report.diagnostics).toContainEqual(
+        expect.objectContaining({
+            stage: "schema",
+            pointer: "/samples/identity",
+        })
+    );
+
+    for (const file of ["segments.tsv", "samples.tsv"]) {
+        await copyFile(join(fixture, "input", file), join(project, file));
     }
+    await write("identity.tsv", "sample\nS1\nS2\nS3\nS4\n");
+    await write("bookmarks.json", []);
+    await withDev(["app.json", "--target", "app"], async (url) => {
+        const page = await fetch(url);
+        expect(await page.text()).toContain("./runtime/style.css");
+        const stylesheet = await fetch(new URL("runtime/style.css", url));
+        expect(stylesheet.status).toBe(200);
+        expect(stylesheet.headers.get("content-type")).toContain("text/css");
+        await stylesheet.body.cancel();
+        for (const file of [
+            "segments.tsv",
+            "samples.tsv",
+            "identity.tsv",
+            "bookmarks.json",
+        ]) {
+            const response = await fetch(new URL("project/" + file, url));
+            expect(response.status).toBe(200);
+            await response.body.cancel();
+        }
+    });
 });

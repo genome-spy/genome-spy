@@ -10,7 +10,7 @@ import { join, resolve } from "node:path";
 import { URL } from "node:url";
 import { parseArgs } from "node:util";
 
-const tasks = ["gwas", "embed", "repair", "gwas-open"];
+const tasks = ["gwas", "embed", "repair", "gwas-open", "app"];
 const {
     positionals: [directory, origin = "http://127.0.0.1:8765"],
     values: { task },

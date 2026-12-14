@@ -61,8 +61,15 @@ export function hasPreviewGrant(file, grants) {
  * @param {string} entry
  * @param {URL} projectUrl
  * @param {(path: string) => void} watch
+ * @param {import("./report.js").Target} target
  */
-export async function loadPreviewProject(root, entry, projectUrl, watch) {
+export async function loadPreviewProject(
+    root,
+    entry,
+    projectUrl,
+    watch,
+    target
+) {
     /** @type {Map<string, string>} */
     const files = new Map();
     const imports = new Set([entry]);
@@ -91,6 +98,9 @@ export async function loadPreviewProject(root, entry, projectUrl, watch) {
         ...Object.values(record(spec.genomes)),
     ]) {
         await grant(entryBase, record(genome).url);
+    }
+    if (target === "app") {
+        await grant(entryBase, record(record(spec.bookmarks).remote).url);
     }
     await visitView(spec, entryBase);
     spec.baseUrl = entryBase.href;
@@ -183,6 +193,16 @@ export async function loadPreviewProject(root, entry, projectUrl, watch) {
         await visitImport(base, record(view.import).url);
         await visitData(base, view.data);
         await visitTransforms(base, view.transform);
+        if (target === "app" && view.samples) {
+            await visitData(base, record(record(view.samples).identity).data);
+            for (const value of array(record(view.metadata).sources)) {
+                const source = record(value);
+                const backend = record(source.backend);
+                await grant(base, record(source.import).url);
+                await grant(base, backend.url);
+                await visitData(base, backend.data);
+            }
+        }
 
         // Core's genome store resolves inline assemblies at the root base.
         const scales = [

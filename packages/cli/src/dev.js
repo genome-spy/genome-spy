@@ -13,10 +13,18 @@ import {
     resolvePreviewFile,
     resolvePreviewGrants,
 } from "./devProject.js";
-import { listenOnLoopback, resolveLocalFile } from "./localFiles.js";
-import { CORE_PACKAGE, errorMessage } from "./report.js";
+import {
+    encodeRelativePath,
+    listenOnLoopback,
+    resolveLocalFile,
+} from "./localFiles.js";
+import { TARGET_PACKAGES, errorMessage, parseTarget } from "./report.js";
 
-const usage = "Usage: genomespy dev <spec.json> [--port N] [--allow PATH]...";
+/** @typedef {import("./report.js").Target} Target */
+/** @typedef {Awaited<ReturnType<typeof resolveBrowserBundle>>} PreviewBundle */
+
+const usage =
+    "Usage: genomespy dev <spec.json> [--target core|app] [--port N] [--allow PATH]...";
 
 /** @param {string[]} args */
 export async function runDev(args) {
@@ -26,6 +34,7 @@ export async function runDev(args) {
             allowPositionals: true,
             options: {
                 port: { type: "string" },
+                target: { type: "string" },
                 allow: { type: "string", multiple: true },
                 help: { type: "boolean", short: "h" },
             },
@@ -36,9 +45,10 @@ export async function runDev(args) {
         }
         if (positionals.length !== 1) {
             throw new Error(
-                "Provide one path to a GenomeSpy Core JSON specification."
+                "Provide one path to a GenomeSpy JSON specification."
             );
         }
+        const target = parseTarget(values.target);
         const port = Number(values.port ?? "0");
         if (
             values.port !== undefined &&
@@ -51,8 +61,15 @@ export async function runDev(args) {
             allowAbsoluteAlias: true,
         });
         const grants = await resolvePreviewGrants(root, values.allow ?? []);
-        const bundle = await resolveBrowserBundle();
-        const url = await startPreview(root, entry, bundle, port, grants);
+        const bundle = await resolveBrowserBundle(target);
+        const url = await startPreview(
+            root,
+            entry,
+            bundle,
+            port,
+            grants,
+            target
+        );
         process.stdout.write("GenomeSpy preview: " + url + "\n");
         return 0;
     } catch (error) {
@@ -61,20 +78,31 @@ export async function runDev(args) {
     }
 }
 
-async function resolveBrowserBundle() {
+/** @param {Target} target */
+async function resolveBrowserBundle(target) {
+    const packageName = TARGET_PACKAGES[target];
     try {
         const file = fileURLToPath(
-            import.meta.resolve(CORE_PACKAGE + "/browser")
+            import.meta.resolve(packageName + "/browser")
         );
         const root = await realpath(dirname(file));
         await resolveLocalFile(root, basename(file));
-        return { root, name: basename(file) };
+
+        let stylesheet;
+        if (target === "app") {
+            const css = fileURLToPath(
+                import.meta.resolve(packageName + "/style.css")
+            );
+            const { location } = await resolveLocalFile(root, css, {
+                allowAbsoluteAlias: true,
+            });
+            stylesheet = encodeRelativePath(root, location);
+        }
+        return { root, name: basename(file), stylesheet };
     } catch (error) {
         throw new Error(
-            "Install a compatible @genome-spy/core with its browser bundle.",
-            {
-                cause: error,
-            }
+            "Install a compatible " + packageName + " with its browser assets.",
+            { cause: error }
         );
     }
 }
@@ -82,11 +110,12 @@ async function resolveBrowserBundle() {
 /**
  * @param {string} root
  * @param {Awaited<ReturnType<typeof resolvePreviewFile>>} entry
- * @param {{ root: string, name: string }} bundle
+ * @param {PreviewBundle} bundle
  * @param {number} port
  * @param {Awaited<ReturnType<typeof resolvePreviewGrants>>} grants
+ * @param {Target} target
  */
-async function startPreview(root, entry, bundle, port, grants) {
+async function startPreview(root, entry, bundle, port, grants, target) {
     const prefix = "/" + randomUUID() + "/";
     const projectPrefix = prefix + "project/";
     const runtimePrefix = prefix + "runtime/";
@@ -127,7 +156,8 @@ async function startPreview(root, entry, bundle, port, grants) {
                 root,
                 entry.location,
                 projectUrl,
-                watch
+                watch,
+                target
             ));
             const snapshot = await pending;
             if (project === pending) return snapshot;
@@ -168,7 +198,7 @@ async function startPreview(root, entry, bundle, port, grants) {
         if (path === prefix) {
             response
                 .writeHead(200, { "Content-Type": "text/html; charset=utf-8" })
-                .end(previewPage(bundle.name, revision));
+                .end(previewPage(bundle, revision));
         } else if (path === prefix + "changes" && request.method === "GET") {
             response.writeHead(200, { "Content-Type": "text/event-stream" });
             clients.add(response);
@@ -223,14 +253,18 @@ async function startPreview(root, entry, bundle, port, grants) {
     }
 }
 
-/** @param {string} bundle @param {number} revision */
+/** @param {PreviewBundle} bundle @param {number} revision */
 function previewPage(bundle, revision) {
+    const stylesheet = bundle.stylesheet
+        ? `<link rel="stylesheet" href="./runtime/${bundle.stylesheet}">`
+        : "";
     return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GenomeSpy Preview</title>
+${stylesheet}
 <style>
     body { margin: 0; font-family: system-ui, sans-serif; }
     #plot { min-height: 100vh; }
@@ -248,7 +282,7 @@ function previewPage(bundle, revision) {
     };
 
     try {
-        const { embed } = await import("./runtime/${encodeURIComponent(bundle)}");
+        const { embed } = await import("./runtime/${encodeURIComponent(bundle.name)}");
         const response = await fetch("./spec");
         if (!response.ok) throw new Error(await response.text());
         const spec = await response.json();

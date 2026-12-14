@@ -21,7 +21,8 @@ views during runtime initialization. `--view` includes up to five transformed
 rows from a uniquely named unit view. Exit status 0 means the requested checks
 passed, 1 means a check failed, and 2 means the arguments or installation
 prevented the check. The default deadline is 60 seconds. Set `--timeout-ms` for
-slower checks.
+slower checks. Use `--schema-only` for validation without runtime
+initialization.
 
 ## Preview a Core spec
 
@@ -55,3 +56,23 @@ Ctrl+C to stop the server.
 For a visualization embedded in an existing app, use that app's usual preview to
 verify integration.
 [Authoring guide](https://genomespy.app/docs/using-genomespy-with-coding-agents/index.md)
+
+## Check and preview an App spec
+
+Install the matching `@genome-spy/app` release in the project and select the App
+target explicitly.
+
+```sh
+npm exec -- genomespy check spec.json --target app --json
+npm exec -- genomespy dev spec.json --target app
+```
+
+The check validates the entry document against App's schema and skips runtime
+checks. The preview loads the installed App browser bundle and stylesheet. Use
+it to check sample tracks, metadata, and cohort interactions. The live embed is
+available as `window.__genomeSpy.api` in the preview tab.
+
+Literal URLs for sample identity data, metadata backends, metadata import files,
+and remote bookmarks are available to the preview. Grant additional local paths
+with `--allow PATH` for runtime-selected assets and data referenced inside
+imported metadata definitions.

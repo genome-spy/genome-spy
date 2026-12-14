@@ -41,16 +41,21 @@ interactive analysis of sample collections and cohorts.
    diagnostic when available. Fix the issue and rerun, optionally adding
    `--view NAME` to inspect transformed rows in a named unit view. See the
    [CLI authoring workflow](https://genomespy.app/docs/using-genomespy-with-coding-agents/index.md#check-a-core-spec-from-the-terminal).
-   For App specs or projects without the CLI, use
+   For an App spec, run
+   `npm exec -- genomespy check spec.json --target app --json`. It validates
+   against the installed App schema and skips runtime checks.
+   [App CLI workflow](https://genomespy.app/docs/using-genomespy-with-coding-agents/index.md#check-an-app-spec-from-the-terminal)
+   For projects without the CLI, use
    [terminal schema validation](https://genomespy.app/docs/grammar/index.md#schema-only-validation).
    Use [Core headless testing](https://genomespy.app/docs/api/headless/index.md)
    for custom assertions about rows and scale state. Compare at least one
    plotted value with the input. For genomic data, verify a known encoded locus
    at base-level precision.
-5. **Preview in the target environment.** For a standalone Core visualization,
-   use an existing preview or run `npm exec -- genomespy dev spec.json` with the
-   installed CLI and open the printed URL. If `npm exec` tries to contact the
-   registry, invoke the local executable directly
+5. **Preview in the target environment.** For a standalone visualization, use an
+   existing preview or run `npm exec -- genomespy dev spec.json` with the
+   installed CLI and open the printed URL. Add `--target app` for App and check
+   the sample tracks, metadata, and a relevant cohort interaction. If `npm exec`
+   tries to contact the registry, invoke the local executable directly
    (`./node_modules/.bin/genomespy dev spec.json` on Unix). Run from the common
    project directory to keep sibling imports working. Grant specific additional
    paths with `--allow PATH` for data selected at runtime. A small HTML embed is
@@ -64,11 +69,12 @@ interactive analysis of sample collections and cohorts.
    [Live runtime diagnostics](references/runtime-diagnostics.md#inspect-a-live-dev-preview)
    ·
    [Preview workflow](https://genomespy.app/docs/using-genomespy-with-coding-agents/index.md#preview-and-hand-off-a-visualization)
-6. **Give the user a way to open the result.** For a visualization request,
-   provide a working preview URL or the exact launch command, working directory,
-   and page to open. For an embed, include the app route and any data or UI
-   state needed to see the plot. For a spec-only request, keep the requested
-   deliverable and give concrete instructions for viewing it.
+6. **Give the user a way to open the result.** Share the preview URL when
+   available. For a local preview, include the exact launch command and working
+   directory so the user can reopen it after the session ends. For an embed,
+   include the app route and any data or UI state needed to see the plot. For a
+   spec-only request, keep the requested deliverable and give concrete
+   instructions for viewing it.
 
 For loading failures, empty plots, or unexpected values, use
 [Runtime diagnostics](references/runtime-diagnostics.md).

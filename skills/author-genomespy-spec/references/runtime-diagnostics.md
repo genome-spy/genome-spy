@@ -28,8 +28,9 @@ npm exec -- genomespy check spec.json --json
 
 The report identifies schema, initialization, and data-loading failures. Use the
 diagnostic's message and any file or JSON Pointer it supplies to locate the
-problem, then rerun the check after editing. For an App spec or a project
-without the CLI, start with
+problem, then rerun the check after editing. For an App spec, add `--target app`
+for an entry schema check and use `genomespy dev spec.json --target app` for
+runtime verification. For a project without the CLI, start with
 [standalone schema validation](https://genomespy.app/docs/grammar/index.md#schema-only-validation).
 
 When debugging in the browser, await `embed()` and keep the returned

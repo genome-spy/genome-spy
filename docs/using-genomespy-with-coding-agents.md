@@ -49,12 +49,24 @@ rerun the check. Use `--view` with the name of a unit view to confirm the
 correction in a small sample of transformed rows. Keep local specs and
 referenced files inside the working directory.
 
-Use terminal schema validation for App specs or projects without the CLI. For
-Core, headless tests can confirm transformed values and scale state. For genomic
-data, verify at least one encoded locus against the input coordinate convention
-at base-level precision.
-[Terminal schema validation](grammar/index.md#schema-only-validation) ·
-[Core headless testing](api/headless.md)
+Use `--schema-only` to validate a Core spec without running it. For projects
+without the CLI, use terminal schema validation. For Core, headless tests can
+confirm transformed values and scale state. For genomic data, verify at least
+one encoded locus against the input coordinate convention at base-level
+precision. [Terminal schema validation](grammar/index.md#schema-only-validation)
+· [Core headless testing](api/headless.md)
+
+## Check an App spec from the terminal
+
+Install the matching `@genome-spy/app` release and select the App target.
+
+```sh
+npm exec -- genomespy check spec.json --target app --json
+```
+
+The check uses the installed App schema for the entry document and skips runtime
+checks. Use the App preview to confirm that the sample data load and that cohort
+interactions work.
 
 ## Preview and hand off a visualization
 
@@ -63,6 +75,13 @@ from the project directory and open the printed URL.
 
 ```sh
 npm exec -- genomespy dev spec.json
+```
+
+For a standalone App sample collection, use the App target. The preview uses the
+installed App browser bundle and stylesheet.
+
+```sh
+npm exec -- genomespy dev spec.json --target app
 ```
 
 If `npm exec` tries to contact the registry with the CLI already installed, run
@@ -74,9 +93,9 @@ imports and data referenced by literal URLs. Add repeatable `--allow PATH`
 options for specific files or directories selected at runtime. Grant the
 smallest scope that contains the required data.
 
-The command uses the installed Core bundle and reloads the preview when you save
-the entry spec, an import, or a loaded local file. Set `--port N` to choose the
-port. Stop the server with Ctrl+C.
+The command uses the installed browser bundle and reloads the preview when you
+save the entry spec, an import, or a loaded local file. Set `--port N` to choose
+the port. Stop the server with Ctrl+C.
 
 In the dev preview's browser tab, use `window.__genomeSpy.api` to inspect the
 live visualization. Read it again after a reload.
@@ -100,8 +119,9 @@ or host app is unavailable, run the applicable spec, type, or existing
 integration checks and report what remains unverified. An isolated preview can
 help verify the spec when the host app depends on unavailable services.
 
-Give the user a working preview URL or the exact launch command, working
-directory, and page to open.
+Share the preview URL when available. For a local preview, include the exact
+launch command and working directory so the user can reopen it after the session
+ends.
 
 ## TypeScript declarations
 

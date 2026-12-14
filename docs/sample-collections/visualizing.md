@@ -38,8 +38,10 @@ resolutions.
 Follow the general
 [schema-assisted editing instructions](../grammar/index.md#schema-assisted-editing)
 and use the App schema at `https://genomespy.app/schema/app/v<major>.json`.
-See [terminal validation](../grammar/index.md#schema-only-validation) for the
-App command and
+Use the CLI to check the entry spec and start an App preview.
+[App CLI workflow](../using-genomespy-with-coding-agents.md#check-an-app-spec-from-the-terminal)
+
+See
 [TypeScript declarations](../using-genomespy-with-coding-agents.md#typescript-declarations)
 for `AppRootSpec` and the App declaration directory.
 

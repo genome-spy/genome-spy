@@ -9,7 +9,6 @@ import {
     indexOrigins,
 } from "./specDiagnostics.js";
 import {
-    CORE_PACKAGE,
     addDiagnostic,
     createReport,
     errorMessage,
@@ -17,6 +16,7 @@ import {
 } from "./report.js";
 
 /** @typedef {import("./report.js").Stage} Stage */
+/** @typedef {import("./report.js").Report} Report */
 /** @typedef {import("@genome-spy/core/types/embedApi.js").SpecLocation} SpecLocation */
 
 /**
@@ -43,9 +43,9 @@ function sampleRows(root, name) {
     return { view: name, ...matches[0].data.read({ scope: "all", limit: 5 }) };
 }
 
-/** @param {{file: string, view?: string}} options */
-async function check({ file, view }) {
-    const report = createReport();
+/** @param {{file: string, target: Report["target"], schemaOnly: boolean, view?: string}} options */
+async function check({ file, target, schemaOnly, view }) {
+    const report = createReport(target);
     /** @type {Stage} */
     let stage = "parse";
     /** @type {ReturnType<typeof prepareLocalFiles> | undefined} */
@@ -99,7 +99,7 @@ async function check({ file, view }) {
         let schema;
         try {
             const schemaUrl = new URL(
-                import.meta.resolve(CORE_PACKAGE + "/schema.json")
+                import.meta.resolve(report.package.name + "/schema.json")
             );
             const manifest = JSON.parse(
                 await readFile(new URL("../package.json", schemaUrl), "utf8")
@@ -113,7 +113,7 @@ async function check({ file, view }) {
                 verbose: true,
             }).compile(schema);
         } catch (error) {
-            throw incompatibleCore(error);
+            throw incompatiblePackage(report.package.name, error);
         }
         report.checks.setup = "passed";
 
@@ -126,11 +126,12 @@ async function check({ file, view }) {
             for (const { message, pointer } of errors) {
                 diagnostic(message, { origin: pointer });
             }
-            if (!errors.length) diagnostic("Invalid Core specification.");
+            if (!errors.length) diagnostic("Invalid specification.");
             report.checks.schema = "failed";
             return report;
         }
         report.checks.schema = "passed";
+        if (schemaOnly) return report;
 
         begin("runtime");
         const spec =
@@ -156,7 +157,7 @@ async function check({ file, view }) {
         } catch (error) {
             report.checks.runtime = "skipped";
             stage = "setup";
-            throw incompatibleCore(error);
+            throw incompatiblePackage(report.package.name, error);
         }
 
         const origins = indexOrigins(spec);
@@ -201,10 +202,13 @@ async function check({ file, view }) {
     return report;
 }
 
-/** @param {unknown} error */
-function incompatibleCore(error) {
+/** @param {string} packageName @param {unknown} error */
+function incompatiblePackage(packageName, error) {
     return new Error(
-        "Install a compatible @genome-spy/core package. " + errorMessage(error),
+        "Install a compatible " +
+            packageName +
+            " package. " +
+            errorMessage(error),
         { cause: error }
     );
 }

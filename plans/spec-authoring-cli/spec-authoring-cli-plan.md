@@ -1,10 +1,9 @@
 # GenomeSpy CLI for spec authoring
 
-This plan covers the Core checker and live preview in
+This plan covers the CLI checker and live preview for Core and App in
 [#828](https://github.com/genome-spy/genome-spy/issues/828). The public
-[spec-authoring skill](../../skills/author-genomespy-spec/SKILL.md) should give
-agents one repeatable way to edit a local Core spec, diagnose a problem, fix it,
-and check the result. The same command should work in CI.
+[spec-authoring skill](../../skills/author-genomespy-spec/SKILL.md) gives agents
+a workflow to edit, diagnose, check, and preview local specs.
 
 ## First release
 
@@ -220,9 +219,9 @@ shared transform tags, and App-style backend tags including an open alternative.
 The generated App schema also produced focused pointers for its metadata backend
 and nested transform errors.
 
-App schema validation, browser-backed Inspector queries, and HTML generation
-remain follow-ups in #828. Initial registry publication and hosted preview are
-release operations.
+The later preview and App milestones below delivered App schema checks and
+browser-backed inspection. HTML generation remains a follow-up in #828.
+Initial registry publication and hosted preview are release operations.
 
 Keep this plan for draft review, reconcile remaining work before retiring it,
 and follow the repository's plan-retirement workflow before merge.
@@ -292,3 +291,32 @@ packed install rendered a Chromium preview from `foo/spec.json` with sibling
 imports and shared TSVs. An unrelated file in that same project returned 404.
 TypeScript, lint, formatting, release policy, and the regenerated agent docs
 passed. The independent re-review found no remaining blocker.
+
+## App authoring parity
+
+Select App explicitly with `--target app` for `check` and `dev`. Core remains
+the default. Check App with its installed schema and the same JSON diagnostics,
+leaving runtime stages skipped. Allow explicit `--schema-only` for either
+target. App runtime verification uses the browser preview and its normal
+sample-readiness lifecycle.
+
+The CLI owns target selection and package resolution. Preview App using its
+published browser export and stylesheet, preserving the existing renderer
+lifecycle and debugger handle. Extend project grants for literal App identity,
+metadata, and bookmark references. Use explicit grants for dynamic resources and
+data behind metadata-source imports. Resolve App only on the App path. Keep the
+App package's v2.0 packaging migration in
+[#827](https://github.com/genome-spy/genome-spy/issues/827).
+
+Deliver the commands, agent guidance, and one small App authoring eval. Use
+local sample segments and a metadata table. Grade the preview, correct sample
+tracks, and a cohort grouping interaction. Verify a clean packed installation
+with and without App, an App-specific invalid field, App browser assets, and
+rendering and grouping with the known-good fixture. The tentative commit is
+`feat(cli): check and preview GenomeSpy App specs`.
+
+The App milestone passed all 16 packed CLI cases, TypeScript, release policy,
+and the agent docs build. Chromium rendered the reference and both Luna
+submissions and verified cohort grouping. Both rerun handoffs reopened
+successfully after the agent guide and skill added restart instructions.
+[App eval results](../../scripts/authoring-evals/results.md)

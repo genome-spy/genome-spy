@@ -1,0 +1,35 @@
+{
+  "title": "Sample segments by cohort",
+  "data": { "url": "segments.tsv" },
+  "samples": { "identity": "metadata" },
+  "metadata": {
+    "sources": [
+      {
+        "backend": { "backend": "data", "data": { "url": "samples.tsv" } }
+      }
+    ],
+    "titleReserve": true
+  },
+  "spec": {
+    "name": "segments",
+    "width": 500,
+    "mark": "rect",
+    "encoding": {
+      "sample": { "field": "sample" },
+      "x": {
+        "field": "start",
+        "type": "index",
+        "axis": { "title": "Position" }
+      },
+      "x2": { "field": "end" },
+      "color": {
+        "field": "state",
+        "type": "nominal",
+        "scale": {
+          "domain": ["loss", "neutral", "gain"],
+          "range": ["#5090e0", "#e0e0e0", "#ff6040"]
+        }
+      }
+    }
+  }
+}
