@@ -172,7 +172,7 @@ Tentative commit — `feat(core): transpose imported Cartesian tracks`
 
 ### 2. Verify reuse with actual tracks and linked interactions
 
-- [ ] Use
+- [x] Use
       [scored RefSeq](../../examples/docs/examples/genomic-data/scored-refSeq-genes.json)
       and build a chromosome strip from
       [axisGenome](../../examples/docs/grammar/data/lazy/axis-genome.json) with
@@ -182,13 +182,13 @@ Tentative commit — `feat(core): transpose imported Cartesian tracks`
       step, inner and outer padding of 0.58 and 0.45, a 12 px label and arrow
       offset and 8 px scored-label padding in a shared test source. Also test
       the original unchanged to separate orientation from tuning.
-- [ ] Build a vertical hconcat at hg38 chr17, 7,593,000–7,743,000. Verify lane
+- [x] Build a vertical hconcat at hg38 chr17, 7,593,000–7,743,000. Verify lane
       order, exon thickness, strand direction, label filtering, semantic zoom,
       tooltip picking, lazy reloads and a draggable shared y brush. In the
       [synteny example](../../examples/docs/grammar/mark/rule/synteny-hg38-mm10.json)
       put mm10 on x and hg38 on y. Trace one human coordinate across the matrix
       and all four tracks while moving and clearing the pointer.
-- [ ] Add top and left histograms to the
+- [x] Add top and left histograms to the
       [penguin scatterplot](../../examples/docs/grammar/parameters/penguins.json).
       Compute `start` and `end` in `surround.top.transform` (2 mm beak length
       bins) and `surround.left.transform` (1 mm beak depth bins). Import one bar
@@ -198,7 +198,7 @@ Tentative commit — `feat(core): transpose imported Cartesian tracks`
       brush against the selected rows, upright frequency axes, outward bars and
       independent clearing of the guides. Keep only shared sources and
       compositions in the proposed PR under `examples/core/`.
-- [ ] Verify representative geometry in SVG, Canvas2D, WebGL and WebGPU where
+- [x] Verify representative geometry in SVG, Canvas2D, WebGL and WebGPU where
       available. Exercise real input in a browser. Keep behavioral tests for
       distinct risks and use the examples as the prototype walkthrough.
 

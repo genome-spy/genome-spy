@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import histogram from "../../../../examples/core/vertical-tracks/marginal-histograms.json" with { type: "json" };
+import refseq from "../../../../examples/docs/examples/genomic-data/scored-refSeq-genes.json" with { type: "json" };
 import { expect, test, vi } from "vitest";
 import { createHeadlessEngine, createTestViewContext } from "./testUtils.js";
 import { createSvg } from "../rendering/svg/index.js";
@@ -234,4 +236,112 @@ test("reversed lanes become forward columns with the authored step", async () =>
     const x = track.getScaleResolution("x").getScale();
     expect(x(0)).toBeLessThan(x(2));
     expect(track.getSize().width.px).toBe(87);
+});
+
+test("RefSeq uses the locus for scored labels, strand offsets and semantic zoom", async () => {
+    // Keep the published dataflow and tune the same source for both placements.
+    const track = structuredClone(refseq);
+    track.height.step = 29;
+    Object.assign(track.encoding.y.scale, {
+        paddingInner: 0.58,
+        paddingOuter: 0.45,
+    });
+    const symbols = track.layer.find((layer) => layer.name === "symbols");
+    symbols.transform.find((t) => t.type === "filterScoredLabels").padding = 8;
+    for (const layer of symbols.layer)
+        Object.assign(layer.mark, { yOffset: 12 });
+    const values = ["-", "+"].map((strand, i) => ({
+        chrom: "chr1",
+        start: 1000 + 5000 * i,
+        length: 1500,
+        exons: "0,500,500,500",
+        strand,
+        symbol: "Gene" + i,
+        score: 1,
+    }));
+    const genes = /** @type {import("../spec/view.js").LayerSpec} */ (
+        /** @type {unknown} */ ({ ...track, data: { values } })
+    );
+    const { view } = await createHeadlessEngine(
+        {
+            assembly: "hg38",
+            templates: { genes },
+            scales: { y: { type: "locus", domain: [0, 10000] } },
+            hconcat: [{ import: { template: "genes", transpose: true } }],
+        },
+        { contextOptions: { baseConfig } }
+    );
+    if (!(view instanceof ConcatView)) throw new Error("Expected concat");
+    const render = () =>
+        createSvg({ viewRoot: view, logicalWidth: 280, logicalHeight: 600 })
+            .svg;
+    render();
+    view.visit((child) => {
+        child.handleBroadcast({ type: "layoutComputed" });
+    });
+    await view.paramRuntime.whenPropagated();
+    const svg = render();
+    const arrows = view.findDescendantByName("arrows");
+    expect(arrows.getOpacity()).toBe(1);
+    expect(svg.querySelectorAll('[data-name="exons"] rect')).toHaveLength(4);
+    expect(svg.querySelector('[data-name="labels"]').textContent).toContain(
+        "Gene0"
+    );
+    // The negative strand sits below its label and the positive one above.
+    const labels = svg.querySelectorAll('[data-name="labels"] text');
+    const glyphs = svg.querySelectorAll('[data-name="arrows"] path');
+    const offsets = Array.from(glyphs, (glyph, i) => {
+        const [, angle, x, y] = glyph
+            .getAttribute("transform")
+            .match(/rotate\(([-.0-9]+) ([.0-9]+) ([.0-9]+)\)/);
+        const [, labelX, labelY] = labels[i]
+            .getAttribute("transform")
+            .match(/translate\(([.0-9]+) ([.0-9]+)\)/);
+        expect(+angle).toBe(-90);
+        expect(+x).toBeCloseTo(+labelX, 0);
+        return +y - +labelY;
+    });
+    expect(offsets[0]).toBeGreaterThan(0);
+    expect(offsets[1]).toBeLessThan(0);
+
+    await arrows.getScaleResolution("y").zoomTo([0, 200000000], false);
+    await view.paramRuntime.whenPropagated();
+    render();
+    expect(arrows.getOpacity()).toBe(0);
+});
+
+test("both histogram orientations filter on both original brush fields before binning", async () => {
+    // Only the first two rows fall inside both intervals.
+    const values = [
+        [39, 17.1],
+        [39.5, 18.3],
+        [39, 21],
+        [51, 17.4],
+    ].map(([length, depth]) => ({
+        "Beak Length (mm)": length,
+        "Beak Depth (mm)": depth,
+    }));
+    const spec = /** @type {import("../spec/root.js").RootSpec} */ (
+        /** @type {unknown} */ ({ ...histogram, data: { values } })
+    );
+    const { view } = await createHeadlessEngine(spec, {
+        contextOptions: { baseConfig },
+    });
+    if (!(view instanceof SurroundView)) throw new Error("Expected surround");
+    /** @param {string} name */
+    const bins = (name) => {
+        const selected = view
+            .findDescendantByName(name)
+            .getDescendants()
+            .find((child) => child.name === "selected");
+        return Array.from(selected.getDataReadout().getData(), (row) => [
+            row.start,
+            row.count,
+        ]);
+    };
+    expect(bins("length-histogram")).toEqual([[38, 2]]);
+    expect(bins("depth-histogram")).toEqual([
+        [17, 1],
+        [18, 1],
+    ]);
 });

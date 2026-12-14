@@ -1,0 +1,43 @@
+{
+  "description": [
+    "Chromosome labels and boundary ticks",
+    "Zoom to compare ranged chromosome names with the built-in locus axis."
+  ],
+  "assembly": "hg38",
+  "data": { "lazy": { "type": "axisGenome", "channel": "x" } },
+  "encoding": {
+    "x": {
+      "field": "continuousStart",
+      "type": "locus",
+      "band": 0,
+      "axis": null
+    }
+  },
+  "layer": [
+    {
+      "mark": {
+        "type": "rule",
+        "color": "#485764",
+        "tooltip": null,
+        "y": 0,
+        "y2": 0.25
+      }
+    },
+    {
+      "mark": {
+        "type": "text",
+        "size": 11,
+        "clamp": "x",
+        "color": "#364555",
+        "tooltip": null,
+        "y": 0.6,
+        "paddingX": 2
+      },
+      "encoding": {
+        "text": { "field": "name" },
+        "x2": { "field": "continuousEnd", "band": 0 }
+      }
+    }
+  ],
+  "height": 36
+}

@@ -4,9 +4,7 @@
     "Data source: UCSC hg38 GC Percent in 5-base windows (`goldenPath/hg38/bigZips/latest/hg38.gc5Base.bw`). Terms: UCSC downloadable data files are freely reusable."
   ],
   "assembly": "hg38",
-  "view": {
-    "stroke": "lightgray"
-  },
+  "view": { "stroke": "lightgray" },
   "data": {
     "lazy": {
       "type": "bigwig",
@@ -17,9 +15,7 @@
     "y": {
       "field": "score",
       "type": "quantitative",
-      "scale": {
-        "domain": [0, 100]
-      },
+      "scale": { "domain": [0, 100] },
       "axis": {
         "title": "GC (%)",
         "grid": true,
@@ -38,15 +34,8 @@
         "chromTicks": false
       }
     },
-    "x2": {
-      "chrom": "chrom",
-      "pos": "end"
-    }
+    "x2": { "chrom": "chrom", "pos": "end" }
   },
-  "mark": {
-    "type": "rect",
-    "color": "#397b86",
-    "minWidth": 0.5
-  },
+  "mark": { "type": "rect", "color": "#397b86", "minWidth": 0.5 },
   "height": 100
 }
