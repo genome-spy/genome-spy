@@ -103,12 +103,10 @@ test("fixed summaries survive exhausted fitted space and closeup can open from i
     expect(manager.getLocations().samples[0].locSize.size).toBe(28);
 });
 
-test("unavailable layouts retain no background geometry", () => {
+test("an empty group list has no background geometry", () => {
     const manager = createManager({ height: 0 });
-    expect(manager.getLocations()).toBeUndefined();
-    expect(
-        manager.getGroupBackgroundRects(Rectangle.create(0, 0, 100, 0))
-    ).toEqual([]);
+    const coords = Rectangle.create(0, 0, 100, 0);
+    expect(manager.getGroupBackgroundRects(coords, coords, [])).toEqual([]);
 });
 
 test("disposal cancels and settles an active peek transition", async () => {

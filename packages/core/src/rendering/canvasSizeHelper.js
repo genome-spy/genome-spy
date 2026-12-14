@@ -1,8 +1,12 @@
+/** @typedef {{width: number, height: number, contentHeight?: number}} CanvasSize */
+
 /**
  * Handles logical/physical canvas size calculations and optional
  * device-pixel-content-box observation.
  */
 export default class CanvasSizeHelper {
+    #minimumHeight = 0;
+
     /**
      * @param {HTMLElement} container
      * @param {HTMLCanvasElement} canvas
@@ -16,7 +20,7 @@ export default class CanvasSizeHelper {
         this._onPhysicalSizeChange = onPhysicalSizeChange ?? (() => {});
 
         /**
-         * @type {{ width: number, height: number } | undefined}
+         * @type {CanvasSize | undefined}
          */
         this._logicalCanvasSize = undefined;
 
@@ -33,7 +37,9 @@ export default class CanvasSizeHelper {
         this._observeDevicePixelContentBox();
     }
 
-    invalidate() {
+    /** @param {number} [minimumHeight] Drawable height reserved during motion. */
+    invalidate(minimumHeight = this.#minimumHeight) {
+        this.#minimumHeight = minimumHeight;
         this._logicalCanvasSize = undefined;
     }
 
@@ -136,15 +142,17 @@ export default class CanvasSizeHelper {
                 borderLeft -
                 borderRight;
 
+        const contentHeight = contentSize.height;
         const height =
-            contentSize.height ??
-            containerRect.height -
-                paddingTop -
-                paddingBottom -
-                borderTop -
-                borderBottom;
+            contentHeight === undefined
+                ? containerRect.height -
+                  paddingTop -
+                  paddingBottom -
+                  borderTop -
+                  borderBottom
+                : Math.max(contentHeight, this.#minimumHeight || -Infinity);
 
-        this._logicalCanvasSize = { width, height };
+        this._logicalCanvasSize = { width, height, contentHeight };
         return this._logicalCanvasSize;
     }
 

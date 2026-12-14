@@ -2,18 +2,21 @@ import { measurePerformance } from "../debug/performanceProfiler.js";
 import { createLayoutResult } from "../view/layout/layoutResult.js";
 import Rectangle from "../view/layout/rectangle.js";
 
-/** @typedef {{width: number, height: number}} CanvasSize */
-/** @typedef {{layoutResult: import("../view/layout/layoutResult.js").default, canvasSize: CanvasSize, devicePixelRatio: number}} SettledCanvasLayout */
+/** @typedef {import("./canvasSizeHelper.js").CanvasSize} CanvasSize */
+/**
+ * @typedef {{
+ *     layoutResult: import("../view/layout/layoutResult.js").default,
+ *     canvasSize: CanvasSize,
+ *     devicePixelRatio: number,
+ *     screenDpr: number,
+ * }} SettledCanvasLayout
+ */
 
 /**
- * Arrange against the canvas size applied by the previous pass. Only the
- * settled pass can be published because arrangement can resize the canvas.
+ * Arrange at the content height while the drawable canvas may reserve extra
+ * space for motion. Publish only after both sizes settle.
  * @param {import("../view/view.js").default} viewRoot
- * @param {{
- *     invalidateSize: () => boolean,
- *     getLogicalCanvasSize: () => CanvasSize,
- *     getDevicePixelRatio: (size: CanvasSize) => number,
- * }} surface
+ * @param {Omit<import("./renderingBackend.js").RenderingSurface, "canvas" | "finalize">} surface
  * @param {{
  *     renderingOptions?: import("../types/rendering.js").RenderingOptions,
  *     profile?: boolean,
@@ -30,16 +33,20 @@ export function settleCanvasLayout(
         onInvalidSize,
     } = {}
 ) {
-    surface.invalidateSize();
+    const motion = viewRoot.context.layoutMotion;
+    const minimumHeight = motion?.minimumCanvasHeight ?? 0;
+    let prepareMotion = motion?.beginLayout();
+    surface.invalidateSize(minimumHeight);
     for (let pass = 0; pass < 5; pass++) {
         const canvasSize = surface.getLogicalCanvasSize();
-        const { width, height } = canvasSize;
+        const { width, contentHeight } = canvasSize;
+        const height = contentHeight ?? canvasSize.height;
         if (isNaN(width) || isNaN(height)) {
             onInvalidSize?.(canvasSize);
             return;
         }
 
-        const devicePixelRatio = surface.getDevicePixelRatio(canvasSize);
+        const devicePixelRatio = surface.getDevicePixelRatio();
         const arrange = () =>
             createLayoutResult(
                 viewRoot,
@@ -52,8 +59,26 @@ export function settleCanvasLayout(
         const layoutResult = profile
             ? measurePerformance("layout", arrange)
             : arrange();
-        if (!surface.invalidateSize())
-            return { layoutResult, canvasSize, devicePixelRatio };
+        if (
+            surface.invalidateSize() ||
+            surface.getLogicalCanvasSize().contentHeight !== contentHeight
+        ) {
+            continue;
+        }
+
+        const settled = {
+            layoutResult,
+            canvasSize,
+            devicePixelRatio,
+            screenDpr: globalThis.devicePixelRatio ?? 1,
+        };
+        prepareMotion?.(settled);
+        if (!motion?.active && canvasSize.height > height) {
+            prepareMotion = undefined;
+            surface.invalidateSize(0);
+            continue;
+        }
+        return settled;
     }
     throw new Error("Layout did not settle: canvas size kept changing.");
 }

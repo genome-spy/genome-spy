@@ -1197,33 +1197,22 @@ export default class SampleView extends ContainerView {
             gridChild.arrangeTitle(context, coords, plotOptions);
         };
 
-        // Background and grid rendering --------
-
-        const backgroundRects =
-            gridChild.groupBackground || Object.values(gridChild.axes).length
-                ? this.locationManager.getGroupBackgroundRects(this.childCoords)
-                : [];
-
-        for (const { coords, clipRect } of backgroundRects) {
-            gridChild.groupBackground?.arrange(context, coords, options);
-
-            for (const gridLine of Object.values(gridChild.gridLines)) {
-                gridLine.arrange(context, coords, { ...options, clipRect });
-            }
-        }
-
-        // Sample rendering --------
-
-        // Adjust clipRect if we have a sticky summary
-        const clipRect = this.locationManager.clipBySummary(coords);
-        const clip = createClipOptions(clipRect, true, true);
-
         const locations = this.locationManager.getLocations();
         if (!locations) {
             arrangeLocationIndependentDecorations();
             return;
         }
 
+        const clipRect = this.locationManager.clipBySummary(coords);
+        const clip = createClipOptions(clipRect, true, true);
+        const groupRects =
+            gridChild.groupBackground || Object.values(gridChild.axes).length
+                ? this.locationManager.getGroupBackgroundRects(
+                      coords,
+                      clipRect,
+                      locations.groups
+                  )
+                : [];
         const sampleOptions = this.#getSampleRenderOptions(
             locations.samples,
             coords.height
@@ -1246,31 +1235,53 @@ export default class SampleView extends ContainerView {
         const hasPassThroughOptions =
             Object.keys(passThroughOptions).length > 0;
 
-        // Rendering contexts can batch the repeated hierarchy by logical mark,
-        // as the buffered WebGL renderer already does for draw requests.
-        context.beginSampleFacetBatch();
-        try {
-            // Render the view for each sample, pass location and facet id as options
-            for (const [index, opt] of sampleOptions.entries()) {
-                opt.firstFacet = index === 0;
-                if (hasPassThroughOptions) {
-                    Object.assign(opt, passThroughOptions);
+        const gridLines = Object.values(gridChild.gridLines);
+        const gridOptions = { ...options, clipRect };
+        context.withSamplePaneBounds(
+            {
+                owner: this.locationManager,
+                coords,
+                clipRect,
+                groupRects: new Set(groupRects),
+            },
+            () => {
+                for (const rect of groupRects) {
+                    gridChild.groupBackground?.arrange(context, rect, options);
+                    for (const gridLine of gridLines) {
+                        gridLine.arrange(context, rect, gridOptions);
+                    }
                 }
-                opt.clip = clip;
 
-                gridChild.background?.arrange(context, coords, opt);
-                gridChild.view.arrange(context, coords, opt);
-                gridChild.backgroundStroke?.arrange(context, coords, opt);
+                context.beginSampleFacetBatch();
+                try {
+                    for (const [index, opt] of sampleOptions.entries()) {
+                        opt.firstFacet = index === 0;
+                        if (hasPassThroughOptions) {
+                            Object.assign(opt, passThroughOptions);
+                        }
+                        opt.clip = clip;
+
+                        gridChild.background?.arrange(context, coords, opt);
+                        gridChild.view.arrange(context, coords, opt);
+                        gridChild.backgroundStroke?.arrange(
+                            context,
+                            coords,
+                            opt
+                        );
+                    }
+                } finally {
+                    context.endSampleFacetBatch();
+                }
+
+                for (const rect of groupRects) {
+                    gridChild.groupBackgroundStroke?.arrange(
+                        context,
+                        rect,
+                        options
+                    );
+                }
             }
-        } finally {
-            context.endSampleFacetBatch();
-        }
-
-        // Background stroke and axis rendering --------
-
-        for (const { coords } of backgroundRects) {
-            gridChild.groupBackgroundStroke?.arrange(context, coords, options);
-        }
+        );
 
         for (const [orient, axisView] of Object.entries(gridChild.axes)) {
             if (orient === "left" || orient === "right") {

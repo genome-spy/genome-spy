@@ -1,5 +1,7 @@
 /**
  * @typedef {import("../view.js").default} View
+ * @typedef {import("../layout/rectangle.js").default} Rectangle
+ * @typedef {{owner: object, coords: Rectangle, clipRect: Rectangle, groupRects?: ReadonlySet<Rectangle>}} SamplePaneBounds
  */
 export default class ViewRenderingContext {
     /**
@@ -8,6 +10,16 @@ export default class ViewRenderingContext {
      */
     constructor(globalOptions) {
         this.globalOptions = globalOptions;
+    }
+
+    /**
+     * Shares the sample pane bounds with its plots and the horizontal span with
+     * its group decorations during layout motion.
+     * @param {SamplePaneBounds} bounds
+     * @param {() => void} arrange
+     */
+    withSamplePaneBounds(bounds, arrange) {
+        arrange();
     }
 
     /**
