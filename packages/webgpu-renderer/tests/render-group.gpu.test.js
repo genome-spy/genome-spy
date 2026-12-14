@@ -4,18 +4,23 @@ import { expect, test } from "@playwright/test";
 
 import { ensureWebGPU } from "./gpuTestUtils.js";
 
-test("multisampled group applies opacity once after overlap", async ({
+test("nested group opacity preserves MSAA overlap and subsequent draws", async ({
     page,
 }) => {
     await ensureWebGPU(page);
 
     const pixels = await page.evaluate(async () => {
-        const [{ createRenderer }, { rectMark }, { identityScale }] =
-            await Promise.all([
-                import("/src/index.js"),
-                import("/src/marks/rect.js"),
-                import("/src/scales/identity.js"),
-            ]);
+        const [
+            { createRenderer },
+            { rectMark },
+            { pointMark },
+            { identityScale },
+        ] = await Promise.all([
+            import("/src/index.js"),
+            import("/src/marks/rect.js"),
+            import("/src/marks/point.js"),
+            import("/src/scales/identity.js"),
+        ]);
         const canvas = document.createElement("canvas");
         canvas.width = 64;
         canvas.height = 64;
@@ -44,23 +49,45 @@ test("multisampled group applies opacity once after overlap", async ({
         const viewport = { x: 4, y: 4, width: 24, height: 24 };
         const red = createRect(0, 0, 16, 16, [1, 0, 0, 1]);
         const blue = createRect(8, 8, 24, 24, [0, 0, 1, 1]);
+        const point = renderer.createMark(pointMark, {
+            shape: "circle",
+            channels: {
+                x: { value: 16, scale: identityScale() },
+                y: { value: 16, scale: identityScale() },
+                size: { value: 16 },
+                fill: { value: [0, 1, 0, 1] },
+                strokeWidth: { value: 0 },
+            },
+        });
         const canvasTexture = renderer.context.getCurrentTexture();
         renderer.device.pushErrorScope("validation");
         renderer.render({
             clearColor: { r: 0, g: 0, b: 0, a: 0 },
             items: [
                 {
-                    bounds: viewport,
+                    bounds: { x: 2, y: 2, width: 28, height: 28 },
                     opacity: 0.5,
                     items: [
-                        { mark: red, viewport },
-                        { mark: blue, viewport },
-                        // A draw scissor outside the crop must leave the pass valid.
                         {
-                            mark: red,
-                            viewport,
-                            scissor: { x: 29, y: 29, width: 2, height: 2 },
+                            bounds: viewport,
+                            opacity: 0.5,
+                            items: [
+                                { mark: red, viewport },
+                                { mark: blue, viewport },
+                                // This scissor misses the entire cropped target.
+                                {
+                                    mark: red,
+                                    viewport,
+                                    scissor: {
+                                        x: 29,
+                                        y: 29,
+                                        width: 2,
+                                        height: 2,
+                                    },
+                                },
+                            ],
                         },
+                        { mark: point },
                     ],
                 },
             ],
@@ -90,7 +117,8 @@ test("multisampled group applies opacity once after overlap", async ({
         const result = {
             validationError: validationError?.message ?? null,
             red: read(12, 12),
-            overlap: read(30, 30),
+            overlap: read(38, 38),
+            point: read(32, 32),
             empty: read(2, 2),
         };
         readback.unmap();
@@ -101,8 +129,9 @@ test("multisampled group applies opacity once after overlap", async ({
     });
 
     expect(pixels.validationError).toBeNull();
-    expect(pixels.red).toEqual([128, 0, 0, 128]);
-    expect(pixels.overlap).toEqual([0, 0, 128, 128]);
+    expect(pixels.red).toEqual([64, 0, 0, 64]);
+    expect(pixels.overlap).toEqual([0, 0, 64, 64]);
+    expect(pixels.point).toEqual([0, 128, 0, 128]);
     expect(pixels.empty).toEqual([0, 0, 0, 0]);
 });
 

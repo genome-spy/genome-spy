@@ -774,13 +774,9 @@ export class Renderer {
             label: RENDERER_GPU_OWNER,
         };
         try {
-            this.#encodeDrawPass(
-                commandEncoder,
-                target,
-                draws,
-                TRANSPARENT,
-                true
-            );
+            this.#encodeDrawPass(commandEncoder, target, draws, TRANSPARENT, {
+                picking: true,
+            });
             this.#submitDraws(commandEncoder, draws.length);
         } finally {
             this.#stagedCompactions.length = 0;
@@ -1000,9 +996,10 @@ export class Renderer {
      * @param {boolean} rememberFrame
      */
     #renderTargetFrame(context, canvas, frame, rememberFrame) {
-        const { items, draws, groupCount } = this.#normalizeRenderItems(
-            frame.items ?? frame.draws ?? this._marks.keys()
-        );
+        const { items, draws, groupCount, hasPointCompactions } =
+            this.#normalizeRenderItems(
+                frame.items ?? frame.draws ?? this._marks.keys()
+            );
         addCount("renderDraws", draws.length);
         addCount("renderGroups", groupCount);
         this.#ensureGlobalUniformCapacity(draws.length);
@@ -1029,7 +1026,10 @@ export class Renderer {
                 },
                 items,
                 1,
-                frame.clearColor ?? { r: 1, g: 1, b: 1, a: 1 }
+                frame.clearColor ?? { r: 1, g: 1, b: 1, a: 1 },
+                // Keep the original pass schedule on frames that can encode
+                // point compute work. Merging regressed those frames on Metal.
+                !hasPointCompactions
             );
             this.#textureCompositor.flush();
             finishPhase("commandEncoding", encodingStart);
@@ -1215,7 +1215,7 @@ export class Renderer {
 
     /**
      * @param {Iterable<import("./index.d.ts").RenderItem | MarkId>} items
-     * @returns {{items: NormalizedRenderItem[], draws: NormalizedDraw[], groupCount: number}}
+     * @returns {{items: NormalizedRenderItem[], draws: NormalizedDraw[], groupCount: number, hasPointCompactions: boolean}}
      */
     #normalizeRenderItems(items) {
         const phaseStart = startPhase();
@@ -1392,7 +1392,8 @@ export class Renderer {
 
         const normalized = normalize(items, RENDERER_GPU_OWNER);
         const compactions = this.#findPointCompactions(draws, false);
-        if (compactions?.size) {
+        const hasPointCompactions = !!compactions?.size;
+        if (hasPointCompactions) {
             for (const draw of draws) {
                 if (compactions.has(draw.markId)) draw.compacted = true;
             }
@@ -1405,7 +1406,12 @@ export class Renderer {
         );
         addCount("normalizedDraws", draws.length);
         finishPhase("drawNormalization", phaseStart);
-        return { items: normalizedItems, draws, groupCount };
+        return {
+            items: normalizedItems,
+            draws,
+            groupCount,
+            hasPointCompactions,
+        };
     }
 
     /** @param {NormalizedDraw[]} draws @param {boolean} picking */
@@ -1453,14 +1459,24 @@ export class Renderer {
      * @param {NormalizedRenderItem[]} items
      * @param {1 | 4} sampleCount
      * @param {GPUColor} clearValue
+     * @param {boolean} mergeComposites
      */
-    #encodeRenderItems(commandEncoder, target, items, sampleCount, clearValue) {
+    #encodeRenderItems(
+        commandEncoder,
+        target,
+        items,
+        sampleCount,
+        clearValue,
+        mergeComposites
+    ) {
         let initialized = false;
         /** @type {NormalizedDraw[]} */
         let pending = [];
+        /** @type {PendingComposite | undefined} */
+        let composite;
 
         const flush = () => {
-            if (!pending.length) {
+            if (!pending.length && !composite) {
                 return;
             }
             if (sampleCount === 1) {
@@ -1468,8 +1484,13 @@ export class Renderer {
                     commandEncoder,
                     target,
                     pending,
-                    initialized ? undefined : clearValue
+                    initialized ? undefined : clearValue,
+                    { composite }
                 );
+                if (composite) {
+                    this.#transientTextures.release(composite.source.texture);
+                    composite = undefined;
+                }
             } else if (!initialized) {
                 this.#encodeMultisampleDrawPass(
                     commandEncoder,
@@ -1484,13 +1505,9 @@ export class Renderer {
                 );
                 const chunk = { texture, ...target, view: texture.view };
                 this.#encodeMultisampleDrawPass(commandEncoder, chunk, pending);
-                this.#encodeCompositePass(
-                    commandEncoder,
-                    target,
-                    chunk,
-                    1,
-                    initialized ? undefined : clearValue
-                );
+                this.#encodeDrawPass(commandEncoder, target, [], undefined, {
+                    composite: { source: chunk, opacity: 1 },
+                });
                 this.#transientTextures.release(chunk.texture);
             }
             initialized = true;
@@ -1500,17 +1517,29 @@ export class Renderer {
         for (const item of items) {
             if (item.type === "group") {
                 flush();
-                const group = this.#renderGroup(commandEncoder, target, item);
+                const group = this.#renderGroup(
+                    commandEncoder,
+                    target,
+                    item,
+                    mergeComposites
+                );
                 if (group) {
-                    this.#encodeCompositePass(
-                        commandEncoder,
-                        target,
-                        group,
-                        item.opacity,
-                        initialized ? undefined : clearValue
-                    );
-                    this.#transientTextures.release(group.texture);
-                    initialized = true;
+                    const layer = { source: group, opacity: item.opacity };
+                    if (sampleCount === 1 && mergeComposites) {
+                        // The source is ready. Keep it until the following
+                        // draws can share the parent attachment.
+                        composite = layer;
+                    } else {
+                        this.#encodeDrawPass(
+                            commandEncoder,
+                            target,
+                            [],
+                            initialized ? undefined : clearValue,
+                            { composite: layer }
+                        );
+                        this.#transientTextures.release(group.texture);
+                        initialized = true;
+                    }
                 }
             } else {
                 pending.push(item);
@@ -1527,9 +1556,10 @@ export class Renderer {
      * @param {GPUCommandEncoder} commandEncoder
      * @param {RenderTarget} parent
      * @param {NormalizedRenderGroup} group
+     * @param {boolean} mergeComposites
      * @returns {RenderedGroup | undefined}
      */
-    #renderGroup(commandEncoder, parent, group) {
+    #renderGroup(commandEncoder, parent, group, mergeComposites) {
         const dpr = this._globals.dpr;
         const clippedBounds = intersectRects(group.bounds, {
             x: parent.x / dpr,
@@ -1556,7 +1586,8 @@ export class Renderer {
             target,
             group.items,
             group.sampleCount,
-            TRANSPARENT
+            TRANSPARENT,
+            mergeComposites
         );
         return { texture, ...target };
     }
@@ -1594,14 +1625,14 @@ export class Renderer {
      * @param {RenderTarget} target
      * @param {NormalizedDraw[]} draws
      * @param {GPUColor} [clearValue]
-     * @param {boolean} [picking]
+     * @param {{picking?: boolean, composite?: PendingComposite}} [options]
      */
     #encodeDrawPass(
         commandEncoder,
         target,
         draws,
         clearValue,
-        picking = false
+        { picking = false, composite } = {}
     ) {
         // Picking builds a list in source order. Visual passes already have
         // their candidates from frame normalization, including ordered draws.
@@ -1617,11 +1648,15 @@ export class Renderer {
                 picking
             );
 
+        const label =
+            composite && !draws.length
+                ? gpuLabel(composite.source.label, "group composite pass")
+                : gpuLabel(
+                      target.label,
+                      picking ? "picking render pass" : "main render pass"
+                  );
         const pass = commandEncoder.beginRenderPass({
-            label: gpuLabel(
-                target.label,
-                picking ? "picking render pass" : "main render pass"
-            ),
+            label,
             colorAttachments: [
                 {
                     view: target.view,
@@ -1631,7 +1666,17 @@ export class Renderer {
                 },
             ],
         });
-        this.#encodeDraws(pass, draws, picking, target, 1, pickCompactions);
+        if (composite) {
+            this.#encodeComposite(
+                pass,
+                target,
+                composite.source,
+                composite.opacity
+            );
+        }
+        if (draws.length) {
+            this.#encodeDraws(pass, draws, picking, target, 1, pickCompactions);
+        }
         pass.end();
     }
 
@@ -1676,24 +1721,12 @@ export class Renderer {
     }
 
     /**
-     * @param {GPUCommandEncoder} commandEncoder
+     * @param {GPURenderPassEncoder} pass
      * @param {RenderTarget} target
      * @param {RenderedGroup} source
      * @param {number} opacity
-     * @param {GPUColor} [clearValue]
      */
-    #encodeCompositePass(commandEncoder, target, source, opacity, clearValue) {
-        const pass = commandEncoder.beginRenderPass({
-            label: gpuLabel(source.label, "group composite pass"),
-            colorAttachments: [
-                {
-                    view: target.view,
-                    ...(clearValue ? { clearValue } : {}),
-                    loadOp: clearValue ? "clear" : "load",
-                    storeOp: "store",
-                },
-            ],
-        });
+    #encodeComposite(pass, target, source, opacity) {
         const x = source.x - target.x;
         const y = source.y - target.y;
         pass.setViewport(x, y, source.width, source.height, 0, 1);
@@ -1701,7 +1734,6 @@ export class Renderer {
         pass.setPipeline(this.#textureCompositor.pipeline);
         this.#textureCompositor.bind(pass, source.texture, opacity);
         pass.draw(6);
-        pass.end();
     }
 
     /**
@@ -1967,6 +1999,8 @@ function wrapMethod(target, name, before) {
 
 /**
  * @typedef {RenderTarget & {texture: import("./renderGroups.js").TransientTexture}} RenderedGroup
+ *
+ * @typedef {{ source: RenderedGroup, opacity: number }} PendingComposite
  */
 
 /** @param {unknown} value @returns {value is import("./index.d.ts").RenderScope} */

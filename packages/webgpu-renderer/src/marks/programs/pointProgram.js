@@ -263,7 +263,22 @@ fn fs_main(in: VSOut) -> @location(0) vec4<f32> {
 `;
 }
 
+// Score inputs, position, and footprint all share the geometry region.
+const POINT_PAINT_CHANNELS = new Set([
+    "fill",
+    "stroke",
+    "opacity",
+    "fillOpacity",
+    "strokeOpacity",
+    "gradientStrength",
+    "uniqueId",
+]);
+
 export default class PointProgram extends BaseProgram {
+    get seriesPaintChannels() {
+        return POINT_PAINT_CHANNELS;
+    }
+
     get usesPickingEnabledInVertex() {
         return true;
     }

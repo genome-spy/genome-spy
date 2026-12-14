@@ -34,7 +34,7 @@ export class SeriesBufferManager {
     #seriesBufferAliases = new Map();
 
     /**
-     * One word layout shared by all scalar representations.
+     * One packed layout for all channels, including any separate paint region.
      * @type {import("./packedSeriesLayout.js").PackedSeriesLayout}
      */
     #packedSeriesLayout;
@@ -48,13 +48,15 @@ export class SeriesBufferManager {
      * @param {Record<string, ChannelSpec>} channelSpecs
      * @param {string} [label]
      * @param {boolean} [aliasByIdentity]
+     * @param {ReadonlySet<string>} [paintChannels]
      */
     constructor(
         device,
         channels,
         channelSpecs,
         label = "mark",
-        aliasByIdentity = true
+        aliasByIdentity = true,
+        paintChannels
     ) {
         this.#device = device;
         this.#channels = channels;
@@ -65,7 +67,8 @@ export class SeriesBufferManager {
         this.#packedSeriesLayout = buildPackedSeriesLayout(
             channels,
             channelSpecs,
-            this.#seriesBufferAliases
+            this.#seriesBufferAliases,
+            paintChannels
         );
     }
 
@@ -275,7 +278,27 @@ export class SeriesBufferManager {
             });
             previous?.destroy();
         }
-        if (array.byteLength) {
+        if (!array.byteLength) return changed;
+
+        const { geometryStride, stride: totalStride } =
+            this.#packedSeriesLayout;
+        if (geometryStride && requiredSize < this.#buffer.size) {
+            // Staging packs the live rows together. The shader finds the paint
+            // region from the bound buffer's capacity, so a shrink keeps its offset.
+            const paintStart = (array.length / totalStride) * geometryStride;
+            const paintByteOffset =
+                (this.#buffer.size / totalStride) * geometryStride;
+            this.#device.queue.writeBuffer(
+                this.#buffer,
+                0,
+                asGpuBufferSource(array.subarray(0, paintStart))
+            );
+            this.#device.queue.writeBuffer(
+                this.#buffer,
+                paintByteOffset,
+                asGpuBufferSource(array.subarray(paintStart))
+            );
+        } else {
             this.#device.queue.writeBuffer(
                 this.#buffer,
                 0,

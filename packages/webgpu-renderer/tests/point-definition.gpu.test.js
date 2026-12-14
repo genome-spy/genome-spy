@@ -11,12 +11,17 @@ test("fixed circles keep the analytic path without MSDF resources", async ({
     await ensureWebGPU(page);
 
     const result = await page.evaluate(async () => {
-        const [{ createRenderer }, { pointMark }, { linearScale }] =
-            await Promise.all([
-                import("/src/index.js"),
-                import("/src/marks/point.js"),
-                import("/src/scales/linear.js"),
-            ]);
+        const [
+            { createRenderer },
+            { pointMark },
+            { linearScale },
+            { indexScale },
+        ] = await Promise.all([
+            import("/src/index.js"),
+            import("/src/marks/point.js"),
+            import("/src/scales/linear.js"),
+            import("/src/scales/index.js"),
+        ]);
         const canvas = document.createElement("canvas");
         canvas.width = canvas.height = 64;
         document.body.appendChild(canvas);
@@ -29,22 +34,32 @@ test("fixed circles keep the analytic path without MSDF resources", async ({
         });
         renderer.updateGlobals({ width: 64, height: 64, dpr: 1 });
         renderer.device.pushErrorScope("validation");
+        // The small offsets would disappear if the position stream lost precision.
+        const start = 2 ** 32;
+        // The same column supplies geometry and opacity.
+        const positionAndOpacity = new Float32Array([0.5, 0.5]);
         const handle = renderer.createMark(pointMark, {
             shape: "circle",
             channels: {
                 uniqueId: { data: new Uint32Array([99, 41]), type: "u32" },
                 x: {
-                    data: new Float32Array([0, 32]),
-                    type: "f32",
-                    scale: linearScale({ domain: [0, 64], range: [0, 64] }),
+                    data: new Float64Array([start, start + 32]),
+                    type: "u32",
+                    inputComponents: 2,
+                    scale: indexScale({
+                        domain: [start, start + 64],
+                        range: [0, 64],
+                        band: 0,
+                    }),
                 },
                 y: {
-                    value: 32,
-                    scale: linearScale({ domain: [0, 64], range: [0, 64] }),
+                    data: positionAndOpacity,
+                    type: "f32",
+                    scale: linearScale({ domain: [0, 1], range: [0, 64] }),
                 },
+                opacity: { data: positionAndOpacity, type: "f32" },
                 size: { value: 400 },
                 fill: { value: [1, 0, 0, 1] },
-                fillOpacity: { value: 0.5 },
                 strokeOpacity: { value: 0 },
             },
         });
@@ -81,12 +96,23 @@ test("fixed circles keep the analytic path without MSDF resources", async ({
         buffer.destroy();
         const picks = [];
         for (const [x, y] of positions) picks.push(await renderer.pick(x, y));
+        // Shrinking a retained series reuses its allocation and relocates rows.
+        const retained = positionAndOpacity.subarray(0, 1);
+        handle.series.replace({
+            y: retained,
+            opacity: retained,
+            uniqueId: new Uint32Array([57]),
+            x: new Float64Array([start + 33]),
+        });
+        renderer.render({ draws: [{ mark: handle }] });
+        const retainedPick = await renderer.pick(33, 32);
         const validation = await renderer.device.popErrorScope();
         const program = renderer._marks.get(handle.markId);
         const result = {
             program: program.constructor.name,
             pixels,
             picks,
+            retainedPick,
             validation: validation?.message,
         };
         renderer.destroy();
@@ -100,6 +126,7 @@ test("fixed circles keep the analytic path without MSDF resources", async ({
             [0, 0, 0, 0],
         ]),
         picks: [41, 41, 41, 41, 41, null],
+        retainedPick: 57,
         validation: undefined,
     });
 });

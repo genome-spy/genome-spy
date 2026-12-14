@@ -18,26 +18,30 @@ const WORD_ARRAYS = { f32: Float32Array, i32: Int32Array, u32: Uint32Array };
  * @prop {number} stride
  *   Total element width of the packed per-instance struct.
  * @prop {{width: 8|16, shift: number}} [bits]
+ * @prop {{geometryStride: number, totalStride: number}} [paintRegion]
  *   Sub-word location of a narrow unsigned scalar.
  *
  * @typedef {object} PackedSeriesLayout
  * @prop {Map<string, PackedSeriesLayoutEntry>} entries
- * @prop {number} stride
+ * @prop {number} stride Total words per instance for the full layout.
+ * @prop {number} [geometryStride] Words per geometry record when paint is split out.
  */
 
 /**
  * Build per-instance packed layout metadata for series channels.
- * Offsets are per-instance, so the layout stays stable as count changes.
+ * Offsets are relative to a record in its region and stay stable as count changes.
  *
  * @param {Record<string, ChannelConfigResolved>} channels
  * @param {Record<string, ChannelSpec>} channelSpecs
  * @param {Map<string, string>} [seriesBufferAliases]
+ * @param {ReadonlySet<string>} [paintChannels]
  * @returns {PackedSeriesLayout}
  */
 export function buildPackedSeriesLayout(
     channels,
     channelSpecs,
-    seriesBufferAliases = new Map()
+    seriesBufferAliases = new Map(),
+    paintChannels
 ) {
     /** @type {Map<string, PackedSeriesLayoutEntry>} */
     const entries = new Map();
@@ -117,9 +121,37 @@ export function buildPackedSeriesLayout(
             bitOffset += width;
         }
     }
-    offset = Math.ceil(bitOffset / 32);
-    for (const entry of entries.values()) entry.stride = offset;
-    return { entries, stride: offset };
+    const stride = Math.ceil(bitOffset / 32);
+    for (const entry of entriesByAlias.values()) entry.stride = stride;
+    const layout = { entries, stride };
+    if (!paintChannels) return layout;
+
+    // Partition whole words after packing so the split adds no padding.
+    // A word stays in geometry if any channel or alias in it is needed there.
+    const geometryWords = new Uint8Array(stride);
+    for (const [name, { offset, components }] of entries) {
+        if (!paintChannels.has(name)) {
+            geometryWords.fill(1, offset, offset + components);
+        }
+    }
+
+    /** @type {number[]} */
+    const offsets = [];
+    let geometryStride = 0;
+    let paintStride = 0;
+    for (const geometry of geometryWords) {
+        offsets.push(geometry ? geometryStride++ : paintStride++);
+    }
+    if (!geometryStride || !paintStride) return layout;
+
+    const paintRegion = { geometryStride, totalStride: stride };
+    for (const entry of entriesByAlias.values()) {
+        const geometry = geometryWords[entry.offset];
+        entry.offset = offsets[entry.offset];
+        entry.stride = geometry ? geometryStride : paintStride;
+        if (!geometry) entry.paintRegion = paintRegion;
+    }
+    return { ...layout, geometryStride };
 }
 
 /**
@@ -134,7 +166,7 @@ export function buildPackedSeriesLayout(
  */
 export function packSeriesArrays({ channels, arrays, layout, count }) {
     const words = new Uint32Array(count * layout.stride);
-
+    const paintStart = count * (layout.geometryStride ?? 0);
     const packedEntries = new Set();
 
     for (const entry of layout.entries.values()) {
@@ -169,7 +201,14 @@ export function packSeriesArrays({ channels, arrays, layout, count }) {
             source = packed;
         }
 
-        const { stride, offset, components, bits, scalarType } = entry;
+        const {
+            stride,
+            offset: entryOffset,
+            components,
+            bits,
+            scalarType,
+        } = entry;
+        const offset = entryOffset + (entry.paintRegion ? paintStart : 0);
         const ArrayType = bits
             ? bits.width === 8
                 ? Uint8Array

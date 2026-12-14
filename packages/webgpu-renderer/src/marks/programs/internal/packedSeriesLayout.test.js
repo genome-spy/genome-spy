@@ -84,3 +84,28 @@ test("packs mixed-width categorical fields across words and preserves aliases", 
         })
     ).toThrow("expects a Uint8Array");
 });
+
+test("keeps words shared with geometry together when paint is split out", () => {
+    const x = new Uint32Array([10, 20]);
+    /** @type {Record<string, import("../../../index.d.ts").ChannelConfigResolved>} */
+    const channels = {
+        x: { data: x, type: "u32" },
+        opacity: { data: x, type: "u32" },
+        uniqueId: { data: new Uint32Array([7, 9]), type: "u32" },
+        shape: { data: new Uint8Array([0x12, 0x34]), type: "u32" },
+        colorIndex: { data: new Uint16Array([0x4567, 0x89ab]), type: "u32" },
+    };
+    const layout = buildPackedSeriesLayout(
+        channels,
+        {},
+        new Map([["opacity", "x"]]),
+        new Set(["opacity", "uniqueId", "colorIndex"])
+    );
+
+    expect(layout.entries.get("opacity")).toBe(layout.entries.get("x"));
+    // Shape and colorIndex share a word. The paint region starts after both
+    // geometry records and contains just the IDs.
+    expect(packSeriesArrays({ channels, layout, count: 2 })).toEqual(
+        new Uint32Array([10, 0x124567, 20, 0x3489ab, 7, 9])
+    );
+});

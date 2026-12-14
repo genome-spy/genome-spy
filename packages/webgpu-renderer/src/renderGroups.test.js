@@ -28,6 +28,38 @@ describe("TransientTexturePool", () => {
         ).toEqual([1, 1]);
     });
 
+    test("uses transient storage only for multisampled attachments when supported", () => {
+        const { device } = createDevice();
+        const { RENDER_ATTACHMENT, TEXTURE_BINDING } = GPUTextureUsage;
+        const usage = { RENDER_ATTACHMENT, TEXTURE_BINDING };
+        const transient = 0x20;
+        const pool = new TransientTexturePool(device, "rgba8unorm");
+        try {
+            vi.stubGlobal("GPUTextureUsage", {
+                ...usage,
+                TRANSIENT_ATTACHMENT: transient,
+            });
+            pool.acquire(100, 50, 4);
+            pool.acquire(100, 50, 1);
+
+            vi.stubGlobal("GPUTextureUsage", usage);
+            pool.acquire(100, 50, 4);
+
+            expect(
+                vi
+                    .mocked(device.createTexture)
+                    .mock.calls.map(([descriptor]) => descriptor.usage)
+            ).toEqual([
+                RENDER_ATTACHMENT | transient,
+                RENDER_ATTACHMENT | TEXTURE_BINDING,
+                RENDER_ATTACHMENT,
+            ]);
+        } finally {
+            vi.unstubAllGlobals();
+            pool.destroy();
+        }
+    });
+
     test("retains the current working set and destroys unused prior sizes", () => {
         const { device, textures } = createDevice();
         const pool = new TransientTexturePool(device, "rgba8unorm");

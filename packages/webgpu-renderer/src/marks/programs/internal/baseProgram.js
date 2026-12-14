@@ -261,6 +261,14 @@ export default class BaseProgram {
     #slotHandles;
 
     /**
+     * @protected
+     * @returns {ReadonlySet<string> | undefined}
+     */
+    get seriesPaintChannels() {
+        return undefined;
+    }
+
+    /**
      * @typedef {import("../../../index.d.ts").TypedArray} TypedArray
      * @typedef {import("../../../index.d.ts").ChannelConfigInput} ChannelConfigInput
      * @typedef {import("../../../index.d.ts").ChannelConfigResolved} ChannelConfigResolved
@@ -355,7 +363,8 @@ export default class BaseProgram {
             this._channels,
             this.channelSpecs,
             this.label,
-            !cellPredicates
+            !cellPredicates,
+            this.seriesPaintChannels
         );
         this.count = config.count ?? this._seriesBuffers.inferCount() ?? 1;
         const initialSeries = this._seriesBuffers.prepareSeries({}, this.count);
