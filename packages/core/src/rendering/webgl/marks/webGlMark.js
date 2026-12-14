@@ -1583,7 +1583,7 @@ export default class WebGLMark {
         const viewportScope = createViewportScope(
             canvasSize,
             coords,
-            frame ? cullClip : props.clip === "never" ? undefined : clip,
+            clip ?? (frame ? cullClip : undefined),
             false
         );
         const scopedCoords = viewportScope.coords;
