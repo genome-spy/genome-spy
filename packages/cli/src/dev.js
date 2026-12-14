@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { once } from "node:events";
 import { unwatchFile, watchFile } from "node:fs";
 import { realpath } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -7,14 +6,14 @@ import { basename, dirname } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { serveDevFile } from "./devFile.js";
+import { serveLocalFile } from "./httpFile.js";
 import {
     hasPreviewGrant,
     loadPreviewProject,
     resolvePreviewFile,
     resolvePreviewGrants,
 } from "./devProject.js";
-import { resolveLocalFile } from "./localFiles.js";
+import { listenOnLoopback, resolveLocalFile } from "./localFiles.js";
 import { CORE_PACKAGE, errorMessage } from "./report.js";
 
 const usage = "Usage: genomespy dev <spec.json> [--port N] [--allow PATH]...";
@@ -105,13 +104,8 @@ async function startPreview(root, entry, bundle, port, grants) {
             else response.writeHead(404).end("Not found");
         });
     });
-    server.listen(port, "127.0.0.1");
-    await once(server, "listening");
-    const address = /** @type {import("node:net").AddressInfo} */ (
-        server.address()
-    );
-    const host = "127.0.0.1:" + address.port;
-    const origin = "http://" + host;
+    const origin = await listenOnLoopback(server, port);
+    const host = new URL(origin).host;
     const projectUrl = new URL(projectPrefix, origin);
 
     watch(entry.canonical);
@@ -216,13 +210,13 @@ async function startPreview(root, entry, bundle, port, grants) {
                 return;
             }
             watch(file.canonical);
-            await serveDevFile(request, response, file);
+            await serveLocalFile(request, response, file);
         } else if (path?.startsWith(runtimePrefix)) {
             const file = await resolveLocalFile(
                 bundle.root,
                 decodeURIComponent(path.slice(runtimePrefix.length))
             );
-            await serveDevFile(request, response, file);
+            await serveLocalFile(request, response, file);
         } else {
             response.writeHead(404).end("Not found");
         }

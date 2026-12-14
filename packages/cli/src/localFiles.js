@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { open, realpath, stat } from "node:fs/promises";
+import { realpath, stat } from "node:fs/promises";
 import { createServer } from "node:http";
 import { isAbsolute, relative, resolve, sep } from "node:path";
-import { pipeline } from "node:stream/promises";
 import { once } from "node:events";
+import { serveLocalFile } from "./httpFile.js";
 
 /**
  * @param {string} root
@@ -126,13 +126,9 @@ async function serveLocalFiles(root, prefix) {
         });
     });
 
-    server.listen(0, "127.0.0.1");
-    await once(server, "listening");
-    const address = /** @type {import("node:net").AddressInfo} */ (
-        server.address()
-    );
+    const origin = await listenOnLoopback(server, 0);
     return {
-        origin: "http://127.0.0.1:" + address.port,
+        origin,
         close() {
             server.close();
             server.closeAllConnections();
@@ -150,18 +146,22 @@ async function serveLocalFiles(root, prefix) {
             return;
         }
 
-        const { canonical } = await resolveLocalFile(
+        const file = await resolveLocalFile(
             root,
             decodeURIComponent(path.slice(prefix.length))
         );
-        const handle = await open(canonical, "r");
-        try {
-            response.setHeader("Content-Length", (await handle.stat()).size);
-            await pipeline(handle.createReadStream(), response);
-        } finally {
-            await handle.close();
-        }
+        await serveLocalFile(request, response, file);
     }
+}
+
+/** @param {import("node:http").Server} server @param {number} port */
+export async function listenOnLoopback(server, port) {
+    server.listen(port, "127.0.0.1");
+    await once(server, "listening");
+    const address = /** @type {import("node:net").AddressInfo} */ (
+        server.address()
+    );
+    return "http://127.0.0.1:" + address.port;
 }
 
 /** @param {string} root @param {string} file */

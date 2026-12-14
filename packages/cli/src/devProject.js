@@ -1,6 +1,6 @@
 import { stat } from "node:fs/promises";
-import { relative, resolve, sep } from "node:path";
-import { readDevFile } from "./devFile.js";
+import { relative, sep } from "node:path";
+import { readLocalText } from "./httpFile.js";
 import {
     baseDirectoryUrl,
     encodeRelativePath,
@@ -73,7 +73,7 @@ export async function loadPreviewProject(root, entry, projectUrl, watch) {
     try {
         entryFile = await resolvePreviewFile(root, entry);
         watch(entryFile.canonical);
-        source = await readDevFile(entryFile.canonical);
+        source = await readLocalText(entryFile.canonical);
     } catch (error) {
         throw new Error("Could not read " + relative(root, entry), {
             cause: error,
@@ -96,42 +96,26 @@ export async function loadPreviewProject(root, entry, projectUrl, watch) {
     spec.baseUrl = entryBase.href;
     return { spec, files };
 
-    /** @param {URL} base @param {unknown} value */
-    function projectPath(base, value) {
-        if (typeof value !== "string" || !value) return undefined;
+    /** @param {URL} base @param {unknown} reference */
+    async function grant(base, reference) {
+        if (typeof reference !== "string" || !reference) return;
         try {
-            const url = new URL(value, base);
+            const url = new URL(reference, base);
             if (
                 url.origin !== projectUrl.origin ||
                 !url.pathname.startsWith(projectUrl.pathname)
             ) {
-                return undefined;
+                return;
             }
-            const location = resolve(
+
+            const file = await resolvePreviewFile(
                 root,
                 decodeURIComponent(
                     url.pathname.slice(projectUrl.pathname.length)
                 )
             );
-            if (
-                !isWithinRoot(root, location) ||
-                isPrivatePath(root, location)
-            ) {
-                return undefined;
-            }
-            return { location, url };
-        } catch {
-            return undefined;
-        }
-    }
-
-    /** @param {URL} base @param {unknown} url */
-    async function grant(base, url) {
-        const requested = projectPath(base, url);
-        if (!requested) return;
-        try {
-            const file = await resolvePreviewFile(root, requested.location);
             files.set(file.location, file.canonical);
+            return { file, url };
         } catch {
             // Core reports missing or denied resources when it requests them.
         }
@@ -178,21 +162,20 @@ export async function loadPreviewProject(root, entry, projectUrl, watch) {
 
     /** @param {URL} base @param {unknown} url */
     async function visitImport(base, url) {
-        const requested = projectPath(base, url);
-        if (!requested || imports.has(requested.location)) return;
-        imports.add(requested.location);
-        /** @type {JsonObject} */
+        const target = await grant(base, url);
+        if (!target || imports.has(target.file.location)) return;
+        const { file } = target;
+        imports.add(file.location);
+        watch(file.canonical);
+
         let imported;
         try {
-            const file = await resolvePreviewFile(root, requested.location);
-            files.set(file.location, file.canonical);
-            watch(file.canonical);
-            imported = parseSpec(await readDevFile(file.canonical));
+            imported = parseSpec(await readLocalText(file.canonical));
         } catch {
             // Serve reachable invalid JSON so Core can display its import error.
             return;
         }
-        await visitView(imported, viewBase(imported, requested.url));
+        await visitView(imported, viewBase(imported, target.url));
     }
 
     /** @param {JsonObject} view @param {URL} base */
@@ -202,31 +185,32 @@ export async function loadPreviewProject(root, entry, projectUrl, watch) {
         await visitTransforms(base, view.transform);
 
         // Core's genome store resolves inline assemblies at the root base.
-        for (const scale of Object.values(record(view.scales))) {
+        const scales = [
+            ...Object.values(record(view.scales)),
+            ...Object.values(record(view.encoding)).map(
+                (channel) => record(channel).scale
+            ),
+        ];
+        for (const scale of scales) {
             await grant(entryBase, record(record(scale).assembly).url);
         }
-        for (const channel of Object.values(record(view.encoding))) {
-            await grant(
-                entryBase,
-                record(record(record(channel).scale).assembly).url
-            );
-        }
 
-        // Traverse instantiated view declarations. Keep inline data, parameter
-        // values, and named templates opaque to automatic file grants.
+        // Only visit known child slots. Inline rows, parameters, and named
+        // templates cannot grant files.
         const sides = record(view.surround);
+        const groups = [
+            "layer",
+            "multiscale",
+            "vconcat",
+            "hconcat",
+            "concat",
+            "annotate",
+            "views",
+        ];
         const children = [
             view.spec,
-            ...array(view.layer),
-            ...array(view.multiscale),
-            ...array(view.vconcat),
-            ...array(view.hconcat),
-            ...array(view.concat),
-            ...array(view.annotate),
-            ...array(view.views),
-            ...[sides.top, sides.right, sides.bottom, sides.left].flatMap(
-                (side) => (Array.isArray(side) ? side : [side])
-            ),
+            ...groups.flatMap((key) => array(view[key])),
+            ...[sides.top, sides.right, sides.bottom, sides.left].flat(),
         ];
         for (const child of children) {
             if (child && typeof child === "object" && !Array.isArray(child)) {

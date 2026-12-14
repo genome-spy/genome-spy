@@ -13,7 +13,7 @@ const contentTypes = new Map([
 ]);
 
 /** @param {string} canonical */
-async function openDevFile(canonical) {
+async function openRegularFile(canonical) {
     // Refuse a final-component symlink or a special file if the pathname
     // changed after the caller performed its scope and canonical checks.
     const flags =
@@ -32,8 +32,8 @@ async function openDevFile(canonical) {
 }
 
 /** @param {string} canonical */
-export async function readDevFile(canonical) {
-    const { handle } = await openDevFile(canonical);
+export async function readLocalText(canonical) {
+    const { handle } = await openRegularFile(canonical);
     try {
         return await handle.readFile("utf8");
     } finally {
@@ -46,8 +46,8 @@ export async function readDevFile(canonical) {
  * @param {import("node:http").ServerResponse} response
  * @param {{ canonical: string, location: string }} file
  */
-export async function serveDevFile(request, response, file) {
-    const { handle, size } = await openDevFile(file.canonical);
+export async function serveLocalFile(request, response, file) {
+    const { handle, size } = await openRegularFile(file.canonical);
     try {
         const range =
             request.method === "GET"
@@ -66,13 +66,14 @@ export async function serveDevFile(request, response, file) {
             contentTypes.get(extname(file.location).toLowerCase()) ??
                 "application/octet-stream"
         );
+        response.setHeader(
+            "Content-Length",
+            range ? range.end - range.start + 1 : size
+        );
         if (range) {
             response.writeHead(206, {
                 "Content-Range": `bytes ${range.start}-${range.end}/${size}`,
-                "Content-Length": range.end - range.start + 1,
             });
-        } else {
-            response.writeHead(200, { "Content-Length": size });
         }
         if (request.method === "HEAD" || !size) response.end();
         else await pipeline(handle.createReadStream(range), response);
