@@ -14,7 +14,7 @@ test.use({
     },
 });
 
-for (const renderer of ["webgl", "webgpu"]) {
+for (const renderer of ["canvas", "webgl", "webgpu"]) {
     test(
         renderer +
             " rotates a clipped track, including point sprites and picking",
@@ -39,6 +39,7 @@ async function checkDrawing(page, baseURL, renderer) {
             "No WebGPU adapter"
         );
     const result = await page.evaluate(async (renderer) => {
+        if (renderer === "canvas") await import("/rendering/registerCanvas.js");
         if (renderer === "webgpu")
             await import("/rendering/webgpu/register.js");
         const { default: GenomeSpy } = await import("/genomeSpy.js");

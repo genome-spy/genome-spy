@@ -21,6 +21,11 @@ export default class SoftwarePickingRasterizer {
     #clipRight = 0;
     #clipBottom = 0;
 
+    // Integer origin of a rotated scanline in the physical ID buffer.
+    #rotated = false;
+    #originX = 0;
+    #originY = 0;
+
     #rectangles = 0;
     #squares = 0;
     #polygons = 0;
@@ -37,6 +42,7 @@ export default class SoftwarePickingRasterizer {
     }
 
     resetClip() {
+        this.#rotated = false;
         this.#clipLeft = 0;
         this.#clipTop = 0;
         this.#clipRight = this.buffer.width;
@@ -73,8 +79,9 @@ export default class SoftwarePickingRasterizer {
      * @param {number} y1
      * @param {number} x2
      * @param {number} y2
+     * @param {import("../../../view/layout/rectangle.js").default} [frame]
      */
-    setClip(x1, y1, x2, y2) {
+    setClip(x1, y1, x2, y2, frame) {
         if (
             !Number.isFinite(x1) ||
             !Number.isFinite(y1) ||
@@ -83,25 +90,30 @@ export default class SoftwarePickingRasterizer {
         ) {
             throw new RangeError("Software picking clip must be finite.");
         }
-        this.#clipLeft = clamp(
-            Math.floor(Math.min(x1, x2)),
-            0,
-            this.buffer.width
-        );
-        this.#clipTop = clamp(
-            Math.floor(Math.min(y1, y2)),
-            0,
-            this.buffer.height
-        );
+        this.#rotated = !!frame;
+        let left = 0,
+            top = 0,
+            right = this.buffer.width,
+            bottom = this.buffer.height;
+        if (frame) {
+            this.#originX = Math.round(frame.x);
+            this.#originY = Math.round(frame.y2);
+            left = this.#originY - this.buffer.height;
+            right = this.#originY;
+            top = -this.#originX;
+            bottom = this.buffer.width - this.#originX;
+        }
+        this.#clipLeft = clamp(Math.floor(Math.min(x1, x2)), left, right);
+        this.#clipTop = clamp(Math.floor(Math.min(y1, y2)), top, bottom);
         this.#clipRight = clamp(
             Math.ceil(Math.max(x1, x2)),
             this.#clipLeft,
-            this.buffer.width
+            right
         );
         this.#clipBottom = clamp(
             Math.ceil(Math.max(y1, y2)),
             this.#clipTop,
-            this.buffer.height
+            bottom
         );
     }
 
@@ -424,8 +436,20 @@ export default class SoftwarePickingRasterizer {
      */
     #fillSpan(id, row, left, right, contains) {
         this.#spans++;
-        const offset = row * this.buffer.width;
         const ids = this.buffer.ids;
+        if (this.#rotated) {
+            // Increasing local x walks upwards through the canvas. Coverage
+            // predicates must still see the original local pixel centers.
+            const stride = this.buffer.width;
+            let index =
+                (this.#originY - left - 1) * stride + this.#originX + row;
+            for (let col = left; col < right; col++, index -= stride) {
+                if (!contains || contains(col + 0.5, row + 0.5))
+                    ids[index] = id;
+            }
+            return;
+        }
+        const offset = row * this.buffer.width;
         if (contains) {
             for (let column = left; column < right; column++) {
                 if (contains(column + 0.5, row + 0.5))
@@ -455,6 +479,11 @@ export default class SoftwarePickingRasterizer {
             return;
         }
 
+        if (this.#rotated) {
+            for (let row = top; row < bottom; row++)
+                this.#fillSpan(id, row, left, right, contains);
+            return;
+        }
         const value = id >>> 0;
         const ids = this.buffer.ids;
         const rowWidth = this.buffer.width;
