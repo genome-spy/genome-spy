@@ -20,6 +20,7 @@ export function createFormula({ expr, as }, compile, facetBindings) {
     const changes = { writtenFields: [as] };
     return {
         name: "formula",
+        reusable: expression.reusable,
         parameters: expression.parameters,
         indexedExpressionFields: expression.indexedFields,
         traceDictionaryInput: (field) => (field === as ? undefined : field),

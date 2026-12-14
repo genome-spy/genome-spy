@@ -213,6 +213,7 @@ export function createLookup(
     const indices = new WeakMap();
     return {
         name: "lookup",
+        reusable: true,
         run(table, _parameters, sides) {
             if (self) {
                 return table.map((facet) => ({

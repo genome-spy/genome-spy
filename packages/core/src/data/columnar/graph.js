@@ -10,20 +10,22 @@ import { snapshot } from "./collector.js";
  * Parameters listed in readinessParameters are used only by ready().
  * Changing them rechecks readiness. Reuse a result that stays ready when
  * the execution inputs are unchanged.
- * @typedef {{name: string, outputFields?: readonly string[], parameters?: readonly string[], readinessParameters?: readonly string[], output?: ValueOutput, dictionaryKey?: string, dictionaryOutput?: string, indexedExpressionFields?: readonly string[], traceDictionaryInput?: (field: string) => string | undefined, ready?: (values: Values, sides: Readonly<Record<string, Table>>) => boolean, run: (input: Table, values: Values, sides: Readonly<Record<string, Table>>) => Table}} Operator
+ * Reusable operators are deterministic over immutable inputs. Only these
+ * operators can reuse a previous table when a source replays cached data.
+ * @typedef {{name: string, reusable?: boolean, outputFields?: readonly string[], parameters?: readonly string[], readinessParameters?: readonly string[], output?: ValueOutput, dictionaryKey?: string, dictionaryOutput?: string, indexedExpressionFields?: readonly string[], traceDictionaryInput?: (field: string) => string | undefined, ready?: (values: Values, sides: Readonly<Record<string, Table>>) => boolean, run: (input: Table, values: Values, sides: Readonly<Record<string, Table>>) => Table}} Operator
  */
 /** @typedef {Readonly<{value: unknown, revision: number}>} PublishedValue */
-/** @typedef {{status: "ready", table: Table, revision: number, value?: PublishedValue}} Publication */
+/** @typedef {{status: "ready", table: Table, revision: number, reuseKey?: object, value?: PublishedValue}} Publication */
 /** @typedef {Readonly<{status: "failed", origin: Handle, error: unknown, revision: number}>} Failure */
 /** @typedef {Publication | Failure | typeof pending} Result */
-/** @typedef {{status: "ready", table: Table} | {status: "failed", error: unknown} | typeof pending} SourceUpdate */
+/** @typedef {{status: "ready", table: Table, reuseKey?: object} | {status: "failed", error: unknown} | typeof pending} SourceUpdate */
 /** @typedef {Readonly<{status: "ready", snapshot: Snapshot}> | Failure | typeof pending} CollectorState */
 /** @typedef {Readonly<{publication: PublishedValue} & ({status: "ready"} | Failure | typeof pending)>} ValueState */
 /** @typedef {Readonly<{collectors: ReadonlyMap<Handle, CollectorState>, values: ReadonlyMap<Handle, ValueState>, replays: ReadonlyMap<Handle, number | null>}>} Settlement */
 /** @typedef {{kind: "source", result: Result}} Source */
 /** @typedef {{value: unknown}} ParameterValue */
 /** @typedef {{revision: number, parameters: ParameterValue[]}} PendingReplay */
-/** @typedef {{kind: "transform", primary: Handle, operator: Operator, parameters: [string, Handle][], sides: [string, Handle][], deferred?: {pending?: PendingReplay}, cache?: {dependencies: unknown[], result: Result}}} Transform */
+/** @typedef {{kind: "transform", primary: Handle, operator: Operator, parameters: [string, Handle][], sides: [string, Handle][], deferred?: {pending?: PendingReplay}, retained?: WeakMap<object, {dependencies: unknown[], table: Table}>, cache?: {dependencies: unknown[], result: Result}}} Transform */
 /** @typedef {{results: Map<Handle, Result>, revision: number, replayRequests?: ReadonlyMap<Handle, number>, suspendedEndpoints?: ReadonlySet<Handle>, replays: Map<Handle, number | null>}} Evaluation */
 
 const pending = Object.freeze(/** @type {const} */ ({ status: "pending" }));
@@ -240,7 +242,7 @@ export class Graph {
             let result;
             switch (update.status) {
                 case "ready":
-                    result = { status: "ready", table: update.table, revision };
+                    result = { ...update, revision };
                     break;
                 case "failed":
                     result = failed(handle, update.error, revision);
@@ -490,12 +492,34 @@ export class Graph {
             ) {
                 result = cache.result;
             } else {
-                const table = node.operator.run(
-                    inputs[0].table,
-                    values,
-                    tables
-                );
+                const input = inputs[0];
+                const key =
+                    node.operator.reusable &&
+                    !deferred &&
+                    !output &&
+                    input.reuseKey;
+                let entry = key ? node.retained?.get(key) : undefined;
+                if (
+                    entry?.dependencies.some(
+                        (v, i) => v !== dependencies[i + 1]
+                    )
+                ) {
+                    entry = undefined;
+                }
+
+                const table =
+                    entry?.table ??
+                    node.operator.run(input.table, values, tables);
                 result = { status: "ready", table, revision };
+                if (key) {
+                    // A change in any side or parameter starts a fresh identity
+                    // downstream, even when the operator returns its input.
+                    if (!entry) {
+                        entry = { dependencies: dependencies.slice(1), table };
+                        (node.retained ??= new WeakMap()).set(key, entry);
+                    }
+                    result.reuseKey = entry;
+                }
                 if (output) {
                     const previous =
                         this.#outputs.get(handle).state.publication;

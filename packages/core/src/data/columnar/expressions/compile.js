@@ -455,6 +455,9 @@ export function compileColumnExpression(
 
     return {
         parameters,
+        // Time and random draws must be evaluated on each publication.
+        reusable:
+            !calls.has("random") && !calls.has("now") && !calls.has("datetime"),
         // Keep plain storage for indexed expressions with no dictionary path.
         indexedFields:
             evaluateBlock && !dictionaryRead
