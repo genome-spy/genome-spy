@@ -119,12 +119,22 @@ export async function readProjectedParquetUrl({
     const retryFull = new Error("Unusable Parquet range response.");
     /** @type {Response | null | undefined} */
     let fallbackResponse;
+    /** @type {{start: number, bytes: ArrayBuffer} | undefined} */
+    let footer;
     /** @type {import("hyparquet").AsyncBuffer} */
     const input = {
         byteLength,
         async slice(start, end = byteLength) {
             if (fallbackResponse !== undefined) throw retryFull;
-            const range = `${start}-${end - 1}`;
+            signal.throwIfAborted();
+            if (footer && start >= footer.start && end <= byteLength)
+                return footer.bytes.slice(
+                    start - footer.start,
+                    end - footer.start
+                );
+
+            const prefixEnd = footer && end > footer.start ? footer.start : end;
+            const range = `${start}-${prefixEnd - 1}`;
             const response = await request(range);
             const rangeEtag = response?.headers.get("etag");
             if (
@@ -137,7 +147,21 @@ export async function readProjectedParquetUrl({
                 const bytes = await response
                     .arrayBuffer()
                     .catch(/** @returns {undefined} */ () => undefined);
-                if (bytes?.byteLength === end - start) return bytes;
+                if (bytes?.byteLength === prefixEnd - start) {
+                    if (fallbackResponse !== undefined) throw retryFull;
+                    if (footer && prefixEnd < end) {
+                        const combined = new Uint8Array(end - start);
+                        combined.set(new Uint8Array(bytes));
+                        combined.set(
+                            new Uint8Array(footer.bytes, 0, end - prefixEnd),
+                            bytes.byteLength
+                        );
+                        return combined.buffer;
+                    }
+                    if (!footer && end === byteLength)
+                        footer = { start, bytes };
+                    return bytes;
+                }
             }
             if (fallbackResponse === undefined)
                 fallbackResponse = response?.status === 200 ? response : null;
