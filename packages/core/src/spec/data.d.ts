@@ -794,12 +794,12 @@ export interface TabixData extends DebouncedData {
     addChrPrefix?: boolean | string;
 
     /**
-     * Size of each chunk when fetching the Tabix file. Data is only fetched
-     * when the length of the visible domain smaller than the window size.
+     * Window size in bases. Fetch data when the visible span is at most
+     * this size. An expression can adjust the window with the file URL.
      *
-     * __Default value:__ `30000000`
+     * __Default value:__ `3000000`
      */
-    windowSize?: number;
+    windowSize?: number | ExprRef;
 }
 
 export interface TabixTsvData extends TabixData {

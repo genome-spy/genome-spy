@@ -70,6 +70,7 @@ function createSource(Source, params, chromosome = "chr1") {
         () => undefined,
         () => scaleResolution
     );
+    const setWindowSize = paramRuntime.allocateSetter("windowSize", 1);
     const setPrefix = paramRuntime.allocateSetter(
         "prefix",
         /** @type {boolean | string} */ (false)
@@ -114,7 +115,7 @@ function createSource(Source, params, chromosome = "chr1") {
         },
     };
     const source = new Source(
-        { ...params, debounce: 0, windowSize: 1 },
+        { windowSize: 1, ...params, debounce: 0 },
         /** @type {any} */ (view)
     );
     sources.push(source);
@@ -135,6 +136,7 @@ function createSource(Source, params, chromosome = "chr1") {
         rows,
         paramRuntime,
         setPrefix,
+        setWindowSize,
         setChromosome: (/** @type {string} */ name) => {
             chromosome = name;
         },
@@ -424,6 +426,28 @@ it("keeps prefix maps separate for files with different reference names", async 
     expect(rows()).toEqual([]);
     expect(statuses.at(-1).status).toBe("complete");
     expect(source.isDataReadyForDomain({ x: [100, 101] })).toBe(true);
+});
+
+it("loads the current domain when a larger Tabix window makes it eligible", async () => {
+    vi.useFakeTimers();
+    const { source, rows, setWindowSize, paramRuntime } = createSource(
+        TabixTsvSource,
+        {
+            type: "tabix",
+            url: "intervals.tsv.gz",
+            windowSize: { expr: "windowSize" },
+        },
+        "1"
+    );
+    source.onDomainChanged([99, 101]);
+    await vi.runAllTimersAsync();
+    expect(source.isDataReadyForDomain({ x: [99, 101] })).toBe(false);
+
+    setWindowSize(2);
+    await paramRuntime.whenPropagated();
+    await vi.runAllTimersAsync();
+    expect(rows()).toMatchObject([{ value: "alpha" }]);
+    expect(source.isDataReadyForDomain({ x: [99, 101] })).toBe(true);
 });
 
 it("preserves mappings across reactive prefix changes and handle reuse", async () => {
