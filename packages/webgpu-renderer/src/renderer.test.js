@@ -843,7 +843,7 @@ describe("Renderer mark definitions", () => {
         expect(program.draw).toHaveBeenCalledTimes(2);
     });
 
-    test("batches consecutive flat MSAA draws without reordering", () => {
+    test("composites an MSAA run with the following draw without reordering", () => {
         const firstProgram = createProgram("multisample");
         const middleProgram = createProgram();
         const lastProgram = createProgram("multisample");
@@ -866,7 +866,6 @@ describe("Renderer mark definitions", () => {
 
         expect(renderPassDescriptors.map((pass) => pass.label)).toEqual([
             "webgpu-renderer: multisample group pass",
-            "webgpu-renderer: group composite pass",
             "webgpu-renderer: main render pass",
             "webgpu-renderer: multisample group pass",
             "webgpu-renderer: group composite pass",
@@ -915,7 +914,6 @@ describe("Renderer mark definitions", () => {
         ]);
         expect(renderPassDescriptors.map((pass) => pass.label)).toEqual([
             "viewRoot/transcripts: multisample group pass",
-            "viewRoot/transcripts: group composite pass",
             "viewRoot/transcripts: main render pass",
             "viewRoot/transcripts: group composite pass",
         ]);
@@ -931,10 +929,9 @@ describe("Renderer mark definitions", () => {
         renderer.render({ items: [{ ...scope, opacity: 1 }] });
 
         expect(
-            renderPassDescriptors.slice(4).map((pass) => pass.label)
+            renderPassDescriptors.slice(3).map((pass) => pass.label)
         ).toEqual([
             "viewRoot/transcripts: multisample group pass",
-            "viewRoot/transcripts: group composite pass",
             "webgpu-renderer: main render pass",
         ]);
         expect(exonProgram.draw).toHaveBeenLastCalledWith(
