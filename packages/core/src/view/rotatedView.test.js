@@ -6,7 +6,7 @@ import { getZoomableResolutions } from "./gridView/zoomNavigationUtils.js";
 import UnitView from "./unitView.js";
 import histogram from "../../../../examples/core/vertical-tracks/marginal-histograms.json" with { type: "json" };
 import refseq from "../../../../examples/docs/examples/genomic-data/scored-refSeq-genes.json" with { type: "json" };
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { createHeadlessEngine, createTestViewContext } from "./testUtils.js";
 import { createSvg, createSvgExport } from "../rendering/svg/index.js";
 import SurroundView from "./surroundView.js";
@@ -22,11 +22,8 @@ const baseConfig = resolveBaseConfig({
 });
 
 /** @param {import("../spec/root.js").RootSpec} spec */
-async function probe(spec) {
-    const context = createTestViewContext(
-        { probeRotation: true },
-        { baseConfig }
-    );
+async function createTrackHost(spec) {
+    const context = createTestViewContext({}, { baseConfig });
     const { view } = await createHeadlessEngine(spec, { context });
     if (!(view instanceof ConcatView || view instanceof SurroundView))
         throw new Error("Missing host");
@@ -48,7 +45,7 @@ async function probe(spec) {
 }
 
 test("a local expression follows physical y and the actual frame through resize and zoom", async () => {
-    const { view, render } = await probe({
+    const { view, render } = await createTrackHost({
         templates: {
             track: {
                 name: "inner",
@@ -152,7 +149,7 @@ test("original RefSeq pipeline remains horizontal", async () => {
     const genes = /** @type {import("../spec/view.js").LayerSpec} */ (
         /** @type {unknown} */ ({ ...refseq, data: { values } })
     );
-    const { view, render } = await probe({
+    const { view, render } = await createTrackHost({
         assembly: "hg38",
         templates: { genes },
         params: [{ name: "position", ruler: { encodings: ["y"] } }],
@@ -216,7 +213,7 @@ test("both histogram sources see the outer xy brush", async () => {
             import: { template, transpose: true },
         })),
     };
-    const { view, render } = await probe(
+    const { view, render } = await createTrackHost(
         /** @type {import("../spec/root.js").RootSpec} */ (
             /** @type {unknown} */ ({
                 ...histogram,
@@ -296,7 +293,7 @@ test("both histogram sources see the outer xy brush", async () => {
 });
 
 test("the turn preserves inferred endpoints, configured styles and range alignment", async () => {
-    const { view, render } = await probe({
+    const { view, render } = await createTrackHost({
         templates: {
             track: {
                 height: 80,
@@ -348,7 +345,7 @@ test("the turn preserves inferred endpoints, configured styles and range alignme
 });
 
 test("dynamic imports register and release local x contributions on host y", async () => {
-    const { view } = await probe({
+    const { view } = await createTrackHost({
         templates: {
             track: {
                 height: 20,
@@ -384,7 +381,7 @@ test("dynamic imports register and release local x contributions on host y", asy
 });
 
 test("SVG keeps dense rotated marks in the local vector group", async () => {
-    const { view } = await probe({
+    const { view } = await createTrackHost({
         templates: {
             track: {
                 height: 40,
@@ -409,4 +406,74 @@ test("SVG keeps dense rotated marks in the local vector group", async () => {
         },
     });
     expect(svg.querySelectorAll("circle")).toHaveLength(2);
+});
+
+test("URL imports keep their relative data path and local parameter overrides", async () => {
+    const fetch = vi
+        .spyOn(globalThis, "fetch")
+        .mockResolvedValueOnce(
+            Response.json({
+                name: "points",
+                params: [{ name: "radius", value: 2 }],
+                data: { url: "points.json" },
+                mark: "point",
+                encoding: {
+                    x: {
+                        field: "pos",
+                        type: "quantitative",
+                        axis: { orient: "bottom" },
+                    },
+                },
+            })
+        )
+        .mockResolvedValueOnce(Response.json([{ pos: 2 }]));
+    try {
+        const { view } = await createHeadlessEngine(
+            {
+                baseUrl: "https://example.org/",
+                hconcat: [
+                    {
+                        name: "side",
+                        params: { radius: 7 },
+                        import: { url: "a/track.json", transpose: true },
+                    },
+                ],
+            },
+            { context: createTestViewContext({ allowImport: true }) }
+        );
+        if (!(view instanceof ConcatView)) throw new Error("Expected concat");
+        expect(fetch.mock.calls[1][0]).toBe(
+            "https://example.org/a/points.json"
+        );
+        const local = view.findDescendantByName("points");
+        expect(local.paramRuntime.getValue("radius")).toBe(7);
+        expect(local.getScaleResolution("x")).toBe(
+            view.getScaleResolution("y")
+        );
+    } finally {
+        fetch.mockRestore();
+    }
+});
+
+test("inherits the triangle restriction from the host", async () => {
+    await expect(
+        createHeadlessEngine({
+            templates: { track: { mark: "rect" } },
+            projection: "triangle",
+            layer: [{ import: { template: "track", transpose: true } }],
+        })
+    ).rejects.toThrow("inherited triangle");
+});
+
+test("an invalid track cannot join a live scale", async () => {
+    const { view } = await createTrackHost({
+        data: { values: [{}] },
+        templates: { fixed: { width: 20, mark: "point" } },
+        hconcat: [{ mark: "point" }],
+    });
+    if (!(view instanceof ConcatView)) throw new Error("Missing concat");
+    await expect(
+        view.addChildSpec({ import: { template: "fixed", transpose: true } })
+    ).rejects.toThrow("flexible Cartesian");
+    expect(view.children).toHaveLength(1);
 });

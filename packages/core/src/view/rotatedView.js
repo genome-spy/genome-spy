@@ -9,7 +9,7 @@ import {
 } from "./renderingContext/clipOptions.js";
 
 /**
- * Rotation experiment. The container owns physical coordinates while its
+ * The container owns physical coordinates while its
  * single child is arranged exactly as a horizontal track.
  * @extends {ContainerView<import("../spec/view.js").LayerSpec>}
  */

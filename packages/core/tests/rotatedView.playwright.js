@@ -113,7 +113,6 @@ async function checkDrawing(page, baseURL, renderer) {
             },
             { renderer }
         );
-        engine.viewFactory.options.probeRotation = true;
         if (!(await engine.launch())) throw new Error("Launch failed");
         try {
             await new Promise((resolve) =>
@@ -231,7 +230,6 @@ test("a rotated XY brush and ruler keep local channels alongside a physical rule
             },
             { renderer: "webgl" }
         ));
-        engine.viewFactory.options.probeRotation = true;
         if (!(await engine.launch())) throw new Error("Launch failed");
         const plot = engine.viewRoot.findDescendantByName("side").coords;
         const canvas = host.querySelector("canvas").getBoundingClientRect();

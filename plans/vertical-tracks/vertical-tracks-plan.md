@@ -251,3 +251,43 @@ Tentative commit —
 
 Tentative commit if retained —
 `docs(core): explain vertical track imports and their limits`
+
+## Completion of the rotated boundary (supersedes the rewrite milestones)
+
+The experiments in [rotated-boundary.md](rotated-boundary.md) support keeping
+one local Cartesian tree. As in SVG transformed groups, the outer rectangle
+owns presentation and the child keeps its authored coordinates. The static
+rewrite cannot preserve arbitrary scale and layout expressions. Keep the
+existing import flag, with no new grammar or per-mark transposition. This
+changes behavior only for the unreleased feature.
+
+1. `refactor(core): use one rotation boundary for transposed imports`.
+   ViewFactory and RotatedView own validation, lifecycle, local overrides and
+   the physical import scope. Remove the switch and spec rewriting. Keep URL
+   origins, dynamic scale registration, right-side defaults and useful failure
+   tests. Check a layered template, RefSeq and the histogram example. Update
+   grammar docs and the existing changeset.
+2. `fix(core): arbitrate gestures across rotated track boundaries`.
+   Use existing event propagation and gesture ownership. Keep local rulers
+   and brushes in authored coordinates and import controls in displayed
+   coordinates. Check competing gestures, interval translation, hover leave,
+   wheel and drag navigation in the browser, including an adjacent host.
+3. `feat(core): render rotated tracks on Canvas2D`. Keep clips and opacity
+   surfaces in the right frame. Verify pixels, picking and export alongside
+   the existing WebGL and WebGPU cases.
+4. `feat(core): embed rotated raster runs in SVG`. Convert local crop bounds
+   to canvas coordinates and compensate once at embedding. Exercise real
+   dense and raster-only marks, including translated groups and opacity.
+5. `feat(webgpu-renderer): support placement sets in rotated draws`. Keep
+   placement coordinates local to the draw and clipping in canvas coordinates.
+   Check picking, asymmetric placements, culling and retained updates without
+   Core. Connect repeated Core occurrences to that contract and test them.
+
+Review integration with the four-sided Hi-C example, both row directions,
+and existing renderer and view suites. Watch for double transforms, ownership
+leaks, stale layout state, or extra work on ordinary draws. Nested rotation,
+a new orientation API and expression compiler changes remain out of scope.
+
+Review checks include overriding named local parameters, dragging outside the
+plot, rotating the Canvas software picking buffer, isolating SVG runs at both
+frame edges and testing WebGPU draw-index and per-instance placements.

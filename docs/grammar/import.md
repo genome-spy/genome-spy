@@ -99,33 +99,23 @@ width, including any lane step. Histogram bars grow leftward by default.
 In `surround.right`, the track's quantitative y scale reverses by default so
 bars grow to the right. Set `reverse: false` on that scale in the source track
 to keep the leftward direction. Text and point symbols turn with the track.
-Generated axes use their new channel's layout.
+Axes turn with the track.
 
 Keep the track's original x dimension flexible when using it in a side region.
 Its y scale for lanes or counts must stay local to the track. The host sets the
 direction of the shared genomic scale. Reversing that scale changes position
 order but leaves glyph rotation unchanged.
 
-Declare rulers and selections on the host or in the import's `params`, using the
-displayed channels. For example, use `"encodings": ["y"]` for a vertical genomic
-interval. Data fields and references to an outer brush retain their original
-meanings. Import-site [configuration](#import-site-config) also uses the
-displayed channels.
+Inside the track, use the original horizontal channels for expressions,
+transforms, rulers and selections. For example, `width` gives the length of
+the vertical track and `domain('x')` follows the host's y domain. New rulers
+and selections declared at the import site use the displayed channels. Use
+`"encodings": ["y"]` there to brush a vertical interval. Overrides of existing
+parameters retain their original scope.
 
-### Supported tracks
-
-Use Cartesian unit or layered views with `rect`, `rule`, `text`, and `point`
-marks. Single-axis lazy data, genomic coordinate conversion, scored labels and
-zoom-dependent opacity follow the transposed channel. Direct pixel offsets can
-use expressions such as `datum.labelWidth / 2`. Specify a second endpoint for
-rules with both x and y positions.
-
-GenomeSpy rejects unsupported declarations during import. These include nested
-imports, concatenation, facets, projections, track-owned interaction controls,
-scaled offsets, custom perpendicular scale ranges, and expressions that read
-`width`, `height` or scale helpers such as `domain('x')`. A field such as
-`datum.width` is fine. For tracks that need screen-dependent logic or link
-marks, author the vertical view directly.
+Use a Cartesian unit or layered view in its own plot. Leave the track's width
+flexible and omit viewport sizes. Declare the shared scale on the host's y
+channel. Nested turns and triangle projections are unsupported.
 
 ## Import-site config
 

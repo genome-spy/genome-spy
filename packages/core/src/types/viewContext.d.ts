@@ -30,7 +30,7 @@ export interface Hover {
 export type DataLoadingStatus = "loading" | "complete" | "error";
 
 export interface ViewOptions {
-    /** Local horizontal root inside an experimental rotated plot. */
+    /** Local horizontal root inside a rotated plot. */
     rotatedRoot?: boolean;
     /** Placement of an implicit surround concat. */
     surroundSide?: import("../spec/view.js").Side;
