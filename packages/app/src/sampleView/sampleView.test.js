@@ -908,12 +908,6 @@ describe("sample label column", () => {
             disableGroupUpdates: false,
         });
 
-        vi.spyOn(view.locationManager, "getGroupSampleBounds").mockReturnValue({
-            startRank: 0,
-            endRank: 1,
-            firstLeaf: 0,
-            lastLeaf: 0,
-        });
         /** @type {any} */ (view.locationManager).getLocations = () => ({
             groups: [
                 {
@@ -943,6 +937,10 @@ describe("sample label column", () => {
                         index: 0,
                         depth: 1,
                         n: 1,
+                        startRank: 0,
+                        endRank: 1,
+                        firstLeaf: 0,
+                        lastLeaf: 0,
                         group: {
                             name: "Group",
                             title: "Group",
@@ -1534,6 +1532,10 @@ describe("layout and group column", () => {
                         index: 0,
                         depth: 1,
                         n: 1,
+                        startRank: 0,
+                        endRank: 1,
+                        firstLeaf: 0,
+                        lastLeaf: 0,
                         group: {
                             name: "group",
                             title: "Group",
@@ -1543,12 +1545,6 @@ describe("layout and group column", () => {
                     locSize: { location: 0, size: 40 },
                 },
             ],
-        });
-        vi.spyOn(view.locationManager, "getGroupSampleBounds").mockReturnValue({
-            startRank: 0,
-            endRank: 1,
-            firstLeaf: 0,
-            lastLeaf: 0,
         });
         view.sampleGroupView.updateGroups();
 

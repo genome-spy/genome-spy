@@ -33,6 +33,10 @@ export interface GroupDetails {
     group: Group;
     depth: number;
     n: number;
+    startRank: number;
+    endRank: number;
+    firstLeaf: number;
+    lastLeaf: number;
 }
 
 export type HierarchicalGroupLocation = KeyAndLocation<GroupDetails>;

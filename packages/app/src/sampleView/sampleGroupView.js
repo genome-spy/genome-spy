@@ -277,16 +277,20 @@ export default class SampleGroupView extends LayerView {
 
         const attributeTitles = this.#getAttributeTitles();
 
-        const data = groups.map(({ key: { group, depth, n } }) => ({
-            ...this.sampleView.locationManager.getGroupSampleBounds(group),
-            _depth: depth,
-            _rawGroup: group,
-            attribute: attributeTitles[depth],
-            // Name identifies a group
-            name: group.name,
-            title: group.title,
-            ...(group.generatedTitle ? { interval: group.generatedTitle } : {}),
-            n,
+        const data = groups.map(({ key }) => ({
+            startRank: key.startRank,
+            endRank: key.endRank,
+            firstLeaf: key.firstLeaf,
+            lastLeaf: key.lastLeaf,
+            _depth: key.depth,
+            _rawGroup: key.group,
+            attribute: attributeTitles[key.depth],
+            name: key.group.name,
+            title: key.group.title,
+            ...(key.group.generatedTitle
+                ? { interval: key.group.generatedTitle }
+                : {}),
+            n: key.n,
         }));
 
         updateViewDataset(this, "groups", data);

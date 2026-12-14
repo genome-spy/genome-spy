@@ -546,18 +546,6 @@ export class LocationManager {
         };
     }
 
-    /** @param {import("./state/sampleState.js").Group} group */
-    getGroupSampleBounds(group) {
-        this.#ensureDynamicLocations();
-        const interval = this.#topology.groupBounds.get(group);
-        return {
-            startRank: interval.start,
-            endRank: interval.end,
-            firstLeaf: interval.firstLeaf,
-            lastLeaf: interval.lastLeaf,
-        };
-    }
-
     #ensureBaseLayout() {
         const height = this.#locationContext.getHeight();
         if (!(height > 0)) return false;
@@ -745,6 +733,10 @@ function createSampleTopology(paths, geometry) {
                     group: interval.group,
                     depth: interval.depth,
                     n: interval.end - interval.start,
+                    startRank: interval.start,
+                    endRank: interval.end,
+                    firstLeaf: interval.firstLeaf,
+                    lastLeaf: interval.lastLeaf,
                 },
                 locSize: interval.locSize,
             });
@@ -756,7 +748,6 @@ function createSampleTopology(paths, geometry) {
         cuts,
         cutRanks,
         leaves,
-        groupBounds: groups,
     };
 }
 
