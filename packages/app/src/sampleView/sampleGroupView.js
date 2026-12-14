@@ -61,8 +61,6 @@ export default class SampleGroupView extends LayerView {
             datasets: { groups: [] },
             data: { name: "groups" },
 
-            transform: [{ type: "filter", expr: "datum._depth > 0" }],
-
             encoding: {
                 // Structural group intervals share the App row camera with
                 // plots and summaries, including viewports entirely in a gap.
@@ -272,29 +270,23 @@ export default class SampleGroupView extends LayerView {
     }
 
     updateGroups() {
-        const groupLocations =
-            this.sampleView.locationManager.getLocations()?.groups ?? [];
-        const hasVisibleGroups = groupLocations.some((g) => g.key.depth > 0);
-
-        this.#setGroupColumnVisibility(hasVisibleGroups);
+        const groups = (
+            this.sampleView.locationManager.getLocations()?.groups ?? []
+        ).filter(({ key }) => key.depth > 0);
+        this.#setGroupColumnVisibility(groups.length > 0);
 
         const attributeTitles = this.#getAttributeTitles();
 
-        const data = groupLocations.map((g) => ({
-            ...this.sampleView.locationManager.getGroupSampleBounds(
-                g.key.group
-            ),
-            _depth: g.key.depth,
-            _rawGroup: g.key.group,
-            attribute: attributeTitles[g.key.depth],
+        const data = groups.map(({ key: { group, depth, n } }) => ({
+            ...this.sampleView.locationManager.getGroupSampleBounds(group),
+            _depth: depth,
+            _rawGroup: group,
+            attribute: attributeTitles[depth],
             // Name identifies a group
-            name: g.key.group.name,
-            // Formulas require a consistent row shape even when title equals name.
-            title: g.key.group.title,
-            ...(g.key.group.generatedTitle
-                ? { interval: g.key.group.generatedTitle }
-                : {}),
-            n: g.key.n,
+            name: group.name,
+            title: group.title,
+            ...(group.generatedTitle ? { interval: group.generatedTitle } : {}),
+            n,
         }));
 
         updateViewDataset(this, "groups", data);
