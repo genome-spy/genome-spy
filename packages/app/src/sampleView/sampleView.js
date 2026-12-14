@@ -1991,34 +1991,18 @@ export default class SampleView extends ContainerView {
             }
 
             if (inMainPane) {
-                propagateInteractionSurface(
-                    event,
-                    () => true,
-                    () => this.#gridChild.view.propagateInteraction(event),
-                    () =>
-                        interactionToZoom(
-                            event,
-                            mainPaneZoomCoords,
-                            (zoomEvent) =>
-                                this.#handleZoom(
-                                    mainPaneZoomCoords,
-                                    this.#gridChild.view,
-                                    zoomEvent
-                                ),
-                            this.context.getCurrentHover(),
-                            this.context.animator
-                        )
-                );
-            } else if (inMainPaneZoomSurface) {
+                this.#gridChild.view.propagateInteraction(event);
+                if (event.stopped) {
+                    return;
+                }
+            }
+
+            if (inMainPane || inMainPaneZoomSurface) {
                 interactionToZoom(
                     event,
                     mainPaneZoomCoords,
                     (zoomEvent) =>
-                        this.#handleZoom(
-                            mainPaneZoomCoords,
-                            this.#gridChild.view,
-                            zoomEvent
-                        ),
+                        this.#handleZoom(mainPaneZoomCoords, zoomEvent),
                     this.context.getCurrentHover(),
                     this.context.animator
                 );
@@ -2039,11 +2023,10 @@ export default class SampleView extends ContainerView {
     /**
      *
      * @param {import("@genome-spy/core/view/layout/rectangle.js").default} coords Coordinates
-     * @param {View} view
      * @param {import("@genome-spy/core/view/zoom.js").ZoomEvent} zoomEvent
      * @returns {boolean} `true` when the pane supports zooming
      */
-    #handleZoom(coords, view, zoomEvent) {
+    #handleZoom(coords, zoomEvent) {
         const resolution = this.#gridChild.view.getScaleResolution("x");
         if (!resolution || !resolution.isZoomable()) {
             return false;
