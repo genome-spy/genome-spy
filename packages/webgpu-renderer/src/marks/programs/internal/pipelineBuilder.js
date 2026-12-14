@@ -32,7 +32,7 @@ import { gpuLabel, RENDERER_GPU_OWNER } from "../../../utils/gpuLabel.js";
  *
  * @typedef {object} ProgramTemplate
  * @property {GPUBindGroupLayout} bindGroupLayout
- * @property {(sampleCount: 1 | 4, clipToPlacement?: boolean) => GPURenderPipeline} getPipeline
+ * @property {(sampleCount: 1 | 4, clipToPlacement?: boolean, opaque?: boolean) => GPURenderPipeline} getPipeline
  * @property {() => GPURenderPipeline} getPickPipeline
  * @property {() => import("./orderCompaction.js").OrderCompactionPipelines} [getOrderCompactionPipelines]
  * @property {{ id: number, firstBorrowerLabel: string, borrowerLabels: Set<string> }} diagnostics
@@ -228,17 +228,21 @@ export function buildPipelines({
                 targets: [{ format, blend: blendState }],
             },
         };
-        /** @type {Map<1 | 4, GPURenderPipeline>} */
+        /** @type {Map<number, GPURenderPipeline>} */
         const pipelines = new Map();
-        /** @type {Map<1 | 4, GPURenderPipeline>} */
-        const unclippedPipelines = new Map();
         /** @type {GPUShaderModule | undefined} */
         let unclippedModule;
         /** @param {1 | 4} sampleCount */
-        const getPipeline = (sampleCount, clipToPlacement = false) => {
+        const getPipeline = (
+            sampleCount,
+            clipToPlacement = false,
+            opaque = false
+        ) => {
             const unclipped = unclippedShaderCode && !clipToPlacement;
-            const variants = unclipped ? unclippedPipelines : pipelines;
-            let pipeline = variants.get(sampleCount);
+            // Sample counts occupy the low bits. Clip and blend variants can
+            // share the shader and layout while keeping their own pipelines.
+            const key = sampleCount | (unclipped ? 8 : 0) | (opaque ? 16 : 0);
+            let pipeline = pipelines.get(key);
             if (!pipeline) {
                 const shader = unclipped
                     ? (unclippedModule ??= device.createShaderModule({
@@ -255,10 +259,16 @@ export function buildPipelines({
                     ),
                     ...common,
                     vertex: { ...common.vertex, module: shader },
-                    fragment: { ...common.fragment, module: shader },
+                    fragment: {
+                        ...common.fragment,
+                        module: shader,
+                        targets: [
+                            { format, blend: opaque ? undefined : blendState },
+                        ],
+                    },
                     multisample: { count: sampleCount },
                 });
-                variants.set(sampleCount, pipeline);
+                pipelines.set(key, pipeline);
             }
             return pipeline;
         };

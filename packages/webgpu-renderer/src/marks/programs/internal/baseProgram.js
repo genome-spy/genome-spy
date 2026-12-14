@@ -680,6 +680,11 @@ export default class BaseProgram {
         return false;
     }
 
+    /** Whether every covered sample has source alpha 1. @protected */
+    get opaque() {
+        return false;
+    }
+
     /**
      * Returns the immutable edge-antialiasing strategy for this program.
      *
@@ -1350,7 +1355,8 @@ export default class BaseProgram {
         state.setPipeline(
             this.#getPipeline(
                 options.sampleCount,
-                !!options.placement?.clipMode
+                !!options.placement?.clipMode,
+                options.sampleCount === 4 && this.opaque
             )
         );
         state.setBindGroup(1, this.#bindGroup);

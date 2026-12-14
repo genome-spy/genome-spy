@@ -5,6 +5,8 @@ import {
 import BaseProgram from "./internal/baseProgram.js";
 import { linearScale } from "../../scales/linear.js";
 import { isValueChannelConfig } from "../../types.js";
+import { thresholdScaleDef } from "../scales/defs/threshold.js";
+import { RANGE_PREFIX } from "../../wgsl/prefixes.js";
 
 /**
  * @typedef {import("../../index.js").ChannelConfigInput} ChannelConfigInput
@@ -494,9 +496,131 @@ fn fs_main(in: VSOut) -> @location(0) vec4<f32> {
 `;
 
 export default class RectProgram extends BaseProgram {
+    /** @type {(() => boolean) | undefined} @protected */
+    _checkOpaque;
+
+    #opaque = false;
+
+    /** @param {ConstructorParameters<typeof BaseProgram>} args */
+    constructor(...args) {
+        super(...args);
+
+        if (this.antialiasing === "multisample") {
+            const opaqueFill = this.#checkChannelComponent("fill", 1, 3);
+            const fullFillOpacity = this.#checkChannelComponent(
+                "fillOpacity",
+                1
+            );
+            const fullOpacity = this.#checkChannelComponent("opacity", 1);
+            const fullMinOpacity = this.#checkChannelComponent("minOpacity", 1);
+            const zeroMinOpacity = this.#checkChannelComponent("minOpacity", 0);
+            const noMinWidth = this.#checkChannelComponent("minWidth", 0);
+            const noMinHeight = this.#checkChannelComponent("minHeight", 0);
+            this._checkOpaque = () =>
+                opaqueFill() &&
+                fullFillOpacity() &&
+                fullOpacity() &&
+                (fullMinOpacity() ||
+                    (zeroMinOpacity() && noMinWidth() && noMinHeight()));
+            this.#opaque = this._checkOpaque();
+        }
+    }
+
     /** @override @protected */
     get specializePlacementClip() {
         return true;
+    }
+
+    /** @override @protected */
+    get opaque() {
+        return this.#opaque;
+    }
+
+    /** @override */
+    _writeUniforms() {
+        super._writeUniforms();
+        // The previous eligibility remains active until a slot batch uploads.
+        if (this._checkOpaque) this.#opaque = this._checkOpaque();
+    }
+
+    /**
+     * A selection can activate any branch. Capture literal values at program
+     * creation and inspect live values in the same uniform data sent to WGSL.
+     * @param {string} name
+     * @param {number} expected
+     * @param {number} [component]
+     * @returns {() => boolean}
+     */
+    #checkChannelComponent(name, expected, component = 0) {
+        /** @param {import("../../index.d.ts").NumericValue} value */
+        const checkLiteral = (value) => {
+            const actual =
+                typeof value === "number"
+                    ? component === 0
+                        ? value
+                        : 0
+                    : (value[component] ?? 0);
+            const matches = actual === expected;
+            return () => matches;
+        };
+        /** @param {string} branchName */
+        const checkBranch = (branchName) => {
+            const channel = this._channels[branchName];
+            // The built-in threshold shader returns exactly one range entry.
+            if (
+                channel.scale?.type === "threshold" &&
+                channel.scale.definition === thresholdScaleDef
+            )
+                return this.#checkUniformComponent(
+                    RANGE_PREFIX + branchName,
+                    expected,
+                    component
+                );
+            if (
+                !isValueChannelConfig(channel) ||
+                (channel.scale && channel.scale.type !== "identity")
+            ) {
+                return () => false;
+            }
+            return channel.dynamic
+                ? this.#checkUniformComponent(
+                      "u_" + branchName,
+                      expected,
+                      component
+                  )
+                : checkLiteral(channel.value);
+        };
+        const fallback = checkBranch(name);
+        const conditions = (this._channels[name].conditions ?? []).map(
+            (condition) =>
+                condition.channelName
+                    ? checkBranch(condition.channelName)
+                    : checkLiteral(condition.value)
+        );
+        return () => fallback() && conditions.every((check) => check());
+    }
+
+    /**
+     * @param {string} name
+     * @param {number} expected
+     * @param {number} component
+     * @returns {() => boolean}
+     */
+    #checkUniformComponent(name, expected, component) {
+        const { data, entries } = this._uniformBufferState;
+        const entry = entries.get(name);
+        if (entry?.type !== "f32" || component >= entry.components)
+            return () => false;
+
+        const { offset, stride = 0, arrayLength = 1 } = entry;
+        const values = new Float32Array(data, offset);
+        return () => {
+            for (let i = 0; i < arrayLength; i++) {
+                if (values[i * (stride / 4) + component] !== expected)
+                    return false;
+            }
+            return true;
+        };
     }
 
     /** @override * @protected

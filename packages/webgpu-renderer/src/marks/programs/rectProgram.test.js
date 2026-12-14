@@ -1,6 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { determineRectAntialiasing } from "./rectProgram.js";
+import { identityScale } from "../../scales/identity.js";
+import { thresholdScale } from "../../scales/threshold.js";
+import { createMockRenderer } from "../../testUtils/mockRenderer.js";
+import RectProgram, { determineRectAntialiasing } from "./rectProgram.js";
 
 const EDGE_CHANNELS = [
     "strokeWidth",
@@ -59,4 +62,74 @@ describe("rectangle antialiasing", () => {
             })
         ).toBe("shader");
     });
+});
+
+it("selects blending from the uploaded rectangle colors and opacity", () => {
+    const renderer = createMockRenderer();
+    const createPipeline = vi.spyOn(renderer.device, "createRenderPipeline");
+    const opaqueRange = ["#1a94ee", "#ee5a1a"];
+    const program = new RectProgram(renderer, {
+        channels: {
+            x: { value: 0, scale: identityScale() },
+            x2: { value: 1, scale: identityScale() },
+            y: { value: 0, scale: identityScale() },
+            y2: { value: 1, scale: identityScale() },
+            strokeWidth: { value: 0 },
+            minWidth: { value: 1, dynamic: true },
+            minOpacity: { value: 1, dynamic: true },
+            fill: {
+                value: [0.8, 0.8, 0.8, 1],
+                dynamic: true,
+                conditions: [
+                    {
+                        when: { selection: "picked", type: "single" },
+                        channel: {
+                            data: new Float32Array([0.6]),
+                            type: "f32",
+                            scale: thresholdScale({
+                                domain: [0.5],
+                                range: opaqueRange,
+                            }),
+                        },
+                    },
+                ],
+            },
+            uniqueId: { value: 1 },
+        },
+        selections: { picked: { type: "single" } },
+    });
+    const slots = program.getSlotHandles();
+    const state = { setPipeline: vi.fn(), setBindGroup: vi.fn() };
+    const drawsWithBlend = () => {
+        program.prepareDraw(state, {
+            firstInstance: 0,
+            instanceCount: 1,
+            sampleCount: 4,
+        });
+        const index = createPipeline.mock.results.findIndex(
+            (result) => result.value === state.setPipeline.mock.lastCall[0]
+        );
+        return !!createPipeline.mock.calls[index][0].fragment.targets[0].blend;
+    };
+
+    expect(drawsWithBlend()).toBe(false);
+    slots.scales.fill.conditions[0].setRange(["transparent", opaqueRange[1]]);
+    expect(drawsWithBlend()).toBe(true);
+    slots.scales.fill.conditions[0].setRange(opaqueRange);
+
+    slots.values.fill.set([0.8, 0.8, 0.8, 0.5]);
+    expect(drawsWithBlend()).toBe(true);
+    slots.batchUpdates(() => {
+        slots.values.fill.set([0.8, 0.8, 0.8, 1]);
+        expect(drawsWithBlend()).toBe(true);
+    });
+    expect(drawsWithBlend()).toBe(false);
+
+    slots.values.minOpacity.set(0);
+    expect(drawsWithBlend()).toBe(true);
+    slots.values.minWidth.set(0);
+    expect(drawsWithBlend()).toBe(false);
+    slots.values.minOpacity.set(2);
+    expect(drawsWithBlend()).toBe(true);
+    expect(createPipeline).toHaveBeenCalledTimes(2);
 });
