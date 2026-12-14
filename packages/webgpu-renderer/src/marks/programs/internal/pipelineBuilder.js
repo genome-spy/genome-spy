@@ -27,11 +27,12 @@ import { gpuLabel, RENDERER_GPU_OWNER } from "../../../utils/gpuLabel.js";
  * @property {GPUPrimitiveTopology} [primitiveTopology]
  * @property {GPUBindGroupLayout} [placementBindGroupLayout]
  * @property {import("../../../index.d.ts").MarkConfig["placementIndex"]} [placementIndex]
+ * @property {boolean} [specializePlacementClip]
  * @property {string} label
  *
  * @typedef {object} ProgramTemplate
  * @property {GPUBindGroupLayout} bindGroupLayout
- * @property {(sampleCount: 1 | 4) => GPURenderPipeline} getPipeline
+ * @property {(sampleCount: 1 | 4, clipToPlacement?: boolean) => GPURenderPipeline} getPipeline
  * @property {() => GPURenderPipeline} getPickPipeline
  * @property {() => import("./orderCompaction.js").OrderCompactionPipelines} [getOrderCompactionPipelines]
  * @property {{ id: number, firstBorrowerLabel: string, borrowerLabels: Set<string> }} diagnostics
@@ -46,6 +47,7 @@ import { gpuLabel, RENDERER_GPU_OWNER } from "../../../utils/gpuLabel.js";
  * @param {GPUPrimitiveTopology} primitiveTopology
  * @param {boolean} usesPlacementLayout
  * @param {boolean} usesPickingEnabledInVertex
+ * @param {boolean} specializePlacementClip
  * @returns {string}
  */
 function createDescriptorKey(
@@ -54,7 +56,8 @@ function createDescriptorKey(
     pickFormat,
     primitiveTopology,
     usesPlacementLayout,
-    usesPickingEnabledInVertex
+    usesPickingEnabledInVertex,
+    specializePlacementClip
 ) {
     return JSON.stringify([
         resourceBindings,
@@ -63,6 +66,7 @@ function createDescriptorKey(
         primitiveTopology,
         usesPlacementLayout,
         usesPickingEnabledInVertex,
+        specializePlacementClip,
     ]);
 }
 
@@ -92,9 +96,15 @@ export function buildPipelines({
     primitiveTopology = "triangle-list",
     placementBindGroupLayout,
     placementIndex,
+    specializePlacementClip = false,
     label,
 }) {
-    const { shaderCode, resourceBindings, resourceLayout } = buildMarkShader({
+    const {
+        shaderCode,
+        unclippedShaderCode,
+        resourceBindings,
+        resourceLayout,
+    } = buildMarkShader({
         compiledChannels,
         uniformLayout,
         shaderBody,
@@ -105,6 +115,7 @@ export function buildPipelines({
         scalarSlots,
         extraResources,
         placementIndex,
+        specializePlacementClip,
     });
 
     const usesPlacementLayout = Boolean(
@@ -156,7 +167,8 @@ export function buildPipelines({
         pickFormat,
         primitiveTopology,
         usesPlacementLayout,
-        usesPickingEnabledInVertex
+        usesPickingEnabledInVertex,
+        !!unclippedShaderCode
     );
 
     const code = compaction
@@ -218,10 +230,22 @@ export function buildPipelines({
         };
         /** @type {Map<1 | 4, GPURenderPipeline>} */
         const pipelines = new Map();
+        /** @type {Map<1 | 4, GPURenderPipeline>} */
+        const unclippedPipelines = new Map();
+        /** @type {GPUShaderModule | undefined} */
+        let unclippedModule;
         /** @param {1 | 4} sampleCount */
-        const getPipeline = (sampleCount) => {
-            let pipeline = pipelines.get(sampleCount);
+        const getPipeline = (sampleCount, clipToPlacement = false) => {
+            const unclipped = unclippedShaderCode && !clipToPlacement;
+            const variants = unclipped ? unclippedPipelines : pipelines;
+            let pipeline = variants.get(sampleCount);
             if (!pipeline) {
+                const shader = unclipped
+                    ? (unclippedModule ??= device.createShaderModule({
+                          label: gpuLabel(labelOwner, "unclipped shader"),
+                          code: unclippedShaderCode,
+                      }))
+                    : module;
                 pipeline = device.createRenderPipeline({
                     label: gpuLabel(
                         labelOwner,
@@ -230,9 +254,11 @@ export function buildPipelines({
                             : `${sampleCount}x render pipeline`
                     ),
                     ...common,
+                    vertex: { ...common.vertex, module: shader },
+                    fragment: { ...common.fragment, module: shader },
                     multisample: { count: sampleCount },
                 });
-                pipelines.set(sampleCount, pipeline);
+                variants.set(sampleCount, pipeline);
             }
             return pipeline;
         };

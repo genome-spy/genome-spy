@@ -252,7 +252,7 @@ fn hatchPattern(uv: vec2<f32>, halfStrokeWidth: f32, patternType: i32) -> f32 {
 }
 
 struct VSOut {
-#if defined(PLACEMENT_ENABLED)
+#if defined(PLACEMENT_CLIP_ENABLED)
     @location(15) @interpolate(flat) placementClip: vec4<f32>,
 #endif
     @builtin(position) pos: vec4<f32>,
@@ -275,7 +275,7 @@ struct VSOut {
 
 fn culledRect() -> VSOut {
     var out: VSOut;
-#if defined(PLACEMENT_ENABLED)
+#if defined(PLACEMENT_CLIP_ENABLED)
     out.placementClip = vec4<f32>(-1e9);
 #endif
     out.pos = vec4<f32>(0.0);
@@ -388,7 +388,7 @@ fn vs_main(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> VS
     let clip = localPixelToClip(vec2<f32>(px, py));
 
     var out: VSOut;
-#if defined(PLACEMENT_ENABLED)
+#if defined(PLACEMENT_CLIP_ENABLED)
     out.placementClip = placementClipBounds(i);
 #endif
     out.pos = vec4<f32>(clip, 0.0, 1.0);
@@ -486,7 +486,7 @@ fn shade(in: VSOut) -> vec4<f32> {
 
 @fragment
 fn fs_main(in: VSOut) -> @location(0) vec4<f32> {
-#if defined(PLACEMENT_ENABLED)
+#if defined(PLACEMENT_CLIP_ENABLED)
     if (!isInsidePlacementClip(in.pos, in.placementClip)) { discard; }
 #endif
     return shade(in) * select(in.opacityFactors.y, 1.0, pickingEnabled);
@@ -494,6 +494,11 @@ fn fs_main(in: VSOut) -> @location(0) vec4<f32> {
 `;
 
 export default class RectProgram extends BaseProgram {
+    /** @override @protected */
+    get specializePlacementClip() {
+        return true;
+    }
+
     /** @override * @protected
      */
     _resolveAntialiasing() {

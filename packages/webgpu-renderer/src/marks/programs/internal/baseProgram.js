@@ -493,6 +493,7 @@ export default class BaseProgram {
             primitiveTopology: this.primitiveTopology,
             placementBindGroupLayout: renderer._placementBindGroupLayout,
             placementIndex: this._placementIndex,
+            specializePlacementClip: this.specializePlacementClip,
             label: this.label,
         });
         this.#resourceLayout = resourceLayout;
@@ -671,6 +672,11 @@ export default class BaseProgram {
      * @returns {boolean}
      */
     get usesPickingEnabledInVertex() {
+        return false;
+    }
+
+    /** @protected */
+    get specializePlacementClip() {
         return false;
     }
 
@@ -1341,7 +1347,12 @@ export default class BaseProgram {
      * @param {import("../../../index.d.ts").ProgramDrawOptions} options
      */
     prepareDraw(state, options) {
-        state.setPipeline(this.#getPipeline(options.sampleCount));
+        state.setPipeline(
+            this.#getPipeline(
+                options.sampleCount,
+                !!options.placement?.clipMode
+            )
+        );
         state.setBindGroup(1, this.#bindGroup);
     }
 

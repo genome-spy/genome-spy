@@ -75,6 +75,7 @@ import {
  * @prop {Record<string, import("../../index.d.ts").ScalarSlotConfig>} [scalarSlots]
  * @prop {ExtraResourceDef[]} [extraResources]
  * @prop {import("../../index.d.ts").MarkConfig["placementIndex"]} [placementIndex]
+ * @prop {boolean} [specializePlacementClip]
  */
 
 /**
@@ -86,7 +87,7 @@ import {
 /**
  * Generated WGSL and corresponding binding/layout metadata.
  *
- * @typedef {{ shaderCode: string, resourceBindings: GPUBindGroupLayoutEntry[], resourceLayout: ResourceLayoutEntry[] }} ShaderBuildResult
+ * @typedef {{ shaderCode: string, unclippedShaderCode?: string, resourceBindings: GPUBindGroupLayoutEntry[], resourceLayout: ResourceLayoutEntry[] }} ShaderBuildResult
  */
 
 /**
@@ -107,6 +108,7 @@ export function buildMarkShader({
     scalarSlots = {},
     extraResources = [],
     placementIndex,
+    specializePlacementClip = false,
 }) {
     const { channels, channelIRs, channelNames, inputNames, cellPredicates } =
         compiledChannels;
@@ -491,6 +493,7 @@ ${clauses.join("\n")}
         definedSymbols.add("BAND_GAPS_ENABLED");
     if (placementIndex) {
         definedSymbols.add("PLACEMENT_ENABLED");
+        definedSymbols.add("PLACEMENT_CLIP_ENABLED");
         if (drawPlacement) {
             definedSymbols.add("DRAW_PLACEMENT");
         }
@@ -854,7 +857,7 @@ fn encodePickId(id: u32) -> vec4<f32> {
 
 @fragment
 fn fs_pick(in: VSOut) -> @location(0) vec4<f32> {
-#if defined(PLACEMENT_ENABLED)
+#if defined(PLACEMENT_CLIP_ENABLED)
     if (!isInsidePlacementClip(in.pos, in.placementClip)) { discard; }
 #endif
     if (in.pickId == 0u) {
@@ -1017,8 +1020,18 @@ ${shaderBody}
 ${pickFns}
 `;
 
+    const clippedShaderCode = evaluateShaderConditionals(
+        shaderCode,
+        definedSymbols
+    );
+    const unclippedShaderCode =
+        specializePlacementClip &&
+        definedSymbols.delete("PLACEMENT_CLIP_ENABLED")
+            ? evaluateShaderConditionals(shaderCode, definedSymbols)
+            : undefined;
     return {
-        shaderCode: evaluateShaderConditionals(shaderCode, definedSymbols),
+        shaderCode: clippedShaderCode,
+        unclippedShaderCode,
         resourceBindings,
         resourceLayout,
     };
