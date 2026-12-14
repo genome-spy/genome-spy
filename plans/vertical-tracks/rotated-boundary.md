@@ -113,10 +113,37 @@ track the genomic channel is x. The gene-detail and synteny examples now use
 axisLocus, which also works in the static prototype. No track source changed.
 
 The local grid initially inherited the surrounding controllers a second time.
-It now skips controller creation. With guides visible, the scatterplot and side
+The first fix skipped local controllers. With guides visible, the scatterplot and side
 histogram reported the same y value (18.64), and a drag in the scatterplot
 updated both brush fields. Picking TP53, selecting an interval, zooming and
 panning worked again. All five synteny surfaces agreed on chr9:138,004,039.
+
+## Local brushes and rulers
+
+The grid now stops controller inheritance at the rotation boundary. The
+imported track owns its own controllers. The physical wrapper still handles
+parameters from the host. This restriction applies only to controller setup.
+Expressions and filters still see outer parameters.
+
+Keep pointer capture, drag distances, hit testing and resize cursors in canvas
+coordinates. The ruler and interval controllers share two conversions in
+`scaleProjection.js`. Local x uses the vertical extent measured from the
+bottom. Local y uses the horizontal extent measured from the right. Brush hit
+testing maps the domain corners back into canvas coordinates. Generated
+overlays use the same local placement as marks.
+
+The [browser test](../../packages/core/tests/rotatedView.playwright.js) uses
+a translated 120 × 400 plot with x in [0, 100] and y in [0, 60]. At (30, 100)
+within the plot, the local ruler returned (75, 45) and the physical ruler
+returned y = 75. Dragging to (90, 300) selected x = [25, 75], y = [15, 45].
+Moving the left edge changed only the upper y bound. Translating the box
+changed both axes. Moving to the adjacent plot cleared only the local ruler.
+
+A manual WebGL check replaced the host brush with an x-only brush inside
+the RefSeq template and kept the host ruler. The local x and physical y
+rulers agreed at chr17:7,707,121. Shift-drag selected a 34,722-base interval.
+Wheel zoom halved the shared span and preserved the selected bounds. Both
+rulers still agreed at chr17:7,642,305. The template change was in memory.
 
 ## Decision and remaining risks
 
@@ -126,17 +153,17 @@ original meanings. The cost moves into several shared systems. Deleting the
 wrapper also requires removing hooks in view creation, scale registration and
 lookup, measurement, navigation, alignment, drawing and picking.
 
-1. **Input ownership.** The physical host handles input. Selections declared
-   inside the imported spec have no local controller. Decide whether to reject
-   them or support a local brush with inverse pointer mapping. Test a genuine
-   two-dimensional local selection before claiming general rotation. Explicit
-   left-axis titles can still turn upside down.
+1. **Input ownership.** Local and physical rulers coexist. Two brushes
+   competing for the same gesture, touch interaction inside the rotated
+   track and brush behavior across chromosome gaps need separate checks.
+   Explicit left-axis titles can still turn upside down.
 2. **Other renderers.** Canvas2D resets transforms for offscreen opacity groups.
    WebGPU passes viewport and scissor rectangles to a separate renderer that
    would need the local basis too. Check hybrid SVG raster runs, moving clips
    and the common WebGL shader cost before proposing a permanent contract.
 3. **Ownership.** Check bookmarks, imported parameter overrides, inherited
    configuration, lazy readiness and discarded subtrees. The probe rejects
-   explicit root x scales and assumes a single rotated unit or layer with guides. Nested rotation and scrolling remain untested.
+   explicit root x scales and assumes a single rotated unit or layer with
+   guides. Nested rotation and scrolling remain untested.
 
 Keep the switch internal. No new grammar, migration or release.

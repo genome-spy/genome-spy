@@ -1,5 +1,7 @@
 import { expect, test } from "playwright/test";
 
+test.use({ reducedMotion: "reduce" });
+
 test("WebGL rotates a clipped track, including point sprites and picking", async ({
     page,
     baseURL,
@@ -122,4 +124,128 @@ test("WebGL rotates a clipped track, including point sprites and picking", async
     expect(result.id).toBe("target");
     expect(result.rule).toEqual([false, true, true]);
     expect(result.widths[1]).toBeGreaterThan(result.widths[0] + 4);
+});
+
+test("a rotated XY brush and ruler keep local channels alongside a physical ruler", async ({
+    page,
+    baseURL,
+}) => {
+    await page.goto(baseURL + "/");
+    const { x, y } = await page.evaluate(async () => {
+        const { default: GenomeSpy } = await import("/genomeSpy.js");
+        const host = globalThis.document.createElement("div");
+        globalThis.document.body.replaceChildren(host);
+        const engine = (globalThis.engine = new GenomeSpy(
+            host,
+            {
+                data: { values: [{ pos: 10, score: 10 }] },
+                params: [
+                    {
+                        name: "physical",
+                        ruler: { encodings: ["y"], display: "none" },
+                    },
+                ],
+                scales: { y: { type: "linear", domain: [0, 100] } },
+                templates: {
+                    track: {
+                        name: "local",
+                        height: 120,
+                        params: [
+                            { name: "cross", ruler: { encodings: ["x", "y"] } },
+                            {
+                                name: "box",
+                                select: {
+                                    type: "interval",
+                                    encodings: ["x", "y"],
+                                },
+                            },
+                        ],
+                        mark: "point",
+                        encoding: {
+                            x: {
+                                field: "pos",
+                                type: "quantitative",
+                                axis: null,
+                            },
+                            y: {
+                                field: "score",
+                                type: "quantitative",
+                                scale: { domain: [0, 60] },
+                                axis: null,
+                            },
+                        },
+                    },
+                },
+                spacing: 10,
+                hconcat: [
+                    {
+                        width: 50,
+                        mark: "point",
+                        encoding: {
+                            y: {
+                                field: "pos",
+                                type: "quantitative",
+                                axis: null,
+                            },
+                        },
+                    },
+                    {
+                        name: "side",
+                        import: { template: "track", transpose: true },
+                    },
+                ],
+                height: 400,
+            },
+            { renderer: "webgl" }
+        ));
+        engine.viewFactory.options.probeRotation = true;
+        if (!(await engine.launch())) throw new Error("Launch failed");
+        const plot = engine.viewRoot.findDescendantByName("side").coords;
+        const canvas = host.querySelector("canvas").getBoundingClientRect();
+        return { x: plot.x + canvas.x, y: plot.y + canvas.y };
+    });
+    const read = () =>
+        page.evaluate(() => {
+            const engine = globalThis.engine;
+            const local =
+                engine.viewRoot.findDescendantByName("local").paramRuntime;
+            return {
+                cross: local.getValue("cross").values,
+                box: local.getValue("box").intervals,
+                physical: engine.getParam("physical").getValue().values.y,
+            };
+        });
+    const drag = async (a, b, c, d) => {
+        await page.mouse.move(x + a, y + b);
+        await page.mouse.down();
+        await page.mouse.move(x + c, y + d, { steps: 4 });
+        await page.mouse.up();
+    };
+    try {
+        // Local x runs bottom to top, local y runs right to left.
+        await page.mouse.move(x + 30, y + 100);
+        await expect
+            .poll(read)
+            .toMatchObject({ cross: { x: 75, y: 45 }, physical: 75 });
+        await drag(30, 100, 90, 300);
+        await expect
+            .poll(read)
+            .toMatchObject({ box: { x: [25, 75], y: [15, 45] } });
+        // Resizing the left edge changes only the upper bound of local y.
+        await drag(30, 200, 15, 200);
+        await expect
+            .poll(read)
+            .toMatchObject({ box: { x: [25, 75], y: [15, 52.5] } });
+        await drag(60, 200, 75, 150);
+        await page.mouse.move(x - 30, y + 200);
+        await expect
+            .poll(read)
+            .toEqual({
+                cross: { x: null, y: null },
+                physical: 50,
+                box: { x: [37.5, 87.5], y: [7.5, 45] },
+            });
+    } finally {
+        await page.evaluate(() => globalThis.engine.destroy());
+    }
 });

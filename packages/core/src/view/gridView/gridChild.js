@@ -243,8 +243,7 @@ export default class GridChild {
             });
         }
 
-        // The physical wrapper already owns inherited input controllers.
-        if (!hasChromeAncestor(view) && !layoutParent.options.rotatedRoot) {
+        if (!hasChromeAncestor(view)) {
             this.#setupIntervalSelection();
             this.#setupRulers();
         }
@@ -348,6 +347,8 @@ export default class GridChild {
         const seen = new Set();
 
         for (const owner of this.view.getDataAncestors()) {
+            // The physical wrapper already handles controllers outside the local grid.
+            if (owner === this.layoutParent && this.rotated) break;
             for (const [paramName, param] of owner.paramRuntime.paramConfigs) {
                 if (seen.has(paramName)) {
                     continue;
@@ -463,12 +464,17 @@ export default class GridChild {
         }
     }
 
+    get rotated() {
+        return this.layoutParent.options.rotatedRoot;
+    }
+
     get context() {
         return this.layoutParent.context;
     }
 
     /** @param {import("../layout/point.js").default} _point */
     getInteractionCoords(_point) {
+        if (this.rotated) return this.view.coords;
         const bounds = this.coords.snapshot();
         return bounds.width > 0 && bounds.height > 0
             ? bounds
@@ -553,7 +559,7 @@ export default class GridChild {
             if (!props.orient) {
                 // A local right axis turns into a top axis with an upright title.
                 const orientations =
-                    this.layoutParent.options.rotatedRoot && channel === "y"
+                    this.rotated && channel === "y"
                         ? CHANNEL_ORIENTS[channel].toReversed()
                         : CHANNEL_ORIENTS[channel];
                 props.orient = orientations.find((orient) => !axes[orient]);

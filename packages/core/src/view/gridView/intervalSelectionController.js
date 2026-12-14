@@ -12,6 +12,7 @@ import {
 } from "../../utils/interactionConfig.js";
 import { startPointerDrag } from "../../utils/pointerDrag.js";
 import { isExprRef } from "../../paramRuntime/paramUtils.js";
+import { screenAxis, scaleFraction } from "../scaleProjection.js";
 import Point from "../layout/point.js";
 import Rectangle from "../layout/rectangle.js";
 import {
@@ -39,6 +40,7 @@ const MIN_TRANSLATE_SPAN_PX = 3;
  * @property {import("../containerView.js").default} layoutParent
  * @property {import("../../types/viewContext.js").default} context
  * @property {{ horizontal: boolean, getScale: () => import("../../scales/legendGradientMapping.js").NormalizedPositionScale | undefined, getDomain: () => [number, number], setDragActive: (active: boolean, creating: boolean) => void }} [ramp]
+ * @property {boolean} [rotated]
  * @property {boolean} [captureInteractions]
  * @property {(point: Point) => Rectangle | undefined} getInteractionCoords
  * @property {(name: string, point: Point) => boolean} [ownsInteraction]
@@ -326,9 +328,13 @@ export class IntervalSelectionController {
                 ramp?.setDragActive(translating, creating);
             }
         };
+        const { rotated } = this.host;
         const axisFor = (
             /** @type {import("../../spec/parameter.js").IntervalSelectionChannel} */ channel
-        ) => ((ramp ? ramp.horizontal : channel === "x") ? "x" : "y");
+        ) => {
+            if (ramp) return ramp.horizontal ? "x" : "y";
+            return screenAxis(channel, rotated);
+        };
 
         /**
          * @param {import("../../spec/parameter.js").IntervalSelectionChannel} channel
@@ -339,7 +345,7 @@ export class IntervalSelectionController {
             const axis = axisFor(channel);
             const size = axis === "x" ? coords.width : coords.height;
             const fraction = (position - coords[axis]) / size;
-            const normalized = axis === "x" ? fraction : 1 - fraction;
+            const normalized = scaleFraction(axis, fraction, rotated);
             if (!ramp) {
                 return invertScalePosition(
                     scaleResolutions[channel].getScale(),
@@ -431,7 +437,7 @@ export class IntervalSelectionController {
                         /** @type {import("../../genome/scaleIndex.js").ScaleIndex} */ (
                             scale
                         ).gapMapping(
-                            axis === "x"
+                            axisFor(axis) === "x"
                                 ? projectionCoords.width
                                 : projectionCoords.height
                         );
@@ -446,12 +452,13 @@ export class IntervalSelectionController {
                 return scale(interval[bound]);
             };
 
-            const mapCorner = (/** @type {0 | 1} */ bound) =>
-                projectionCoords.denormalizePoint(
-                    positionOf("x", bound),
-                    positionOf("y", bound),
-                    true
-                );
+            const mapCorner = (/** @type {0 | 1} */ bound) => {
+                const x = positionOf("x", bound);
+                const y = positionOf("y", bound);
+                return rotated
+                    ? projectionCoords.denormalizePoint(1 - y, x, true)
+                    : projectionCoords.denormalizePoint(x, y, true);
+            };
 
             // Keep the domain order alongside the rectangle's screen order.
             const lower = mapCorner(0);
