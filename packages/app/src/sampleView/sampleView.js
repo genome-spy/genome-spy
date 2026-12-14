@@ -779,21 +779,13 @@ export default class SampleView extends ContainerView {
 
             event.stopPropagation();
         };
-        this.#sidebarView.addInteractionListener(
-            "wheel",
-            stopSidebarZoomInteraction,
-            true
-        );
-        this.#sidebarView.addInteractionListener(
-            "mousedown",
-            stopSidebarZoomInteraction,
-            true
-        );
-        this.#sidebarView.addInteractionListener(
-            "touchgesture",
-            stopSidebarZoomInteraction,
-            true
-        );
+        for (const type of ["wheel", "mousedown", "touchgesture"]) {
+            this.#sidebarView.addInteractionListener(
+                type,
+                stopSidebarZoomInteraction,
+                true
+            );
+        }
 
         this.#gridChild.scrollbars.vertical = new Scrollbar(
             this.#gridChild,
