@@ -98,6 +98,9 @@ function resolveRasterCell(occurrences, mark, datum, point, facetId) {
                   options.sampleFacetRenderingOptions
               )
             : coords;
+        const frame = options.rotationFrame?.presented();
+        const x = frame ? frame.y2 - point.y : point.x;
+        const y = frame ? point.x - frame.x : point.y;
         let index = -1;
         visitRasterTiles(
             mark,
@@ -111,7 +114,7 @@ function resolveRasterCell(occurrences, mark, datum, point, facetId) {
                     columns,
                     rows,
                     triangle
-                )(point.x, point.y);
+                )(x, y);
             }
         );
         if (

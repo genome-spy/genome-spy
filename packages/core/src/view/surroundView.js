@@ -1,3 +1,4 @@
+import RotatedView, { localTrackChannel } from "./rotatedView.js";
 import GridView from "./gridView/gridView.js";
 import Grid from "./layout/grid.js";
 import { refreshMeasurements } from "./layout/measure.js";
@@ -182,6 +183,7 @@ export default class SurroundView extends GridView {
                     inheritEncoding: true,
                     collapseWhenEmpty: true,
                     alignedChannel: aligned,
+                    surroundSide: side,
                     resolutionBoundaryChannels: [perpendicular],
                     childSpecValidator: (spec) =>
                         this.#validatePlot(spec, side),
@@ -590,9 +592,10 @@ export default class SurroundView extends GridView {
             if (!(view instanceof UnitView) || isInChromeSubtree(view)) {
                 return;
             }
+            const local = localTrackChannel(view, channel);
             for (const encoded of /** @type {const} */ ([
-                channel,
-                channel === "x" ? "x2" : "y2",
+                local,
+                local === "x" ? "x2" : "y2",
             ])) {
                 const def = findChannelDefWithScale(
                     view.mark.encoding[encoded]
@@ -658,7 +661,11 @@ export default class SurroundView extends GridView {
                 if (!view.isConfiguredVisible() || isInChromeSubtree(view)) {
                     return VISIT_SKIP;
                 }
-                if (view instanceof UnitView || view instanceof SurroundView) {
+                if (
+                    view instanceof UnitView ||
+                    view instanceof SurroundView ||
+                    view instanceof RotatedView
+                ) {
                     const plot = view.getAlignmentCoords(channel);
                     if (
                         Math.abs(plot[channel] - center[channel]) > tolerance ||
@@ -670,7 +677,11 @@ export default class SurroundView extends GridView {
                             view
                         );
                     }
-                    if (view instanceof SurroundView) return VISIT_SKIP;
+                    if (
+                        view instanceof SurroundView ||
+                        view instanceof RotatedView
+                    )
+                        return VISIT_SKIP;
                 }
             });
         }

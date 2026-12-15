@@ -57,13 +57,14 @@ export default class WebGLRasterMark {
     #bounds = createVisibleBounds(0, 0, undefined);
 
     #dpr = 1;
-    #pixelOffset = 0;
+    #pixelOffset = [0, 0];
     #picking = false;
 
     /** @type {ReturnType<typeof createRasterPaintShader>} */
     #paint;
 
     #target = [0, 0];
+    #turn = [0, 0, 0];
     #tileUniforms = {
         uRect: [0, 0, 0, 0],
         uAnchor: [0, 0, 0, 0],
@@ -265,6 +266,7 @@ export default class WebGLRasterMark {
      * @param {import("../../../types/rendering.js").ClipOptions} [_cullClip]
      * @param {number} [pixelOffset]
      * @param {{width: number, height: number}} [framebufferSize]
+     * @param {import("../../../types/rendering.js").RenderingOptions["rotationFrame"]} [rotationFrame]
      */
     setViewport(
         canvasSize,
@@ -273,24 +275,32 @@ export default class WebGLRasterMark {
         clip,
         _cullClip,
         pixelOffset = RASTER_COORDINATE_OFFSET,
-        framebufferSize
+        framebufferSize,
+        rotationFrame
     ) {
-        coords = coords.presented();
-        this.#coords = coords;
+        const frame = rotationFrame?.presented();
+        this.#turn[0] = frame ? frame.x * dpr : 0;
+        this.#turn[1] = frame ? frame.y2 * dpr : 0;
+        this.#turn[2] = frame ? 1 : 0;
+        this.#coords = coords.presented();
         this.#bounds = createVisibleBounds(
-            canvasSize.width,
-            canvasSize.height,
+            frame?.height ?? canvasSize.width,
+            frame?.width ?? canvasSize.height,
             presentClip(clip)
         );
         this.#dpr = dpr;
-        this.#pixelOffset = pixelOffset;
+        this.#pixelOffset[0] = frame ? -pixelOffset : pixelOffset;
+        this.#pixelOffset[1] = pixelOffset;
         const gl = this.gl;
         this.#target[0] = framebufferSize?.width ?? gl.drawingBufferWidth;
         this.#target[1] = framebufferSize?.height ?? gl.drawingBufferHeight;
         gl.viewport(0, 0, this.#target[0], this.#target[1]);
         gl.disable(gl.SCISSOR_TEST);
-        setUniforms(this.#programInfo, { uTarget: this.#target });
-        return coords.isDefined();
+        setUniforms(this.#programInfo, {
+            uTarget: this.#target,
+            uTurn: this.#turn,
+        });
+        return this.#coords.isDefined();
     }
 
     /** @param {MarkRenderingOptions} options */
@@ -366,7 +376,7 @@ export default class WebGLRasterMark {
      */
     #setAxis(axis, start, span, count, lo, hi) {
         const { uRect, uAnchor, uCellsPerPixel } = this.#tileUniforms;
-        start += this.#pixelOffset;
+        start += this.#pixelOffset[axis];
         const end = start + span;
         const first = Math.max(lo, Math.min(start, end));
         const last = Math.min(hi, Math.max(start, end));

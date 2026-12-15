@@ -1,4 +1,5 @@
 uniform vec2 uTarget;
+uniform vec3 uTurn; // Physical origin in pixels and a quarter-turn flag.
 uniform vec4 uAnchor; // Pixel coordinates in xy, cell indices in zw.
 uniform vec2 uCellsPerPixel;
 uniform float uOpacity;
@@ -21,6 +22,7 @@ vec4 sampleRow(ivec2 firstCell, int secondColumn, float weight) {
 
 void main() {
     vec2 pixel = vec2(gl_FragCoord.x, uTarget.y - gl_FragCoord.y);
+    if (uTurn.z != 0.0) pixel = vec2(uTurn.y - pixel.y, pixel.x - uTurn.x);
     ivec2 lastCell = textureSize(uCells, 0) - 1;
     if (uTriangle.y != 0.0) {
         if (any(lessThan(pixel, uTriangleClip.xy)) || any(greaterThanEqual(pixel, uTriangleClip.zw))) discard;

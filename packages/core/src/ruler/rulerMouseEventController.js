@@ -7,7 +7,11 @@ import {
     validateEventType,
 } from "../utils/interactionConfig.js";
 import Point from "../view/layout/point.js";
-import { getRulerProjectionCoords } from "../view/scaleProjection.js";
+import {
+    getRulerProjectionCoords,
+    screenAxis,
+    scaleFraction,
+} from "../view/scaleProjection.js";
 import { ViewInteractionListenerTracker } from "../view/viewInteractionListenerTracker.js";
 import { createRulerValue } from "./rulerValue.js";
 import { normalizeRulerCoordinate } from "./rulerCoordinate.js";
@@ -252,20 +256,15 @@ export class RulerMouseEventController {
         )
     ) {
         const value = createRulerValue(this.channels);
-        const normalizedPoint = projectionCoords.normalizePoint(
-            point.x,
-            point.y,
-            true
-        );
-
+        const fractions = projectionCoords.normalizePoint(point.x, point.y);
+        const { rotated } = this.gridChild;
         for (const channel of this.channels) {
+            const axis = screenAxis(channel, rotated);
             const scaleResolution = this.scaleResolutions[channel];
             const coordinate = invertScalePosition(
                 scaleResolution.getScale(),
-                channel === "x" ? normalizedPoint.x : normalizedPoint.y,
-                channel === "x"
-                    ? projectionCoords.width
-                    : projectionCoords.height
+                scaleFraction(axis, fractions[axis], rotated),
+                axis === "x" ? projectionCoords.width : projectionCoords.height
             );
             value.values[channel] = normalizeRulerCoordinate(
                 coordinate,

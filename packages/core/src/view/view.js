@@ -1540,9 +1540,12 @@ export default class View {
         if (options.firstFacet) {
             this.facetCoords.clear();
         }
+        // Picking and exported bounds are physical, including individual guides.
+        const visible = clipViewBounds(coords, normalizeClipOptions(options));
+        const frame = options.rotationFrame;
         this.facetCoords.set(
             options.facetId,
-            clipViewBounds(coords, normalizeClipOptions(options))
+            frame ? visible.turnIn(frame) : visible
         );
 
         if (
@@ -1682,6 +1685,14 @@ export default class View {
                 view.resolutions[type][
                     /** @type {keyof View["resolutions"][T]} */ (primary)
                 ];
+            if (
+                !resolution &&
+                type === "scale" &&
+                primary === "x" &&
+                view.options.rotatedRoot
+            ) {
+                return view.dataParent.#getResolution("y", type);
+            }
             if (resolution || view.isResolutionBoundary(primary))
                 return resolution;
         }

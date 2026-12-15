@@ -122,9 +122,10 @@ export default class SoftwarePickingViewRenderingContext extends ViewRenderingCo
             mark.properties.clip,
             coords
         );
+        const frame = options.rotationFrame?.presented();
         const visibleBounds = createVisibleBounds(
-            this.width,
-            this.height,
+            frame?.height ?? this.width,
+            frame?.width ?? this.height,
             markClip
         );
         if (!hasVisibleArea(visibleBounds)) {
@@ -162,7 +163,8 @@ export default class SoftwarePickingViewRenderingContext extends ViewRenderingCo
                     visibleBounds.x1,
                     visibleBounds.y1,
                     visibleBounds.x2,
-                    visibleBounds.y2
+                    visibleBounds.y2,
+                    frame
                 );
                 renderMarkSoftwarePicking(mark, {
                     rasterizer,

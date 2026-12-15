@@ -1,0 +1,71 @@
+{
+  "description": "Cytobands and RefSeq genes on both axes",
+  "assembly": "hg38",
+
+  "surround": {
+    "left": {
+      "baseUrl": "docs/examples/genomic-data/",
+      "views": [
+        {
+          "name": "leftBands",
+          "import": { "url": "cytobands.json", "transpose": true }
+        },
+        {
+          "name": "leftGenes",
+          "import": { "url": "scored-refSeq-genes.json", "transpose": true }
+        }
+      ]
+    },
+    "top": {
+      "baseUrl": "docs/examples/genomic-data/",
+      "views": [
+        { "name": "topBands", "import": { "url": "cytobands.json" } },
+        { "name": "topGenes", "import": { "url": "scored-refSeq-genes.json" } }
+      ]
+    }
+  },
+
+  "scales": {
+    "x": {
+      "domain": [
+        { "chrom": "chr17", "pos": 500000 },
+        { "chrom": "chr17", "pos": 11500000 }
+      ]
+    },
+    "y": {
+      "domain": [
+        { "chrom": "chr17", "pos": 500000 },
+        { "chrom": "chr17", "pos": 11500000 }
+      ]
+    }
+  },
+
+  "spec": {
+    "height": 380,
+    "data": { "lazy": { "type": "axisGenome", "channel": "x" } },
+    "mark": { "type": "rule", "clip": true, "tooltip": null, "color": "#579" },
+    "encoding": {
+      "x": { "field": "continuousStart", "type": "locus" },
+      "x2": { "field": "continuousEnd" },
+      "y": { "field": "continuousStart", "type": "locus" },
+      "y2": { "field": "continuousEnd" }
+    },
+    "view": { "stroke": "#c2cbd2" },
+    "axes": {
+      "x": { "orient": "top", "title": null },
+      "y": { "orient": "right", "title": null }
+    }
+  },
+
+  "config": {
+    "axisBottom": {
+      "domain": false,
+      "labels": false,
+      "ticks": false,
+      "chromLabels": false,
+      "chromTicks": false,
+      "maxExtent": 0,
+      "minExtent": 0
+    }
+  }
+}

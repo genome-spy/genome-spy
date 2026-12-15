@@ -1,0 +1,66 @@
+{
+  "description": [
+    "Vertical genome browser at TP53",
+    "Pan or zoom vertically. Shift-drag to brush a genomic interval across the tracks."
+  ],
+  "assembly": "hg38",
+  "scales": {
+    "y": {
+      "type": "locus",
+      "domain": [
+        { "chrom": "chr17", "pos": 7593000 },
+        { "chrom": "chr17", "pos": 7743000 }
+      ]
+    }
+  },
+  "resolve": { "scale": { "y": "shared" } },
+  "params": [
+    {
+      "name": "position",
+      "ruler": {
+        "encodings": ["y"],
+        "mark": { "stroke": "#465f78", "strokeDash": [3, 3] }
+      }
+    },
+    { "name": "region", "select": { "type": "interval", "encodings": ["y"] } }
+  ],
+  "spacing": 5,
+  "hconcat": [
+    {
+      "import": {
+        "url": "docs/examples/genomic-data/cytobands.json",
+        "transpose": true
+      },
+      "config": {
+        "axisLocus": {
+          "domain": false,
+          "labels": false,
+          "ticks": false,
+          "chromLabels": false,
+          "chromTicks": false,
+          "minExtent": 0,
+          "maxExtent": 0
+        }
+      }
+    },
+    {
+      "import": {
+        "url": "docs/examples/genomic-data/scored-refSeq-genes.json",
+        "transpose": true
+      },
+      "config": {
+        "axisLocus": {
+          "domain": false,
+          "labels": false,
+          "ticks": false,
+          "chromLabels": false,
+          "chromTicks": false,
+          "minExtent": 0,
+          "maxExtent": 0
+        }
+      }
+    },
+    { "import": { "url": "core/vertical-tracks/gc.json", "transpose": true } }
+  ],
+  "height": { "grow": 1, "minPx": 540 }
+}

@@ -68,6 +68,10 @@ inset: 0;
 user-select: none;
 pointer-events: none;
 
+> div {
+container-type: size;
+}
+
 div {
 position: absolute;
 display: flex;
@@ -91,15 +95,28 @@ opacity: 0.5;
 &.error {
 opacity: 0.8;
 color: firebrick;
+white-space: pre-line;
+overflow-wrap: anywhere;
+}
+
+&:not(.error) {
+white-space: nowrap;
+
+@container (width < 120px) and (height >= 120px) {
+rotate: -90deg;
+}
+
+@container (width < 120px) and (height < 120px) {
+padding: 2px;
+
+> span {
+display: none;
+}
+}
 }
 
 > * {
 display: block;
-}
-
-> span {
-white-space: pre-line;
-overflow-wrap: anywhere;
 }
 
 .percentage {

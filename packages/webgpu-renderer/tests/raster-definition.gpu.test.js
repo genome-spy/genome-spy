@@ -336,6 +336,21 @@ test("raster footprints filter encoded colors through zoom and selection", async
 
         const sample = async () => (await renderPixels(mark, [[16, 32]]))[0];
         const first = await sample();
+        // Follow the same asymmetric pixel center (16.5, 32.5) through each turn.
+        const turned = [];
+        for (const [orientation, point] of /** @type {const} */ ([
+            ["rotate-90-ccw", [32, 47]],
+            ["rotate-180", [47, 31]],
+            ["rotate-90-cw", [31, 16]],
+        ])) {
+            const [pixel] = await renderPixels(
+                mark,
+                [[...point]],
+                undefined,
+                orientation
+            );
+            turned.push(pixel);
+        }
         mark.series.replace(data(0.75, 32.75, 0.75, 64.75));
         const moved = await sample();
         mark.series.replace(data(16, 17, 32, 33));
@@ -343,11 +358,13 @@ test("raster footprints filter encoded colors through zoom and selection", async
         const validation = await finish();
         return {
             pixels: [first, moved, minified],
+            turned,
             validation,
         };
     });
 
     expect(result.validation).toBeUndefined();
+    for (const pixel of result.turned) expect(pixel).toEqual(result.pixels[0]);
     const weights = [
         [0.1875, 0.0625, 0.5625, 0.8125],
         [0.5625, 0.1875, 0.1875, 0.9375],

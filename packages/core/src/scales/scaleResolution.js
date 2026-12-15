@@ -48,7 +48,7 @@ import {
     QUANTITATIVE,
 } from "./scaleResolutionConstants.js";
 
-import { isSecondaryChannel } from "../encoder/encoder.js";
+import { getPrimaryChannel, isSecondaryChannel } from "../encoder/encoder.js";
 import { getCachedOrCall, invalidate } from "../utils/propertyCacher.js";
 import { resolveUrl } from "../utils/url.js";
 import { orderResolutionMembers } from "./resolutionMemberOrder.js";
@@ -1108,6 +1108,10 @@ export default class ScaleResolution {
             const props = resolveScalePropsBase({
                 channel: this.channel,
                 dataType: this.type,
+                reverseQuantitativeY:
+                    !this.direct &&
+                    this.#resolutionView.dataParent?.options
+                        .reverseQuantitativeY,
                 orderedMembers: this.#getOrderedMembers(),
                 viewLevelScaleProps: this.#viewLevelScaleProps,
                 isExplicitDomain: this.isDomainDefinedExplicitly(),
@@ -1805,7 +1809,9 @@ export default class ScaleResolution {
             .map(
                 (m) =>
                     m.view.layoutCoords?.[
-                        this.channel === "x" ? "width" : "height"
+                        getPrimaryChannel(m.channel) === "x"
+                            ? "width"
+                            : "height"
                     ]
             )
             .filter((len) => len > 0);

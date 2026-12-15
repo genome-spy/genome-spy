@@ -39,6 +39,7 @@ function createMinimalGridChild() {
     });
     const layoutParent = /** @type {any} */ ({
         context: {},
+        options: {},
         spec: {},
     });
 

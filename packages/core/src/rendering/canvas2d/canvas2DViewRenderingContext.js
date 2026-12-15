@@ -28,6 +28,9 @@ export default class Canvas2DViewRenderingContext extends ViewRenderingContext {
     /** @type {CanvasViewStackEntry[]} */
     #viewStack = [];
 
+    /** @type {import("../../view/layout/rectangle.js").default | undefined} */
+    #rotationFrame;
+
     /** @type {WeakSet<import("../../view/view.js").default>} */
     #preparedViews = new WeakSet();
 
@@ -128,6 +131,7 @@ export default class Canvas2DViewRenderingContext extends ViewRenderingContext {
      */
     pushView(view, coords) {
         coords = coords.presented();
+        if (view.options?.rotatedRoot) this.#rotationFrame = this.currentCoords;
         if (this.paint && !this.#preparedViews.has(view)) {
             view.onBeforeRender();
             this.#preparedViews.add(view);
@@ -139,11 +143,14 @@ export default class Canvas2DViewRenderingContext extends ViewRenderingContext {
                 : view.getOpacity();
         if (this.paint && opacity > 0 && opacity !== 1) {
             const clip = getViewClipFlags(view);
+            // Opacity targets are always canvas-aligned. Each mark applies
+            // the turn only while painting into the current target.
+            const frame = this.#rotationFrame;
             const bounds = normalizeOffscreenBounds(
-                coords,
+                frame ? coords.turnIn(frame) : coords,
                 this.devicePixelRatio,
                 this.#targetBounds,
-                clip
+                frame ? { clipX: clip.clipY, clipY: clip.clipX } : clip
             );
             const context = acquireOpacityLayer(
                 this.#opacityLayers,
@@ -175,6 +182,7 @@ export default class Canvas2DViewRenderingContext extends ViewRenderingContext {
      */
     popView(view) {
         const entry = this.#viewStack.pop();
+        if (view.options?.rotatedRoot) this.#rotationFrame = undefined;
         if (entry?.view !== view) {
             throw new Error(
                 "Unbalanced Canvas2D view rendering context stack."
@@ -249,9 +257,12 @@ export default class Canvas2DViewRenderingContext extends ViewRenderingContext {
             mark.properties.clip,
             coords
         );
+        const frame = this.#rotationFrame;
+        const localWidth = frame?.height ?? this.width;
+        const localHeight = frame?.width ?? this.height;
         const visibleBounds = createVisibleBounds(
-            this.width,
-            this.height,
+            localWidth,
+            localHeight,
             markClip
         );
         if (!hasVisibleArea(visibleBounds)) {
@@ -266,12 +277,13 @@ export default class Canvas2DViewRenderingContext extends ViewRenderingContext {
 
         const context = this.context;
         context.save();
+        if (frame) context.transform(0, -1, 1, 0, frame.x, frame.y2);
         if (markClip) {
             const rect = markClip.rect;
             const x = markClip.clipX ? rect.x : 0;
             const y = markClip.clipY ? rect.y : 0;
-            const width = markClip.clipX ? rect.width : this.width;
-            const height = markClip.clipY ? rect.height : this.height;
+            const width = markClip.clipX ? rect.width : localWidth;
+            const height = markClip.clipY ? rect.height : localHeight;
             context.beginPath();
             context.rect(x, y, width, height);
             context.clip();
@@ -382,7 +394,7 @@ export default class Canvas2DViewRenderingContext extends ViewRenderingContext {
 /**
  * Rounds a logical view rectangle outwards and clips it to its parent target.
  *
- * @param {import("../../view/layout/rectangle.js").default} coords
+ * @param {CanvasPhysicalBounds} coords
  * @param {number} devicePixelRatio
  * @param {CanvasPhysicalBounds} parent
  * @param {{clipX: boolean, clipY: boolean}} clip

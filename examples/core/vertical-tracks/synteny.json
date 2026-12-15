@@ -1,0 +1,139 @@
+{
+  "description": [
+    "Synteny with vertical human annotations",
+    "Mouse coordinates increase to the right and human coordinates increase upwards. Hover over the matrix or a track to trace a human position.",
+    "Data source: http://bioinfo.konkuk.ac.kr/synteny_portal/"
+  ],
+  "assembly": "hg38",
+  "spacing": 5,
+  "params": [{ "name": "humanCursor" }],
+  "scales": {
+    "x": { "type": "locus", "assembly": "mm10" },
+    "y": { "type": "locus", "assembly": "hg38" }
+  },
+  "spec": {
+    "name": "synteny",
+    "view": { "stroke": "lightgray" },
+    "data": { "url": "data/synteny-hg38-mm10.tsv" },
+    "params": [
+      {
+        "name": "mouseCursor",
+        "persist": false,
+        "ruler": {
+          "encodings": ["x"],
+          "mark": { "stroke": "#34485b", "strokeDash": [3, 3] }
+        }
+      },
+      {
+        "name": "humanCursor",
+        "push": "outer",
+        "persist": false,
+        "ruler": {
+          "encodings": ["y"],
+          "mark": { "stroke": "#34485b", "strokeDash": [3, 3] }
+        }
+      }
+    ],
+    "mark": { "type": "rule", "strokeCap": "round", "size": 2 },
+    "encoding": {
+      "x": {
+        "chrom": "mm10_chrom",
+        "pos": "mm10_start",
+        "type": "locus",
+        "title": "Mouse (mm10)",
+        "axis": { "chromGrid": true, "chromGridColor": "#bbb" }
+      },
+      "x2": { "chrom": "mm10_chrom", "pos": "mm10_end" },
+      "y": {
+        "chrom": "hg38_chrom",
+        "pos": "hg38_start",
+        "type": "locus",
+        "title": "Human (hg38)",
+        "axis": {
+          "chromGrid": true,
+          "chromGridColor": "#bbb",
+          "orient": "right",
+          "titlePadding": 22
+        }
+      },
+      "y2": { "chrom": "hg38_chrom", "pos": "hg38_end" },
+      "color": { "field": "mm10_chrom", "type": "nominal", "legend": null }
+    },
+    "width": { "grow": 1, "minPx": 460 },
+    "height": { "grow": 1, "minPx": 530 }
+  },
+  "surround": {
+    "left": [
+      {
+        "import": {
+          "url": "docs/examples/genomic-data/cytobands.json",
+          "transpose": true
+        },
+        "params": [
+          {
+            "name": "humanCursor",
+            "push": "outer",
+            "persist": false,
+            "ruler": {
+              "encodings": ["y"],
+              "mark": { "stroke": "#34485b", "strokeDash": [3, 3] }
+            }
+          }
+        ],
+        "config": {
+          "axisLocus": {
+            "domain": false,
+            "labels": false,
+            "ticks": false,
+            "chromLabels": false,
+            "chromTicks": false,
+            "minExtent": 0,
+            "maxExtent": 0
+          }
+        }
+      },
+      {
+        "import": {
+          "url": "docs/examples/genomic-data/scored-refSeq-genes.json",
+          "transpose": true
+        },
+        "params": [
+          {
+            "name": "humanCursor",
+            "push": "outer",
+            "persist": false,
+            "ruler": {
+              "encodings": ["y"],
+              "mark": { "stroke": "#34485b", "strokeDash": [3, 3] }
+            }
+          }
+        ],
+        "config": {
+          "axisLocus": {
+            "domain": false,
+            "labels": false,
+            "ticks": false,
+            "chromLabels": false,
+            "chromTicks": false,
+            "minExtent": 0,
+            "maxExtent": 0
+          }
+        }
+      },
+      {
+        "import": { "url": "core/vertical-tracks/gc.json", "transpose": true },
+        "params": [
+          {
+            "name": "humanCursor",
+            "push": "outer",
+            "persist": false,
+            "ruler": {
+              "encodings": ["y"],
+              "mark": { "stroke": "#34485b", "strokeDash": [3, 3] }
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

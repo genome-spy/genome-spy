@@ -304,19 +304,18 @@ export default class BufferedViewRenderingContext extends ViewRenderingContext {
             // Change program, set common uniforms (mark properties, shared domains)
             this.#batch.push(...prepareOperations);
 
-            /** @type {import("../../view/layout/rectangle.js").default} */
-            let previousCoords;
-            /** @type {import("../../types/rendering.js").ClipOptions | undefined} */
-            let previousClip;
-            /** @type {import("../../types/rendering.js").ClipOptions | undefined} */
-            let previousCullClip;
+            /** @type {BufferedRenderingRequest | undefined} */
+            let previous;
             for (const request of drawableRequests) {
                 const coords = request.coords;
                 // Render each facet
                 if (
-                    !coords.sharesPresentation(previousCoords) ||
-                    !clipOptionsEqual(request.clip, previousClip) ||
-                    !clipOptionsEqual(request.cullClip, previousCullClip)
+                    !previous ||
+                    request.options.rotationFrame !==
+                        previous.options.rotationFrame ||
+                    !coords.sharesPresentation(previous.coords) ||
+                    !clipOptionsEqual(request.clip, previous.clip) ||
+                    !clipOptionsEqual(request.cullClip, previous.cullClip)
                 ) {
                     this.#batch.push(
                         ifEnabled(() => {
@@ -328,7 +327,8 @@ export default class BufferedViewRenderingContext extends ViewRenderingContext {
                                 request.clip,
                                 request.cullClip,
                                 this.#pixelOffset,
-                                this.#framebufferInfo
+                                this.#framebufferInfo,
+                                request.options.rotationFrame
                             );
                         })
                     );
@@ -346,9 +346,7 @@ export default class BufferedViewRenderingContext extends ViewRenderingContext {
                       }
                     : callback;
                 this.#batch.push(ifEnabledAndVisible(draw));
-                previousCoords = request.coords;
-                previousClip = request.clip;
-                previousCullClip = request.cullClip;
+                previous = request;
             }
         }
     }

@@ -2,6 +2,7 @@ import { cloneWithSpecOrigin, inheritSpecOrigin } from "../utils/specOrigin.js";
 // eslint-disable-next-line no-unused-vars
 import View from "./view.js";
 
+import RotatedView from "./rotatedView.js";
 import UnitView from "./unitView.js";
 import LayerView from "./layerView.js";
 import ConcatView from "./concatView.js";
@@ -257,6 +258,7 @@ export class ViewFactory {
     ) {
         /** @type {ViewSpec} */
         let viewSpec;
+        let rotate = false;
         const importScopeName = isImportSpec(spec)
             ? (spec.name ?? null)
             : undefined;
@@ -284,10 +286,49 @@ export class ViewFactory {
                 throw new Error("Invalid import: " + JSON.stringify(spec));
             }
 
+            rotate = spec.import.transpose === true;
+            if (rotate) {
+                if (getResolvedTriangleDirection(dataParent)) {
+                    throw new ViewError(
+                        "Cannot transpose under an inherited triangle projection.",
+                        dataParent
+                    );
+                }
+                if (
+                    !layoutParent ||
+                    layoutParent instanceof LayerView ||
+                    layoutParent
+                        .getLayoutAncestors()
+                        .some((parent) => parent instanceof RotatedView) ||
+                    (!isLayerSpec(importedSpec) && !isUnitSpec(importedSpec)) ||
+                    importedSpec.width != null ||
+                    importedSpec.viewportWidth != null ||
+                    importedSpec.viewportHeight != null ||
+                    importedSpec.scales?.x ||
+                    getTriangleDirection(importedSpec)
+                ) {
+                    throw new ViewError(
+                        "Transposition requires a flexible Cartesian unit or layered track in its own plot sharing the host y scale.",
+                        dataParent
+                    ).withSpecLocation(spec, ["import", "transpose"]);
+                }
+                const local = importedSpec;
+                importedSpec = inheritSpecOrigin(local, {
+                    layer: [local],
+                    zindex: local.zindex,
+                    visible:
+                        typeof local.visible === "boolean"
+                            ? local.visible
+                            : undefined,
+                });
+                // A visibility expression may refer to local parameters.
+                if (spec.visible != null || typeof local.visible === "boolean")
+                    delete local.visible;
+                applyParamsToImportedSpec(importedSpec, spec, local);
+            } else {
+                applyParamsToImportedSpec(importedSpec, spec);
+            }
             validator?.(importedSpec);
-
-            applyParamsToImportedSpec(importedSpec, spec);
-
             viewSpec = importedSpec;
         } else {
             viewSpec = spec;
@@ -342,14 +383,23 @@ export class ViewFactory {
             };
         }
 
-        const view = this.createView(
-            viewSpec,
-            context,
-            layoutParent,
-            dataParent,
-            defaultName,
-            options
-        );
+        const view = rotate
+            ? new RotatedView(
+                  /** @type {LayerSpec} */ (viewSpec),
+                  context,
+                  layoutParent,
+                  dataParent,
+                  defaultName,
+                  options
+              )
+            : this.createView(
+                  viewSpec,
+                  context,
+                  layoutParent,
+                  dataParent,
+                  defaultName,
+                  options
+              );
 
         try {
             validatePlotAspectRatio(view);
@@ -458,8 +508,13 @@ function findTemplate(name, view) {
 /**
  * @param {ViewSpec} importedSpec
  * @param {import("../spec/view.js").ImportSpec} importSpec
+ * @param {ViewSpec} [local] Original track inside a rotation boundary.
  */
-function applyParamsToImportedSpec(importedSpec, importSpec) {
+function applyParamsToImportedSpec(
+    importedSpec,
+    importSpec,
+    local = importedSpec
+) {
     if (importSpec.name != null) {
         importedSpec.name = importSpec.name;
     }
@@ -472,10 +527,7 @@ function applyParamsToImportedSpec(importedSpec, importSpec) {
         importedSpec.zindex = importSpec.zindex;
     }
 
-    importedSpec.config = resolveImportedSpecConfig(
-        importSpec.config,
-        importedSpec.config
-    );
+    local.config = resolveImportedSpecConfig(importSpec.config, local.config);
 
     const params = isArray(importSpec.params)
         ? importSpec.params
@@ -490,23 +542,13 @@ function applyParamsToImportedSpec(importedSpec, importSpec) {
         return;
     }
 
-    importedSpec.params ??= [];
-
-    // Replace overridden parameters
+    // Existing parameters belong to the imported scope. New controls use
+    // displayed coordinates on the outer plot.
     for (const param of params) {
-        const index = importedSpec.params.findIndex(
-            (p) => p.name == param.name
-        );
-        if (index >= 0) {
-            importedSpec.params[index] = param;
-        }
-    }
-
-    // Add missing parameters
-    for (const param of params) {
-        if (!importedSpec.params.some((p) => p.name == param.name)) {
-            importedSpec.params.push(param);
-        }
+        const index =
+            local.params?.findIndex((p) => p.name === param.name) ?? -1;
+        if (index >= 0) local.params[index] = param;
+        else (importedSpec.params ??= []).push(param);
     }
 }
 

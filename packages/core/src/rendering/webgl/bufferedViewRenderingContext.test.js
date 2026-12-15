@@ -135,6 +135,9 @@ describe("BufferedViewRenderingContext", () => {
         context.renderMark(mark, { placement });
         context.pushView(view, coords);
         context.renderMark(mark, { placement });
+        // The same local viewport can be placed in a different physical frame.
+        const frame = Rectangle.create(30, 40, 10, 20);
+        context.renderMark(mark, { placement, rotationFrame: frame });
         context.render();
 
         expect(draws).toBe(0);
@@ -143,15 +146,20 @@ describe("BufferedViewRenderingContext", () => {
         dataAvailable = true;
         context.render();
 
-        expect(draws).toBe(2);
+        expect(draws).toBe(3);
         expect(gl.clearColor).toHaveBeenLastCalledWith(0, 0, 0, 0);
         expect(prepareRender).toHaveBeenCalledWith({
             picking: false,
             placement,
         });
-        expect(setViewport).toHaveBeenCalledOnce();
+        expect(setViewport).toHaveBeenCalledTimes(2);
+        expect(setViewport.mock.calls.map((call) => call[7])).toContain(frame);
         expect(setViewport.mock.calls[0][5]).toBe(0);
-        expect(markAdapter.prepareMarks).toHaveBeenCalledWith([mark, mark]);
+        expect(markAdapter.prepareMarks).toHaveBeenCalledWith([
+            mark,
+            mark,
+            mark,
+        ]);
         expect(markAdapter.synchronize).toHaveBeenCalledWith(new Set([entry]));
 
         // Refreshing paint colors must reuse the existing placement batch.
@@ -161,7 +169,7 @@ describe("BufferedViewRenderingContext", () => {
         context.setClearColor("transparent");
         context.render();
         expect(gl.clearColor).toHaveBeenLastCalledWith(0, 0, 0, 0);
-        expect(draws).toBe(6);
+        expect(draws).toBe(9);
         expect(markAdapter.prepareMarks).toHaveBeenCalledOnce();
     });
 

@@ -192,6 +192,17 @@ export default class Rectangle {
         return this.#offset(x, y, 0, 0);
     }
 
+    /** Map local bounds to a counterclockwise quarter-turn frame.
+     * @param {Rectangle} frame
+     */
+    turnIn(frame) {
+        const result = Rectangle.create(0, 0, 0, 0);
+        turn(result, this, frame);
+        return this.#projection || frame.#projection
+            ? result.#project({ rect: this, other: frame, combine: turn })
+            : result;
+    }
+
     /** @param {Rectangle} origin */
     translateBy(origin) {
         if (!origin.#projection) return this.translate(origin.x, origin.y);
@@ -347,6 +358,14 @@ function replace(out, rect, props) {
     out.y = props.y ?? rect.y;
     out.width = props.width ?? rect.width;
     out.height = props.height ?? rect.height;
+}
+
+/** @type {Combine} */
+function turn(out, rect, frame) {
+    out.x = frame.x + rect.y;
+    out.y = frame.y + frame.height - rect.x2;
+    out.width = rect.height;
+    out.height = rect.width;
 }
 
 /** @type {Combine} */

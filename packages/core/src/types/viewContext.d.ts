@@ -30,6 +30,12 @@ export interface Hover {
 export type DataLoadingStatus = "loading" | "complete" | "error";
 
 export interface ViewOptions {
+    /** Local horizontal root inside a rotated plot. */
+    rotatedRoot?: boolean;
+    /** Placement of an implicit surround concat. */
+    surroundSide?: import("../spec/view.js").Side;
+    /** Default direction of a rotated plot's local quantitative y scale. */
+    reverseQuantitativeY?: boolean;
     /**
      * Batch registration when building several views that share existing scales.
      * Seed one map with the initialized shared resolutions and empty arrays, and

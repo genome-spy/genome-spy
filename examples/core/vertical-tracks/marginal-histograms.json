@@ -1,0 +1,163 @@
+{
+  "description": [
+    "Brushing penguins with marginal histograms",
+    "Drag in the scatterplot to compare the selected penguins (teal) with the full distribution (pale bars). Hover over a histogram to trace its bins across the plot.",
+    "Data: Gorman KB, Williams TD, Fraser WR (2014) Ecological Sexual Dimorphism and Environmental Variability within a Community of Antarctic Penguins (Genus Pygoscelis). PLoS ONE 9(3): e90081. doi:10.1371/journal.pone.0090081"
+  ],
+  "data": { "url": "vega-datasets/penguins.json" },
+  "transform": [
+    {
+      "type": "filter",
+      "expr": "isValid(datum['Beak Length (mm)']) && isValid(datum['Beak Depth (mm)'])"
+    },
+    { "type": "collect" }
+  ],
+  "params": [
+    { "name": "brush" },
+    { "name": "columnCursor" },
+    { "name": "rowCursor" }
+  ],
+  "scales": { "x": { "domain": [30, 60] }, "y": { "domain": [13, 22] } },
+  "spacing": 5,
+  "spec": {
+    "name": "beaks",
+    "params": [
+      {
+        "name": "brush",
+        "push": "outer",
+        "select": { "type": "interval", "encodings": ["x", "y"] },
+        "value": { "x": [37, 47], "y": [16, 20] }
+      },
+      {
+        "name": "columnCursor",
+        "push": "outer",
+        "persist": false,
+        "ruler": {
+          "encodings": ["x"],
+          "mark": { "stroke": "#b04d28", "strokeDash": [4, 3] }
+        }
+      },
+      {
+        "name": "rowCursor",
+        "push": "outer",
+        "persist": false,
+        "ruler": {
+          "encodings": ["y"],
+          "mark": { "stroke": "#b04d28", "strokeDash": [4, 3] }
+        }
+      }
+    ],
+    "mark": { "type": "point", "size": 35, "opacity": 0.72 },
+    "encoding": {
+      "x": { "field": "Beak Length (mm)", "type": "quantitative" },
+      "y": {
+        "field": "Beak Depth (mm)",
+        "type": "quantitative",
+        "axis": { "orient": "right" }
+      },
+      "color": {
+        "condition": { "param": "brush", "value": "#247879" },
+        "value": "#c5d5d9"
+      }
+    }
+  },
+  "surround": {
+    "top": {
+      "transform": [
+        {
+          "type": "formula",
+          "expr": "floor(datum['Beak Length (mm)'] / 2) * 2",
+          "as": "start"
+        },
+        { "type": "formula", "expr": "datum.start + 2", "as": "end" }
+      ],
+      "views": [
+        {
+          "name": "length-histogram",
+          "params": [
+            {
+              "name": "columnCursor",
+              "push": "outer",
+              "persist": false,
+              "ruler": {
+                "encodings": ["x"],
+                "mark": { "stroke": "#b04d28", "strokeDash": [4, 3] }
+              }
+            }
+          ],
+          "import": { "template": "bars" }
+        }
+      ]
+    },
+    "left": {
+      "transform": [
+        {
+          "type": "formula",
+          "expr": "floor(datum['Beak Depth (mm)'])",
+          "as": "start"
+        },
+        { "type": "formula", "expr": "datum.start + 1", "as": "end" }
+      ],
+      "views": [
+        {
+          "name": "depth-histogram",
+          "params": [
+            {
+              "name": "rowCursor",
+              "push": "outer",
+              "persist": false,
+              "ruler": {
+                "encodings": ["y"],
+                "mark": { "stroke": "#b04d28", "strokeDash": [4, 3] }
+              }
+            }
+          ],
+          "import": { "template": "bars", "transpose": true }
+        }
+      ]
+    }
+  },
+  "templates": {
+    "bars": {
+      "height": 90,
+      "encoding": {
+        "x": { "field": "start", "type": "quantitative", "axis": null },
+        "x2": { "field": "end" },
+        "y": {
+          "field": "count",
+          "type": "quantitative",
+          "scale": { "zero": true },
+          "axis": { "title": null, "tickCount": 3 }
+        }
+      },
+      "layer": [
+        {
+          "transform": [{ "type": "aggregate", "groupby": ["start", "end"] }],
+          "mark": {
+            "type": "rect",
+            "color": "#d7e4e6",
+            "stroke": "white",
+            "strokeWidth": 1
+          }
+        },
+        {
+          "transform": [
+            {
+              "type": "filter",
+              "param": "brush",
+              "fields": { "x": "Beak Length (mm)", "y": "Beak Depth (mm)" }
+            },
+            { "type": "aggregate", "groupby": ["start", "end"] }
+          ],
+          "mark": {
+            "type": "rect",
+            "color": "#247879",
+            "stroke": "white",
+            "strokeWidth": 1
+          },
+          "name": "selected"
+        }
+      ]
+    }
+  }
+}

@@ -1299,6 +1299,15 @@ export type DrawCommand = {
      * Defaults to the full logical canvas.
      */
     viewport?: DrawRect;
+    /**
+     * Turn the completed draw inside its canvas-space viewport. Defaults to
+     * "identity". Either 90-degree turn exchanges local width and height.
+     * A 180-degree turn preserves both dimensions.
+     * Scale ranges and visibleRange stay local. Scissors and scope bounds stay
+     * in canvas coordinates. Placement rectangles and clipToPlacement axes
+     * are relative to the local draw before rotation.
+     */
+    orientation?: "identity" | "rotate-90-ccw" | "rotate-180" | "rotate-90-cw";
     /** Logical-pixel clipping rectangle in canvas coordinates. Defaults to the full canvas. */
     scissor?: DrawRect;
     /** Optional directional culling bounds in logical pixels. Point marks use quad overlap. */
