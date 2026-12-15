@@ -110,8 +110,12 @@ BA, BB, CA, CB, CC. The result has two arrays.
 Vectors in a group must have equal lengths. Numeric strings are accepted. Nulls,
 blank strings and nonnumeric or nonfinite readings are skipped. A pair with
 fewer than two shared readings or no variation in either sensor among those
-readings gets `NaN`. The number of pairs grows quadratically, so each group can
-have at most 1,024 vectors.
+readings gets `NaN`.
+
+For a group of `n` vectors, each output array holds `n × (n + 1) / 2` entries.
+Doubling the group size roughly quadruples the output size and computation
+time. Doubling the vector length also doubles the work per pair. For large
+datasets, filter the rows or load a smaller data window before aggregating.
 
 If each row holds a single reading, first [sort](collect.md) by time and collect
 each sensor's readings. Include one row per sensor at every time, using an

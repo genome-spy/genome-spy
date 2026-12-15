@@ -56,11 +56,6 @@ function measurement(value) {
  * @param {boolean} squared
  */
 export function pearsonMatrix(vectors, squared) {
-    if (vectors.length > 1024)
-        throw new Error(
-            "Pearson matrices support at most 1024 vectors per group."
-        );
-
     /** @type {boolean[]} */
     const complete = new Array(vectors.length).fill(true);
     const series = vectors.map((vector, i) => {

@@ -18,13 +18,13 @@ and regular-grid layout can wait for concrete use cases.
 - Verified aligned rows and sorted, collected observations. Both paths use
   pairwise finite readings and the same packed lower triangle for `value`
   (Float64Array) and `count` (Uint32Array). Tested missing data, constant
-  vectors, extreme scales, input limits and group order.
+  vectors, extreme scales, group order and a group of 1,025 vectors.
 - Checked the
   [Pan-UKB recipe](https://github.com/genome-spy/genomespy-dataset-recipes/blob/ec3fc6e524993e2b872427d7bbbf00739abec907/recipes/pan-ukb-ldl-gwas/specs/overview.json#L44-L62)
   locally with #841 and #842. Replace the last `values` with `pearsonR2Matrix`,
   name the result `ld` and drop the `pairwise` step. The largest group had 622
-  rows, below the 1,024 limit. Leave the decision about retaining matrices
-  across revisits to #843.
+  rows. Applications can bound the work by filtering or windowing the input.
+  Leave the decision about retaining matrices across revisits to #843.
 
 ## Local measurements
 

@@ -93,7 +93,20 @@ test("Pearson counts include shared observations even when correlation is undefi
     });
 });
 
-test("Pearson matrices reject invalid vectors and oversized groups", () => {
+test("Pearson matrices include all pairs in groups larger than 1,024 rows", () => {
+    const aggregate = createAggregate({
+        fields: ["v"],
+        ops: ["pearsonRMatrix"],
+        as: ["r"],
+    });
+    const rows = Array.from({ length: 1025 }, () => ({ v: [1, 2] }));
+    const [row] = runRows(aggregate, rows);
+
+    expect(row.r).toHaveProperty("value.length", 525_825);
+    expect(row.r).toHaveProperty("count.length", 525_825);
+});
+
+test("Pearson matrices reject invalid vectors", () => {
     const aggregate = createAggregate({
         fields: ["v"],
         ops: ["pearsonRMatrix"],
@@ -101,9 +114,6 @@ test("Pearson matrices reject invalid vectors and oversized groups", () => {
     expect(() => runRows(aggregate, [{ v: "123" }])).toThrow("array");
     expect(() => runRows(aggregate, [{ v: [0] }, { v: [1, 2] }])).toThrow(
         "equal lengths"
-    );
-    expect(() => runRows(aggregate, Array(1025).fill({ v: [1] }))).toThrow(
-        "1024"
     );
 });
 
