@@ -9,6 +9,13 @@ import { TextureCompositor, TransientTexturePool } from "./renderGroups.js";
 import RenderPassState from "./renderPassState.js";
 import { createSharedScale } from "./marks/programs/internal/sharedScale.js";
 
+// Index is the number of counterclockwise quarter turns.
+const ORIENTATIONS = [
+    "identity",
+    "rotate-90-ccw",
+    "rotate-180",
+    "rotate-90-cw",
+];
 const TRANSPARENT = { r: 0, g: 0, b: 0, a: 0 };
 
 /**
@@ -573,12 +580,15 @@ export class Renderer {
     #stageDrawGlobals(draw, target, picking, compactionScissor) {
         const { floats, integers } = this.#globalUniformStaging;
         const { width, height, dpr } = this._globals;
-        const { viewport, visibleRange, rotated } = draw;
+        const { viewport, visibleRange, turns } = draw;
+        const swap = turns % 2;
         // Express the canvas and active attachment in the draw's axes. This
         // keeps clipping and pixel arithmetic local until the final projection.
-        if (rotated && compactionScissor) {
+        if (turns && compactionScissor) {
             compactionScissor = localRect(
                 compactionScissor,
+                turns,
+                width * dpr,
                 height * dpr,
                 this.#localBounds
             );
@@ -611,17 +621,23 @@ export class Renderer {
         floats[offset + 8] = cullX ? 1 : 0;
         floats[offset + 9] = cullY ? 1 : 0;
         integers[offset + 10] = draw.firstInstance;
-        integers[offset + 11] = rotated ? 1 : 0;
+        integers[offset + 11] = turns;
         floats[offset + 12] = viewport.x;
         floats[offset + 13] = viewport.y;
-        floats[offset + 14] = rotated ? height : width;
-        floats[offset + 15] = rotated ? width : height;
+        floats[offset + 14] = swap ? height : width;
+        floats[offset + 15] = swap ? width : height;
         integers[offset + 16] = draw.placement?.index ?? 0;
         integers[offset + 17] = draw.placement?.clipMode ?? 0;
         integers[offset + 18] = draw.placement?.count ?? 0;
         integers[offset + 19] = picking ? 0 : draw.orderPass;
-        const attachment = rotated
-            ? localRect(target, height * dpr, this.#localBounds)
+        const attachment = turns
+            ? localRect(
+                  target,
+                  turns,
+                  width * dpr,
+                  height * dpr,
+                  this.#localBounds
+              )
             : target;
         floats[offset + 20] = attachment.x / dpr;
         floats[offset + 21] = attachment.y / dpr;
@@ -1120,8 +1136,8 @@ export class Renderer {
         }
 
         const { orientation = "identity" } = command;
-        const rotated = orientation === "rotate-90-ccw";
-        if (!rotated && orientation !== "identity") {
+        const turns = ORIENTATIONS.indexOf(orientation);
+        if (turns < 0) {
             throw new RendererError("Unknown draw orientation: " + orientation);
         }
         const viewport = { ...(command.viewport ?? canvas) };
@@ -1191,26 +1207,25 @@ export class Renderer {
                 const rectangles = set._rectangles;
                 // Placement rectangles and clip axes are local to the draw.
                 // Convert to normalized canvas axes before intersecting scissors.
-                const u = rectangles[base],
-                    v = rectangles[base + 1];
-                const w = rectangles[base + 2],
-                    h = rectangles[base + 3];
+                const bounds = this.#localBounds;
+                bounds.x = rectangles[base];
+                bounds.y = rectangles[base + 1];
+                bounds.width = rectangles[base + 2];
+                bounds.height = rectangles[base + 3];
+                if (turns) localRect(bounds, 4 - turns, 1, 1);
                 const clip = placement.clipToPlacement;
-                const clipX = clip.includes(rotated ? "y" : "x");
-                const clipY = clip.includes(rotated ? "x" : "y");
+                const clipX = clip.includes(turns % 2 ? "y" : "x");
+                const clipY = clip.includes(turns % 2 ? "x" : "y");
                 scissor = intersectRects(scissor, {
                     x: clipX
-                        ? viewport.x + (rotated ? v : u) * viewport.width
+                        ? viewport.x + bounds.x * viewport.width
                         : canvas.x,
                     y: clipY
-                        ? viewport.y +
-                          (rotated ? 1 - u - w : v) * viewport.height
+                        ? viewport.y + bounds.y * viewport.height
                         : canvas.y,
-                    width: clipX
-                        ? (rotated ? h : w) * viewport.width
-                        : canvas.width,
+                    width: clipX ? bounds.width * viewport.width : canvas.width,
                     height: clipY
-                        ? (rotated ? w : h) * viewport.height
+                        ? bounds.height * viewport.height
                         : canvas.height,
                 });
             }
@@ -1223,15 +1238,14 @@ export class Renderer {
         if (scissor.width <= 0 || scissor.height <= 0) {
             return undefined;
         }
+        if (turns) localRect(viewport, turns, canvas.width, canvas.height);
         return {
             type: /** @type {"draw"} */ ("draw"),
             requiredSampleCount: mark.antialiasing === "multisample" ? 4 : 1,
             uniformIndex,
             markId,
-            rotated,
-            viewport: rotated
-                ? localRect(viewport, canvas.height, viewport)
-                : viewport,
+            turns,
+            viewport,
             scissor,
             visibleRange: normalizeVisibleRange(command.visibleRange, canvas),
             firstInstance: resolvedRange.firstInstance,
@@ -1990,7 +2004,7 @@ function wrapMethod(target, name, before) {
  *   type: "draw",
  *   requiredSampleCount: 1 | 4,
  *   markId: import("./index.d.ts").MarkId,
- *   rotated: boolean,
+ *   turns: number,
  *   viewport: import("./index.d.ts").DrawRect,
  *   scissor: import("./index.d.ts").DrawRect,
  *   visibleRange: import("./index.d.ts").DrawVisibleRange,
@@ -2139,16 +2153,22 @@ function normalizeVisibleRange(visibleRange, canvas) {
 }
 
 /**
- * Inverse of a counterclockwise quarter turn in top-left pixel coordinates.
+ * Map canvas bounds back to local axes. Input and output may alias.
  * @param {import("./index.d.ts").DrawRect} rect
- * @param {number} canvasHeight In the same units as rect.
- * @param {import("./index.d.ts").DrawRect} out
+ * @param {number} turns Counterclockwise quarter turns.
+ * @param {number} canvasWidth
+ * @param {number} canvasHeight
+ * @param {import("./index.d.ts").DrawRect} [out]
  */
-function localRect({ x, y, width, height }, canvasHeight, out) {
-    out.x = canvasHeight - y - height;
-    out.y = x;
-    out.width = height;
-    out.height = width;
+function localRect(rect, turns, canvasWidth, canvasHeight, out = rect) {
+    let { x, y, width, height } = rect;
+    if (turns === 2 || turns === 3) x = canvasWidth - x - width;
+    if (turns === 1 || turns === 2) y = canvasHeight - y - height;
+    const swap = turns % 2;
+    out.x = swap ? y : x;
+    out.y = swap ? x : y;
+    out.width = swap ? height : width;
+    out.height = swap ? width : height;
     return out;
 }
 

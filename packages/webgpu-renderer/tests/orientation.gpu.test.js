@@ -153,7 +153,21 @@ test("local placement clips turn with retained draws and instances", async ({
             set.replace({ rectangles: new Float32Array([0, 0, 0.5, 0.25]) });
             renderer.render(frame);
             const moved = await renderer.pick(26, 104);
-            results.push({ pixels, hits, moved });
+            // The moved placement occupies the bottom right after a half
+            // turn and the top right after a clockwise turn.
+            draw.orientation = "rotate-180";
+            renderer.render(frame);
+            const half = [
+                await renderer.pick(66, 134),
+                await renderer.pick(44, 134),
+            ];
+            draw.orientation = "rotate-90-cw";
+            renderer.render(frame);
+            const clockwise = [
+                await renderer.pick(78, 48),
+                await renderer.pick(78, 84),
+            ];
+            results.push({ pixels, hits, moved, half, clockwise });
             set.replace({
                 rectangles: new Float32Array([0.25, 0.5, 0.5, 0.25]),
             });
@@ -166,5 +180,7 @@ test("local placement clips turn with retained draws and instances", async ({
             pixels: [true, true, false],
             hits: [42, 42, null],
             moved: 42,
+            half: [42, null],
+            clockwise: [42, null],
         });
 });

@@ -23,11 +23,21 @@ that frame.
 
 ## Turning a draw
 
+Choose an orientation for each draw. The local origin lands at a different
+corner of the viewport for each turn.
+
+| Orientation          | Local origin | Local x increases |
+| -------------------- | ------------ | ----------------- |
+| `identity` (default) | Top left     | Right             |
+| `rotate-90-ccw`      | Bottom left  | Up                |
+| `rotate-180`         | Bottom right | Left              |
+| `rotate-90-cw`       | Top right    | Down              |
+
 A retained mark can appear in both a horizontal and a vertical panel. These
-draws use the same local coordinates, 240 pixels across and 60 pixels down.
-The second draw turns the entire geometry a quarter turn counterclockwise.
-A right-pointing triangle points up and its local origin moves to the bottom
-left of the second viewport.
+draws use the same local coordinates, 240 pixels across and 60 pixels down. The
+second draw turns the entire geometry a quarter turn counterclockwise. A
+right-pointing triangle points up and its local origin moves to the bottom left
+of the second viewport.
 
 ```js
 renderer.render({
@@ -45,8 +55,8 @@ renderer.render({
 Specify scale ranges and directional visibility in local pixels. Keep the
 viewport, scissor, compositing bounds and picking coordinates in canvas pixels.
 A draw does not rescale retained pixel ranges to fit a new panel. Placement
-rectangles and clipping axes turn with the mark. For example, clipping to
-local `"x"` limits the vertical extent of a quarter-turned placement.
+rectangles and clipping axes turn with the mark. For example, clipping to local
+`"x"` limits the vertical extent of a quarter-turned placement.
 
 ## Reusing marks across panels
 

@@ -879,7 +879,7 @@ struct Globals {
     logicalVisibleRect: vec4<f32>,
     cullByVisibleRange: vec2<f32>,
     firstInstance: u32,
-    quarterTurn: u32,
+    quarterTurns: u32,
     viewportOrigin: vec2<f32>,
     canvasSize: vec2<f32>,
     placementIndex: u32,
@@ -894,12 +894,17 @@ struct Globals {
 
 // Fragment positions are relative to the active attachment in device pixels.
 fn localTargetPixel(position: vec2<f32>) -> vec2<f32> {
-    return select(position, vec2<f32>(globals.renderTargetSize.x * globals.dpr - position.y, position.x), globals.quarterTurn != 0u);
+    let size = globals.renderTargetSize * globals.dpr;
+    let turns = globals.quarterTurns;
+    let p = select(position, position.yx, (turns & 1u) != 0u);
+    let flip = vec2<bool>(turns == 1u || turns == 2u, turns >= 2u);
+    return select(p, size - p, flip);
 }
 
 fn targetUnitToClip(unit: vec2<f32>) -> vec2<f32> {
     let clip = unit * vec2<f32>(2.0, -2.0) + vec2<f32>(-1.0, 1.0);
-    return select(clip, vec2<f32>(-clip.y, clip.x), globals.quarterTurn != 0u);
+    let p = select(clip, vec2<f32>(-clip.y, clip.x), (globals.quarterTurns & 1u) != 0u);
+    return select(p, -p, globals.quarterTurns >= 2u);
 }
 
 // A draw can extend past its logical viewport. Project into the active attachment.
