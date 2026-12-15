@@ -6,15 +6,21 @@
     "left": {
       "baseUrl": "docs/examples/genomic-data/",
       "views": [
-        { "import": { "url": "cytobands.json", "transpose": true } },
-        { "import": { "url": "scored-refSeq-genes.json", "transpose": true } }
+        {
+          "name": "leftBands",
+          "import": { "url": "cytobands.json", "transpose": true }
+        },
+        {
+          "name": "leftGenes",
+          "import": { "url": "scored-refSeq-genes.json", "transpose": true }
+        }
       ]
     },
     "top": {
       "baseUrl": "docs/examples/genomic-data/",
       "views": [
-        { "import": { "url": "cytobands.json" } },
-        { "import": { "url": "scored-refSeq-genes.json" } }
+        { "name": "topBands", "import": { "url": "cytobands.json" } },
+        { "name": "topGenes", "import": { "url": "scored-refSeq-genes.json" } }
       ]
     }
   },
