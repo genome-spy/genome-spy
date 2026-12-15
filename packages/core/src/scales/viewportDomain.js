@@ -200,8 +200,14 @@ export function getViewportConstraints(
  */
 function* getViewportAxes(member, targetResolution) {
     for (const channel of primaryPositionalChannels) {
-        const resolution = member.view.getScaleResolution(channel);
+        const resolution = member.view.getEncodingScaleResolution(channel);
         if (resolution && resolution !== targetResolution) {
+            if (member.view.hasMixedScales(channel))
+                throw new Error(
+                    "Viewport domains cannot combine different endpoint scales on " +
+                        channel +
+                        "."
+                );
             yield { channel, resolution };
         }
     }

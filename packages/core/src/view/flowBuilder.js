@@ -3,10 +3,10 @@ import {
     isChromPosDef,
     isFieldDef,
     isPositionalChannel,
+    isSecondaryChannel,
     getPrimaryChannel,
     isExprDef,
 } from "../encoder/encoder.js";
-import { group } from "d3-array";
 import { invalidate } from "../utils/propertyCacher.js";
 import { VISIT_SKIP } from "./view.js";
 import { isFacetSpec } from "./viewSpecGuards.js";
@@ -80,131 +80,76 @@ export function collectSubtreeViews(root, viewFilter) {
  * @param {import("./unitView.js").default} view
  */
 export function linearizeLocusAccess(view) {
-    /**
-     * @typedef {import("../spec/channel.js").Channel} Channel
-     * @typedef {import("../spec/channel.js").Encoding} Encoding
-     */
+    /** @typedef {import("../spec/transform.js").LinearizeGenomicCoordinateParams & {pos: string[], offset: number[], as: string[]}} Linearize */
 
-    /** @type {import("../spec/transform.js").LinearizeGenomicCoordinateParams[]} */
+    /** @type {{resolution: import("../scales/scaleResolution.js").default, spec: Linearize}[]} */
     const transforms = [];
-
     /** @type {Record<string, any>} */
     const rewrittenEncoding = {};
+    const configured = view.getEncoding();
 
-    // Use mark.encoding so we see the same channel defs that encoders consume,
-    // including inherited channels and mark defaults. Keep the configured
-    // encoding too so we can avoid rewriting synthesized channels (e.g., x2
-    // introduced by mark defaults/fixups).
-    const encoding = view.mark.encoding;
-    const configuredEncoding = view.getEncoding();
+    /** @param {string} field */
+    const strip = (field) => field.replace(/[^A-Za-z0-9_]/g, "");
 
-    /** @type {{ channel: Channel, chromPosDef: import("../spec/channel.js").ChromPosDef}[]} */
-    const channelsAndChromPosDefs = [];
-
-    // Optimize the number of transforms. Use only a single transform for positions
-    // that share the chromosome field and channel.
-    for (const [c, channelDef] of Object.entries(encoding)) {
-        const channel = /** @type {Channel} */ (c);
+    for (const [channel, def] of Object.entries(view.mark.encoding)) {
+        // Leave implicit secondary endpoints to mark normalization.
         if (
-            getPrimaryChannel(channel) !== channel &&
-            !(channel in configuredEncoding)
-        ) {
+            !isPositionalChannel(channel) ||
+            Array.isArray(def) ||
+            !isChromPosDef(def) ||
+            (isSecondaryChannel(channel) && !configured[channel])
+        )
             continue;
-        }
 
-        if (
-            isPositionalChannel(channel) &&
-            !Array.isArray(channelDef) &&
-            isChromPosDef(channelDef)
-        ) {
-            channelsAndChromPosDefs.push({ channel, chromPosDef: channelDef });
+        const { chrom, pos, offset } = def;
+        const suffix = view.neighborScales.size || offset ? "_" + channel : "";
+        const field = `_linearized_${strip(chrom)}_${strip(pos ?? "")}${suffix}`;
+        /** @type {Record<string, any>} */
+        const rewritten = { ...(configured[channel] ?? def), field };
+        delete rewritten.chrom;
+        delete rewritten.pos;
+        if (def.type) rewritten.type ??= def.type;
+        rewrittenEncoding[channel] = rewritten;
+
+        // At most four positions. Only batch positions using the same assembly mapping.
+        const resolution = view.getEncodingScaleResolution(channel);
+        let transform = transforms.find(
+            (t) => t.spec.chrom === chrom && t.resolution === resolution
+        );
+        if (!transform) {
+            transform = {
+                resolution,
+                spec: {
+                    type: "linearizeGenomicCoordinate",
+                    channel: /** @type {"x" | "y"} */ (
+                        getPrimaryChannel(channel)
+                    ),
+                    chrom,
+                    pos: [],
+                    offset: [],
+                    as: [],
+                },
+            };
+            transforms.push(transform);
         }
+        transform.spec.pos.push(pos);
+        transform.spec.offset.push(offset ?? 0);
+        transform.spec.as.push(field);
     }
 
-    // Nngh. group uses InternMap but doesn't have a way to define an interning function.
-    // Have to use multi-level grouping.
-    const grouped = group(
-        channelsAndChromPosDefs,
-        (d) => /** @type {"x" | "y"} */ (getPrimaryChannel(d.channel)),
-        (d) => d.chromPosDef.chrom
-    );
-
-    for (const [primaryChan, chromAndStuff] of grouped.entries()) {
-        for (const [chrom, chanChromPos] of chromAndStuff.entries()) {
-            /** @type {string[]} */
-            const pos = [];
-            /** @type {string[]} */
-            const as = [];
-            /** @type {number[]} */
-            const offset = [];
-
-            for (const { channel, chromPosDef } of chanChromPos) {
-                /** @param {string} str */
-                const strip = (str) => str.replace(/[^A-Za-z0-9_]/g, "");
-                const linearizedField = [
-                    "_linearized_",
-                    strip(chromPosDef.chrom),
-                    "_",
-                    strip(chromPosDef.pos),
-                ].join("");
-
-                // Prefer using the spec directly because getEncoding() returns inherited props too.
-                // TODO: I think this is not robust enough. Needs more work...
-                /** @type {Record<string, any>} */
-                const currentEncoding =
-                    view.spec.encoding?.[channel] ??
-                    configuredEncoding[channel] ??
-                    encoding[channel] ??
-                    {};
-
-                /** @type {Record<string, any>} */
-                const newFieldDef = {
-                    ...currentEncoding,
-                    field: linearizedField,
-                };
-                delete newFieldDef.chrom;
-                delete newFieldDef.pos;
-                if (!newFieldDef.type && chromPosDef.type) {
-                    newFieldDef.type = chromPosDef.type;
-                }
-
-                rewrittenEncoding[channel] = newFieldDef;
-
-                pos.push(chromPosDef.pos);
-                offset.push(chromPosDef.offset ?? 0);
-                as.push(linearizedField);
-            }
-
-            transforms.push({
-                type: "linearizeGenomicCoordinate",
-                channel: primaryChan,
-                chrom,
-                pos,
-                offset,
-                as,
-            });
-        }
-    }
-
-    return transforms.length
-        ? {
-              transforms,
-              rewrittenEncoding,
-              /**
-               * Should be called after the whole flow has been created in order to
-               * not disrupt inheritance of encodings
-               */
-              rewrite: () => {
-                  view.spec.encoding = {
-                      ...view.spec.encoding,
-                      ...rewrittenEncoding,
-                  };
-                  // This is so ugly...
-                  // @ts-ignore
-                  invalidate(view.mark, "encoding");
-              },
-          }
-        : undefined;
+    if (!transforms.length) return;
+    return {
+        transforms,
+        rewrittenEncoding,
+        // Defer rewriting until the whole flow has read inherited encodings.
+        rewrite() {
+            view.spec.encoding = {
+                ...view.spec.encoding,
+                ...rewrittenEncoding,
+            };
+            invalidate(view.mark, "encoding");
+        },
+    };
 }
 
 /**
@@ -216,7 +161,8 @@ export function getCompareParamsForView(view, encoding) {
     const e = { ...view.getEncoding(), ...encoding }.x;
     if (
         !isChannelDefWithScale(e) ||
-        !view.getScaleResolution("x")?.isZoomable()
+        view.hasMixedScales("x") ||
+        !view.getEncodingScaleResolution("x")?.isZoomable()
     ) {
         return;
     }

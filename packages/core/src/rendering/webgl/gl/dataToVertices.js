@@ -10,9 +10,8 @@ import {
 } from "../../../encoder/encoder.js";
 import {
     HIGH_PRECISION_SPLIT_BASE,
-    dedupeEncodingFields,
+    createAttributeNameResolver,
     getAttributeAndArrayTypes,
-    makeAttributeName,
     splitLargeHighPrecision,
 } from "./glslScaleGenerator.js";
 import { isContinuous } from "vega-scale";
@@ -68,12 +67,7 @@ export class GeometryBuilder {
                 )
             );
 
-        const dedupedEncodingFields = [
-            ...dedupeEncodingFields(encoders).entries(),
-        ]
-            .filter(([key, channels]) => key[1] && channels.length > 1)
-            .map(([_key, channels]) => channels);
-
+        const attributeNameFor = createAttributeNameResolver(encoders);
         this.allocatedVertices = numVertices;
 
         this.variableBuilder = new ArrayBuilder(numVertices);
@@ -87,12 +81,9 @@ export class GeometryBuilder {
                 continue;
             }
 
-            // Only add the first of the shared channels as all the rest are same
-            // For example, if both x and x2 are using the same field, only x is
-            // added to the array builder with the name "x_x2".
-            const sharedChannels = dedupedEncodingFields.find((channels) =>
-                channels.find((c) => c == channel)
-            );
+            const attributeName = attributeNameFor(channel);
+            this.attributeNames[channel] = attributeName;
+            if (attributeName in this.variableBuilder.arrays) continue;
 
             const scale = ce.scale;
 
@@ -127,15 +118,6 @@ export class GeometryBuilder {
                       ? getDiscreteRangeMapper(channel)
                       : undefined;
 
-            const attributeName = makeAttributeName(sharedChannels ?? channel);
-            for (const sharedChannel of sharedChannels ?? [channel]) {
-                this.attributeNames[sharedChannel] = attributeName;
-            }
-
-            if (sharedChannels && channel != sharedChannels[0]) {
-                continue;
-            }
-
             const update = this.variableBuilder.createUpdater(
                 attributeName,
                 numComponents,
@@ -154,6 +136,7 @@ export class GeometryBuilder {
         const xScale = xEncoder?.scale;
         if (
             xChannelDef?.buildIndex &&
+            (!this.encoders.x2 || this.encoders.x2.scale === xScale) &&
             xEncoder &&
             xScale &&
             isContinuous(xScale.type)

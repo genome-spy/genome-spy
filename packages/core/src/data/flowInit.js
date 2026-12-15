@@ -100,6 +100,9 @@ export function initializeBoundViews(viewsToInitialize) {
             Object.values(view.mark.encoders)
                 .flatMap(getEncoderAccessors)
                 .filter(isScaleAccessor)
+                .filter(
+                    (accessor) => !view.neighborScales.has(accessor.channel)
+                )
                 .map((accessor) =>
                     view.getScaleResolution(accessor.scaleChannel)
                 )

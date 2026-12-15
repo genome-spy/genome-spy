@@ -406,8 +406,12 @@ export default class ColumnarViewBinding {
             if (linearize) {
                 owner.linearizedX = linearize.rewrittenEncoding.x;
                 this.#encodingRewrites.push(linearize.rewrite);
-                for (const spec of linearize.transforms) {
-                    const genome = getLocusGenome(view, spec.channel);
+                for (const { spec, resolution } of linearize.transforms) {
+                    const genome = getLocusGenome(
+                        view,
+                        spec.channel,
+                        resolution
+                    );
                     const assembly = this.#own(
                         owner,
                         this.#graph.parameter(
@@ -972,7 +976,7 @@ export default class ColumnarViewBinding {
                 )
                     continue;
                 const type = view
-                    .getScaleResolution(accessor.scaleChannel)
+                    .getEncodingScaleResolution(accessor.scaleChannel)
                     ?.getResolvedScaleType();
                 if (type !== "ordinal" && type !== "band" && type !== "point")
                     continue;
@@ -981,7 +985,9 @@ export default class ColumnarViewBinding {
                     "domainInert" in channelDef && channelDef.domainInert;
                 const explicit =
                     "scale" in channelDef &&
-                    channelDef.scale?.domain !== undefined;
+                    channelDef.scale &&
+                    "domain" in channelDef.scale &&
+                    channelDef.scale.domain !== undefined;
                 const path = fieldPath(fieldBinding.field);
                 if (path.length === 1)
                     this.#addDictionaryHint(

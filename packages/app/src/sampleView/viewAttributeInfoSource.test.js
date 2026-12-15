@@ -42,7 +42,7 @@ function createViewStub() {
                     x: { field: "x", type: "quantitative" },
                     y: { field: "value", type: "quantitative" },
                 }),
-                getScaleResolution: () => ({
+                getEncodingScaleResolution: () => ({
                     getScale: () => ({ type: "linear" }),
                 }),
                 getDataReadout: () => ({ getFacetRows: () => undefined }),
@@ -103,7 +103,7 @@ describe("getViewAttributeInfo", () => {
                     scale: { domainMid: 0 },
                 },
             });
-        view.getScaleResolution = () =>
+        view.getEncodingScaleResolution = () =>
             /** @type {any} */ ({
                 getScale: () => ({
                     props: { type: "linear", scheme: "viridis", domainMid: 0 },

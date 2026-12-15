@@ -12,6 +12,7 @@ import createEncoders, {
     isNestedDiscreteOffsetDef,
     isSecondaryChannel,
     isValueDef,
+    primaryPositionalChannels,
     resolveSecondaryOffset,
 } from "../encoder/encoder.js";
 import { createAccessor } from "../encoder/accessor.js";
@@ -135,13 +136,15 @@ export default class Mark {
                 configurable: true,
                 enumerable: true,
                 get() {
-                    const zoomableX = unitView
-                        .getScaleResolution("x")
-                        ?.isZoomable();
-                    const zoomableY = unitView
-                        .getScaleResolution("y")
-                        ?.isZoomable();
-                    const clip = !!(zoomableX || zoomableY);
+                    const clip =
+                        primaryPositionalChannels.some((axis) =>
+                            unitView
+                                .getEncodingScaleResolution(axis)
+                                ?.isZoomable()
+                        ) ||
+                        unitView.neighborScales
+                            .values()
+                            .some(({ resolution }) => resolution.isZoomable());
 
                     Object.defineProperty(properties, "clip", {
                         configurable: true,
@@ -391,12 +394,19 @@ export default class Mark {
                 }
             }
 
+            for (const [channel, { resolution }] of this.unitView
+                .neighborScales) {
+                if (merged[channel])
+                    mutable[channel] = withScaleProperties(mutable[channel], {
+                        type: resolution.type,
+                    });
+            }
             const encoding = this.fixEncoding(merged);
             const internalEncoding = /** @type {Record<string, any>} */ (
                 encoding
             );
 
-            for (const primary of /** @type {const} */ (["x", "y"])) {
+            for (const primary of primaryPositionalChannels) {
                 const secondary = primary == "x" ? "x2" : "y2";
                 const primaryOffset = primary == "x" ? "xOffset" : "yOffset";
                 const secondaryOffset =
@@ -644,9 +654,12 @@ export default class Mark {
                 this.encoding,
                 this.unitView.paramRuntime,
                 this.defaultHitTestMode,
-                (channel) => this.unitView.getScaleResolution(channel)?.type,
                 (channel) =>
-                    this.unitView.getScaleResolution(channel)?.getScale()
+                    this.unitView.getEncodingScaleResolution(channel)?.type,
+                (channel) =>
+                    this.unitView
+                        .getEncodingScaleResolution(channel)
+                        ?.getScale()
             );
             this.#orderInitialized = true;
         }
@@ -735,7 +748,9 @@ export default class Mark {
                         channelDef?.resolutionChannel ?? channel;
                     if (isChannelWithScale(resolutionChannel)) {
                         const resolution =
-                            this.unitView.getScaleResolution(resolutionChannel);
+                            this.unitView.getEncodingScaleResolution(
+                                resolutionChannel
+                            );
                         if (resolution && !scales.has(resolution)) {
                             const mapping = resolution.getMappingRef();
                             let gapMode = hasGroupingGaps(mapping.get()?.props);

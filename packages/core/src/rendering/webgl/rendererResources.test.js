@@ -242,7 +242,7 @@ test("shares scale-resolution subscriptions across marks", () => {
                 channelDef: { field: "category", type: "nominal" },
             },
         };
-        fixture.mark.unitView.getScaleResolution = () => resolution;
+        fixture.mark.unitView.getEncodingScaleResolution = () => resolution;
     }
 
     resources.prepareMarks([first.mark, second.mark]);
@@ -325,7 +325,7 @@ test("categorical mappings refresh shared textures without re-encoding rows", as
     const resources = new WebGLRendererResources(glHelper);
     const shared = createMark("shared");
     shared.mark.encoders = mark.encoders;
-    shared.mark.unitView.getScaleResolution = () => resolution;
+    shared.mark.unitView.getEncodingScaleResolution = () => resolution;
     try {
         resources.prepareMarks([mark, shared.mark]);
         const entries = [
@@ -447,7 +447,7 @@ test("releases scale listeners when shader finalization fails", () => {
             channelDef: { field: "category", type: "nominal" },
         },
     };
-    failed.mark.unitView.getScaleResolution = () => resolution;
+    failed.mark.unitView.getEncodingScaleResolution = () => resolution;
 
     expect(() => resources.prepareMarks([failed.mark])).toThrow(
         "failed failed"
@@ -579,7 +579,7 @@ test("range textures keep observing a recreated physical scale", async () => {
     fixture.mark.encoders = {
         color: { scale: { type: "linear" }, scaleResolution: resolution },
     };
-    fixture.mark.unitView.getScaleResolution = () => resolution;
+    fixture.mark.unitView.getEncodingScaleResolution = () => resolution;
     resources.prepareMarks([fixture.mark]);
     glHelper.createRangeTexture.mockClear();
     try {
@@ -621,7 +621,7 @@ test("static disabling releases a cut texture shared by multiple marks", () => {
     const fixtures = [createMark("first"), createMark("second")];
     for (const { mark } of fixtures) {
         mark.encoders.x = { scale, channelDef: { field: "x", type: "index" } };
-        mark.unitView.getScaleResolution = () => resolution;
+        mark.unitView.getEncodingScaleResolution = () => resolution;
     }
     resources.prepareMarks(fixtures.map(({ mark }) => mark));
     resources.getGapTexture(/** @type {any} */ (resolution));

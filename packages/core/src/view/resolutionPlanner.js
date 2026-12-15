@@ -1,3 +1,4 @@
+import { endpointDirection } from "./neighborScale.js";
 import ScaleResolution from "../scales/scaleResolution.js";
 import AxisResolution from "../scales/axisResolution.js";
 import LegendResolution from "../scales/legendResolution.js";
@@ -101,6 +102,11 @@ const getResolutionMember = (view, type, channel, channelDef) => {
         return undefined;
     }
 
+    if (
+        isPositionalChannel(channel) &&
+        endpointDirection(view.mark.encoding, channel)
+    )
+        return;
     const targetChannel = getPrimaryChannel(
         channelDefWithScale.resolutionChannel ?? channel
     );

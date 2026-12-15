@@ -1,3 +1,4 @@
+import { validateNeighborDefinitions } from "./neighborScale.js";
 import RectMark from "../marks/rect.js";
 import RasterMark from "../marks/raster.js";
 import ArrowMark from "../marks/arrow.js";
@@ -62,6 +63,29 @@ export const markTypes = {
  * @extends {View<TSpec>}
  */
 export default class UnitView extends View {
+    /** @type {Map<import("../spec/channel.js").Channel, import("./neighborScale.js").NeighborBinding>} */
+    neighborScales = new Map();
+
+    /** @param {"x" | "y"} axis */
+    hasMixedScales(axis) {
+        const secondary = axis === "x" ? "x2" : "y2";
+        return (
+            this.neighborScales.size > 0 &&
+            !!this.mark.encoding[secondary] &&
+            !("value" in this.mark.encoding[secondary]) &&
+            this.getEncodingScaleResolution(axis) !==
+                this.getEncodingScaleResolution(secondary)
+        );
+    }
+
+    /** @param {import("../spec/channel.js").ChannelWithScale} channel */
+    getEncodingScaleResolution(channel) {
+        return (
+            this.neighborScales.get(channel)?.resolution ??
+            this.getScaleResolution(channel)
+        );
+    }
+
     /**
      * @typedef {import("../spec/channel.js").Channel} Channel
      * @typedef {import("../spec/view.js").ResolutionTarget} ResolutionTarget
@@ -92,7 +116,8 @@ export default class UnitView extends View {
                     ? this.mark.encoding
                     : this.mark.selectionEncoding,
                 component,
-                (channel) => this.getScaleResolution(channel)?.getScale()
+                (channel) =>
+                    this.getEncodingScaleResolution(channel)?.getScale()
             );
             this.#categorySelectionAccessors.set(component, field(input.field));
         }
@@ -121,6 +146,7 @@ export default class UnitView extends View {
                 throw new Error(`No such mark: ${this.getMarkType()}`);
             }
 
+            validateNeighborDefinitions(this, super.getEncoding());
             this.resolve();
 
             // Domain-inert linked scales have no collector publication to seed the
@@ -359,6 +385,9 @@ export default class UnitView extends View {
         if (!this.isConfiguredVisible()) {
             return;
         }
+        for (const { target } of this.neighborScales.values()) {
+            if (!target.isConfiguredVisible()) return;
+        }
         super.arrange(context, coords, options);
 
         context.pushView(this, coords);
@@ -376,6 +405,7 @@ export default class UnitView extends View {
         // The view may inherit encoding for a channel that is not supported by the mark.
         // Remove them to prevent any odd side effects.
         const encoding = super.getEncoding();
+
         const supportedChannels = this.mark.getSupportedChannels();
         for (const channel of Object.keys(encoding)) {
             if (channel === "key") {
@@ -458,7 +488,7 @@ export default class UnitView extends View {
     getZoomLevel() {
         /** @param {import("../spec/channel.js").ChannelWithScale} channel */
         const getZoomLevel = (channel) =>
-            this.getScaleResolution(channel)?.getZoomLevel() ?? 1.0;
+            this.getEncodingScaleResolution(channel)?.getZoomLevel() ?? 1.0;
 
         return primaryPositionalChannels
             .map(getZoomLevel)

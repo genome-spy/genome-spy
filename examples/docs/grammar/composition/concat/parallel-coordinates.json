@@ -1,0 +1,123 @@
+{
+  "description": [
+    "Cars in parallel coordinates",
+    "Zoom an interior axis to see both adjacent segments follow its scale."
+  ],
+
+  "data": { "url": "vega-datasets/cars.json" },
+  "transform": [
+    { "type": "filter", "expr": "datum.Horsepower && datum.Miles_per_Gallon" },
+    {
+      "type": "formula",
+      "expr": "parseInt(datum.Year, 10)",
+      "as": "YearNumber"
+    }
+  ],
+
+  "config": {
+    "rule": { "color": "steelblue", "size": 1.01 },
+    "scale": { "zero": false, "nice": true, "zoom": true },
+    "axisY": { "zindex": 1, "grid": false },
+    "title": { "orient": "bottom", "anchor": "start", "align": "right" }
+  },
+
+  "padding": { "left": 42, "top": 10, "right": 9, "bottom": 9 },
+  "spacing": 0,
+  "resolve": { "scale": { "y": "independent" } },
+  "encoding": {
+    "x": { "value": 0 },
+    "x2": { "value": 1 },
+    "opacity": { "value": 0.3 }
+  },
+
+  "hconcat": [
+    {
+      "title": "Cylinders",
+      "mark": "rule",
+      "encoding": {
+        "y": {
+          "field": "Cylinders",
+          "type": "quantitative",
+          "title": null,
+          "axis": { "tickMinStep": 1 }
+        },
+        "y2": { "field": "Displacement", "scale": { "neighbor": "right" } }
+      }
+    },
+
+    {
+      "overhang": { "left": false },
+      "title": "Displacement",
+      "mark": "rule",
+      "encoding": {
+        "y": { "field": "Displacement", "type": "quantitative", "title": null },
+        "y2": { "field": "Weight_in_lbs", "scale": { "neighbor": "right" } }
+      }
+    },
+
+    {
+      "overhang": { "left": false },
+      "title": "Weight_in_lbs",
+      "mark": "rule",
+      "encoding": {
+        "y": {
+          "field": "Weight_in_lbs",
+          "type": "quantitative",
+          "title": null
+        },
+        "y2": { "field": "Horsepower", "scale": { "neighbor": "right" } }
+      }
+    },
+
+    {
+      "overhang": { "left": false },
+      "title": "Horsepower",
+      "mark": "rule",
+      "encoding": {
+        "y": { "field": "Horsepower", "type": "quantitative", "title": null },
+        "y2": { "field": "Acceleration", "scale": { "neighbor": "right" } }
+      }
+    },
+
+    {
+      "overhang": { "left": false },
+      "title": "Acceleration",
+      "mark": "rule",
+      "encoding": {
+        "y": { "field": "Acceleration", "type": "quantitative", "title": null },
+        "y2": { "field": "Miles_per_Gallon", "scale": { "neighbor": "right" } }
+      }
+    },
+
+    {
+      "overhang": { "left": false },
+      "title": "Miles_per_Gallon",
+      "mark": "rule",
+      "encoding": {
+        "y": {
+          "field": "Miles_per_Gallon",
+          "type": "quantitative",
+          "title": null
+        },
+        "y2": { "field": "YearNumber", "scale": { "neighbor": "right" } }
+      }
+    },
+
+    {
+      "width": 0,
+      "overhang": { "left": false },
+      "title": { "text": "Year", "frame": "bounds", "anchor": "end" },
+      "mark": { "type": "point", "tooltip": null },
+      "encoding": {
+        "y": {
+          "field": "YearNumber",
+          "type": "quantitative",
+          "title": null,
+          "scale": { "zoom": false },
+          "axis": { "format": "d", "tickMinStep": 1 }
+        },
+        "opacity": { "value": 0 }
+      }
+    }
+  ]
+}

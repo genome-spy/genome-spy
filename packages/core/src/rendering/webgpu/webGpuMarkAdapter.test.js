@@ -3037,7 +3037,7 @@ function createMark(type, data, encoders, properties = {}) {
             defaultHitTestMode: "intersects",
             unitView: {
                 getDataReadout: () => readout,
-                getScaleResolution: (/** @type {string} */ channel) => {
+                getEncodingScaleResolution: (/** @type {string} */ channel) => {
                     const scale =
                         encoders[channel]?.scale ??
                         encoders[channel + "2"]?.scale;

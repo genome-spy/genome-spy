@@ -580,7 +580,9 @@ export default class WebGLRendererResources {
                 continue;
             }
             const resolution =
-                entry.mark.unitView.getScaleResolution(resolutionChannel);
+                entry.mark.unitView.getEncodingScaleResolution(
+                    resolutionChannel
+                );
             if (!resolution || entry.scaleResolutions.has(resolution)) {
                 continue;
             }

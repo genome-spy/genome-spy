@@ -124,20 +124,23 @@ export default function getViewAttributeInfo(rootView, attributeIdentifier) {
             `Aggregation '${specifier.aggregation.op}' requires a field definition for '${specifier.field}' in view '${view.name}'`
         );
     }
-    const scale =
+    const resolution =
         channel && isChannelWithScale(channel)
-            ? view.getScaleResolution(channel).getScale()
+            ? view.getEncodingScaleResolution(channel)
             : undefined;
+    const scale = resolution?.getScale();
     const scaleSpec =
         channelDef &&
         "scale" in channelDef &&
         channelDef.scale &&
-        typeof channelDef.scale === "object"
+        typeof channelDef.scale === "object" &&
+        !("neighbor" in channelDef.scale)
             ? channelDef.scale
             : undefined;
 
     const baseType =
-        channelDef && "type" in channelDef ? channelDef.type : undefined;
+        (channelDef && "type" in channelDef ? channelDef.type : undefined) ??
+        resolution?.type;
     const resolvedType = "aggregation" in specifier ? "quantitative" : baseType;
 
     /** @type {(context: import("./types.js").AttributeEnsureContext) => Promise<void>} */

@@ -335,7 +335,7 @@ export interface LegendMixins {
 }
 
 export type ConditionalTemplate =
-    FieldDef<any> | DatumDef | ValueDef<any> | ExprRef;
+    FieldDef<any> | DatumDef | ValueDef<any> | ExprRef | NeighborPositionDef;
 
 export type Conditional<CD extends ConditionalTemplate> =
     ConditionalParameter<CD> | ConditionalTest<CD>;
@@ -598,7 +598,25 @@ export type RasterDimensionDef = Omit<PositionFieldDef, "field" | "type"> & {
     type: "locus" | "index" | "quantitative";
 };
 
+/** Read the neighboring plot's primary scale without contributing a domain or axis. */
+export interface NeighborScale {
+    /** Use above or below for x in a vertical concat, left or right for y in a horizontal concat. */
+    neighbor: "above" | "below" | "left" | "right";
+}
+
+type NeighborPositionDef = BandMixins &
+    Pick<FieldDefBase, "description"> & {
+        scale: NeighborScale;
+        type?: Type;
+    } & (
+        | { field: string }
+        | ChromPosDefBase
+        | { datum: Scalar | ExprRef }
+        | Pick<ExprDef, "expr">
+    );
+
 export type PositionDef =
+    | NeighborPositionDef
     | PositionFieldDef
     | RasterDimensionDef
     | ChromPosDef
@@ -607,6 +625,7 @@ export type PositionDef =
     | PositionValueDef;
 
 export type Position2Def =
+    | NeighborPositionDef
     | (SecondaryFieldDef & BandMixins)
     | SecondaryChromPosDef
     | (ScaleDatumDef & BandMixins)

@@ -40,7 +40,7 @@ test("rebinds samplers on every paint and publishes current gap geometry", () =>
                 },
             },
             unitView: {
-                getScaleResolution: () => resolution,
+                getEncodingScaleResolution: () => resolution,
                 getEffectiveOpacity: () => 1,
             },
         }),

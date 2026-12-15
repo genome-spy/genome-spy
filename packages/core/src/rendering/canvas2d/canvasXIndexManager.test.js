@@ -63,7 +63,7 @@ function createFixture(data) {
         properties: { minPickingSize: 0 },
         unitView: {
             getDataReadout: () => collector,
-            getScaleResolution: () => resolution,
+            getEncodingScaleResolution: () => resolution,
             paramRuntime: { evaluateAndGet: vi.fn() },
         },
     });

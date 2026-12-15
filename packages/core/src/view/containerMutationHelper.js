@@ -1,3 +1,4 @@
+import { validateNeighborEdit, bindNeighborScales } from "./neighborScale.js";
 import { ensureAssembliesForView } from "../genome/assemblyPreflight.js";
 import { initializeVisibleViewData } from "../genomeSpy/viewDataInit.js";
 import ScaleResolution from "../scales/scaleResolution.js";
@@ -96,6 +97,14 @@ export default class ContainerMutationHelper {
 
         try {
             this.#ensureContainerIsLive();
+            validateNeighborEdit({
+                container: this.container,
+                children: this.container.children.toSpliced(
+                    insertIndex,
+                    0,
+                    childView
+                ),
+            });
             finalizeOutputDeclarations(childView);
             for (const { view, resolution } of mapViewLevelScaleProps(
                 childView
@@ -115,6 +124,7 @@ export default class ContainerMutationHelper {
             viewInserted = true;
 
             attachViewLevelScaleProps(this.container);
+            bindNeighborScales(childView);
             attachViewLevelAxisProps(this.container);
             attachViewLevelLegendProps(this.container);
 
@@ -181,6 +191,11 @@ export default class ContainerMutationHelper {
     async removeChildAt(index, options = {}) {
         const child = this.container.children[index];
         if (!child) throw new Error("Child index out of range!");
+        validateNeighborEdit({
+            container: this.container,
+            children: this.container.children.toSpliced(index, 1),
+            removed: child,
+        });
         child.assertCanDisposeSubtree();
         const sources = this.container.context.dataFlow.dataSources;
 

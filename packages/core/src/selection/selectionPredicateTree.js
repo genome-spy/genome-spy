@@ -541,6 +541,19 @@ export function resolveSelectionPredicateTree(
                 }
             }
             const secondaryInput = component + "2";
+            if (
+                !project &&
+                getScale &&
+                (component === "x" || component === "y") &&
+                definitions[secondaryInput] &&
+                !("value" in definitions[secondaryInput]) &&
+                getScale(component) !==
+                    getScale(component === "x" ? "x2" : "y2")
+            ) {
+                throw new Error(
+                    `Selection "${name}" requires an explicit project target for different endpoint scales on ${component}.`
+                );
+            }
             const secondaryField = project
                 ? undefined
                 : fieldForInput(secondaryInput);

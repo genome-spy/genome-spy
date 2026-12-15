@@ -178,11 +178,11 @@ export default function createEncoders(unitView, encoding) {
     /**
      * @param {import("../spec/channel.js").ChannelWithScale} channel */
     const scaleSource = (channel) =>
-        unitView.getScaleResolution(channel)?.getScale();
+        unitView.getEncodingScaleResolution(channel)?.getScale();
 
     /** @type {ScaleBinding} */
     const bindScale = (channel, listener) => {
-        const resolution = unitView.getScaleResolution(channel);
+        const resolution = unitView.getEncodingScaleResolution(channel);
         unitView.paramRuntime.operation(
             "encoder scale",
             [resolution.getMappingRef()],
@@ -211,7 +211,7 @@ export default function createEncoders(unitView, encoding) {
                 selectionEncoding,
                 unitView.paramRuntime,
                 unitView.mark.defaultHitTestMode,
-                (channel) => unitView.getScaleResolution(channel)?.type,
+                (channel) => unitView.getEncodingScaleResolution(channel)?.type,
                 scaleSource
             ),
             scaleSource,

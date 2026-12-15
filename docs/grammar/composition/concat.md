@@ -258,3 +258,57 @@ scales. Axis domain line, ticks, and labels are drawn only once for each row or 
 Grid lines are drawn for all participating views.
 
 EXAMPLE examples/docs/grammar/composition/concat/shared-axes.json height=350
+
+### Connecting adjacent plots
+
+A connector can read a different scale at each end. In this example, the upper
+tracks share a locus scale. The matrix below uses an index scale. Variants B and
+C share a genomic position and connect to separate diagonal cells. Zoom either
+plot to see the links follow it.
+
+EXAMPLE examples/docs/grammar/composition/concat/variant-columns.json spechidden
+
+The middle plot draws one curved link per variant. Each link reads the genomic
+position and column index from the same row. The neighboring plots supply the
+mappings and keep control of their domains, axes and navigation.
+
+```json
+{
+  "x": { "chrom": "chrom", "pos": "pos", "scale": { "neighbor": "above" } },
+  "x2": { "field": "index", "scale": { "neighbor": "below" } },
+  "y": { "value": 1 },
+  "y2": { "value": 0 }
+}
+```
+
+Set the outer concat's aligned scales to `"independent"` to give the plots
+different coordinate systems. In a `vconcat`, `x` and `x2` can reference
+`"above"` or `"below"`. In an `hconcat`, `y` and `y2` can reference `"left"` or
+`"right"`. A secondary data position follows the primary scale unless it
+specifies its own neighbor.
+
+For parallel coordinates, each segment owns the scale on its left and reads the
+next plot's scale on its right. Zero spacing and collapsed left overhang place
+the ends together. Zoom the Horsepower axis to move both adjoining ends.
+
+EXAMPLE examples/docs/grammar/composition/concat/parallel-coordinates.json height=460 spechidden
+
+!!! disclaimer ""
+
+    Based on [Vega's parallel coordinates example](https://vega.github.io/vega/examples/parallel-coordinates/)
+    using `cars.json` from [vega-datasets](https://github.com/vega/vega-datasets).
+    The example filters out cars without horsepower or fuel economy and extracts
+    the year from each date.
+
+Neighbor references work on Cartesian rule, arrow, link and point marks.
+Enclosing layers use the same neighbor. The target must be the immediate sibling
+in declaration order within the nearest concat. A layer or nested concat can
+supply one shared scale across aligned tracks. Keep plot edges aligned, with
+no scrolling along the borrowed dimension. For a rule or arrow with both
+`x` and `y`, specify at least one secondary endpoint. Hiding the target hides the
+connecting mark. [Structural edits](../../api/views.md#mutating-views) must
+preserve the reference.
+
+When a brush tests a rule whose endpoints use different scales, choose the
+endpoint explicitly with [`project`](../conditional-encoding.md), for example
+`"project": { "y": "y2" }` to test the right endpoint.

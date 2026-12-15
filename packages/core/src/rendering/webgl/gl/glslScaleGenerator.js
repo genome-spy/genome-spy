@@ -13,10 +13,9 @@ import {
     getPrimaryChannel,
     isFieldDef,
     isOffsetChannel,
-    isPrimaryPositionalChannel,
+    isPositionalChannel,
 } from "../../../encoder/encoder.js";
-import { asArray, peek } from "../../../utils/arrayUtils.js";
-import { InternMap } from "internmap";
+import { peek } from "../../../utils/arrayUtils.js";
 import { isExprRef } from "../../../paramRuntime/paramUtils.js";
 import scaleNull from "../../../utils/scaleNull.js";
 import { hasGroupingGaps } from "../../../genome/indexGapMapping.js";
@@ -218,17 +217,16 @@ ${dataType} ${accessorFunctionName}() {
  * @param {Channel} channel
  * @param {any} scale
  * @param {number} conditionNumber
- * @param {Channel[]} [sharedQuantitativeChannels] Channels that share the same quantitative field
+ * @param {string} attributeName
  * @returns {AccessorParts}
  */
 export function generateDataGlsl(
     channel,
     scale,
     conditionNumber,
-    sharedQuantitativeChannels = [channel]
+    attributeName
 ) {
     const { attributeType } = getAttributeAndArrayTypes(scale, channel);
-    const attributeName = makeAttributeName(sharedQuantitativeChannels);
 
     const attributeGlsl = `in highp ${attributeType} ${attributeName};`;
 
@@ -286,19 +284,20 @@ ${attributeType} ${accessorFunctionName}() {
  * @param {any} scale
  * @param {import("../../../spec/channel.js").ChannelDef} channelDef
  * @param {boolean} [shareScale]
+ * @param {Channel} [resource] Channel declaring the mapping resources.
  */
 export function generateScaleGlsl(
     channel,
     scale,
     channelDef,
-    shareScale = false
+    shareScale = false,
+    resource = getPrimaryChannel(channel)
 ) {
     scale ??= scaleNull();
 
-    const primary = getPrimaryChannel(channel);
-    const domainUniformName = DOMAIN_PREFIX + primary;
-    const rangeUniformName = RANGE_PREFIX + primary;
-    const paddingUniformName = "uPadding_" + primary;
+    const domainUniformName = DOMAIN_PREFIX + resource;
+    const rangeUniformName = RANGE_PREFIX + resource;
+    const paddingUniformName = "uPadding_" + resource;
     const hasPaddingUniform = scale.type === "band" || scale.type === "index";
     const paddingArguments = () =>
         hasPaddingUniform
@@ -339,7 +338,7 @@ vec4 ${SCALE_FUNCTION_PREFIX}${channel}(uint value) {
         isDiscretizing(scale.type) ||
         ["band", "point"].includes(scale.type);
     const sharedDomain = shareScale && usesDomain && !needsSlot;
-    const sharedBlock = sharedDomain && channel === primary;
+    const sharedBlock = sharedDomain && channel === resource;
     const precision = hp || isColorChannel(channel) ? "highp" : "mediump";
 
     /** @type {string} */
@@ -354,10 +353,10 @@ vec4 ${SCALE_FUNCTION_PREFIX}${channel}(uint value) {
     glsl.push(`// Channel: ${channel}`);
     glsl.push("");
     if (sharedBlock) {
-        glsl.push(`layout(std140) uniform SharedScale_${primary} {
+        glsl.push(`layout(std140) uniform SharedScale_${resource} {
     ${precision} vec4 ${domainUniformName};
-    highp vec4 uGapGeometry_${primary};
-    highp int uGapCount_${primary};
+    highp vec4 uGapGeometry_${resource};
+    highp int uGapCount_${resource};
 };`);
     }
 
@@ -413,11 +412,11 @@ vec4 ${SCALE_FUNCTION_PREFIX}${channel}(uint value) {
             const gaps = hasGroupingGaps(scale.props);
             const peer = getGapPeer(channelDef);
             const peerAccessor = makeAccessorFunctionName(peer, 0);
-            if (gaps && channel === primary)
-                glsl.push(groupingGapGlsl(primary, false, sharedDomain));
+            if (gaps && channel === resource)
+                glsl.push(groupingGapGlsl(resource, false, sharedDomain));
             if (gaps && peer) glsl.push(`${attributeType} ${peerAccessor}();`);
             functionCall = makeScaleCall(
-                gaps ? "scaleGaps_" + primary : "scaleBandHp",
+                gaps ? "scaleGaps_" + resource : "scaleBandHp",
                 "domain",
                 rangeUniformName,
                 ...paddingArguments(),
@@ -439,10 +438,10 @@ vec4 ${SCALE_FUNCTION_PREFIX}${channel}(uint value) {
         case "point":
         case "band": {
             const gaps = hasGroupingGaps(scale.props);
-            if (gaps && channel === primary)
-                glsl.push(groupingGapGlsl(primary, true, sharedDomain));
+            if (gaps && channel === resource)
+                glsl.push(groupingGapGlsl(resource, true, sharedDomain));
             functionCall = makeScaleCall(
-                gaps ? "scaleBandGaps_" + primary : "scaleBand",
+                gaps ? "scaleBandGaps_" + resource : "scaleBand",
                 "domain",
                 rangeUniformName,
                 ...paddingArguments(),
@@ -476,12 +475,12 @@ vec4 ${SCALE_FUNCTION_PREFIX}${channel}(uint value) {
     /** @type {string} */
     let rangeUniform;
 
-    if (numericPiecewise && channel == primary) {
+    if (numericPiecewise && channel == resource) {
         rangeUniform = `    uniform highp float ${rangeUniformName}[${domainLength}];`;
-    } else if (range && channel == primary && scale.type !== "ordinal") {
+    } else if (range && channel == resource && scale.type !== "ordinal") {
         const rangeProp = scale.props.range ?? [];
         // A retained band, point, or index position can get a new declared range.
-        const liveBandRange = isPrimaryPositionalChannel(channel)
+        const liveBandRange = isPositionalChannel(channel)
             ? ["band", "point", "index"].includes(scale.type)
             : isOffsetChannel(channel) && scale.type === "band";
         if (
@@ -516,8 +515,8 @@ vec4 ${SCALE_FUNCTION_PREFIX}${channel}(uint value) {
      */
     let interpolate;
     if (isColorChannel(channel)) {
-        const textureUniformName = RANGE_TEXTURE_PREFIX + primary;
-        if (channel == primary) {
+        const textureUniformName = RANGE_TEXTURE_PREFIX + resource;
+        if (channel == resource) {
             glsl.push(`uniform sampler2D ${textureUniformName};`);
         }
         if (isContinuous(scale.type)) {
@@ -528,8 +527,8 @@ vec4 ${SCALE_FUNCTION_PREFIX}${channel}(uint value) {
             throw new Error("Problem with color scale!");
         }
     } else if (scale.type === "ordinal" || isDiscretizing(scale.type)) {
-        const textureUniformName = RANGE_TEXTURE_PREFIX + primary;
-        if (channel == primary) {
+        const textureUniformName = RANGE_TEXTURE_PREFIX + resource;
+        if (channel == resource) {
             glsl.push(`uniform sampler2D ${textureUniformName};`);
         }
         interpolate = `getDiscreteColor(${textureUniformName}, int(transformed)).r`;
@@ -539,8 +538,8 @@ vec4 ${SCALE_FUNCTION_PREFIX}${channel}(uint value) {
     const scaleBody = [];
 
     if (isDiscrete(scale.type)) {
-        const texture = DOMAIN_TEXTURE_PREFIX + primary;
-        if (channel === primary)
+        const texture = DOMAIN_TEXTURE_PREFIX + resource;
+        if (channel === resource)
             glsl.push(`uniform highp usampler2D ${texture};`);
         scaleBody.push(`uint slotId = getCategorySlot(${texture}, value);`);
         // Unknown enums keep their zero-valued fallback (circle/forward).
@@ -628,7 +627,7 @@ ${scaleBody.map((x) => `    ${x}\n`).join("")}
 
     const concatenated = glsl.join("\n");
 
-    if (usesDomain && channel == primary && !sharedBlock) {
+    if (usesDomain && channel == resource && !sharedBlock) {
         // Band, point, index, and locus scale need the domain extent (the first and last elements).
         const length =
             isContinuous(scale.type) || isDiscretizing(scale.type)
@@ -648,7 +647,7 @@ ${scaleBody.map((x) => `    ${x}\n`).join("")}
         rangeUniform,
         paddingUniformName,
         paddingUniform:
-            hasPaddingUniform && channel === primary
+            hasPaddingUniform && channel === resource
                 ? `    uniform vec2 ${paddingUniformName};`
                 : undefined,
     };
@@ -940,48 +939,38 @@ export function readScaleDomainUniform(mapping, scale = mapping.scale) {
 }
 
 /**
- * @typedef {[string, boolean]} FieldKey Tuple: [channel, isQuantitative]]
+ * Shaders, selections and vertex buffers must agree on attribute names.
+ * One numeric field can be a float on one scale and a packed index on another.
+ * @param {Partial<Record<Channel, import("../../../types/encoder.js").Encoder>>} encoders
+ * @returns {(channel: string) => string}
  */
-
-/**
- * Finds duplicated quantitative fields in the encoding block.
- * They need to be uploaded to the GPU only once.
- *
- * @param {Partial<Record<import("../../../spec/channel.js").Channel, import("../../../types/encoder.js").Encoder>>} encoders
- */
-export function dedupeEncodingFields(encoders) {
-    /**
-     * Value: an array of channels
-     * @type {InternMap<FieldKey, import("../../../spec/channel.js").Channel[]>}
-     */
-    const deduped = new InternMap([], JSON.stringify);
-
+export function createAttributeNameResolver(encoders) {
+    /** @type {Map<string, Channel[]>} */
+    const groups = new Map();
     for (const [channel, encoder] of Object.entries(encoders)) {
-        const channelDef = encoder.channelDef;
-        if (isFieldDef(channelDef)) {
-            const field = channelDef.field;
+        const { channelDef, scale, categoryIndexer } = encoder;
+        if (
+            !isFieldDef(channelDef) ||
+            categoryIndexer ||
+            !scale ||
+            !(isContinuous(scale.type) || isDiscretizing(scale.type))
+        )
+            continue;
 
-            /** @type {[string, boolean]} */
-            const key = [
-                field,
-                encoder.scale
-                    ? ((isContinuous(encoder.scale.type) ||
-                          isDiscretizing(encoder.scale.type)) ??
-                      false)
-                    : false,
-            ];
-
-            deduped.set(key, [...(deduped.get(key) ?? []), channel]);
-        }
+        const { attributeType } = getAttributeAndArrayTypes(scale, channel);
+        const key = `${attributeType}:${channelDef.field}`;
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(channel);
     }
-    return deduped;
-}
 
-/**
- * @param {import("../../../spec/channel.js").Channel | import("../../../spec/channel.js").Channel[]} channel
- */
-export function makeAttributeName(channel) {
-    return ATTRIBUTE_PREFIX + asArray(channel).toSorted().join("_");
+    /** @type {Map<string, string>} */
+    const names = new Map();
+    for (const channels of groups.values()) {
+        if (channels.length < 2) continue;
+        const name = ATTRIBUTE_PREFIX + channels.sort().join("_");
+        for (const channel of channels) names.set(channel, name);
+    }
+    return (channel) => names.get(channel) ?? ATTRIBUTE_PREFIX + channel;
 }
 
 /**

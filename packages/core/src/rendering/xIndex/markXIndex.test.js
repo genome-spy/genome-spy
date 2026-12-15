@@ -59,7 +59,7 @@ function createFixture(type = "point") {
         },
         getType: () => type,
         unitView: {
-            getScaleResolution: vi.fn(() => resolution),
+            getEncodingScaleResolution: vi.fn(() => resolution),
         },
     };
     return { mark, resolution, scale };
@@ -166,7 +166,7 @@ describe("createMarkXIndexSpec", () => {
         mark.encoders.x.channelDef.buildIndex = false;
 
         expect(getMarkXIndexScaleResolution(mark)).toBeUndefined();
-        expect(mark.unitView.getScaleResolution).not.toHaveBeenCalled();
+        expect(mark.unitView.getEncodingScaleResolution).not.toHaveBeenCalled();
     });
 
     test("keeps the scale dependency while an extent becomes valid", () => {

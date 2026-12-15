@@ -7,7 +7,7 @@ import { gapRank } from "../../../genome/indexGapMapping.js";
  */
 export function groupingGapGlsl(name, categorical = false, shared = false) {
     const axis =
-        name === "y"
+        name === "y" || name === "y2"
             ? "(uViewportSize.y * getSampleFacetPos().height)"
             : "uViewportSize.x";
     const helpers = `

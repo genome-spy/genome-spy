@@ -1,3 +1,4 @@
+import "../../../scales/scaleResolution.js"; // Register index as a continuous scale.
 import { describe, expect, test } from "vitest";
 import createIndexer from "../../../utils/indexer.js";
 import ColumnarReadout from "../../../data/columnarReadout.js";
@@ -34,7 +35,7 @@ function makeAccessor(field) {
 function makeEncoder(field, buildIndex = false) {
     return /** @type {any} */ ({
         branches: [{ accessor: makeAccessor(field) }],
-        channelDef: { buildIndex },
+        channelDef: { field, buildIndex },
         constant: false,
         scale: makeScale(),
     });
@@ -190,6 +191,21 @@ describe("Vertex builders", () => {
         expect(attribute.data).toEqual(Uint32Array.of(0x80663311, 0));
     });
 
+    test("shares one numeric field only between compatible attributes", () => {
+        const index = makeEncoder("n");
+        index.scale = { type: "index", domain: () => [0, 10] };
+        const builder = new PointVertexBuilder({
+            encoders: { x: makeEncoder("n"), y: index, size: makeEncoder("n") },
+            attributes: ["x", "y", "size"],
+            numItems: 1,
+        });
+        builder.addReadout(readoutForRows([{ n: 7 }]));
+
+        const { arrays } = builder.toArrays();
+        expect(arrays.attr_size_x.data).toEqual(Float32Array.of(7));
+        expect(arrays.attr_y.data).toEqual(Uint32Array.of(7));
+    });
+
     test("categorical attributes preserve IDs beyond the 16-bit boundary", () => {
         // Stable IDs can outgrow the active domain after repeated replacement.
         const indexer = createIndexer();
@@ -216,10 +232,11 @@ describe("Vertex builders", () => {
     test.each([2, 2000])(
         "RectVertexBuilder repeats attributes and indexes its vertex ranges at capacity %i",
         (numItems) => {
+            const x = makeEncoder("x", true);
             const builder = new RectVertexBuilder({
                 encoders: {
-                    x: makeEncoder("x", true),
-                    x2: makeEncoder("x2"),
+                    x,
+                    x2: { ...makeEncoder("x2"), scale: x.scale },
                 },
                 attributes: ["x", "x2"],
                 numItems,

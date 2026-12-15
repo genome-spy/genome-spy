@@ -612,10 +612,12 @@ export default class WebGpuViewRenderingContext extends ViewRenderingContext {
             // Let the renderer cull within that range on a zoomed, clipped axis.
             const zoomedX =
                 (clippedX || draw.visibleRange?.cullX === true) &&
-                (view.getScaleResolution("x")?.getZoomLevel() ?? 1) >= 2;
+                (view.getEncodingScaleResolution("x")?.getZoomLevel() ?? 1) >=
+                    2;
             const zoomedY =
                 (clippedY || draw.visibleRange?.cullY === true) &&
-                (view.getScaleResolution("y")?.getZoomLevel() ?? 1) >= 2;
+                (view.getEncodingScaleResolution("y")?.getZoomLevel() ?? 1) >=
+                    2;
             draw.compactVisibility =
                 (clippedX && zoomedX) || (clippedY && zoomedY)
                     ? "scissor"

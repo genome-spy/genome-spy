@@ -88,7 +88,7 @@ export function getMarkXIndexScaleResolution(mark) {
             return undefined;
         }
     }
-    return mark.unitView.getScaleResolution("x");
+    return mark.unitView.getEncodingScaleResolution("x");
 }
 
 /**

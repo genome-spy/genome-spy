@@ -24,6 +24,20 @@ describe("generated core schema", () => {
         }).compile(schema);
     }, 30000);
 
+    test("neighbor references belong to positional data encodings", () => {
+        const scale = { neighbor: "right" };
+        const y2 = { field: "end", scale };
+        expect(validate({ mark: "rule", encoding: { y2 } })).toBe(true);
+        for (const encoding of [
+            { yOffset: y2 },
+            { color: y2 },
+            { y: { value: 1, scale } },
+            { y2: { field: "end", scale: { ...scale, zoom: true } } },
+        ]) {
+            expect(validate({ mark: "rule", encoding })).toBe(false);
+        }
+    });
+
     test.each(collectSharedExamplePaths())("validates %s", (examplePath) => {
         expect(
             validate(loadSharedExampleSpec(examplePath)),
