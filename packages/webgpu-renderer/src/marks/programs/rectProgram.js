@@ -494,13 +494,13 @@ fn fs_main(in: VSOut) -> @location(0) vec4<f32> {
 
 export default class RectProgram extends BaseProgram {
     /** @type {(() => boolean) | undefined} @protected */
-    _checkOpaque;
+    _checkOpaqueUniforms;
 
     #opaqueUniforms = false;
 
     #finiteRampInputs = true;
 
-    /** @type {{name: string, texture: import("./internal/scaleResources.js").RangeTexture, domain: Float32Array}[]} */
+    /** @type {{name: string, texture: import("./internal/scaleResources.js").RangeTexture}[]} */
     #ramps = [];
 
     /** @param {ConstructorParameters<typeof BaseProgram>} args */
@@ -521,11 +521,10 @@ export default class RectProgram extends BaseProgram {
             test("minWidth", 0),
             test("minHeight", 0),
         ];
-        this._checkOpaque = () =>
+        this._checkOpaqueUniforms = () =>
             fills.every((check) => check()) &&
-            (fullMinOpacity() || noExpansion.every((check) => check())) &&
-            this.#ramps.every(({ domain }) => isFiniteLinearDomain(domain));
-        this.#opaqueUniforms = this._checkOpaque();
+            (fullMinOpacity() || noExpansion.every((check) => check()));
+        this.#opaqueUniforms = this._checkOpaqueUniforms();
         this.#checkRampInputs();
     }
 
@@ -562,7 +561,8 @@ export default class RectProgram extends BaseProgram {
     _writeUniforms() {
         super._writeUniforms();
         // Uniform-based eligibility follows the values uploaded at the batch boundary.
-        if (this._checkOpaque) this.#opaqueUniforms = this._checkOpaque();
+        if (this._checkOpaqueUniforms)
+            this.#opaqueUniforms = this._checkOpaqueUniforms();
     }
 
     /**
@@ -591,8 +591,9 @@ export default class RectProgram extends BaseProgram {
      */
     #checkChannelComponent(name, expected, component = 0) {
         const { data, entries } = this._uniformBufferState;
-        /** @type {import("../../utils/uniformLayout.js").UniformEntry[]} */
-        const uniforms = [];
+        const values = new Float32Array(data);
+        /** @type {(() => boolean)[]} */
+        const checks = [];
         /** @type {Pick<import("../../index.d.ts").ChannelCondition, "channelName"|"value">[]} */
         const branches = [
             { channelName: name },
@@ -604,8 +605,7 @@ export default class RectProgram extends BaseProgram {
                 : undefined;
             const scale = channel?.scale;
             if (
-                component === 3 &&
-                expected === 1 &&
+                name === "fill" &&
                 scale?.type === "linear" &&
                 scale.definition === linearScaleDef &&
                 scale.clamp &&
@@ -613,18 +613,14 @@ export default class RectProgram extends BaseProgram {
             ) {
                 const texture = this.getScaleRangeTexture(channelName);
                 const domain = entries.get(DOMAIN_PREFIX + channelName);
-                if (texture && domain?.arrayLength) {
-                    this.#ramps.push({
-                        name: channelName,
-                        texture,
-                        domain: new Float32Array(
-                            data,
-                            domain.offset,
-                            domain.arrayLength * 4
-                        ),
-                    });
-                    continue;
-                }
+                if (!texture || !domain?.arrayLength) return () => false;
+                this.#ramps.push({ name: channelName, texture });
+                const stops = values.subarray(
+                    domain.offset / 4,
+                    domain.offset / 4 + domain.arrayLength * 4
+                );
+                checks.push(() => isFiniteLinearDomain(stops));
+                continue;
             }
             let value = channel ? undefined : literal;
             let uniform;
@@ -651,20 +647,17 @@ export default class RectProgram extends BaseProgram {
             }
             if (uniform?.type !== "f32" || component >= uniform.components)
                 return () => false;
-            uniforms.push(uniform);
-        }
-
-        const values = new Float32Array(data);
-        return () => {
-            for (const { offset, stride = 0, arrayLength = 1 } of uniforms) {
-                const start = offset / 4 + component;
+            const { offset, stride = 0, arrayLength = 1 } = uniform;
+            const start = offset / 4 + component;
+            checks.push(() => {
                 for (let i = 0; i < arrayLength; i++) {
                     if (values[start + i * (stride / 4)] !== expected)
                         return false;
                 }
-            }
-            return true;
-        };
+                return true;
+            });
+        }
+        return () => checks.every((check) => check());
     }
 
     /** @override * @protected

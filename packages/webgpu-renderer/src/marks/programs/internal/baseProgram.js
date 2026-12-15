@@ -918,7 +918,7 @@ export default class BaseProgram {
                 continue;
             }
             if (entry.role === "rangeTexture") {
-                const texture = scaleResources?.rangeTexture;
+                const texture = scaleResources?.rangeTexture?.texture;
                 textures.push({
                     name: entry.name,
                     role: entry.role,
