@@ -264,13 +264,13 @@ EXAMPLE examples/docs/grammar/composition/concat/shared-axes.json height=350
 A connector can read a different scale at each end. In this example, the upper
 tracks share a locus scale. The matrix below uses an index scale. Variants B and
 C share a genomic position and connect to separate diagonal cells. Zoom either
-plot to see the rules follow it.
+plot to see the links follow it.
 
 EXAMPLE examples/docs/grammar/composition/concat/variant-columns.json spechidden
 
-The middle plot uses one rule per variant. Both fields come from the rule's own
-row. The neighboring plots supply the mappings and keep control of their
-domains, axes and navigation.
+The middle plot draws one curved link per variant. Each link reads the genomic
+position and column index from the same row. The neighboring plots supply the
+mappings and keep control of their domains, axes and navigation.
 
 ```json
 {

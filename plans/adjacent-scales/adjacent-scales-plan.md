@@ -18,8 +18,8 @@ data inherited from the parent.
 
 ```json
 {
-  "height": 48,
-  "mark": "rule",
+  "height": 65,
+  "mark": { "type": "link", "linkShape": "diagonal" },
   "encoding": {
     "x": { "chrom": "chrom", "pos": "pos", "scale": { "neighbor": "above" } },
     "x2": { "field": "index", "scale": { "neighbor": "below" } },
@@ -63,12 +63,12 @@ Acceleration, `Miles_per_Gallon` and Year. Give each dimension a linear y scale
 with `zero: false` and `nice: true`. Format years as integers with a minimum
 tick step of one.
 
-Start with a 700 × 400 plot, six equal spans, `spacing: 0` and independent y
-scales in an `hconcat`. Split 700 pixels as 117, 116, 117, 117, 116 and 117 to
-avoid accumulating rounding errors. Each span draws one thin steel-blue rule per
-car at 30% opacity, spanning x values 0 to 1. Its left endpoint owns the local
-dimension. Its right endpoint reads the next dimension from the same row. For
-example, the first segment uses
+Let six equal spans fill the container with `spacing: 0` and independent y
+scales in an `hconcat`. Use `config` for the shared rule, scale, axis and title
+defaults. Let the axes choose tick counts. Each span draws one thin steel-blue
+rule per car at 30% opacity, spanning x values 0 to 1. Its left endpoint owns
+the local dimension. Its right endpoint reads the next dimension from the
+same row. For example, the first segment uses
 
 ```json
 {
@@ -343,11 +343,10 @@ locally. Edits that remove the final flexible track and leave a shorter fixed
 span are rejected when the existing geometry makes that predictable. Actual plot
 edges are checked after arrangement, including dynamic sizes and resizes.
 
-Both examples ran at browser widths of 640 and 820 pixels. The matrix follows
-the available width with an aspect ratio of two. The cars example keeps the
-700-pixel plot width and 771-pixel total width so the titles remain legible.
-Narrow hosts need horizontal space for that fixed width. The zero-width Year
-view worked without a fallback.
+The matrix follows the available width with an aspect ratio of two. Curved
+links connect the genomic positions to the matrix columns. The cars example
+filled its container at widths of 640 and 840 pixels. Titles can overlap at
+narrow widths. The zero-width Year view worked without a fallback.
 
 In a layered version of the cars example, a Horsepower brush with explicit
 endpoint and source projections highlighted matching cars. All 1,960 interior

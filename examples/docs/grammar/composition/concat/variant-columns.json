@@ -54,7 +54,12 @@
     },
     {
       "height": 65,
-      "mark": { "type": "rule", "color": "#3676a0", "size": 1.6 },
+      "mark": {
+        "type": "link",
+        "linkShape": "diagonal",
+        "color": "#3676a0",
+        "size": 1.6
+      },
       "encoding": {
         "x": {
           "chrom": "chrom",

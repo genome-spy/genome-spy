@@ -14,238 +14,109 @@
     }
   ],
 
-  "height": 400,
-  "padding": { "left": 42, "top": 10, "right": 9, "bottom": 9 },
+  "config": {
+    "rule": { "color": "steelblue", "size": 1.01 },
+    "scale": { "zero": false, "nice": true, "zoom": true },
+    "axisY": { "zindex": 1, "grid": false },
+    "title": { "orient": "bottom", "anchor": "start", "align": "right" }
+  },
 
+  "padding": { "left": 42, "top": 10, "right": 9, "bottom": 9 },
   "spacing": 0,
   "resolve": { "scale": { "y": "independent" } },
-  "encoding": { "x": { "value": 0 }, "x2": { "value": 1 } },
+  "encoding": {
+    "x": { "value": 0 },
+    "x2": { "value": 1 },
+    "opacity": { "value": 0.3 }
+  },
 
   "hconcat": [
     {
-      "name": "Cylinders",
-      "width": 117,
-      "overhang": { "left": true },
-      "title": {
-        "text": "Cylinders",
-        "orient": "bottom",
-        "anchor": "start",
-        "align": "right"
-      },
-      "mark": {
-        "type": "rule",
-        "color": "steelblue",
-        "size": 1.01,
-        "opacity": 0.3
-      },
+      "title": "Cylinders",
+      "mark": "rule",
       "encoding": {
         "y": {
           "field": "Cylinders",
           "type": "quantitative",
-          "scale": { "zero": false, "nice": true, "zoom": true },
-          "axis": {
-            "orient": "left",
-            "title": null,
-            "zindex": 1,
-            "tickCount": 5,
-            "grid": false
-          }
+          "title": null,
+          "axis": { "tickMinStep": 1 }
         },
         "y2": { "field": "Displacement", "scale": { "neighbor": "right" } }
       }
     },
 
     {
-      "name": "Displacement",
-      "width": 116,
       "overhang": { "left": false },
-      "title": {
-        "text": "Displacement",
-        "orient": "bottom",
-        "anchor": "start",
-        "align": "right"
-      },
-      "mark": {
-        "type": "rule",
-        "color": "steelblue",
-        "size": 1.01,
-        "opacity": 0.3
-      },
+      "title": "Displacement",
+      "mark": "rule",
       "encoding": {
-        "y": {
-          "field": "Displacement",
-          "type": "quantitative",
-          "scale": { "zero": false, "nice": true, "zoom": true },
-          "axis": {
-            "orient": "left",
-            "title": null,
-            "zindex": 1,
-            "tickCount": 10,
-            "grid": false
-          }
-        },
+        "y": { "field": "Displacement", "type": "quantitative", "title": null },
         "y2": { "field": "Weight_in_lbs", "scale": { "neighbor": "right" } }
       }
     },
 
     {
-      "name": "Weight_in_lbs",
-      "width": 117,
       "overhang": { "left": false },
-      "title": {
-        "text": "Weight_in_lbs",
-        "orient": "bottom",
-        "anchor": "start",
-        "align": "right"
-      },
-      "mark": {
-        "type": "rule",
-        "color": "steelblue",
-        "size": 1.01,
-        "opacity": 0.3
-      },
+      "title": "Weight_in_lbs",
+      "mark": "rule",
       "encoding": {
         "y": {
           "field": "Weight_in_lbs",
           "type": "quantitative",
-          "scale": { "zero": false, "nice": true, "zoom": true },
-          "axis": {
-            "orient": "left",
-            "title": null,
-            "zindex": 1,
-            "tickCount": 10,
-            "grid": false
-          }
+          "title": null
         },
         "y2": { "field": "Horsepower", "scale": { "neighbor": "right" } }
       }
     },
 
     {
-      "name": "Horsepower",
-      "width": 117,
       "overhang": { "left": false },
-      "title": {
-        "text": "Horsepower",
-        "orient": "bottom",
-        "anchor": "start",
-        "align": "right"
-      },
-      "mark": {
-        "type": "rule",
-        "color": "steelblue",
-        "size": 1.01,
-        "opacity": 0.3
-      },
+      "title": "Horsepower",
+      "mark": "rule",
       "encoding": {
-        "y": {
-          "field": "Horsepower",
-          "type": "quantitative",
-          "scale": { "zero": false, "nice": true, "zoom": true },
-          "axis": {
-            "orient": "left",
-            "title": null,
-            "zindex": 1,
-            "tickCount": 10,
-            "grid": false
-          }
-        },
+        "y": { "field": "Horsepower", "type": "quantitative", "title": null },
         "y2": { "field": "Acceleration", "scale": { "neighbor": "right" } }
       }
     },
 
     {
-      "name": "Acceleration",
-      "width": 116,
       "overhang": { "left": false },
-      "title": {
-        "text": "Acceleration",
-        "orient": "bottom",
-        "anchor": "start",
-        "align": "right"
-      },
-      "mark": {
-        "type": "rule",
-        "color": "steelblue",
-        "size": 1.01,
-        "opacity": 0.3
-      },
+      "title": "Acceleration",
+      "mark": "rule",
       "encoding": {
-        "y": {
-          "field": "Acceleration",
-          "type": "quantitative",
-          "scale": { "zero": false, "nice": true, "zoom": true },
-          "axis": {
-            "orient": "left",
-            "title": null,
-            "zindex": 1,
-            "tickCount": 10,
-            "grid": false
-          }
-        },
+        "y": { "field": "Acceleration", "type": "quantitative", "title": null },
         "y2": { "field": "Miles_per_Gallon", "scale": { "neighbor": "right" } }
       }
     },
 
     {
-      "name": "Miles_per_Gallon",
-      "width": 117,
       "overhang": { "left": false },
-      "title": {
-        "text": "Miles_per_Gallon",
-        "orient": "bottom",
-        "anchor": "start",
-        "align": "right"
-      },
-      "mark": {
-        "type": "rule",
-        "color": "steelblue",
-        "size": 1.01,
-        "opacity": 0.3
-      },
+      "title": "Miles_per_Gallon",
+      "mark": "rule",
       "encoding": {
         "y": {
           "field": "Miles_per_Gallon",
           "type": "quantitative",
-          "scale": { "zero": false, "nice": true, "zoom": true },
-          "axis": {
-            "orient": "left",
-            "title": null,
-            "zindex": 1,
-            "tickCount": 10,
-            "grid": false
-          }
+          "title": null
         },
         "y2": { "field": "YearNumber", "scale": { "neighbor": "right" } }
       }
     },
 
     {
-      "name": "YearNumber",
       "width": 0,
       "overhang": { "left": false },
-      "title": {
-        "text": "Year",
-        "orient": "bottom",
-        "anchor": "start",
-        "align": "right"
-      },
-      "mark": { "type": "point", "opacity": 0, "tooltip": null },
+      "title": { "text": "Year", "frame": "bounds", "anchor": "end" },
+      "mark": { "type": "point", "tooltip": null },
       "encoding": {
         "y": {
           "field": "YearNumber",
           "type": "quantitative",
-          "scale": { "zero": false, "nice": true, "zoom": false },
-          "axis": {
-            "orient": "left",
-            "title": null,
-            "format": "d",
-            "zindex": 1,
-            "tickCount": 10,
-            "grid": false,
-            "tickMinStep": 1
-          }
-        }
+          "title": null,
+          "scale": { "zoom": false },
+          "axis": { "format": "d", "tickMinStep": 1 }
+        },
+        "opacity": { "value": 0 }
       }
     }
   ]
