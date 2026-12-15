@@ -12,6 +12,7 @@ import createEncoders, {
     isNestedDiscreteOffsetDef,
     isSecondaryChannel,
     isValueDef,
+    primaryPositionalChannels,
     resolveSecondaryOffset,
 } from "../encoder/encoder.js";
 import { createAccessor } from "../encoder/accessor.js";
@@ -135,19 +136,15 @@ export default class Mark {
                 configurable: true,
                 enumerable: true,
                 get() {
-                    const zoomableX = unitView
-                        .getEncodingScaleResolution("x")
-                        ?.isZoomable();
-                    const zoomableY = unitView
-                        .getEncodingScaleResolution("y")
-                        ?.isZoomable();
-                    const clip = !!(
-                        zoomableX ||
-                        zoomableY ||
+                    const clip =
+                        primaryPositionalChannels.some((axis) =>
+                            unitView
+                                .getEncodingScaleResolution(axis)
+                                ?.isZoomable()
+                        ) ||
                         unitView.neighborScales
                             .values()
-                            .some((binding) => binding.resolution.isZoomable())
-                    );
+                            .some(({ resolution }) => resolution.isZoomable());
 
                     Object.defineProperty(properties, "clip", {
                         configurable: true,
@@ -409,7 +406,7 @@ export default class Mark {
                 encoding
             );
 
-            for (const primary of /** @type {const} */ (["x", "y"])) {
+            for (const primary of primaryPositionalChannels) {
                 const secondary = primary == "x" ? "x2" : "y2";
                 const primaryOffset = primary == "x" ? "xOffset" : "yOffset";
                 const secondaryOffset =

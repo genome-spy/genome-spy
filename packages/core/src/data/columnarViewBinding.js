@@ -406,11 +406,11 @@ export default class ColumnarViewBinding {
             if (linearize) {
                 owner.linearizedX = linearize.rewrittenEncoding.x;
                 this.#encodingRewrites.push(linearize.rewrite);
-                for (const { spec, channel } of linearize.transforms) {
+                for (const { spec, resolution } of linearize.transforms) {
                     const genome = getLocusGenome(
                         view,
                         spec.channel,
-                        view.getEncodingScaleResolution(channel)
+                        resolution
                     );
                     const assembly = this.#own(
                         owner,

@@ -22,7 +22,6 @@ import {
 /** @typedef {import("../spec/channel.js").Encoding} Encoding */
 /** @typedef {import("../spec/channel.js").PositionalChannel} Position */
 /** @typedef {import("../spec/channel.js").PrimaryPositionalChannel} Axis */
-/** @typedef {import("../spec/channel.js").NeighborScale["neighbor"]} Direction */
 /** @typedef {{target:View, resolution:import("../scales/scaleResolution.js").default}} NeighborBinding */
 /** @typedef {{container:View, children:View[], removed?:View}} Edit */
 
@@ -122,24 +121,9 @@ export function bindNeighborScales(root) {
     for (const view of root.getDescendants()) {
         if (!isUnitSpec(view.spec) || isInChromeSubtree(view)) continue;
         const unit = /** @type {Unit} */ (view);
-        const encoding = unit.mark.encoding;
         for (const channel of positionalChannels) {
-            const direction = endpointDirection(encoding, channel);
-            if (!direction) continue;
-            const binding = resolveNeighbor(unit, channel, direction);
-            const def = encoding[channel];
-            const type = binding.resolution.type;
-            if (
-                ("type" in def && def.type && def.type !== type) ||
-                ("chrom" in def && type !== "locus")
-            ) {
-                throw error(
-                    unit,
-                    channel,
-                    "The endpoint type must match the neighboring scale."
-                );
-            }
-            unit.neighborScales.set(channel, binding);
+            const binding = resolveNeighbor(unit, channel);
+            if (binding) unit.neighborScales.set(channel, binding);
         }
         if (unit.neighborScales.size) {
             invalidate(unit.mark, "encoding");
@@ -167,8 +151,12 @@ function childrenOf(plot, edit) {
               .children;
 }
 
-/** @param {Unit} unit @param {Position} channel @param {Direction} direction @param {Edit} [edit] */
-function resolveNeighbor(unit, channel, direction, edit) {
+/** @param {Unit} unit @param {Position} channel @param {Edit} [edit] */
+function resolveNeighbor(unit, channel, edit) {
+    const encoding = unit.mark.encoding;
+    const direction = endpointDirection(encoding, channel);
+    if (!direction) return;
+
     const axis = /** @type {Axis} */ (getPrimaryChannel(channel));
     const aligned = axis === "x" ? isVConcatSpec : isHConcatSpec;
     const viewport = axis === "x" ? "viewportWidth" : "viewportHeight";
@@ -193,12 +181,28 @@ function resolveNeighbor(unit, channel, direction, edit) {
     const target = siblings[index + step];
     if (index < 0 || !target) throw invalid(`Missing sibling ${direction}.`);
 
-    // Ancestor lookup alone can return a scale unrelated to this sibling.
     const resolution = target.getScaleResolution(axis);
+    const previous = unit.neighborScales.get(channel);
+    if (previous) {
+        if (previous.target !== target || previous.resolution !== resolution) {
+            throw invalid("This edit would redirect an existing reference.");
+        }
+        // A sibling reorder cannot change the contents of the same target.
+        if (edit?.container === parent) return previous;
+    }
+
+    // Ancestor lookup alone can return a scale unrelated to this sibling.
     if (!resolution || resolution.direct || !exposesScale(target)) {
         throw invalid(
             `The adjacent sibling must expose a shared ${axis} scale.`
         );
+    }
+    const def = encoding[channel];
+    if (
+        ("type" in def && def.type && def.type !== resolution.type) ||
+        ("chrom" in def && resolution.type !== "locus")
+    ) {
+        throw invalid("The endpoint type must match the neighboring scale.");
     }
     return { target, resolution };
 
@@ -269,7 +273,8 @@ function resolveNeighbor(unit, channel, direction, edit) {
  * @param {Edit} edit
  */
 export function validateNeighborEdit(edit) {
-    for (const parent of edit.container.getLayoutAncestors()) {
+    const ancestors = edit.container.getLayoutAncestors();
+    for (const parent of ancestors) {
         if (!isVConcatSpec(parent.spec) && !isHConcatSpec(parent.spec))
             continue;
         const concat = /** @type {Concat} */ (parent);
@@ -279,22 +284,14 @@ export function validateNeighborEdit(edit) {
                 unit.getLayoutAncestors().includes(edit.removed)
             )
                 continue;
-            for (const [key, previous] of unit.neighborScales) {
-                const channel = /** @type {Position} */ (key);
-                const direction = endpointDirection(
-                    unit.mark.encoding,
-                    channel
-                );
-                const next = resolveNeighbor(unit, channel, direction, edit);
-                if (
-                    next.target !== previous.target ||
-                    next.resolution !== previous.resolution
-                )
-                    throw error(
+            for (const [channel, { target }] of unit.neighborScales) {
+                if (parent === edit.container || ancestors.includes(target)) {
+                    resolveNeighbor(
                         unit,
-                        channel,
-                        "This edit would redirect an existing reference."
+                        /** @type {Position} */ (channel),
+                        edit
                     );
+                }
             }
         }
     }
