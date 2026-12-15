@@ -101,10 +101,10 @@ view is no longer live, or the view has not been rendered yet.
 
 > **subscribeToLayout**: (`listener`) => () => `void`
 
-Subscribes to completed layout updates.
+Subscribes to updates to rendered layout bounds.
 
-The listener is called after a layout/render pass has updated view
-bounds. Returns an unsubscribe function.
+The listener is called after layout updates and after frames during
+layout transitions. Returns an unsubscribe function.
 
 #### Parameters
 

@@ -13,6 +13,7 @@ import { buildHashTableMap, HASH_EMPTY_KEY } from "../../../utils/hashTable.js";
 import { createSchemeTexture } from "../../../utils/colorUtils.js";
 import {
     asGpuBufferSource,
+    createTextureFromData,
     writeTextureData,
 } from "../../../utils/webgpuTextureUtils.js";
 import {
@@ -39,9 +40,10 @@ import { sharedScaleResources } from "./sharedScale.js";
  * @typedef {import("../../../index.d.ts").ChannelScale} ChannelScale
  * @typedef {import("../../../index.d.ts").TypedArray} TypedArray
  * @typedef {import("../../../types.js").ScalarType} ScalarType
+ * @typedef {{ texture: GPUTexture, sampler: GPUSampler, opaque: boolean }} RangeTexture
  * @typedef {object} ChannelResources
  * @property {{ kind: "continuous"|"threshold"|"piecewise", domainLength: number, rangeLength: number } | undefined} scaleStops
- * @property {{ texture: GPUTexture, sampler: GPUSampler, width: number, height: number, format: GPUTextureFormat } | undefined} rangeTexture
+ * @property {RangeTexture | undefined} rangeTexture
  * @typedef {object} GapScaleState
  * @property {readonly number[]} cuts
  * @property {readonly number[]} domain
@@ -833,73 +835,54 @@ export class ScaleResourceManager {
      * @returns {boolean}
      */
     #updateRangeTexture(name, value, expectedRangeLength, interpolate) {
-        /** @type {Array<number|number[]|string>|import("../../../index.d.ts").ColorInterpolatorFn} */
-        const normalizedRange =
-            /** @type {Array<number|number[]|string>|import("../../../index.d.ts").ColorInterpolatorFn} */ (
-                value
-            );
-        let textureData;
-        if (isRangeFunction(normalizedRange)) {
-            textureData = createSchemeTexture(normalizedRange);
-        } else {
-            if (!isColorRange(normalizedRange)) {
-                throw new Error(
-                    `Interpolated color scale on "${name}" requires a color range.`
-                );
-            }
-            const colorStops = /** @type {Array<string|number[]>} */ (
-                normalizedRange
-            );
-            if (
-                expectedRangeLength !== undefined &&
-                colorStops.length !== expectedRangeLength
-            ) {
-                throw new Error(
-                    `Scale on "${name}" expects ${expectedRangeLength} range entries, got ${colorStops.length}.`
-                );
-            }
-            textureData = createSchemeTexture(colorStops, { interpolate });
+        if (isRangeFunction(value)) {
+            return this.#setRangeTexture(name, createSchemeTexture(value));
         }
-        return this.#setRangeTexture(name, textureData);
+        if (!isColorRange(value)) {
+            throw new Error(
+                `Interpolated color scale on "${name}" requires a color range.`
+            );
+        }
+        if (
+            expectedRangeLength !== undefined &&
+            value.length !== expectedRangeLength
+        ) {
+            throw new Error(
+                `Scale on "${name}" expects ${expectedRangeLength} range entries, got ${value.length}.`
+            );
+        }
+        return this.#setRangeTexture(
+            name,
+            createSchemeTexture(value, { interpolate })
+        );
     }
 
     /**
      * @param {string} name
-     * @param {import("../../../utils/colorUtils.js").TextureData} textureData
+     * @param {ReturnType<typeof createSchemeTexture>} textureData
      * @returns {boolean}
      */
     #setRangeTexture(name, textureData) {
         const resources = this.#ensureChannelResources(name);
-        const prev = resources.rangeTexture;
-        const needsNewTexture = !prev;
-        const texture = needsNewTexture
-            ? this.#device.createTexture({
-                  label: gpuLabel(this.#label, `scale ${name} range texture`),
-                  size: {
-                      width: textureData.width,
-                      height: textureData.height,
-                      depthOrArrayLayers: 1,
-                  },
-                  format: textureData.format,
-                  usage:
-                      GPUTextureUsage.TEXTURE_BINDING |
-                      GPUTextureUsage.COPY_DST,
-              })
-            : prev.texture;
-        writeTextureData(this.#device, texture, textureData);
-        const sampler =
-            prev?.sampler ??
-            this.#device.createSampler({
-                label: gpuLabel(this.#label, `scale ${name} range sampler`),
-            });
+        const previous = resources.rangeTexture;
+        if (previous) {
+            writeTextureData(this.#device, previous.texture, textureData);
+            previous.opaque = textureData.opaque;
+            return false;
+        }
         resources.rangeTexture = {
-            texture,
-            sampler,
-            width: textureData.width,
-            height: textureData.height,
-            format: textureData.format,
+            texture: createTextureFromData(
+                this.#device,
+                textureData,
+                GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+                gpuLabel(this.#label, `scale ${name} range texture`)
+            ),
+            sampler: this.#device.createSampler({
+                label: gpuLabel(this.#label, `scale ${name} range sampler`),
+            }),
+            opaque: textureData.opaque,
         };
-        return needsNewTexture;
+        return true;
     }
 
     /**

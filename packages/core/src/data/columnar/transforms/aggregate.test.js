@@ -11,6 +11,39 @@ import { materializeRows } from "../block.js";
 import { withOrdering } from "../ordering.js";
 import { compileExpression } from "../../../paramRuntime/expressionCompiler.js";
 
+test("values keeps fields aligned across selections and blocks", () => {
+    const first = packRows([
+        { group: "a", x: 1, y: null },
+        { group: "b", x: 2, y: 3 },
+        { group: "a", x: 3, y: 4 },
+    ]);
+    const result = createAggregate({
+        groupby: ["group"],
+        fields: ["x", "y", "x"],
+        ops: ["values", "values", "sum"],
+    }).run(
+        [
+            {
+                key: null,
+                blocks: [
+                    { ...first, selection: Uint32Array.of(2, 0, 2) },
+                    packRows([{ group: "a", x: 5, y: 6 }]),
+                ],
+            },
+        ],
+        {},
+        {}
+    );
+    expect(Array.from(materializeRows(result[0].blocks))).toEqual([
+        {
+            group: "a",
+            values_x: [3, 1, 3, 5],
+            values_y: [4, null, 4, 6],
+            sum_x: 12,
+        },
+    ]);
+});
+
 test("counts dictionary and ordinary keys together in first-use order", () => {
     const first = {
         length: 5,

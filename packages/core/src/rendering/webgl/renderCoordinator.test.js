@@ -17,6 +17,7 @@ function createCoordinator({
     const renderedSizes = [];
 
     const root = {
+        context: {},
         /**
          * @param {import("../../view/renderingContext/viewRenderingContext.js").default} _context
          * @param {import("../../view/layout/rectangle.js").default} coords

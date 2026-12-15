@@ -27,11 +27,12 @@ import { gpuLabel, RENDERER_GPU_OWNER } from "../../../utils/gpuLabel.js";
  * @property {GPUPrimitiveTopology} [primitiveTopology]
  * @property {GPUBindGroupLayout} [placementBindGroupLayout]
  * @property {import("../../../index.d.ts").MarkConfig["placementIndex"]} [placementIndex]
+ * @property {boolean} [specializePlacementClip]
  * @property {string} label
  *
  * @typedef {object} ProgramTemplate
  * @property {GPUBindGroupLayout} bindGroupLayout
- * @property {(sampleCount: 1 | 4) => GPURenderPipeline} getPipeline
+ * @property {(sampleCount: 1 | 4, clipToPlacement?: boolean, opaque?: boolean) => GPURenderPipeline} getPipeline
  * @property {() => GPURenderPipeline} getPickPipeline
  * @property {() => import("./orderCompaction.js").OrderCompactionPipelines} [getOrderCompactionPipelines]
  * @property {{ id: number, firstBorrowerLabel: string, borrowerLabels: Set<string> }} diagnostics
@@ -46,6 +47,7 @@ import { gpuLabel, RENDERER_GPU_OWNER } from "../../../utils/gpuLabel.js";
  * @param {GPUPrimitiveTopology} primitiveTopology
  * @param {boolean} usesPlacementLayout
  * @param {boolean} usesPickingEnabledInVertex
+ * @param {boolean} specializePlacementClip
  * @returns {string}
  */
 function createDescriptorKey(
@@ -54,7 +56,8 @@ function createDescriptorKey(
     pickFormat,
     primitiveTopology,
     usesPlacementLayout,
-    usesPickingEnabledInVertex
+    usesPickingEnabledInVertex,
+    specializePlacementClip
 ) {
     return JSON.stringify([
         resourceBindings,
@@ -63,6 +66,7 @@ function createDescriptorKey(
         primitiveTopology,
         usesPlacementLayout,
         usesPickingEnabledInVertex,
+        specializePlacementClip,
     ]);
 }
 
@@ -92,6 +96,7 @@ export function buildPipelines({
     primitiveTopology = "triangle-list",
     placementBindGroupLayout,
     placementIndex,
+    specializePlacementClip = false,
     label,
 }) {
     const { shaderCode, resourceBindings, resourceLayout } = buildMarkShader({
@@ -110,6 +115,7 @@ export function buildPipelines({
     const usesPlacementLayout = Boolean(
         placementIndex && placementBindGroupLayout
     );
+    const hasClipOverride = specializePlacementClip && usesPlacementLayout;
     const markBindings = [
         {
             entry: {
@@ -156,7 +162,8 @@ export function buildPipelines({
         pickFormat,
         primitiveTopology,
         usesPlacementLayout,
-        usesPickingEnabledInVertex
+        usesPickingEnabledInVertex,
+        hasClipOverride
     );
 
     const code = compaction
@@ -216,11 +223,18 @@ export function buildPipelines({
                 targets: [{ format, blend: blendState }],
             },
         };
-        /** @type {Map<1 | 4, GPURenderPipeline>} */
+        /** @type {Map<number, GPURenderPipeline>} */
         const pipelines = new Map();
         /** @param {1 | 4} sampleCount */
-        const getPipeline = (sampleCount) => {
-            let pipeline = pipelines.get(sampleCount);
+        const getPipeline = (
+            sampleCount,
+            clipToPlacement = false,
+            opaque = false
+        ) => {
+            const unclipped = hasClipOverride && !clipToPlacement;
+            // Sample counts occupy the low bits.
+            const key = sampleCount | (unclipped ? 8 : 0) | (opaque ? 16 : 0);
+            let pipeline = pipelines.get(key);
             if (!pipeline) {
                 pipeline = device.createRenderPipeline({
                     label: gpuLabel(
@@ -230,9 +244,16 @@ export function buildPipelines({
                             : `${sampleCount}x render pipeline`
                     ),
                     ...common,
+                    fragment: {
+                        ...common.fragment,
+                        ...(unclipped && { constants: { clipToPlacement: 0 } }),
+                        targets: [
+                            { format, blend: opaque ? undefined : blendState },
+                        ],
+                    },
                     multisample: { count: sampleCount },
                 });
-                pipelines.set(sampleCount, pipeline);
+                pipelines.set(key, pipeline);
             }
             return pipeline;
         };

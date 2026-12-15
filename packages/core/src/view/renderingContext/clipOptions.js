@@ -21,18 +21,10 @@ export function presentClip(clip) {
  * @param {import("../../types/rendering.js").RenderingOptions} options
  * @returns {import("../../types/rendering.js").ClipOptions | undefined}
  */
-export function normalizeClipOptions(options) {
-    if (options.clip) {
-        return options.clip;
-    } else if (options.clipRect) {
-        return {
-            rect: options.clipRect,
-            clipX: true,
-            clipY: true,
-        };
-    } else {
-        return undefined;
-    }
+export function normalizeClipOptions({ clip, clipRect }) {
+    return (
+        clip ?? (clipRect ? createClipOptions(clipRect, true, true) : undefined)
+    );
 }
 
 /**
@@ -70,25 +62,37 @@ export function createClipOptions(rect, clipX, clipY) {
  * @returns {import("../layout/rectangle.js").default}
  */
 export function clipCoords(coords, clip) {
-    if (!clip) {
-        return coords;
-    } else if (clip.clipX && clip.clipY) {
-        return coords.intersect(clip.rect);
-    } else if (clip.clipX) {
-        return coords.intersectX(clip.rect);
-    } else if (clip.clipY) {
-        return coords.intersectY(clip.rect);
-    } else {
-        return coords;
+    if (clip?.clipX) {
+        return clip.clipY
+            ? coords.intersect(clip.rect)
+            : coords.intersectX(clip.rect);
     }
+    return clip?.clipY ? coords.intersectY(clip.rect) : coords;
+}
+
+/**
+ * Retain the unclipped placement for bounds queries during motion.
+ * @type {WeakMap<import("../layout/rectangle.js").default, {coords: import("../layout/rectangle.js").default, clip: import("../../types/rendering.js").ClipOptions}>}
+ */
+export const viewBoundsSources = new WeakMap();
+
+/**
+ * @param {import("../layout/rectangle.js").default} coords
+ * @param {import("../../types/rendering.js").ClipOptions | undefined} clip
+ */
+export function clipViewBounds(coords, clip) {
+    const bounds = clipCoords(coords, clip);
+    if (bounds !== coords) viewBoundsSources.set(bounds, { coords, clip });
+    return bounds;
 }
 
 /**
  * @param {import("../../types/rendering.js").ClipOptions | undefined} current
  * @param {import("../../types/rendering.js").ClipOptions | undefined} next
+ * @param {boolean} [trackIntersection]
  * @returns {import("../../types/rendering.js").ClipOptions | undefined}
  */
-export function combineClipOptions(current, next) {
+export function combineClipOptions(current, next, trackIntersection = true) {
     if (!current) {
         return next;
     } else if (!next) {
@@ -110,7 +114,31 @@ export function combineClipOptions(current, next) {
               ? next.rect
               : current.rect;
 
-    return createClipOptions(xRect.withVerticalSpan(yRect), clipX, clipY);
+    return {
+        rect: xRect.withVerticalSpan(yRect),
+        clipX,
+        clipY,
+        ...(trackIntersection && { intersection: [current, next] }),
+    };
+}
+
+/**
+ * Map the operands of an intersection while keeping the ordinary clip shape.
+ * @param {import("../../types/rendering.js").ClipOptions} clip
+ * @param {(clip: import("../../types/rendering.js").ClipOptions) => import("../../view/layout/rectangle.js").default} map
+ * @returns {import("../../types/rendering.js").ClipOptions}
+ */
+export function mapClipBounds(clip, map) {
+    if (clip.intersection) {
+        const [a, b] = clip.intersection;
+        const left = mapClipBounds(a, map);
+        const right = mapClipBounds(b, map);
+        return left === a && right === b
+            ? clip
+            : combineClipOptions(left, right);
+    }
+    const rect = map(clip);
+    return rect === clip.rect ? clip : { ...clip, rect };
 }
 
 /**
@@ -180,7 +208,8 @@ export function prepareMarkClipOptionsFromClip(
     } else {
         return combineClipOptions(
             inheritedClip,
-            createSelfClipOptions(markClip, coords)
+            createSelfClipOptions(markClip, coords),
+            false
         );
     }
 }

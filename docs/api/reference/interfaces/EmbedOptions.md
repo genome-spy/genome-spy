@@ -26,6 +26,18 @@ __Default value:__ `"default"`
 
 ***
 
+### layoutTransitions?
+
+> `optional` **layoutTransitions?**: `boolean`
+
+Animate layout changes such as moving or hiding views. Set to `false`
+to apply the new layout immediately. Layout transitions always respect
+the user's reduced-motion preference.
+
+__Default value:__ `true`
+
+***
+
 ### renderer?
 
 > `optional` **renderer?**: `"auto"` \| `"webgl"` \| `"canvas"` \| `"webgpu"`

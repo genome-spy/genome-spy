@@ -537,9 +537,10 @@ export interface AggregateParams extends TransformParamsBase {
 
     /**
      * The aggregation operations to be performed on the fields, such as `"sum"`,
-     * `"q1"`, `"median"`, `"q3"`, or `"count"`.
+     * `"q1"`, `"median"`, `"q3"`, or `"count"`. Use `"values"` to collect
+     * each field in input order, including duplicates and missing values.
      */
-    ops?: AggregateOp[];
+    ops?: (AggregateOp | "values")[];
 
     /**
      * The names for the output fields corresponding to each aggregated field.

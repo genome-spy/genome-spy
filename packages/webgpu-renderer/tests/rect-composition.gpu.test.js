@@ -403,6 +403,39 @@ for (const dpr of [1, 2]) {
                     { mark, scissor: { x: 0, y: 16, width: 64, height: 48 } },
                 ]);
                 const clippedBorder = await renderer.pick(32, 13);
+
+                // Per-instance clipping needs the shader because one scissor can
+                // cover several placements. This rectangle extends past its own.
+                const placed = renderer.createMark(rectMark, {
+                    placementIndex: { data: new Uint32Array([0]), type: "u32" },
+                    channels: {
+                        x: { value: 16, scale: identityScale() },
+                        x2: { value: 96, scale: identityScale() },
+                        y: { value: 16, scale: identityScale() },
+                        y2: { value: 48, scale: identityScale() },
+                        fill: { value: [1, 0, 0, 1] },
+                        strokeWidth: { value: 0 },
+                    },
+                });
+                const placement = {
+                    set: renderer.createPlacementSet({
+                        rectangles: new Float32Array([0, 0, 0.5, 1]),
+                    }),
+                };
+                const unclippedPlacement = await capture([
+                    { mark: placed, placement },
+                ]);
+                const clippedPlacement = await capture([
+                    {
+                        mark: placed,
+                        placement: { ...placement, clipToPlacement: "x" },
+                    },
+                ]);
+                const placementPixels = [
+                    pixel(unclippedPlacement, 40 * dpr, 32 * dpr),
+                    pixel(clippedPlacement, 40 * dpr, 32 * dpr),
+                    pixel(clippedPlacement, 24 * dpr, 32 * dpr),
+                ];
                 return {
                     corners,
                     cornerPicks,
@@ -411,6 +444,7 @@ for (const dpr of [1, 2]) {
                     hatchAlignmentErrors,
                     envelopeErrors,
                     clippedBorder,
+                    placementPixels,
                     fades,
                     common,
                     plainCommon,
@@ -439,6 +473,11 @@ for (const dpr of [1, 2]) {
             }
         }, dpr);
         expect(result.error).toBeNull();
+        expect(result.placementPixels).toEqual([
+            [255, 0, 0, 255],
+            [0, 0, 0, 0],
+            [255, 0, 0, 255],
+        ]);
         expect(result.corners).toEqual([
             [0, 0, 0, 0],
             [255, 0, 0, 255],

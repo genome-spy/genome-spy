@@ -93,6 +93,7 @@ export async function refreshVisibility(root, affected) {
             scale.refreshVisibility();
     });
     context.highlightView(null);
+    if (context.layoutMotion) context.layoutMotion.requested = true;
     context.requestLayoutReflow();
 
     const { required } = getInitializationDependencies(root);

@@ -24,8 +24,9 @@ import {
 import { getContiguousGroups } from "../ordering.js";
 
 // Match Core's aggregateOps.js, including D3's missing-value and coercion rules.
-/** @type {Record<"valid" | "sum" | "min" | "max" | "mean" | "q1" | "median" | "q3" | "variance", (values: any[]) => unknown>} */
+/** @type {Record<"values" | "valid" | "sum" | "min" | "max" | "mean" | "q1" | "median" | "q3" | "variance", (values: any[]) => unknown>} */
 const reducers = {
+    values: (values) => values,
     valid: count,
     sum,
     min,

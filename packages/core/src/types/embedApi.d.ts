@@ -69,6 +69,15 @@ export interface EmbedOptions {
     wheelBehavior?: "default" | "cooperative";
 
     /**
+     * Animate layout changes such as moving or hiding views. Set to `false`
+     * to apply the new layout immediately. Layout transitions always respect
+     * the user's reduced-motion preference.
+     *
+     * __Default value:__ `true`
+     */
+    layoutTransitions?: boolean;
+
+    /**
      * Rendering backend. `"auto"` uses WebGL2 when available and falls back to
      * the Canvas2D compatibility renderer. `"webgpu"` enables an experimental
      * proof-of-concept renderer for a narrow subset of marks. `"canvas"` does
@@ -907,10 +916,10 @@ export interface ViewApi {
     getLayoutBounds: (address: ViewAddress) => ViewLayoutBounds | undefined;
 
     /**
-     * Subscribes to completed layout updates.
+     * Subscribes to updates to rendered layout bounds.
      *
-     * The listener is called after a layout/render pass has updated view
-     * bounds. Returns an unsubscribe function.
+     * The listener is called after layout updates and after frames during
+     * layout transitions. Returns an unsubscribe function.
      */
     subscribeToLayout: (listener: () => void) => () => void;
 

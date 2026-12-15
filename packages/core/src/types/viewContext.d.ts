@@ -88,6 +88,7 @@ export default interface ViewContext {
     /** @internal Whole-graph columnar binding when selected by the host. */
     columnarBinding?: import("../data/columnarViewBinding.js").default;
     getMarkRenderingDebugState?: (mark: Mark) => MarkRenderingDebugState;
+    layoutMotion?: import("../view/layout/layoutMotion.js").default;
     animator: Animator;
     genomeStore?: GenomeStore;
     textMetrics: TextMetricsProvider;

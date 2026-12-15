@@ -341,9 +341,9 @@ address cannot be resolved:
 const bounds = api.views.getLayoutBounds({ scope: [], view: "tracks" });
 ```
 
-`subscribeToLayout()` runs a callback after GenomeSpy has recomputed view
-bounds, which is useful for updating external UI. The method returns an
-unsubscribe function:
+`subscribeToLayout()` runs a callback after layout updates and after each
+painted frame during a layout transition. External controls can use it to
+follow the rendered bounds. The method returns an unsubscribe function.
 
 ```js
 const unsubscribe = api.views.subscribeToLayout(() => {

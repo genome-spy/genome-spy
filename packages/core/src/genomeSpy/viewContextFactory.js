@@ -21,6 +21,7 @@ export function createViewContext(options) {
     const context = {
         dataFlow: options.dataFlow ?? missing("dataFlow"),
         getMarkRenderingDebugState: options.getMarkRenderingDebugState,
+        layoutMotion: options.layoutMotion,
         animator: options.animator ?? missing("animator"),
         genomeStore: options.genomeStore,
         textMetrics: options.textMetrics ?? missing("textMetrics"),

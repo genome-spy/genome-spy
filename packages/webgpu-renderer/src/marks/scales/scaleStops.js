@@ -163,7 +163,7 @@ export function normalizeOrdinalRange(name, range, outputComponents) {
 
 /**
  * @param {Array<number|number[]|string>|import("../../index.d.ts").ColorInterpolatorFn|undefined} range
- * @returns {boolean}
+ * @returns {range is Array<string|number[]>}
  */
 export function isColorRange(range) {
     if (!Array.isArray(range) || range.length === 0) {

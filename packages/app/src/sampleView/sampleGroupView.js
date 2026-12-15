@@ -13,7 +13,8 @@ const GROUP_COLUMN_WIDTH = { step: 24 };
  * @extends {LayerView<import("../spec/view.js").AppLayerSpec>}
  */
 export default class SampleGroupView extends LayerView {
-    #hasVisibleGroups = true;
+    // Keep the group view visible for initialization until the first update.
+    #groupDepth = 1;
 
     /**
      * @param {import("./sampleView.js").default} sampleView
@@ -266,14 +267,15 @@ export default class SampleGroupView extends LayerView {
      * @override
      */
     isConfiguredVisible() {
-        return this.#hasVisibleGroups && super.isConfiguredVisible();
+        return this.#groupDepth > 0 && super.isConfiguredVisible();
     }
 
     updateGroups() {
         const groups = (
             this.sampleView.locationManager.getLocations()?.groups ?? []
         ).filter(({ key }) => key.depth > 0);
-        this.#setGroupColumnVisibility(groups.length > 0);
+        // The location manager orders groups by depth.
+        this.#setGroupDepth(groups.at(-1)?.key.depth ?? 0);
 
         const attributeTitles = this.#getAttributeTitles();
 
@@ -297,15 +299,20 @@ export default class SampleGroupView extends LayerView {
     }
 
     /**
-     * @param {boolean} visible
+     * @param {number} depth
      */
-    #setGroupColumnVisibility(visible) {
-        if (this.#hasVisibleGroups === visible) {
+    #setGroupDepth(depth) {
+        const previousDepth = this.#groupDepth;
+        if (depth === previousDepth) {
             return;
         }
 
-        this.#hasVisibleGroups = visible;
-        this.context.requestVisibilityRefresh?.();
+        this.#groupDepth = depth;
+        if (!depth || !previousDepth) {
+            this.context.requestVisibilityRefresh?.();
+        } else if (this.context.layoutMotion) {
+            this.context.layoutMotion.requested = true;
+        }
     }
 
     #getAttributeTitles() {

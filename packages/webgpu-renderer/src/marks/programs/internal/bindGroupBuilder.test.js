@@ -64,9 +64,7 @@ describe("buildBindGroup", () => {
                                   rangeTexture: {
                                       texture,
                                       sampler,
-                                      width: 1,
-                                      height: 1,
-                                      format: "rgba8unorm",
+                                      opaque: true,
                                   },
                               }
                             : undefined,

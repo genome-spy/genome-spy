@@ -199,7 +199,7 @@ export function queueGridChild(
         ? combineClipOptions(
               parentClip,
               createClipOptions(
-                  visibleChildCoords,
+                  viewportCoords,
                   clippedChildren || Boolean(gridChild.scrollbars.horizontal),
                   clippedChildren || Boolean(gridChild.scrollbars.vertical)
               )

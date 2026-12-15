@@ -603,6 +603,7 @@ describe("InteractionController", () => {
             },
         };
 
+        let layoutMoving = false;
         const controller = new InteractionController({
             viewRoot: /** @type {any} */ (viewRoot),
             canvas: /** @type {any} */ (canvas),
@@ -628,6 +629,8 @@ describe("InteractionController", () => {
             tooltipHandlers: {},
             renderPickingFramebuffer() {},
             readPickingId,
+            canPick: () => !layoutMoving,
+            canRouteViewInput: () => !layoutMoving,
         });
         const visit = vi.spyOn(viewRoot, "visit");
         controller.registerInteractionEvents();
@@ -738,6 +741,17 @@ describe("InteractionController", () => {
             { type: "click", shiftKey: false, hoverId: 1 },
             { type: "dblclick", shiftKey: false, hoverId: 2 },
         ]);
+
+        // A queued hover must stay suppressed after its pending read finishes.
+        canvas.dispatchEvent(new MouseEvent("pointermove", { clientX: 45 }));
+        canvas.dispatchEvent(new MouseEvent("pointermove", { clientX: 50 }));
+        expect(pending).toHaveLength(12);
+        layoutMoving = true;
+        controller.suspendForLayoutMotion();
+        pending[11](1);
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(dispatched).toHaveLength(before + 2);
     });
 
     it("freezes hover-derived cursor state while interactions are frozen", () => {

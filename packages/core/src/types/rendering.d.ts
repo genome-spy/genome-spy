@@ -70,6 +70,8 @@ export interface ClipOptions {
     rect: Rectangle;
     clipX: boolean;
     clipY: boolean;
+    /** Original clips, so screen motion can intersect their presented bounds. */
+    intersection?: readonly [ClipOptions, ClipOptions];
 }
 
 /**
