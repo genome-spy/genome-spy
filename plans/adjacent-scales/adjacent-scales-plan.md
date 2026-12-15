@@ -154,14 +154,15 @@ separate extensions.
 2. Ask the adjacent child for its ordinary primary resolution. A unit, layer or
    same-direction nested concat must expose a single usable mapping over the
    aligned interval. `View.getScaleResolution` walks up the tree, so a hit alone
-   can be misleading. Accept an explicitly owned scale on the target or verify
-   that an authored primary in the target subtree participates in that
-   resolution using `ScaleResolution.getOrderedMembers()`. This validates a
-   candidate, never selects a descendant. Reject a layer with independent x
-   scales and an unrelated ancestor x, even if it has just one child.
-   Independent guides alone do not disqualify a shared scale. Reject direct
-   scales and chains through borrowed primaries. A normal primary on B can serve
-   A while B's secondary borrows from C, as in the cars chart.
+   can be misleading. Verify that the target explicitly owns a scale or has an
+   ordinary primary encoding in the proposed hierarchy. Check that the
+   participating tracks share the candidate and the layout has a single plot
+   interval. This also covers owners before a pending insertion is registered.
+   Reject a layer with independent x scales and an unrelated ancestor x, even if
+   it has just one child. Independent guides alone do not disqualify a shared
+   scale. Reject direct scales and chains through borrowed primaries. A normal
+   primary on B can serve A while B's secondary borrows from C, as in the cars
+   chart.
 3. Scale output is relative to the consumer's plot. A side-by-side pair of
    subplots sharing x still has two x intervals. Reject such a target in a
    vertical stack. Use the existing
@@ -331,6 +332,26 @@ Tentative commit
   retained rendering and input, affected TypeScript and lint checks,
   `npm run check:dataflow`, schema generation, docs validation and release
   checks. Resolve any renderer contract gaps before publishing the grammar.
-- Two layout questions remain for browser testing. Do all backends keep the
-  zero-width terminal guides? At what width do the axis labels start to overlap?
-  Set the example's minimum width from that check.
+
+## Implementation and review results
+
+All three milestones are implemented. The review added checks for nested plot
+edges, premature baseline inference, chains through typed scales and secondary
+scale options. Categorical point selections and App field metadata now read the
+effective scale. A concat tracks its own consumers so edits can be validated
+locally. Edits that remove the final flexible track and leave a shorter fixed
+span are rejected when the existing geometry makes that predictable. Actual plot
+edges are checked after arrangement, including dynamic sizes and resizes.
+
+Both examples ran at browser widths of 640 and 820 pixels. The matrix follows
+the available width with an aspect ratio of two. The cars example keeps the
+700-pixel plot width and 771-pixel total width so the titles remain legible.
+Narrow hosts need horizontal space for that fixed width. The zero-width Year
+view worked without a fallback.
+
+In a layered version of the cars example, a Horsepower brush with explicit
+endpoint and source projections highlighted matching cars. All 1,960 interior
+joins of the 2,352 exported segments matched after zoom in WebGL, WebGPU and
+Canvas sessions. Independent locus and index zoom moved only the corresponding
+ends of the synthetic connectors. Browser tests also cover picking after zoom
+and showing a hidden target with a gapped, reorderable categorical scale.

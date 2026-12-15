@@ -1,4 +1,7 @@
-import { validateNeighborEdit } from "./neighborScale.js";
+import {
+    validateNeighborEdit,
+    validateNeighborLayout,
+} from "./neighborScale.js";
 import { cloneWithSpecOrigin } from "../utils/specOrigin.js";
 import {
     isConcatSpec,
@@ -28,6 +31,16 @@ import {
 export default class ConcatView extends GridView {
     /** @type {import("./layerView.js").default | undefined} */
     #annotationLayer;
+
+    /** @type {Set<import("./unitView.js").default>} */
+    neighborConsumers = new Set();
+
+    /** @type {import("../types/rendering.js").ArrangeMethod} */
+    arrange(context, coords, options) {
+        super.arrange(context, coords, options);
+        for (const consumer of this.neighborConsumers)
+            validateNeighborLayout(consumer);
+    }
 
     /**
      *
@@ -157,7 +170,7 @@ export default class ConcatView extends GridView {
      */
     async moveChildAt(fromIndex, index) {
         const mutationHelper = this.#getMutationHelper();
-        const children = this.children.slice();
+        const children = this.children;
         moveArrayItem(children, fromIndex, index);
         validateNeighborEdit({ container: this, children });
         moveArrayItem(this.#getChildSpecs(), fromIndex, index);

@@ -303,7 +303,9 @@ EXAMPLE examples/docs/grammar/composition/concat/parallel-coordinates.json heigh
 Neighbor references work on Cartesian rule, arrow, link and point marks.
 Enclosing layers use the same neighbor. The target must be the immediate sibling
 in declaration order within the nearest concat. A layer or nested concat can
-supply one shared scale across aligned tracks. Hiding the target also hides the
+supply one shared scale across aligned tracks. Keep plot edges aligned, with
+no scrolling along the borrowed dimension. For a rule or arrow with both
+`x` and `y`, specify at least one secondary endpoint. Hiding the target hides the
 connecting mark. [Structural edits](../../api/views.md#mutating-views) must
 preserve the reference.
 

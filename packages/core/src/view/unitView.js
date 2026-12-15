@@ -116,7 +116,8 @@ export default class UnitView extends View {
                     ? this.mark.encoding
                     : this.mark.selectionEncoding,
                 component,
-                (channel) => this.getScaleResolution(channel)?.getScale()
+                (channel) =>
+                    this.getEncodingScaleResolution(channel)?.getScale()
             );
             this.#categorySelectionAccessors.set(component, field(input.field));
         }

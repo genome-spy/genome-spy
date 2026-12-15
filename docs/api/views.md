@@ -360,8 +360,10 @@ involved. Await the returned promise before using the new hierarchy.
 A positional encoding that reads a neighboring scale must keep the same adjacent
 view and scale. You can edit tracks inside a neighboring layer or concat while
 its shared scale survives. Removing the last track requires a typed scale on
-the container. To change the target, remove the connector first and insert it
-again after rearranging the tracks.
+the container. Keep at least one flexible track when a nested target needs to
+fill the connector's plotting span. GenomeSpy checks the actual plot edges
+during layout, including after a resize. To change the target, remove the
+connector first and insert it again after rearranging the tracks.
 
 ### Inserting views
 

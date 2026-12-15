@@ -604,10 +604,11 @@ export interface NeighborScale {
     neighbor: "above" | "below" | "left" | "right";
 }
 
-type NeighborPositionDef = BandMixins & {
-    scale: NeighborScale;
-    type?: Type;
-} & (
+type NeighborPositionDef = BandMixins &
+    Pick<FieldDefBase, "description"> & {
+        scale: NeighborScale;
+        type?: Type;
+    } & (
         | { field: string }
         | ChromPosDefBase
         | { datum: Scalar | ExprRef }

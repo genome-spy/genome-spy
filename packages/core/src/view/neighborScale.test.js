@@ -4,7 +4,7 @@ import { createRootGenomeStore } from "../genome/rootGenomeConfig.js";
 import { expect, test } from "vitest";
 import ConcatView from "./concatView.js";
 import UnitView from "./unitView.js";
-import { createAndInitialize } from "./testUtils.js";
+import { createAndInitialize, renderToLayout } from "./testUtils.js";
 
 /** @returns {import("../spec/view.js").UnitSpec} */
 const track = () => ({
@@ -71,7 +71,7 @@ test("references cannot escape nested concats", async () => {
             { vconcat: [track(), { vconcat: [connector(), track()] }] },
             ConcatView
         )
-    ).rejects.toThrow(/Missing or unaligned/);
+    ).rejects.toThrow(/Missing sibling/);
 });
 
 test("an independent layer cannot expose an unrelated ancestor scale", async () => {
@@ -297,5 +297,176 @@ test("mixed scale intervals need an explicit endpoint and cannot filter viewport
     expect(() => data.read({ scope: "viewport", limit: 1 })).toThrow(
         /different endpoint scales/
     );
+    root.disposeSubtree();
+});
+
+test("a nested target cannot subdivide or shorten the borrowed plotting interval", async () => {
+    await expect(
+        createAndInitialize(
+            {
+                resolve: { scale: { x: "independent" } },
+                vconcat: [
+                    {
+                        vconcat: [
+                            {
+                                hconcat: [track(), track()],
+                                resolve: { scale: { x: "shared" } },
+                            },
+                        ],
+                    },
+                    connector(),
+                    track(),
+                ],
+            },
+            ConcatView
+        )
+    ).rejects.toThrow(/aligned plotting interval/);
+    const root = await createAndInitialize(
+        {
+            resolve: { scale: { x: "independent" } },
+            vconcat: [
+                { vconcat: [{ ...track(), width: 300 }] },
+                connector(),
+                track(),
+            ],
+        },
+        ConcatView
+    );
+    expect(() => renderToLayout(root)).toThrow(/aligned plot edges/);
+    root.disposeSubtree();
+});
+
+test("a borrowed type cannot change an inferred rule baseline after registration", async () => {
+    await expect(
+        createAndInitialize(
+            {
+                hconcat: [
+                    {
+                        mark: "rule",
+                        encoding: {
+                            x: { field: "a", type: "quantitative" },
+                            y: { field: "b", scale: { neighbor: "right" } },
+                        },
+                    },
+                    {
+                        mark: "point",
+                        encoding: { y: { field: "b", type: "quantitative" } },
+                    },
+                ],
+            },
+            ConcatView
+        )
+    ).rejects.toThrow(/explicit endpoints/);
+});
+
+test("a point in a connector layer uses the borrowed band scale for category selection", async () => {
+    const root = await createAndInitialize(
+        {
+            resolve: { scale: { x: "independent" } },
+            data: { values: [{ id: "A", n: 1 }] },
+            vconcat: [
+                {
+                    mark: "point",
+                    encoding: {
+                        x: {
+                            field: "id",
+                            type: "nominal",
+                            scale: { type: "band", domain: ["A", "B"] },
+                        },
+                    },
+                },
+                {
+                    encoding: {
+                        x: { field: "id", scale: { neighbor: "above" } },
+                        x2: { field: "n", scale: { neighbor: "below" } },
+                    },
+                    layer: [
+                        { mark: "rule" },
+                        {
+                            mark: "point",
+                            params: [
+                                {
+                                    name: "sel",
+                                    select: { type: "point", encodings: ["x"] },
+                                },
+                            ],
+                        },
+                    ],
+                },
+                track(),
+            ],
+        },
+        ConcatView
+    );
+    root.disposeSubtree();
+});
+
+test("a typed scale declaration cannot turn a borrowed primary into a target", async () => {
+    await expect(
+        createAndInitialize(
+            {
+                resolve: { scale: { x: "independent" } },
+                vconcat: [
+                    {
+                        mark: "point",
+                        encoding: {
+                            x: { field: "a", scale: { neighbor: "below" } },
+                        },
+                    },
+                    {
+                        mark: "point",
+                        scales: { x: { type: "linear", domain: [0, 1] } },
+                        encoding: {
+                            x: { field: "b", scale: { neighbor: "below" } },
+                        },
+                    },
+                    track(),
+                ],
+            },
+            ConcatView
+        )
+    ).rejects.toThrow(/borrowed primary/);
+});
+
+test("rejects local scale settings on a secondary that follows a borrowed primary", async () => {
+    await expect(
+        createAndInitialize(
+            {
+                vconcat: [
+                    track(),
+                    {
+                        mark: "rule",
+                        encoding: {
+                            x: { field: "a", scale: { neighbor: "above" } },
+                            x2: { datum: 3, scale: { type: "log" } },
+                        },
+                    },
+                ],
+            },
+            ConcatView
+        )
+    ).rejects.toThrow(/configured locally/);
+});
+
+test("removing the last flexible track cannot strand a narrower target", async () => {
+    const root = await createAndInitialize(
+        {
+            resolve: { scale: { x: "independent" } },
+            vconcat: [
+                { vconcat: [{ ...track(), width: 300 }, track()] },
+                connector(),
+                track(),
+            ],
+        },
+        ConcatView
+    );
+    renderToLayout(root);
+    const api = createViewMutationApi({ viewRoot: root });
+    const flexible = api.root().children()[0].children()[1];
+    await expect(api.remove(flexible)).rejects.toThrow(
+        /fixed plotting interval/
+    );
+    expect(flexible.isAlive()).toBe(true);
+    renderToLayout(root);
     root.disposeSubtree();
 });

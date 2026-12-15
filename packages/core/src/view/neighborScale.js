@@ -65,13 +65,48 @@ export function validateNeighborDefinitions(unit, encoding) {
         const direction = neighborDirection(def);
         if (direction === undefined) continue;
         const axis = channel[0];
+        const supported = unit.mark.getSupportedChannels().includes(channel);
+        if (!supported && !(channel in (unit.spec.encoding ?? {}))) continue;
+        const secondary =
+            channel === "x"
+                ? encoding.x2
+                : channel === "y"
+                  ? encoding.y2
+                  : undefined;
+        if (
+            secondary &&
+            "scale" in secondary &&
+            secondary.scale &&
+            !neighborDirection(secondary)
+        ) {
+            throw error(
+                unit,
+                channel + "2",
+                "An inherited neighbor scale cannot be configured locally."
+            );
+        }
+        if (
+            (channel === "x2" && !encoding.x) ||
+            (channel === "y2" && !encoding.y) ||
+            (["rule", "arrow"].includes(unit.getMarkType()) &&
+                encoding.x &&
+                encoding.y &&
+                !encoding.x2 &&
+                !encoding.y2)
+        ) {
+            throw error(
+                unit,
+                channel,
+                "Specify explicit endpoints instead of inferring a baseline."
+            );
+        }
         if (
             !["x", "x2", "y", "y2"].includes(channel) ||
             !(axis === "x" ? ["above", "below"] : ["left", "right"]).includes(
                 direction
             ) ||
             !["point", "rule", "link", "arrow"].includes(unit.getMarkType()) ||
-            !unit.mark.getSupportedChannels().includes(channel) ||
+            !supported ||
             getResolvedTriangleDirection(unit)
         ) {
             throw error(
@@ -121,8 +156,24 @@ export function bindNeighborScales(root) {
             }
             unit.neighborScales.set(channel, binding);
         }
-        if (unit.neighborScales.size) invalidate(unit.mark, "encoding");
+        if (unit.neighborScales.size) {
+            invalidate(unit.mark, "encoding");
+            const parent = /** @type {import("./concatView.js").default} */ (
+                outerLayer(unit).layoutParent
+            );
+            parent.neighborConsumers.add(unit);
+            unit.registerDisposer(() => parent.neighborConsumers.delete(unit));
+        }
     }
+}
+
+/** @param {Unit} unit */
+function outerLayer(unit) {
+    /** @type {View} */
+    let source = unit;
+    while (source.layoutParent && isLayerSpec(source.layoutParent.spec))
+        source = source.layoutParent;
+    return source;
 }
 
 /** @param {Unit} unit @param {Position} channel @param {Direction} direction @param {Edit} [edit] */
@@ -130,11 +181,10 @@ function resolveNeighbor(unit, channel, direction, edit) {
     const axis = channel === "x" || channel === "x2" ? "x" : "y";
     const aligned = axis === "x" ? isVConcatSpec : isHConcatSpec;
     const viewport = axis === "x" ? "viewportWidth" : "viewportHeight";
-    /** @type {View} */
-    let source = unit;
-    while (source.layoutParent && isLayerSpec(source.layoutParent.spec))
-        source = source.layoutParent;
-    const parent = source.layoutParent;
+    const source = outerLayer(unit);
+    const parent = /** @type {import("./concatView.js").default} */ (
+        source.layoutParent
+    );
     if (
         !parent ||
         !aligned(parent.spec) ||
@@ -148,54 +198,17 @@ function resolveNeighbor(unit, channel, direction, edit) {
         );
     }
     const children =
-        edit?.container === parent
-            ? edit.children
-            : /** @type {import("./concatView.js").default} */ (parent)
-                  .children;
+        edit?.container === parent ? edit.children : parent.children;
     const index = children.indexOf(source);
     const target =
         children[
             index + (direction === "above" || direction === "left" ? -1 : 1)
         ];
-    if (
-        index < 0 ||
-        !target ||
-        target.options.rotatedRoot ||
-        target.spec[viewport] != null ||
-        !(
-            isUnitSpec(target.spec) ||
-            isLayerSpec(target.spec) ||
-            aligned(target.spec)
-        )
-    ) {
-        throw error(
-            unit,
-            channel,
-            "Missing or unaligned sibling " + direction + "."
-        );
-    }
+    if (index < 0 || !target)
+        throw error(unit, channel, "Missing sibling " + direction + ".");
     const resolution = target.getScaleResolution(axis);
     // Ancestor lookup alone can return a scale unrelated to this sibling.
-    if (
-        !resolution ||
-        resolution.direct ||
-        (!(
-            target.resolutions.scale[axis] === resolution &&
-            resolution.isExplicitlyOwned()
-        ) &&
-            !resolution
-                .getOrderedMembers()
-                .some(
-                    (member) =>
-                        member.channel === axis &&
-                        !isInChromeSubtree(member.view) &&
-                        member.view.getLayoutAncestors().includes(target) &&
-                        (!edit?.removed ||
-                            !member.view
-                                .getLayoutAncestors()
-                                .includes(edit.removed))
-                ))
-    ) {
+    if (!resolution || resolution.direct || !exposesScale(target)) {
         throw error(
             unit,
             channel,
@@ -203,55 +216,158 @@ function resolveNeighbor(unit, channel, direction, edit) {
         );
     }
     return { target, resolution };
+
+    /** @param {View} plot @returns {boolean} */
+    function exposesScale(plot) {
+        if (
+            plot.options.rotatedRoot ||
+            plot.spec[viewport] != null ||
+            !(
+                isUnitSpec(plot.spec) ||
+                isLayerSpec(plot.spec) ||
+                aligned(plot.spec)
+            )
+        ) {
+            throw error(
+                unit,
+                channel,
+                "All neighboring tracks must use one aligned plotting interval."
+            );
+        }
+        let participates =
+            plot.resolutions.scale[axis] === resolution &&
+            resolution.isExplicitlyOwned();
+        if (isUnitSpec(plot.spec)) {
+            const member = /** @type {Unit} */ (plot);
+            const def = member.mark.encoding[axis];
+            if (neighborDirection(def))
+                throw error(
+                    unit,
+                    channel,
+                    "A borrowed primary cannot be a neighbor target."
+                );
+            if (def && !("value" in def)) {
+                if (plot.getScaleResolution(axis) !== resolution)
+                    throw error(
+                        unit,
+                        channel,
+                        "All neighboring tracks must use the shared " +
+                            axis +
+                            " scale."
+                    );
+                participates = true;
+            }
+        } else {
+            const children =
+                edit?.container === plot
+                    ? edit.children
+                    : /** @type {import("./concatView.js").default | import("./layerView.js").default} */ (
+                          plot
+                      ).children;
+            for (const child of children) {
+                if (exposesScale(child)) participates = true;
+            }
+            // Removing the final flexible track can shrink a nested plot even
+            // when its shared resolution survives. Dynamic sizes are checked
+            // after layout, when plot coordinates are available.
+            if (
+                edit?.container === plot &&
+                edit.removed &&
+                aligned(plot.spec) &&
+                unit.layoutCoords
+            ) {
+                const span = axis === "x" ? "width" : "height";
+                const sizes = children
+                    .filter((child) => child.isConfiguredVisible())
+                    .map((child) => child.spec[span]);
+                if (
+                    sizes.length &&
+                    sizes.every((size) => typeof size === "number") &&
+                    Math.max(...sizes) < unit.layoutCoords[span] - 0.5
+                ) {
+                    throw error(
+                        unit,
+                        channel,
+                        "Removing this track would leave a narrower fixed plotting interval."
+                    );
+                }
+            }
+        }
+        return participates;
+    }
 }
 
 /** @typedef {{container:View,children: View[],removed?:View}} Edit */
 
 /**
  * Only siblings of the edited plot or of its ancestors can lose a binding.
- * Stop descending at each nested concat, which has its own adjacency scope.
  * @param {Edit} edit
  */
 export function validateNeighborEdit(edit) {
     for (const parent of edit.container.getLayoutAncestors()) {
         if (!isVConcatSpec(parent.spec) && !isHConcatSpec(parent.spec))
             continue;
-        for (const child of /** @type {import("./concatView.js").default} */ (
+        const concat = /** @type {import("./concatView.js").default} */ (
             parent
-        ).children) {
-            if (child !== edit.removed) check(child);
-        }
-        if (!edit.removed) break;
-    }
-
-    /** @param {View} view */
-    function check(view) {
-        if (isLayerSpec(view.spec)) {
-            for (const child of /** @type {import("./layerView.js").default} */ (
-                view
-            ).children) {
-                if (child !== edit.removed) check(child);
-            }
-        } else if (isUnitSpec(view.spec)) {
-            const unit = /** @type {Unit} */ (view);
+        );
+        for (const unit of concat.neighborConsumers) {
+            if (
+                edit.removed &&
+                unit.getLayoutAncestors().includes(edit.removed)
+            )
+                continue;
             for (const [key, previous] of unit.neighborScales) {
                 const channel = /** @type {Position} */ (key);
-                const direction = endpointDirection(
-                    unit.mark.encoding,
-                    channel
+                const next = resolveNeighbor(
+                    unit,
+                    channel,
+                    endpointDirection(unit.mark.encoding, channel),
+                    edit
                 );
-                const next = resolveNeighbor(unit, channel, direction, edit);
                 if (
                     next.target !== previous.target ||
                     next.resolution !== previous.resolution
-                ) {
+                )
                     throw error(
                         unit,
                         channel,
                         "This edit would redirect an existing reference."
                     );
-                }
             }
+        }
+    }
+}
+
+/**
+ * Check actual plot edges after all siblings have arranged, including forward references.
+ * @param {Unit} unit
+ */
+export function validateNeighborLayout(unit) {
+    const source = unit.layoutCoords;
+    if (!source) return;
+    for (const [channel, { target, resolution }] of unit.neighborScales) {
+        const axis = resolution.channel === "x" ? "x" : "y";
+        const span = axis === "x" ? "width" : "height";
+        if (!target.layoutCoords) continue;
+        if (isVConcatSpec(target.spec) || isHConcatSpec(target.spec)) {
+            const concat = /** @type {import("./concatView.js").default} */ (
+                target
+            );
+            for (const { content } of concat.getTrackPlotPlacements())
+                check(content);
+        } else check(target.layoutCoords);
+
+        /** @param {import("./layout/rectangle.js").default} plot */
+        function check(plot) {
+            if (
+                Math.abs(source[axis] - plot[axis]) > 0.5 ||
+                Math.abs(source[span] - plot[span]) > 0.5
+            )
+                throw error(
+                    unit,
+                    channel,
+                    "The connector and neighboring plot must have aligned plot edges."
+                );
         }
     }
 }
