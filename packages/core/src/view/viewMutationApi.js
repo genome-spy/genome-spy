@@ -1295,7 +1295,7 @@ function createDataReadPredicate(view, scope) {
     for (const channel of /** @type {const} */ (["x", "y"])) {
         const accessor = getReadPositionAccessor(view, channel);
         if (!accessor) continue;
-        const resolution = view.getScaleResolution(channel);
+        const resolution = view.getEncodingScaleResolution(channel);
         const type = resolution.getScale().type;
         if (!isContinuous(type) || isDiscrete(type)) {
             throw new Error(
@@ -1328,6 +1328,13 @@ function createDataReadPredicate(view, scope) {
  * @param {"x" | "x2" | "y" | "y2"} channel
  */
 function getReadPositionAccessor(view, channel) {
+    if ((channel === "x" || channel === "y") && view.hasMixedScales(channel)) {
+        throw new Error(
+            "Scoped data reads cannot combine different endpoint scales on " +
+                channel +
+                "."
+        );
+    }
     const encoder = view.mark.encoders[channel];
     if (!encoder) return undefined;
     if (encoder.branches.length !== 1)

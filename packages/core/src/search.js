@@ -235,9 +235,10 @@ function createTargetProjector(unit) {
             : undefined;
         const accessor = encoder.branches[0].accessor;
         const accessor2 = encoder2?.branches[0].accessor;
-        const resolution = unit.getScaleResolution(channel);
+        const resolution = unit.getEncodingScaleResolution(channel);
         const type = resolution?.getScale().type;
         if (
+            unit.hasMixedScales(channel) ||
             encoder.branches.length !== 1 ||
             (encoder2 && encoder2.branches.length !== 1) ||
             accessor.constant ||

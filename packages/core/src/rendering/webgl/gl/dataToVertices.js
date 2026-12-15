@@ -154,6 +154,7 @@ export class GeometryBuilder {
         const xScale = xEncoder?.scale;
         if (
             xChannelDef?.buildIndex &&
+            (!this.encoders.x2 || this.encoders.x2.scale === xScale) &&
             xEncoder &&
             xScale &&
             isContinuous(xScale.type)

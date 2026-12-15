@@ -1,7 +1,10 @@
 import process from "node:process";
 import { URL } from "node:url";
 import { expect, test } from "playwright/test";
-import { launchBrowserFixture } from "./columnarBrowserFixture.js";
+import {
+    launchBrowserFixture,
+    launchRendererBrowser,
+} from "./columnarBrowserFixture.js";
 
 const initial = [
     { id: "a", group: "A", visible: true },
@@ -41,29 +44,7 @@ for (const renderer of ["webgl", "webgpu", "canvas"]) {
         playwright,
         baseURL,
     }) => {
-        const softwareWebGpu =
-            renderer === "webgpu" && process.platform === "linux";
-        const browser = await playwright.chromium.launch({
-            channel: renderer === "webgpu" ? "chrome" : undefined,
-            args: [
-                "--enable-unsafe-webgpu",
-                "--ignore-gpu-blocklist",
-                softwareWebGpu
-                    ? "--enable-features=Vulkan"
-                    : "--enable-features=WebGPU",
-                ...(softwareWebGpu
-                    ? [
-                          "--use-angle=swiftshader",
-                          "--enable-unsafe-swiftshader",
-                          "--use-vulkan=swiftshader",
-                          "--use-webgpu-adapter=swiftshader",
-                          "--disable-vulkan-surface",
-                      ]
-                    : process.platform === "darwin"
-                      ? ["--use-angle=metal"]
-                      : []),
-            ],
-        });
+        const browser = await launchRendererBrowser(playwright, renderer);
         try {
             const columnar = await runFixture(
                 await browser.newPage(),

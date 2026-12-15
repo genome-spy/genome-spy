@@ -15,8 +15,8 @@ test.each([false, true])(
         const mark = new WebGLMark(
             /** @type {any} */ ({
                 unitView: {
-                    getScaleResolution: /** @returns {undefined} */ () =>
-                        undefined,
+                    getEncodingScaleResolution:
+                        /** @returns {undefined} */ () => undefined,
                 },
             }),
             /** @type {any} */ ({})
@@ -71,7 +71,7 @@ describe("guarded x indexing", () => {
         const mark = /** @type {any} */ ({
             bufferInfo: {},
             unitView: {
-                getScaleResolution: () => ({ getScale: () => scale }),
+                getEncodingScaleResolution: () => ({ getScale: () => scale }),
             },
             rangeMap: {
                 get: () => ({ offset: 0, count: 10, xIndex: lookup }),

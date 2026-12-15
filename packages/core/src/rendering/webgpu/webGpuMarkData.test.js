@@ -81,7 +81,7 @@ function createIndexedMark(facetBatches) {
         unitView: {
             getDataReadout: () => collector,
             getPathString: () => "test",
-            getScaleResolution: () => scaleResolution,
+            getEncodingScaleResolution: () => scaleResolution,
             paramRuntime: { evaluateAndGet: vi.fn() },
         },
     });
@@ -191,7 +191,7 @@ describe("WebGPU mark data", () => {
         const fixture = createIndexedMark(new Map([[undefined, data]]));
         fixture.mark.getType = () => "text";
         fixture.mark.encoders.x.channelDef.buildIndex = false;
-        fixture.mark.unitView.getScaleResolution = vi.fn(
+        fixture.mark.unitView.getEncodingScaleResolution = vi.fn(
             () => fixture.scaleResolution
         );
 
@@ -206,7 +206,9 @@ describe("WebGPU mark data", () => {
         });
         const refreshed = getPackedMarkData(fixture.mark);
         expect(refreshed).not.toBe(first);
-        expect(fixture.mark.unitView.getScaleResolution).not.toHaveBeenCalled();
+        expect(
+            fixture.mark.unitView.getEncodingScaleResolution
+        ).not.toHaveBeenCalled();
 
         fixture.mark.encoders.x = createXEncoder(fixture.scale);
         const indexed = getPackedMarkData(fixture.mark);

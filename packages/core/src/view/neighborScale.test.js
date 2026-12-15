@@ -250,3 +250,52 @@ test("a typed target survives removal of the final track", async () => {
     expect(lower.children()).toHaveLength(0);
     root.disposeSubtree();
 });
+
+test("mixed scale intervals need an explicit endpoint and cannot filter viewport reads", async () => {
+    /** @param {boolean} project @returns {import("../spec/root.js").RootSpec} */
+    const spec = (project) => ({
+        params: [{ name: "brush" }],
+        resolve: { scale: { x: "independent" } },
+        vconcat: [
+            track(),
+            {
+                ...connector(),
+                name: "connector",
+                encoding: {
+                    ...connector().encoding,
+                    opacity: {
+                        condition: {
+                            param: "brush",
+                            ...(project ? { project: { x: "x2" } } : {}),
+                            value: 1,
+                        },
+                        value: 0.1,
+                    },
+                },
+            },
+            {
+                ...track(),
+                params: [
+                    {
+                        name: "brush",
+                        push: "outer",
+                        select: { type: "interval", encodings: ["x"] },
+                    },
+                ],
+            },
+        ],
+    });
+    await expect(createAndInitialize(spec(false), ConcatView)).rejects.toThrow(
+        /explicit project/
+    );
+    const root = await createAndInitialize(spec(true), ConcatView);
+    const data = createViewMutationApi({ viewRoot: root }).get({
+        scope: [],
+        view: "connector",
+    }).data;
+    expect(data.read({ scope: "all", limit: 1 }).rows).toHaveLength(1);
+    expect(() => data.read({ scope: "viewport", limit: 1 })).toThrow(
+        /different endpoint scales/
+    );
+    root.disposeSubtree();
+});

@@ -242,6 +242,46 @@ function buildGenomicRowsForAxis(
     }
 
     const primary = readLocusCoordinate(mark, axis, datum);
+    const secondAxis = SECONDARY_AXIS[axis];
+    if (
+        mark.encoders?.[secondAxis]?.scale &&
+        mark.encoders[axis]?.scale !== mark.encoders[secondAxis].scale
+    ) {
+        const secondary = readLocusCoordinate(mark, secondAxis, datum);
+        if (primary?.field) usedLinearizedFields.add(primary.field);
+        if (secondary?.field) usedLinearizedFields.add(secondary.field);
+        return {
+            usedLinearizedFields,
+            rows: [
+                ...(primary
+                    ? [
+                          {
+                              key: "Endpoint 1",
+                              value:
+                                  formatGenomicLocus(
+                                      mark,
+                                      axis,
+                                      primary.value
+                                  ) ?? String(primary.value),
+                          },
+                      ]
+                    : []),
+                ...(secondary
+                    ? [
+                          {
+                              key: "Endpoint 2",
+                              value:
+                                  formatGenomicLocus(
+                                      mark,
+                                      secondAxis,
+                                      secondary.value
+                                  ) ?? String(secondary.value),
+                          },
+                      ]
+                    : []),
+            ],
+        };
+    }
     if (!primary) {
         return {
             rows: [],
@@ -544,7 +584,7 @@ function normalizeOffsets(offset, count) {
 
 /**
  * @param {import("../marks/mark.js").default} mark
- * @param {"x" | "y"} axis
+ * @param {"x" | "x2" | "y" | "y2"} axis
  * @param {number} continuousPos
  * @returns {string | undefined}
  */
@@ -566,7 +606,7 @@ function formatGenomicInterval(mark, axis, interval) {
 
 /**
  * @param {import("../marks/mark.js").default} mark
- * @param {"x" | "y"} axis
+ * @param {"x" | "x2" | "y" | "y2"} axis
  */
 function getGenome(mark, axis) {
     const scale = mark.encoders?.[axis]?.scale;

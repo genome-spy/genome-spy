@@ -412,7 +412,7 @@ function createConditionalChannel(mark, channel, build, cellPositions = false) {
 function createBranchEncoder(mark, encoder, branch) {
     const accessor = branch.accessor;
     const resolution = accessor.scaleChannel
-        ? mark.unitView.getScaleResolution(accessor.scaleChannel)
+        ? mark.unitView.getEncodingScaleResolution(accessor.scaleChannel)
         : undefined;
     const scale = accessor.scaleChannel
         ? resolution?.getScale()
@@ -489,7 +489,7 @@ function createSelectionCondition(mark, predicate, cellPositions = false) {
                     components[0]
                 ),
                 (channel) =>
-                    mark.unitView.getScaleResolution(channel).getScale()
+                    mark.unitView.getEncodingScaleResolution(channel).getScale()
             ).input;
             return {
                 selectionActive: {
@@ -2553,7 +2553,7 @@ function getCategoricalMapping(mark, channel, scale) {
             ?.accessor.scaleChannel ?? getPrimaryChannel(key);
     if (!isChannelWithScale(scaleChannel))
         throw unsupported(mark, "Missing categorical scale channel.");
-    const resolution = mark.unitView.getScaleResolution(scaleChannel);
+    const resolution = mark.unitView.getEncodingScaleResolution(scaleChannel);
     const domainRef = resolution.getDomainRef();
     const mappingRef = resolution.getMappingRef();
     /** @type {readonly any[] | undefined} */

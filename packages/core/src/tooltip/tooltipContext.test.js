@@ -10,6 +10,7 @@ const genome = new Genome({
         { name: "chr2", size: 100 },
     ],
 });
+const locusScale = { type: "locus", genome: () => genome };
 
 /**
  * @param {string} field
@@ -27,10 +28,7 @@ function makeAccessor(field) {
 function makeLocusEncoder(field) {
     const accessor = makeAccessor(field);
     return {
-        scale: {
-            type: "locus",
-            genome: () => genome,
-        },
+        scale: locusScale,
         branches: [
             {
                 accessor,

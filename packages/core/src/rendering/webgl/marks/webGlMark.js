@@ -284,7 +284,7 @@ export default class WebGLMark {
                 isGradientSelectionChannel(component)
                     ? undefined
                     : this.unitView
-                          .getScaleResolution(
+                          .getEncodingScaleResolution(
                               /** @type {import("../../../spec/channel.js").ChannelWithScale} */ (
                                   component
                               )
@@ -310,16 +310,21 @@ export default class WebGLMark {
          * @param {string} param
          * @param {import("../../../selection/selectionPredicateTree.js").SelectionProjection} projection
          */
-        const bindIntervalBounds = (param, { component, fieldTarget }) => {
+        const bindIntervalBounds = (
+            param,
+            { component, input, fieldTarget }
+        ) => {
             const encoded = getIntervalAttributeTypes(component);
             const { attributeType, largeHp } = fieldTarget
                 ? getAttributeAndArrayTypes(
                       undefined,
                       /** @type {Channel} */ (component)
                   )
-                : encoded;
+                : getIntervalAttributeTypes(input);
             const suffix =
-                attributeType === encoded.attributeType ? "" : "_float";
+                attributeType === encoded.attributeType
+                    ? ""
+                    : "_" + attributeType;
             const uniform = PARAM_PREFIX + param + "_" + component + suffix;
 
             if (!intervalUniforms.has(uniform)) {
@@ -540,7 +545,7 @@ export default class WebGLMark {
                         this.encoders[/** @type {Channel} */ (input)];
                     const resolution = encoder.categoryIndexer
                         ? undefined
-                        : this.unitView.getScaleResolution(
+                        : this.unitView.getEncodingScaleResolution(
                               getEncoderDataAccessor(encoder).scaleChannel
                           );
                     const runtime = this.unitView.paramRuntime;
@@ -756,6 +761,8 @@ export default class WebGLMark {
 
         /** @type {Set<Channel>} */
         const sharedChannels = new Set();
+        /** @type {Set<Channel>} */
+        const gapChannels = new Set();
         for (const [channel, encoder] of channelEntries) {
             if (!shaderChannels.includes(channel)) {
                 continue;
@@ -793,9 +800,22 @@ export default class WebGLMark {
                     channel;
 
                 const scaleResolution = isChannelWithScale(resolutionChannel)
-                    ? this.unitView.getScaleResolution(resolutionChannel)
+                    ? this.unitView.getEncodingScaleResolution(
+                          resolutionChannel
+                      )
                     : null;
                 const isPrimary = isPrimaryPositionalChannel(channel);
+                const primary = getPrimaryChannel(channel);
+                const resource =
+                    (channel === "x2" || channel === "y2") &&
+                    encoders[primary]?.scale !== scale
+                        ? channel
+                        : primary;
+                if (
+                    (isPrimary || channel === "x2" || channel === "y2") &&
+                    hasGroupingGaps(scale.props)
+                )
+                    gapChannels.add(resource);
                 const shareScale = isPrimary
                     ? !!this._rendererResources &&
                       scaleResolution?.channel === channel &&
@@ -803,7 +823,7 @@ export default class WebGLMark {
                           scaleResolution &&
                       (encoders[getSecondaryChannel(channel)]?.scale ??
                           scale) === scale
-                    : sharedChannels.has(getPrimaryChannel(channel));
+                    : sharedChannels.has(resource);
 
                 const {
                     glsl,
@@ -814,7 +834,13 @@ export default class WebGLMark {
                     rangeUniformName,
                     paddingUniform,
                     paddingUniformName,
-                } = generateScaleGlsl(channel, scale, channelDef, shareScale);
+                } = generateScaleGlsl(
+                    channel,
+                    scale,
+                    channelDef,
+                    shareScale,
+                    resource
+                );
 
                 if (isPrimary && sharedBlock) {
                     sharedChannels.add(channel);
@@ -963,11 +989,8 @@ export default class WebGLMark {
                 "(uOrderMode != 0 && (((uOrderMode & 3) == 1) != isOrderMatch()))"
             );
         }
-        for (const axis of /** @type {const} */ (["x", "y"])) {
-            const scale = encoders[axis]?.scale;
-            if (scale && hasGroupingGaps(scale.props)) {
-                hidden.push(`!gapFits_${axis}(${RANGE_PREFIX}${axis})`);
-            }
+        for (const resource of gapChannels) {
+            hidden.push(`!gapFits_${resource}(${RANGE_PREFIX}${resource})`);
         }
 
         extraHeaders = extraHeaders.map(addDynamicMarkUniforms);
@@ -983,8 +1006,7 @@ export default class WebGLMark {
                 : ""
         );
 
-        const gapY =
-            encoders.y?.scale && hasGroupingGaps(encoders.y.scale.props);
+        const gapY = gapChannels.has("y") || gapChannels.has("y2");
         const vertexParts = [
             vertexPrecision,
             debugHeader,
@@ -1352,7 +1374,7 @@ export default class WebGLMark {
                         "Categorical encoding requires a scale channel."
                     );
                 const resolution =
-                    this.unitView.getScaleResolution(resolutionChannel);
+                    this.unitView.getEncodingScaleResolution(resolutionChannel);
                 const setTexture =
                     uniformSetters[DOMAIN_TEXTURE_PREFIX + channel];
                 if (setTexture) {
@@ -1365,13 +1387,18 @@ export default class WebGLMark {
                     );
                 }
             }
-            if (channel === "x" || channel === "y") {
+            if (
+                channel === "x" ||
+                channel === "y" ||
+                channel === "x2" ||
+                channel === "y2"
+            ) {
                 const setCuts = uniformSetters["uGapCuts_" + channel];
                 const setCount = uniformSetters["uGapCount_" + channel];
                 const setGeometry = uniformSetters["uGapGeometry_" + channel];
                 if (setCuts || setCount || setGeometry) {
                     const resolution =
-                        this.unitView.getScaleResolution(channel);
+                        this.unitView.getEncodingScaleResolution(channel);
                     const geometry =
                         setCount || setGeometry
                             ? new Float32Array(4)
@@ -1496,7 +1523,7 @@ export default class WebGLMark {
         /** @type {function(import("../gl/dataToVertices.js").RangeEntry):void} rangeEntry */
         let drawWithRangeEntry;
 
-        const scale = this.unitView.getScaleResolution("x")?.getScale();
+        const scale = this.unitView.getEncodingScaleResolution("x")?.getScale();
         const continuous = scale && isContinuous(scale.type);
         const domainStartOffset = ["index", "locus"].includes(scale?.type)
             ? -1

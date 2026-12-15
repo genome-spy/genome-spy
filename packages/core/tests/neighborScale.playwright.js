@@ -1,0 +1,186 @@
+import { expect, test } from "playwright/test";
+import {
+    launchBrowserFixture,
+    launchRendererBrowser,
+} from "./columnarBrowserFixture.js";
+import { URL } from "node:url";
+
+// The same numeric field is packed as a float at one end and an index at the other.
+const spec = {
+    width: 300,
+    padding: 0,
+    spacing: 0,
+    resolve: { scale: { x: "independent" } },
+    data: { values: [{ n: 2 }] },
+    vconcat: [
+        {
+            name: "upper",
+            height: 20,
+            mark: "point",
+            encoding: {
+                x: {
+                    field: "n",
+                    type: "quantitative",
+                    scale: { domain: [0, 10], nice: false, zoom: true },
+                    axis: null,
+                },
+            },
+        },
+        {
+            name: "bridge",
+            height: 100,
+            mark: { type: "rule", size: 6 },
+            encoding: {
+                x2: { field: "n", scale: { neighbor: "below" } },
+                x: { field: "n", scale: { neighbor: "above" } },
+                y: { value: 1 },
+                y2: { value: 0 },
+            },
+        },
+        {
+            height: 20,
+            mark: "point",
+            encoding: {
+                x: {
+                    field: "n",
+                    type: "index",
+                    scale: { domain: [0, 4], padding: 0 },
+                    axis: null,
+                },
+            },
+        },
+    ],
+};
+
+// Only y2 uses gaps. With a 30px gap, three 30px bands fill the 120px height.
+const categories = {
+    height: 120,
+    padding: 0,
+    spacing: 0,
+    resolve: { scale: { y: "independent" } },
+    data: { values: [{ id: "A", n: 1 }] },
+    params: [{ name: "order", value: ["A", "B", "C"] }],
+    hconcat: [
+        {
+            width: 200,
+            name: "segment",
+            mark: { type: "rule", size: 5 },
+            encoding: {
+                x: { value: 0 },
+                x2: { value: 1 },
+                y: {
+                    field: "n",
+                    type: "quantitative",
+                    scale: { domain: [0, 2] },
+                    axis: null,
+                },
+                y2: { field: "id", scale: { neighbor: "right" } },
+            },
+        },
+        {
+            width: 20,
+            name: "categories",
+            visible: false,
+            mark: "point",
+            encoding: {
+                y: {
+                    field: "id",
+                    type: "nominal",
+                    axis: null,
+                    scale: {
+                        type: "band",
+                        domain: { expr: "order" },
+                        padding: 0,
+                        gapWidth: 30,
+                        gapPositions: ["B"],
+                    },
+                },
+            },
+        },
+    ],
+};
+
+for (const renderer of ["webgl", "webgpu", "canvas"]) {
+    test(`mixed endpoints render and pick after zoom in ${renderer}`, async ({
+        playwright,
+        baseURL,
+    }) => {
+        const browser = await launchRendererBrowser(playwright, renderer);
+        try {
+            const page = await browser.newPage();
+            const errors = [];
+            page.on("pageerror", (error) => errors.push(error.message));
+            await page.route("**/scale-fixture", (route) =>
+                route.fulfill({
+                    contentType: "text/html",
+                    body: "<body style='margin:0'><div id='host'></div></body>",
+                })
+            );
+            await page.goto(new URL("/scale-fixture", baseURL).href);
+            await page.evaluate(launchBrowserFixture, { spec, renderer });
+            const pick = (x) =>
+                page.evaluate(async (x) => {
+                    const bridge = globalThis.browserFixture.views.get({
+                        scope: [],
+                        view: "bridge",
+                    });
+                    const result = await bridge.marks.pick({ x, y: 70 });
+                    return result.status === "hit" ? result.hit.datum.n : null;
+                }, x);
+            await expect.poll(() => pick(105)).toBe(2);
+            // Zoom until the top endpoint is offscreen. The lower part must remain pickable.
+            await page.evaluate(async () => {
+                const upper = globalThis.browserFixture.debug
+                    .getViewRoot()
+                    .findDescendantByName("upper");
+                await upper
+                    .getScaleResolution("x")
+                    .zoomTo([3, 8], { renderImmediately: true });
+            });
+            await expect.poll(() => pick(45)).toBe(2);
+            expect(await pick(105)).toBeNull();
+            await page.goto(new URL("/scale-fixture", baseURL).href);
+            await page.evaluate(launchBrowserFixture, {
+                spec: categories,
+                renderer,
+            });
+            const endpoint = async () =>
+                page.evaluate(async () => {
+                    const api = globalThis.browserFixture;
+                    const { blob } = await api.imageExport.svg();
+                    const svg = new globalThis.DOMParser().parseFromString(
+                        await blob.text(),
+                        "image/svg+xml"
+                    );
+                    const point = svg.querySelector(
+                        '[data-name="categories"] circle'
+                    );
+                    const line = svg.querySelector(
+                        '[data-name="segment"] line'
+                    );
+                    if (!line) return null;
+                    const y = Number(point.getAttribute("cy"));
+                    const pick = await api.views
+                        .get({ scope: [], view: "segment" })
+                        .marks.pick({ x: 199, y });
+                    return [Number(line.getAttribute("y2")), y, pick.status];
+                });
+            expect(await endpoint()).toBeNull();
+            await page.evaluate(() =>
+                globalThis.browserFixture.views
+                    .get({ scope: [], view: "categories" })
+                    .visibility.setOverride(true)
+            );
+            await expect.poll(endpoint).toEqual([15, 15, "hit"]);
+            await page.evaluate(() =>
+                globalThis.browserFixture.params
+                    .get("order")
+                    .setValue(["C", "B", "A"])
+            );
+            await expect.poll(endpoint).toEqual([105, 105, "hit"]);
+            expect(errors).toEqual([]);
+        } finally {
+            await browser.close();
+        }
+    });
+}

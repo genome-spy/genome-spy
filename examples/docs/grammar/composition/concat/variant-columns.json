@@ -1,0 +1,108 @@
+{
+  "description": [
+    "Genomic positions and matrix columns",
+    "Two variants at the same locus connect to separate diagonal cells in a synthetic matrix."
+  ],
+  "assembly": "toy",
+  "genomes": { "toy": { "contigs": [{ "name": "chrA", "size": 1000 }] } },
+
+  "data": {
+    "values": [
+      { "variantId": "A", "chrom": "chrA", "pos": 100, "index": 0, "line": 0 },
+      { "variantId": "B", "chrom": "chrA", "pos": 105, "index": 1, "line": 1 },
+      { "variantId": "C", "chrom": "chrA", "pos": 105, "index": 2, "line": 2 },
+      { "variantId": "D", "chrom": "chrA", "pos": 460, "index": 3, "line": 1 },
+      { "variantId": "E", "chrom": "chrA", "pos": 900, "index": 4, "line": 1 }
+    ]
+  },
+
+  "spacing": 0,
+  "resolve": { "scale": { "x": "independent" } },
+
+  "vconcat": [
+    {
+      "spacing": 0,
+      "encoding": {
+        "x": {
+          "chrom": "chrom",
+          "pos": "pos",
+          "type": "locus",
+          "scale": { "zoom": true },
+          "axis": { "orient": "top", "title": null }
+        }
+      },
+      "resolve": { "axis": { "x": "shared" } },
+      "vconcat": [
+        {
+          "height": 42,
+          "mark": { "type": "text", "dy": -1 },
+          "encoding": {
+            "text": { "field": "variantId" },
+            "y": {
+              "field": "line",
+              "type": "nominal",
+              "scale": { "type": "band", "domain": [0, 1, 2] },
+              "axis": null
+            }
+          }
+        },
+        {
+          "height": 12,
+          "mark": { "type": "point", "color": "#134b72", "size": 65 }
+        }
+      ]
+    },
+    {
+      "height": 65,
+      "mark": { "type": "rule", "color": "#3676a0", "size": 1.6 },
+      "encoding": {
+        "x": {
+          "chrom": "chrom",
+          "pos": "pos",
+          "scale": { "neighbor": "above" }
+        },
+        "x2": { "field": "index", "scale": { "neighbor": "below" } },
+        "y": { "value": 1 },
+        "y2": { "value": 0 },
+        "tooltip": [{ "field": "variantId" }]
+      }
+    },
+    {
+      "projection": { "type": "triangle", "direction": "down" },
+      "width": "container",
+      "aspectRatio": 2,
+      "data": {
+        "values": [
+          {
+            "dimensions": {
+              "column": { "origin": 0, "step": 1, "count": 5 },
+              "row": { "origin": 0, "step": 1, "count": 5 }
+            },
+            "fields": {
+              "value": [
+                1, 0.35, 0.15, 0.1, 0.25, 0.35, 1, 0.4, 0.85, 0.1, 0.15, 0.4, 1,
+                0.25, 0.15, 0.1, 0.85, 0.25, 1, 0.45, 0.25, 0.1, 0.15, 0.45, 1
+              ]
+            }
+          }
+        ]
+      },
+      "mark": "raster",
+      "encoding": {
+        "x": {
+          "dimension": "column",
+          "type": "index",
+          "scale": { "domain": [0, 4], "zoom": true },
+          "axis": null
+        },
+        "y": { "dimension": "row", "type": "index" },
+        "color": {
+          "field": "value",
+          "type": "quantitative",
+          "scale": { "scheme": "blues", "domain": [0, 1] },
+          "legend": null
+        }
+      }
+    }
+  ]
+}

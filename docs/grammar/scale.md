@@ -559,6 +559,10 @@ Do not mix view-level `scales.<channel>` with participating
 `encoding.<channel>.type` on member encodings; it describes the encoded data and
 drives default scale type inference.
 
+To connect plots with independent scales, a positional encoding can
+[read an adjacent plot's scale](composition/concat.md#connecting-adjacent-plots)
+with `scale.neighbor`. Configure the scale on the plot that owns it.
+
 ## Reactive scale properties
 
 Scale `domain` and `range` properties can contain expression references that

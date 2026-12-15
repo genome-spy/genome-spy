@@ -216,10 +216,11 @@ describe("Vertex builders", () => {
     test.each([2, 2000])(
         "RectVertexBuilder repeats attributes and indexes its vertex ranges at capacity %i",
         (numItems) => {
+            const x = makeEncoder("x", true);
             const builder = new RectVertexBuilder({
                 encoders: {
-                    x: makeEncoder("x", true),
-                    x2: makeEncoder("x2"),
+                    x,
+                    x2: { ...makeEncoder("x2"), scale: x.scale },
                 },
                 attributes: ["x", "x2"],
                 numItems,
