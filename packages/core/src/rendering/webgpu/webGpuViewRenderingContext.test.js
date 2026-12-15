@@ -518,7 +518,9 @@ describe("WebGpuViewRenderingContext", () => {
                 properties: { clip: "x" },
                 unitView: {
                     getEffectiveOpacity: () => 0.25,
-                    getScaleResolution: () => ({ getZoomLevel: () => 1 }),
+                    getEncodingScaleResolution: () => ({
+                        getZoomLevel: () => 1,
+                    }),
                 },
             };
             const coords = Rectangle.create(20, 30, 100, 80);
@@ -586,7 +588,7 @@ describe("WebGpuViewRenderingContext", () => {
             properties: { clip: "never", cullByVisibleRange: "y" },
             unitView: {
                 getEffectiveOpacity: () => 1,
-                getScaleResolution: () => ({ getZoomLevel: () => 2 }),
+                getEncodingScaleResolution: () => ({ getZoomLevel: () => 2 }),
             },
         };
         const coords = Rectangle.create(20, 30, 100, 80);
@@ -664,7 +666,7 @@ describe("WebGpuViewRenderingContext", () => {
             properties: { clip: "x" },
             unitView: {
                 getEffectiveOpacity: () => 1,
-                getScaleResolution: (/** @type {string} */ axis) => ({
+                getEncodingScaleResolution: (/** @type {string} */ axis) => ({
                     getZoomLevel: () => (axis === "x" ? zoomX : 2),
                 }),
             },
@@ -747,7 +749,7 @@ describe("WebGpuViewRenderingContext", () => {
             properties: { clip: true, cullByVisibleRange: "x" },
             unitView: {
                 getEffectiveOpacity: () => 1,
-                getScaleResolution: () => ({ getZoomLevel: () => 1 }),
+                getEncodingScaleResolution: () => ({ getZoomLevel: () => 1 }),
             },
         };
 
@@ -810,7 +812,7 @@ describe("WebGpuViewRenderingContext", () => {
             unitView: {
                 getEffectiveOpacity: () => 1,
                 getCollector: () => ({}),
-                getScaleResolution: () => ({ getZoomLevel: () => 1 }),
+                getEncodingScaleResolution: () => ({ getZoomLevel: () => 1 }),
             },
         };
         const view = {

@@ -473,3 +473,41 @@ test.each([300, { px: 300 }])(
         root.disposeSubtree();
     }
 );
+
+test("point sampling follows the zoom of a borrowed primary scale", async () => {
+    const root = await createAndInitialize(
+        {
+            resolve: { scale: { x: "independent" } },
+            data: { values: [{ n: 1 }, { n: 9 }] },
+            vconcat: [
+                {
+                    mark: "point",
+                    encoding: {
+                        x: {
+                            field: "n",
+                            type: "quantitative",
+                            scale: { domain: [0, 10], zoom: true },
+                        },
+                    },
+                },
+                {
+                    mark: { type: "point", semanticZoomFraction: 0.1 },
+                    encoding: {
+                        x: { field: "n", scale: { neighbor: "above" } },
+                        semanticScore: { field: "n" },
+                    },
+                },
+            ],
+        },
+        ConcatView
+    );
+    const [upper, lower] = root.children;
+    if (!(lower instanceof UnitView)) throw new Error("Missing points");
+    const mark = /** @type {import("../marks/point.js").default} */ (
+        lower.mark
+    );
+    expect(mark.getSemanticVisibleFraction()).toBeCloseTo(0.1);
+    await upper.getScaleResolution("x").zoomTo([0, 5]);
+    expect(mark.getSemanticVisibleFraction()).toBeCloseTo(0.2);
+    root.disposeSubtree();
+});

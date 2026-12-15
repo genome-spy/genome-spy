@@ -488,7 +488,7 @@ export default class UnitView extends View {
     getZoomLevel() {
         /** @param {import("../spec/channel.js").ChannelWithScale} channel */
         const getZoomLevel = (channel) =>
-            this.getScaleResolution(channel)?.getZoomLevel() ?? 1.0;
+            this.getEncodingScaleResolution(channel)?.getZoomLevel() ?? 1.0;
 
         return primaryPositionalChannels
             .map(getZoomLevel)
