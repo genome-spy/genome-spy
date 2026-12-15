@@ -354,3 +354,20 @@ joins of the 2,352 exported segments matched after zoom in WebGL, WebGPU and
 Canvas sessions. Independent locus and index zoom moved only the corresponding
 ends of the synthetic connectors. Browser tests also cover picking after zoom
 and showing a hidden target with a gapped, reorderable categorical scale.
+
+## Final review and retirement
+
+The three milestones and both examples are complete. The final review found
+that point sampling still followed the local zoom when a point borrowed a
+neighbor's primary scale. Sampling and WebGPU visibility now use the same
+scale as the encoder. A regression test verifies that doubling the neighbor's
+zoom raises the sampling fraction from 10% to 20%.
+
+We kept the headless checks for scale identity, nested edits and alignment
+and the browser checks for rendered positions and picking. We dropped separate
+Canvas draw-call assertions and the remaining combinations of renderer,
+field order, resize and mutation because they repeat those contracts.
+
+Sibling lookup stays local to the composition. Consumers ask the unit for
+the encoding scale, leaving scale ownership and guide resolution intact.
+Synchronizing independent domains during navigation remains separate work.
