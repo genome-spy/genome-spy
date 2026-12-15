@@ -79,9 +79,9 @@ This [surround](./composition/surround.md) imports the same cytoband and
 RefSeq gene tracks twice. The top tracks follow the x scale. The transposed
 tracks on the left follow the y scale.
 
-Both axes initially show 0.5–11.5 Mb on chromosome 17 in hg38. Move the
-pointer over the center to compare positions. The diagonal connects matching
-coordinates. Zoom over the top or left tracks to change one axis at a time.
+Both axes initially show 0.5–11.5 Mb on chromosome 17 in hg38. The diagonal
+connects matching coordinates. Zoom over the top or left tracks to change
+one axis at a time.
 
 EXAMPLE examples/docs/grammar/import/vertical-tracks.json height=540 spechidden
 

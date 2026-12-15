@@ -42,7 +42,6 @@
 
   "spec": {
     "height": 380,
-    "params": [{ "name": "position", "ruler": { "encodings": ["x", "y"] } }],
     "data": { "lazy": { "type": "axisGenome", "channel": "x" } },
     "mark": { "type": "rule", "clip": true, "tooltip": null, "color": "#579" },
     "encoding": {
