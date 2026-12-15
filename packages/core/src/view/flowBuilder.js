@@ -85,7 +85,7 @@ export function linearizeLocusAccess(view) {
      * @typedef {import("../spec/channel.js").Encoding} Encoding
      */
 
-    /** @type {import("../spec/transform.js").LinearizeGenomicCoordinateParams[]} */
+    /** @type {{spec:import("../spec/transform.js").LinearizeGenomicCoordinateParams,channel:import("../spec/channel.js").PositionalChannel}[]} */
     const transforms = [];
 
     /** @type {Record<string, any>} */
@@ -98,7 +98,7 @@ export function linearizeLocusAccess(view) {
     const encoding = view.mark.encoding;
     const configuredEncoding = view.getEncoding();
 
-    /** @type {{ channel: Channel, chromPosDef: import("../spec/channel.js").ChromPosDef}[]} */
+    /** @type {{ channel: import("../spec/channel.js").PositionalChannel, chromPosDef: import("../spec/channel.js").ChromPosDef}[]} */
     const channelsAndChromPosDefs = [];
 
     // Optimize the number of transforms. Use only a single transform for positions
@@ -125,11 +125,11 @@ export function linearizeLocusAccess(view) {
     // Have to use multi-level grouping.
     const grouped = group(
         channelsAndChromPosDefs,
-        (d) => /** @type {"x" | "y"} */ (getPrimaryChannel(d.channel)),
+        (d) => view.getEncodingScaleResolution(d.channel),
         (d) => d.chromPosDef.chrom
     );
 
-    for (const [primaryChan, chromAndStuff] of grouped.entries()) {
+    for (const chromAndStuff of grouped.values()) {
         for (const [chrom, chanChromPos] of chromAndStuff.entries()) {
             /** @type {string[]} */
             const pos = [];
@@ -145,7 +145,10 @@ export function linearizeLocusAccess(view) {
                     "_linearized_",
                     strip(chromPosDef.chrom),
                     "_",
-                    strip(chromPosDef.pos),
+                    strip(chromPosDef.pos ?? ""),
+                    view.neighborScales.size || chromPosDef.offset
+                        ? "_" + channel
+                        : "",
                 ].join("");
 
                 // Prefer using the spec directly because getEncoding() returns inherited props too.
@@ -175,13 +178,17 @@ export function linearizeLocusAccess(view) {
                 as.push(linearizedField);
             }
 
+            const channel = chanChromPos[0].channel;
             transforms.push({
-                type: "linearizeGenomicCoordinate",
-                channel: primaryChan,
-                chrom,
-                pos,
-                offset,
-                as,
+                channel,
+                spec: {
+                    type: "linearizeGenomicCoordinate",
+                    channel: channel === "x" || channel === "x2" ? "x" : "y",
+                    chrom,
+                    pos,
+                    offset,
+                    as,
+                },
             });
         }
     }
@@ -216,7 +223,8 @@ export function getCompareParamsForView(view, encoding) {
     const e = { ...view.getEncoding(), ...encoding }.x;
     if (
         !isChannelDefWithScale(e) ||
-        !view.getScaleResolution("x")?.isZoomable()
+        view.hasMixedScales("x") ||
+        !view.getEncodingScaleResolution("x")?.isZoomable()
     ) {
         return;
     }

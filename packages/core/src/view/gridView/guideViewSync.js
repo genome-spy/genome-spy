@@ -1,3 +1,4 @@
+import { bindNeighborScales } from "../neighborScale.js";
 import { getLegendLayoutHost } from "./gridView.js";
 import { filterLegendResolutionOwners } from "./legendCollection.js";
 import ContainerView from "../containerView.js";
@@ -17,6 +18,7 @@ import { resolveLegendBindings } from "../legend/legendBinding.js";
  */
 export async function initializeViewGuides(viewRoot) {
     attachViewLevelScaleProps(viewRoot);
+    bindNeighborScales(viewRoot);
     attachViewLevelAxisProps(viewRoot);
     attachViewLevelLegendProps(viewRoot);
     await ensureAssembliesForView(viewRoot, viewRoot.context.genomeStore);

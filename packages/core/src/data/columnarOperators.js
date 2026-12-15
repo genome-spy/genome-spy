@@ -56,12 +56,17 @@ import { locatedFieldPath } from "./columnar/fields.js";
 /**
  * @param {import("../view/view.js").default} view
  * @param {"x" | "y"} channel
+ * @param {import("../scales/scaleResolution.js").default} [resolution]
  */
-export function getLocusGenome(view, channel = "x") {
+export function getLocusGenome(
+    view,
+    channel = "x",
+    resolution = view.getScaleResolution(channel)
+) {
     if (channel !== "x" && channel !== "y") {
         throw new Error("Invalid channel: " + channel);
     }
-    const scale = view.getScaleResolution(channel).getScale();
+    const scale = resolution.getScale();
     const genome = "genome" in scale ? scale.genome() : undefined;
     if (!genome) {
         throw new Error(

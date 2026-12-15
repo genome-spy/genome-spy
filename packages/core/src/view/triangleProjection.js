@@ -120,6 +120,10 @@ export function normalizeTriangleProjection(spec, dataParent, inheritEncoding) {
         ...(inheritEncoding && dataParent?.getEncoding()),
         ...spec.encoding,
     };
+    for (const def of [x, y, x2, y2]) {
+        if (def && "scale" in def && def.scale && "neighbor" in def.scale)
+            throw new Error("Neighbor scales require Cartesian positions.");
+    }
     if (!x || !("type" in x) || !coordinateTypes.includes(x.type)) {
         throw new Error(
             "Triangle projection requires an x encoding of type locus, index, or quantitative."
@@ -141,9 +145,9 @@ export function normalizeTriangleProjection(spec, dataParent, inheritEncoding) {
             expr: midpoint,
             band: 0,
             buildIndex: false,
-            axis: x.axis,
+            axis: "axis" in x ? x.axis : undefined,
             scale: "scale" in x ? x.scale : undefined,
-            title: x.title ?? null,
+            title: "title" in x ? (x.title ?? null) : null,
         }),
         y: inheritSpecOrigin(y, {
             type: "quantitative",

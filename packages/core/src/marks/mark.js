@@ -136,12 +136,18 @@ export default class Mark {
                 enumerable: true,
                 get() {
                     const zoomableX = unitView
-                        .getScaleResolution("x")
+                        .getEncodingScaleResolution("x")
                         ?.isZoomable();
                     const zoomableY = unitView
-                        .getScaleResolution("y")
+                        .getEncodingScaleResolution("y")
                         ?.isZoomable();
-                    const clip = !!(zoomableX || zoomableY);
+                    const clip = !!(
+                        zoomableX ||
+                        zoomableY ||
+                        unitView.neighborScales
+                            .values()
+                            .some((binding) => binding.resolution.isZoomable())
+                    );
 
                     Object.defineProperty(properties, "clip", {
                         configurable: true,
@@ -391,6 +397,13 @@ export default class Mark {
                 }
             }
 
+            for (const [channel, { resolution }] of this.unitView
+                .neighborScales) {
+                if (merged[channel])
+                    mutable[channel] = withScaleProperties(mutable[channel], {
+                        type: resolution.type,
+                    });
+            }
             const encoding = this.fixEncoding(merged);
             const internalEncoding = /** @type {Record<string, any>} */ (
                 encoding
@@ -644,9 +657,12 @@ export default class Mark {
                 this.encoding,
                 this.unitView.paramRuntime,
                 this.defaultHitTestMode,
-                (channel) => this.unitView.getScaleResolution(channel)?.type,
                 (channel) =>
-                    this.unitView.getScaleResolution(channel)?.getScale()
+                    this.unitView.getEncodingScaleResolution(channel)?.type,
+                (channel) =>
+                    this.unitView
+                        .getEncodingScaleResolution(channel)
+                        ?.getScale()
             );
             this.#orderInitialized = true;
         }
@@ -735,7 +751,9 @@ export default class Mark {
                         channelDef?.resolutionChannel ?? channel;
                     if (isChannelWithScale(resolutionChannel)) {
                         const resolution =
-                            this.unitView.getScaleResolution(resolutionChannel);
+                            this.unitView.getEncodingScaleResolution(
+                                resolutionChannel
+                            );
                         if (resolution && !scales.has(resolution)) {
                             const mapping = resolution.getMappingRef();
                             let gapMode = hasGroupingGaps(mapping.get()?.props);

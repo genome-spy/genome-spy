@@ -1,0 +1,181 @@
+import { createHeadlessEngine } from "../genomeSpy/headlessBootstrap.js";
+import { createRootGenomeStore } from "../genome/rootGenomeConfig.js";
+import { expect, test } from "vitest";
+import ConcatView from "./concatView.js";
+import UnitView from "./unitView.js";
+import { createAndInitialize } from "./testUtils.js";
+
+/** @returns {import("../spec/view.js").UnitSpec} */
+const track = () => ({
+    data: { values: [{ n: 0 }, { n: 10 }] },
+    mark: "point",
+    encoding: {
+        x: { field: "n", type: "quantitative", scale: { nice: false } },
+    },
+});
+
+/** @returns {import("../spec/view.js").UnitSpec} */
+const connector = () => ({
+    data: { values: [{ a: 100, b: 1 }] },
+    mark: "rule",
+    encoding: {
+        x: { field: "a", scale: { neighbor: "above" } },
+        x2: { field: "b", scale: { neighbor: "below" } },
+        y: { value: 1 },
+        y2: { value: 0 },
+    },
+});
+
+test("a layered connector reads adjacent independent scales without participating", async () => {
+    const root = await createAndInitialize(
+        {
+            resolve: { scale: { x: "independent" } },
+            vconcat: [
+                { vconcat: [track(), track()] },
+                { layer: [connector()] },
+                {
+                    layer: [
+                        {
+                            ...track(),
+                            encoding: {
+                                x: {
+                                    field: "n",
+                                    type: "index",
+                                    scale: { domain: [0, 4] },
+                                },
+                            },
+                        },
+                    ],
+                },
+            ],
+        },
+        ConcatView
+    );
+    const [above, middle, below] = root.children;
+    const unit = middle
+        .getDescendants()
+        .find((v) => v instanceof UnitView && v.getMarkType() === "rule");
+    if (!(unit instanceof UnitView)) throw new Error("Missing connector");
+    const { x, x2 } = unit.mark.encoders;
+    expect(x.scale).toBe(above.getScaleResolution("x").getScale());
+    expect(x.scale.domain()).toEqual([0, 10]);
+    expect(x2.scale).toBe(below.getScaleResolution("x").getScale());
+    expect(middle.getAxisResolution("x")).toBeUndefined();
+    expect(x2({ b: 1 })).toBeCloseTo(0.2);
+});
+
+test("references cannot escape nested concats", async () => {
+    await expect(
+        createAndInitialize(
+            { vconcat: [track(), { vconcat: [connector(), track()] }] },
+            ConcatView
+        )
+    ).rejects.toThrow(/Missing or unaligned/);
+});
+
+test("an independent layer cannot expose an unrelated ancestor scale", async () => {
+    await expect(
+        createAndInitialize(
+            {
+                vconcat: [
+                    track(),
+                    connector(),
+                    {
+                        resolve: {
+                            scale: { x: "independent" },
+                            axis: { x: "independent" },
+                        },
+                        layer: [track()],
+                    },
+                ],
+            },
+            ConcatView
+        )
+    ).rejects.toThrow(/shared x scale/);
+});
+
+test("parallel coordinates retain the local primary while borrowing the next y", async () => {
+    const root = await createAndInitialize(
+        {
+            data: {
+                values: [
+                    { a: 1, b: 20 },
+                    { a: 2, b: 40 },
+                ],
+            },
+            resolve: { scale: { y: "independent" } },
+            hconcat: [
+                {
+                    mark: "rule",
+                    encoding: {
+                        x: { value: 0 },
+                        x2: { value: 1 },
+                        y: { field: "a", type: "quantitative" },
+                        y2: { field: "b", scale: { neighbor: "right" } },
+                    },
+                },
+                {
+                    mark: "point",
+                    encoding: { y: { field: "b", type: "quantitative" } },
+                },
+            ],
+        },
+        ConcatView
+    );
+    const [left, right] = root.children;
+    if (!(left instanceof UnitView)) throw new Error("Missing segment");
+    expect(left.getScaleResolution("y").getDomain()).toEqual([0, 2]);
+    expect(left.mark.encoders.y2.scale).toBe(
+        right.getScaleResolution("y").getScale()
+    );
+});
+
+test("the same coordinate is linearized separately for two assemblies", async () => {
+    /** @param {number} size */
+    const assembly = (size) => ({
+        contigs: [
+            { name: "A", size },
+            { name: "B", size: 200 },
+        ],
+    });
+    /** @param {string} assembly @returns {import("../spec/view.js").UnitSpec} */
+    const locus = (assembly) => ({
+        mark: "point",
+        encoding: { x: { field: "p", type: "locus", scale: { assembly } } },
+    });
+    /** @type {import("../spec/root.js").RootSpec} */
+    const spec = {
+        genomes: { first: assembly(100), second: assembly(300) },
+        resolve: { scale: { x: "independent" } },
+        data: { values: [{ chrom: "B", p: 10 }] },
+        vconcat: [
+            locus("first"),
+            {
+                name: "bridge",
+                mark: "rule",
+                encoding: {
+                    x: {
+                        chrom: "chrom",
+                        pos: "p",
+                        scale: { neighbor: "above" },
+                    },
+                    x2: {
+                        chrom: "chrom",
+                        pos: "p",
+                        scale: { neighbor: "below" },
+                    },
+                },
+            },
+            locus("second"),
+        ],
+    };
+    const { view } = await createHeadlessEngine(spec, {
+        contextOptions: { genomeStore: createRootGenomeStore(spec) },
+    });
+    const unit = view.getDescendants().find((v) => v.name === "bridge");
+    if (!(unit instanceof UnitView)) throw new Error("Missing connector");
+    const [row] = unit.getDataReadout().getData();
+    expect(unit.getDataAccessor("x")(row)).toBe(110);
+    expect(unit.getDataAccessor("x2")(row)).toBe(310);
+    view.disposeSubtree();
+});

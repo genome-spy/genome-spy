@@ -1,3 +1,4 @@
+import { endpointDirection } from "../view/neighborScale.js";
 import { inheritSpecOrigin, cloneWithSpecOrigin } from "../utils/specOrigin.js";
 import {
     isValueDef,
@@ -25,6 +26,8 @@ export function annotateGapPeers(encoding, channel) {
     if (
         primaryDef &&
         secondaryDef &&
+        endpointDirection(encoding, channel) ===
+            endpointDirection(encoding, secondary) &&
         ["index", "locus"].includes(primaryDef.type)
     ) {
         encoding[channel] = inheritSpecOrigin(encoding[channel], {
