@@ -125,8 +125,8 @@ export function bindNeighborScales(root) {
     }
 }
 
-/** @param {Unit} unit @param {Position} channel @param {Direction} direction */
-function resolveNeighbor(unit, channel, direction) {
+/** @param {Unit} unit @param {Position} channel @param {Direction} direction @param {Edit} [edit] */
+function resolveNeighbor(unit, channel, direction, edit) {
     const axis = channel === "x" || channel === "x2" ? "x" : "y";
     const aligned = axis === "x" ? isVConcatSpec : isHConcatSpec;
     const viewport = axis === "x" ? "viewportWidth" : "viewportHeight";
@@ -147,8 +147,11 @@ function resolveNeighbor(unit, channel, direction) {
             "Expected an aligned sibling in the nearest concat."
         );
     }
-    const children = /** @type {import("./concatView.js").default} */ (parent)
-        .children;
+    const children =
+        edit?.container === parent
+            ? edit.children
+            : /** @type {import("./concatView.js").default} */ (parent)
+                  .children;
     const index = children.indexOf(source);
     const target =
         children[
@@ -186,7 +189,11 @@ function resolveNeighbor(unit, channel, direction) {
                     (member) =>
                         member.channel === axis &&
                         !isInChromeSubtree(member.view) &&
-                        member.view.getLayoutAncestors().includes(target)
+                        member.view.getLayoutAncestors().includes(target) &&
+                        (!edit?.removed ||
+                            !member.view
+                                .getLayoutAncestors()
+                                .includes(edit.removed))
                 ))
     ) {
         throw error(
@@ -196,4 +203,55 @@ function resolveNeighbor(unit, channel, direction) {
         );
     }
     return { target, resolution };
+}
+
+/** @typedef {{container:View,children: View[],removed?:View}} Edit */
+
+/**
+ * Only siblings of the edited plot or of its ancestors can lose a binding.
+ * Stop descending at each nested concat, which has its own adjacency scope.
+ * @param {Edit} edit
+ */
+export function validateNeighborEdit(edit) {
+    for (const parent of edit.container.getLayoutAncestors()) {
+        if (!isVConcatSpec(parent.spec) && !isHConcatSpec(parent.spec))
+            continue;
+        for (const child of /** @type {import("./concatView.js").default} */ (
+            parent
+        ).children) {
+            if (child !== edit.removed) check(child);
+        }
+        if (!edit.removed) break;
+    }
+
+    /** @param {View} view */
+    function check(view) {
+        if (isLayerSpec(view.spec)) {
+            for (const child of /** @type {import("./layerView.js").default} */ (
+                view
+            ).children) {
+                if (child !== edit.removed) check(child);
+            }
+        } else if (isUnitSpec(view.spec)) {
+            const unit = /** @type {Unit} */ (view);
+            for (const [key, previous] of unit.neighborScales) {
+                const channel = /** @type {Position} */ (key);
+                const direction = endpointDirection(
+                    unit.mark.encoding,
+                    channel
+                );
+                const next = resolveNeighbor(unit, channel, direction, edit);
+                if (
+                    next.target !== previous.target ||
+                    next.resolution !== previous.resolution
+                ) {
+                    throw error(
+                        unit,
+                        channel,
+                        "This edit would redirect an existing reference."
+                    );
+                }
+            }
+        }
+    }
 }

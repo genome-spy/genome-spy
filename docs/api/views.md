@@ -357,6 +357,12 @@ Mutation methods are asynchronous because view creation, imports, dataflow
 initialization, data loading, guide rebuilding, and layout updates may all be
 involved. Await the returned promise before using the new hierarchy.
 
+A positional encoding that reads a neighboring scale must keep the same adjacent
+view and scale. You can edit tracks inside a neighboring layer or concat while
+its shared scale survives. Removing the last track requires a typed scale on
+the container. To change the target, remove the connector first and insert it
+again after rearranging the tracks.
+
 ### Inserting views
 
 `insert(parent, spec, options)` adds a child view under a mutable container. The

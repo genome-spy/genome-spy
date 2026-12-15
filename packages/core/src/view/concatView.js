@@ -1,3 +1,4 @@
+import { validateNeighborEdit } from "./neighborScale.js";
 import { cloneWithSpecOrigin } from "../utils/specOrigin.js";
 import {
     isConcatSpec,
@@ -156,6 +157,9 @@ export default class ConcatView extends GridView {
      */
     async moveChildAt(fromIndex, index) {
         const mutationHelper = this.#getMutationHelper();
+        const children = this.children.slice();
+        moveArrayItem(children, fromIndex, index);
+        validateNeighborEdit({ container: this, children });
         moveArrayItem(this.#getChildSpecs(), fromIndex, index);
         super.moveChildAt(fromIndex, index);
         // Reordering can move shared guide ownership without changing existing

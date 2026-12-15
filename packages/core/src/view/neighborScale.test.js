@@ -1,3 +1,4 @@
+import { createViewMutationApi } from "./viewMutationApi.js";
 import { createHeadlessEngine } from "../genomeSpy/headlessBootstrap.js";
 import { createRootGenomeStore } from "../genome/rootGenomeConfig.js";
 import { expect, test } from "vitest";
@@ -178,4 +179,74 @@ test("the same coordinate is linearized separately for two assemblies", async ()
     expect(unit.getDataAccessor("x")(row)).toBe(110);
     expect(unit.getDataAccessor("x2")(row)).toBe(310);
     view.disposeSubtree();
+});
+
+test("public mutations preserve the sibling and its shared scale", async () => {
+    const root = await createAndInitialize(
+        {
+            resolve: { scale: { x: "independent" } },
+            vconcat: [
+                { name: "upper", vconcat: [track()] },
+                { name: "lower", layer: [track()] },
+            ],
+        },
+        ConcatView
+    );
+    const api = createViewMutationApi({ viewRoot: root });
+    const [upper, lower] = api.root().children();
+    const bridge = await api.insert(
+        "root",
+        { name: "bridge", layer: [connector()] },
+        { index: 1 }
+    );
+    const before = api.root().children();
+    await expect(api.insert("root", track(), { index: 1 })).rejects.toThrow(
+        /redirect/
+    );
+    await expect(api.move(lower, { index: 0 })).rejects.toThrow(
+        /sibling|redirect/
+    );
+    await expect(api.remove(upper)).rejects.toThrow(/sibling/);
+    expect(api.root().children()).toEqual(before);
+    for (const target of [upper, lower]) {
+        const [original] = target.children();
+        const extra = await api.insert(target, track());
+        await api.move(extra, { index: 0 });
+        await api.remove(original);
+        await expect(api.remove(extra)).rejects.toThrow(/shared x scale/);
+        expect(extra.isAlive()).toBe(true);
+    }
+    await api.remove(bridge);
+    await api.remove(lower);
+    root.disposeSubtree();
+});
+
+test("a typed target survives removal of the final track", async () => {
+    const root = await createAndInitialize(
+        {
+            resolve: { scale: { x: "independent" } },
+            vconcat: [
+                track(),
+                connector(),
+                {
+                    scales: { x: { type: "linear", domain: [0, 5] } },
+                    layer: [
+                        {
+                            mark: "point",
+                            data: { values: [{ n: 2 }] },
+                            encoding: {
+                                x: { field: "n", type: "quantitative" },
+                            },
+                        },
+                    ],
+                },
+            ],
+        },
+        ConcatView
+    );
+    const api = createViewMutationApi({ viewRoot: root });
+    const lower = api.root().children()[2];
+    await api.remove(lower.children()[0]);
+    expect(lower.children()).toHaveLength(0);
+    root.disposeSubtree();
 });
