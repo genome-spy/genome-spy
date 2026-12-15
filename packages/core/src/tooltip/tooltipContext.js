@@ -231,131 +231,65 @@ function buildGenomicRowsForAxis(
     mappingByLinearizedField,
     mode
 ) {
+    /** @type {TooltipRow[]} */
+    const rows = [];
     /** @type {Set<string>} */
     const usedLinearizedFields = new Set();
+    const result = { rows, usedLinearizedFields };
+    if (mode === "disabled") return result;
 
-    if (mode === "disabled") {
-        return {
-            rows: [],
-            usedLinearizedFields,
-        };
-    }
-
-    const primary = readLocusCoordinate(mark, axis, datum);
     const secondAxis = SECONDARY_AXIS[axis];
-    if (
-        mark.encoders?.[secondAxis]?.scale &&
-        mark.encoders[axis]?.scale !== mark.encoders[secondAxis].scale
-    ) {
-        const secondary = readLocusCoordinate(mark, secondAxis, datum);
-        if (primary?.field) usedLinearizedFields.add(primary.field);
-        if (secondary?.field) usedLinearizedFields.add(secondary.field);
-        return {
-            usedLinearizedFields,
-            rows: [
-                ...(primary
-                    ? [
-                          {
-                              key: "Endpoint 1",
-                              value:
-                                  formatGenomicLocus(
-                                      mark,
-                                      axis,
-                                      primary.value
-                                  ) ?? String(primary.value),
-                          },
-                      ]
-                    : []),
-                ...(secondary
-                    ? [
-                          {
-                              key: "Endpoint 2",
-                              value:
-                                  formatGenomicLocus(
-                                      mark,
-                                      secondAxis,
-                                      secondary.value
-                                  ) ?? String(secondary.value),
-                          },
-                      ]
-                    : []),
-            ],
-        };
-    }
-    if (!primary) {
-        return {
-            rows: [],
-            usedLinearizedFields,
-        };
-    }
-    if (primary.field) {
-        usedLinearizedFields.add(primary.field);
+    const secondScale = mark.encoders?.[secondAxis]?.scale;
+    const separate = secondScale && mark.encoders[axis]?.scale !== secondScale;
+    const primary = readLocusCoordinate(mark, axis, datum);
+    if (!primary && !separate) return result;
+
+    const secondary = readLocusCoordinate(mark, secondAxis, datum);
+    if (primary?.field) usedLinearizedFields.add(primary.field);
+    if (secondary?.field) usedLinearizedFields.add(secondary.field);
+
+    if (mode === "auto" && !separate) {
+        mode = resolveAutoMode(primary, secondary, mappingByLinearizedField);
     }
 
-    const secondary = readLocusCoordinate(mark, SECONDARY_AXIS[axis], datum);
-    if (secondary?.field) {
-        usedLinearizedFields.add(secondary.field);
-    }
-
-    /** @type {TooltipGenomicDisplayMode} */
-    const effectiveMode =
-        mode === "auto"
-            ? resolveAutoMode(primary, secondary, mappingByLinearizedField)
-            : mode;
-
-    if (effectiveMode === "endpoints" && secondary) {
-        const [endpoint1, endpoint2] = orderEndpointsByFieldHints(
-            primary,
-            secondary,
-            mappingByLinearizedField
-        );
-
-        return {
-            rows: [
-                {
-                    key: "Endpoint 1",
-                    value:
-                        formatGenomicLocus(mark, axis, endpoint1.value) ??
-                        String(endpoint1.value),
-                },
-                {
-                    key: "Endpoint 2",
-                    value:
-                        formatGenomicLocus(mark, axis, endpoint2.value) ??
-                        String(endpoint2.value),
-                },
-            ],
-            usedLinearizedFields,
-        };
-    }
-
-    if (effectiveMode === "interval" && secondary) {
-        return {
-            rows: [
-                {
-                    key: "Interval",
-                    value:
-                        formatGenomicInterval(mark, axis, [
-                            primary.value,
-                            secondary.value,
-                        ]) ?? primary.value + " - " + secondary.value,
-                },
-            ],
-            usedLinearizedFields,
-        };
-    }
-
-    return {
-        rows: [
-            {
-                key: "Coordinate",
+    if (separate || (mode === "endpoints" && secondary)) {
+        // Separate scales may use different genomes. Keep their channel order
+        // even when only the second endpoint is genomic.
+        const points = separate
+            ? [primary, secondary]
+            : orderEndpointsByFieldHints(
+                  primary,
+                  secondary,
+                  mappingByLinearizedField
+              );
+        for (const [index, point] of points.entries()) {
+            if (!point) continue;
+            const channel = index === 0 ? axis : secondAxis;
+            rows.push({
+                key: "Endpoint " + (index + 1),
                 value:
-                    formatGenomicLocus(mark, axis, primary.value) ??
-                    String(primary.value),
-            },
-        ],
-        usedLinearizedFields,
-    };
+                    formatGenomicLocus(mark, channel, point.value) ??
+                    String(point.value),
+            });
+        }
+    } else if (mode === "interval" && secondary) {
+        rows.push({
+            key: "Interval",
+            value:
+                formatGenomicInterval(mark, axis, [
+                    primary.value,
+                    secondary.value,
+                ]) ?? primary.value + " - " + secondary.value,
+        });
+    } else {
+        rows.push({
+            key: "Coordinate",
+            value:
+                formatGenomicLocus(mark, axis, primary.value) ??
+                String(primary.value),
+        });
+    }
+    return result;
 }
 
 /**

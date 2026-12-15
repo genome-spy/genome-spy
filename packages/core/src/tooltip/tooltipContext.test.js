@@ -203,6 +203,40 @@ describe("Tooltip context rows", () => {
         ]);
     });
 
+    test("a genomic secondary keeps its endpoint number next to an index scale", () => {
+        const mark = makeMark({
+            encoders: {
+                x: { scale: { type: "index" } },
+                x2: makeLocusEncoder("pos"),
+            },
+        });
+
+        expect(createTooltipContext({ pos: 10 }, mark).genomicRows).toEqual([
+            { key: "Endpoint 2", value: "chr1:11" },
+        ]);
+    });
+
+    test("equal positions on different scales use their own genomes", () => {
+        const other = new Genome({
+            name: "other",
+            contigs: [{ name: "chrA", size: 100 }],
+        });
+        const mark = makeMark({
+            encoders: {
+                x: makeLocusEncoder("pos"),
+                x2: {
+                    ...makeLocusEncoder("pos"),
+                    scale: { type: "locus", genome: () => other },
+                },
+            },
+        });
+
+        expect(createTooltipContext({ pos: 10 }, mark).genomicRows).toEqual([
+            { key: "Endpoint 1", value: "chr1:11" },
+            { key: "Endpoint 2", value: "chrA:11" },
+        ]);
+    });
+
     test("Auto mode renders an interval row for two coordinates in the same group", () => {
         const datum = {
             chrom: "chr1",

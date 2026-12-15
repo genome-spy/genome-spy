@@ -448,25 +448,28 @@ test("rejects local scale settings on a secondary that follows a borrowed primar
     ).rejects.toThrow(/configured locally/);
 });
 
-test("removing the last flexible track cannot strand a narrower target", async () => {
-    const root = await createAndInitialize(
-        {
-            resolve: { scale: { x: "independent" } },
-            vconcat: [
-                { vconcat: [{ ...track(), width: 300 }, track()] },
-                connector(),
-                track(),
-            ],
-        },
-        ConcatView
-    );
-    renderToLayout(root);
-    const api = createViewMutationApi({ viewRoot: root });
-    const flexible = api.root().children()[0].children()[1];
-    await expect(api.remove(flexible)).rejects.toThrow(
-        /fixed plotting interval/
-    );
-    expect(flexible.isAlive()).toBe(true);
-    renderToLayout(root);
-    root.disposeSubtree();
-});
+test.each([300, { px: 300 }])(
+    "removing the last flexible track cannot strand a target of width %j",
+    async (width) => {
+        const root = await createAndInitialize(
+            {
+                resolve: { scale: { x: "independent" } },
+                vconcat: [
+                    { vconcat: [{ ...track(), width }, track()] },
+                    connector(),
+                    track(),
+                ],
+            },
+            ConcatView
+        );
+        renderToLayout(root);
+        const api = createViewMutationApi({ viewRoot: root });
+        const flexible = api.root().children()[0].children()[1];
+        await expect(api.remove(flexible)).rejects.toThrow(
+            /fixed plotting interval/
+        );
+        expect(flexible.isAlive()).toBe(true);
+        renderToLayout(root);
+        root.disposeSubtree();
+    }
+);
