@@ -15,8 +15,7 @@ import {
     isOffsetChannel,
     isPositionalChannel,
 } from "../../../encoder/encoder.js";
-import { asArray, peek } from "../../../utils/arrayUtils.js";
-import { InternMap } from "internmap";
+import { peek } from "../../../utils/arrayUtils.js";
 import { isExprRef } from "../../../paramRuntime/paramUtils.js";
 import scaleNull from "../../../utils/scaleNull.js";
 import { hasGroupingGaps } from "../../../genome/indexGapMapping.js";
@@ -218,17 +217,16 @@ ${dataType} ${accessorFunctionName}() {
  * @param {Channel} channel
  * @param {any} scale
  * @param {number} conditionNumber
- * @param {Channel[]} [sharedQuantitativeChannels] Channels that share the same quantitative field
+ * @param {string} attributeName
  * @returns {AccessorParts}
  */
 export function generateDataGlsl(
     channel,
     scale,
     conditionNumber,
-    sharedQuantitativeChannels = [channel]
+    attributeName
 ) {
     const { attributeType } = getAttributeAndArrayTypes(scale, channel);
-    const attributeName = makeAttributeName(sharedQuantitativeChannels);
 
     const attributeGlsl = `in highp ${attributeType} ${attributeName};`;
 
@@ -941,61 +939,38 @@ export function readScaleDomainUniform(mapping, scale = mapping.scale) {
 }
 
 /**
- * @typedef {[string, boolean]} FieldKey Tuple: [channel, isQuantitative]]
+ * Shaders, selections and vertex buffers must agree on attribute names.
+ * One numeric field can be a float on one scale and a packed index on another.
+ * @param {Partial<Record<Channel, import("../../../types/encoder.js").Encoder>>} encoders
+ * @returns {(channel: string) => string}
  */
-
-/**
- * Finds duplicated quantitative fields in the encoding block.
- * They need to be uploaded to the GPU only once.
- *
- * @param {Partial<Record<import("../../../spec/channel.js").Channel, import("../../../types/encoder.js").Encoder>>} encoders
- */
-export function dedupeEncodingFields(encoders) {
-    /**
-     * Value: an array of channels
-     * @type {InternMap<FieldKey, import("../../../spec/channel.js").Channel[]>}
-     */
-    const deduped = new InternMap([], JSON.stringify);
-
+export function createAttributeNameResolver(encoders) {
+    /** @type {Map<string, Channel[]>} */
+    const groups = new Map();
     for (const [channel, encoder] of Object.entries(encoders)) {
-        const channelDef = encoder.channelDef;
-        if (isFieldDef(channelDef)) {
-            const field = channelDef.field;
+        const { channelDef, scale, categoryIndexer } = encoder;
+        if (
+            !isFieldDef(channelDef) ||
+            categoryIndexer ||
+            !scale ||
+            !(isContinuous(scale.type) || isDiscretizing(scale.type))
+        )
+            continue;
 
-            /** @type {[string, boolean]} */
-            const key = [
-                field,
-                encoder.scale
-                    ? ((isContinuous(encoder.scale.type) ||
-                          isDiscretizing(encoder.scale.type)) ??
-                      false)
-                    : false,
-            ];
-
-            deduped.set(key, [...(deduped.get(key) ?? []), channel]);
-        }
+        const { attributeType } = getAttributeAndArrayTypes(scale, channel);
+        const key = `${attributeType}:${channelDef.field}`;
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(channel);
     }
-    // A field may be both a floating coordinate and a packed index.
-    // Share its vertex buffer only when the representation also agrees.
-    for (const [key, channels] of deduped) {
-        if (!key[1] || channels.length < 2) continue;
-        const formats = new Set(
-            channels.map(
-                (channel) =>
-                    getAttributeAndArrayTypes(encoders[channel].scale, channel)
-                        .attributeType
-            )
-        );
-        if (formats.size > 1) deduped.delete(key);
-    }
-    return deduped;
-}
 
-/**
- * @param {import("../../../spec/channel.js").Channel | import("../../../spec/channel.js").Channel[]} channel
- */
-export function makeAttributeName(channel) {
-    return ATTRIBUTE_PREFIX + asArray(channel).toSorted().join("_");
+    /** @type {Map<string, string>} */
+    const names = new Map();
+    for (const channels of groups.values()) {
+        if (channels.length < 2) continue;
+        const name = ATTRIBUTE_PREFIX + channels.sort().join("_");
+        for (const channel of channels) names.set(channel, name);
+    }
+    return (channel) => names.get(channel) ?? ATTRIBUTE_PREFIX + channel;
 }
 
 /**

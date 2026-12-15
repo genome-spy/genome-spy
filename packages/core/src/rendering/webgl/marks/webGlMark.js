@@ -11,7 +11,7 @@ import {
 } from "twgl.js";
 import { isContinuous, isDiscrete } from "vega-scale";
 import {
-    dedupeEncodingFields,
+    createAttributeNameResolver,
     generateConditionalEncoderGlsl,
     emitSelectionPredicateGlsl,
     generateConstantValueGlsl,
@@ -22,7 +22,6 @@ import {
     getAttributeAndArrayTypes,
     readScaleDomainUniform,
     getRangeForGlsl,
-    makeAttributeName,
     PARAM_PREFIX,
     RANGE_PREFIX,
     RANGE_TEXTURE_PREFIX,
@@ -41,6 +40,7 @@ import {
     isDatumDef,
     isExprDef,
     isFieldDef,
+    isPositionalChannel,
     isPrimaryPositionalChannel,
     isValueDef,
     primaryPositionalChannels,
@@ -261,20 +261,7 @@ export default class WebGLMark {
          */
         const attributeCode = new Set();
 
-        const dedupedEncodingFields = dedupeEncodingFields(encoders);
-
-        /** @param {string} channel */
-        const getSelectionAttributeName = (channel) => {
-            for (const [key, channels] of dedupedEncodingFields.entries()) {
-                if (
-                    key[1] &&
-                    channels.includes(/** @type {Channel} */ (channel))
-                ) {
-                    return makeAttributeName(channels);
-                }
-            }
-            return makeAttributeName(/** @type {Channel} */ (channel));
-        };
+        const attributeNameFor = createAttributeNameResolver(encoders);
 
         /** Logical numeric components need no corresponding consumer scale.
          * @param {string} component
@@ -384,7 +371,7 @@ export default class WebGLMark {
                 );
             }
 
-            const uniqueIdAttr = makeAttributeName("uniqueId");
+            const uniqueIdAttr = attributeNameFor("uniqueId");
 
             if (isSinglePointSelection(selection)) {
                 // Register a mark uniform for each param. The uniform will have
@@ -582,7 +569,7 @@ export default class WebGLMark {
                         setUniforms(this.programInfo, { [sampler]: texture })
                     );
                 }
-                return `(hashContainsTexture(${uniform}, ${getSelectionAttributeName(input)}) || (${empty} && ${SELECTION_EMPTY_PREFIX}${param}()))`;
+                return `(hashContainsTexture(${uniform}, ${attributeNameFor(input)}) || (${empty} && ${SELECTION_EMPTY_PREFIX}${param}()))`;
             }
             if (leaf.type !== "interval") {
                 return `(${SELECTION_MEMBERSHIP_PREFIX}${param}() || (${empty} && ${SELECTION_EMPTY_PREFIX}${param}()))`;
@@ -594,9 +581,9 @@ export default class WebGLMark {
                 );
                 const lo = uniform + "[0]";
                 const hi = uniform + "[1]";
-                const first = getSelectionAttributeName(projection.input);
+                const first = attributeNameFor(projection.input);
                 const second = projection.secondaryInput
-                    ? getSelectionAttributeName(projection.secondaryInput)
+                    ? attributeNameFor(projection.secondaryInput)
                     : undefined;
                 const leq = (
                     /** @type {string} */ a,
@@ -711,26 +698,12 @@ export default class WebGLMark {
                 this.#callAfterShaderCompilation.push(() => {
                     this.registerMarkUniformValue(uniformName, datum, adjuster);
                 });
-            } else if (isFieldDef(channelDef)) {
-                const dedupedChannels = dedupedEncodingFields.get([
-                    channelDef.field,
-                    true,
-                ]);
+            } else if (isFieldDef(channelDef) || isExprDef(channelDef)) {
                 const { attributeGlsl, accessorGlsl } = generateDataGlsl(
                     channel,
                     scale,
                     conditionNumber,
-                    dedupedChannels?.includes(channel)
-                        ? dedupedChannels
-                        : undefined
-                );
-                attributeCode.add(attributeGlsl);
-                scaleCode.push(accessorGlsl);
-            } else if (isExprDef(channelDef)) {
-                const { attributeGlsl, accessorGlsl } = generateDataGlsl(
-                    channel,
-                    scale,
-                    conditionNumber
+                    attributeNameFor(channel)
                 );
                 attributeCode.add(attributeGlsl);
                 scaleCode.push(accessorGlsl);
@@ -777,7 +750,7 @@ export default class WebGLMark {
                     true
                 );
                 attributeCode.add(
-                    `in highp ${attributeType} ${makeAttributeName(channel)};`
+                    `in highp ${attributeType} ${attributeNameFor(channel)};`
                 );
                 continue;
             }
@@ -807,12 +780,12 @@ export default class WebGLMark {
                 const isPrimary = isPrimaryPositionalChannel(channel);
                 const primary = getPrimaryChannel(channel);
                 const resource =
-                    (channel === "x2" || channel === "y2") &&
+                    isPositionalChannel(channel) &&
                     encoders[primary]?.scale !== scale
                         ? channel
                         : primary;
                 if (
-                    (isPrimary || channel === "x2" || channel === "y2") &&
+                    isPositionalChannel(channel) &&
                     hasGroupingGaps(scale.props)
                 )
                     gapChannels.add(resource);
@@ -1387,12 +1360,7 @@ export default class WebGLMark {
                     );
                 }
             }
-            if (
-                channel === "x" ||
-                channel === "y" ||
-                channel === "x2" ||
-                channel === "y2"
-            ) {
+            if (isPositionalChannel(channel)) {
                 const setCuts = uniformSetters["uGapCuts_" + channel];
                 const setCount = uniformSetters["uGapCount_" + channel];
                 const setGeometry = uniformSetters["uGapGeometry_" + channel];
