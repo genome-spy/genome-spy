@@ -16,7 +16,7 @@ import { interpolateRgb } from "d3-interpolate";
  *
  * @param {ColorStop[] | ColorInterpolatorFn} scheme
  * @param {{ count?: number, interpolate?: import("../index.d.ts").ColorInterpolatorFactory }} [options]
- * @returns {TextureData}
+ * @returns {TextureData & { opaque: boolean }}
  */
 export function createSchemeTexture(scheme, { count = 256, interpolate } = {}) {
     const interpolator =
@@ -24,6 +24,7 @@ export function createSchemeTexture(scheme, { count = 256, interpolate } = {}) {
             ? scheme
             : createColorInterpolator(scheme, interpolate);
     const data = new Uint8Array(count * 4);
+    let opaque = true;
     for (let i = 0; i < count; i++) {
         const colorString = interpolator(count > 1 ? i / (count - 1) : 0);
         const rgba = cssColorToRgba(colorString);
@@ -31,8 +32,9 @@ export function createSchemeTexture(scheme, { count = 256, interpolate } = {}) {
         for (let j = 0; j < 4; j++) {
             data[base + j] = rgba[j] * 255;
         }
+        opaque &&= data[base + 3] === 255;
     }
-    return { data, format: "rgba8unorm", width: count, height: 1 };
+    return { data, format: "rgba8unorm", width: count, height: 1, opaque };
 }
 
 /**

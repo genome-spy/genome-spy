@@ -493,6 +493,7 @@ export default class BaseProgram {
             primitiveTopology: this.primitiveTopology,
             placementBindGroupLayout: renderer._placementBindGroupLayout,
             placementIndex: this._placementIndex,
+            specializePlacementClip: this.specializePlacementClip,
             label: this.label,
         });
         this.#resourceLayout = resourceLayout;
@@ -672,6 +673,24 @@ export default class BaseProgram {
      */
     get usesPickingEnabledInVertex() {
         return false;
+    }
+
+    /** @protected */
+    get specializePlacementClip() {
+        return false;
+    }
+
+    /** Whether every covered sample has source alpha 1. @protected */
+    get opaque() {
+        return false;
+    }
+
+    /**
+     * @param {string} name
+     * @protected
+     */
+    getScaleRangeTexture(name) {
+        return this.#scaleResources.getChannelResources(name)?.rangeTexture;
     }
 
     /**
@@ -899,7 +918,7 @@ export default class BaseProgram {
                 continue;
             }
             if (entry.role === "rangeTexture") {
-                const texture = scaleResources?.rangeTexture;
+                const texture = scaleResources?.rangeTexture?.texture;
                 textures.push({
                     name: entry.name,
                     role: entry.role,
@@ -1341,7 +1360,13 @@ export default class BaseProgram {
      * @param {import("../../../index.d.ts").ProgramDrawOptions} options
      */
     prepareDraw(state, options) {
-        state.setPipeline(this.#getPipeline(options.sampleCount));
+        state.setPipeline(
+            this.#getPipeline(
+                options.sampleCount,
+                !!options.placement?.clipMode,
+                options.sampleCount === 4 && this.opaque
+            )
+        );
         state.setBindGroup(1, this.#bindGroup);
     }
 

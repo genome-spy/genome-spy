@@ -5,6 +5,9 @@ import {
 import BaseProgram from "./internal/baseProgram.js";
 import { linearScale } from "../../scales/linear.js";
 import { isValueChannelConfig } from "../../types.js";
+import { linearScaleDef } from "../scales/defs/linear.js";
+import { thresholdScaleDef } from "../scales/defs/threshold.js";
+import { DOMAIN_PREFIX, RANGE_PREFIX } from "../../wgsl/prefixes.js";
 
 /**
  * @typedef {import("../../index.js").ChannelConfigInput} ChannelConfigInput
@@ -83,6 +86,10 @@ export function determineRectAntialiasing(channels) {
 
 const RECT_SHADER_BODY = /* wgsl */ `
 ${POSITION_CLAMP_WGSL}
+
+#if defined(PLACEMENT_ENABLED)
+override clipToPlacement: bool = true;
+#endif
 
 fn clampMinSize(pos: ptr<function, f32>, frac: f32, size: f32, minSize: f32) -> f32 {
     if (minSize > 0.0 && size < minSize) {
@@ -303,15 +310,6 @@ fn vs_main(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> VS
         return culledRect();
     }
 
-    var quad = array<vec2<f32>, 6>(
-        vec2<f32>(0.0, 0.0),
-        vec2<f32>(1.0, 0.0),
-        vec2<f32>(0.0, 1.0),
-        vec2<f32>(0.0, 1.0),
-        vec2<f32>(1.0, 0.0),
-        vec2<f32>(1.0, 1.0)
-    );
-
     let a = projectClampedPosition(vec2<f32>(getScaled_x(i), getScaled_y(i)),
         vec2<f32>(getScaled_xOffset(i), getScaled_yOffset(i)), i);
     let b = projectClampedPosition(vec2<f32>(getScaled_x2(i), getScaled_y2(i)),
@@ -337,7 +335,8 @@ fn vs_main(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> VS
     var w = x2 - x;
     var h = y2 - y;
 
-    let local = quad[v];
+    // Visit the top pair, then the bottom pair. The strip shares their diagonal.
+    let local = vec2<f32>(f32(v & 1u), f32(v >> 1u));
     var px = x + local.x * w;
     var py = y + local.y * h;
 
@@ -487,13 +486,194 @@ fn shade(in: VSOut) -> vec4<f32> {
 @fragment
 fn fs_main(in: VSOut) -> @location(0) vec4<f32> {
 #if defined(PLACEMENT_ENABLED)
-    if (!isInsidePlacementClip(in.pos, in.placementClip)) { discard; }
+    if (clipToPlacement && !isInsidePlacementClip(in.pos, in.placementClip)) { discard; }
 #endif
     return shade(in) * select(in.opacityFactors.y, 1.0, pickingEnabled);
 }
 `;
 
 export default class RectProgram extends BaseProgram {
+    /** @type {(() => boolean) | undefined} @protected */
+    _checkOpaqueUniforms;
+
+    #opaqueUniforms = false;
+
+    #finiteRampInputs = true;
+
+    /** @type {{name: string, texture: import("./internal/scaleResources.js").RangeTexture}[]} */
+    #ramps = [];
+
+    /** @param {ConstructorParameters<typeof BaseProgram>} args */
+    constructor(...args) {
+        super(...args);
+
+        if (this.antialiasing !== "multisample") return;
+
+        const test = this.#checkChannelComponent.bind(this);
+        const fills = [
+            test("fill", 1, 3),
+            test("fillOpacity", 1),
+            test("opacity", 1),
+        ];
+        const fullMinOpacity = test("minOpacity", 1);
+        const noExpansion = [
+            test("minOpacity", 0),
+            test("minWidth", 0),
+            test("minHeight", 0),
+        ];
+        this._checkOpaqueUniforms = () =>
+            fills.every((check) => check()) &&
+            (fullMinOpacity() || noExpansion.every((check) => check()));
+        this.#opaqueUniforms = this._checkOpaqueUniforms();
+        this.#checkRampInputs();
+    }
+
+    /** @override @protected */
+    get opaque() {
+        // Texture writes take effect immediately, even inside a slot batch.
+        if (!this.#opaqueUniforms || !this.#finiteRampInputs) return false;
+        for (const { texture } of this.#ramps) {
+            if (!texture.opaque) return false;
+        }
+        return true;
+    }
+
+    /** @override @protected */
+    get specializePlacementClip() {
+        return true;
+    }
+
+    /**
+     * @override
+     * @protected
+     * @returns {GPUPrimitiveTopology}
+     */
+    get primitiveTopology() {
+        return "triangle-strip";
+    }
+
+    /** @override */
+    get verticesPerInstance() {
+        return 4;
+    }
+
+    /** @override */
+    _writeUniforms() {
+        super._writeUniforms();
+        // Uniform-based eligibility follows the values uploaded at the batch boundary.
+        if (this._checkOpaqueUniforms)
+            this.#opaqueUniforms = this._checkOpaqueUniforms();
+    }
+
+    /**
+     * @override
+     * @param {Parameters<BaseProgram["updateSeries"]>} args
+     */
+    updateSeries(...args) {
+        super.updateSeries(...args);
+        this.#checkRampInputs();
+    }
+
+    #checkRampInputs() {
+        this.#finiteRampInputs = this.#ramps.every(({ name }) => {
+            const data = this._channels[name].data;
+            return data instanceof Float32Array && data.every(Number.isFinite);
+        });
+    }
+
+    /**
+     * Track palette alpha for draw-time checks and return the domain check for
+     * uniform uploads.
+     * @param {string} name
+     * @param {Float32Array} values
+     * @returns {(() => boolean) | undefined}
+     */
+    #registerRamp(name, values) {
+        const texture = this.getScaleRangeTexture(name);
+        const domain = this._uniformBufferState.entries.get(
+            DOMAIN_PREFIX + name
+        );
+        if (!texture || !domain?.arrayLength) return;
+
+        this.#ramps.push({ name, texture });
+        const start = domain.offset / 4;
+        const stops = values.subarray(start, start + domain.arrayLength * 4);
+        return () => isFiniteLinearDomain(stops);
+    }
+
+    /**
+     * A selection can activate any branch. Capture literal values at program
+     * creation and inspect live values in the same uniform data sent to WGSL.
+     * @param {string} name
+     * @param {number} expected
+     * @param {number} [component]
+     * @returns {() => boolean}
+     */
+    #checkChannelComponent(name, expected, component = 0) {
+        const { data, entries } = this._uniformBufferState;
+        const values = new Float32Array(data);
+        /** @type {(() => boolean)[]} */
+        const checks = [];
+        /** @type {Pick<import("../../index.d.ts").ChannelCondition, "channelName"|"value">[]} */
+        const branches = [
+            { channelName: name },
+            ...(this._channels[name].conditions ?? []),
+        ];
+        for (const { channelName, value: literal } of branches) {
+            const channel = channelName
+                ? this._channels[channelName]
+                : undefined;
+            const scale = channel?.scale;
+            if (
+                name === "fill" &&
+                scale?.type === "linear" &&
+                scale.definition === linearScaleDef &&
+                scale.clamp &&
+                channel.data instanceof Float32Array
+            ) {
+                const checkDomain = this.#registerRamp(channelName, values);
+                if (!checkDomain) return () => false;
+                checks.push(checkDomain);
+                continue;
+            }
+            let value = channel ? undefined : literal;
+            let uniform;
+            // The built-in threshold shader returns exactly one range entry.
+            if (
+                scale?.type === "threshold" &&
+                scale.definition === thresholdScaleDef
+            ) {
+                uniform = entries.get(RANGE_PREFIX + channelName);
+            } else if (channel) {
+                if (
+                    !isValueChannelConfig(channel) ||
+                    (scale && scale.type !== "identity")
+                )
+                    return () => false;
+                if (channel.dynamic) uniform = entries.get("u_" + channelName);
+                else value = channel.value;
+            }
+            if (value !== undefined) {
+                const components = typeof value === "number" ? [value] : value;
+                if ((components[component] ?? 0) !== expected)
+                    return () => false;
+                continue;
+            }
+            if (uniform?.type !== "f32" || component >= uniform.components)
+                return () => false;
+            const { offset, stride = 0, arrayLength = 1 } = uniform;
+            const start = offset / 4 + component;
+            checks.push(() => {
+                for (let i = 0; i < arrayLength; i++) {
+                    if (values[start + i * (stride / 4)] !== expected)
+                        return false;
+                }
+                return true;
+            });
+        }
+        return () => checks.every((check) => check());
+    }
+
     /** @override * @protected
      */
     _resolveAntialiasing() {
@@ -532,4 +712,20 @@ export default class RectProgram extends BaseProgram {
         }
         return undefined;
     }
+}
+
+/**
+ * Clamping to monotone, distinct f32 stops keeps the ramp coordinate finite.
+ * @param {Float32Array} stops Domain uniforms store one stop per vec4.
+ */
+function isFiniteLinearDomain(stops) {
+    const span = Math.fround(stops.at(-4) - stops[0]);
+    if (!Number.isFinite(span)) return false;
+    const direction = Math.sign(span);
+    const minNormalF32 = 2 ** -126;
+    for (let i = 4; i < stops.length; i += 4) {
+        if (!(direction * (stops[i] - stops[i - 4]) >= minNormalF32))
+            return false;
+    }
+    return true;
 }
