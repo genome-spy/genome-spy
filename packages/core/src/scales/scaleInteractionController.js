@@ -321,8 +321,7 @@ export default class ScaleInteractionController {
             const zoomExtent = this.getZoomExtent();
             const referenceDomain = zoomExtent.every(Number.isFinite)
                 ? zoomExtent
-                : (this.#getInitialDomainSnapshot() ??
-                  this.#getScale().domain());
+                : this.#getInitialDomainSnapshot();
             return span(referenceDomain) > 0
                 ? span(referenceDomain) / span(this.#getNavigationDomain())
                 : 1;
@@ -374,11 +373,7 @@ function resolveZoomExtent(
                 fromComplexInterval
             );
         } else if (zoom.extent === "data") {
-            return (
-                getDataZoomExtent() ??
-                getInitialDomainSnapshot() ??
-                scale.domain()
-            );
+            return getDataZoomExtent() ?? getInitialDomainSnapshot();
         } else if (zoom.extent === "unbounded") {
             if (scale.props.type === "locus") {
                 throw new Error(
@@ -395,7 +390,7 @@ function resolveZoomExtent(
 
     // TODO: Perhaps this should be "domain" for index scale and nothing for quantitative.
     // Would behave similarly to Vega-Lite, which doesn't have constraints.
-    return getInitialDomainSnapshot() ?? scale.domain();
+    return getInitialDomainSnapshot();
 }
 
 /**

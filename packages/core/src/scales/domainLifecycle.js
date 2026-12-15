@@ -14,7 +14,7 @@ import { shallowArrayEquals } from "../utils/arrayUtils.js";
  *   viewport?: import("./scaleBand.js").CategoricalViewport | null,
  *   gapDomain?: readonly number[],
  *   resetDomain: Domain,
- *   initialReference: Domain | undefined,
+ *   initialReference: Domain,
  *   dataExtent: Domain | undefined,
  *   phase: "collecting" | "interacted" | "ready",
  *   transition: DomainTransition | undefined,
@@ -91,7 +91,9 @@ export function createDomainState(visibleDomain, resetDomain) {
     return {
         visibleDomain,
         resetDomain,
-        initialReference: undefined,
+        // Scales without data-domain contributors may never receive a source
+        // update. Other scales refine this reference until initial readiness.
+        initialReference: visibleDomain,
         dataExtent: undefined,
         phase: "collecting",
         transition: undefined,

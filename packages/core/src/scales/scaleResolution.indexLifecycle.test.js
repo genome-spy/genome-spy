@@ -70,3 +70,39 @@ test("an authored index domain does not extract an unused data extent", async ()
         view.disposeSubtree();
     }
 });
+
+test("a triangular raster can zoom back out to its authored index domain", async () => {
+    // Triangle grid coordinates do not contribute a data domain.
+    const dimension = { origin: 0, step: 1, count: 2 };
+    const { view } = await createHeadlessEngine({
+        projection: "triangle",
+        data: {
+            values: [
+                {
+                    dimensions: { column: dimension, row: dimension },
+                    fields: { value: [1, 0, 0, 1] },
+                },
+            ],
+        },
+        mark: "raster",
+        encoding: {
+            x: {
+                dimension: "column",
+                type: "index",
+                scale: { domain: [0, 1], zoom: true },
+            },
+            y: { dimension: "row", type: "index" },
+            color: { field: "value", type: "quantitative" },
+        },
+    });
+    try {
+        const x = getRequiredScaleResolution(view, "x");
+        x.zoom(0.5, 0.5, 0, 200);
+        expect(x.getZoomLevel()).toBe(2);
+
+        x.zoom(2, 0.5, 0, 200);
+        expect(x.getDomain()).toEqual([0, 2]);
+    } finally {
+        view.disposeSubtree();
+    }
+});

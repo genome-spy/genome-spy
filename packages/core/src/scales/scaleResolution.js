@@ -1574,7 +1574,7 @@ export default class ScaleResolution {
                 // index domain would cover only its initial viewport.
                 return {
                     extent: /** @type {readonly number[]} */ (
-                        state.initialReference ?? []
+                        state.initialReference
                     ),
                     ready: state.phase === "ready",
                 };
