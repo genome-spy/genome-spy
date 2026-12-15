@@ -157,7 +157,11 @@ async function launch(page, coreOrigin, url) {
                         url: { expr: "url" },
                         format: { type: "json", property: "measuredRows" },
                     },
-                    vconcat: [track, track],
+                    hconcat: [
+                        track,
+                        { ...track, width: 24, height: 180 },
+                        { ...track, width: 24 },
+                    ],
                 },
                 { renderer: "canvas" }
             );
@@ -187,8 +191,18 @@ test("moves progress from the canvas fallback to tracks and paints before parsin
     await expect(overlay).toHaveCount(1);
     await expect(overlay).toHaveText("Loading...");
     await page.evaluate(() => globalThis.loadingTest.engine.computeLayout());
-    await expect(overlay).toHaveCount(2);
+    await expect(overlay).toHaveCount(3);
     await expect(overlay.first()).toHaveText(/^\s*Loading \(\d+%\)\s*$/);
+    expect((await overlay.first().boundingBox()).height).toBeLessThan(30);
+
+    // The full progress label should run along the narrow track in one line.
+    const narrow = await overlay.nth(1).boundingBox();
+    expect(narrow.width).toBeLessThanOrEqual(24);
+    expect(narrow.height).toBeGreaterThan(60);
+    expect(narrow.height).toBeLessThanOrEqual(180);
+    await expect(overlay.last().locator("img")).toBeVisible();
+    await expect(overlay.last().locator("span").first()).toBeHidden();
+
     expect(await page.evaluate(() => globalThis.loadingTest.launched)).toBe(
         true
     );
