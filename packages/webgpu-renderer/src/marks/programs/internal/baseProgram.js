@@ -681,7 +681,17 @@ export default class BaseProgram {
     }
 
     /** Whether every covered sample has source alpha 1. @protected */
-    opaque = false;
+    get opaque() {
+        return false;
+    }
+
+    /**
+     * @param {string} name
+     * @protected
+     */
+    getScaleRangeTexture(name) {
+        return this.#scaleResources.getChannelResources(name)?.rangeTexture;
+    }
 
     /**
      * Returns the immutable edge-antialiasing strategy for this program.

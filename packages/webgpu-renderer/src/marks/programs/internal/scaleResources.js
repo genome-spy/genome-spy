@@ -39,9 +39,10 @@ import { sharedScaleResources } from "./sharedScale.js";
  * @typedef {import("../../../index.d.ts").ChannelScale} ChannelScale
  * @typedef {import("../../../index.d.ts").TypedArray} TypedArray
  * @typedef {import("../../../types.js").ScalarType} ScalarType
+ * @typedef {{ texture: GPUTexture, sampler: GPUSampler, width: number, height: number, format: GPUTextureFormat, opaque: boolean }} RangeTexture
  * @typedef {object} ChannelResources
  * @property {{ kind: "continuous"|"threshold"|"piecewise", domainLength: number, rangeLength: number } | undefined} scaleStops
- * @property {{ texture: GPUTexture, sampler: GPUSampler, width: number, height: number, format: GPUTextureFormat } | undefined} rangeTexture
+ * @property {RangeTexture | undefined} rangeTexture
  * @typedef {object} GapScaleState
  * @property {readonly number[]} cuts
  * @property {readonly number[]} domain
@@ -865,41 +866,41 @@ export class ScaleResourceManager {
 
     /**
      * @param {string} name
-     * @param {import("../../../utils/colorUtils.js").TextureData} textureData
+     * @param {ReturnType<typeof createSchemeTexture>} textureData
      * @returns {boolean}
      */
     #setRangeTexture(name, textureData) {
         const resources = this.#ensureChannelResources(name);
-        const prev = resources.rangeTexture;
-        const needsNewTexture = !prev;
-        const texture = needsNewTexture
-            ? this.#device.createTexture({
-                  label: gpuLabel(this.#label, `scale ${name} range texture`),
-                  size: {
-                      width: textureData.width,
-                      height: textureData.height,
-                      depthOrArrayLayers: 1,
-                  },
-                  format: textureData.format,
-                  usage:
-                      GPUTextureUsage.TEXTURE_BINDING |
-                      GPUTextureUsage.COPY_DST,
-              })
-            : prev.texture;
-        writeTextureData(this.#device, texture, textureData);
-        const sampler =
-            prev?.sampler ??
-            this.#device.createSampler({
-                label: gpuLabel(this.#label, `scale ${name} range sampler`),
+        const previous = resources.rangeTexture;
+        const texture =
+            previous?.texture ??
+            this.#device.createTexture({
+                label: gpuLabel(this.#label, `scale ${name} range texture`),
+                size: {
+                    width: textureData.width,
+                    height: textureData.height,
+                    depthOrArrayLayers: 1,
+                },
+                format: textureData.format,
+                usage:
+                    GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
             });
+        writeTextureData(this.#device, texture, textureData);
+        if (previous) {
+            previous.opaque = textureData.opaque;
+            return false;
+        }
         resources.rangeTexture = {
             texture,
-            sampler,
+            sampler: this.#device.createSampler({
+                label: gpuLabel(this.#label, `scale ${name} range sampler`),
+            }),
             width: textureData.width,
             height: textureData.height,
             format: textureData.format,
+            opaque: textureData.opaque,
         };
-        return needsNewTexture;
+        return true;
     }
 
     /**

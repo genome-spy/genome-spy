@@ -67,6 +67,7 @@ describe("buildBindGroup", () => {
                                       width: 1,
                                       height: 1,
                                       format: "rgba8unorm",
+                                      opaque: true,
                                   },
                               }
                             : undefined,

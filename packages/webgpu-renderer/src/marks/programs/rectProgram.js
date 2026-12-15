@@ -5,8 +5,9 @@ import {
 import BaseProgram from "./internal/baseProgram.js";
 import { linearScale } from "../../scales/linear.js";
 import { isValueChannelConfig } from "../../types.js";
+import { linearScaleDef } from "../scales/defs/linear.js";
 import { thresholdScaleDef } from "../scales/defs/threshold.js";
-import { RANGE_PREFIX } from "../../wgsl/prefixes.js";
+import { DOMAIN_PREFIX, RANGE_PREFIX } from "../../wgsl/prefixes.js";
 
 /**
  * @typedef {import("../../index.js").ChannelConfigInput} ChannelConfigInput
@@ -495,6 +496,13 @@ export default class RectProgram extends BaseProgram {
     /** @type {(() => boolean) | undefined} @protected */
     _checkOpaque;
 
+    #opaqueUniforms = false;
+
+    #finiteRampInputs = true;
+
+    /** @type {{name: string, texture: import("./internal/scaleResources.js").RangeTexture, domain: Float32Array}[]} */
+    #ramps = [];
+
     /** @param {ConstructorParameters<typeof BaseProgram>} args */
     constructor(...args) {
         super(...args);
@@ -515,8 +523,20 @@ export default class RectProgram extends BaseProgram {
         ];
         this._checkOpaque = () =>
             fills.every((check) => check()) &&
-            (fullMinOpacity() || noExpansion.every((check) => check()));
-        this.opaque = this._checkOpaque();
+            (fullMinOpacity() || noExpansion.every((check) => check())) &&
+            this.#ramps.every(({ domain }) => isFiniteLinearDomain(domain));
+        this.#opaqueUniforms = this._checkOpaque();
+        this.#checkRampInputs();
+    }
+
+    /** @override @protected */
+    get opaque() {
+        // Texture writes take effect immediately, even inside a slot batch.
+        if (!this.#opaqueUniforms || !this.#finiteRampInputs) return false;
+        for (const { texture } of this.#ramps) {
+            if (!texture.opaque) return false;
+        }
+        return true;
     }
 
     /** @override @protected */
@@ -541,8 +561,24 @@ export default class RectProgram extends BaseProgram {
     /** @override */
     _writeUniforms() {
         super._writeUniforms();
-        // The previous eligibility remains active until a slot batch uploads.
-        if (this._checkOpaque) this.opaque = this._checkOpaque();
+        // Uniform-based eligibility follows the values uploaded at the batch boundary.
+        if (this._checkOpaque) this.#opaqueUniforms = this._checkOpaque();
+    }
+
+    /**
+     * @override
+     * @param {Parameters<BaseProgram["updateSeries"]>} args
+     */
+    updateSeries(...args) {
+        super.updateSeries(...args);
+        this.#checkRampInputs();
+    }
+
+    #checkRampInputs() {
+        this.#finiteRampInputs = this.#ramps.every(({ name }) => {
+            const data = this._channels[name].data;
+            return data instanceof Float32Array && data.every(Number.isFinite);
+        });
     }
 
     /**
@@ -567,6 +603,29 @@ export default class RectProgram extends BaseProgram {
                 ? this._channels[channelName]
                 : undefined;
             const scale = channel?.scale;
+            if (
+                component === 3 &&
+                expected === 1 &&
+                scale?.type === "linear" &&
+                scale.definition === linearScaleDef &&
+                scale.clamp &&
+                channel.data instanceof Float32Array
+            ) {
+                const texture = this.getScaleRangeTexture(channelName);
+                const domain = entries.get(DOMAIN_PREFIX + channelName);
+                if (texture && domain?.arrayLength) {
+                    this.#ramps.push({
+                        name: channelName,
+                        texture,
+                        domain: new Float32Array(
+                            data,
+                            domain.offset,
+                            domain.arrayLength * 4
+                        ),
+                    });
+                    continue;
+                }
+            }
             let value = channel ? undefined : literal;
             let uniform;
             // The built-in threshold shader returns exactly one range entry.
@@ -646,4 +705,20 @@ export default class RectProgram extends BaseProgram {
         }
         return undefined;
     }
+}
+
+/**
+ * Clamping to monotone, distinct f32 stops keeps the ramp coordinate finite.
+ * @param {Float32Array} stops Domain uniforms store one stop per vec4.
+ */
+function isFiniteLinearDomain(stops) {
+    const span = Math.fround(stops.at(-4) - stops[0]);
+    if (!Number.isFinite(span)) return false;
+    const direction = Math.sign(span);
+    const minNormalF32 = 2 ** -126;
+    for (let i = 4; i < stops.length; i += 4) {
+        if (!(direction * (stops[i] - stops[i - 4]) >= minNormalF32))
+            return false;
+    }
+    return true;
 }
