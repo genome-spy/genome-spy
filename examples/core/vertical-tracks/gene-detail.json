@@ -28,12 +28,6 @@
   "hconcat": [
     {
       "import": {
-        "url": "core/vertical-tracks/chromosomes.json",
-        "transpose": true
-      }
-    },
-    {
-      "import": {
         "url": "docs/examples/genomic-data/cytobands.json",
         "transpose": true
       },
@@ -43,7 +37,9 @@
           "labels": false,
           "ticks": false,
           "chromLabels": false,
-          "chromTicks": false
+          "chromTicks": false,
+          "minExtent": 0,
+          "maxExtent": 0
         }
       }
     },
@@ -58,7 +54,9 @@
           "labels": false,
           "ticks": false,
           "chromLabels": false,
-          "chromTicks": false
+          "chromTicks": false,
+          "minExtent": 0,
+          "maxExtent": 0
         }
       }
     },

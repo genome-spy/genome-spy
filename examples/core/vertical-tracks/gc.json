@@ -27,12 +27,7 @@
       "chrom": "chrom",
       "pos": "start",
       "type": "locus",
-      "axis": {
-        "orient": "bottom",
-        "title": null,
-        "chromLabels": false,
-        "chromTicks": false
-      }
+      "axis": { "title": null }
     },
     "x2": { "chrom": "chrom", "pos": "end" }
   },

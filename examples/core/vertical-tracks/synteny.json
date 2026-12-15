@@ -1,7 +1,7 @@
 {
   "description": [
     "Synteny with vertical human annotations",
-    "Mouse coordinates increase to the right and human coordinates increase upwards. Hover over the matrix or a track to trace a human position. Compare the custom chromosome labels on the left with the built-in locus axis on the right.",
+    "Mouse coordinates increase to the right and human coordinates increase upwards. Hover over the matrix or a track to trace a human position.",
     "Data source: http://bioinfo.konkuk.ac.kr/synteny_portal/"
   ],
   "assembly": "hg38",
@@ -53,8 +53,6 @@
           "chromGrid": true,
           "chromGridColor": "#bbb",
           "orient": "right",
-          "ticks": false,
-          "labels": false,
           "titlePadding": 22
         }
       },
@@ -66,23 +64,6 @@
   },
   "surround": {
     "left": [
-      {
-        "import": {
-          "url": "core/vertical-tracks/chromosomes.json",
-          "transpose": true
-        },
-        "params": [
-          {
-            "name": "humanCursor",
-            "push": "outer",
-            "persist": false,
-            "ruler": {
-              "encodings": ["y"],
-              "mark": { "stroke": "#34485b", "strokeDash": [3, 3] }
-            }
-          }
-        ]
-      },
       {
         "import": {
           "url": "docs/examples/genomic-data/cytobands.json",
@@ -105,7 +86,9 @@
             "labels": false,
             "ticks": false,
             "chromLabels": false,
-            "chromTicks": false
+            "chromTicks": false,
+            "minExtent": 0,
+            "maxExtent": 0
           }
         }
       },
@@ -131,7 +114,9 @@
             "labels": false,
             "ticks": false,
             "chromLabels": false,
-            "chromTicks": false
+            "chromTicks": false,
+            "minExtent": 0,
+            "maxExtent": 0
           }
         }
       },

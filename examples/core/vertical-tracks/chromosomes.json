@@ -1,7 +1,7 @@
 {
   "description": [
     "Chromosome labels and boundary ticks",
-    "Zoom to compare ranged chromosome names with the built-in locus axis."
+    "Each label marks the midpoint of a chromosome. Zoom or pan to follow that position."
   ],
   "assembly": "hg38",
   "data": { "lazy": { "type": "axisGenome", "channel": "x" } },
@@ -27,11 +27,11 @@
       "mark": {
         "type": "text",
         "size": 11,
-        "clamp": "x",
         "color": "#364555",
         "tooltip": null,
         "y": 0.6,
-        "paddingX": 2
+        "paddingX": 2,
+        "clip": true
       },
       "encoding": {
         "text": { "field": "name" },
