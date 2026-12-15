@@ -30,7 +30,6 @@ export { createStack } from "./transforms/stack.js";
 export { createWindow } from "./transforms/window.js";
 export { createJoinAggregate } from "./transforms/joinaggregate.js";
 export { createSetIntersection } from "./transforms/setIntersection.js";
-export { createPairwise } from "./transforms/pairwise.js";
 export { createCross } from "./transforms/cross.js";
 export { createCoordinateLookup } from "./transforms/coordinateLookup.js";
 export { createDendrogram } from "./transforms/dendrogram.js";

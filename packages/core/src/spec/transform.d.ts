@@ -240,26 +240,6 @@ export interface CrossParams extends TransformParamsBase {
     from: CrossInput;
 }
 
-/** Compute one symmetric matrix per record from up to 1,024 equal-length vectors. */
-export interface PairwiseParams extends TransformParamsBase {
-    type: "pairwise";
-
-    /**
-     * List of numeric arrays. Values are coerced to numbers. Nulls and
-     * nonfinite values are omitted separately for each pair.
-     */
-    field: Field;
-
-    /**
-     * Symmetric numeric expression over datum.n (shared observations),
-     * sx, sy (sums), sxx, syy (sums of squares) and sxy (sum of products).
-     */
-    expr: string;
-
-    /** Output object with packed lower-triangle arrays `value` and `count`, including the diagonal. */
-    as: string;
-}
-
 export interface LookupAxisGenomeInput extends Omit<LazyData, "lazy"> {
     /** Selects the locus scale that supplies the chromosome table. */
     lazy: AxisGenomeData;
@@ -539,8 +519,11 @@ export interface AggregateParams extends TransformParamsBase {
      * The aggregation operations to be performed on the fields, such as `"sum"`,
      * `"q1"`, `"median"`, `"q3"`, or `"count"`. Use `"values"` to collect
      * each field in input order, including duplicates and missing values.
+     * With one aligned vector per row, `"pearsonRMatrix"` and
+     * `"pearsonR2Matrix"` compute signed and squared correlations, respectively,
+     * for up to 1,024 rows per group.
      */
-    ops?: (AggregateOp | "values")[];
+    ops?: (AggregateOp | "values" | "pearsonRMatrix" | "pearsonR2Matrix")[];
 
     /**
      * The names for the output fields corresponding to each aggregated field.
@@ -1474,7 +1457,6 @@ export type TransformParams =
     | TruncateTextParams
     | PackLegendLabelsParams
     | MergeFacetsParams
-    | PairwiseParams
     | PileupParams
     | ProjectParams
     | RegexExtractParams

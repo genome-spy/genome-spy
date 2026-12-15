@@ -1,18 +1,52 @@
-# Pairwise statistics in Core
+# Pearson matrices in aggregate
 
-Let a spec compare vectors in each record while keeping data loading and
-layout independent. The columnar operator computes shared counts, sums,
-squares and products. Reuse the formula compiler so expressions can use
-parameters and facets. Expanding pairs into separate records would duplicate
-input fields and complicate grouping.
+[Issue #836](https://github.com/genome-spy/genome-spy/issues/836) needs a matrix
+whose indices match the positions and IDs collected for each group. Following
+[the review](https://github.com/genome-spy/genome-spy/pull/840#issuecomment-7737267663),
+compute it alongside the ordered `values` reducer from #837. This replaces the
+unreleased expression transform and its six temporary arrays. Custom statistics
+and regular-grid layout can wait for concrete use cases.
 
-## One milestone
+## One milestone completed
 
-Implement `feat(core): compute pairwise statistics with expressions` in the
-columnar operators and transform grammar. Document the packed lower triangle
-with a sensor example. Verify it against known distances, missing observations,
-selected rows and a parameter update through a view. No migration is required.
+`feat(core): compute Pearson correlation matrices in aggregate`
 
-The pair count grows quadratically. The draft rejects more than 1,024 vectors
-per record. Review whether that limit and the available statistics suit other
-uses. Expressions are responsible for symmetry and for handling zero counts.
+- Added `pearsonRMatrix` and `pearsonR2Matrix` to `AggregateParams.ops` in
+  Core's `src/spec/transform.d.ts`. Views and one-shot analysis share
+  `src/data/columnar/transforms/aggregate.js`. Only its two new reducers use the
+  kernel. Window and joinaggregate retain their scalar operations.
+- Verified aligned rows and sorted, collected observations. Both paths use
+  pairwise finite readings and the same packed lower triangle for `value`
+  (Float64Array) and `count` (Uint32Array). Tested missing data, constant
+  vectors, extreme scales, input limits and group order.
+- Checked the
+  [Pan-UKB recipe](https://github.com/genome-spy/genomespy-dataset-recipes/blob/ec3fc6e524993e2b872427d7bbbf00739abec907/recipes/pan-ukb-ldl-gwas/specs/overview.json#L44-L62)
+  locally with #841 and #842. Replace the last `values` with `pearsonR2Matrix`,
+  name the result `ld` and drop the `pairwise` step. The largest group had 622
+  rows, below the 1,024 limit. Leave the decision about retaining matrices
+  across revisits to #843.
+
+## Local measurements
+
+Compared the original expression and the revised aggregate on pre-split vectors
+of 489 readings in headless Chrome 159 on an Apple M5. For each level, scanned
+for the most rows in a single chromosome within the largest aligned load from
+#842, including flanks. The overview loads all 22 autosomes. Times are medians
+of five warm runs before layout. Memory is the sampled increase in renderer RSS
+over the loaded input during a separate first run. It includes runtime overhead
+and can miss brief peaks.
+
+| Bin (bp)     | Rows  | Old ms | New ms | Old MiB | New MiB |
+| ------------ | ----- | ------ | ------ | ------- | ------- |
+| All variants | 622   | 70.1   | 44.4   | 18.2    | 7.5     |
+| 128          | 363   | 28.2   | 16.1   | 8.5     | 4.8     |
+| 512          | 374   | 28.8   | 16.7   | 8.6     | 4.8     |
+| 2,048        | 381   | 29.6   | 17.3   | 8.7     | 5.3     |
+| 8,192        | 381   | 30.0   | 17.4   | 8.8     | 5.2     |
+| 32,768       | 381   | 29.4   | 17.5   | 8.9     | 5.0     |
+| 131,072      | 381   | 29.8   | 17.3   | 8.7     | 5.1     |
+| 524,288      | 5,147 | 234.6  | 194.9  | 54.4    | 33.4    |
+
+Counts, positions and IDs matched across 1,360,973 packed entries. The maximum
+absolute r² difference was below 1.8 × 10⁻¹⁴. These windows contained no missing
+calls, so the timings cover complete vectors only.

@@ -8,6 +8,7 @@ import { packRows } from "../fromRows.js";
 import { snapshot } from "../collector.js";
 import { dictionaryColumn } from "../dictionaryColumn.js";
 import { materializeRows } from "../block.js";
+import { runRows } from "../tests/fixtures.js";
 import { withOrdering } from "../ordering.js";
 import { compileExpression } from "../../../paramRuntime/expressionCompiler.js";
 
@@ -42,6 +43,68 @@ test("values keeps fields aligned across selections and blocks", () => {
             sum_x: 12,
         },
     ]);
+});
+
+test("Pearson matrices follow the order of the collected labels within each group", () => {
+    const aggregate = createAggregate({
+        groupby: ["group"],
+        fields: ["id", "v", "v"],
+        ops: ["values", "pearsonRMatrix", "pearsonR2Matrix"],
+        as: ["ids", "r", "r2"],
+    });
+
+    // Raw moments lose A's variance through cancellation and overflow for B.
+    const [first, second] = runRows(aggregate, [
+        { group: 1, id: "A", v: [1e12 + 1, 1e12 + 2, 1e12 + 3] },
+        { group: 2, id: "D", v: [2, 2] },
+        { group: 1, id: "B", v: Float64Array.of(1e308, -1e308, 0) },
+        { group: 1, id: "C", v: ["3", ".", "1"] },
+    ]);
+    expect(first.ids).toEqual(["A", "B", "C"]);
+    expect(first.r).toEqual({
+        value: Float64Array.of(1, -0.5, 1, -1, 1, 1),
+        count: Uint32Array.of(3, 3, 3, 2, 2, 2),
+    });
+    expect(first.r2).toMatchObject({
+        value: Float64Array.of(1, 0.25, 1, 1, 1, 1),
+    });
+    expect(second.r).toEqual({
+        value: Float64Array.of(NaN),
+        count: Uint32Array.of(2),
+    });
+});
+
+test("Pearson counts include shared observations even when correlation is undefined", () => {
+    const aggregate = createAggregate({
+        fields: ["v"],
+        ops: ["pearsonRMatrix"],
+        as: ["r"],
+    });
+
+    // A varies only outside its overlap with B. C shares one value with A and none with B.
+    const [row] = runRows(aggregate, [
+        { v: [1, 1, 2, null] },
+        { v: [2, 3, Infinity, NaN] },
+        { v: [null, null, 0, 1] },
+    ]);
+    expect(row.r).toEqual({
+        value: Float64Array.of(1, NaN, 1, NaN, NaN, 1),
+        count: Uint32Array.of(3, 2, 2, 1, 0, 2),
+    });
+});
+
+test("Pearson matrices reject invalid vectors and oversized groups", () => {
+    const aggregate = createAggregate({
+        fields: ["v"],
+        ops: ["pearsonRMatrix"],
+    });
+    expect(() => runRows(aggregate, [{ v: "123" }])).toThrow("array");
+    expect(() => runRows(aggregate, [{ v: [0] }, { v: [1, 2] }])).toThrow(
+        "equal lengths"
+    );
+    expect(() => runRows(aggregate, Array(1025).fill({ v: [1] }))).toThrow(
+        "1024"
+    );
 });
 
 test("counts dictionary and ordinary keys together in first-use order", () => {
