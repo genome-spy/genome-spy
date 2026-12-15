@@ -1,5 +1,18 @@
 # Rotated view boundary
 
+## Final review
+
+Completed the right-side and WebGPU milestones, including the later work on
+repeated placements and hybrid SVG. Browser tests cover competing gestures,
+touch navigation, opacity, clipping, picking and export. The hg38 imports
+have unique scopes, and the App reported no addressing warnings.
+
+Discarded separate bookmark round-trip and chromosome-gap exercises, a shader
+benchmark and automatic correction of arbitrary authored axis titles from this
+change. No new bookmark format, gap semantics or performance guarantee is
+part of the feature. Explicit guide text turns with the plot. The investigation
+below records the earlier design stages and their limitations.
+
 ## Outcome
 
 All transposed imports use the same boundary. The import rewrite and factory

@@ -1,5 +1,21 @@
 # Reuse horizontal tracks on a vertical axis
 
+## Final disposition for PR #847
+
+- Completed all five boundary milestones below, including placement sets,
+  raster picking, hybrid SVG, and Canvas2D. Reviewed the four-sided Hi-C
+  example with both row directions. Kept the shared hg38 example in the
+  import docs with distinct import scopes and an identity line.
+- Kept `transpose` on URL and template imports only. Discarded the static
+  rewrite, experimental switch, general view option, and projection changes.
+  The independent WebGPU draw API supports all four quarter-turn orientations.
+- Rebased on master and resolved the view bounds and raster viewport conflicts.
+  The focused layout and rendering suite, browser raster and rotation tests,
+  standalone GPU tests, and both package type checks passed after the rebase.
+- Discarded nested turns, scrolling tracks, triangle projection support,
+  positional indexing changes and expression compiler work from this PR.
+  The remaining prototype questions are reconciled in the companion notes.
+
 The [rotated boundary](rotated-boundary.md) now implements `import.transpose`.
 The original rewrite described below was removed. See the [completion
 milestones](#completion-of-the-rotated-boundary-supersedes-the-rewrite-milestones)
