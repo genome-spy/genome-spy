@@ -582,6 +582,26 @@ export default class RectProgram extends BaseProgram {
     }
 
     /**
+     * Track palette alpha for draw-time checks and return the domain check for
+     * uniform uploads.
+     * @param {string} name
+     * @param {Float32Array} values
+     * @returns {(() => boolean) | undefined}
+     */
+    #registerRamp(name, values) {
+        const texture = this.getScaleRangeTexture(name);
+        const domain = this._uniformBufferState.entries.get(
+            DOMAIN_PREFIX + name
+        );
+        if (!texture || !domain?.arrayLength) return;
+
+        this.#ramps.push({ name, texture });
+        const start = domain.offset / 4;
+        const stops = values.subarray(start, start + domain.arrayLength * 4);
+        return () => isFiniteLinearDomain(stops);
+    }
+
+    /**
      * A selection can activate any branch. Capture literal values at program
      * creation and inspect live values in the same uniform data sent to WGSL.
      * @param {string} name
@@ -611,15 +631,9 @@ export default class RectProgram extends BaseProgram {
                 scale.clamp &&
                 channel.data instanceof Float32Array
             ) {
-                const texture = this.getScaleRangeTexture(channelName);
-                const domain = entries.get(DOMAIN_PREFIX + channelName);
-                if (!texture || !domain?.arrayLength) return () => false;
-                this.#ramps.push({ name: channelName, texture });
-                const stops = values.subarray(
-                    domain.offset / 4,
-                    domain.offset / 4 + domain.arrayLength * 4
-                );
-                checks.push(() => isFiniteLinearDomain(stops));
+                const checkDomain = this.#registerRamp(channelName, values);
+                if (!checkDomain) return () => false;
+                checks.push(checkDomain);
                 continue;
             }
             let value = channel ? undefined : literal;
