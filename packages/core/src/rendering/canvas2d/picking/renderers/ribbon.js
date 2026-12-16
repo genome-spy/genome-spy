@@ -8,17 +8,9 @@ export function renderRibbonPicking(mark, options) {
     return visitRibbonInstances(mark, options, (ribbon, datum) => {
         const id = +mark.encoders.uniqueId(datum);
         if (!id) return;
-        const {
-            left,
-            right,
-            curved,
-            vertical,
-            fillOpacity,
-            strokeOpacity,
-            strokeWidth,
-        } = ribbon;
-        if (fillOpacity > 0) {
-            const i = vertical ? 0 : 1;
+        const { left, right, curved, strokeWidth } = ribbon;
+        if (ribbon.fillOpacity > 0) {
+            const i = ribbon.vertical ? 0 : 1;
             const j = 1 - i;
             const w0 = right[0][i] - left[0][i];
             const w1 = right[3][i] - left[3][i];
@@ -42,9 +34,8 @@ export function renderRibbonPicking(mark, options) {
                     ? 0.5 - Math.sin(Math.asin(1 - 2 * s) / 3)
                     : s;
             }
-            points[i] = left[0][i];
-            points[2 + i] = right[0][i];
-            points[j] = points[2 + j] = left[0][j];
+            points.set(left[0]);
+            points.set(right[0], 2);
             for (let k = 1; k <= count;) {
                 const split = crossing < k / count;
                 const t = split ? crossing : k++ / count;
@@ -54,13 +45,13 @@ export function renderRibbonPicking(mark, options) {
                 points[4 + i] = right[0][i] + s * (right[3][i] - right[0][i]);
                 points[4 + j] = points[6 + j] = left[0][j] + u * distance;
                 rasterizer.fillConvexPolygon(id, points);
-                points[i] = points[6 + i];
-                points[2 + i] = points[4 + i];
-                points[j] = points[2 + j] = points[4 + j];
+                // The far edge becomes the next near edge, in reverse order.
+                points.copyWithin(0, 6);
+                points.copyWithin(2, 4, 6);
                 if (split) crossing = Infinity;
             }
         }
-        if (strokeOpacity > 0) {
+        if (ribbon.strokeOpacity > 0) {
             rasterizer.strokeSegment(id, ...left[0], ...right[0], strokeWidth);
             rasterizer.strokeSegment(id, ...left[3], ...right[3], strokeWidth);
             for (const side of [left, right]) {

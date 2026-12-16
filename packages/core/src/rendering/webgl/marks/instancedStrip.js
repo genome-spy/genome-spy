@@ -18,12 +18,10 @@ export default class InstancedStrip extends WebGLMark {
 
     /** @param {import("../../../data/dataReadout.js").DataReadout} readout */
     updateGraphicsData(readout) {
-        const itemCount = readout.getItemCount();
-
         const builder = new InstancedStripVertexBuilder({
             encoders: this.encoders,
             attributes: this.getEncodingAttributes(),
-            numItems: itemCount,
+            numItems: readout.getItemCount(),
         });
 
         builder.addReadout(readout);
@@ -31,13 +29,6 @@ export default class InstancedStrip extends WebGLMark {
         const vertexData = builder.toArrays();
 
         this.rangeMap.migrateEntries(vertexData.rangeMap);
-
-        this.arrays = Object.fromEntries(
-            Object.entries(vertexData.arrays).map(([k, v]) => [
-                k,
-                { ...v, data: /** @type {any} */ (undefined) },
-            ])
-        );
 
         this.updateBufferInfo(vertexData);
     }
@@ -70,55 +61,26 @@ export default class InstancedStrip extends WebGLMark {
      */
     render(options) {
         const gl = this.gl;
-
-        return this._baseInstanceExt
-            ? this.createRenderCallback((offset, count) => {
-                  // Using the following extension, which, however, is only a draft and
-                  // available if "WebGL Draft Extensions" is enabled in chrome://flags
-                  // https://www.khronos.org/registry/webgl/extensions/WEBGL_draw_instanced_base_vertex_base_instance/
-
-                  this._baseInstanceExt.drawArraysInstancedBaseInstanceWEBGL(
-                      gl.TRIANGLE_STRIP,
-                      0,
-                      this.getInstanceVertexCount(),
-                      count,
-                      offset
-                  );
-              }, options)
-            : this.createRenderCallback((offset, count) => {
-                  // Because vanilla WebGL 2 does not provide glDrawArraysInstancedBaseInstance,
-                  // we have to hack with offsets in vertexAttribPointer
-                  //
-                  // TODO: Use VAOs more intelligently to reduce WebGL calls. In other words,
-                  // reserve one VAO for each facet/sample.
-
-                  for (const attribInfoObject of Object.entries(
-                      this.bufferInfo.attribs
-                  )) {
-                      const [attribute, attribInfo] = attribInfoObject;
-                      if (
-                          attribInfo.buffer &&
-                          attribInfo.numComponents &&
-                          attribInfo.divisor
-                      ) {
-                          attribInfo.offset =
-                              offset *
-                              this.arrays[attribute].numComponents *
-                              this.bytesPerElement.get(attribute);
-                      }
-                  }
-                  setBuffersAndAttributes(
-                      gl,
-                      this.programInfo,
-                      this.bufferInfo
-                  );
-
-                  gl.drawArraysInstanced(
-                      gl.TRIANGLE_STRIP,
-                      0,
-                      this.getInstanceVertexCount(),
-                      count
-                  );
-              }, options);
+        const ext = this._baseInstanceExt;
+        return this.createRenderCallback((offset, count) => {
+            const vertices = this.getInstanceVertexCount();
+            if (ext) {
+                ext.drawArraysInstancedBaseInstanceWEBGL(
+                    gl.TRIANGLE_STRIP,
+                    0,
+                    vertices,
+                    count,
+                    offset
+                );
+            } else {
+                // Standard WebGL2 has no base instance. Move the start of each buffer.
+                for (const name in this.bufferInfo.attribs) {
+                    const attr = this.bufferInfo.attribs[name];
+                    attr.offset = offset * attr.stride;
+                }
+                setBuffersAndAttributes(gl, this.programInfo, this.bufferInfo);
+                gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, vertices, count);
+            }
+        }, options);
     }
 }

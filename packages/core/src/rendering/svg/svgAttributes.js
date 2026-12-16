@@ -1,3 +1,6 @@
+import { toPaintString } from "../immediate/markEncoding.js";
+import { formatSvgNumber } from "./svgNumber.js";
+
 /** @typedef {((datum: object) => import("../../spec/channel.js").Scalar) & {constant: boolean}} SvgAttributeSource */
 
 /**
@@ -45,4 +48,34 @@ export function createSvgAttributeEncoder(group, definitions) {
 function encodeAttributeValue(definition, datum) {
     const value = definition.encoder(datum);
     return definition.transform ? definition.transform(value) : "" + value;
+}
+
+/**
+ * @param {SVGGElement} group
+ * @param {Record<string, import("../../types/encoder.js").Encoder>} encoders
+ * @param {number} [viewOpacity]
+ * @param {number} [strokeScale]
+ */
+export function createSvgPaintEncoder(
+    group,
+    encoders,
+    viewOpacity = 1,
+    strokeScale = 1
+) {
+    return createSvgAttributeEncoder(group, {
+        fill: { encoder: encoders.fill, transform: toPaintString },
+        "fill-opacity": {
+            encoder: encoders.fillOpacity,
+            transform: (value) => +value * viewOpacity,
+        },
+        stroke: { encoder: encoders.stroke, transform: toPaintString },
+        "stroke-opacity": {
+            encoder: encoders.strokeOpacity,
+            transform: (value) => +value * viewOpacity,
+        },
+        "stroke-width": {
+            encoder: encoders.strokeWidth,
+            transform: (value) => formatSvgNumber(+value * strokeScale),
+        },
+    });
 }

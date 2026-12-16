@@ -1,4 +1,4 @@
-import WebGLMark from "./webGlMark.js";
+import WebGLMark, { spanAttributes } from "./webGlMark.js";
 import {
     createTexture,
     drawBufferInfo,
@@ -34,19 +34,7 @@ export default class WebGLRuleMark extends WebGLMark {
      */
     getAttributes() {
         return [
-            "uniqueId",
-            "x",
-            "x2",
-            "y",
-            "y2",
-            "xOffset",
-            "yOffset",
-            /** @type {import("../../../spec/channel.js").Channel} */ (
-                "x2Offset"
-            ),
-            /** @type {import("../../../spec/channel.js").Channel} */ (
-                "y2Offset"
-            ),
+            ...spanAttributes,
             "size",
             "fill",
             "opacity",

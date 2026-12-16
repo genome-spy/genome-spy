@@ -1,6 +1,14 @@
 import Mark from "./mark.js";
-import { annotateGapPeers, fixFill, fixStroke } from "./markUtils.js";
-import { isValueDef } from "../encoder/encoder.js";
+import {
+    setGapPeers,
+    fillAndStrokeChannels,
+    fixFillAndStroke,
+} from "./markUtils.js";
+import {
+    getAttachmentChannel,
+    isValueDef,
+    ribbonEndChannels,
+} from "../encoder/encoder.js";
 import { inheritSpecOrigin } from "../utils/specOrigin.js";
 import ViewError from "../view/viewError.js";
 
@@ -17,17 +25,10 @@ export default class RibbonMark extends Mark {
             ...super.getSupportedChannels(),
             "x2",
             "y2",
-            "xEnd",
-            "x2End",
-            "yEnd",
-            "y2End",
+            ...ribbonEndChannels,
             "x2Offset",
             "y2Offset",
-            "fill",
-            "fillOpacity",
-            "stroke",
-            "strokeOpacity",
-            "strokeWidth",
+            ...fillAndStrokeChannels,
         ];
     }
 
@@ -47,8 +48,8 @@ export default class RibbonMark extends Mark {
         const axis = vertical ? "x" : "y";
 
         const configured = view.getEncoding();
-        for (const start of /** @type {const} */ (["x", "x2", "y", "y2"])) {
-            const end = /** @type {const} */ (`${start}End`);
+        for (const end of ribbonEndChannels) {
+            const start = getAttachmentChannel(end);
             const first = encoding[start];
             const last = encoding[end];
             if (start[0] !== axis) {
@@ -82,18 +83,13 @@ export default class RibbonMark extends Mark {
                     view
                 ).withSpecLocation(view.spec, ["encoding", end]);
             }
+            if (isValueDef(first)) continue;
             const primary = encoding[axis];
             const type =
                 ("type" in first && first.type) ||
                 ("type" in primary && primary.type);
             if (type === "locus" || type === "index") {
-                annotateGapPeers(encoding, start, end, type);
-                for (const channel of [start, end]) {
-                    const def = encoding[channel];
-                    Object.assign(encoding, {
-                        [channel]: inheritSpecOrigin(def, { ...def, band: 0 }),
-                    });
-                }
+                setGapPeers(encoding, start, end, { band: 0 });
             }
         }
 
@@ -110,10 +106,6 @@ export default class RibbonMark extends Mark {
             ...encoding.x,
             buildIndex: false,
         });
-        fixStroke(encoding, this.properties.filled);
-        fixFill(encoding, this.properties.filled);
-        delete encoding.color;
-        delete encoding.opacity;
-        return encoding;
+        return fixFillAndStroke(encoding, this.properties.filled);
     }
 }

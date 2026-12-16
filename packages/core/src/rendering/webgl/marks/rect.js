@@ -1,10 +1,11 @@
+import { fillAndStrokeChannels } from "../../../marks/markUtils.js";
 import { drawBufferInfo, setBuffersAndAttributes } from "twgl.js";
 import VERTEX_SHADER from "./rect.vertex.glsl";
 import FRAGMENT_SHADER from "./rect.fragment.glsl";
 import COMMON_SHADER from "./rect.common.glsl";
 import { RectVertexBuilder } from "../gl/dataToVertices.js";
 
-import WebGLMark from "./webGlMark.js";
+import WebGLMark, { spanAttributes } from "./webGlMark.js";
 import { isValueDef } from "../../../encoder/encoder.js";
 import { cssColorToRgba } from "../../color.js";
 import { getCachedOrCall } from "../../../utils/propertyCacher.js";
@@ -46,26 +47,7 @@ export default class WebGLRectMark extends WebGLMark {
      * @returns {import("../../../spec/channel.js").Channel[]}
      */
     getAttributes() {
-        return [
-            "uniqueId",
-            "x",
-            "x2",
-            "y",
-            "y2",
-            "xOffset",
-            "yOffset",
-            /** @type {import("../../../spec/channel.js").Channel} */ (
-                "x2Offset"
-            ),
-            /** @type {import("../../../spec/channel.js").Channel} */ (
-                "y2Offset"
-            ),
-            "fill",
-            "stroke",
-            "fillOpacity",
-            "strokeOpacity",
-            "strokeWidth",
-        ];
+        return [...spanAttributes, ...fillAndStrokeChannels];
     }
 
     #isRoundedCorners() {

@@ -252,6 +252,16 @@ visible chords under magnification and double blending where the edges cross.
 Only Canvas software picking needs the explicit split. Keep the subdivision
 budget internal.
 
+For thick, shallow curves, sampling the side at the pixel's height can start the
+distance search too far from the stroke. Both GPU programs invert the dominant
+axis of each side before refining the nearest point. Browser tests sample PNG
+coverage and picking near both caps.
+
+Links and ribbons share instanced WebGL strips. Attribute strides carry the byte
+offsets needed on devices without base-instance drawing. Marks that support both
+fill and stroke share paint normalization, SVG attribute encoding and WebGPU
+channel construction. These paths remain useful if the ribbon mark is removed.
+
 An actual WebGL2 draw and pick with six positions, four offsets, fill and stroke
 colors, two opacities, stroke width and row ID used locations 0–15 on a device
 with 16 available. This fits without packing. Further independent attributes,

@@ -23,28 +23,6 @@ import {
  * @prop {number} strokeWidth
  */
 
-/** Project both boundaries with the same offset and each other as gap peers.
- * @param {import("../../../view/layout/rectangle.js").default} coords
- * @param {Record<string, import("../../../types/encoder.js").Encoder>} encoders
- * @param {"x" | "y"} axis
- * @param {string} start
- * @param {object} datum
- * @param {boolean} clamp
- */
-function interval(coords, encoders, axis, start, datum, clamp) {
-    return prepareRangeProjection(
-        coords,
-        {
-            [axis]: encoders[start],
-            [axis + "2"]: encoders[start + "End"],
-            [axis + "Offset"]: encoders[start + "Offset"],
-        },
-        axis,
-        datum,
-        clamp
-    );
-}
-
 /** @returns {Side} */
 function side() {
     return [
@@ -93,9 +71,21 @@ export function visitRibbonInstances(baseMark, options, visit) {
     const other = vertical ? "y" : "x";
     const index = vertical ? 0 : 1;
     const e = mark.encoders;
-    const clamp = isMarkClamped(mark, axis);
-    const source = interval(coords, e, axis, axis, first, clamp);
-    const target = interval(coords, e, axis, axis + "2", first, clamp);
+    // Each end shares its own start's offset and gap mapping.
+    const interval = (/** @type {"x" | "y" | "x2" | "y2"} */ start) =>
+        prepareRangeProjection(
+            coords,
+            {
+                [axis]: e[start],
+                [axis + "2"]: e[`${start}End`],
+                [axis + "Offset"]: e[`${start}Offset`],
+            },
+            axis,
+            first,
+            isMarkClamped(mark, axis)
+        );
+    const source = interval(axis);
+    const target = interval(vertical ? "x2" : "y2");
     const attach = prepareRangeProjection(
         coords,
         e,

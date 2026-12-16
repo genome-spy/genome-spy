@@ -11,7 +11,7 @@ import {
     resolveMarkProperty,
     toPaintString,
 } from "../../immediate/markEncoding.js";
-import { createSvgAttributeEncoder } from "../svgAttributes.js";
+import { createSvgPaintEncoder } from "../svgAttributes.js";
 import { formatSvgNumber } from "../svgNumber.js";
 
 /**
@@ -96,23 +96,12 @@ export function renderPointSvg(baseMark, options) {
     if (outsideStroke) {
         group.setAttribute("paint-order", "stroke fill");
     }
-    const encodeStyles = createSvgAttributeEncoder(group, {
-        fill: { encoder: encoders.fill, transform: toPaintString },
-        "fill-opacity": {
-            encoder: encoders.fillOpacity,
-            transform: (value) => +value * viewOpacity,
-        },
-        stroke: { encoder: encoders.stroke, transform: toPaintString },
-        "stroke-opacity": {
-            encoder: encoders.strokeOpacity,
-            transform: (value) => +value * viewOpacity,
-        },
-        "stroke-width": {
-            encoder: encoders.strokeWidth,
-            transform: (value) =>
-                formatSvgNumber(+value * (outsideStroke ? 2 : 1)),
-        },
-    });
+    const encodeStyles = createSvgPaintEncoder(
+        group,
+        encoders,
+        viewOpacity,
+        outsideStroke ? 2 : 1
+    );
     const constantFill = group.getAttribute("fill");
     const constantFillOpacity = group.getAttribute("fill-opacity");
     const constantStroke = group.getAttribute("stroke");

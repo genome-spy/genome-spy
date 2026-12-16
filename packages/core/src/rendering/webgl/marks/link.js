@@ -3,6 +3,7 @@ import FRAGMENT_SHADER from "./link.fragment.glsl";
 import COMMON_SHADER from "./link.common.glsl";
 
 import InstancedStrip from "./instancedStrip.js";
+import { spanAttributes } from "./webGlMark.js";
 import { getResolvedTriangleDirection } from "../../../view/triangleProjection.js";
 
 const LINK_SHAPES = ["arc", "dome", "diagonal", "line", "orthogonal"];
@@ -16,24 +17,7 @@ export default class WebGLLinkMark extends InstancedStrip {
      * @returns {import("../../../spec/channel.js").Channel[]}
      */
     getAttributes() {
-        return [
-            "uniqueId",
-            "x",
-            "x2",
-            "y",
-            "y2",
-            "xOffset",
-            "yOffset",
-            /** @type {import("../../../spec/channel.js").Channel} */ (
-                "x2Offset"
-            ),
-            /** @type {import("../../../spec/channel.js").Channel} */ (
-                "y2Offset"
-            ),
-            "size",
-            "color",
-            "opacity",
-        ];
+        return [...spanAttributes, "size", "color", "opacity"];
     }
 
     initializeGraphics() {

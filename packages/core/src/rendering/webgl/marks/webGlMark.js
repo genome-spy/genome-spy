@@ -45,7 +45,6 @@ import {
     isPositionalChannel,
     isPrimaryPositionalChannel,
     isValueDef,
-    primaryPositionalChannels,
 } from "../../../encoder/encoder.js";
 import GLSL_COMMON from "../gl/includes/common.glsl";
 import GLSL_SELECTION_HASH from "../gl/includes/selectionHash.glsl";
@@ -79,6 +78,25 @@ import { hasGroupingGaps } from "../../../genome/indexGapMapping.js";
 import { writeGroupingGapGeometry } from "../gl/indexGaps.js";
 import { shallowArrayEquals } from "../../../utils/arrayUtils.js";
 import { packCssColor } from "../../color.js";
+
+/** @type {import("../../../spec/channel.js").Channel[]} */
+export const spanAttributes = [
+    "uniqueId",
+    "x",
+    "x2",
+    "y",
+    "y2",
+    "xOffset",
+    "yOffset",
+    "x2Offset",
+    "y2Offset",
+];
+
+/** @param {string} channel */
+function declarationOrder(channel) {
+    if (isRibbonEndChannel(channel)) return 2;
+    return channel === "x2" || channel === "y2" ? 1 : 0;
+}
 
 const SELECTION_TEXTURE_PREFIX = "uSelectionTexture_";
 const ORDER_PASS_VALUES = {
@@ -144,9 +162,6 @@ export default class WebGLMark {
 
         /** @type {import("twgl.js").BufferInfo & {allocatedVertices?: number} | undefined} */
         this.bufferInfo = undefined;
-
-        /** @type {Map<string, number>} */
-        this.bytesPerElement = new Map();
 
         /** @type {import("twgl.js").ProgramInfo | undefined} */
         this.programInfo = undefined;
@@ -719,27 +734,10 @@ export default class WebGLMark {
             }
         };
 
-        // Secondary functions use declarations emitted by their primary.
-        // End boundaries may precede the attachment that declares their scale.
-        const channelEntries = Object.entries(encoders);
-        if (this.mark.getType() === "ribbon")
-            channelEntries.sort(
-                ([a], [b]) =>
-                    Number(isRibbonEndChannel(a)) -
-                    Number(isRibbonEndChannel(b))
-            );
-        for (const channel of primaryPositionalChannels) {
-            const secondary = getSecondaryChannel(channel);
-            const secondaryIndex = channelEntries.findIndex(
-                ([key]) => key === secondary
-            );
-            const primaryIndex = channelEntries.findIndex(
-                ([key]) => key === channel
-            );
-            if (secondaryIndex < 0 || primaryIndex <= secondaryIndex) continue;
-            const [primary] = channelEntries.splice(primaryIndex, 1);
-            channelEntries.splice(secondaryIndex, 0, primary);
-        }
+        // Declare scale resources before the endpoints that reuse them.
+        const channelEntries = Object.entries(encoders).sort(
+            ([a], [b]) => declarationOrder(a) - declarationOrder(b)
+        );
 
         /** @type {Set<Channel>} */
         const sharedChannels = new Set();
@@ -1243,15 +1241,6 @@ export default class WebGLMark {
                 numElements: vertexData.vertexCount,
                 allocatedVertices: vertexData.allocatedVertices,
             };
-
-            for (const [attribute, attributeData] of Object.entries(
-                vertexData.arrays
-            )) {
-                this.bytesPerElement.set(
-                    attribute,
-                    attributeData.data.BYTES_PER_ELEMENT
-                );
-            }
         }
     }
 

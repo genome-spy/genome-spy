@@ -520,6 +520,11 @@ const ribbonAttachments = /** @type {const} */ ({
     y2End: "y2",
 });
 
+export const ribbonEndChannels =
+    /** @type {(keyof typeof ribbonAttachments)[]} */ (
+        Object.keys(ribbonAttachments)
+    );
+
 /** @param {string} channel
  * @returns {channel is import("../spec/channel.js").RibbonEndChannel}
  */
@@ -533,7 +538,7 @@ export function isRibbonEndChannel(channel) {
 export const positionalChannels = [
     ...primaryPositionalChannels,
     ...secondaryPositionalChannels,
-    ...Object.keys(ribbonAttachments).filter(isRibbonEndChannel),
+    ...ribbonEndChannels,
 ];
 
 /**

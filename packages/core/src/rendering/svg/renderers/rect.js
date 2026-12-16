@@ -8,7 +8,7 @@ import {
     getPaintOpacityAccessor,
     toPaintString,
 } from "../../immediate/markEncoding.js";
-import { createSvgAttributeEncoder } from "../svgAttributes.js";
+import { createSvgPaintEncoder } from "../svgAttributes.js";
 import { formatSvgNumber, formatSvgUnitless } from "../svgNumber.js";
 
 /**
@@ -28,22 +28,7 @@ export function renderRectSvg(baseMark, options) {
             mark.encoders
         );
     const fillAlpha = getPaintOpacityAccessor(encoders.fill);
-    const encodeStyles = createSvgAttributeEncoder(group, {
-        fill: { encoder: encoders.fill, transform: toPaintString },
-        "fill-opacity": {
-            encoder: encoders.fillOpacity,
-            transform: (value) => +value,
-        },
-        stroke: { encoder: encoders.stroke, transform: toPaintString },
-        "stroke-opacity": {
-            encoder: encoders.strokeOpacity,
-            transform: (value) => +value,
-        },
-        "stroke-width": {
-            encoder: encoders.strokeWidth,
-            transform: (value) => formatSvgNumber(+value),
-        },
-    });
+    const encodeStyles = createSvgPaintEncoder(group, encoders);
     const shadowStyles =
         shadow.opacity > 0
             ? {

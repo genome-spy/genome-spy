@@ -1,10 +1,11 @@
+import { fillAndStrokeChannels } from "../../../marks/markUtils.js";
 import { drawBufferInfo, setBuffersAndAttributes } from "twgl.js";
 import VERTEX_SHADER from "./arrow.vertex.glsl";
 import FRAGMENT_SHADER from "./arrow.fragment.glsl";
 import COMMON_SHADER from "./arrow.common.glsl";
 import { RuleVertexBuilder } from "../gl/dataToVertices.js";
 
-import WebGLMark from "./webGlMark.js";
+import WebGLMark, { spanAttributes } from "./webGlMark.js";
 
 const DEGREES_TO_RADIANS = Math.PI / 180;
 const MIN_HEAD_SLOPE = 1e-6;
@@ -23,24 +24,8 @@ export default class WebGLArrowMark extends WebGLMark {
      */
     getAttributes() {
         return [
-            "uniqueId",
-            "x",
-            "x2",
-            "y",
-            "y2",
-            "xOffset",
-            "yOffset",
-            /** @type {import("../../../spec/channel.js").Channel} */ (
-                "x2Offset"
-            ),
-            /** @type {import("../../../spec/channel.js").Channel} */ (
-                "y2Offset"
-            ),
-            "fill",
-            "stroke",
-            "fillOpacity",
-            "strokeOpacity",
-            "strokeWidth",
+            ...spanAttributes,
+            ...fillAndStrokeChannels,
             "size",
             "direction",
         ];

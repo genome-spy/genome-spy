@@ -1,44 +1,25 @@
 import { visitRibbonInstances } from "../../immediate/marks/ribbon.js";
 import { createSvgElement } from "../svgElement.js";
-import { toPaintString } from "../../immediate/markEncoding.js";
-import { createSvgAttributeEncoder } from "../svgAttributes.js";
+import { createSvgPaintEncoder } from "../svgAttributes.js";
 import { formatSvgNumber } from "../svgNumber.js";
 
 /**
- * @param {import("../../../marks/mark.js").default} baseMark
+ * @param {import("../../../marks/mark.js").default} mark
  * @param {import("../svgViewRenderingContext.js").SvgMarkRenderingOptions} options
  */
-export function renderRibbonSvg(baseMark, options) {
-    const mark = /** @type {import("../../../marks/ribbon.js").default} */ (
-        baseMark
+export function renderRibbonSvg(mark, options) {
+    const { group, viewOpacity } = options;
+    const encodeStyles = createSvgPaintEncoder(
+        group,
+        mark.encoders,
+        viewOpacity
     );
-    const { coords, data, group, viewOpacity, visibleBounds } = options;
-    const encoders =
-        /** @type {Record<string, import("../../../types/encoder.js").Encoder>} */ (
-            mark.encoders
-        );
-    const encodeStyles = createSvgAttributeEncoder(group, {
-        fill: { encoder: encoders.fill, transform: toPaintString },
-        "fill-opacity": {
-            encoder: encoders.fillOpacity,
-            transform: (value) => +value * viewOpacity,
-        },
-        stroke: { encoder: encoders.stroke, transform: toPaintString },
-        "stroke-opacity": {
-            encoder: encoders.strokeOpacity,
-            transform: (value) => +value * viewOpacity,
-        },
-        "stroke-width": {
-            encoder: encoders.strokeWidth,
-            transform: (value) => formatSvgNumber(+value),
-        },
-    });
 
     group.setAttribute("stroke-linejoin", "round");
     group.setAttribute("fill-rule", "evenodd");
     return visitRibbonInstances(
         mark,
-        { coords, data, visibleBounds, viewOpacity },
+        options,
         ({ left: a, right: b, curved }, datum) => {
             if (options.countOnly) return;
             const forward = curved

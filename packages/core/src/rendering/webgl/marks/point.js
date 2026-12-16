@@ -1,3 +1,4 @@
+import { fillAndStrokeChannels } from "../../../marks/markUtils.js";
 import { pointStrokeAlign } from "../../../marks/point.js";
 import {
     drawBufferInfo,
@@ -28,13 +29,9 @@ export default class WebGLPointMark extends WebGLMark {
             "size",
             "semanticScore",
             "shape",
-            "strokeWidth",
             "dx",
             "dy",
-            "fill",
-            "stroke",
-            "fillOpacity",
-            "strokeOpacity",
+            ...fillAndStrokeChannels,
             "angle",
         ];
     }

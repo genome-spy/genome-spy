@@ -566,6 +566,18 @@ function createSelectionCondition(mark, predicate, cellPositions = false) {
     };
 }
 
+/** @param {import("../../marks/mark.js").default} mark
+ * @param {MarkData} data */
+function createPaintChannels(mark, data) {
+    return {
+        fill: createColorChannel(mark, "fill", data),
+        stroke: createColorChannel(mark, "stroke", data),
+        fillOpacity: createNumericChannel(mark, "fillOpacity", data),
+        strokeOpacity: createNumericChannel(mark, "strokeOpacity", data),
+        strokeWidth: createNumericChannel(mark, "strokeWidth", data),
+    };
+}
+
 /**
  * @param {import("../../marks/mark.js").default} mark
  * @param {MarkData} data
@@ -612,11 +624,7 @@ function createRectConfig(mark, data, coords) {
         count: data.length,
         channels: {
             ...createSpanChannels(mark, data, coords),
-            fill: createColorChannel(mark, "fill", data),
-            stroke: createColorChannel(mark, "stroke", data),
-            fillOpacity: createNumericChannel(mark, "fillOpacity", data),
-            strokeOpacity: createNumericChannel(mark, "strokeOpacity", data),
-            strokeWidth: createNumericChannel(mark, "strokeWidth", data),
+            ...createPaintChannels(mark, data),
             cornerRadiusTopRight: cornerRadiusValue(
                 mark,
                 "cornerRadiusTopRight"
@@ -953,15 +961,11 @@ function createPointConfig(mark, data, coords) {
             y: createPositionChannel(mark, "y", data, coords),
             size: createNumericChannel(mark, "size", data),
             ...shape.channel,
-            strokeWidth: createNumericChannel(mark, "strokeWidth", data),
             xOffset: createNumericChannel(mark, "xOffset", data),
             yOffset: createNumericChannel(mark, "yOffset", data),
             dx: createGlyphOffsetChannel(mark, "x", data),
             dy: createGlyphOffsetChannel(mark, "y", data),
-            fill: createColorChannel(mark, "fill", data),
-            stroke: createColorChannel(mark, "stroke", data),
-            fillOpacity: createNumericChannel(mark, "fillOpacity", data),
-            strokeOpacity: createNumericChannel(mark, "strokeOpacity", data),
+            ...createPaintChannels(mark, data),
             angle: createNumericChannel(mark, "angle", data),
             gradientStrength: numericPropertyValue(
                 mark,
@@ -1319,11 +1323,7 @@ function createRibbonConfig(mark, data, coords) {
             ...createSpanChannels(mark, data, coords),
             [end]: createPositionChannel(mark, end, data, coords),
             [end2]: createPositionChannel(mark, end2, data, coords),
-            fill: createColorChannel(mark, "fill", data),
-            stroke: createColorChannel(mark, "stroke", data),
-            fillOpacity: createNumericChannel(mark, "fillOpacity", data),
-            strokeOpacity: createNumericChannel(mark, "strokeOpacity", data),
-            strokeWidth: createNumericChannel(mark, "strokeWidth", data),
+            ...createPaintChannels(mark, data),
         },
         linkShape: readProperty(mark, "linkShape"),
         retainedProperties,
@@ -1394,11 +1394,7 @@ function createArrowConfig(mark, data, coords) {
         count: data.length,
         channels: {
             ...createSpanChannels(mark, data, coords),
-            fill: createColorChannel(mark, "fill", data),
-            stroke: createColorChannel(mark, "stroke", data),
-            fillOpacity: createNumericChannel(mark, "fillOpacity", data),
-            strokeOpacity: createNumericChannel(mark, "strokeOpacity", data),
-            strokeWidth: createNumericChannel(mark, "strokeWidth", data),
+            ...createPaintChannels(mark, data),
             size: createNumericChannel(mark, "size", data),
             direction: createEnumChannel(
                 mark,

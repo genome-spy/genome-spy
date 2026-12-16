@@ -1,4 +1,7 @@
+import { fillAndStrokeChannels } from "../../../marks/markUtils.js";
 import InstancedStrip from "./instancedStrip.js";
+import { spanAttributes } from "./webGlMark.js";
+import { ribbonEndChannels } from "../../../encoder/encoder.js";
 import vertex from "./ribbon.vertex.glsl";
 import fragment from "./ribbon.fragment.glsl";
 
@@ -8,24 +11,9 @@ export default class WebGLRibbonMark extends InstancedStrip {
     /** @returns {import("../../../spec/channel.js").Channel[]} */
     getAttributes() {
         return [
-            "uniqueId",
-            "x",
-            "x2",
-            "y",
-            "y2",
-            "xEnd",
-            "x2End",
-            "yEnd",
-            "y2End",
-            "xOffset",
-            "x2Offset",
-            "yOffset",
-            "y2Offset",
-            "fill",
-            "stroke",
-            "fillOpacity",
-            "strokeOpacity",
-            "strokeWidth",
+            ...spanAttributes,
+            ...ribbonEndChannels,
+            ...fillAndStrokeChannels,
         ];
     }
 
