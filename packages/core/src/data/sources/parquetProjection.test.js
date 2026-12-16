@@ -156,6 +156,19 @@ test.each(rangeResponseModes)(
 );
 
 test("restarts a Parquet read when a decoder error masks a failed range", async () => {
+    // Keep the failing read outside the cached footer window.
+    const footerLength =
+        new DataView(parquetFixture.buffer).getUint32(
+            parquetFixture.length - 8,
+            true
+        ) + 8;
+    const footerStart = parquetFixture.length - footerLength;
+    const bytes = new Uint8Array(parquetFixture.length + 1024 * 1024);
+    bytes.set(parquetFixture.subarray(0, footerStart));
+    bytes.set(
+        parquetFixture.subarray(footerStart),
+        bytes.length - footerLength
+    );
     const read = vi
         .mocked(hyparquet.parquetRead)
         .mockImplementationOnce(async ({ file }) => {
@@ -169,17 +182,17 @@ test("restarts a Parquet read when a decoder error masks a failed range", async 
     const fetch = async (_url, init) => {
         const range = new Headers(init.headers).get("range");
         const [start, end] = range.slice(6).split("-").map(Number);
-        return new Response(parquetFixture.subarray(start, end + 1), {
+        return new Response(bytes.subarray(start, end + 1), {
             status: 206,
             headers: {
-                "content-range": `bytes ${start}-${end}/${parquetFixture.length}`,
+                "content-range": `bytes ${start}-${end}/${bytes.length}`,
                 etag: start === 4 ? '"second"' : '"first"',
             },
         });
     };
     vi.stubGlobal("fetch", fetch);
 
-    const download = vi.fn(async () => parquetFixture.buffer);
+    const download = vi.fn(async () => bytes.buffer);
     const block = await readProjectedParquetUrl({
         file: { type: "file", url: data.url },
         fields: ["value"],
@@ -189,6 +202,92 @@ test("restarts a Parquet read when a decoder error masks a failed range", async 
 
     expect(download).toHaveBeenCalledExactlyOnceWith(undefined);
     expect(Array.from(block.columns.value)).toEqual([10, 20]);
+});
+
+test("reuses the footer window for projected column reads", async () => {
+    /** @type {string[]} */
+    const ranges = [];
+    /** @type {typeof globalThis.fetch} */
+    const fetch = async (_url, init) => {
+        const range = new Headers(init?.headers).get("range") ?? "";
+        ranges.push(range);
+        const [start, end] = range.slice(6).split("-").map(Number);
+        return new Response(parquetFixture.subarray(start, end + 1), {
+            status: 206,
+            headers: {
+                "content-range": `bytes ${start}-${end}/${parquetFixture.length}`,
+                etag: '"first"',
+            },
+        });
+    };
+    vi.stubGlobal("fetch", fetch);
+
+    const block = await readProjectedParquetUrl({
+        file: { type: "file", url: data.url },
+        fields: ["value"],
+        signal: new AbortController().signal,
+        download: vi.fn(),
+    });
+
+    expect(Array.from(block.columns.value)).toEqual([10, 20]);
+    expect(ranges).toEqual([
+        "bytes=0-0",
+        `bytes=0-${parquetFixture.length - 1}`,
+    ]);
+});
+
+test("combines a range crossing into the cached footer", async () => {
+    const footerLength =
+        new DataView(parquetFixture.buffer).getUint32(
+            parquetFixture.length - 8,
+            true
+        ) + 8;
+    const footerStart = parquetFixture.length - footerLength;
+    const bytes = new Uint8Array(parquetFixture.length + 1024 * 1024);
+    bytes.set(parquetFixture.subarray(0, footerStart));
+    bytes.set(
+        parquetFixture.subarray(footerStart),
+        bytes.length - footerLength
+    );
+    const tailStart = bytes.length - 512 * 1024;
+    bytes.set([1, 2, 3, 4], tailStart - 2);
+    const read = vi
+        .mocked(hyparquet.parquetRead)
+        .mockImplementationOnce(async ({ file, onChunk }) => {
+            const result = await file.slice(tailStart - 2, tailStart + 2);
+            expect(Array.from(new Uint8Array(result))).toEqual([1, 2, 3, 4]);
+            onChunk({
+                columnName: "value",
+                columnData: [10, 20],
+                rowStart: 0,
+                rowEnd: 2,
+            });
+        });
+    onTestFinished(() => read.mockRestore());
+    /** @type {string[]} */
+    const ranges = [];
+    /** @type {typeof globalThis.fetch} */
+    const fetch = async (_url, init) => {
+        const range = new Headers(init?.headers).get("range") ?? "";
+        ranges.push(range);
+        const [start, end] = range.slice(6).split("-").map(Number);
+        return new Response(bytes.subarray(start, end + 1), {
+            status: 206,
+            headers: {
+                "content-range": `bytes ${start}-${end}/${bytes.length}`,
+                etag: '"first"',
+            },
+        });
+    };
+    vi.stubGlobal("fetch", fetch);
+
+    await readProjectedParquetUrl({
+        file: { type: "file", url: data.url },
+        fields: ["value"],
+        signal: new AbortController().signal,
+        download: vi.fn(),
+    });
+    expect(ranges).toContain(`bytes=${tailStart - 2}-${tailStart - 1}`);
 });
 
 test("shares equal Parquet projections and attaches new column requirements independently", async () => {
