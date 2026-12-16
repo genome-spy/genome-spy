@@ -1,0 +1,157 @@
+name: Deploy PR site preview
+
+on:
+    workflow_run:
+        workflows: [Build PR site preview]
+        types: [completed]
+
+permissions: {}
+
+jobs:
+    # A fork can change the build workflow. Use GitHub's metadata to find the
+    # PR and recheck permission to publish, even if the build reports success.
+    authorize:
+        if: |
+            github.repository == 'genome-spy/genome-spy' &&
+            github.event.workflow_run.path == '.github/workflows/pr-preview-build.yml' &&
+            github.event.workflow_run.event == 'pull_request' &&
+            github.event.workflow_run.conclusion == 'success' &&
+            github.event.workflow_run.head_repository != null
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        permissions:
+            actions: read
+            pull-requests: read
+        outputs:
+            number: ${{ steps.check.outputs.number }}
+        steps:
+            - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+              id: check
+              with:
+                  script: |
+                      const run = context.payload.workflow_run;
+                      // An unrelated label can produce a successful run with no build.
+                      const { data } = await github.rest.actions.listWorkflowRunArtifacts({
+                          ...context.repo,
+                          run_id: run.id,
+                          name: "pr-site-" + run.run_attempt,
+                      });
+                      if (!data.artifacts.length) return;
+
+                      // workflow_run.pull_requests may be empty for forks.
+                      const { data: pulls } = await github.rest.pulls.list({
+                          ...context.repo,
+                          state: "open",
+                          base: "master",
+                          head: run.head_repository.owner.login + ":" + run.head_branch,
+                      });
+                      const pr = pulls.find(({ head }) =>
+                          head.repo?.id === run.head_repository.id &&
+                          head.ref === run.head_branch && head.sha === run.head_sha
+                      );
+                      if (!pr) return;
+                      if (pr.head.repo.id !== context.payload.repository.id &&
+                          !pr.labels.some(label => label.name === "preview")) return;
+
+                      core.setOutput("number", pr.number);
+
+    deploy:
+        needs: authorize
+        if: needs.authorize.outputs.number != ''
+        concurrency: deploy-pr-site-${{ needs.authorize.outputs.number }}
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        environment: preview
+        env:
+            PR_NUMBER: ${{ needs.authorize.outputs.number }}
+        permissions:
+            actions: read
+            pull-requests: write
+        steps:
+            - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+              with:
+                  name: pr-site-${{ github.event.workflow_run.run_attempt }}
+                  run-id: ${{ github.event.workflow_run.id }}
+                  github-token: ${{ github.token }}
+                  path: ${{ runner.temp }}/artifact
+
+            # Never check out PR code here. Keep Wrangler's working directory
+            # and the Pages root free of contributor-supplied configuration,
+            # Functions, _worker.js, redirects and headers.
+            - name: Stage static files only
+              run: |
+                  mkdir public
+                  mv "$RUNNER_TEMP/artifact/docs" "$RUNNER_TEMP/artifact/playground" public/
+                  if find public -type l -print -quit | grep -q .; then
+                      echo "::error::Preview contains a symbolic link."
+                      exit 1
+                  fi
+                  test -f public/docs/index.html
+                  test -f public/playground/index.html
+
+            - name: Check the PR again after waiting for previous deployments
+              uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+              id: current
+              with:
+                  script: |
+                      const { data: pr } = await github.rest.pulls.get({
+                          ...context.repo,
+                          pull_number: Number(process.env.PR_NUMBER),
+                      });
+                      const run = context.payload.workflow_run;
+                      if (pr.state === "open" && pr.base.ref === "master" &&
+                          pr.head.sha === run.head_sha && pr.head.ref === run.head_branch &&
+                          pr.head.repo?.id === run.head_repository.id &&
+                          (pr.head.repo.id === context.payload.repository.id ||
+                              pr.labels.some(label => label.name === "preview"))) {
+                          core.setOutput("publish", "true");
+                      }
+
+            - name: Deploy to Cloudflare Pages
+              if: steps.current.outputs.publish == 'true'
+              uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4
+              id: pages
+              with:
+                  apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+                  accountId: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+                  wranglerVersion: "4.174.0"
+                  # prettier-ignore
+                  command: >-
+                      pages deploy public
+                      --project-name=${{ vars.CLOUDFLARE_PAGES_PROJECT }}
+                      --branch=pr-${{ needs.authorize.outputs.number }}
+                      --commit-hash=${{ github.event.workflow_run.head_sha }}
+
+            - name: Update the PR preview links
+              if: steps.current.outputs.publish == 'true'
+              uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+              env:
+                  PREVIEW_URL:
+                      ${{ steps.pages.outputs.pages-deployment-alias-url ||
+                      steps.pages.outputs.deployment-url }}
+              with:
+                  script: |
+                      const marker = "<!-- genomespy-pr-preview -->";
+                      const url = new URL(process.env.PREVIEW_URL).origin;
+                      const sha = context.payload.workflow_run.head_sha.slice(0, 8);
+                      const body = [
+                          marker,
+                          `[Playground](${url}/playground/) · [Documentation](${url}/docs/) · ${sha}`,
+                          "",
+                          "This public preview runs code from this PR. Use only public data.",
+                      ].join("\n");
+
+                      const issue = { ...context.repo, issue_number: Number(process.env.PR_NUMBER) };
+                      const comments = await github.paginate(github.rest.issues.listComments, {
+                          ...issue, per_page: 100,
+                      });
+                      const comment = comments.find(c =>
+                          c.user?.login === "github-actions[bot]" && c.body.startsWith(marker)
+                      );
+                      if (comment) {
+                          await github.rest.issues.updateComment({
+                              ...context.repo, comment_id: comment.id, body,
+                          });
+                      } else {
+                          await github.rest.issues.createComment({ ...issue, body });
+                      }
