@@ -24,8 +24,10 @@ export type Field = FieldName;
 export type PrimaryPositionalChannel = "x" | "y";
 export type SecondaryPositionalChannel = "x2" | "y2";
 
+export type RibbonEndChannel = "xEnd" | "x2End" | "yEnd" | "y2End";
+
 export type PositionalChannel =
-    PrimaryPositionalChannel | SecondaryPositionalChannel;
+    PrimaryPositionalChannel | SecondaryPositionalChannel | RibbonEndChannel;
 
 export type OffsetChannel = "xOffset" | "yOffset";
 export type SecondaryOffsetChannel = "x2Offset" | "y2Offset";
@@ -624,6 +626,14 @@ export type PositionDef =
     | PositionExprDef
     | PositionValueDef;
 
+/** An interval boundary using its attachment's coordinate system. */
+export type RibbonEndDef =
+    | SecondaryFieldDef
+    | ChromPosDefBase
+    | Pick<DatumDef, "datum">
+    | Pick<ExprDef, "expr">
+    | PositionValueDef;
+
 export type Position2Def =
     | NeighborPositionDef
     | (SecondaryFieldDef & BandMixins)
@@ -717,6 +727,18 @@ export interface Encoding {
      * The `value` of this channel can be a number between zero and one.
      */
     y2?: Position2Def | null;
+
+    /** End of the source interval on a vertical ribbon. Uses the x scale. */
+    xEnd?: RibbonEndDef | null;
+
+    /** End of the target interval on a vertical ribbon. Uses the x2 scale. */
+    x2End?: RibbonEndDef | null;
+
+    /** End of the source interval on a horizontal ribbon. Uses the y scale. */
+    yEnd?: RibbonEndDef | null;
+
+    /** End of the target interval on a horizontal ribbon. Uses the y2 scale. */
+    y2End?: RibbonEndDef | null;
 
     /**
      * Horizontal offset from the encoded x position, in logical pixels.

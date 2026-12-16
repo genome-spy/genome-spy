@@ -17,10 +17,16 @@ export function getGapPeer(def) {
 
 /** Annotate only explicit scaled intervals; implicit band coverage has no peer.
  * @param {Encoding} encoding
- * @param {import("../spec/channel.js").PrimaryPositionalChannel} channel
+ * @param {import("../spec/channel.js").PositionalChannel} channel
+ * @param {import("../spec/channel.js").PositionalChannel} [secondary]
+ * @param {import("../spec/channel.js").Type} [type]
  */
-export function annotateGapPeers(encoding, channel) {
-    const secondary = getSecondaryChannel(channel);
+export function annotateGapPeers(
+    encoding,
+    channel,
+    secondary = getSecondaryChannel(channel),
+    type
+) {
     const primaryDef = findChannelDefWithScale(encoding[channel]);
     const secondaryDef = findChannelDefWithScale(encoding[secondary]);
     if (
@@ -28,15 +34,17 @@ export function annotateGapPeers(encoding, channel) {
         secondaryDef &&
         endpointDirection(encoding, channel) ===
             endpointDirection(encoding, secondary) &&
-        ["index", "locus"].includes(primaryDef.type)
+        ["index", "locus"].includes(type ?? primaryDef.type)
     ) {
-        encoding[channel] = inheritSpecOrigin(encoding[channel], {
-            ...encoding[channel],
-            [GAP_PEER]: secondary,
-        });
-        encoding[secondary] = inheritSpecOrigin(encoding[secondary], {
-            ...encoding[secondary],
-            [GAP_PEER]: channel,
+        Object.assign(encoding, {
+            [channel]: inheritSpecOrigin(encoding[channel], {
+                ...encoding[channel],
+                [GAP_PEER]: secondary,
+            }),
+            [secondary]: inheritSpecOrigin(encoding[secondary], {
+                ...encoding[secondary],
+                [GAP_PEER]: channel,
+            }),
         });
     }
 }

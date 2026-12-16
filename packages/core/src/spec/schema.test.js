@@ -33,6 +33,18 @@ describe("generated core schema", () => {
         expect(validate({ concat: [connector] })).toBe(false);
     });
 
+    test("ribbon end channels inherit their attachment scale", () => {
+        const xEnd = { field: "end" };
+        const spec = { mark: "ribbon", encoding: { xEnd } };
+        expect(validate(spec)).toBe(true);
+        expect(
+            validate({
+                ...spec,
+                encoding: { xEnd: { ...xEnd, scale: { neighbor: "above" } } },
+            })
+        ).toBe(false);
+    });
+
     test("neighbor references belong to positional data encodings", () => {
         const scale = { neighbor: "right" };
         const y2 = { field: "end", scale };

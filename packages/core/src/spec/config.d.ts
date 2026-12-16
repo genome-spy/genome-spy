@@ -3,6 +3,7 @@ import { Axis, GenomeAxis } from "./axis.js";
 import {
     ArrowProps,
     LinkProps,
+    RibbonProps,
     MarkPropsBase,
     PointProps,
     RasterProps,
@@ -131,6 +132,7 @@ export type TickConfig = Partial<Omit<TickProps, "type">>;
 
 export type TextConfig = Partial<Omit<TextProps, "type">>;
 
+export type RibbonConfig = Partial<Omit<RibbonProps, "type">>;
 export type LinkConfig = Partial<Omit<LinkProps, "type">>;
 
 export type AxisConfig = Partial<Axis & GenomeAxis>;
@@ -289,6 +291,9 @@ export interface GenomeSpyConfig {
      * Defaults for link marks.
      */
     link?: LinkConfig;
+
+    /** Defaults for ribbon marks. */
+    ribbon?: RibbonConfig;
 
     /**
      * Defaults shared by all axes.

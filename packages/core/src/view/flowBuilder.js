@@ -108,10 +108,10 @@ export function linearizeLocusAccess(view) {
         const rewritten = { ...(configured[channel] ?? def), field };
         delete rewritten.chrom;
         delete rewritten.pos;
-        if (def.type) rewritten.type ??= def.type;
+        if (def.type && !channel.endsWith("End")) rewritten.type ??= def.type;
         rewrittenEncoding[channel] = rewritten;
 
-        // At most four positions. Only batch positions using the same assembly mapping.
+        // Only batch positions using the same assembly mapping.
         const resolution = view.getEncodingScaleResolution(channel);
         let transform = transforms.find(
             (t) => t.spec.chrom === chrom && t.resolution === resolution

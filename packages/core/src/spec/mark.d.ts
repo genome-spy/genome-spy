@@ -4,7 +4,15 @@ import { Align, Baseline, FontStyle, FontWeight } from "./font.js";
 import { Tooltip } from "./tooltip.js";
 
 export type MarkType =
-    "rect" | "raster" | "point" | "rule" | "tick" | "text" | "link" | "arrow";
+    | "rect"
+    | "raster"
+    | "point"
+    | "rule"
+    | "tick"
+    | "text"
+    | "link"
+    | "arrow"
+    | "ribbon";
 
 export interface MarkPropsBase {
     type: MarkType;
@@ -831,6 +839,28 @@ export interface PointProps
     geometricZoomBound?: number;
 }
 
+/** A filled connection between two directed intervals. */
+export interface RibbonProps
+    extends MarkPropsBase, SecondaryPositionProps, FillAndStrokeProps {
+    type: "ribbon";
+
+    /**
+     * Vertical ribbons connect two horizontal intervals. Horizontal ribbons
+     * connect two vertical intervals.
+     *
+     * __Default value:__ `"vertical"`
+     */
+    orient?: "vertical" | "horizontal";
+
+    /**
+     * Use curved sides that meet the intervals at right angles (`"diagonal"`)
+     * or straight sides (`"line"`).
+     *
+     * __Default value:__ `"diagonal"`
+     */
+    linkShape?: "diagonal" | "line" | ExprRef;
+}
+
 export interface LinkProps
     extends
         MarkPropsBase,
@@ -968,5 +998,6 @@ export type MarkProps =
     | TextProps
     | RuleProps
     | TickProps
+    | RibbonProps
     | LinkProps
     | PointProps;

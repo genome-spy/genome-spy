@@ -145,6 +145,14 @@ export const TEXT_MARK_DEFAULTS = {
     viewportEdgeFadeDistanceLeft: -Infinity,
 };
 
+/** @type {import("../../spec/config.js").RibbonConfig} */
+export const RIBBON_MARK_DEFAULTS = {
+    filled: true,
+    strokeWidth: 1,
+    orient: "vertical",
+    linkShape: "diagonal",
+};
+
 /** @type {import("../../spec/config.js").LinkConfig} */
 export const LINK_MARK_DEFAULTS = {
     x: 0.0,

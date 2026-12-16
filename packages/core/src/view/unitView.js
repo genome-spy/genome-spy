@@ -4,6 +4,7 @@ import RasterMark from "../marks/raster.js";
 import ArrowMark from "../marks/arrow.js";
 import PointMark from "../marks/point.js";
 import RuleMark from "../marks/rule.js";
+import RibbonMark from "../marks/ribbon.js";
 import LinkMark from "../marks/link.js";
 import TextMark from "../marks/text.js";
 
@@ -54,6 +55,8 @@ export const markTypes = {
     tick: RuleMark,
     // @ts-ignore
     link: LinkMark,
+    // @ts-ignore
+    ribbon: RibbonMark,
     // @ts-ignore
     text: TextMark,
 };

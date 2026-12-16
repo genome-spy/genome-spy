@@ -110,7 +110,9 @@ export function createConditionalBranches(
             channel,
             branchChannelDef,
             paramRuntime,
-            isPositionalChannel(channel) ? getType?.(channel) : undefined
+            isPositionalChannel(channel)
+                ? getType?.(getAttachmentChannel(channel))
+                : undefined
         );
 
         if (isColorChannel(channel) && isValueDef(branchChannelDef)) {
@@ -517,6 +519,10 @@ export const offsetChannels = ["xOffset", "yOffset"];
 export const positionalChannels = [
     ...primaryPositionalChannels,
     ...secondaryPositionalChannels,
+    "xEnd",
+    "x2End",
+    "yEnd",
+    "y2End",
 ];
 
 /**
@@ -564,7 +570,7 @@ export function getOffsetChannel(channel) {
  * @returns {"xOffset" | "yOffset" | "x2Offset" | "y2Offset"}
  */
 export function getOffsetProperty(channel) {
-    switch (channel) {
+    switch (getAttachmentChannel(channel)) {
         case "x":
             return "xOffset";
         case "y":
@@ -596,6 +602,24 @@ export function resolveSecondaryOffset(
     return secondaryOffset ?? (secondaryPositionExplicit ? 0 : primaryOffset);
 }
 
+/** The attachment selects the scale, even when the second one borrows a different neighbor.
+ * @param {import("../spec/channel.js").PositionalChannel} channel
+ */
+export function getAttachmentChannel(channel) {
+    switch (channel) {
+        case "xEnd":
+            return "x";
+        case "x2End":
+            return "x2";
+        case "yEnd":
+            return "y";
+        case "y2End":
+            return "y2";
+        default:
+            return channel;
+    }
+}
+
 /**
  * Map primary channels to secondarys
  *
@@ -614,6 +638,10 @@ export const secondaryChannels = {
 export const primaryChannels = Object.fromEntries(
     [
         ...Object.entries(secondaryChannels),
+        ["x", "xEnd"],
+        ["x", "x2End"],
+        ["y", "yEnd"],
+        ["y", "y2End"],
         ["xOffset", "x2Offset"],
         ["yOffset", "y2Offset"],
     ].map((entry) => [entry[1], entry[0]])
@@ -683,29 +711,28 @@ export function isDiscreteChannel(channel) {
  * @returns {channel is import("../spec/channel.js").ChannelWithScale}
  */
 export function isChannelWithScale(channel) {
-    return [
-        "x",
-        "y",
-        "x2",
-        "y2",
-        "xOffset",
-        "yOffset",
-        "x2Offset",
-        "y2Offset",
-        "color",
-        "fill",
-        "stroke",
-        "opacity",
-        "fillOpacity",
-        "strokeOpacity",
-        "strokeWidth",
-        "size",
-        "shape",
-        "direction",
-        "angle",
-        "dx",
-        "dy",
-    ].includes(channel);
+    return (
+        isPositionalChannel(channel) ||
+        [
+            "xOffset",
+            "yOffset",
+            "x2Offset",
+            "y2Offset",
+            "color",
+            "fill",
+            "stroke",
+            "opacity",
+            "fillOpacity",
+            "strokeOpacity",
+            "strokeWidth",
+            "size",
+            "shape",
+            "direction",
+            "angle",
+            "dx",
+            "dy",
+        ].includes(channel)
+    );
 }
 
 /**
