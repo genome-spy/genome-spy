@@ -6,6 +6,7 @@ import {
     ImportSpec,
     LayerSpec as CoreLayerSpec,
     MultiscaleSpec as CoreMultiscaleSpec,
+    MapNavigationSpec,
     UnitSpec as CoreUnitSpec,
     VConcatSpec as CoreVConcatSpec,
     SurroundSpec as CoreSurroundSpec,
@@ -30,11 +31,13 @@ interface MultiscaleSpec
     multiscale: (LayerSpec | UnitSpec | MultiscaleSpec | ImportSpec)[];
 }
 
+type MappedUnitSpec = UnitSpec & MapNavigationSpec;
+
 interface VConcatSpec
     extends
         Omit<CoreVConcatSpec, "templates" | "vconcat" | "annotate">,
         SchemaViewConfig {
-    vconcat: (ViewSpec | ImportSpec)[];
+    vconcat: (ViewSpec | MappedUnitSpec | ImportSpec)[];
     annotate?: (UnitSpec | LayerSpec)[];
 }
 
@@ -42,7 +45,7 @@ interface HConcatSpec
     extends
         Omit<CoreHConcatSpec, "templates" | "hconcat" | "annotate">,
         SchemaViewConfig {
-    hconcat: (ViewSpec | ImportSpec)[];
+    hconcat: (ViewSpec | MappedUnitSpec | ImportSpec)[];
     annotate?: (UnitSpec | LayerSpec)[];
 }
 

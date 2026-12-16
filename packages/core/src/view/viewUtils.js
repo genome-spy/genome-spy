@@ -105,6 +105,7 @@ export function setImplicitScaleNames(root) {
         if (resolution && !resolution.name && resolution.isZoomable()) {
             // TODO: Should actually check that the name is not already reserved
             resolution.name = `${channel}_at_root`;
+            resolution.implicitName = resolution.name;
         }
     }
 }

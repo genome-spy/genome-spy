@@ -37,6 +37,9 @@ export default class ScaleInteractionController {
     /** @type {() => ScaleWithProps} */
     #getScale;
 
+    /** @type {()=>number[]|undefined} */
+    #getLinkedExtent;
+
     /** @type {(target: NavigationTarget, duration: number, renderImmediately?: boolean) => Promise<void>} */
     #navigate;
 
@@ -60,6 +63,7 @@ export default class ScaleInteractionController {
 
     /**
      * @param {object} options
+     * @param {()=>number[]|undefined} [options.getLinkedExtent]
      * @param {() => ScaleWithProps} options.getScale
      * @param {(target: NavigationTarget, duration: number, renderImmediately?: boolean) => Promise<void>} options.navigate
      * @param {() => void} options.renderImmediately
@@ -70,6 +74,7 @@ export default class ScaleInteractionController {
      * @param {() => number[]} options.getGenomeExtent
      */
     constructor({
+        getLinkedExtent,
         getScale,
         navigate,
         renderImmediately,
@@ -79,6 +84,7 @@ export default class ScaleInteractionController {
         fromComplexInterval,
         getGenomeExtent,
     }) {
+        this.#getLinkedExtent = getLinkedExtent;
         this.#getScale = getScale;
         this.#navigate = navigate;
         this.#renderImmediately = renderImmediately;
@@ -93,6 +99,11 @@ export default class ScaleInteractionController {
         const scale = this.#getScale();
         if (isCategoricalPositionScale(scale.type))
             return this.#getDataZoomExtent() ?? [0, scale.domain().length];
+        return this.#getLinkedExtent?.() ?? this.getConfiguredExtent();
+    }
+
+    getConfiguredExtent() {
+        const scale = this.#getScale();
         const zoom = scale.props.zoom;
         return resolveZoomExtent(
             scale,
@@ -237,17 +248,21 @@ export default class ScaleInteractionController {
             throw new Error("Not a zoomable scale!");
         }
 
+        const to = this.normalizeInterval(domain);
+        // TODO: Intersect the domain with zoom extent
+        return this.#dispatchNavigation({ domain: to }, options);
+    }
+
+    /** @param {NumericDomain|ComplexDomain} domain */
+    normalizeInterval(domain) {
         const scale = this.#getScale();
         if (isCategoricalPositionScale(scale.type))
             throw new Error("Use zoomToViewport() for a categorical scale.");
-        const to = normalizeInteractionInterval(
+        return normalizeInteractionInterval(
             /** @type {import("../spec/scale.js").ScaleType} */ (scale.type),
             domain,
             this.#fromComplexInterval
         );
-
-        // TODO: Intersect the domain with zoom extent
-        return this.#dispatchNavigation({ domain: to }, options);
     }
 
     /** @returns {number[]} */

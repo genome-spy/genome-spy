@@ -238,12 +238,14 @@ export default class ScaleResolution {
                 this.#viewContext.animator.requestRender();
             },
             onDomainChange: (domain) => {
-                void this.#commitDomainUpdate({ type: "set", domain });
+                if (this.navigation)
+                    void this.navigateMapped(/** @type {number[]} */ (domain));
+                else void this.#domainRuntime.update({ type: "set", domain });
             },
             onViewportChange: (viewport) => {
                 // Imperative setters publish exact state; navigation commands
                 // apply gesture limits separately.
-                void this.#commitDomainUpdate({
+                void this.#domainRuntime.update({
                     type: "navigate",
                     target: { viewport: copyViewport(viewport) },
                     duration: 0,
@@ -256,12 +258,18 @@ export default class ScaleResolution {
         this.#interactionController = new ScaleInteractionController({
             // Zoom level does not depend on the range, so an initialized scale
             // is safe to read while its range expression is being configured.
+            getLinkedExtent: () => this.navigation?.extent,
             getScale: () => this.#scaleManager.scale ?? this.getScale(),
             navigate: (target, duration, renderImmediately = false) =>
-                this.#commitDomainUpdate(
-                    { type: "navigate", target, duration },
-                    !renderImmediately
-                ),
+                this.navigation && "domain" in target
+                    ? this.navigateMapped(
+                          /** @type {number[]} */ (target.domain),
+                          { duration, renderImmediately }
+                      )
+                    : this.#domainRuntime.update(
+                          { type: "navigate", target, duration },
+                          !renderImmediately
+                      ),
             renderImmediately: () => this.#domainRuntime.renderImmediately(),
             getInitialDomainSnapshot: () =>
                 /** @type {number[]} */ (this.#domainState.initialReference),
@@ -467,6 +475,55 @@ export default class ScaleResolution {
 
     get #viewContext() {
         return this.#resolutionView.context;
+    }
+
+    /** @type {import("./mappedNavigation.js").NavigationNode | undefined} */
+    navigation;
+
+    /** Persist only the reference destination, even while the display is moving.
+     * @returns {Readonly<Pick<import("./mappedNavigation.js").NavigationNode, "followerOf"|"getTargetDomain"|"isZoomed"|"restore">> | undefined}
+     */
+    get navigationPersistence() {
+        return this.navigation;
+    }
+
+    /** @type {string|undefined} */
+    implicitName;
+
+    get navigationReset() {
+        const { resetDomain, initialReference } = this.#domainState;
+        // An inferred domain has no configured reset interval.
+        const explicit =
+            this.isDomainDefinedExplicitly() || this.type === LOCUS;
+        return /** @type {number[]} */ (
+            explicit ? resetDomain : initialReference
+        );
+    }
+
+    get domainSources() {
+        const viewDomain = this.#getViewLevelDomainSource();
+        return getDomainSources(this.#members, viewDomain);
+    }
+
+    publishZoom() {
+        if (this.#disposed) return;
+        if (this.#zoomRevisionRef)
+            this.#zoomRevisionRef.set(this.#zoomRevisionRef.get() + 1);
+        for (const listener of this.#zoomExtentListeners) listener();
+    }
+
+    /** Commit a driver or follower without starting another traversal.
+     * @param {number[]} domain @param {import("./mappedNavigation.js").Interaction} [interaction] */
+    applyMappedDomain(domain, interaction) {
+        const duration = interaction?.duration ?? 0;
+        return this.#domainRuntime.update(
+            { type: "navigate", target: { domain }, duration },
+            !interaction?.renderImmediately
+        );
+    }
+
+    get configuredZoomExtent() {
+        return this.#interactionController.getConfiguredExtent();
     }
 
     get zoomExtent() {
@@ -1364,12 +1421,16 @@ export default class ScaleResolution {
             this.#scaleManager.configureMapping(props);
     }
 
-    /**
-     * @param {import("./domainLifecycle.js").DomainUpdate} update
-     * @param {boolean} [requestRender]
-     */
-    #commitDomainUpdate(update, requestRender = true) {
-        return this.#domainRuntime.update(update, requestRender);
+    /** @param {NumericDomain | ComplexDomain} domain */
+    normalizeInterval(domain) {
+        return this.#interactionController.normalizeInterval(domain);
+    }
+
+    /** @param {number[]} domain @param {import("./mappedNavigation.js").Interaction} [interaction] */
+    navigateMapped(domain, interaction) {
+        return this.#runtime.runInTransaction(() =>
+            this.navigation.drive(domain, interaction)
+        );
     }
 
     /** @returns {[number, number] | null} */
@@ -1486,16 +1547,12 @@ export default class ScaleResolution {
                             this.#viewContext.renderImmediately(),
                         notifyDomain: () => this.#notifyListeners("domain"),
                         notifyViewport: () => this.#notifyListeners("viewport"),
-                        publishZoom: () => {
-                            if (this.#zoomRevisionRef) {
-                                this.#zoomRevisionRef.set(
-                                    this.#zoomRevisionRef.get() + 1
-                                );
-                            }
-                            for (const listener of this.#zoomExtentListeners)
-                                listener();
-                        },
+                        publishZoom: () => this.publishZoom(),
                     });
+                    this.#domainRuntime.onFrame = (finished) =>
+                        this.navigation?.frame(finished);
+                    this.#domainRuntime.onReady = () =>
+                        this.navigation?.refresh();
                     this.#domainRuntime.syncSelection = () =>
                         this.syncLinkedSelectionFromDomain();
                 } else {
@@ -1623,8 +1680,13 @@ export default class ScaleResolution {
      * @returns {NumericDomain | ComplexDomain}
      */
     getComplexDomain() {
+        return this.toComplexDomain(this.getDomain());
+    }
+
+    /** @param {number[]} domain */
+    toComplexDomain(domain) {
         if (this.type === LOCUS) {
-            const [start, end] = this.getDomain();
+            const [start, end] = domain;
             // Public locus endpoints are inclusive; convert each covered base
             // as a point, not as a half-open interval (including one-base views).
             return /** @type {import("../spec/scale.js").ComplexDomain} */ ([
@@ -1635,7 +1697,7 @@ export default class ScaleResolution {
         return /** @type {NumericDomain | ComplexDomain} */ (
             toComplexInterval(
                 this.#getGenomeSource(),
-                toExternalIndexLikeInterval(this.type, this.getDomain())
+                toExternalIndexLikeInterval(this.type, domain)
             )
         );
     }
@@ -1751,6 +1813,7 @@ export default class ScaleResolution {
      * @returns true if the domain was changed
      */
     resetZoom() {
+        if (this.navigation) return this.navigation.reset();
         return this.#interactionController.resetZoom();
     }
 

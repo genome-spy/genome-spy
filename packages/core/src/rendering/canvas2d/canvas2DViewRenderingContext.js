@@ -300,7 +300,11 @@ export default class Canvas2DViewRenderingContext extends ViewRenderingContext {
                 (occurrenceCoords, data) => {
                     let start = 0;
                     let end = data.length;
-                    if (
+                    const edge = mark.unitView.navigationEdge;
+                    const range = edge?.getRange(data.length);
+                    if (range) {
+                        [start, end] = range;
+                    } else if (
                         useXIndex &&
                         this.#xIndexManager.query(data, this.#indexedRange)
                     ) {

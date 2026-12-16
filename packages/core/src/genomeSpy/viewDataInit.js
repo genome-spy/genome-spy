@@ -208,6 +208,10 @@ export function getInitializationDependencies(root, selected) {
         include(view.layoutParent);
         include(view.dataParent);
     };
+    for (const view of root.getDescendants()) {
+        if ("mapNavigation" in view.spec && view.spec.mapNavigation)
+            include(view);
+    }
     for (const view of required) {
         for (const output of view.paramRuntime.outputs)
             include(output.producerView);

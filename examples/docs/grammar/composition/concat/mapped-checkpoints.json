@@ -1,0 +1,64 @@
+{
+  "description": [
+    "Distance and elapsed time",
+    "Each line connects a checkpoint to the time a runner reached it."
+  ],
+  "data": {
+    "values": [
+      { "km": 0, "minutes": 0 },
+      { "km": 0.6, "minutes": 3 },
+      { "km": 1.1, "minutes": 5.5 },
+      { "km": 2, "minutes": 10 },
+      { "km": 3.6, "minutes": 19 },
+      { "km": 4, "minutes": 21 },
+      { "km": 4.3, "minutes": 25 },
+      { "km": 6, "minutes": 47 },
+      { "km": 6.5, "minutes": 52 },
+      { "km": 8, "minutes": 66 },
+      { "km": 9.6, "minutes": 73 },
+      { "km": 10, "minutes": 75 },
+      { "km": 10.5, "minutes": 77 },
+      { "km": 12, "minutes": 84 }
+    ]
+  },
+
+  "spacing": 0,
+  "resolve": { "scale": { "x": "independent" } },
+  "vconcat": [
+    {
+      "height": 14,
+      "mark": "point",
+      "encoding": {
+        "x": {
+          "field": "km", "type": "quantitative",
+          "scale": { "domain": [0, 12], "nice": false, "zoom": true },
+          "axis": { "orient": "top", "title": "Distance (km)" }
+        }
+      }
+    },
+
+    {
+      "height": "container",
+      "mapNavigation": { "interpolate": "linear", "transition": false },
+      "mark": { "type": "link", "linkShape": "diagonal", "size": 2 },
+      "encoding": {
+        "y": { "value": 1 },
+        "y2": { "value": 0 },
+        "x": { "field": "km", "scale": { "neighbor": "above" } },
+        "x2": { "field": "minutes", "scale": { "neighbor": "below" } }
+      }
+    },
+
+    {
+      "height": 14,
+      "mark": "point",
+      "encoding": {
+        "x": {
+          "field": "minutes", "type": "quantitative",
+          "scale": { "domain": [0, 84], "nice": false, "zoom": true },
+          "axis": { "title": "Elapsed time (min)" }
+        }
+      }
+    }
+  ]
+}

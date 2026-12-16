@@ -1501,7 +1501,13 @@ export default class WebGLMark {
         const arr = [0, 0];
 
         drawWithRangeEntry = (rangeEntry) => {
-            if (continuous && rangeEntry.xIndex) {
+            const edge = this.unitView.navigationEdge;
+            const range = edge?.getRange(rangeEntry.count);
+            if (range) {
+                const [start, end] = range;
+                if (end > start)
+                    drawWithOrderPass(rangeEntry.offset + start, end - start);
+            } else if (continuous && rangeEntry.xIndex) {
                 const domain = scale.domain();
                 const span = Math.abs(domain[1] - domain[0]);
                 const vertexIndices = rangeEntry.xIndex(

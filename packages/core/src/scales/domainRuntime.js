@@ -246,6 +246,16 @@ export default class DomainRuntime {
                     this.#renderRequested ||= operation.render;
                 }
                 this.#state.set(plan.state);
+                if ("id" in update && update.id === previous.transition?.id)
+                    this.onFrame?.(update.type === "finish");
+                else if (
+                    update.type === "navigate" &&
+                    update.duration > 0 &&
+                    plan.transition.type !== "start"
+                )
+                    this.onFrame?.(true);
+                else if ("readiness" in update && plan.state.phase === "ready")
+                    this.onReady?.();
                 if (plan.syncSelection) {
                     // This can enqueue an external replacement. It must settle
                     // in publication work, before terminal notification effects.
@@ -300,6 +310,12 @@ export default class DomainRuntime {
         for (const pending of this.#pending.splice(0)) pending.reject(error);
     };
 
+    /** @type {()=>void} */
+    onReady;
+
+    /** @type {(finished:boolean)=>void} */
+    onFrame;
+
     #finalizeInitial = () => {
         // Freeze history only after every synchronous source/domain job and
         // calibrated expression has settled, before any observer effect runs.
@@ -315,6 +331,7 @@ export default class DomainRuntime {
             const viewportChanged = !deepEqual(viewport, this.state.viewport);
             if (viewportChanged) this.#manager.mirrorViewport(viewport ?? null);
             this.#state.set({ ...this.state, phase: "ready", viewport });
+            this.onReady?.();
             if (viewportChanged) this.#publishZoom();
         }
     };

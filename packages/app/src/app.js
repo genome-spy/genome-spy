@@ -891,7 +891,9 @@ export default class App {
 
         hashData.scaleDomains = collectScaleDomains(
             this.genomeSpy,
-            (scaleResolution) => scaleResolution.isZoomed()
+            (scaleResolution) =>
+                scaleResolution.navigationPersistence?.isZoomed() ??
+                scaleResolution.isZoomed()
         );
 
         const viewSettings = this.store.getState().viewSettings;

@@ -246,31 +246,40 @@ EXAMPLE examples/docs/grammar/composition/concat/track-annotations.json height=3
 
 ## Resolve
 
-By default, all channels have `"independent"` scales and axes. However, because
-track-based layouts that resemble genome browsers are such a common use case,
-`vconcat` defaults to `"shared"` resolution for `x` channel and `hconcat`
-defaults to `"shared"` resolution for `y` channel.
+By default, `vconcat` shares the `x` scale across its children and `hconcat`
+shares the `y` scale. All other scales and all axes are independent by default.
 
 ### Shared axes
 
-Concatenation operators support shared axes on channels that also have shared
-scales. Axis domain line, ticks, and labels are drawn only once for each row or column.
-Grid lines are drawn for all participating views.
+A shared axis requires a shared scale on the same channel. GenomeSpy draws the
+axis line, ticks and labels once per row or column and the grid lines in each
+participating view.
 
 EXAMPLE examples/docs/grammar/composition/concat/shared-axes.json height=350
 
-### Connecting adjacent plots
+## Connecting adjacent plots
 
-A connector can read a different scale at each end. In this example, the upper
-tracks share a locus scale. The matrix below uses an index scale. Variants B and
-C share a genomic position and connect to separate diagonal cells. Zoom either
-plot to see the links follow it.
+A positional encoding can reference an adjacent view's scale with
+`scale.neighbor`. This allows the two endpoints of a mark to use different
+coordinate systems, such as genomic positions and matrix column indices.
+
+To use different scales, set the resolution of the aligned channel to
+`"independent"` on the enclosing concat.
+
+| Layout    | Set to `"independent"` | Channels  | `scale.neighbor`       |
+| --------- | ---------------------- | --------- | ---------------------- |
+| `vconcat` | `resolve.scale.x`      | `x`, `x2` | `"above"`, `"below"`   |
+| `hconcat` | `resolve.scale.y`      | `y`, `y2` | `"left"`, `"right"`    |
+
+In the example below, the two upper tracks share a locus scale within a nested
+`vconcat`. The matrix uses an independent index scale. Variants B and C have
+the same genomic position but occupy different matrix columns.
 
 EXAMPLE examples/docs/grammar/composition/concat/variant-columns.json spechidden
 
-The middle plot draws one curved link per variant. Each link reads the genomic
-position and column index from the same row. The neighboring plots supply the
-mappings and keep control of their domains, axes and navigation.
+The connector between the tracks and the matrix draws one link per variant.
+Its `x` channel uses the locus scale above for the genomic position, and
+`x2` uses the index scale below for the matrix column.
 
 ```json
 {
@@ -281,15 +290,36 @@ mappings and keep control of their domains, axes and navigation.
 }
 ```
 
-Set the outer concat's aligned scales to `"independent"` to give the plots
-different coordinate systems. In a `vconcat`, `x` and `x2` can reference
-`"above"` or `"below"`. In an `hconcat`, `y` and `y2` can reference `"left"` or
-`"right"`. A secondary data position follows the primary scale unless it
-specifies its own neighbor.
+By default, a secondary channel uses the primary channel's scale. An explicit
+`scale.neighbor` on the secondary channel overrides that default. Configure
+the scale and axis on the referenced view. Panning or zooming either plot
+updates the link endpoints on that side only.
 
-For parallel coordinates, each segment owns the scale on its left and reads the
-next plot's scale on its right. Zero spacing and collapsed left overhang place
-the ends together. Zoom the Horsepower axis to move both adjoining ends.
+Neighbor references are supported on Cartesian `point`, `rule`, `arrow` and
+`link` marks. The following constraints apply.
+
+- The referenced view must be the immediate sibling in declaration order.
+  For a mark inside a layer, adjacency is relative to the outermost layer.
+- A referenced layer or nested concat must have a single shared scale on
+  the aligned channel. Plot edges must align, and neither view can scroll
+  along that dimension.
+- Hiding the referenced view also hides the connecting mark.
+  [Structural edits](../../api/views.md#mutating-views) must preserve the reference.
+- A `rule` or `arrow` with both `x` and `y` requires at least one secondary
+  endpoint. For a brush selection on a rule with different endpoint scales,
+  specify the endpoint with [`project`](../conditional-encoding.md).
+  For example, `"project": { "y": "y2" }` selects the right endpoint in
+  the parallel coordinates plot below.
+
+### Parallel coordinates
+
+In a parallel coordinates plot, each vertical axis represents a different
+variable. Each `rule` segment uses the local `y` scale for its left endpoint
+and `"scale": { "neighbor": "right" }` on `y2` for its right endpoint.
+Zero spacing and [collapsed left overhang](#collapsed-overhang) ensure that
+adjacent segments meet at the axis.
+
+Zoom the Horsepower axis to see how both adjoining segments change.
 
 EXAMPLE examples/docs/grammar/composition/concat/parallel-coordinates.json height=460 spechidden
 
@@ -300,15 +330,69 @@ EXAMPLE examples/docs/grammar/composition/concat/parallel-coordinates.json heigh
     The example filters out cars without horsepower or fuel economy and extracts
     the year from each date.
 
-Neighbor references work on Cartesian rule, arrow, link and point marks.
-Enclosing layers use the same neighbor. The target must be the immediate sibling
-in declaration order within the nearest concat. A layer or nested concat can
-supply one shared scale across aligned tracks. Keep plot edges aligned, with
-no scrolling along the borrowed dimension. For a rule or arrow with both
-`x` and `y`, specify at least one secondary endpoint. Hiding the target hides the
-connecting mark. [Structural edits](../../api/views.md#mutating-views) must
-preserve the reference.
+### Mapping navigation between plots
 
-When a brush tests a rule whose endpoints use different scales, choose the
-endpoint explicitly with [`project`](../conditional-encoding.md), for example
-`"project": { "y": "y2" }` to test the right endpoint.
+The `mapNavigation` property synchronizes panning and zooming between plots
+with independent scales. Each row of the connector's data defines a pair of
+corresponding positions. Navigation is bidirectional and propagates through
+chains of connected plots.
+
+In this synthetic linkage disequilibrium (LD) example, the mapping relates
+unevenly spaced genomic positions to evenly spaced matrix columns. Zoom in
+near position 500, then drag the matrix to pan the genomic track.
+
+EXAMPLE examples/docs/grammar/composition/concat/mapped-ld.json spechidden
+
+Set `"mapNavigation": true` on a unit view directly between the two plots in
+a `vconcat` or `hconcat`. Both endpoints must reference the adjacent plots'
+scales on the aligned channel. Dragging or zooming within the connector
+applies the gesture to the nearer plot. The initial pointer position
+determines which plot receives the entire drag.
+
+#### Scale and data requirements
+
+Both scales must be zoomable and of type `linear`, `locus` or `index`.
+Use the default band centers and padding. Zoom extents must be finite,
+except for a complete, zero-based index with
+`"zoom": { "extent": "unbounded" }`, whose bounds GenomeSpy can infer.
+
+Positions must be strictly increasing on both sides in the connector's
+transformed data. For example, variants B and C in the
+[variant example](#connecting-adjacent-plots) have identical genomic
+positions, so the mapping from position to column would be ambiguous.
+
+Filtering the connector changes the mapping. Hiding it preserves the mapping.
+For a windowed matrix, provide the complete correspondence table separately
+from the loaded cells and use global row and column origins.
+
+#### Interpolation and transitions
+
+The `mapNavigation` object configures how GenomeSpy interpolates between
+corresponding positions and animates the other plot. In the example below,
+linear interpolation assumes constant speed between consecutive checkpoints.
+With `"transition": false`, both axes update immediately.
+
+EXAMPLE examples/docs/grammar/composition/concat/mapped-checkpoints.json height=150 spechidden
+
+SCHEMA NavigationMapping
+
+##### Navigation transition
+
+SCHEMA NavigationTransition type halfLife
+
+#### Initialization, reset and bookmarks
+
+GenomeSpy selects a reference scale for each group of connected plots.
+The order of preference is explicitly named scales, automatically named
+scales, then unnamed scales. Ties are resolved in declaration order.
+For a matrix with changing column indices, give the genomic scale an
+explicit name so that the genomic interval remains the reference.
+
+If the connector has fewer than two rows, navigation is independent.
+When enough data is available again, GenomeSpy realigns the plots to the
+reference scale, even if the last interaction was on another plot.
+
+During a transition, bookmarks record the target domain of the reference
+scale. Restoring a bookmark can shift the other plot slightly because
+genomic intervals cover whole bases and index intervals span at least
+one column.

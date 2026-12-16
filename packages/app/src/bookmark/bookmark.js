@@ -1,3 +1,4 @@
+import { restoreScaleDomains } from "./scaleDomainUtils.js";
 import { html } from "lit";
 import deepEqual from "@genome-spy/core/utils/deepEqual.js";
 import "../components/dialogs/bookmarkInfoBox.js";
@@ -32,7 +33,10 @@ export function resetToDefaultState(app) {
     for (const scaleResolution of app.genomeSpy
         .getNamedScaleResolutions()
         .values()) {
-        if (scaleResolution.isZoomable()) {
+        if (
+            scaleResolution.isZoomable() &&
+            !scaleResolution.navigationPersistence?.followerOf
+        ) {
             scaleResolution.resetZoom();
         }
     }
@@ -75,23 +79,10 @@ export async function restoreBookmark(entry, app) {
 
         app.viewVisibility.restoreChoices(entry.viewSettings);
 
-        /** @type {Promise<void>[]} */
-        const promises = [];
-        for (const [name, scaleDomain] of Object.entries(
+        await restoreScaleDomains(
+            app.genomeSpy.getNamedScaleResolutions(),
             entry.scaleDomains ?? {}
-        )) {
-            const scaleResolution = app.genomeSpy
-                .getNamedScaleResolutions()
-                .get(name);
-            if (scaleResolution) {
-                promises.push(scaleResolution.zoomTo(scaleDomain));
-            } else {
-                console.warn(
-                    `Cannot restore scale domain. Unknown name: ${name}`
-                );
-            }
-        }
-        await Promise.all(promises);
+        );
 
         return {
             plots: await rebuildBookmarkPlots(entry, app),

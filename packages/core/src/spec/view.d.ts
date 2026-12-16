@@ -791,11 +791,57 @@ export interface ConcatBase extends ViewSpecBase {
     separator?: boolean | SeparatorProps;
 }
 
+export interface MapNavigationSpec {
+    /** Map pan and zoom through ordered pairs of positions in this connector. */
+    mapNavigation: boolean | NavigationMapping;
+}
+
+export interface NavigationMapping {
+    /**
+     * Interpolation between corresponding positions. `"monotone"` uses a
+     * monotone cubic curve, and `"linear"` uses straight line segments.
+     *
+     * __Default value:__ `"monotone"`
+     */
+    interpolate?: "linear" | "monotone";
+
+    /**
+     * Smoothing of pan and zoom updates in the other plot. Set to `false`
+     * for immediate updates.
+     *
+     * __Default value:__ `{ "type": "lerp" }`
+     */
+    transition?: false | NavigationTransition;
+}
+
+export interface NavigationTransition {
+    /** Exponential smoothing of the domain center and logarithmic span. */
+    type: "lerp";
+
+    /**
+     * Time in milliseconds to halve the remaining difference from the target.
+     * A single positive number applies to both panning and zooming.
+     *
+     * __Default value:__ `{ "center": 28, "span": 83 }`
+     */
+    halfLife?: number | NavigationHalfLife;
+}
+
+export interface NavigationHalfLife {
+    /** Half-life of the domain center in milliseconds. Must be positive. */
+    center: number;
+
+    /** Half-life of the logarithm of the domain span in milliseconds. Must be positive. */
+    span: number;
+}
+
+type MappedUnitSpec = UnitSpec & MapNavigationSpec;
+
 export interface VConcatSpec extends ConcatBase {
     /**
      * Specifies views that will be concatenated vertically.
      */
-    vconcat: (ViewSpec | ImportSpec)[];
+    vconcat: (ViewSpec | MappedUnitSpec | ImportSpec)[];
 
     /**
      * Marks drawn across the tracks and gaps of the vertically concatenated
@@ -809,7 +855,7 @@ export interface HConcatSpec extends ConcatBase {
     /**
      * Specifies views that will be concatenated horizontally.
      */
-    hconcat: (ViewSpec | ImportSpec)[];
+    hconcat: (ViewSpec | MappedUnitSpec | ImportSpec)[];
 
     /**
      * Marks drawn across the tracks and gaps of the horizontally concatenated

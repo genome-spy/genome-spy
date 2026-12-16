@@ -66,6 +66,9 @@ export default class UnitView extends View {
     /** @type {Map<import("../spec/channel.js").Channel, import("./neighborScale.js").NeighborBinding>} */
     neighborScales = new Map();
 
+    /** @type {import("../scales/mappedNavigation.js").NavigationEdge | undefined} */
+    navigationEdge;
+
     /** @param {"x" | "y"} axis */
     hasMixedScales(axis) {
         const secondary = axis === "x" ? "x2" : "y2";
