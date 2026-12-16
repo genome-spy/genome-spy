@@ -145,6 +145,10 @@ SCHEMA ChannelWithScale
 
 SCHEMA ChromPosDef
 
+## ChromPosDefBase
+
+SCHEMA ChromPosDefBase
+
 ## ChromosomalLocus
 
 SCHEMA ChromosomalLocus
@@ -813,6 +817,22 @@ See the [RegexFoldParams documentation](transform/regex-fold.md#parameters).
 
 SCHEMA ResolutionBehavior
 
+## RibbonConfig
+
+SCHEMA RibbonConfig
+
+## RibbonEndChannel
+
+SCHEMA RibbonEndChannel
+
+## RibbonEndDef
+
+SCHEMA RibbonEndDef
+
+## RibbonProps
+
+See the [RibbonProps documentation](mark/ribbon.md#properties).
+
 ## RuleConfig
 
 See the [RuleConfig documentation](mark/rule.md#properties).
@@ -916,6 +936,10 @@ SCHEMA SearchDef
 ## SecondaryChromPosDef
 
 SCHEMA SecondaryChromPosDef
+
+## SecondaryFieldDef
+
+SCHEMA SecondaryFieldDef
 
 ## SecondaryOffsetChannel
 

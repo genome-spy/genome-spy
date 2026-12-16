@@ -261,7 +261,7 @@ EXAMPLE examples/docs/grammar/composition/concat/shared-axes.json height=350
 
 A positional encoding can reference an adjacent view's scale with
 `scale.neighbor`. This allows the two endpoints of a mark to use different
-coordinate systems, such as genomic positions and matrix column indices.
+coordinate systems, such as positions in two genomes.
 
 To use different scales, set the resolution of the aligned channel to
 `"independent"` on the enclosing concat.
@@ -271,32 +271,33 @@ To use different scales, set the resolution of the aligned channel to
 | `vconcat` | `resolve.scale.x`      | `x`, `x2` | `"above"`, `"below"`   |
 | `hconcat` | `resolve.scale.y`      | `y`, `y2` | `"left"`, `"right"`    |
 
-In the example below, the two upper tracks share a locus scale within a nested
-`vconcat`. The matrix uses an independent index scale. Variants B and C have
-the same genomic position but occupy different matrix columns.
+Each [ribbon](../mark/ribbon.md) below connects matching blocks on two
+tracks. Zoom either track to see how its end of each ribbon follows the
+scale. The third block runs in opposite directions on the two tracks, so
+its ribbon twists.
 
-EXAMPLE examples/docs/grammar/composition/concat/variant-columns.json spechidden
+EXAMPLE examples/docs/grammar/composition/concat/synteny.json spechidden
 
-The connector between the tracks and the matrix draws one link per variant.
-Its `x` channel uses the locus scale above for the genomic position, and
-`x2` uses the index scale below for the matrix column.
+The ribbon reads the scale above on `x` and the scale below on `x2`.
+Each interval end inherits the scale of its start. The example uses
+`"clip": "x"` to clip panned blocks at the left and right edges while
+keeping the ribbons flush with the tracks.
 
 ```json
 {
-  "x": { "chrom": "chrom", "pos": "pos", "scale": { "neighbor": "above" } },
-  "x2": { "field": "index", "scale": { "neighbor": "below" } },
-  "y": { "value": 1 },
-  "y2": { "value": 0 }
+  "x": { "field": "aStart", "scale": { "neighbor": "above" } },
+  "xEnd": { "field": "aEnd" },
+  "x2": { "field": "bStart", "scale": { "neighbor": "below" } },
+  "x2End": { "field": "bEnd" }
 }
 ```
 
 By default, a secondary channel uses the primary channel's scale. An explicit
 `scale.neighbor` on the secondary channel overrides that default. Configure
-the scale and axis on the referenced view. Panning or zooming either plot
-updates the link endpoints on that side only.
+the scale and axis on the referenced view.
 
-Neighbor references are supported on Cartesian `point`, `rule`, `arrow` and
-`link` marks. The following constraints apply.
+Neighbor references are supported on Cartesian `point`, `rule`, `arrow`,
+`link` and `ribbon` marks. The following constraints apply.
 
 - The referenced view must be the immediate sibling in declaration order.
   For a mark inside a layer, adjacency is relative to the outermost layer.
@@ -357,9 +358,8 @@ except for a complete, zero-based index with
 `"zoom": { "extent": "unbounded" }`, whose bounds GenomeSpy can infer.
 
 Positions must be strictly increasing on both sides in the connector's
-transformed data. For example, variants B and C in the
-[variant example](#connecting-adjacent-plots) have identical genomic
-positions, so the mapping from position to column would be ambiguous.
+transformed data. Repeated positions make the mapping ambiguous. Ribbons
+connect intervals and do not support `mapNavigation`.
 
 Filtering the connector changes the mapping. Hiding it preserves the mapping.
 For a windowed matrix, provide the complete correspondence table separately

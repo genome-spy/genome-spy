@@ -1,9 +1,11 @@
 # Ribbon mark for synteny and Sankey diagrams
 
-Design proposal for Core and the experimental WebGPU renderer. Base `c97ea9006`
-includes [neighbor scales](https://github.com/genome-spy/genome-spy/pull/850)
-and [mapped navigation](https://github.com/genome-spy/genome-spy/pull/857).
-Implementation and the documentation replacement are future work.
+Implementation plan for Core and the experimental WebGPU renderer. Base
+`c97ea9006` includes
+[neighbor scales](https://github.com/genome-spy/genome-spy/pull/850) and
+[mapped navigation](https://github.com/genome-spy/genome-spy/pull/857). All
+three milestones are complete on `codex/ribbon-mark`. The reviewed plan is
+retained for discussion until the branch is prepared for merge.
 
 ## One row connects two directed intervals
 
@@ -14,10 +16,10 @@ represent the same datum.
 
 ### Synteny
 
-Place this proposed unit between two aligned tracks in a `vconcat` with
-`"spacing": 0` and `"resolve": { "scale": { "x": "independent" } }`. Each track
-owns its locus scale, assembly, axis and zoom state. The connector reads both
-tracks' live scales and gets all four positions from its own row.
+Place this unit between two aligned tracks in a `vconcat` with `"spacing": 0`
+and `"resolve": { "scale": { "x": "independent" } }`. Each track owns its locus
+scale, assembly, axis and zoom state. The connector reads both tracks' live
+scales and gets all four positions from its own row.
 
 ```json
 {
@@ -217,10 +219,10 @@ crossing twice or draw an outline across the split. Test unequal widths so the
 crossing is away from the midpoint.
 
 - **Canvas2D and SVG.** Share an occurrence visitor under `rendering/immediate/`
-  for projection, bounds and exact geometry. Reuse the diagonal construction in
-  `geometry/linkGeometry.js`. Extend range projection to accept the correct
-  boundary pair. Emit one closed native path with even-odd fill and optional
-  stroke per occurrence. Register Canvas software picking separately in
+  for projection, bounds and exact geometry. Use the diagonal link control
+  points directly and pass paired encoders to the existing range projector. Emit
+  one closed native path with even-odd fill and optional stroke per occurrence.
+  Register Canvas software picking separately in
   `rendering/canvas2d/picking/renderers/`. Feed the software rasterizer convex
   cells from paired samples split at the crossing. Use its stroke primitives for
   the contour only. Include visible-instance counting, vector export and hybrid
@@ -228,12 +230,10 @@ crossing is away from the midpoint.
 - **WebGL2.** Follow the instanced link delegate. Project six coordinates from
   retained inputs in the shader. Bind scale and gap resources by effective
   attachment, with independent data accessors and declaration order. Generate a
-  strip of paired samples, splitting twists as above. Cover the exterior and
-  centered stroke in logical pixels with antialiasing, including the attachment
-  edges. Avoid seams, interior triangle strokes and duplicate alpha at the
-  pinch. Verify attribute limits for six positions plus offsets, paint,
-  selection and ID. Reuse normal and picking passes, placement ranges and
-  data-change uploads.
+  conservative strip in 24 sections. Evaluate the signed distance to the sides
+  and caps in the fragment shader to antialias the fill and centered stroke.
+  Both lobes belong to one draw, including at the pinch. Reuse normal and
+  picking passes, placement ranges and data-change uploads.
 - **WebGPU.** Build a generic public `marks/ribbon` in
   `packages/webgpu-renderer` with typed channels, retained properties, a WGSL
   program, picking and one standalone story. Use the same geometry contract and
@@ -243,60 +243,50 @@ crossing is away from the midpoint.
   buffers, scale mappings and disposal backend-owned. No Core grammar in the
   renderer and no CPU tessellation on pan or zoom.
 
-### Risks and open questions
+### Resolved renderer decisions
 
-Main risks are high magnification, coverage at the pinch and adjacent
-translucent flows. Compare against exact SVG silhouettes and representative
-interior, edge and outside samples. Verify reversed winding, asymmetric twists,
-taper, extreme zoom, clipping, transparent paint and overlap order. Test
-stroke-only hits and interior misses on all live backends. Check for bleed or
-seams where Sankey spans meet. If fixed subdivision visibly facets a magnified
-edge, concentrate samples in the visible region before considering a public
-`segments` override. The open implementation questions are the subdivision
-budget that keeps magnified curves smooth and whether packed attributes are
-needed to fit the WebGL2 device limit. Resolve both with the actual retained
-draw and pick paths before exposing controls.
+The GPU strip covers the ribbon and stroke. Inverting the longitudinal
+coordinate of the cubic in the fragment shader gives the two boundaries at each
+pixel, so the strip resolution only affects excess fragment work. This avoids
+visible chords under magnification and double blending where the edges cross.
+Only Canvas software picking needs the explicit split. Keep the subdivision
+budget internal.
 
-## Delivery and acceptance
+An actual WebGL2 draw and pick with six positions, four offsets, fill and stroke
+colors, two opacities, stroke width and row ID used locations 0–15 on a device
+with 16 available. This fits without packing. Further independent attributes,
+such as additional field-driven conditional branches, can exceed that budget.
 
-One coordinated feature branch. Each step builds on the previous work. Release
-only once the mark works across all renderers.
+## Delivery and verification
 
-1. **Core and immediate rendering.** Implement the grammar, binding and geometry
-   through Canvas, software picking and SVG. Extend `view/neighborScale.test.js`
-   and focused schema and rendering tests. Verify independent assemblies, local
-   extrema present only in end fields, half-open bounds and a field-driven
-   horizontal flow. Cover invalid pairs, hidden neighbors and inherited
-   secondary scales. Test a horizontal `hconcat` borrowing left and right y
-   scales as a counterpart to the synteny example. Verify the tooltip, viewport
-   and search cases above, mixed-scale predicate diagnostics and `mapNavigation`
-   rejection. Write the specification JSDoc with the grammar. Tentative commit —
-   `feat(core): connect directed intervals with a ribbon mark`.
-2. **Retained rendering.** Deliver the WebGL delegate, standalone WebGPU
-   capability, story and Core adapter. Exercise actual GPU draws and picks,
-   retained domain updates, a clipped twist and the offscreen-start case. Extend
-   the browser fixture in `packages/core/tests/neighborScale.playwright.js`
-   across Canvas, WebGL and WebGPU. Verify PNG and hybrid export against the
-   same settled layout. Document the renderer API in its types. Tentative commit
-   — `feat(core): render and pick ribbons on WebGL and WebGPU`.
-3. **Examples and integration, after renderer support.** Add a mark reference, a
-   small precomputed Sankey with split and merged flows and a simpler synteny
-   example. Replace
-   `examples/docs/grammar/composition/concat/variant-columns.json` and its
-   tracked `.png` preview with `synteny.json` and a fresh preview. Use two short
-   synthetic tracks, a few paired intervals and one inversion. In
-   `docs/grammar/composition/concat.md` show only the neighbor encodings needed,
-   update the supported marks and remove the later B/C reference under mapped
-   navigation. Keep `mapped-ld.json` for that separate feature. No migration for
-   existing specs. Add one Core minor feature changeset with the implementation.
-   Tentative commit —
-   `docs(core): illustrate neighbor scales and Sankey flows with ribbons`.
+1. **Core and immediate rendering** landed in `72b958a16`, including the
+   grammar, neighbor binding, projection, Canvas2D, SVG, software picking,
+   tests, specification comments and a Core minor changeset. `3e1bc93b8` covers
+   the case where the target is specified in viewport fractions. Only the scaled
+   source contributes to viewport bounds in that case.
+2. **Retained rendering** landed in `0ea514d16`. It includes the WebGL delegate,
+   the standalone WebGPU mark, story and Core adapter. The expanded positional
+   channel list supplies the WebGPU surface with all boundaries through its
+   existing mapping path.
+3. **Examples and integration** replace the variant matrix and its preview with
+   [two synthetic tracks](../../examples/docs/grammar/composition/concat/synteny.json).
+   A [precomputed Sankey](../../examples/docs/grammar/mark/ribbon/sankey.json)
+   illustrates split and merged flows. The
+   [mark reference](../../docs/grammar/mark/ribbon.md) documents both
+   orientations. The concat guide keeps mapped LD as a separate example of
+   synchronized navigation.
 
-Finally render the two small examples and the real human–mouse data. Pan and
-zoom each track separately, hide and restore one track, pick both lobes and miss
-the empty wedges. Confirm a Sankey split meets its node edges before and after
-resize. Verify scale reuse on the middle assembly of a three-track chain and
-rerun existing neighbor, mapped-link and link coverage. Run focused Vitest,
-browser and WebGPU tests, affected type/lint checks, schema and docs builds,
-story build and release checks. Keep this plan for draft review and retire it
-before merge.
+Checks included the full unit suite, focused schema, example and viewport tests,
+workspace type and lint checks, schema, documentation and Storybook builds, and
+release validation. Browser checks exercised Canvas2D, WebGL2 and WebGPU,
+including both lobes, empty wedges, stroke-only picking, an offscreen genomic
+start, independent zoom, PNG and hybrid SVG. A standalone WebGPU test updated
+the retained shape and checked row identity.
+
+A three-track human–mouse–human check rendered 409 ribbons in each connector.
+Changing the mouse scale updated both adjoining sets of ribbons. Changing one
+human scale affected only its own connector. Hiding and restoring the middle
+track hid and restored both sets. Sankey node and flow edges aligned at 720 and
+460 pixels. Clipping the synteny example on x alone kept the GPU raster offset
+from creating a one-pixel gap between stacked views. No existing specs need
+migration.
