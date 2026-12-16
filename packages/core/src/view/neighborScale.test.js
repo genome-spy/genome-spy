@@ -142,17 +142,25 @@ test("the same coordinate is linearized separately for two assemblies", async ()
     /** @param {string} assembly @returns {import("../spec/view.js").UnitSpec} */
     const locus = (assembly) => ({
         mark: "point",
-        encoding: { x: { field: "p", type: "locus", scale: { assembly } } },
+        encoding: {
+            x: { field: "p", type: "locus", scale: { assembly, zoom: true } },
+        },
     });
     /** @type {import("../spec/root.js").RootSpec} */
     const spec = {
         genomes: { first: assembly(100), second: assembly(300) },
         resolve: { scale: { x: "independent" } },
-        data: { values: [{ chrom: "B", p: 10 }] },
+        data: {
+            values: [
+                { chrom: "B", p: 10 },
+                { chrom: "B", p: 40 },
+            ],
+        },
         vconcat: [
             locus("first"),
             {
                 name: "bridge",
+                mapNavigation: true,
                 mark: "rule",
                 encoding: {
                     x: {
@@ -178,6 +186,10 @@ test("the same coordinate is linearized separately for two assemblies", async ()
     const [row] = unit.getDataReadout().getData();
     expect(unit.getDataAccessor("x")(row)).toBe(110);
     expect(unit.getDataAccessor("x2")(row)).toBe(310);
+    await unit.getEncodingScaleResolution("x").zoomTo([110.5, 139.5]);
+    expect(unit.getEncodingScaleResolution("x2").getDomain()).toEqual([
+        310.5, 340.5,
+    ]);
     view.disposeSubtree();
 });
 

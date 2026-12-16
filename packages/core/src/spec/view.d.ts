@@ -791,11 +791,31 @@ export interface ConcatBase extends ViewSpecBase {
     separator?: boolean | SeparatorProps;
 }
 
+export interface MapNavigationSpec {
+    /** Map pan and zoom through ordered pairs of positions in this connector. */
+    mapNavigation: boolean | NavigationMapping;
+}
+
+export interface NavigationMapping {
+    /** Interpolate between corresponding positions. Defaults to monotone cubic interpolation. */
+    interpolate?: "linear" | "monotone";
+    /** Smooth the following viewport or set false for immediate updates. */
+    transition?:
+        | false
+        | {
+              type: "lerp";
+              /** Milliseconds to halve the remaining distance. Defaults to 28 for center and 83 for log span. */
+              halfLife?: number | { center: number; span: number };
+          };
+}
+
+type MappedUnitSpec = UnitSpec & MapNavigationSpec;
+
 export interface VConcatSpec extends ConcatBase {
     /**
      * Specifies views that will be concatenated vertically.
      */
-    vconcat: (ViewSpec | ImportSpec)[];
+    vconcat: (ViewSpec | MappedUnitSpec | ImportSpec)[];
 
     /**
      * Marks drawn across the tracks and gaps of the vertically concatenated
@@ -809,7 +829,7 @@ export interface HConcatSpec extends ConcatBase {
     /**
      * Specifies views that will be concatenated horizontally.
      */
-    hconcat: (ViewSpec | ImportSpec)[];
+    hconcat: (ViewSpec | MappedUnitSpec | ImportSpec)[];
 
     /**
      * Marks drawn across the tracks and gaps of the horizontally concatenated

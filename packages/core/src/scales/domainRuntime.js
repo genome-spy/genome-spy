@@ -300,6 +300,8 @@ export default class DomainRuntime {
         for (const pending of this.#pending.splice(0)) pending.reject(error);
     };
 
+    /** @type {()=>void} */
+    onReady;
     #finalizeInitial = () => {
         // Freeze history only after every synchronous source/domain job and
         // calibrated expression has settled, before any observer effect runs.
@@ -315,6 +317,7 @@ export default class DomainRuntime {
             const viewportChanged = !deepEqual(viewport, this.state.viewport);
             if (viewportChanged) this.#manager.mirrorViewport(viewport ?? null);
             this.#state.set({ ...this.state, phase: "ready", viewport });
+            this.onReady?.();
             if (viewportChanged) this.#publishZoom();
         }
     };

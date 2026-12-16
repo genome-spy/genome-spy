@@ -469,6 +469,22 @@ export default class ScaleResolution {
         return this.#resolutionView.context;
     }
 
+    /** @type {import("./mappedNavigation.js").NavigationNode | undefined} */
+    navigation;
+
+    get navigationReady() {
+        return this.#domainState?.phase === "ready";
+    }
+
+    /** @param {number[]} domain */
+    applyMappedDomain(domain) {
+        void this.#domainRuntime.update({
+            type: "navigate",
+            target: { domain },
+            duration: 0,
+        });
+    }
+
     get zoomExtent() {
         return (
             (this.#scaleManager.scale &&
@@ -1369,6 +1385,17 @@ export default class ScaleResolution {
      * @param {boolean} [requestRender]
      */
     #commitDomainUpdate(update, requestRender = true) {
+        if (
+            this.navigation &&
+            update.type === "navigate" &&
+            "domain" in update.target
+        ) {
+            const domain = this.navigation.fit(
+                /** @type {number[]} */ (update.target.domain)
+            );
+            update = { ...update, target: { domain } };
+            this.navigation.drive(domain);
+        }
         return this.#domainRuntime.update(update, requestRender);
     }
 
@@ -1496,6 +1523,11 @@ export default class ScaleResolution {
                                 listener();
                         },
                     });
+                    this.#domainRuntime.onReady = () => {
+                        if (this.navigation)
+                            for (const edge of this.navigation.edges)
+                                edge.refresh();
+                    };
                     this.#domainRuntime.syncSelection = () =>
                         this.syncLinkedSelectionFromDomain();
                 } else {

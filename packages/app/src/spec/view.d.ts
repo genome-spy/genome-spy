@@ -5,6 +5,7 @@ import {
     ImportSpec,
     LayerSpec as CoreLayerSpec,
     MultiscaleSpec as CoreMultiscaleSpec,
+    MapNavigationSpec,
     UnitSpec as CoreUnitSpec,
     VConcatSpec as CoreVConcatSpec,
     SurroundSpec as CoreSurroundSpec,
@@ -92,11 +93,13 @@ export type AppMultiscaleSpec = Omit<
         )[];
     };
 
+type AppMappedUnitSpec = AppUnitSpec & MapNavigationSpec;
+
 export type AppVConcatSpec = Omit<CoreVConcatSpec, "templates" | "vconcat"> &
     AppConfigurableVisibilitySpec & {
         templates?: Record<string, AppNestedViewSpec>;
 
-        vconcat: (AppViewSpec | ImportSpec)[];
+        vconcat: (AppViewSpec | AppMappedUnitSpec | ImportSpec)[];
     };
 
 export type AppFacetSpec = Omit<CoreFacetSpec, "templates" | "spec"> &
@@ -110,7 +113,7 @@ export type AppHConcatSpec = Omit<CoreHConcatSpec, "templates" | "hconcat"> &
     AppConfigurableVisibilitySpec & {
         templates?: Record<string, AppNestedViewSpec>;
 
-        hconcat: (AppViewSpec | ImportSpec)[];
+        hconcat: (AppViewSpec | AppMappedUnitSpec | ImportSpec)[];
     };
 
 export type AppConcatSpec = Omit<CoreConcatSpec, "templates" | "concat"> &

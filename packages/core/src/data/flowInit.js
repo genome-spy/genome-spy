@@ -1,3 +1,4 @@
+import { bindNavigation } from "../scales/mappedNavigation.js";
 import { getEncoderAccessors } from "../encoder/encoder.js";
 import { isScaleAccessor } from "../encoder/accessor.js";
 import UnitView from "../view/unitView.js";
@@ -110,6 +111,7 @@ export function initializeBoundViews(viewsToInitialize) {
     );
     for (const resolution of resolutions) resolution.bindDomainInputs();
 
+    for (const unit of unitViews) bindNavigation(unit);
     return unitViews;
 }
 
