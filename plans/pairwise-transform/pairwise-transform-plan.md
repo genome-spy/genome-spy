@@ -22,9 +22,22 @@ and regular-grid layout can wait for concrete use cases.
 - Checked the
   [Pan-UKB recipe](https://github.com/genome-spy/genomespy-dataset-recipes/blob/ec3fc6e524993e2b872427d7bbbf00739abec907/recipes/pan-ukb-ldl-gwas/specs/overview.json#L44-L62)
   locally with #841 and #842. Replace the last `values` with `pearsonR2Matrix`,
-  name the result `ld` and drop the `pairwise` step. The largest group had 622
-  rows. Applications can bound the work by filtering or windowing the input.
-  Leave the decision about retaining matrices across revisits to #843.
+  name the result `ld` and drop the `pairwise` step. The largest full-resolution
+  group had 622 rows. The whole-genome overview had 5,147 rows across 22
+  autosomes. Applications can bound the work by filtering or windowing the
+  input.
+
+## Final scope
+
+- Discarded the separate `pairwise` transform, custom expressions and their
+  distance and parameter-update tests. The two Pearson operations cover the
+  requested calculation. The sensor example shows how the labels and counts
+  align with the results.
+- Removed the proposed 1,024-vector limit and verified both operations with
+  1,025 vectors.
+- Dropped matrix layout and caching from this PR. A local APOE prototype used
+  #850 for the connectors and selected the visible rows and columns in the
+  application. #843 tracks reuse of intermediate results separately.
 
 ## Local measurements
 
