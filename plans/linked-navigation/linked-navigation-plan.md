@@ -6,6 +6,22 @@ navigation, and one stable reference scale determines initialization, reset
 and persistence. Core coordinates the plots. App saves the reference target.
 The local demo informs this proposal and remains independent.
 
+## Final disposition
+
+All four implementation milestones are complete. The shipped examples use
+horizontal axes. The horizontal concat case remains covered by tests. The
+reference scale determines realignment after reconnection. Connector gestures
+use the nearer plot. App URL updates use existing domain events.
+
+The verification scope is the committed regression coverage, browser checks,
+interactive examples, documentation builds, type checks and release checks.
+Discard the remaining proposed test permutations and the standalone manual
+integration gate, including delayed tile and level changes during gestures,
+physical hardware timing calibration and separate GPU submission profiling.
+Those checks are not claimed as completed. The retained tests cover global
+rank replacement, disconnected mappings, reference restoration, animation
+takeover and narrow rendering windows. The local demo stays outside the PR.
+
 ## User contract
 
 Pan or zoom either plot. Independently scaled plots follow through the ordered

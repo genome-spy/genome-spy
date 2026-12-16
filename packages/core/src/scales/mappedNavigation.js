@@ -1,3 +1,21 @@
+/*
+ * mapNavigation synchronizes panning and zooming across independent scales.
+ * For example, a genomic track and a matrix can show the same set of variants
+ * even though one uses genomic positions and the other uses column indices.
+ *
+ * Each NavigationNode represents a scale resolution. Each NavigationEdge uses
+ * the ordered pairs of positions in a connector's data to map intervals in
+ * either direction between two nodes.
+ *
+ * A navigation request starts at the manipulated scale and propagates through
+ * the tree of active mappings. Intermediate nodes apply their own limits
+ * only for display and pass the original projection to the next node.
+ * This prevents a minimum span of one matrix column from widening the
+ * interval in another genomic track.
+ *
+ * Each tree has a stable reference scale for initialization, reset and
+ * bookmarks, regardless of which scale was manipulated most recently.
+ */
 import { getOffsetProperty } from "../encoder/encoder.js";
 import { bisectLeft, bisectRight } from "d3-array";
 import { collectConfiguredDomainExprRefs } from "./domainExpressions.js";
