@@ -372,7 +372,7 @@ corresponding positions and animates the other plot. In the example below,
 linear interpolation assumes constant speed between consecutive checkpoints.
 With `"transition": false`, both axes update immediately.
 
-EXAMPLE examples/docs/grammar/composition/concat/mapped-checkpoints.json height=320 spechidden
+EXAMPLE examples/docs/grammar/composition/concat/mapped-checkpoints.json height=150 spechidden
 
 SCHEMA NavigationMapping
 
