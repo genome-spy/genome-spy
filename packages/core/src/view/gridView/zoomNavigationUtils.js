@@ -33,14 +33,25 @@ export function getZoomInteractionTarget(view, point, coords) {
  * Finds all zoomable positional resolutions in a subtree.
  *
  * @param {View} view
+ * @param {import("../layout/point.js").default} [point]
  * @returns {Record<import("../../spec/channel.js").PrimaryPositionalChannel, Set<import("../../scales/scaleResolution.js").default>>}
  */
-export function getZoomableResolutions(view) {
+export function getZoomableResolutions(view, point) {
     /** @type {Record<import("../../spec/channel.js").PrimaryPositionalChannel, Set<import("../../scales/scaleResolution.js").default>>} */
     const resolutions = {
         x: new Set(),
         y: new Set(),
     };
+
+    if (point && view instanceof UnitView && view.navigationEdge) {
+        // Nodes are in physical order, even when the channels are reversed.
+        const axis = view.neighborScales.has("x") ? "x" : "y";
+        const p = view.layoutCoords.normalizePoint(point.x, point.y);
+        const side = axis === "x" ? p.y : p.x;
+        const node = view.navigationEdge.nodes[side < 0.5 ? 0 : 1];
+        resolutions[axis].add(node.resolution);
+        return resolutions;
+    }
 
     // Find all resolutions (scales) that are candidates for zooming
     view.visit((v) => {

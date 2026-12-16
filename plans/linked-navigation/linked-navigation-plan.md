@@ -179,7 +179,8 @@ the reference unchanged. Direct navigation via search or the embedding API
 has the same authority as a gesture. Use ordered commands, never a race
 between notifications. An event targeting more than one node of the same
 component should select one driver once, using the hit plot then reference
-order to break ties. Retain the existing hit testing on a connector itself.
+order to break ties. On a mapped connector, the nearer plot drives
+the gesture. Choose it at pointer-down and keep it for the entire drag.
 
 **Bounds.** Fit a direct request to its driver's calibrated extent before
 mapping, including initialization, reset, restore and API calls. Keep the span

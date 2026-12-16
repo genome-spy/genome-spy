@@ -1,6 +1,8 @@
 import { loadSharedExampleSpec } from "../spec/exampleFiles.js";
 import { createRootGenomeStore } from "../genome/rootGenomeConfig.js";
 import { mappedRange } from "../rendering/mappedRange.js";
+import { getZoomableResolutions } from "./gridView/zoomNavigationUtils.js";
+import Point from "./layout/point.js";
 import UnitView from "./unitView.js";
 
 import Animator from "../utils/animator.js";
@@ -91,7 +93,18 @@ test("horizontal connectors can borrow the primary position from the right", asy
         },
         ConcatView
     );
-    await root.children[0].getScaleResolution("y").zoomTo([2, 8]);
+    renderToLayout(root);
+    const [left, connector, right] = root.children;
+    const box = connector.layoutCoords;
+    const y = box.y + box.height / 2;
+    expect(
+        getZoomableResolutions(connector, new Point(box.x + 1, y)).y
+    ).toEqual(new Set([left.getScaleResolution("y")]));
+    expect(
+        getZoomableResolutions(connector, new Point(box.x + box.width - 1, y)).y
+    ).toEqual(new Set([right.getScaleResolution("y")]));
+
+    await left.getScaleResolution("y").zoomTo([2, 8]);
     expect(root.children[2].getScaleResolution("y").getDomain()).toEqual([
         20, 80,
     ]);

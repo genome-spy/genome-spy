@@ -316,6 +316,10 @@ endpoint explicitly with [`project`](../conditional-encoding.md), for example
 ### Mapping navigation between plots
 
 Add `"mapNavigation": true` to a connector to pan and zoom from either plot.
+You can also drag or zoom anywhere on the connector. The nearer plot drives
+the gesture. A drag keeps controlling the same plot even if the pointer
+crosses the midpoint.
+
 The connector's rows tell GenomeSpy which positions correspond. In this
 synthetic linkage disequilibrium (LD) example, unevenly spaced genomic
 positions correspond to evenly spaced matrix columns. Zoom in on the cluster

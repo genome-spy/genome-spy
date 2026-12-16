@@ -1877,7 +1877,7 @@ export default class GridView extends ContainerView {
                         this.#propagateZoomInteraction(
                             event,
                             target.coords,
-                            getZoomableResolutions(target.view),
+                            getZoomableResolutions(target.view, event.point),
                             pointedChild
                         );
                     }
@@ -1926,7 +1926,10 @@ export default class GridView extends ContainerView {
             return;
         }
 
-        const zoomableResolutions = getZoomableResolutions(target.view);
+        const zoomableResolutions = getZoomableResolutions(
+            target.view,
+            event.point
+        );
         if (
             Object.values(zoomableResolutions).some(
                 (resolutions) => resolutions.size > 0
