@@ -22,10 +22,10 @@ function tangents(x, y) {
 }
 
 /** Include calibrated bounds once, keeping the data columns in draw order.
- * @param {Float64Array} a @param {Float64Array} b
+ * @param {Float64Array[]} columns
  * @param {number[][]} bounds @param {boolean} cubic
  */
-export function createMapping(a, b, bounds, cubic) {
+export function createMapping([a, b], bounds, cubic) {
     const x = new Float64Array(a.length + 2),
         y = new Float64Array(x.length);
     let n = 0;

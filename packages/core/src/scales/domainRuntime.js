@@ -246,10 +246,7 @@ export default class DomainRuntime {
                     this.#renderRequested ||= operation.render;
                 }
                 this.#state.set(plan.state);
-                if (
-                    (update.type === "frame" || update.type === "finish") &&
-                    update.id === previous.transition?.id
-                )
+                if ("id" in update && update.id === previous.transition?.id)
                     this.onFrame?.(update.type === "finish");
                 else if (
                     update.type === "navigate" &&

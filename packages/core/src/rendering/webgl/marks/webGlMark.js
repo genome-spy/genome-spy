@@ -1502,9 +1502,7 @@ export default class WebGLMark {
         const arr = [0, 0];
 
         drawWithRangeEntry = (rangeEntry) => {
-            const range =
-                this.unitView.navigationEdge &&
-                mappedRange(this.unitView, rangeEntry.count);
+            const range = mappedRange(this.unitView, rangeEntry.count);
             if (range) {
                 if (range[1] > range[0])
                     drawWithOrderPass(

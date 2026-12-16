@@ -239,12 +239,14 @@ export default class ScaleResolution {
                 this.#viewContext.animator.requestRender();
             },
             onDomainChange: (domain) => {
-                void this.#commitDomainUpdate({ type: "set", domain });
+                if (this.navigation)
+                    void this.#navigateMapped(/** @type {number[]} */ (domain));
+                else void this.#domainRuntime.update({ type: "set", domain });
             },
             onViewportChange: (viewport) => {
                 // Imperative setters publish exact state; navigation commands
                 // apply gesture limits separately.
-                void this.#commitDomainUpdate({
+                void this.#domainRuntime.update({
                     type: "navigate",
                     target: { viewport: copyViewport(viewport) },
                     duration: 0,
@@ -260,10 +262,17 @@ export default class ScaleResolution {
             getLinkedExtent: () => this.navigation?.extent,
             getScale: () => this.#scaleManager.scale ?? this.getScale(),
             navigate: (target, duration, renderImmediately = false) =>
-                this.#commitDomainUpdate(
-                    { type: "navigate", target, duration },
-                    !renderImmediately
-                ),
+                this.navigation && "domain" in target
+                    ? this.#navigateMapped(
+                          /** @type {number[]} */ (target.domain),
+                          duration,
+                          renderImmediately,
+                          !renderImmediately
+                      )
+                    : this.#domainRuntime.update(
+                          { type: "navigate", target, duration },
+                          !renderImmediately
+                      ),
             renderImmediately: () => this.#domainRuntime.renderImmediately(),
             getInitialDomainSnapshot: () =>
                 /** @type {number[]} */ (this.#domainState.initialReference),
@@ -516,12 +525,6 @@ export default class ScaleResolution {
         if (this.#zoomRevisionRef)
             this.#zoomRevisionRef.set(this.#zoomRevisionRef.get() + 1);
         for (const listener of this.#zoomExtentListeners) listener();
-    }
-
-    get navigationReady() {
-        // Raster dimensions do not contribute a data domain. Their explicit
-        // bounds can be used without waiting for a collector contribution.
-        return this.getFullExtentRef().get().ready;
     }
 
     /** @param {number[]} domain */
@@ -1432,37 +1435,16 @@ export default class ScaleResolution {
             this.#scaleManager.configureMapping(props);
     }
 
-    /**
-     * @param {import("./domainLifecycle.js").DomainUpdate} update
-     * @param {boolean} [requestRender]
-     */
-    #commitDomainUpdate(update, requestRender = true) {
-        if (this.navigation) {
-            if (update.type === "set")
-                return this.navigateMapped(
-                    /** @type {number[]} */ (update.domain)
-                );
-            if (update.type === "navigate" && "domain" in update.target)
-                return this.navigateMapped(
-                    /** @type {number[]} */ (update.target.domain),
-                    update.duration,
-                    !requestRender,
-                    requestRender
-                );
-        }
-        return this.#domainRuntime.update(update, requestRender);
-    }
-
     /** Restore the saved target without damping or a second interval conversion.
      * @param {NumericDomain | ComplexDomain} domain */
     restoreMappedDomain(domain) {
-        return this.navigateMapped(
+        return this.#navigateMapped(
             this.#interactionController.normalizeInterval(domain)
         );
     }
 
     /** @param {number[]} domain @param {number} [duration] @param {boolean} [snap] @param {boolean} [render] */
-    navigateMapped(domain, duration = 0, snap = true, render = true) {
+    #navigateMapped(domain, duration = 0, snap = true, render = true) {
         if (
             domain.length !== 2 ||
             !domain.every(Number.isFinite) ||
@@ -1864,7 +1846,7 @@ export default class ScaleResolution {
         if (this.navigation) {
             const reference = this.navigation.reference.resolution;
             const changed = reference.isZoomed();
-            void reference.navigateMapped(reference.navigationReset);
+            void reference.#navigateMapped(reference.navigationReset);
             return changed;
         }
         return this.#interactionController.resetZoom();

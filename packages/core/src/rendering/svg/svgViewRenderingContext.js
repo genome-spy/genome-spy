@@ -563,10 +563,7 @@ export default class SvgViewRenderingContext extends ViewRenderingContext {
                 renderPass(passData, index === 1);
             }
         } else {
-            const range =
-                facet &&
-                mark.unitView.navigationEdge &&
-                mappedRange(mark.unitView, facet.length);
+            const range = facet && mappedRange(mark.unitView, facet.length);
             renderPass(
                 range
                     ? getFacetRowArray(facet).slice(range[0], range[1])

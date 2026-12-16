@@ -1,125 +1,26 @@
+import { clampRange } from "vega-util";
+import { endpointDirection } from "../view/neighborScale.js";
 import { lerpSmooth } from "../utils/animator.js";
 import { shallowArrayEquals } from "../utils/arrayUtils.js";
 import { createMapping } from "./navigationMapping.js";
 import ViewError from "../view/viewError.js";
-import { isHConcatSpec, isVConcatSpec } from "../view/viewSpecGuards.js";
+import { isLayerSpec } from "../view/viewSpecGuards.js";
 
 /** @typedef {import("./scaleResolution.js").default} Resolution */
 /** @typedef {import("../view/unitView.js").default} Unit */
 /** @typedef {import("../spec/view.js").NavigationMapping} Options */
 
-/** @param {Unit} unit @param {string} message */
-function invalid(unit, message) {
-    return new ViewError(
-        "Invalid mapNavigation. " + message,
-        unit
-    ).withSpecLocation(unit.spec, ["mapNavigation"]);
-}
-
 /** @param {Unit} unit */
 export function bindNavigation(unit) {
     if (!("mapNavigation" in unit.spec) || unit.spec.mapNavigation === false)
         return;
-    const parent = unit.layoutParent;
-    const vertical = parent && isVConcatSpec(parent.spec);
-    if (!parent || (!vertical && !isHConcatSpec(parent.spec)))
-        throw invalid(
-            unit,
-            "Expected a direct unit child of vconcat or hconcat."
-        );
-    const axis = vertical ? "x" : "y";
-    const second = vertical ? "x2" : "y2";
-    const a = unit.neighborScales.get(axis),
-        b = unit.neighborScales.get(second);
-    if (!a || !b || a.resolution === b.resolution)
-        throw invalid(
-            unit,
-            "Borrow opposite neighbors on " + axis + " and " + second + "."
-        );
-    const channels = /** @type {("x"|"x2"|"y"|"y2")[]} */ ([axis, second]);
-    const resolutions = [a.resolution, b.resolution];
-    const children = /** @type {import("../view/concatView.js").default} */ (
-        parent
-    ).children;
-    if (!children.includes(unit))
-        throw invalid(unit, "A connector must occupy a concat slot.");
-    if (children.indexOf(a.target) > children.indexOf(b.target)) {
-        channels.reverse();
-        resolutions.reverse();
-    }
-    for (const [i, r] of resolutions.entries()) {
-        const def = unit.mark.encoding[channels[i]];
-        if (
-            !("field" in def || "chrom" in def) ||
-            "condition" in def ||
-            "band" in def ||
-            "offset" in def
-        )
-            throw invalid(
-                unit,
-                "Expected unconditional fields at default band centers."
-            );
-        const scale = r.getScale();
-        const props = scale.props;
-        if (
-            !r.isZoomable() ||
-            !["index", "locus", "linear"].includes(scale.type) ||
-            r.hasGroupingGaps() ||
-            r.getLinkedSelectionDomainInfo() ||
-            !r.hasMappableDomain() ||
-            props.padding ||
-            props.paddingInner ||
-            props.paddingOuter ||
-            (props.align != null && props.align !== 0.5)
-        )
-            throw invalid(
-                unit,
-                "Expected zoomable linear, index or locus scales without grouping, padding or domain expressions."
-            );
-    }
-    const options = /** @type {Options} */ (
-        unit.spec.mapNavigation === true ? {} : unit.spec.mapNavigation
-    );
-    if (
-        !options ||
-        typeof options !== "object" ||
-        !["linear", "monotone"].includes(options.interpolate ?? "monotone") ||
-        (options.transition && options.transition.type !== "lerp")
-    )
-        throw invalid(
-            unit,
-            "Expected linear or monotone interpolation and a lerp transition or false."
-        );
-    if (
-        unit.getDomainSensitiveScaleChannels().size ||
-        unit.context.columnarBinding.sourceDependencies(unit).some((source) => {
-            const data = source.view.spec.data;
-            return data && "lazy" in data;
-        })
-    )
-        throw invalid(
-            unit,
-            "Use a complete, viewport-independent correspondence table."
-        );
-    const edge = new NavigationEdge(unit, resolutions, channels, options);
+    const options = /** @type {true|Options} */ (unit.spec.mapNavigation);
+    const edge = new NavigationEdge(unit, options === true ? {} : options);
     unit.navigationEdge = edge;
     unit.registerDisposer(() => edge.dispose());
     unit.registerDisposer(
         unit.getDataReadout().subscribeDomainChanges(() => edge.read())
     );
-}
-
-/** @param {number[]} domain @param {number[]} extent @param {boolean} band */
-function fit(domain, extent, band) {
-    const [a, b] = domain;
-    const width = Math.max(band ? 1 : 0, b - a);
-    if (width === b - a && a >= extent[0] && b <= extent[1]) return domain;
-    if (width >= extent[1] - extent[0]) return extent.slice();
-    const start = Math.max(
-        extent[0],
-        Math.min(extent[1] - width, a + (b - a - width) / 2)
-    );
-    return [start, start + width];
 }
 
 export class NavigationEdge {
@@ -129,43 +30,98 @@ export class NavigationEdge {
     /** @type {ReturnType<typeof createMapping>} */
     map;
 
-    /** Bounds used to build this edge, independent of other incident edges.
-     * @type {number[][]} */
-    bounds;
-
-    /** @param {Unit} unit @param {Resolution[]} resolutions @param {("x"|"x2"|"y"|"y2")[]} channels @param {Options} options */
-    constructor(unit, resolutions, channels, options) {
+    /** @param {Unit} unit @param {Options} options */
+    constructor(unit, options) {
         this.unit = unit;
+        // Neighbor binding already checked the concat, axis, and sibling slots.
+        if (!unit.layoutParent || isLayerSpec(unit.layoutParent.spec))
+            throw this.error(
+                "Expected a direct unit child of vconcat or hconcat."
+            );
+
+        const { neighborScales, mark, context } = unit;
+        const channels =
+            /** @type {import("../spec/channel.js").PositionalChannel[]} */ (
+                neighborScales.has("x") ? ["x", "x2"] : ["y", "y2"]
+            );
+        const direction = endpointDirection(mark.encoding, channels[0]);
+        if (direction === "below" || direction === "right") channels.reverse();
         this.channels = channels;
-        this.options = options;
-        const t = options.transition;
-        const half = t && t.halfLife;
-        this.timing =
-            t === false
-                ? undefined
-                : typeof half === "number"
-                  ? { center: half, span: half }
-                  : (half ?? { center: 28, span: 83 });
-        if (
-            this.timing &&
-            [this.timing.center, this.timing.span].some(
-                (v) => !Number.isFinite(v) || v <= 0
+        this.nodes = channels.map((channel) => {
+            const binding = neighborScales.get(channel);
+            if (!binding) throw this.error("Borrow both neighboring scales.");
+            const def = mark.encoding[channel];
+            if (
+                !("field" in def || "chrom" in def) ||
+                "condition" in def ||
+                "band" in def ||
+                "offset" in def
             )
+                throw this.error(
+                    "Use unconditional fields at default band centers."
+                );
+            const r = binding.resolution;
+            const { type, props } = r.getScale();
+            if (
+                !r.isZoomable() ||
+                !["index", "locus", "linear"].includes(type) ||
+                r.hasGroupingGaps() ||
+                r.getLinkedSelectionDomainInfo() ||
+                !r.hasMappableDomain() ||
+                props.padding ||
+                props.paddingInner ||
+                props.paddingOuter ||
+                (props.align ?? 0.5) !== 0.5
+            )
+                throw this.error(
+                    "Expected zoomable linear, index or locus scales without grouping, padding or domain expressions."
+                );
+            return r.navigation ?? new NavigationNode(r, context.animator);
+        });
+        const [left, right] = this.nodes;
+        if (left.resolution === right.resolution || left.connected().has(right))
+            throw this.error("Expected two independently navigable scales.");
+
+        if (
+            !options ||
+            typeof options !== "object" ||
+            !["linear", "monotone"].includes(options.interpolate ?? "monotone")
         )
-            throw invalid(unit, "Half-lives must be positive finite numbers.");
-        this.nodes = resolutions.map(
-            (r) => r.navigation ?? new NavigationNode(r, unit.context.animator)
-        );
-        if (this.nodes[0].connected().has(this.nodes[1]))
-            throw invalid(
-                unit,
-                "A navigation path already connects these scales."
+            throw this.error("Expected linear or monotone interpolation.");
+        this.cubic = options.interpolate !== "linear";
+        const transition = options.transition;
+        if (transition !== false) {
+            if (transition && transition.type !== "lerp")
+                throw this.error("Expected a lerp transition or false.");
+            const half = transition?.halfLife ?? { center: 28, span: 83 };
+            this.timing =
+                typeof half === "number" ? { center: half, span: half } : half;
+            const { center, span } = this.timing;
+            if (![center, span].every((v) => Number.isFinite(v) && v > 0))
+                throw this.error("Half-lives must be positive finite numbers.");
+        }
+
+        const lazy = context.columnarBinding
+            .sourceDependencies(unit)
+            .some(({ view }) => view.spec.data && "lazy" in view.spec.data);
+        if (lazy || unit.getDomainSensitiveScaleChannels().size)
+            throw this.error(
+                "Use a complete, viewport-independent correspondence table."
             );
         for (const node of this.nodes) {
             node.edges.add(this);
             node.resolution.navigation = node;
         }
-        selectReference(this.nodes[0]);
+        selectReference(left);
+    }
+
+    /** @param {string} message */
+    error(message) {
+        const error = new ViewError(
+            "Invalid mapNavigation. " + message,
+            this.unit
+        );
+        return error.withSpecLocation(this.unit.spec, ["mapNavigation"]);
     }
 
     dispose() {
@@ -183,7 +139,6 @@ export class NavigationEdge {
     suspend() {
         this.map = undefined;
         this.columns = undefined;
-        this.bounds = undefined;
         for (const node of this.nodes) {
             if (!node.edges.values().some((edge) => edge.map))
                 node.setExtent(undefined);
@@ -197,125 +152,95 @@ export class NavigationEdge {
     }
 
     read() {
+        const { unit, channels, nodes } = this;
+        const data = unit.getDataReadout();
+        const count = data.getItemCount();
+        if (!count) return this.suspend();
+        const previous = this.map;
+        this.map = undefined;
         try {
-            this.readPairs();
+            for (const id of data.getFacetIds())
+                if (id) throw this.error("Faceted connectors are unsupported.");
+            const [a, b] = channels.map((c) => unit.getDataAccessor(c));
+            const columns = channels.map(() => new Float64Array(count));
+            let i = 0;
+            /** @param {number} k @param {unknown} value */
+            const put = (k, value) => {
+                const column = columns[k];
+                const channel = channels[k];
+                if (typeof value !== "number" || !Number.isFinite(value))
+                    throw this.error(
+                        `Expected a finite ${channel} at row ${i + 1}.`
+                    );
+                column[i] = nodes[k].band ? Math.floor(value) + 0.5 : value;
+                if (i && column[i] <= column[i - 1])
+                    throw this.error(
+                        `Expected increasing ${channel} positions at row ${i + 1}.`
+                    );
+            };
+            // Returning no match skips row materialization.
+            /** @type {(x:unknown,y:unknown)=>undefined} */
+            const readPair = (x, y) => {
+                put(0, x);
+                put(1, y);
+                i++;
+            };
+            data.visitMatchingFacetRows(undefined, a, b, readPair, () => {});
+            if (count < 2) return this.suspend();
+            this.columns = columns;
+            if (this.refresh(previous)) nodes[0].align();
         } catch (error) {
             this.suspend();
             throw error;
         }
     }
 
-    readPairs() {
-        const data = this.unit.getDataReadout();
-        this.columns = undefined;
-        const previous = this.map;
-        this.map = undefined;
-        const count = data.getItemCount();
-        if (count < 2) this.suspend();
-        if (!count) return;
-        for (const id of data.getFacetIds())
-            if (id)
-                throw invalid(this.unit, "Faceted connectors are unsupported.");
-        const [a, b] = this.channels.map((c) => this.unit.getDataAccessor(c));
-        const values = [new Float64Array(count), new Float64Array(count)];
-        let i = 0;
-        data.visitMatchingFacetRows(
-            undefined,
-            a,
-            b,
-            (x, y) => {
-                for (let k = 0; k < 2; k++) {
-                    const v = k ? y : x;
-                    const column = values[k];
-                    if (typeof v !== "number" || !Number.isFinite(v))
-                        throw invalid(
-                            this.unit,
-                            "Expected a finite " +
-                                this.channels[k] +
-                                " at row " +
-                                (i + 1)
-                        );
-                    column[i] = this.nodes[k].band ? Math.floor(v) + 0.5 : v;
-                    if (i && column[i] <= column[i - 1])
-                        throw invalid(
-                            this.unit,
-                            `Expected increasing ${this.channels[k]} positions at rows ${i} and ${i + 1}.`
-                        );
-                }
-                i++;
-                return /** @type {undefined} */ (undefined);
-            },
-            () => {}
-        );
-        if (count < 2) return;
-        this.columns = values;
-        if (this.refresh(previous)) this.nodes[0].align();
-    }
     /** @param {ReturnType<typeof createMapping>} [previous] */
-    refresh(previous) {
+    refresh(previous = this.map) {
+        const { nodes, columns } = this;
+        // Explicit raster bounds are ready even without a collector domain.
         if (
-            !this.columns ||
-            this.nodes.some((n) => !n.resolution.navigationReady)
-        )
-            return;
-        const bounds = this.nodes.map((n, i) => {
-            const extent = n.resolution.configuredZoomExtent;
-            if (extent.every(Number.isFinite) && extent[0] < extent[1])
-                return extent;
-            const column = this.columns[i];
-            if (
-                n.resolution.getResolvedScaleType() === "index" &&
-                (!Number.isFinite(extent[0]) || !Number.isFinite(extent[1])) &&
-                (this.map || column.every((v, j) => v === j + 0.5))
-            ) {
-                const limit = [0, column.length];
-                for (const other of n.edges) {
-                    if (
-                        other !== this &&
-                        other.map &&
-                        !shallowArrayEquals(
-                            other.bounds[other.nodes.indexOf(n)],
-                            limit
-                        )
-                    )
-                        throw invalid(
-                            this.unit,
-                            "Conflicting dense index extents on a shared scale."
-                        );
-                }
-                return limit;
-            }
-            throw invalid(
-                this.unit,
-                "Supply a finite zoom extent or complete dense index."
-            );
-        });
-        if (
-            this.map &&
-            bounds.every((extent, i) =>
-                shallowArrayEquals(extent, this.bounds[i])
-            )
+            !columns ||
+            nodes.some((n) => !n.resolution.getFullExtentRef().get().ready)
         )
             return false;
-        previous ??= this.map;
+
+        const bounds = nodes.map(({ resolution, edges }, i) => {
+            const extent = resolution.configuredZoomExtent;
+            const finite = extent.every(Number.isFinite);
+            if (finite && extent[0] < extent[1]) return extent;
+            const column = columns[i];
+            if (
+                resolution.getResolvedScaleType() !== "index" ||
+                finite ||
+                (!this.map && !column.every((v, j) => v === j + 0.5))
+            )
+                throw this.error(
+                    "Supply a finite zoom extent or complete dense index."
+                );
+            for (const edge of edges)
+                if (
+                    edge !== this &&
+                    edge.map &&
+                    edge.columns[0].length !== column.length
+                )
+                    throw this.error(
+                        "Conflicting dense index extents on a shared scale."
+                    );
+            return [0, column.length];
+        });
+
         this.map = undefined;
-        const forward = this.nodes[0]
-            .connected(true)
-            .has(this.nodes[0].reference);
-        const changed = this.nodes[forward ? 1 : 0];
+        const forward =
+            previous && nodes[0].connected(true).has(nodes[0].reference);
         try {
-            this.map = createMapping(
-                this.columns[0],
-                this.columns[1],
-                bounds,
-                this.options.interpolate !== "linear"
-            );
+            this.map = createMapping(columns, bounds, this.cubic);
         } catch (error) {
-            throw invalid(this.unit, error.message);
+            throw this.error(error.message);
         }
-        this.bounds = bounds;
-        this.nodes.forEach((n, i) => n.setExtent(bounds[i]));
+        nodes.forEach((n, i) => n.setExtent(bounds[i]));
         // Preserve a moving window when its rank system changes.
+        const changed = nodes[forward ? 1 : 0];
         if (previous && changed.motion) {
             const rebased = changed
                 .domain()
@@ -329,11 +254,22 @@ export class NavigationEdge {
 /** Choose a stable reference in authored plot order, independent of load order.
  * @param {NavigationNode} root */
 function selectReference(root) {
-    const nodes = root.connected();
-    const plot = root.edges.values().next().value.unit;
-    const views = plot.getLayoutAncestors().at(-1).getDescendants();
-    const order = Array.from(nodes).sort(
-        (a, b) => a.priority() - b.priority() || a.order(views) - b.order(views)
+    /** @type {Map<import("../view/view.js").default, NavigationNode>} */
+    const plots = new Map();
+    for (const node of root.connected()) {
+        for (const edge of node.edges) {
+            const channel = edge.channels[edge.nodes.indexOf(node)];
+            plots.set(edge.unit.neighborScales.get(channel).target, node);
+        }
+    }
+    const [plot] = plots.keys();
+    /** @type {Set<NavigationNode>} */
+    const ordered = new Set();
+    for (const view of plot.getLayoutAncestors().at(-1).getDescendants()) {
+        if (plots.has(view)) ordered.add(plots.get(view));
+    }
+    const order = Array.from(ordered).sort(
+        (a, b) => a.priority() - b.priority()
     );
     for (const [rank, node] of order.entries()) {
         node.reference = order[0];
@@ -391,9 +327,7 @@ export class NavigationNode {
     }
 
     getTargetDomain() {
-        return this.target
-            ? this.resolution.toComplexDomain(this.target)
-            : this.resolution.getComplexDomain();
+        return this.resolution.toComplexDomain(this.target ?? this.domain());
     }
 
     isZoomed() {
@@ -426,30 +360,20 @@ export class NavigationNode {
 
     // All incident mappings must use the new extent before propagation.
     refresh() {
+        const extent = this.resolution.configuredZoomExtent;
+        const rebuild =
+            this.extent &&
+            extent.every(Number.isFinite) &&
+            !shallowArrayEquals(extent, this.extent);
         let changed = false;
-        for (const edge of this.edges) if (edge.refresh()) changed = true;
+        for (const edge of this.edges)
+            if ((rebuild || !edge.map) && edge.refresh()) changed = true;
         if (changed) this.align();
     }
 
     priority() {
-        return this.resolution.name
-            ? this.resolution.implicitName === this.resolution.name
-                ? 1
-                : 0
-            : 2;
-    }
-
-    /** @param {import("../view/view.js").default[]} views */
-    order(views) {
-        let first = Infinity;
-        for (const edge of this.edges) {
-            const channel = edge.channels[edge.nodes.indexOf(this)];
-            first = Math.min(
-                first,
-                views.indexOf(edge.unit.neighborScales.get(channel).target)
-            );
-        }
-        return first;
+        const { name, implicitName } = this.resolution;
+        return !name ? 2 : name === implicitName ? 1 : 0;
     }
 
     domain() {
@@ -467,9 +391,16 @@ export class NavigationNode {
         return nodes;
     }
 
-    /** @param {number[]} domain */
-    fit(domain) {
-        return this.extent ? fit(domain, this.extent, this.band) : domain;
+    /** @param {number[]} domain @param {boolean} [band] */
+    fit(domain, band = this.band) {
+        if (!this.extent) return domain;
+        const [min, max] = this.extent;
+        const [a, b] = domain;
+        if (band && b - a < 1) {
+            const center = (a + b) / 2;
+            return clampRange([center - 0.5, center + 0.5], min, max);
+        }
+        return a >= min && b <= max ? domain : clampRange(domain, min, max);
     }
 
     /** Walk a tree once, passing the raw projection through intermediate plots.
@@ -527,7 +458,7 @@ export class NavigationNode {
         // A shrinking extent may exclude the previous request completely.
         // Slide it into bounds without widening a sub-column raw projection.
         const interval = source.raw
-            ? fit(source.raw, source.extent, false)
+            ? source.fit(source.raw, false)
             : source.fit(source.domain());
         source.walk(interval, (node, raw, edge) => {
             if (!node.motion) node.incoming = edge;
@@ -572,17 +503,13 @@ export class NavigationNode {
         const [a, b] = this.domain(),
             [c, d] = this.target;
         if (!(b > a)) return this.follow();
-        const center = lerpSmooth(
-            (a + b) / 2,
-            (c + d) / 2,
-            dt,
-            this.motion.center
-        );
+        const goal = (c + d) / 2;
+        const center = lerpSmooth((a + b) / 2, goal, dt, this.motion.center);
         const width = Math.exp(
             lerpSmooth(Math.log(b - a), Math.log(d - c), dt, this.motion.span)
         );
         if (
-            Math.abs(width - (d - c)) + Math.abs(center - (c + d) / 2) <
+            Math.abs(width - (d - c)) + Math.abs(center - goal) <
             Math.max((d - c) * 0.0001, Math.abs(center) * Number.EPSILON * 4)
         ) {
             this.follow();

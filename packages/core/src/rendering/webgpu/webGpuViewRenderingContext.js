@@ -575,9 +575,7 @@ export default class WebGpuViewRenderingContext extends ViewRenderingContext {
 
         let firstInstance = range.firstInstance;
         let instanceCount = range.instanceCount;
-        const mapped =
-            state.mark.unitView.navigationEdge &&
-            mappedRange(state.mark.unitView, instanceCount);
+        const mapped = mappedRange(state.mark.unitView, instanceCount);
         if (mapped) {
             firstInstance += mapped[0];
             instanceCount = mapped[1] - mapped[0];
