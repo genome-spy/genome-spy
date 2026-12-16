@@ -1,3 +1,4 @@
+import { mappedRange } from "../mappedRange.js";
 import { peek } from "../../utils/arrayUtils.js";
 import ViewRenderingContext from "../../view/renderingContext/viewRenderingContext.js";
 import {
@@ -574,7 +575,14 @@ export default class WebGpuViewRenderingContext extends ViewRenderingContext {
 
         let firstInstance = range.firstInstance;
         let instanceCount = range.instanceCount;
-        if (state.xQueryEnabled && range.xIndex) {
+        const mapped =
+            state.mark.unitView.navigationEdge &&
+            mappedRange(state.mark.unitView, instanceCount);
+        if (mapped) {
+            firstInstance += mapped[0];
+            instanceCount = mapped[1] - mapped[0];
+            if (!instanceCount) return undefined;
+        } else if (state.xQueryEnabled && range.xIndex) {
             range.xIndex(
                 state.xQueryDomain[0],
                 state.xQueryDomain[1],

@@ -383,6 +383,21 @@ raster behavior. Run focused headless suites, renderer browser checks, schema
 and docs builds, workspace types, lint and release checks appropriate to the
 final diff. No changes to the live demo are required by this plan.
 
+### Rendering implementation notes
+
+Only clipped, constant-width straight and diagonal links with default offsets
+use the range hint. Other geometry, clamping, reversed scales, sample facets
+and incompatible row counts fall back to unrestricted drawing. SVG indexes
+the same cached facet array as Canvas. The first export can still materialize
+every row. The WebGL and WebGPU paths retain complete instance buffers.
+
+For N correspondences, the two ordered columns and two bounded knot columns
+retain 32N + 32 bytes of typed array storage. Cubic tangents add at most
+8N + 16 bytes, for about 391 KiB at 10,000 rows, excluding the existing
+readout, renderer buffers and object overhead. The browser test zooms to ten
+units out of 10,000 and checks the picked record and SVG output on all three
+interactive backends.
+
 ## Alternatives, removal and decisions to validate
 
 [Vega-Lite scale binding](https://vega.github.io/vega-lite/docs/bind.html)

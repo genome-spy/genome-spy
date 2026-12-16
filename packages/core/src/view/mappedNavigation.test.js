@@ -1,3 +1,6 @@
+import { mappedRange } from "../rendering/mappedRange.js";
+import UnitView from "./unitView.js";
+import { renderToLayout } from "./testUtils.js";
 import Animator from "../utils/animator.js";
 import { createHeadlessEngine } from "./testUtils.js";
 import { createTopLevelDatasetApi } from "./viewMutationApi.js";
@@ -245,4 +248,35 @@ test("a moving follower can take over and disposal cancels queued frames", async
     expect(b.getDomain()).toEqual([30, 60]);
     view.disposeSubtree();
     expect(animator.transitions).toHaveLength(0);
+});
+
+test("draws include crossings between disjoint displayed endpoint windows", async () => {
+    const root = await createAndInitialize(
+        {
+            width: 500,
+            resolve: { scale: { x: "independent" } },
+            vconcat: [
+                plot(1000),
+                {
+                    ...link(),
+                    mark: { type: "link", linkShape: "diagonal" },
+                    data: {
+                        values: Array.from({ length: 1000 }, (_, i) => ({
+                            a: i,
+                            b: i,
+                        })),
+                    },
+                },
+                plot(1000),
+            ],
+        },
+        ConcatView
+    );
+    renderToLayout(root);
+    const unit = root.children[1];
+    if (!(unit instanceof UnitView)) throw new Error("Missing connector");
+    // Simulate the two display windows while the follower is still moving.
+    root.children[0].getScaleResolution("x").applyMappedDomain([10, 20]);
+    root.children[2].getScaleResolution("x").applyMappedDomain([80, 90]);
+    expect(mappedRange(unit, 1000)).toEqual([10, 91]);
 });

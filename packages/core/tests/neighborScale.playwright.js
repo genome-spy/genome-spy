@@ -184,3 +184,78 @@ for (const renderer of ["webgl", "webgpu", "canvas"]) {
         }
     });
 }
+
+for (const renderer of ["webgl", "webgpu", "canvas"]) {
+    test(`mapped links preserve row identity after a narrow zoom in ${renderer}`, async ({
+        playwright,
+        baseURL,
+    }) => {
+        const browser = await launchRendererBrowser(playwright, renderer);
+        try {
+            const page = await browser.newPage();
+            await page.route("**/scale-fixture", (route) =>
+                route.fulfill({
+                    contentType: "text/html",
+                    body: "<body style='margin:0'><div id='host'></div></body>",
+                })
+            );
+            await page.goto(new URL("/scale-fixture", baseURL).href);
+            const plot = {
+                ...spec.vconcat[0],
+                encoding: {
+                    x: {
+                        ...spec.vconcat[0].encoding.x,
+                        scale: { domain: [0, 10000], zoom: true, nice: false },
+                    },
+                },
+                data: { values: [] },
+            };
+            const bridge = {
+                ...spec.vconcat[1],
+                mark: { type: "link", linkShape: "diagonal", size: 4 },
+                mapNavigation: true,
+                data: {
+                    values: Array.from({ length: 10000 }, (_, n) => ({ n })),
+                },
+            };
+            await page.evaluate(launchBrowserFixture, {
+                renderer,
+                spec: {
+                    ...spec,
+                    vconcat: [plot, bridge, { ...plot, name: "lower" }],
+                },
+            });
+            const result = await page.evaluate(async () => {
+                const api = globalThis.browserFixture;
+                const root = api.debug.getViewRoot();
+                await root
+                    .findDescendantByName("upper")
+                    .getScaleResolution("x")
+                    .zoomTo([4995, 5005], { renderImmediately: true });
+                const { blob } = await api.imageExport.svg();
+                const svg = new globalThis.DOMParser().parseFromString(
+                    await blob.text(),
+                    "image/svg+xml"
+                );
+                const hit = await api.views
+                    .get({ scope: [], view: "bridge" })
+                    .marks.pick({ x: 150, y: 70 });
+                return {
+                    domain: root
+                        .findDescendantByName("lower")
+                        .getScaleResolution("x")
+                        .getDomain(),
+                    n: hit.hit?.datum.n,
+                    paths: svg.querySelectorAll('[data-name="bridge"] path')
+                        .length,
+                };
+            });
+            expect(result.domain).toEqual([4995, 5005]);
+            expect(result.n).toBe(5000);
+            expect(result.paths).toBeGreaterThan(0);
+            expect(result.paths).toBeLessThan(20);
+        } finally {
+            await browser.close();
+        }
+    });
+}
