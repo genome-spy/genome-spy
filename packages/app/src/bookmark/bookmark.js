@@ -35,7 +35,7 @@ export function resetToDefaultState(app) {
         .values()) {
         if (
             scaleResolution.isZoomable() &&
-            !scaleResolution.navigationPersistence?.rank
+            !scaleResolution.navigationPersistence?.followerOf
         ) {
             scaleResolution.resetZoom();
         }

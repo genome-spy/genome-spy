@@ -40,10 +40,8 @@ export class NavigationEdge {
             );
 
         const { neighborScales, mark, context } = unit;
-        const channels =
-            /** @type {import("../spec/channel.js").PositionalChannel[]} */ (
-                neighborScales.has("x") ? ["x", "x2"] : ["y", "y2"]
-            );
+        /** @type {import("../spec/channel.js").PositionalChannel[]} */
+        const channels = neighborScales.has("x") ? ["x", "x2"] : ["y", "y2"];
         const direction = endpointDirection(mark.encoding, channels[0]);
         if (direction === "below" || direction === "right") channels.reverse();
         this.channels = channels;
@@ -82,17 +80,9 @@ export class NavigationEdge {
         if (left.resolution === right.resolution || left.connected().has(right))
             throw this.error("Expected two independently navigable scales.");
 
-        if (
-            !options ||
-            typeof options !== "object" ||
-            !["linear", "monotone"].includes(options.interpolate ?? "monotone")
-        )
-            throw this.error("Expected linear or monotone interpolation.");
         this.cubic = options.interpolate !== "linear";
-        const transition = options.transition;
+        const { transition } = options;
         if (transition !== false) {
-            if (transition && transition.type !== "lerp")
-                throw this.error("Expected a lerp transition or false.");
             const half = transition?.halfLife ?? { center: 28, span: 83 };
             this.timing =
                 typeof half === "number" ? { center: half, span: half } : half;
@@ -117,11 +107,9 @@ export class NavigationEdge {
 
     /** @param {string} message */
     error(message) {
-        const error = new ViewError(
-            "Invalid mapNavigation. " + message,
-            this.unit
-        );
-        return error.withSpecLocation(this.unit.spec, ["mapNavigation"]);
+        const { unit } = this;
+        const error = new ViewError(`Invalid mapNavigation. ${message}`, unit);
+        return error.withSpecLocation(unit.spec, ["mapNavigation"]);
     }
 
     dispose() {
@@ -263,22 +251,16 @@ function selectReference(root) {
         }
     }
     const [plot] = plots.keys();
-    /** @type {Set<NavigationNode>} */
-    const ordered = new Set();
+    /** @type {NavigationNode} */
+    let reference;
     for (const view of plot.getLayoutAncestors().at(-1).getDescendants()) {
-        if (plots.has(view)) ordered.add(plots.get(view));
+        const node = plots.get(view);
+        if (node && (!reference || node.priority() < reference.priority()))
+            reference = node;
     }
-    const order = Array.from(ordered).sort(
-        (a, b) => a.priority() - b.priority()
-    );
-    for (const [rank, node] of order.entries()) {
-        node.reference = order[0];
-        node.rank = rank;
-    }
+    for (const node of plots.values()) node.reference = reference;
 }
 
-// Sequence only compares commands within the same connected component.
-let sequence = 0;
 export class NavigationNode {
     /** @type {Set<NavigationEdge>} */
     edges = new Set();
@@ -301,8 +283,6 @@ export class NavigationNode {
     /** @type {{center:number,span:number}} */
     motion;
 
-    rank = 0;
-
     /** @type {Set<()=>void>} */
     #listeners = new Set();
 
@@ -322,8 +302,8 @@ export class NavigationNode {
             for (const listener of this.#listeners) listener();
     }
 
-    get referenceScale() {
-        return this.reference.resolution;
+    get followerOf() {
+        return this === this.reference ? undefined : this.reference.resolution;
     }
 
     getTargetDomain() {
@@ -339,7 +319,6 @@ export class NavigationNode {
             : this.resolution.isZoomed();
     }
 
-    stamp = 0;
     lastTime = 0;
     animated = false;
 
@@ -422,10 +401,8 @@ export class NavigationNode {
 
     /** @param {number[]} domain @param {boolean} snap @param {boolean} animated */
     drive(domain, snap, animated) {
-        const stamp = ++sequence;
         this.walk(domain, (node, raw, edge) => {
             node.incoming = edge;
-            node.stamp = stamp;
             node.setTarget(raw);
             if (node.animated && edge)
                 node.resolution.applyMappedDomain(node.domain());
@@ -444,30 +421,27 @@ export class NavigationNode {
         if (finished) this.animated = false;
     }
 
-    /** Rejoin ready paths using the latest command. Equal stamps prefer the reference. */
+    // A disconnected follower can navigate locally until the reference reaches it again.
     align() {
-        let source = /** @type {NavigationNode} */ (this);
-        for (const node of this.connected(true)) {
-            if (
-                node.stamp > source.stamp ||
-                (node.stamp === source.stamp && node === this.reference)
-            )
-                source = node;
-        }
-        if (!source.stamp && source !== this.reference) return;
+        const source = this.reference;
+        if (this !== source && !this.connected(true).has(source)) return;
         // A shrinking extent may exclude the previous request completely.
         // Slide it into bounds without widening a sub-column raw projection.
         const interval = source.raw
             ? source.fit(source.raw, false)
             : source.fit(source.domain());
         source.walk(interval, (node, raw, edge) => {
-            if (!node.motion) node.incoming = edge;
-            node.stamp = source.stamp;
             node.setTarget(raw);
-            if (node.motion && edge) node.follow(edge);
-            else if (node.motion) return;
-            else if (!shallowArrayEquals(node.domain(), node.target))
-                node.follow();
+            // Scheduled damping reads the new target on its next frame.
+            if (node.motion || (node.animated && !edge)) return;
+            node.incoming = edge;
+            if (
+                !node.animated &&
+                shallowArrayEquals(node.domain(), node.target)
+            )
+                return;
+            node.animated = false;
+            node.follow();
         });
     }
 

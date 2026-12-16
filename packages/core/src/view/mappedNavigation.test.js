@@ -122,7 +122,7 @@ test("a named reference resets the chain and all plots can drive", async () => {
     expect(a.getDomain()).toEqual([0, 10]);
     expect(c.getDomain()).toEqual([0, 1000]);
 });
-test("a hidden connector can suspend and rejoin after reset", async () => {
+test("a hidden connector rejoins from the reference despite later local input", async () => {
     const root = await createAndInitialize(
         {
             datasets: {
@@ -154,6 +154,8 @@ test("a hidden connector can suspend and rejoin after reset", async () => {
     expect(a.getDomain()[0]).toBeCloseTo(1);
     expect(c.getDomain()[0]).toBeCloseTo(20);
     b.resetZoom();
+    await c.zoomTo([300, 500]);
+    expect(c.getDomain()).toEqual([300, 500]);
     datasets.set("pairs", [
         { a: 20, b: 200 },
         { a: 80, b: 800 },

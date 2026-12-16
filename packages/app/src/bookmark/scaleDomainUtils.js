@@ -3,7 +3,7 @@
  * @returns {boolean}
  */
 export function shouldSerializeScaleDomain(scaleResolution) {
-    if (scaleResolution.navigationPersistence?.rank) return false;
+    if (scaleResolution.navigationPersistence?.followerOf) return false;
     const type = scaleResolution.getResolvedScaleType();
     if (type === "band" || type === "point") return false;
     const linkedDomainInfo = scaleResolution.getLinkedSelectionDomainInfo?.();
@@ -36,7 +36,7 @@ export function collectScaleDomains(genomeSpy, predicate) {
 }
 
 /** Older bookmarks may contain several positions for one component.
- * Choose the earliest eligible scale in reference order before issuing commands.
+ * Prefer the reference, falling back to the first saved follower.
  * @param {Map<string,import("@genome-spy/core/scales/scaleResolution.js").default>} named
  * @param {Record<string,any>} saved */
 export async function restoreScaleDomains(named, saved) {
@@ -48,14 +48,9 @@ export async function restoreScaleDomains(named, saved) {
             console.warn("Cannot restore scale domain. Unknown name: " + name);
             continue;
         }
-        const key = scale.navigationPersistence?.referenceScale ?? scale;
-        const previous = commands.get(key);
-        if (
-            !previous ||
-            (scale.navigationPersistence?.rank ?? 0) <
-                (previous.scale.navigationPersistence?.rank ?? 0)
-        )
-            commands.set(key, { scale, domain });
+        const reference = scale.navigationPersistence?.followerOf ?? scale;
+        if (scale === reference || !commands.has(reference))
+            commands.set(reference, { scale, domain });
     }
     await Promise.all(
         commands

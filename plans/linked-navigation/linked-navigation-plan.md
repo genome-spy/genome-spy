@@ -149,7 +149,7 @@ in reference coordinates. Before retiring the old mapping, project any moving
 windows back through their old paths. Install new rows, lookup, extents and
 draw ranges together. Reproject the windows, then continue remaining motion.
 For a settled group derive every target directly from the preserved interval.
-Keep the driver and cancel superseded work. Only a change to the reference
+Realign from the reference and cancel superseded work. Only a change to the reference
 bounds can constrain the preserved interval. Use the existing dataflow
 revision and disposal rules for superseded or failed loads.
 
@@ -238,10 +238,8 @@ while an edge is unavailable. Propagate only along ready paths.
   the raw reference target. Invalidate its draw range and stop motion
   across the missing edge. Never use a stale map for new rows.
 - If B–C is unavailable, A–B still works and C can navigate locally. Apply
-  each command to the reachable plots. On reconnection propagate the latest
-  direct command since suspension, including reset or restore, once. Otherwise
-  use the preserved reference target or the initial reference domain. Resolve
-  precedence by command order, independent of publication order.
+  each command to the reachable plots. On reconnection align from the
+  reference target, even if a disconnected follower moved more recently.
 - A hidden connector still supplies data. Make it a required producer
   while retaining ordinary rendering visibility checks. Verify hidden
   startup and re-show through `genomeSpy/viewDataInit.js`.
@@ -282,16 +280,14 @@ if the shared ownership model changes.
   bundle the breaking interval migration in [#620](https://github.com/genome-spy/genome-spy/issues/620).
 - In `bookmark/bookmark.js`, replay actions and visibility as today, then
   group saved commands before applying them. Prefer a saved reference.
-  For older entries with only follower keys, select one in the same stable
-  priority order. Apply it at the saved scale and project to the reference
-  when reachable. Ignore competing follower entries regardless of key order.
+  For older entries with only follower keys, use the first known follower
+  in the saved object and project to the reference when reachable.
   Preserve unknown-key diagnostics. Reset once from the reference reset
   domain, even during motion. Keep existing behavior for unlinked scales.
 - Restore without damping or intermediate URL writes. Complete once the
   chosen scale has accepted its command. Never block App on a missing edge.
-  Until a disconnected driver's command can reach the reference, bookmarks
-  and URLs still describe the reference's own target. A subsequent reset
-  supersedes any deferred propagation.
+  Bookmarks and URLs describe the reference's target while disconnected.
+  Local follower commands expire when the connector returns.
 
 ## Rendering and scale
 
@@ -361,7 +357,7 @@ The feature remains opt-in.
 4. **Persist and demonstrate.** Integrate App bookmark and URL behavior.
    Test zero, one and several authored names, implicit names, competing old
    entries, capture during motion, a sub-column reference projection, reset
-   and deferred restore. Add a small synthetic LD example and a horizontal
+   and restore while disconnected. Add a small synthetic LD example and a horizontal
    non-genomic example under
    `examples/docs/grammar/composition/concat`. Document defaults, explicit
    stable reference naming, interpolation limits, and full-index requirements.

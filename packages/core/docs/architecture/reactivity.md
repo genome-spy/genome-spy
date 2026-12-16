@@ -28,9 +28,10 @@ correspondence or its bounds recalibrate the mapping.
 Direct navigation projects both interval edges through each reachable path.
 Every plot fits its own target and can smooth its display on the shared
 animator. Derived commands enter `DomainRuntime` directly so their publication
-cannot start another traversal. The stable reference controls initial alignment,
-reset and persistence. A gesture on any plot can take over from its current
-display. Disposing the connector detaches the edge and cancels pending motion.
+cannot start another traversal. The stable reference controls alignment on
+startup and reconnection, reset and persistence. A gesture on any plot can take
+over from its current display. Disposing the connector detaches the edge and
+cancels pending motion.
 
 ### Coherent synchronous updates
 

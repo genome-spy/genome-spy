@@ -96,7 +96,7 @@ describe("scaleDomainUtils", () => {
     });
 });
 
-test("bookmarks save the mapped target during motion and restore one domain in authored order", async () => {
+test("bookmarks save the mapped target during motion and prefer the reference or first saved follower", async () => {
     const animator = new Animator(() => {});
     animator.requestRender = () => {};
     const plot = (name, end) => ({
@@ -109,6 +109,14 @@ test("bookmarks save the mapped target during motion and restore one domain in a
             },
         },
     });
+    const connector = {
+        mark: "link",
+        mapNavigation: true,
+        encoding: {
+            x: { field: "a", scale: { neighbor: "above" } },
+            x2: { field: "b", scale: { neighbor: "below" } },
+        },
+    };
     const { view } = await createHeadlessEngine(
         {
             data: {
@@ -120,15 +128,18 @@ test("bookmarks save the mapped target during motion and restore one domain in a
             resolve: { scale: { x: "independent" } },
             vconcat: [
                 plot("first", 10),
+                connector,
+                plot("second", 100),
                 {
-                    mark: "link",
-                    mapNavigation: true,
-                    encoding: {
-                        x: { field: "a", scale: { neighbor: "above" } },
-                        x2: { field: "b", scale: { neighbor: "below" } },
+                    ...connector,
+                    data: {
+                        values: [
+                            { a: 20, b: 200 },
+                            { a: 80, b: 800 },
+                        ],
                     },
                 },
-                plot("second", 100),
+                plot("third", 1000),
             ],
         },
         { contextOptions: { animator } }
@@ -144,7 +155,7 @@ test("bookmarks save the mapped target during motion and restore one domain in a
     await restoreScaleDomains(named, { second: [30, 40], first: [2, 8] });
     expect(named.get("first").getDomain()).toEqual([2, 8]);
     expect(named.get("second").getDomain()).toEqual([20, 80]);
-    await restoreScaleDomains(named, { second: [40, 60] });
+    await restoreScaleDomains(named, { third: [400, 600], second: [30, 40] });
     expect(save().first[0]).toBeCloseTo(4);
     view.disposeSubtree();
 });

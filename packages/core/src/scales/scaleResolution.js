@@ -484,7 +484,7 @@ export default class ScaleResolution {
     navigation;
 
     /** Persist only the reference destination, even while the display is moving.
-     * @returns {Readonly<Pick<import("./mappedNavigation.js").NavigationNode, "rank"|"referenceScale"|"subscribeTarget"|"getTargetDomain"|"isZoomed">> | undefined}
+     * @returns {Readonly<Pick<import("./mappedNavigation.js").NavigationNode, "followerOf"|"subscribeTarget"|"getTargetDomain"|"isZoomed">> | undefined}
      */
     get navigationPersistence() {
         return this.navigation;

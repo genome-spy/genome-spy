@@ -351,6 +351,10 @@ SCHEMA NavigationMapping
 For initialization, reset and bookmarks, GenomeSpy prefers an explicitly
 named scale, then an automatically named scale, then an unnamed one.
 Ties follow plot order. Name the stable coordinate system if ranks change
-when new data arrives. Bookmarks save the reference target during motion.
+when new data arrives. If a connector has fewer than two rows, the plots can
+move independently. When the rows return, the plots realign to the reference,
+even if you moved a disconnected plot more recently.
+
+Bookmarks save the reference target during motion.
 Restoring can shift the other plot slightly because a genomic interval covers
 whole bases and an index window spans at least one column.
