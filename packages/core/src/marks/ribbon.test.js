@@ -66,6 +66,37 @@ test("shared Sankey bounds include both far edges in domains, search and viewpor
     ).toHaveLength(1);
 });
 
+test("viewport reads use only the scaled interval when the target is fixed", async () => {
+    const { views, root } = await createTestEmbed({
+        data: {
+            values: [
+                { a: 10, b: 2 },
+                { a: 12, b: 14 },
+            ],
+        },
+        mark: "ribbon",
+        encoding: {
+            x: {
+                field: "a",
+                type: "quantitative",
+                scale: { domain: [4, 6], nice: false },
+                axis: null,
+            },
+            xEnd: { field: "b" },
+            x2: { value: 0.1 },
+            x2End: { value: 0.9 },
+            color: {
+                field: "a",
+                type: "quantitative",
+                scale: { domain: { source: "viewport" }, zero: true },
+            },
+        },
+    });
+    expect(root.getScaleResolution("color").getDomain()).toEqual([0, 10]);
+    const read = views.root().data.read({ scope: "viewport", limit: 2 });
+    expect(read.rows).toMatchObject([{ a: 10, b: 2 }]);
+});
+
 test("both ends use the neighboring assembly, including an inverted target", async () => {
     // Reuse fields across assemblies to exercise linearization and gap-peer identity.
     /** @param {number} size */

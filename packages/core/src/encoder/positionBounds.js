@@ -11,19 +11,26 @@ export function positionBounds(mark, axis, accessor, accessor2) {
     const end = mark.encoders[`${axis}End`];
     if (!end) return { accessor, accessor2 };
 
-    const end2 = mark.encoders[`${axis}2End`];
     const b = end.branches[0].accessor;
-    const d = end2.branches[0].accessor;
+    // A target in viewport fractions cannot contribute to data-space bounds.
+    if (!accessor2) return { accessor, accessor2: b };
+
+    const d = mark.encoders[`${axis}2End`].branches[0].accessor;
     /** @param {typeof Math.min} reduce */
     const bound = (reduce) =>
         /** @type {import("../types/encoder.js").Accessor} */ (
             (datum) =>
                 reduce(
-                    +accessor(datum),
-                    +b(datum),
-                    +accessor2(datum),
-                    +d(datum)
+                    coordinate(accessor(datum)),
+                    coordinate(b(datum)),
+                    coordinate(accessor2(datum)),
+                    coordinate(d(datum))
                 )
         );
     return { accessor: bound(Math.min), accessor2: bound(Math.max) };
+}
+
+/** @param {import("../spec/channel.js").Scalar} value */
+function coordinate(value) {
+    return value == null || value === "" ? NaN : +value;
 }
