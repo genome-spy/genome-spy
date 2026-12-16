@@ -132,6 +132,8 @@ The fixtures under [`fixtures/`](./fixtures/) are intentionally small public
 API entry points used for stable composition measurements:
 
 - `rendererOnly.js` measures the root renderer entry point.
+- `ribbon.js` and `link.js` check that each mark bundles only its own program
+  when the two marks share channel definitions.
 - `pointLinear.js` measures a point mark with a linear scale and checks that
   unrelated mark and scale programs are tree-shaken.
 - `pointOrdinal.js` measures a point mark with an ordinal scale.

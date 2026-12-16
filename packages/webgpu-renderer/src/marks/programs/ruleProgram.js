@@ -1,4 +1,4 @@
-import { POSITION_CLAMP_CHANNEL_SPECS } from "./positionClamping.js";
+import { SPAN_CHANNEL_SPECS } from "./spanChannels.js";
 import BaseProgram from "./internal/baseProgram.js";
 import DASH_WGSL from "../../wgsl/dash.wgsl.js";
 import { buildDashAtlas } from "../../utils/dashAtlas.js";
@@ -11,16 +11,7 @@ import { gpuLabel } from "../../utils/gpuLabel.js";
 
 /** @type {Record<string, import("../utils/channelSpecUtils.js").ChannelSpec>} */
 export const RULE_CHANNEL_SPECS = {
-    ...POSITION_CLAMP_CHANNEL_SPECS,
-    uniqueId: { type: "u32", components: 1, optional: true },
-    x: { type: "f32", components: 1 },
-    x2: { type: "f32", components: 1 },
-    y: { type: "f32", components: 1 },
-    y2: { type: "f32", components: 1 },
-    xOffset: { type: "f32", components: 1, default: 0 },
-    x2Offset: { type: "f32", components: 1, default: 0 },
-    yOffset: { type: "f32", components: 1, default: 0 },
-    y2Offset: { type: "f32", components: 1, default: 0 },
+    ...SPAN_CHANNEL_SPECS,
     size: { type: "f32", components: 1, default: 1.0 },
     fill: { type: "f32", components: 4, default: [0.0, 0.0, 0.0, 1.0] },
     opacity: { type: "f32", components: 1, default: 1.0 },

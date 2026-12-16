@@ -1,22 +1,11 @@
-import {
-    POSITION_CLAMP_CHANNEL_SPECS,
-    POSITION_CLAMP_WGSL,
-} from "./positionClamping.js";
+import { SPAN_CHANNEL_SPECS } from "./spanChannels.js";
+import { POSITION_CLAMP_WGSL } from "./positionClamping.js";
 import BaseProgram from "./internal/baseProgram.js";
 import { initializePropertySlots } from "./internal/propertySlots.js";
 
 /** @type {Record<string, import("../utils/channelSpecUtils.js").ChannelSpec>} */
 const RIBBON_CHANNEL_SPECS = {
-    ...POSITION_CLAMP_CHANNEL_SPECS,
-    uniqueId: { type: "u32", components: 1, optional: true },
-    x: { type: "f32", components: 1 },
-    x2: { type: "f32", components: 1 },
-    y: { type: "f32", components: 1 },
-    y2: { type: "f32", components: 1 },
-    xOffset: { type: "f32", components: 1, default: 0 },
-    x2Offset: { type: "f32", components: 1, default: 0 },
-    yOffset: { type: "f32", components: 1, default: 0 },
-    y2Offset: { type: "f32", components: 1, default: 0 },
+    ...SPAN_CHANNEL_SPECS,
     fill: { type: "f32", components: 4, default: [0, 0, 0, 1] },
     stroke: { type: "f32", components: 4, default: [0, 0, 0, 1] },
     opacity: { type: "f32", components: 1, default: 1 },
