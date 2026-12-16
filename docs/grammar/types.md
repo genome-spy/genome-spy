@@ -557,6 +557,10 @@ See the [LookupParams documentation](transform/lookup.md#parameters).
 
 SCHEMA LookupSelfInput
 
+## MappedUnitSpec
+
+SCHEMA MappedUnitSpec
+
 ## MarkConfig
 
 See the [MarkConfig documentation](mark/index.md#shared-properties).
@@ -608,6 +612,18 @@ SCHEMA NamedGenomeConfig
 ## NamedSelectionPredicateRef
 
 SCHEMA NamedSelectionPredicateRef
+
+## NavigationMapping
+
+See the [NavigationMapping documentation](composition/concat.md#mapping-navigation-between-plots).
+
+## NeighborPositionDef
+
+SCHEMA NeighborPositionDef
+
+## NeighborScale
+
+SCHEMA NeighborScale
 
 ## NumericDomain
 
@@ -737,9 +753,17 @@ SCHEMA PositionalIntervalSelectionParameter
 
 SCHEMA PrimaryPositionalChannel
 
+## ProjectExcludeParams
+
+See the [ProjectExcludeParams documentation](transform/project.md#exclude-columns).
+
+## ProjectFieldsParams
+
+See the [ProjectFieldsParams documentation](transform/project.md#keep-fields).
+
 ## ProjectParams
 
-See the [ProjectParams documentation](transform/project.md#parameters).
+SCHEMA ProjectParams
 
 ## PublishParams
 

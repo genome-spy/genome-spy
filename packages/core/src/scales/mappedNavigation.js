@@ -300,7 +300,10 @@ function selectReference(root) {
     const order = Array.from(nodes).sort(
         (a, b) => a.priority() - b.priority() || a.order(views) - b.order(views)
     );
-    for (const node of nodes) node.reference = order[0];
+    for (const [rank, node] of order.entries()) {
+        node.reference = order[0];
+        node.rank = rank;
+    }
 }
 
 // Sequence only compares commands within the same connected component.
@@ -323,6 +326,36 @@ export class NavigationNode {
 
     /** @type {{center:number,span:number}} */
     motion;
+
+    rank = 0;
+
+    /** @type {Set<()=>void>} */
+    #listeners = new Set();
+
+    /** @param {()=>void} listener */
+    subscribeTarget(listener) {
+        this.#listeners.add(listener);
+        return () => this.#listeners.delete(listener);
+    }
+
+    /** @param {number[]} raw */
+    setTarget(raw) {
+        this.raw = raw;
+        const next = this.fit(raw);
+        if (this.target && shallowArrayEquals(next, this.target)) return;
+        this.target = next;
+        if (this === this.reference)
+            for (const listener of this.#listeners) listener();
+    }
+
+    isZoomed() {
+        return this.target
+            ? !shallowArrayEquals(
+                  this.target,
+                  this.fit(this.resolution.navigationReset)
+              )
+            : this.resolution.isZoomed();
+    }
 
     stamp = 0;
     lastTime = 0;
@@ -396,8 +429,7 @@ export class NavigationNode {
         const stamp = ++sequence;
         this.walk(domain, (node, raw, edge) => {
             node.stamp = stamp;
-            node.raw = raw;
-            node.target = node.fit(raw);
+            node.setTarget(raw);
             if (node.animated && edge)
                 node.resolution.applyMappedDomain(node.domain());
             node.animated = !edge && animated;
@@ -427,8 +459,7 @@ export class NavigationNode {
         const interval = source.raw ?? source.fit(source.domain());
         source.walk(interval, (node, raw, edge) => {
             node.stamp = source.stamp;
-            node.raw = raw;
-            node.target = node.fit(raw);
+            node.setTarget(raw);
             if (node.motion && edge) node.follow(edge);
             else if (node.motion) return;
             else if (!shallowArrayEquals(node.domain(), node.target))

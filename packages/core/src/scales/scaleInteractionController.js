@@ -248,17 +248,21 @@ export default class ScaleInteractionController {
             throw new Error("Not a zoomable scale!");
         }
 
+        const to = this.normalizeInterval(domain);
+        // TODO: Intersect the domain with zoom extent
+        return this.#dispatchNavigation({ domain: to }, options);
+    }
+
+    /** @param {NumericDomain|ComplexDomain} domain */
+    normalizeInterval(domain) {
         const scale = this.#getScale();
         if (isCategoricalPositionScale(scale.type))
             throw new Error("Use zoomToViewport() for a categorical scale.");
-        const to = normalizeInteractionInterval(
+        return normalizeInteractionInterval(
             /** @type {import("../spec/scale.js").ScaleType} */ (scale.type),
             domain,
             this.#fromComplexInterval
         );
-
-        // TODO: Intersect the domain with zoom extent
-        return this.#dispatchNavigation({ domain: to }, options);
     }
 
     /** @returns {number[]} */

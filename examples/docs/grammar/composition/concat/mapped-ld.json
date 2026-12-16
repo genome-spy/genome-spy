@@ -1,0 +1,94 @@
+{
+  "description": [
+    "Mapped navigation in an LD matrix",
+    "Zoom either the genomic track or the matrix of synthetic pairwise scores."
+  ],
+  "assembly": "toy",
+  "genomes": { "toy": { "contigs": [{ "name": "chrA", "size": 1000 }] } },
+
+  "data": {
+    "values": [
+      { "chrom": "chrA", "pos": 42, "index": 0 },
+      { "chrom": "chrA", "pos": 109, "index": 1 },
+      { "chrom": "chrA", "pos": 148, "index": 2 },
+      { "chrom": "chrA", "pos": 169, "index": 3 },
+      { "chrom": "chrA", "pos": 290, "index": 4 },
+      { "chrom": "chrA", "pos": 483, "index": 5 },
+      { "chrom": "chrA", "pos": 496, "index": 6 },
+      { "chrom": "chrA", "pos": 516, "index": 7 },
+      { "chrom": "chrA", "pos": 563, "index": 8 },
+      { "chrom": "chrA", "pos": 784, "index": 9 },
+      { "chrom": "chrA", "pos": 863, "index": 10 },
+      { "chrom": "chrA", "pos": 954, "index": 11 }
+    ]
+  },
+
+  "resolve": { "scale": { "x": "independent" } },
+  "spacing": 0,
+  "vconcat": [
+    {
+      "height": 20,
+      "mark": { "type": "point", "color": "#164e63", "size": 56 },
+      "encoding": {
+        "x": {
+          "chrom": "chrom", "pos": "pos", "type": "locus",
+          "scale": { "name": "genome", "zoom": true },
+          "axis": { "orient": "top", "title": null }
+        }
+      }
+    },
+
+    {
+      "height": 64,
+      "mapNavigation": true,
+      "mark": { "type": "link", "linkShape": "diagonal", "color": "#46899e", "size": 2 },
+      "encoding": {
+        "x": { "chrom": "chrom", "pos": "pos", "scale": { "neighbor": "above" } },
+        "x2": { "field": "index", "scale": { "neighbor": "below" } },
+        "y": { "value": 1 },
+        "y2": { "value": 0 }
+      }
+    },
+
+    {
+      "projection": { "type": "triangle", "direction": "down" },
+      "width": "container",
+      "aspectRatio": 2,
+      "data": {
+        "values": [
+          {
+            "dimensions": {
+              "column": { "origin": 0, "step": 1, "count": 12 },
+              "row": { "origin": 0, "step": 1, "count": 12 }
+            },
+            "fields": {
+              "value": [
+                1, 0.54, 0.32, 0.23, 0.1, 0.03, 0.03, 0.02, 0.01, 0, 0, 0,
+                0.54, 1, 0.45, 0.42, 0.21, 0.06, 0.05, 0.03, 0.02, 0, 0, 0,
+                0.32, 0.45, 1, 0.73, 0.33, 0.07, 0.05, 0.04, 0.03, 0.01, 0, 0,
+                0.23, 0.42, 0.73, 1, 0.37, 0.07, 0.05, 0.04, 0.04, 0.01, 0, 0,
+                0.1, 0.21, 0.33, 0.37, 1, 0.14, 0.13, 0.14, 0.12, 0.02, 0.01, 0,
+                0.03, 0.06, 0.07, 0.07, 0.14, 1, 0.72, 0.75, 0.53, 0.08, 0.03, 0.02,
+                0.03, 0.05, 0.05, 0.05, 0.13, 0.72, 1, 0.84, 0.49, 0.07, 0.04, 0.02,
+                0.02, 0.03, 0.04, 0.04, 0.14, 0.75, 0.84, 1, 0.45, 0.08, 0.05, 0.03,
+                0.01, 0.02, 0.03, 0.04, 0.12, 0.53, 0.49, 0.45, 1, 0.14, 0.09, 0.05,
+                0, 0, 0.01, 0.01, 0.02, 0.08, 0.07, 0.08, 0.14, 1, 0.54, 0.24,
+                0, 0, 0, 0, 0.01, 0.03, 0.04, 0.05, 0.09, 0.54, 1, 0.34,
+                0, 0, 0, 0, 0, 0.02, 0.02, 0.03, 0.05, 0.24, 0.34, 1
+              ]
+            }
+          }
+        ]
+      },
+      "mark": "raster",
+      "encoding": {
+        "x": {
+          "dimension": "column", "type": "index",
+          "scale": { "domain": [0, 11], "zoom": true }, "axis": null
+        },
+        "y": { "dimension": "row", "type": "index" },
+        "color": { "field": "value", "type": "quantitative", "scale": { "scheme": "blues" }, "legend": null }
+      }
+    }
+  ]
+}

@@ -1,3 +1,5 @@
+import { loadSharedExampleSpec } from "../spec/exampleFiles.js";
+import { createRootGenomeStore } from "../genome/rootGenomeConfig.js";
 import { mappedRange } from "../rendering/mappedRange.js";
 import UnitView from "./unitView.js";
 import { renderToLayout } from "./testUtils.js";
@@ -279,4 +281,41 @@ test("draws include crossings between disjoint displayed endpoint windows", asyn
     root.children[0].getScaleResolution("x").applyMappedDomain([10, 20]);
     root.children[2].getScaleResolution("x").applyMappedDomain([80, 90]);
     expect(mappedRange(unit, 1000)).toEqual([10, 91]);
+});
+
+test("a triangular raster with explicit bounds follows genomic navigation", async () => {
+    const spec = loadSharedExampleSpec(
+        "examples/docs/grammar/composition/concat/mapped-ld.json"
+    );
+    spec.vconcat[2].name = "matrix";
+    const { view } = await createHeadlessEngine(spec, {
+        contextOptions: { genomeStore: createRootGenomeStore(spec) },
+    });
+    const genome = view
+        .getDescendants()
+        .find((v) => v.getScaleResolution("x")?.name === "genome")
+        .getScaleResolution("x");
+    const matrix = view
+        .getDescendants()
+        .find((v) => v.name === "matrix")
+        .getScaleResolution("x");
+    await genome.zoomTo([483.5, 515.5]);
+    expect(matrix.getDomain()).toEqual([5.5, 7.5]);
+    await matrix.zoomTo([0.5, 3.5]);
+    expect(genome.getDomain()).toEqual([42.5, 290.5]);
+    view.disposeSubtree();
+});
+
+test("inferred domains become usable after both data sources settle", async () => {
+    const top = plot(10),
+        bottom = plot(100);
+    for (const unit of [top, bottom])
+        unit.encoding.x = {
+            field: "n",
+            type: "quantitative",
+            scale: { zoom: true, nice: false },
+        };
+    const [a, b] = await setup([top, link(), bottom]);
+    await a.zoomTo([2, 8]);
+    expect(b.getDomain()).toEqual([20, 80]);
 });

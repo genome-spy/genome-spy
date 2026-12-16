@@ -481,7 +481,9 @@ export default class ScaleResolution {
     }
 
     get navigationReady() {
-        return this.#domainState?.phase === "ready";
+        // Raster dimensions do not contribute a data domain. Their explicit
+        // bounds can be used without waiting for a collector contribution.
+        return this.getFullExtentRef().get().ready;
     }
 
     /** @param {number[]} domain */
@@ -1413,6 +1415,14 @@ export default class ScaleResolution {
         return this.#domainRuntime.update(update, requestRender);
     }
 
+    /** Restore the saved target without damping or a second interval conversion.
+     * @param {NumericDomain | ComplexDomain} domain */
+    restoreMappedDomain(domain) {
+        return this.navigateMapped(
+            this.#interactionController.normalizeInterval(domain)
+        );
+    }
+
     /** @param {number[]} domain @param {number} [duration] @param {boolean} [snap] @param {boolean} [render] */
     navigateMapped(domain, duration = 0, snap = true, render = true) {
         const fitted = this.navigation.fit(domain);
@@ -1683,8 +1693,13 @@ export default class ScaleResolution {
      * @returns {NumericDomain | ComplexDomain}
      */
     getComplexDomain() {
+        return this.toComplexDomain(this.getDomain());
+    }
+
+    /** @param {number[]} domain */
+    toComplexDomain(domain) {
         if (this.type === LOCUS) {
-            const [start, end] = this.getDomain();
+            const [start, end] = domain;
             // Public locus endpoints are inclusive; convert each covered base
             // as a point, not as a half-open interval (including one-base views).
             return /** @type {import("../spec/scale.js").ComplexDomain} */ ([
@@ -1695,7 +1710,7 @@ export default class ScaleResolution {
         return /** @type {NumericDomain | ComplexDomain} */ (
             toComplexInterval(
                 this.#getGenomeSource(),
-                toExternalIndexLikeInterval(this.type, this.getDomain())
+                toExternalIndexLikeInterval(this.type, domain)
             )
         );
     }

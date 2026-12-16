@@ -24,6 +24,15 @@ describe("generated core schema", () => {
         }).compile(schema);
     }, 30000);
 
+    test("only direct units of linear concats can map navigation", () => {
+        const connector = { mark: "link", mapNavigation: true };
+        expect(validate({ vconcat: [connector] })).toBe(true);
+        expect(validate({ hconcat: [{ vconcat: [connector] }] })).toBe(true);
+        expect(validate(connector)).toBe(false);
+        expect(validate({ vconcat: [{ layer: [connector] }] })).toBe(false);
+        expect(validate({ concat: [connector] })).toBe(false);
+    });
+
     test("neighbor references belong to positional data encodings", () => {
         const scale = { neighbor: "right" };
         const y2 = { field: "end", scale };

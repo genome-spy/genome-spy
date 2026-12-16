@@ -312,3 +312,45 @@ preserve the reference.
 When a brush tests a rule whose endpoints use different scales, choose the
 endpoint explicitly with [`project`](../conditional-encoding.md), for example
 `"project": { "y": "y2" }` to test the right endpoint.
+
+### Mapping navigation between plots
+
+Add `"mapNavigation": true` to a connector to pan and zoom from either plot.
+The connector's rows tell GenomeSpy which positions correspond. In this
+synthetic linkage disequilibrium (LD) example, unevenly spaced genomic
+positions correspond to evenly spaced matrix columns. Zoom in on the cluster
+near position 500, then drag the matrix to move along the genome.
+
+EXAMPLE examples/docs/grammar/composition/concat/mapped-ld.json spechidden
+
+Place the connector directly between two plots in a `vconcat` or `hconcat`.
+Borrow both neighbors' independent, zoomable scales on the aligned axis.
+Each neighbor can be a layer or a nested concat with a shared scale.
+A chain of connectors lets any plot drive all the others.
+
+Supply a complete table with strictly increasing positions on both sides.
+GenomeSpy uses the transformed rows, so filtering the connector changes
+the mapping. Hiding it preserves navigation. In the earlier example, B and C
+have the same genomic position. That ambiguity prevents two-way navigation.
+
+Linear, locus and index scales support mapping. Use default band centers
+and padding, with finite zoom extents. A complete index numbered from zero
+can supply its own bounds with `"zoom": { "extent": "unbounded" }`.
+For a windowed matrix, keep the full correspondence table separate from
+the loaded cells and use global column and row origins.
+
+By default, GenomeSpy interpolates smoothly between positions and eases
+the following plot toward its destination. Here, straight-line interpolation
+between checkpoints assumes constant speed on each segment. Try zooming
+either vertical scale. The other responds immediately.
+
+EXAMPLE examples/docs/grammar/composition/concat/mapped-checkpoints.json height=320 spechidden
+
+SCHEMA NavigationMapping
+
+For initialization, reset and bookmarks, GenomeSpy prefers an explicitly
+named scale, then an automatically named scale, then an unnamed one.
+Ties follow plot order. Name the stable coordinate system if ranks change
+when new data arrives. Bookmarks save the reference target during motion.
+Restoring can shift the other plot slightly because a genomic interval covers
+whole bases and an index window spans at least one column.
