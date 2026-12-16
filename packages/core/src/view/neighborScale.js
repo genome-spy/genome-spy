@@ -119,6 +119,11 @@ export function validateNeighborDefinitions(unit, encoding) {
 /** @param {View} root */
 export function bindNeighborScales(root) {
     for (const view of root.getDescendants()) {
+        if ("mapNavigation" in view.spec && !isUnitSpec(view.spec))
+            throw new ViewError(
+                "mapNavigation requires a direct connector unit.",
+                view
+            ).withSpecLocation(view.spec, ["mapNavigation"]);
         if (!isUnitSpec(view.spec) || isInChromeSubtree(view)) continue;
         const unit = /** @type {Unit} */ (view);
         for (const channel of positionalChannels) {

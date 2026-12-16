@@ -1,3 +1,5 @@
+import { lerpSmooth } from "../utils/animator.js";
+import { shallowArrayEquals } from "../utils/arrayUtils.js";
 import { createMapping } from "./navigationMapping.js";
 import ViewError from "../view/viewError.js";
 import { isHConcatSpec, isVConcatSpec } from "../view/viewSpecGuards.js";
@@ -39,6 +41,8 @@ export function bindNavigation(unit) {
     const children = /** @type {import("../view/concatView.js").default} */ (
         parent
     ).children;
+    if (!children.includes(unit))
+        throw invalid(unit, "A connector must occupy a concat slot.");
     if (children.indexOf(a.target) > children.indexOf(b.target)) {
         channels.reverse();
         resolutions.reverse();
@@ -79,10 +83,33 @@ export function bindNavigation(unit) {
     const options = /** @type {Options} */ (
         unit.spec.mapNavigation === true ? {} : unit.spec.mapNavigation
     );
+    if (
+        !options ||
+        typeof options !== "object" ||
+        !["linear", "monotone"].includes(options.interpolate ?? "monotone") ||
+        (options.transition && options.transition.type !== "lerp")
+    )
+        throw invalid(
+            unit,
+            "Expected linear or monotone interpolation and a lerp transition or false."
+        );
+    if (
+        unit.getDomainSensitiveScaleChannels().size ||
+        unit.context.columnarBinding.sourceDependencies(unit).some((source) => {
+            const data = source.view.spec.data;
+            return data && "lazy" in data;
+        })
+    )
+        throw invalid(
+            unit,
+            "Use a complete, viewport-independent correspondence table."
+        );
     const edge = new NavigationEdge(unit, resolutions, channels, options);
     unit.navigationEdge = edge;
     unit.registerDisposer(() => edge.dispose());
-    unit.registerDisposer(unit.getDataReadout().observe(() => edge.read()));
+    unit.registerDisposer(
+        unit.getDataReadout().subscribeDomainChanges(() => edge.read())
+    );
 }
 
 /** @param {number[]} domain @param {number[]} extent @param {boolean} band */
@@ -107,8 +134,23 @@ export class NavigationEdge {
         this.unit = unit;
         this.channels = channels;
         this.options = options;
+        const t = options.transition;
+        const half = t && t.halfLife;
+        this.timing =
+            t === false
+                ? undefined
+                : typeof half === "number"
+                  ? { center: half, span: half }
+                  : (half ?? { center: 28, span: 83 });
+        if (
+            this.timing &&
+            [this.timing.center, this.timing.span].some(
+                (v) => !Number.isFinite(v) || v <= 0
+            )
+        )
+            throw invalid(unit, "Half-lives must be positive finite numbers.");
         this.nodes = resolutions.map(
-            (r) => r.navigation ?? new NavigationNode(r)
+            (r) => r.navigation ?? new NavigationNode(r, unit.context.animator)
         );
         if (this.nodes[0].connected().has(this.nodes[1]))
             throw invalid(
@@ -119,18 +161,30 @@ export class NavigationEdge {
             node.edges.add(this);
             node.resolution.navigation = node;
         }
+        selectReference(this.nodes[0]);
     }
+
     dispose() {
+        for (const node of this.nodes[0].connected()) node.stop();
+        for (const node of this.nodes) node.edges.delete(this);
         for (const node of this.nodes) {
-            node.edges.delete(this);
             if (!node.edges.size) node.resolution.navigation = undefined;
+            else selectReference(node);
         }
+        this.unit.navigationEdge = undefined;
     }
     read() {
         const data = this.unit.getDataReadout();
         this.columns = undefined;
+        const previous = this.map;
         this.map = undefined;
         const count = data.getItemCount();
+        if (count < 2)
+            for (const node of this.nodes) {
+                if (!Array.from(node.edges).some((edge) => edge.map))
+                    node.extent = undefined;
+                node.stop();
+            }
         if (!count) return;
         for (const id of data.getFacetIds())
             if (id)
@@ -168,16 +222,17 @@ export class NavigationEdge {
         );
         if (count < 2) return;
         this.columns = values;
-        this.refresh();
+        this.refresh(previous);
     }
-    refresh() {
+    /** @param {ReturnType<typeof createMapping>} [previous] */
+    refresh(previous) {
         if (
             !this.columns ||
             this.nodes.some((n) => !n.resolution.navigationReady)
         )
             return;
         const bounds = this.nodes.map((n, i) => {
-            const extent = n.resolution.zoomExtent;
+            const extent = n.resolution.configuredZoomExtent;
             if (extent.every(Number.isFinite) && extent[0] < extent[1])
                 return extent;
             const column = this.columns[i];
@@ -191,6 +246,29 @@ export class NavigationEdge {
                 "Supply a finite zoom extent or complete dense index."
             );
         });
+        if (
+            this.map &&
+            this.nodes.every((n, i) => shallowArrayEquals(n.extent, bounds[i]))
+        )
+            return;
+        for (const [i, n] of this.nodes.entries()) {
+            for (const other of n.edges)
+                if (
+                    other !== this &&
+                    other.map &&
+                    !shallowArrayEquals(n.extent, bounds[i])
+                )
+                    throw invalid(
+                        this.unit,
+                        "Conflicting navigation extents on a shared scale."
+                    );
+        }
+        previous ??= this.map;
+        this.map = undefined;
+        const firstSide = new Set();
+        this.nodes[0].walk([0, 1], (node) => firstSide.add(node));
+        const forward = firstSide.has(this.nodes[0].reference);
+        const changed = this.nodes[forward ? 1 : 0];
         try {
             this.map = createMapping(
                 this.columns[0],
@@ -202,24 +280,86 @@ export class NavigationEdge {
             throw invalid(this.unit, error.message);
         }
         this.nodes.forEach((n, i) => (n.extent = bounds[i]));
-        const reference = this.nodes[0].reference();
-        reference.drive(reference.domain());
+        // Preserve a moving window when its rank system changes.
+        if (previous && changed.motion) {
+            const rebased = changed
+                .domain()
+                .map((x) => this.map(previous(x, forward), !forward));
+            changed.resolution.applyMappedDomain(changed.fit(rebased));
+        }
+        this.nodes[0].align();
     }
 }
 
+/** Choose a stable reference in authored plot order, independent of load order.
+ * @param {NavigationNode} root */
+function selectReference(root) {
+    const nodes = root.connected();
+    const plot = root.edges.values().next().value.unit;
+    const views = plot.getLayoutAncestors().at(-1).getDescendants();
+    const order = Array.from(nodes).sort(
+        (a, b) => a.priority() - b.priority() || a.order(views) - b.order(views)
+    );
+    for (const node of nodes) node.reference = order[0];
+}
+
+// Sequence only compares commands within the same connected component.
+let sequence = 0;
 export class NavigationNode {
     /** @type {Set<NavigationEdge>} */
     edges = new Set();
+
     /** @type {number[]} */
     extent;
-    /** @param {Resolution} resolution */
-    constructor(resolution) {
+
+    /** @type {NavigationNode} */
+    reference;
+
+    /** Projection before applying this plot's minimum span. @type {number[]} */
+    raw;
+
+    /** @type {number[]} */
+    target;
+
+    /** @type {{center:number,span:number}} */
+    motion;
+
+    stamp = 0;
+    lastTime = 0;
+    animated = false;
+
+    /** @param {Resolution} resolution @param {import("../utils/animator.js").default} animator */
+    constructor(resolution, animator) {
         this.resolution = resolution;
+        this.animator = animator;
         this.band = resolution.getResolvedScaleType() !== "linear";
     }
+
+    priority() {
+        return this.resolution.name
+            ? this.resolution.implicitName === this.resolution.name
+                ? 1
+                : 0
+            : 2;
+    }
+
+    /** @param {import("../view/view.js").default[]} views */
+    order(views) {
+        let first = Infinity;
+        for (const edge of this.edges) {
+            const channel = edge.channels[edge.nodes.indexOf(this)];
+            first = Math.min(
+                first,
+                views.indexOf(edge.unit.neighborScales.get(channel).target)
+            );
+        }
+        return first;
+    }
+
     domain() {
         return /** @type {number[]} */ (this.resolution.getDomain());
     }
+
     /** @returns {Set<NavigationNode>} */
     connected() {
         const nodes = new Set(/** @type {NavigationNode[]} */ ([this]));
@@ -228,24 +368,123 @@ export class NavigationNode {
                 for (const other of edge.nodes) nodes.add(other);
         return nodes;
     }
-    reference() {
-        const nodes = Array.from(this.connected());
-        return nodes.find((n) => n.resolution.name) ?? nodes[0];
-    }
+
     /** @param {number[]} domain */
     fit(domain) {
         return this.extent ? fit(domain, this.extent, this.band) : domain;
     }
-    /** @param {number[]} domain @param {NavigationEdge} [incoming] */
-    drive(domain, incoming) {
-        if (incoming) this.resolution.applyMappedDomain(this.fit(domain));
+
+    /** Walk a tree once, passing the raw projection through intermediate plots.
+     * @param {number[]} domain
+     * @param {(node:NavigationNode,projection:number[],edge?:NavigationEdge)=>void} visit
+     * @param {NavigationEdge} [incoming] */
+    walk(domain, visit, incoming) {
+        visit(this, domain, incoming);
         for (const edge of this.edges) {
             if (edge === incoming || !edge.map) continue;
             const reverse = edge.nodes[1] === this;
-            edge.nodes[reverse ? 0 : 1].drive(
+            edge.nodes[reverse ? 0 : 1].walk(
                 domain.map((x) => edge.map(x, reverse)),
+                visit,
                 edge
             );
         }
     }
+
+    /** @param {number[]} domain @param {boolean} snap @param {boolean} animated */
+    drive(domain, snap, animated) {
+        const stamp = ++sequence;
+        this.walk(domain, (node, raw, edge) => {
+            node.stamp = stamp;
+            node.raw = raw;
+            node.target = node.fit(raw);
+            if (node.animated && edge)
+                node.resolution.applyMappedDomain(node.domain());
+            node.animated = !edge && animated;
+            if (!edge || animated) node.stop();
+            else node.follow(snap ? undefined : edge);
+        });
+    }
+
+    frame() {
+        if (this.animated)
+            this.walk(this.domain(), (node, raw, edge) => {
+                if (edge) node.resolution.applyMappedDomain(node.fit(raw));
+            });
+    }
+
+    /** Rejoin ready paths using the latest command. Equal stamps prefer the reference. */
+    align() {
+        let source = /** @type {NavigationNode} */ (this);
+        this.walk([0, 1], (node) => {
+            if (
+                node.stamp > source.stamp ||
+                (node.stamp === source.stamp && node === this.reference)
+            )
+                source = node;
+        });
+        if (!source.stamp && source !== this.reference) return;
+        const interval = source.raw ?? source.fit(source.domain());
+        source.walk(interval, (node, raw, edge) => {
+            node.stamp = source.stamp;
+            node.raw = raw;
+            node.target = node.fit(raw);
+            if (node.motion && edge) node.follow(edge);
+            else if (node.motion) return;
+            else if (!shallowArrayEquals(node.domain(), node.target))
+                node.follow();
+        });
+    }
+
+    stop() {
+        if (this.motion) this.animator.cancelTransition(this.tick);
+        this.motion = undefined;
+    }
+
+    /** @param {NavigationEdge} [edge] */
+    follow(edge) {
+        if (
+            !edge?.timing ||
+            !this.animator.transitionsEnabled ||
+            globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+        ) {
+            this.stop();
+            this.resolution.applyMappedDomain(this.target);
+            return;
+        }
+        if (!this.motion) {
+            this.lastTime = performance.now();
+            this.animator.requestTransition(this.tick);
+        }
+        this.motion = edge.timing;
+    }
+
+    /** @param {number} now */
+    tick = (now) => {
+        if (!this.motion) return;
+        const dt = Math.max(0, now - this.lastTime);
+        this.lastTime = now;
+        const [a, b] = this.domain(),
+            [c, d] = this.target;
+        const center = lerpSmooth(
+            (a + b) / 2,
+            (c + d) / 2,
+            dt,
+            this.motion.center
+        );
+        const width = Math.exp(
+            lerpSmooth(Math.log(b - a), Math.log(d - c), dt, this.motion.span)
+        );
+        if (
+            Math.abs(width - (d - c)) + Math.abs(center - (c + d) / 2) <
+            (d - c) * 0.0001
+        ) {
+            this.follow();
+        } else {
+            this.resolution.applyMappedDomain(
+                this.fit([center - width / 2, center + width / 2])
+            );
+            this.animator.requestTransition(this.tick);
+        }
+    };
 }

@@ -154,19 +154,6 @@ export function makeLerpSmoother(
     let target = current;
 
     /**
-     * Smoother for a scalar.
-     * Based on: https://twitter.com/FreyaHolmer/status/1757836988495847568
-     *
-     * @param {number} current
-     * @param {number} target
-     * @param {number} tD
-     * @param {number} halfLife
-     */
-    function lerpSmooth(current, target, tD, halfLife) {
-        return target + (current - target) * Math.pow(2, -tD / halfLife);
-    }
-
-    /**
      * @param {number} [timestamp]
      */
     function smoothUpdate(timestamp) {
@@ -248,4 +235,17 @@ export function makeLerpSmoother(
 function getCurrentTimelineTime() {
     const time = globalThis.document?.timeline?.currentTime;
     return typeof time === "number" ? time : performance.now();
+}
+
+/**
+ * Smoother for a scalar.
+ * Based on: https://twitter.com/FreyaHolmer/status/1757836988495847568
+ *
+ * @param {number} current
+ * @param {number} target
+ * @param {number} tD
+ * @param {number} halfLife
+ */
+export function lerpSmooth(current, target, tD, halfLife) {
+    return target + (current - target) * Math.pow(2, -tD / halfLife);
 }

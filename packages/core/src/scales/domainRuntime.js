@@ -246,6 +246,10 @@ export default class DomainRuntime {
                     this.#renderRequested ||= operation.render;
                 }
                 this.#state.set(plan.state);
+                if (update.type === "frame" || update.type === "finish")
+                    this.onFrame?.();
+                else if ("readiness" in update && plan.state.phase === "ready")
+                    this.onReady?.();
                 if (plan.syncSelection) {
                     // This can enqueue an external replacement. It must settle
                     // in publication work, before terminal notification effects.
@@ -302,6 +306,9 @@ export default class DomainRuntime {
 
     /** @type {()=>void} */
     onReady;
+    /** @type {()=>void} */
+    onFrame;
+
     #finalizeInitial = () => {
         // Freeze history only after every synchronous source/domain job and
         // calibrated expression has settled, before any observer effect runs.

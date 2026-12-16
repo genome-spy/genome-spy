@@ -427,9 +427,10 @@ export default class GridView extends ContainerView {
 
         // The wrapper and its single local plot share a hit surface. A
         // local parameter can shadow a capturing container brush too.
-        const plot = pointedChild.view instanceof RotatedView
-            ? pointedChild.view.grid.children[0]
-            : pointedChild.view;
+        const plot =
+            pointedChild.view instanceof RotatedView
+                ? pointedChild.view.grid.children[0]
+                : pointedChild.view;
         for (const owner of plot.getDataAncestors()) {
             if (owner === this) {
                 return true;
@@ -2196,7 +2197,17 @@ function zoomResolutions(coords, zoomEvent, zoomableResolutions, animator) {
 
         zoomable = true;
 
+        const driven = new Set();
         for (const resolution of resolutionSet) {
+            const reference = resolution.navigation?.reference.resolution;
+            if (reference) {
+                if (
+                    driven.has(reference) ||
+                    (reference !== resolution && resolutionSet.has(reference))
+                )
+                    continue;
+                driven.add(reference);
+            }
             const resolutionChanged = resolution.zoom(
                 2 ** zoomEvent.zDelta,
                 channel == "y" ? 1 - p[channel] : p[channel],

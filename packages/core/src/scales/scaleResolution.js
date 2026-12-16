@@ -256,6 +256,7 @@ export default class ScaleResolution {
         this.#interactionController = new ScaleInteractionController({
             // Zoom level does not depend on the range, so an initialized scale
             // is safe to read while its range expression is being configured.
+            getLinkedExtent: () => this.navigation?.extent,
             getScale: () => this.#scaleManager.scale ?? this.getScale(),
             navigate: (target, duration, renderImmediately = false) =>
                 this.#commitDomainUpdate(
@@ -472,6 +473,13 @@ export default class ScaleResolution {
     /** @type {import("./mappedNavigation.js").NavigationNode | undefined} */
     navigation;
 
+    /** @type {string|undefined} */
+    implicitName;
+
+    get navigationReset() {
+        return /** @type {number[]} */ (this.#domainState.resetDomain);
+    }
+
     get navigationReady() {
         return this.#domainState?.phase === "ready";
     }
@@ -483,6 +491,10 @@ export default class ScaleResolution {
             target: { domain },
             duration: 0,
         });
+    }
+
+    get configuredZoomExtent() {
+        return this.#interactionController.getConfiguredExtent();
     }
 
     get zoomExtent() {
@@ -1385,18 +1397,32 @@ export default class ScaleResolution {
      * @param {boolean} [requestRender]
      */
     #commitDomainUpdate(update, requestRender = true) {
-        if (
-            this.navigation &&
-            update.type === "navigate" &&
-            "domain" in update.target
-        ) {
-            const domain = this.navigation.fit(
-                /** @type {number[]} */ (update.target.domain)
-            );
-            update = { ...update, target: { domain } };
-            this.navigation.drive(domain);
+        if (this.navigation) {
+            if (update.type === "set")
+                return this.navigateMapped(
+                    /** @type {number[]} */ (update.domain)
+                );
+            if (update.type === "navigate" && "domain" in update.target)
+                return this.navigateMapped(
+                    /** @type {number[]} */ (update.target.domain),
+                    update.duration,
+                    !requestRender,
+                    requestRender
+                );
         }
         return this.#domainRuntime.update(update, requestRender);
+    }
+
+    /** @param {number[]} domain @param {number} [duration] @param {boolean} [snap] @param {boolean} [render] */
+    navigateMapped(domain, duration = 0, snap = true, render = true) {
+        const fitted = this.navigation.fit(domain);
+        return this.#runtime.runInTransaction(() => {
+            this.navigation.drive(fitted, snap, duration > 0);
+            return this.#domainRuntime.update(
+                { type: "navigate", target: { domain: fitted }, duration },
+                render
+            );
+        });
     }
 
     /** @returns {[number, number] | null} */
@@ -1523,6 +1549,8 @@ export default class ScaleResolution {
                                 listener();
                         },
                     });
+                    this.#domainRuntime.onFrame = () =>
+                        this.navigation?.frame();
                     this.#domainRuntime.onReady = () => {
                         if (this.navigation)
                             for (const edge of this.navigation.edges)
@@ -1783,6 +1811,12 @@ export default class ScaleResolution {
      * @returns true if the domain was changed
      */
     resetZoom() {
+        if (this.navigation) {
+            const reference = this.navigation.reference.resolution;
+            const changed = reference.isZoomed();
+            void reference.navigateMapped(reference.navigationReset);
+            return changed;
+        }
         return this.#interactionController.resetZoom();
     }
 

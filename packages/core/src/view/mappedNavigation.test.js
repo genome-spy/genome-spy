@@ -1,3 +1,6 @@
+import Animator from "../utils/animator.js";
+import { createHeadlessEngine } from "./testUtils.js";
+import { createTopLevelDatasetApi } from "./viewMutationApi.js";
 import { test, expect } from "vitest";
 import { createAndInitialize } from "./testUtils.js";
 import ConcatView from "./concatView.js";
@@ -88,4 +91,158 @@ test("duplicate coordinates are diagnosed on the connector", async () => {
     await expect(setup([plot(10), link(0), plot(100)])).rejects.toThrow(
         /increasing x positions/
     );
+});
+
+test("a named reference resets the chain and all plots can drive", async () => {
+    const [a, b, c] = await setup([
+        plot(10),
+        link(),
+        plot(100, "middle"),
+        link(10),
+        plot(1000),
+    ]);
+    await a.zoomTo([2, 8]);
+    expect(c.getDomain()).toEqual([200, 800]);
+    await c.zoomTo([100, 300]);
+    expect(a.getDomain()[0]).toBeCloseTo(1);
+    await b.zoomTo([-20, 20]);
+    expect(a.getDomain()[0]).toBe(0);
+    expect(c.getDomain()[1]).toBeCloseTo(400);
+    c.resetZoom();
+    expect(a.getDomain()).toEqual([0, 10]);
+    expect(c.getDomain()).toEqual([0, 1000]);
+});
+test("a hidden connector can suspend and rejoin after reset", async () => {
+    const root = await createAndInitialize(
+        {
+            datasets: {
+                pairs: [
+                    { a: 2, b: 20 },
+                    { a: 8, b: 80 },
+                ],
+            },
+            resolve: { scale: { x: "independent" } },
+            vconcat: [
+                plot(10),
+                link(),
+                plot(100),
+                { ...link(), visible: false, data: { name: "pairs" } },
+                plot(1000),
+            ],
+        },
+        ConcatView
+    );
+    const [a, b, c] = [0, 2, 4].map((i) =>
+        root.children[i].getScaleResolution("x")
+    );
+    const datasets = createTopLevelDatasetApi({ viewRoot: root });
+    await a.zoomTo([0.2, 0.8]);
+    expect(c.getDomain()[0]).toBeCloseTo(20);
+    datasets.set("pairs", []);
+    await root.paramRuntime.whenPropagated();
+    await b.zoomTo([10, 20]);
+    expect(a.getDomain()[0]).toBeCloseTo(1);
+    expect(c.getDomain()[0]).toBeCloseTo(20);
+    b.resetZoom();
+    datasets.set("pairs", [
+        { a: 20, b: 200 },
+        { a: 80, b: 800 },
+    ]);
+    await root.paramRuntime.whenPropagated();
+    expect(c.getDomain()).toEqual([0, 1000]);
+});
+
+test("a narrow raw interval propagates through a one-column minimum", async () => {
+    const index = plot(9, "ranks");
+    index.encoding.x = {
+        field: "n",
+        type: "index",
+        scale: { name: "ranks", domain: [0, 9], zoom: true },
+        axis: null,
+    };
+    const values = [
+        { a: 5, b: 0 },
+        { a: 95, b: 9 },
+    ];
+    const [a, b, c] = await setup([
+        plot(100),
+        { ...link(), data: { values } },
+        index,
+        {
+            ...link(),
+            data: { values: values.map(({ a, b }) => ({ a: b, b: a })) },
+        },
+        plot(100),
+    ]);
+    await a.zoomTo([30, 32]);
+    expect(b.getDomain()).toEqual([expect.closeTo(2.6), expect.closeTo(3.6)]);
+    expect(c.getDomain()[0]).toBeCloseTo(30);
+    expect(c.getDomain()[1]).toBeCloseTo(32);
+});
+test("changing global ranks preserves the genomic interval even when ranks drove", async () => {
+    const index = plot(3);
+    index.encoding.x = {
+        field: "n",
+        type: "index",
+        scale: { domain: [0, 3], zoom: { extent: "unbounded" } },
+        axis: null,
+    };
+    const root = await createAndInitialize(
+        {
+            datasets: { pairs: [5, 15, 25, 35].map((a, b) => ({ a, b })) },
+            resolve: { scale: { x: "independent" } },
+            vconcat: [
+                plot(40, "genome"),
+                { ...link(), data: { name: "pairs" } },
+                index,
+            ],
+        },
+        ConcatView
+    );
+    const genome = root.children[0].getScaleResolution("x");
+    const ranks = root.children[2].getScaleResolution("x");
+    await ranks.zoomTo([0.5, 2.5]);
+    expect(genome.getDomain()).toEqual([5, 35]);
+    const datasets = createTopLevelDatasetApi({ viewRoot: root });
+    datasets.set(
+        "pairs",
+        [5, 10, 15, 25, 30, 35].map((a, b) => ({ a, b }))
+    );
+    await root.paramRuntime.whenPropagated();
+    expect(genome.getDomain()).toEqual([5, 35]);
+    expect(ranks.getDomain()).toEqual([0.5, 5.5]);
+    expect(ranks.zoomExtent).toEqual([0, 6]);
+});
+test("a moving follower can take over and disposal cancels queued frames", async () => {
+    const animator = new Animator(() => {});
+    animator.requestRender = () => {};
+    const { view } = await createHeadlessEngine(
+        {
+            resolve: { scale: { x: "independent" } },
+            vconcat: [
+                { ...plot(10), name: "top" },
+                link(),
+                { ...plot(100), name: "bottom" },
+            ],
+        },
+        { contextOptions: { animator } }
+    );
+    const a = view
+        .getDescendants()
+        .find((v) => v.name === "top")
+        .getScaleResolution("x");
+    const b = view
+        .getDescendants()
+        .find((v) => v.name === "bottom")
+        .getScaleResolution("x");
+    await a.zoomTo([2, 8]);
+    expect(b.getDomain()).toEqual([0, 100]);
+    for (const frame of animator.transitions.splice(0))
+        frame(performance.now() + 83);
+    expect(b.getDomain()[0]).toBeGreaterThan(0);
+    expect(b.getDomain()[0]).toBeLessThan(20);
+    await b.zoomTo([30, 60]);
+    expect(b.getDomain()).toEqual([30, 60]);
+    view.disposeSubtree();
+    expect(animator.transitions).toHaveLength(0);
 });
