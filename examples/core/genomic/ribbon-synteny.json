@@ -1,0 +1,198 @@
+{
+  "description": [
+    "Human–mouse synteny ribbons",
+    "Three blocks connect human chromosome 16q to mouse chromosome 8. The orange block runs in opposite directions. Zoom either chromosome to follow its end of each ribbon.",
+    "Synteny blocks from the Synteny Portal (http://bioinfo.konkuk.ac.kr/synteny_portal/). Cytobands from the UCSC cytoBand tables for hg38 and mm10, restricted to the displayed regions."
+  ],
+
+  "data": { "url": "data/synteny-hg38-mm10.tsv" },
+  "transform": [
+    {
+      "type": "filter",
+      "expr": "datum.hg38_chrom == 'chr16' && datum.mm10_chrom == 'chr8'"
+    },
+    {
+      "type": "formula",
+      "expr": "datum.mm10_start < datum.mm10_end ? 'Forward' : 'Reverse'",
+      "as": "orientation"
+    }
+  ],
+
+  "config": {
+    "mark": { "clip": "x" },
+    "axisLocus": { "chromLabels": false, "chromTicks": false }
+  },
+  "encoding": {
+    "color": {
+      "field": "orientation",
+      "type": "nominal",
+      "scale": {
+        "domain": ["Forward", "Reverse"],
+        "range": ["#387bb4", "#e27829"]
+      },
+      "legend": {
+        "title": "Orientation",
+        "orient": "bottom",
+        "direction": "horizontal"
+      }
+    }
+  },
+  "resolve": {
+    "scale": { "x": "independent", "color": "shared" },
+    "legend": { "color": "collected" }
+  },
+  "spacing": 0,
+
+  "vconcat": [
+    {
+      "name": "human",
+      "height": 32,
+      "scales": {
+        "x": {
+          "type": "locus",
+          "assembly": "hg38",
+          "domain": [
+            { "chrom": "chr16", "pos": 46000000 },
+            { "chrom": "chr16", "pos": 90300000 }
+          ],
+          "zoom": { "extent": "data" }
+        }
+      },
+      "axes": { "x": { "orient": "top", "title": "Human chr16 (hg38)" } },
+      "layer": [
+        {
+          "import": { "template": "cytobands" },
+          "params": { "build": "hg38" }
+        },
+        {
+          "mark": "rect",
+          "encoding": {
+            "x": {
+              "chrom": "hg38_chrom",
+              "pos": "hg38_start",
+              "type": "locus"
+            },
+            "x2": { "chrom": "hg38_chrom", "pos": "hg38_end" },
+            "y": { "value": 0 },
+            "y2": { "value": 0.25 }
+          }
+        }
+      ]
+    },
+
+    {
+      "name": "synteny",
+      "height": 180,
+      "mark": { "type": "ribbon", "opacity": 0.45 },
+      "encoding": {
+        "x": {
+          "chrom": "hg38_chrom",
+          "pos": "hg38_start",
+          "scale": { "neighbor": "above" }
+        },
+        "xEnd": { "chrom": "hg38_chrom", "pos": "hg38_end" },
+        "x2": {
+          "chrom": "mm10_chrom",
+          "pos": "mm10_start",
+          "scale": { "neighbor": "below" }
+        },
+        "x2End": { "chrom": "mm10_chrom", "pos": "mm10_end" }
+      }
+    },
+
+    {
+      "name": "mouse",
+      "height": 32,
+      "scales": {
+        "x": {
+          "type": "locus",
+          "assembly": "mm10",
+          "domain": [
+            { "chrom": "chr8", "pos": 84500000 },
+            { "chrom": "chr8", "pos": 124500000 }
+          ],
+          "zoom": { "extent": "data" }
+        }
+      },
+      "axes": { "x": { "title": "Mouse chr8 (mm10)" } },
+      "layer": [
+        {
+          "import": { "template": "cytobands" },
+          "params": { "build": "mm10" }
+        },
+        {
+          "mark": "rect",
+          "encoding": {
+            "x": {
+              "chrom": "mm10_chrom",
+              "pos": "mm10_start",
+              "type": "locus"
+            },
+            "x2": { "chrom": "mm10_chrom", "pos": "mm10_end" },
+            "y": { "value": 0.75 },
+            "y2": { "value": 1 }
+          }
+        }
+      ]
+    }
+  ],
+
+  "templates": {
+    "cytobands": {
+      "params": [{ "name": "build", "value": "hg38" }],
+      "data": { "url": "data/synteny-cytobands.tsv" },
+      "transform": [{ "type": "filter", "expr": "datum.assembly == build" }],
+      "encoding": {
+        "x": { "chrom": "chrom", "pos": "start", "type": "locus" },
+        "x2": { "chrom": "chrom", "pos": "end" }
+      },
+      "resolve": { "scale": { "color": "excluded" } },
+      "layer": [
+        {
+          "mark": "rect",
+          "encoding": {
+            "color": {
+              "field": "stain",
+              "type": "nominal",
+              "scale": {
+                "domain": [
+                  "gneg",
+                  "gpos25",
+                  "gpos33",
+                  "gpos50",
+                  "gpos75",
+                  "gpos100",
+                  "gvar"
+                ],
+                "range": [
+                  "#f1f3f5",
+                  "#e0e4e9",
+                  "#d4dae1",
+                  "#c5ccd5",
+                  "#b0bac6",
+                  "#9aa7b6",
+                  "#8796a8"
+                ]
+              },
+              "legend": null
+            }
+          }
+        },
+        {
+          "mark": {
+            "type": "text",
+            "paddingX": 3,
+            "clamp": "x",
+            "squeeze": false,
+            "tooltip": null
+          },
+          "encoding": {
+            "y": { "value": { "expr": "build == 'hg38' ? 0.625 : 0.375" } },
+            "text": { "field": "band" },
+            "color": { "value": "#1e2c39" }
+          }
+        }
+      ]
+    }
+  }
+}
