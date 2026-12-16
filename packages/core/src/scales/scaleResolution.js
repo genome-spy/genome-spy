@@ -1,3 +1,4 @@
+import { collectConfiguredDomainExprRefs } from "./domainExpressions.js";
 import deepEqual from "../utils/deepEqual.js";
 import DomainRuntime from "./domainRuntime.js";
 import ViewParamRuntime from "../paramRuntime/viewParamRuntime.js";
@@ -473,11 +474,48 @@ export default class ScaleResolution {
     /** @type {import("./mappedNavigation.js").NavigationNode | undefined} */
     navigation;
 
+    /** Persist only the reference destination, even while the display is moving.
+     * @returns {Readonly<Pick<import("./mappedNavigation.js").NavigationNode, "rank"|"referenceScale"|"subscribeTarget"|"getTargetDomain"|"isZoomed">> | undefined}
+     */
+    get navigationPersistence() {
+        return this.navigation;
+    }
+
     /** @type {string|undefined} */
     implicitName;
 
     get navigationReset() {
-        return /** @type {number[]} */ (this.#domainState.resetDomain);
+        const state = this.#domainState;
+        // An inferred domain has no configured reset interval.
+        return /** @type {number[]} */ (
+            this.isDomainDefinedExplicitly() || this.type === LOCUS
+                ? state.resetDomain
+                : state.initialReference
+        );
+    }
+
+    /** Check declarations before expressions have been evaluated into numbers. */
+    hasMappableDomain() {
+        const props = this.#getMergedScaleProps();
+        return (
+            props.domainMid === undefined &&
+            getDomainSources(
+                this.#members,
+                this.#getViewLevelDomainSource()
+            ).every(
+                ({ domain }) =>
+                    !isViewportDomainRef(domain) &&
+                    !collectConfiguredDomainExprRefs(domain).length &&
+                    (!Array.isArray(domain) || domain.length === 2)
+            )
+        );
+    }
+
+    publishZoom() {
+        if (this.#disposed) return;
+        if (this.#zoomRevisionRef)
+            this.#zoomRevisionRef.set(this.#zoomRevisionRef.get() + 1);
+        for (const listener of this.#zoomExtentListeners) listener();
     }
 
     get navigationReady() {
@@ -1425,7 +1463,15 @@ export default class ScaleResolution {
 
     /** @param {number[]} domain @param {number} [duration] @param {boolean} [snap] @param {boolean} [render] */
     navigateMapped(domain, duration = 0, snap = true, render = true) {
-        const fitted = this.navigation.fit(domain);
+        if (
+            domain.length !== 2 ||
+            !domain.every(Number.isFinite) ||
+            !(domain[1] > domain[0])
+        )
+            throw new Error(
+                "Mapped navigation requires a finite, increasing interval."
+            );
+        const fitted = this.navigation.fit(domain.slice());
         return this.#runtime.runInTransaction(() => {
             this.navigation.drive(fitted, snap, duration > 0);
             return this.#domainRuntime.update(
@@ -1549,23 +1595,12 @@ export default class ScaleResolution {
                             this.#viewContext.renderImmediately(),
                         notifyDomain: () => this.#notifyListeners("domain"),
                         notifyViewport: () => this.#notifyListeners("viewport"),
-                        publishZoom: () => {
-                            if (this.#zoomRevisionRef) {
-                                this.#zoomRevisionRef.set(
-                                    this.#zoomRevisionRef.get() + 1
-                                );
-                            }
-                            for (const listener of this.#zoomExtentListeners)
-                                listener();
-                        },
+                        publishZoom: () => this.publishZoom(),
                     });
-                    this.#domainRuntime.onFrame = () =>
-                        this.navigation?.frame();
-                    this.#domainRuntime.onReady = () => {
-                        if (this.navigation)
-                            for (const edge of this.navigation.edges)
-                                edge.refresh();
-                    };
+                    this.#domainRuntime.onFrame = (finished) =>
+                        this.navigation?.frame(finished);
+                    this.#domainRuntime.onReady = () =>
+                        this.navigation?.refresh();
                     this.#domainRuntime.syncSelection = () =>
                         this.syncLinkedSelectionFromDomain();
                 } else {

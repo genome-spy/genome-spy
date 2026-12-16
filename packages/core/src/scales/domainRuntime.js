@@ -246,8 +246,17 @@ export default class DomainRuntime {
                     this.#renderRequested ||= operation.render;
                 }
                 this.#state.set(plan.state);
-                if (update.type === "frame" || update.type === "finish")
-                    this.onFrame?.();
+                if (
+                    (update.type === "frame" || update.type === "finish") &&
+                    update.id === previous.transition?.id
+                )
+                    this.onFrame?.(update.type === "finish");
+                else if (
+                    update.type === "navigate" &&
+                    update.duration > 0 &&
+                    plan.transition.type !== "start"
+                )
+                    this.onFrame?.(true);
                 else if ("readiness" in update && plan.state.phase === "ready")
                     this.onReady?.();
                 if (plan.syncSelection) {
@@ -306,7 +315,8 @@ export default class DomainRuntime {
 
     /** @type {()=>void} */
     onReady;
-    /** @type {()=>void} */
+
+    /** @type {(finished:boolean)=>void} */
     onFrame;
 
     #finalizeInitial = () => {

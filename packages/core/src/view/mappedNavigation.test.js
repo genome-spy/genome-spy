@@ -2,12 +2,16 @@ import { loadSharedExampleSpec } from "../spec/exampleFiles.js";
 import { createRootGenomeStore } from "../genome/rootGenomeConfig.js";
 import { mappedRange } from "../rendering/mappedRange.js";
 import UnitView from "./unitView.js";
-import { renderToLayout } from "./testUtils.js";
+
 import Animator from "../utils/animator.js";
-import { createHeadlessEngine } from "./testUtils.js";
+
 import { createTopLevelDatasetApi } from "./viewMutationApi.js";
 import { test, expect } from "vitest";
-import { createAndInitialize } from "./testUtils.js";
+import {
+    createAndInitialize,
+    createHeadlessEngine,
+    renderToLayout,
+} from "./testUtils.js";
 import ConcatView from "./concatView.js";
 
 /** @param {number} end @param {string} [name] @returns {import("../spec/view.js").UnitSpec} */
@@ -56,6 +60,7 @@ async function setup(vconcat) {
 }
 test("a mapped pair follows direct requests in either direction", async () => {
     const [a, b] = await setup([plot(10), link(), plot(100)]);
+    await expect(a.zoomTo([5, 5])).rejects.toThrow(/increasing interval/);
     await a.zoomTo([2, 8]);
     expect(b.getDomain()).toEqual([20, 80]);
     await b.zoomTo([30, 60]);
@@ -206,6 +211,7 @@ test("changing global ranks preserves the genomic interval even when ranks drove
     );
     const genome = root.children[0].getScaleResolution("x");
     const ranks = root.children[2].getScaleResolution("x");
+    const zoom = ranks.getZoomLevelRef();
     await ranks.zoomTo([0.5, 2.5]);
     expect(genome.getDomain()).toEqual([5, 35]);
     const datasets = createTopLevelDatasetApi({ viewRoot: root });
@@ -217,6 +223,14 @@ test("changing global ranks preserves the genomic interval even when ranks drove
     expect(genome.getDomain()).toEqual([5, 35]);
     expect(ranks.getDomain()).toEqual([0.5, 5.5]);
     expect(ranks.zoomExtent).toEqual([0, 6]);
+    // Appending a rank outside the window changes the zoom level alone.
+    datasets.set(
+        "pairs",
+        [5, 10, 15, 25, 30, 35, 39].map((a, b) => ({ a, b }))
+    );
+    await root.paramRuntime.whenPropagated();
+    expect(ranks.getDomain()).toEqual([0.5, 5.5]);
+    expect(zoom.get()).toBeCloseTo(7 / 5);
 });
 test("a moving follower can take over and disposal cancels queued frames", async () => {
     const animator = new Animator(() => {});
@@ -246,6 +260,10 @@ test("a moving follower can take over and disposal cancels queued frames", async
         frame(performance.now() + 83);
     expect(b.getDomain()[0]).toBeGreaterThan(0);
     expect(b.getDomain()[0]).toBeLessThan(20);
+    // An animated request to the current driver position produces no frames.
+    await a.zoomTo([2, 8], { duration: 500 });
+    expect(b.getDomain()).toEqual([20, 80]);
+    await a.zoomTo([1, 7]);
     await b.zoomTo([30, 60]);
     expect(b.getDomain()).toEqual([30, 60]);
     view.disposeSubtree();
@@ -316,6 +334,117 @@ test("inferred domains become usable after both data sources settle", async () =
             scale: { zoom: true, nice: false },
         };
     const [a, b] = await setup([top, link(), bottom]);
+    expect(a.navigationPersistence.isZoomed()).toBe(false);
     await a.zoomTo([2, 8]);
     expect(b.getDomain()).toEqual([20, 80]);
+
+    b.resetZoom();
+    expect(a.getDomain()).toEqual([0, 10]);
+    expect(b.getDomain()).toEqual([0, 100]);
+});
+
+test("shrinking a shared data extent refits the reference before projecting either side", async () => {
+    const middle = plot(100);
+    middle.data = { name: "bounds" };
+    middle.encoding.x = {
+        field: "n",
+        type: "quantitative",
+        axis: null,
+        scale: { name: "middle", zoom: { extent: "data" }, nice: false },
+    };
+    const root = await createAndInitialize(
+        {
+            datasets: { bounds: [{ n: 0 }, { n: 100 }] },
+            resolve: { scale: { x: "independent" } },
+            vconcat: [
+                plot(10),
+                {
+                    ...link(),
+                    data: {
+                        values: [
+                            { a: 2, b: 20 },
+                            { a: 3, b: 30 },
+                        ],
+                    },
+                },
+                middle,
+                {
+                    ...link(),
+                    data: {
+                        values: [
+                            { a: 20, b: 200 },
+                            { a: 30, b: 300 },
+                        ],
+                    },
+                },
+                plot(1000),
+            ],
+        },
+        ConcatView
+    );
+    const [a, b, c] = [0, 2, 4].map((i) =>
+        root.children[i].getScaleResolution("x")
+    );
+    await b.zoomTo([70, 80]);
+    createTopLevelDatasetApi({ viewRoot: root }).set("bounds", [
+        { n: 0 },
+        { n: 50 },
+    ]);
+    await root.paramRuntime.whenPropagated();
+    expect(b.getDomain()).toEqual([40, 50]);
+    expect(a.getDomain()[1]).toBe(10);
+    expect(c.getDomain()[1]).toBe(1000);
+    expect(a.getDomain()[0]).toBeLessThan(10);
+    expect(c.getDomain()[0]).toBeLessThan(1000);
+});
+
+test("a parameter-driven endpoint cannot compete with mapped navigation", async () => {
+    const top = plot(10);
+    top.params = [{ name: "upper", value: 10 }];
+    top.encoding.x = {
+        field: "n",
+        type: "quantitative",
+        scale: { domain: [0, { expr: "upper" }], zoom: true, nice: false },
+    };
+    await expect(setup([top, link(), plot(100)])).rejects.toThrow(
+        /domain expressions/
+    );
+});
+
+test("suspending the last mapping leaves upstream damping running", async () => {
+    const animator = new Animator(() => {});
+    animator.requestRender = () => {};
+    const { view } = await createHeadlessEngine(
+        {
+            datasets: {
+                pairs: [
+                    { a: 20, b: 200 },
+                    { a: 80, b: 800 },
+                ],
+            },
+            resolve: { scale: { x: "independent" } },
+            vconcat: [
+                { ...plot(10), name: "driver" },
+                link(),
+                { ...plot(100), name: "middle" },
+                { ...link(), data: { name: "pairs" } },
+                { ...plot(1000), name: "last" },
+            ],
+        },
+        { contextOptions: { animator } }
+    );
+    const [a, b, c] = ["driver", "middle", "last"].map((name) =>
+        view
+            .getDescendants()
+            .find((v) => v.name === name)
+            .getScaleResolution("x")
+    );
+    await a.zoomTo([2, 8]);
+    createTopLevelDatasetApi({ viewRoot: view }).set("pairs", []);
+    await view.paramRuntime.whenPropagated();
+    for (const frame of animator.transitions.splice(0))
+        frame(performance.now() + 2000);
+    expect(b.getDomain()).toEqual([20, 80]);
+    expect(c.getDomain()).toEqual([0, 1000]);
+    view.disposeSubtree();
 });

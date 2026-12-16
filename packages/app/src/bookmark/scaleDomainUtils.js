@@ -3,7 +3,7 @@
  * @returns {boolean}
  */
 export function shouldSerializeScaleDomain(scaleResolution) {
-    if (scaleResolution.navigation?.rank) return false;
+    if (scaleResolution.navigationPersistence?.rank) return false;
     const type = scaleResolution.getResolvedScaleType();
     if (type === "band" || type === "point") return false;
     const linkedDomainInfo = scaleResolution.getLinkedSelectionDomainInfo?.();
@@ -26,10 +26,9 @@ export function collectScaleDomains(genomeSpy, predicate) {
             predicate(scaleResolution) &&
             shouldSerializeScaleDomain(scaleResolution)
         ) {
-            const target = scaleResolution.navigation?.target;
-            scaleDomains[name] = target
-                ? scaleResolution.toComplexDomain(target)
-                : scaleResolution.getComplexDomain();
+            scaleDomains[name] =
+                scaleResolution.navigationPersistence?.getTargetDomain() ??
+                scaleResolution.getComplexDomain();
         }
     }
 
@@ -49,16 +48,20 @@ export async function restoreScaleDomains(named, saved) {
             console.warn("Cannot restore scale domain. Unknown name: " + name);
             continue;
         }
-        const key = scale.navigation?.reference.resolution ?? scale;
+        const key = scale.navigationPersistence?.referenceScale ?? scale;
         const previous = commands.get(key);
-        if (!previous || scale.navigation.rank < previous.scale.navigation.rank)
+        if (
+            !previous ||
+            (scale.navigationPersistence?.rank ?? 0) <
+                (previous.scale.navigationPersistence?.rank ?? 0)
+        )
             commands.set(key, { scale, domain });
     }
     await Promise.all(
         commands
             .values()
             .map(({ scale, domain }) =>
-                scale.navigation
+                scale.navigationPersistence
                     ? scale.restoreMappedDomain(domain)
                     : scale.zoomTo(domain)
             )

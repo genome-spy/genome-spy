@@ -66,10 +66,7 @@ export function bindNavigation(unit) {
             !["index", "locus", "linear"].includes(scale.type) ||
             r.hasGroupingGaps() ||
             r.getLinkedSelectionDomainInfo() ||
-            (typeof props.domain === "object" &&
-                props.domain &&
-                !Array.isArray(props.domain)) ||
-            (Array.isArray(props.domain) && props.domain.length !== 2) ||
+            !r.hasMappableDomain() ||
             props.padding ||
             props.paddingInner ||
             props.paddingOuter ||
@@ -116,6 +113,7 @@ export function bindNavigation(unit) {
 function fit(domain, extent, band) {
     const [a, b] = domain;
     const width = Math.max(band ? 1 : 0, b - a);
+    if (width === b - a && a >= extent[0] && b <= extent[1]) return domain;
     if (width >= extent[1] - extent[0]) return extent.slice();
     const start = Math.max(
         extent[0],
@@ -127,8 +125,14 @@ function fit(domain, extent, band) {
 export class NavigationEdge {
     /** @type {Float64Array[]} */
     columns;
+
     /** @type {ReturnType<typeof createMapping>} */
     map;
+
+    /** Bounds used to build this edge, independent of other incident edges.
+     * @type {number[][]} */
+    bounds;
+
     /** @param {Unit} unit @param {Resolution[]} resolutions @param {("x"|"x2"|"y"|"y2")[]} channels @param {Options} options */
     constructor(unit, resolutions, channels, options) {
         this.unit = unit;
@@ -165,7 +169,7 @@ export class NavigationEdge {
     }
 
     dispose() {
-        for (const node of this.nodes[0].connected()) node.stop();
+        this.suspend();
         for (const node of this.nodes) node.edges.delete(this);
         for (const node of this.nodes) {
             if (!node.edges.size) node.resolution.navigation = undefined;
@@ -173,18 +177,41 @@ export class NavigationEdge {
         }
         this.unit.navigationEdge = undefined;
     }
+
+    // Stop only the downstream branch. Other followers may still be easing
+    // toward a driver on their side of the disconnected edge.
+    suspend() {
+        this.map = undefined;
+        this.columns = undefined;
+        this.bounds = undefined;
+        for (const node of this.nodes) {
+            if (!node.edges.values().some((edge) => edge.map))
+                node.setExtent(undefined);
+            if (node.incoming === this) {
+                for (const other of node.connected(true)) {
+                    other.stop();
+                    other.incoming = undefined;
+                }
+            }
+        }
+    }
+
     read() {
+        try {
+            this.readPairs();
+        } catch (error) {
+            this.suspend();
+            throw error;
+        }
+    }
+
+    readPairs() {
         const data = this.unit.getDataReadout();
         this.columns = undefined;
         const previous = this.map;
         this.map = undefined;
         const count = data.getItemCount();
-        if (count < 2)
-            for (const node of this.nodes) {
-                if (!Array.from(node.edges).some((edge) => edge.map))
-                    node.extent = undefined;
-                node.stop();
-            }
+        if (count < 2) this.suspend();
         if (!count) return;
         for (const id of data.getFacetIds())
             if (id)
@@ -222,7 +249,7 @@ export class NavigationEdge {
         );
         if (count < 2) return;
         this.columns = values;
-        this.refresh(previous);
+        if (this.refresh(previous)) this.nodes[0].align();
     }
     /** @param {ReturnType<typeof createMapping>} [previous] */
     refresh(previous) {
@@ -238,9 +265,26 @@ export class NavigationEdge {
             const column = this.columns[i];
             if (
                 n.resolution.getResolvedScaleType() === "index" &&
-                column.every((v, j) => v === j + 0.5)
-            )
-                return [0, column.length];
+                (!Number.isFinite(extent[0]) || !Number.isFinite(extent[1])) &&
+                (this.map || column.every((v, j) => v === j + 0.5))
+            ) {
+                const limit = [0, column.length];
+                for (const other of n.edges) {
+                    if (
+                        other !== this &&
+                        other.map &&
+                        !shallowArrayEquals(
+                            other.bounds[other.nodes.indexOf(n)],
+                            limit
+                        )
+                    )
+                        throw invalid(
+                            this.unit,
+                            "Conflicting dense index extents on a shared scale."
+                        );
+                }
+                return limit;
+            }
             throw invalid(
                 this.unit,
                 "Supply a finite zoom extent or complete dense index."
@@ -248,26 +292,16 @@ export class NavigationEdge {
         });
         if (
             this.map &&
-            this.nodes.every((n, i) => shallowArrayEquals(n.extent, bounds[i]))
+            bounds.every((extent, i) =>
+                shallowArrayEquals(extent, this.bounds[i])
+            )
         )
-            return;
-        for (const [i, n] of this.nodes.entries()) {
-            for (const other of n.edges)
-                if (
-                    other !== this &&
-                    other.map &&
-                    !shallowArrayEquals(n.extent, bounds[i])
-                )
-                    throw invalid(
-                        this.unit,
-                        "Conflicting navigation extents on a shared scale."
-                    );
-        }
+            return false;
         previous ??= this.map;
         this.map = undefined;
-        const firstSide = new Set();
-        this.nodes[0].walk([0, 1], (node) => firstSide.add(node));
-        const forward = firstSide.has(this.nodes[0].reference);
+        const forward = this.nodes[0]
+            .connected(true)
+            .has(this.nodes[0].reference);
         const changed = this.nodes[forward ? 1 : 0];
         try {
             this.map = createMapping(
@@ -279,7 +313,8 @@ export class NavigationEdge {
         } catch (error) {
             throw invalid(this.unit, error.message);
         }
-        this.nodes.forEach((n, i) => (n.extent = bounds[i]));
+        this.bounds = bounds;
+        this.nodes.forEach((n, i) => n.setExtent(bounds[i]));
         // Preserve a moving window when its rank system changes.
         if (previous && changed.motion) {
             const rebased = changed
@@ -287,7 +322,7 @@ export class NavigationEdge {
                 .map((x) => this.map(previous(x, forward), !forward));
             changed.resolution.applyMappedDomain(changed.fit(rebased));
         }
-        this.nodes[0].align();
+        return true;
     }
 }
 
@@ -324,6 +359,9 @@ export class NavigationNode {
     /** @type {number[]} */
     target;
 
+    /** @type {NavigationEdge | undefined} */
+    incoming;
+
     /** @type {{center:number,span:number}} */
     motion;
 
@@ -348,6 +386,16 @@ export class NavigationNode {
             for (const listener of this.#listeners) listener();
     }
 
+    get referenceScale() {
+        return this.reference.resolution;
+    }
+
+    getTargetDomain() {
+        return this.target
+            ? this.resolution.toComplexDomain(this.target)
+            : this.resolution.getComplexDomain();
+    }
+
     isZoomed() {
         return this.target
             ? !shallowArrayEquals(
@@ -366,6 +414,21 @@ export class NavigationNode {
         this.resolution = resolution;
         this.animator = animator;
         this.band = resolution.getResolvedScaleType() !== "linear";
+    }
+
+    /** @param {number[]|undefined} extent */
+    setExtent(extent) {
+        if (!shallowArrayEquals(this.extent ?? [], extent ?? [])) {
+            this.extent = extent;
+            this.resolution.publishZoom();
+        }
+    }
+
+    // All incident mappings must use the new extent before propagation.
+    refresh() {
+        let changed = false;
+        for (const edge of this.edges) if (edge.refresh()) changed = true;
+        if (changed) this.align();
     }
 
     priority() {
@@ -393,12 +456,14 @@ export class NavigationNode {
         return /** @type {number[]} */ (this.resolution.getDomain());
     }
 
-    /** @returns {Set<NavigationNode>} */
-    connected() {
+    /** @param {boolean} [readyOnly] @returns {Set<NavigationNode>} */
+    connected(readyOnly = false) {
         const nodes = new Set(/** @type {NavigationNode[]} */ ([this]));
         for (const node of nodes)
-            for (const edge of node.edges)
+            for (const edge of node.edges) {
+                if (readyOnly && !edge.map) continue;
                 for (const other of edge.nodes) nodes.add(other);
+            }
         return nodes;
     }
 
@@ -428,6 +493,7 @@ export class NavigationNode {
     drive(domain, snap, animated) {
         const stamp = ++sequence;
         this.walk(domain, (node, raw, edge) => {
+            node.incoming = edge;
             node.stamp = stamp;
             node.setTarget(raw);
             if (node.animated && edge)
@@ -438,26 +504,33 @@ export class NavigationNode {
         });
     }
 
-    frame() {
-        if (this.animated)
-            this.walk(this.domain(), (node, raw, edge) => {
-                if (edge) node.resolution.applyMappedDomain(node.fit(raw));
-            });
+    /** @param {boolean} finished */
+    frame(finished) {
+        if (!this.animated) return;
+        this.walk(this.domain(), (node, raw, edge) => {
+            if (edge) node.resolution.applyMappedDomain(node.fit(raw));
+        });
+        if (finished) this.animated = false;
     }
 
     /** Rejoin ready paths using the latest command. Equal stamps prefer the reference. */
     align() {
         let source = /** @type {NavigationNode} */ (this);
-        this.walk([0, 1], (node) => {
+        for (const node of this.connected(true)) {
             if (
                 node.stamp > source.stamp ||
                 (node.stamp === source.stamp && node === this.reference)
             )
                 source = node;
-        });
+        }
         if (!source.stamp && source !== this.reference) return;
-        const interval = source.raw ?? source.fit(source.domain());
+        // A shrinking extent may exclude the previous request completely.
+        // Slide it into bounds without widening a sub-column raw projection.
+        const interval = source.raw
+            ? fit(source.raw, source.extent, false)
+            : source.fit(source.domain());
         source.walk(interval, (node, raw, edge) => {
+            if (!node.motion) node.incoming = edge;
             node.stamp = source.stamp;
             node.setTarget(raw);
             if (node.motion && edge) node.follow(edge);
@@ -477,6 +550,7 @@ export class NavigationNode {
         if (
             !edge?.timing ||
             !this.animator.transitionsEnabled ||
+            !(this.target[1] > this.target[0]) ||
             globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches
         ) {
             this.stop();
@@ -497,6 +571,7 @@ export class NavigationNode {
         this.lastTime = now;
         const [a, b] = this.domain(),
             [c, d] = this.target;
+        if (!(b > a)) return this.follow();
         const center = lerpSmooth(
             (a + b) / 2,
             (c + d) / 2,
@@ -508,7 +583,7 @@ export class NavigationNode {
         );
         if (
             Math.abs(width - (d - c)) + Math.abs(center - (c + d) / 2) <
-            (d - c) * 0.0001
+            Math.max((d - c) * 0.0001, Math.abs(center) * Number.EPSILON * 4)
         ) {
             this.follow();
         } else {

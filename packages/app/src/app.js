@@ -570,9 +570,11 @@ export default class App {
                 !shouldSerializeScaleDomain(resolution)
             )
                 continue;
-            if (resolution.navigation) {
+            if (resolution.navigationPersistence) {
                 this.#scaleSubscriptions.push(
-                    resolution.navigation.subscribeTarget(this.#updateUrl)
+                    resolution.navigationPersistence.subscribeTarget(
+                        this.#updateUrl
+                    )
                 );
                 continue;
             }
@@ -898,7 +900,7 @@ export default class App {
         hashData.scaleDomains = collectScaleDomains(
             this.genomeSpy,
             (scaleResolution) =>
-                scaleResolution.navigation?.isZoomed() ??
+                scaleResolution.navigationPersistence?.isZoomed() ??
                 scaleResolution.isZoomed()
         );
 

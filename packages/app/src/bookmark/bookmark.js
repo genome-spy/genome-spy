@@ -33,7 +33,10 @@ export function resetToDefaultState(app) {
     for (const scaleResolution of app.genomeSpy
         .getNamedScaleResolutions()
         .values()) {
-        if (scaleResolution.isZoomable() && !scaleResolution.navigation?.rank) {
+        if (
+            scaleResolution.isZoomable() &&
+            !scaleResolution.navigationPersistence?.rank
+        ) {
             scaleResolution.resetZoom();
         }
     }
