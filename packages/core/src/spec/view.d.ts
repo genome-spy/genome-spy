@@ -797,16 +797,42 @@ export interface MapNavigationSpec {
 }
 
 export interface NavigationMapping {
-    /** Interpolate between corresponding positions. Defaults to monotone cubic interpolation. */
+    /**
+     * Interpolation between corresponding positions. `"monotone"` uses a
+     * monotone cubic curve, and `"linear"` uses straight line segments.
+     *
+     * __Default value:__ `"monotone"`
+     */
     interpolate?: "linear" | "monotone";
-    /** Smooth the following viewport or set false for immediate updates. */
-    transition?:
-        | false
-        | {
-              type: "lerp";
-              /** Milliseconds to halve the remaining distance. Defaults to 28 for center and 83 for log span. */
-              halfLife?: number | { center: number; span: number };
-          };
+
+    /**
+     * Smoothing of pan and zoom updates in the other plot. Set to `false`
+     * for immediate updates.
+     *
+     * __Default value:__ `{ "type": "lerp" }`
+     */
+    transition?: false | NavigationTransition;
+}
+
+export interface NavigationTransition {
+    /** Exponential smoothing of the domain center and logarithmic span. */
+    type: "lerp";
+
+    /**
+     * Time in milliseconds to halve the remaining difference from the target.
+     * A single positive number applies to both panning and zooming.
+     *
+     * __Default value:__ `{ "center": 28, "span": 83 }`
+     */
+    halfLife?: number | NavigationHalfLife;
+}
+
+export interface NavigationHalfLife {
+    /** Half-life of the domain center in milliseconds. Must be positive. */
+    center: number;
+
+    /** Half-life of the logarithm of the domain span in milliseconds. Must be positive. */
+    span: number;
 }
 
 type MappedUnitSpec = UnitSpec & MapNavigationSpec;

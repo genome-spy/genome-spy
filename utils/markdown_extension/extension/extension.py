@@ -393,17 +393,8 @@ class MyPreprocessor(Preprocessor):
         if m:
             type_name = unquote(m.group(1))
             ref_type = schema['definitions'][type_name]
-            any_of = ref_type.get('anyOf')
-            enum = ref_type.get('enum')
-            type = ref_type.get('type')
-
-            if any_of:
-                return self.propTypesToString(any_of, schema)
-            if enum:
-                if type == 'string':
-                    return ' | '.join(['`"{}"`'.format(e) for e in enum])
-                else:
-                    return ' | '.join(['`{}`'.format(e) for e in enum])
+            if any(key in ref_type for key in ('anyOf', 'enum', 'const')):
+                return self.propTypeToString(ref_type, schema)
             if type_name in types_with_descriptions:
                 return types_with_descriptions[type_name]
             link = self.type_links.get(type_name)
@@ -423,16 +414,17 @@ class MyPreprocessor(Preprocessor):
         if any_of:
             return self.propTypesToString(any_of, schema)
 
-        const = prop_type.get('const')
+        if 'const' in prop_type:
+            return f"`{json.dumps(prop_type['const'], ensure_ascii=False)}`"
+        if 'enum' in prop_type:
+            return ' | '.join(
+                f"`{json.dumps(value, ensure_ascii=False)}`" for value in prop_type['enum']
+            )
+
         type = prop_type.get('type')
         ref = prop_type.get('$ref')
-
-        if const:
-            if type == 'string':
-                return '`"{}"`'.format(const)
-            else:
-                return '`{}`'.format(const)
-
+        if isinstance(type, list):
+            return ' | '.join(type)
         if type:
             if type == 'array':
                 items = prop_type.get('items')
@@ -479,27 +471,9 @@ class MyPreprocessor(Preprocessor):
 
         required_fields = type.get('required', [])
 
-        anyOf = type.get('anyOf')
-        if anyOf:
-            lines.append('Type: ' + self.propTypesToString(anyOf, schema))
-            return lines
-
-        enum = type.get('enum')
-        if enum:
-            if type.get('type') == 'string':
-                lines.append('Type: ' + ' | '.join(['`"{}"`'.format(e) for e in enum]))
-            else:
-                lines.append('Type: ' + ' | '.join(['`{}`'.format(e) for e in enum]))
-            return lines
-
         properties = type.get('properties')
-        value_type = type.get('type')
-        if value_type and not properties:
-            if isinstance(value_type, list):
-                lines.append('Type: ' + ' | '.join(value_type))
-            else:
-                lines.append('Type: ' + self.propTypeToString(type, schema))
-            return lines
+        if not properties and any(key in type for key in ('anyOf', 'enum', 'const', 'type')):
+            return ['Type: ' + self.propTypeToString(type, schema)]
 
         if not properties:
             return ['No properties']
@@ -520,8 +494,8 @@ class MyPreprocessor(Preprocessor):
 
         for (property, value) in selected_properties:
             value = self.resolveSharedSchema(value, schema)
-            if value.get('const', "") != "":
-                # Skip contants such as types of transforms
+            # Omit discriminators unless the macro requests them explicitly.
+            if 'const' in value and not included_properties:
                 continue
 
             dt = '`{}`'.format(property)
@@ -531,19 +505,11 @@ class MyPreprocessor(Preprocessor):
 
             paragraphs = value.get('description', 'TODO').split('\n\n')
 
-            ref = value.get('$ref')
-            if ref:
-                paragraphs.insert(0, 'Type: ' + self.refToString(ref, schema))
-
-            propType = value.get('type')
-            if propType:
-                if isinstance(propType, list):
-                    propType = ' | '.join(propType)
-                paragraphs.insert(0, 'Type: ' + propType)
-            
-            propTypes = value.get('anyOf')
-            if propTypes:
-                paragraphs.insert(0, 'Type: ' + self.propTypesToString(propTypes, schema))
+            # Expanding array items here can list every transform or view type.
+            if value.get('type') == 'array':
+                paragraphs.insert(0, 'Type: array')
+            elif any(key in value for key in ('$ref', 'type', 'anyOf', 'enum', 'const')):
+                paragraphs.insert(0, 'Type: ' + self.propTypeToString(value, schema))
 
             continuation_indent = '    '
 

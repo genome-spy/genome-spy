@@ -30,6 +30,30 @@ class ExampleGalleryPreprocessorTest(unittest.TestCase):
 
         self.assertIn("`halfLife`", lines)
 
+    def test_schema_macro_preserves_literal_choices(self) -> None:
+        schema = {
+            "definitions": {
+                "Mapping": {
+                    "properties": {
+                        "interpolate": {"type": "string", "enum": ["linear", "monotone"]},
+                        "transition": {
+                            "anyOf": [
+                                {"type": "boolean", "const": False},
+                                {"$ref": "#/definitions/Transition"},
+                            ]
+                        },
+                    }
+                },
+                "Transition": {"properties": {"type": {"type": "string", "const": "lerp"}}},
+            }
+        }
+        preprocessor = MyPreprocessor(None, schema, {}, "")
+        mapping = "\n".join(preprocessor.getType("Mapping"))
+        self.assertIn('Type: `"linear"` | `"monotone"`', mapping)
+        self.assertIn("Type: `false` | Transition", mapping)
+        transition = "\n".join(preprocessor.getType("Transition", ["type"]))
+        self.assertIn('Type: `"lerp"`', transition)
+
     def test_schema_macro_renders_union_array_items(self) -> None:
         schema = {
             "definitions": {

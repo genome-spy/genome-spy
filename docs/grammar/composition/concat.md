@@ -376,6 +376,10 @@ EXAMPLE examples/docs/grammar/composition/concat/mapped-checkpoints.json height=
 
 SCHEMA NavigationMapping
 
+##### Navigation transition
+
+SCHEMA NavigationTransition type halfLife
+
 #### Initialization, reset and bookmarks
 
 GenomeSpy selects a reference scale for each group of connected plots.

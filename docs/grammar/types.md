@@ -613,9 +613,17 @@ SCHEMA NamedGenomeConfig
 
 SCHEMA NamedSelectionPredicateRef
 
+## NavigationHalfLife
+
+SCHEMA NavigationHalfLife
+
 ## NavigationMapping
 
-See the [NavigationMapping documentation](composition/concat.md#mapping-navigation-between-plots).
+See the [NavigationMapping documentation](composition/concat.md#interpolation-and-transitions).
+
+## NavigationTransition
+
+See the [NavigationTransition documentation](composition/concat.md#navigation-transition).
 
 ## NeighborPositionDef
 
