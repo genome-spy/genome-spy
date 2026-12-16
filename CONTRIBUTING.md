@@ -251,6 +251,26 @@ and any required [release-note fragments](#release-notes-for-contributions).
 Review your diff and commits before opening the PR. Maintainers will review the
 contribution and may request changes.
 
+### Preview docs and Playground
+
+Pull requests from this repository targeting `master` get a public preview. For
+a fork, a maintainer can add the `preview` label after reviewing the changes.
+The label also authorizes future pushes. Removing it or closing the PR stops new
+deployments. Existing URLs can remain live until Cloudflare removes them.
+
+The bot updates one comment with links to Playground and the docs. Previews run
+contributor code, so use only public data. To compare a shared example with the
+released site, open the same
+`/playground/?spec=/docs/example-specs/core/first.json` path on both hosts.
+
+The [build workflow](.github/workflows/pr-preview-build.yml) runs without
+deployment credentials. The
+[deployment workflow](.github/workflows/pr-preview-deploy.yml) runs from
+`master` and uses the `preview` GitHub environment. Restrict that environment to
+`master`, store a Cloudflare Pages Edit token as the `CLOUDFLARE_API_TOKEN`
+secret and set the `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_PAGES_PROJECT`
+variables for a separate Direct Upload project.
+
 ## Community and Communication
 
 We encourage open and respectful communication within our community. If you have

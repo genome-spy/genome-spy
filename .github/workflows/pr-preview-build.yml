@@ -1,0 +1,66 @@
+name: Build PR site preview
+
+on:
+    pull_request:
+        branches: [master]
+        types: [opened, reopened, synchronize, labeled]
+
+permissions:
+    contents: read
+
+jobs:
+    build:
+        if: |
+            github.repository == 'genome-spy/genome-spy' &&
+            (github.event.action != 'labeled' || github.event.label.name == 'preview') &&
+            (github.event.pull_request.head.repo.id == github.event.repository.id ||
+                contains(github.event.pull_request.labels.*.name, 'preview'))
+        concurrency:
+            group: build-pr-site-${{ github.event.pull_request.number }}
+            cancel-in-progress: true
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+        steps:
+            - uses: actions/checkout@v6
+              with:
+                  repository:
+                      ${{ github.event.pull_request.head.repo.full_name }}
+                  ref: ${{ github.event.pull_request.head.sha }}
+                  persist-credentials: false
+
+            - uses: actions/setup-python@v6
+              with:
+                  python-version: "3.12"
+
+            - uses: astral-sh/setup-uv@v9.0.0
+              with:
+                  enable-cache: false
+
+            - uses: actions/setup-node@v6
+              with:
+                  node-version: 24
+                  package-manager-cache: false
+
+            # Match the release site layout without touching the publication repo.
+            - run: npm ci
+            - run: uv sync --group docs --locked
+            - run: npm run build:docs
+            - run: npm -w @genome-spy/inspector run build
+            - run: npm -w @genome-spy/playground run build
+            - run: npm -w @genome-spy/embed-examples run build:smoke
+              env:
+                  EMBED_EXAMPLES_BASE: /docs/api/embed-examples/
+
+            - name: Assemble preview
+              run: |
+                  mkdir preview
+                  mv site preview/docs
+                  mv packages/playground/dist preview/playground
+                  mv packages/embed-examples/dist preview/docs/api/embed-examples
+
+            - uses: actions/upload-artifact@v7
+              with:
+                  name: pr-site-${{ github.run_attempt }}
+                  path: preview/
+                  if-no-files-found: error
+                  retention-days: 1
