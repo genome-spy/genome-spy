@@ -1,6 +1,5 @@
 import { loadSharedExampleSpec } from "../spec/exampleFiles.js";
 import { createRootGenomeStore } from "../genome/rootGenomeConfig.js";
-import { mappedRange } from "../rendering/mappedRange.js";
 import { getZoomableResolutions } from "./gridView/zoomNavigationUtils.js";
 import Point from "./layout/point.js";
 import UnitView from "./unitView.js";
@@ -307,7 +306,7 @@ test("draws include crossings between disjoint displayed endpoint windows", asyn
     // Simulate the two display windows while the follower is still moving.
     root.children[0].getScaleResolution("x").applyMappedDomain([10, 20]);
     root.children[2].getScaleResolution("x").applyMappedDomain([80, 90]);
-    expect(mappedRange(unit, 1000)).toEqual([10, 91]);
+    expect(unit.navigationEdge.getRange(1000)).toEqual([10, 91]);
 });
 
 test("a triangular raster with explicit bounds follows genomic navigation", async () => {

@@ -52,7 +52,7 @@ export async function restoreScaleDomains(named, saved) {
         if (reference !== scale && commands.has(reference)) continue;
         commands.set(reference, () =>
             scale.navigationPersistence
-                ? scale.restoreMappedDomain(domain)
+                ? scale.navigationPersistence.restore(domain)
                 : scale.zoomTo(domain)
         );
     }

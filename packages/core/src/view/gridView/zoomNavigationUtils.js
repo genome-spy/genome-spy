@@ -44,12 +44,8 @@ export function getZoomableResolutions(view, point) {
     };
 
     if (point && view instanceof UnitView && view.navigationEdge) {
-        // Nodes are in physical order, even when the channels are reversed.
-        const axis = view.neighborScales.has("x") ? "x" : "y";
-        const p = view.layoutCoords.normalizePoint(point.x, point.y);
-        const side = axis === "x" ? p.y : p.x;
-        const node = view.navigationEdge.nodes[side < 0.5 ? 0 : 1];
-        resolutions[axis].add(node.resolution);
+        const edge = view.navigationEdge;
+        resolutions[edge.axis].add(edge.getZoomResolution(point));
         return resolutions;
     }
 

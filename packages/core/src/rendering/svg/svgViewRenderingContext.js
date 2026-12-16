@@ -1,4 +1,3 @@
-import { mappedRange } from "../mappedRange.js";
 import { normalizeLinkArcFade } from "../immediate/linkFading.js";
 import { peek } from "../../utils/arrayUtils.js";
 import {
@@ -563,7 +562,8 @@ export default class SvgViewRenderingContext extends ViewRenderingContext {
                 renderPass(passData, index === 1);
             }
         } else {
-            const range = facet && mappedRange(mark.unitView, facet.length);
+            const range =
+                facet && mark.unitView.navigationEdge?.getRange(facet.length);
             renderPass(
                 range
                     ? getFacetRowArray(facet).slice(range[0], range[1])

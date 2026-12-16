@@ -1,3 +1,7 @@
+import { getOffsetProperty } from "../encoder/encoder.js";
+import { bisectLeft, bisectRight } from "d3-array";
+import { collectConfiguredDomainExprRefs } from "./domainExpressions.js";
+import { isViewportDomainRef } from "./domainPlanner.js";
 import { clampRange } from "vega-util";
 import { endpointDirection } from "../view/neighborScale.js";
 import { lerpSmooth } from "../utils/animator.js";
@@ -41,8 +45,12 @@ export class NavigationEdge {
             );
 
         const { neighborScales, mark, context } = unit;
+
+        /** @type {"x" | "y"} */
+        this.axis = neighborScales.has("x") ? "x" : "y";
+
         /** @type {import("../spec/channel.js").PositionalChannel[]} */
-        const channels = neighborScales.has("x") ? ["x", "x2"] : ["y", "y2"];
+        const channels = this.axis === "x" ? ["x", "x2"] : ["y", "y2"];
         const direction = endpointDirection(mark.encoding, channels[0]);
         if (direction === "below" || direction === "right") channels.reverse();
         this.channels = channels;
@@ -66,7 +74,13 @@ export class NavigationEdge {
                 !["index", "locus", "linear"].includes(type) ||
                 r.hasGroupingGaps() ||
                 r.getLinkedSelectionDomainInfo() ||
-                !r.hasMappableDomain() ||
+                props.domainMid !== undefined ||
+                r.domainSources.some(
+                    ({ domain }) =>
+                        isViewportDomainRef(domain) ||
+                        collectConfiguredDomainExprRefs(domain).length ||
+                        (Array.isArray(domain) && domain.length !== 2)
+                ) ||
                 props.padding ||
                 props.paddingInner ||
                 props.paddingOuter ||
@@ -104,6 +118,67 @@ export class NavigationEdge {
             node.resolution.navigation = node;
         }
         selectReference(left);
+    }
+
+    /** The control points of straight and diagonal links stay inside the endpoint
+     * rectangle. Keep the entire interval between the two displayed slices, since
+     * a link can cross the viewport with both ends outside it.
+     * @param {number} count
+     * @returns {[number,number] | undefined}
+     */
+    getRange(count) {
+        const { unit, map, columns, channels, nodes } = this;
+        if (
+            !map ||
+            columns[0].length !== count ||
+            !unit.layoutCoords ||
+            unit.getMarkType() !== "link"
+        )
+            return;
+        const { encoding, properties } = unit.mark;
+        const props = /** @type {import("../spec/mark.js").LinkProps} */ (
+            properties
+        );
+        const size = constantValue(encoding.size);
+        if (
+            props.clip !== true ||
+            props.clamp ||
+            (props.linkShape !== "diagonal" && props.linkShape !== "line") ||
+            typeof size !== "number" ||
+            typeof props.minPickingSize !== "number" ||
+            unit.usesSampleFacetRendering()
+        )
+            return;
+
+        const length =
+            unit.layoutCoords[this.axis === "x" ? "width" : "height"];
+        if (!(length > 0)) return;
+        const padding = (Math.max(size, props.minPickingSize) + 4) / length;
+        let start = count,
+            end = 0;
+        for (let i = 0; i < 2; i++) {
+            const scale = nodes[i].resolution.getScale();
+            const offset = encoding[getOffsetProperty(channels[i])];
+            if (
+                (offset && constantValue(offset) !== 0) ||
+                scale.props.clamp ||
+                scale.props.reverse
+            )
+                return;
+            const [lo, hi] = /** @type {number[]} */ (scale.domain());
+            const margin = (hi - lo) * padding;
+            start = Math.min(start, bisectLeft(columns[i], lo - margin));
+            end = Math.max(end, bisectRight(columns[i], hi + margin));
+        }
+        return [start, end];
+    }
+
+    /** @param {import("../view/layout/point.js").default} point */
+    getZoomResolution(point) {
+        // Nodes follow physical order even when the channels are reversed.
+        const p = this.unit.layoutCoords.normalizePoint(point.x, point.y);
+        const side = this.axis === "x" ? p.y : p.x;
+        return this.nodes[side < 0.5 ? 0 : 1].resolution;
     }
 
     /** @param {string} message */
@@ -298,13 +373,24 @@ export class NavigationNode {
         return this.resolution.toComplexDomain(this.target ?? this.domain());
     }
 
+    /** Restore the saved target without easing followers.
+     * @param {Parameters<Resolution["normalizeInterval"]>[0]} domain */
+    restore(domain) {
+        const { resolution } = this;
+        return resolution.navigateMapped(resolution.normalizeInterval(domain));
+    }
+
+    reset() {
+        const { resolution } = this.reference;
+        const changed = resolution.isZoomed();
+        void resolution.navigateMapped(resolution.navigationReset);
+        return changed;
+    }
+
     isZoomed() {
-        return this.target
-            ? !shallowArrayEquals(
-                  this.target,
-                  this.fit(this.resolution.navigationReset)
-              )
-            : this.resolution.isZoomed();
+        if (!this.target) return this.resolution.isZoomed();
+        const reset = this.fit(this.resolution.navigationReset);
+        return !shallowArrayEquals(this.target, reset);
     }
 
     lastTime = 0;
@@ -389,9 +475,15 @@ export class NavigationNode {
 
     /** @param {number[]} domain @param {Interaction} [interaction] */
     drive(domain, interaction) {
+        const [lo, hi] = domain;
+        if (domain.length !== 2 || !domain.every(Number.isFinite) || !(lo < hi))
+            throw new Error(
+                "Mapped navigation requires a finite, increasing interval."
+            );
+        const fitted = this.fit([lo, hi]);
         const animated = interaction?.duration > 0;
         const smooth = interaction && !interaction.renderImmediately;
-        this.walk(domain, (node, raw, edge) => {
+        this.walk(fitted, (node, raw, edge) => {
             node.incoming = edge;
             node.setTarget(raw);
             if (node.animated && edge)
@@ -400,6 +492,7 @@ export class NavigationNode {
             if (!edge || animated) node.stop();
             else node.follow(smooth ? edge : undefined);
         });
+        return this.resolution.applyMappedDomain(fitted, interaction);
     }
 
     /** @param {boolean} finished */
@@ -484,4 +577,9 @@ export class NavigationNode {
             this.animator.requestTransition(this.tick);
         }
     };
+}
+
+/** @param {import("../spec/channel.js").ChannelDef} def */
+function constantValue(def) {
+    if (def && "value" in def && !("condition" in def)) return def.value;
 }

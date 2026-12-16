@@ -1,4 +1,3 @@
-import { mappedRange } from "../mappedRange.js";
 import { peek } from "../../utils/arrayUtils.js";
 import {
     SampleFacetCoordsResolver,
@@ -301,7 +300,8 @@ export default class Canvas2DViewRenderingContext extends ViewRenderingContext {
                 (occurrenceCoords, data) => {
                     let start = 0;
                     let end = data.length;
-                    const range = mappedRange(mark.unitView, data.length);
+                    const edge = mark.unitView.navigationEdge;
+                    const range = edge?.getRange(data.length);
                     if (range) {
                         [start, end] = range;
                     } else if (

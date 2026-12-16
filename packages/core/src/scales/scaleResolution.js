@@ -1,4 +1,3 @@
-import { collectConfiguredDomainExprRefs } from "./domainExpressions.js";
 import deepEqual from "../utils/deepEqual.js";
 import DomainRuntime from "./domainRuntime.js";
 import ViewParamRuntime from "../paramRuntime/viewParamRuntime.js";
@@ -240,7 +239,7 @@ export default class ScaleResolution {
             },
             onDomainChange: (domain) => {
                 if (this.navigation)
-                    void this.#navigateMapped(/** @type {number[]} */ (domain));
+                    void this.navigateMapped(/** @type {number[]} */ (domain));
                 else void this.#domainRuntime.update({ type: "set", domain });
             },
             onViewportChange: (viewport) => {
@@ -263,7 +262,7 @@ export default class ScaleResolution {
             getScale: () => this.#scaleManager.scale ?? this.getScale(),
             navigate: (target, duration, renderImmediately = false) =>
                 this.navigation && "domain" in target
-                    ? this.#navigateMapped(
+                    ? this.navigateMapped(
                           /** @type {number[]} */ (target.domain),
                           { duration, renderImmediately }
                       )
@@ -482,7 +481,7 @@ export default class ScaleResolution {
     navigation;
 
     /** Persist only the reference destination, even while the display is moving.
-     * @returns {Readonly<Pick<import("./mappedNavigation.js").NavigationNode, "followerOf"|"getTargetDomain"|"isZoomed">> | undefined}
+     * @returns {Readonly<Pick<import("./mappedNavigation.js").NavigationNode, "followerOf"|"getTargetDomain"|"isZoomed"|"restore">> | undefined}
      */
     get navigationPersistence() {
         return this.navigation;
@@ -492,30 +491,18 @@ export default class ScaleResolution {
     implicitName;
 
     get navigationReset() {
-        const state = this.#domainState;
+        const { resetDomain, initialReference } = this.#domainState;
         // An inferred domain has no configured reset interval.
+        const explicit =
+            this.isDomainDefinedExplicitly() || this.type === LOCUS;
         return /** @type {number[]} */ (
-            this.isDomainDefinedExplicitly() || this.type === LOCUS
-                ? state.resetDomain
-                : state.initialReference
+            explicit ? resetDomain : initialReference
         );
     }
 
-    /** Check declarations before expressions have been evaluated into numbers. */
-    hasMappableDomain() {
-        const props = this.#getMergedScaleProps();
-        return (
-            props.domainMid === undefined &&
-            getDomainSources(
-                this.#members,
-                this.#getViewLevelDomainSource()
-            ).every(
-                ({ domain }) =>
-                    !isViewportDomainRef(domain) &&
-                    !collectConfiguredDomainExprRefs(domain).length &&
-                    (!Array.isArray(domain) || domain.length === 2)
-            )
-        );
+    get domainSources() {
+        const viewDomain = this.#getViewLevelDomainSource();
+        return getDomainSources(this.#members, viewDomain);
     }
 
     publishZoom() {
@@ -1434,30 +1421,16 @@ export default class ScaleResolution {
             this.#scaleManager.configureMapping(props);
     }
 
-    /** Restore the saved target without damping or a second interval conversion.
-     * @param {NumericDomain | ComplexDomain} domain */
-    restoreMappedDomain(domain) {
-        return this.#navigateMapped(
-            this.#interactionController.normalizeInterval(domain)
-        );
+    /** @param {NumericDomain | ComplexDomain} domain */
+    normalizeInterval(domain) {
+        return this.#interactionController.normalizeInterval(domain);
     }
 
-    /** Gestures and zoomTo may ease followers. Setters, resets and restores snap.
-     * @param {number[]} domain @param {import("./mappedNavigation.js").Interaction} [interaction] */
-    #navigateMapped(domain, interaction) {
-        if (
-            domain.length !== 2 ||
-            !domain.every(Number.isFinite) ||
-            !(domain[1] > domain[0])
-        )
-            throw new Error(
-                "Mapped navigation requires a finite, increasing interval."
-            );
-        const fitted = this.navigation.fit(domain.slice());
-        return this.#runtime.runInTransaction(() => {
-            this.navigation.drive(fitted, interaction);
-            return this.applyMappedDomain(fitted, interaction);
-        });
+    /** @param {number[]} domain @param {import("./mappedNavigation.js").Interaction} [interaction] */
+    navigateMapped(domain, interaction) {
+        return this.#runtime.runInTransaction(() =>
+            this.navigation.drive(domain, interaction)
+        );
     }
 
     /** @returns {[number, number] | null} */
@@ -1840,12 +1813,7 @@ export default class ScaleResolution {
      * @returns true if the domain was changed
      */
     resetZoom() {
-        if (this.navigation) {
-            const reference = this.navigation.reference.resolution;
-            const changed = reference.isZoomed();
-            void reference.#navigateMapped(reference.navigationReset);
-            return changed;
-        }
+        if (this.navigation) return this.navigation.reset();
         return this.#interactionController.resetZoom();
     }
 

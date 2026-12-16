@@ -1,4 +1,3 @@
-import { mappedRange } from "../../mappedRange.js";
 import { presentClip } from "../../../view/renderingContext/clipOptions.js";
 import {
     bindUniformBlock,
@@ -1502,13 +1501,12 @@ export default class WebGLMark {
         const arr = [0, 0];
 
         drawWithRangeEntry = (rangeEntry) => {
-            const range = mappedRange(this.unitView, rangeEntry.count);
+            const edge = this.unitView.navigationEdge;
+            const range = edge?.getRange(rangeEntry.count);
             if (range) {
-                if (range[1] > range[0])
-                    drawWithOrderPass(
-                        rangeEntry.offset + range[0],
-                        range[1] - range[0]
-                    );
+                const [start, end] = range;
+                if (end > start)
+                    drawWithOrderPass(rangeEntry.offset + start, end - start);
             } else if (continuous && rangeEntry.xIndex) {
                 const domain = scale.domain();
                 const span = Math.abs(domain[1] - domain[0]);
