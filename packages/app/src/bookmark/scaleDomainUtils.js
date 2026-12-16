@@ -40,7 +40,7 @@ export function collectScaleDomains(genomeSpy, predicate) {
  * @param {Map<string,import("@genome-spy/core/scales/scaleResolution.js").default>} named
  * @param {Record<string,any>} saved */
 export async function restoreScaleDomains(named, saved) {
-    /** @type {Map<import("@genome-spy/core/scales/scaleResolution.js").default,{scale:import("@genome-spy/core/scales/scaleResolution.js").default,domain:any}>} */
+    /** @type {Map<import("@genome-spy/core/scales/scaleResolution.js").default, () => Promise<void>>} */
     const commands = new Map();
     for (const [name, domain] of Object.entries(saved)) {
         const scale = named.get(name);
@@ -49,16 +49,12 @@ export async function restoreScaleDomains(named, saved) {
             continue;
         }
         const reference = scale.navigationPersistence?.followerOf ?? scale;
-        if (scale === reference || !commands.has(reference))
-            commands.set(reference, { scale, domain });
+        if (reference !== scale && commands.has(reference)) continue;
+        commands.set(reference, () =>
+            scale.navigationPersistence
+                ? scale.restoreMappedDomain(domain)
+                : scale.zoomTo(domain)
+        );
     }
-    await Promise.all(
-        commands
-            .values()
-            .map(({ scale, domain }) =>
-                scale.navigationPersistence
-                    ? scale.restoreMappedDomain(domain)
-                    : scale.zoomTo(domain)
-            )
-    );
+    await Promise.all(commands.values().map((restore) => restore()));
 }

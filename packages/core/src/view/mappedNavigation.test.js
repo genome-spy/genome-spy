@@ -13,6 +13,7 @@ import {
     renderToLayout,
 } from "./testUtils.js";
 import ConcatView from "./concatView.js";
+import { getNamedScaleResolutions } from "./viewUtils.js";
 
 /** @param {number} end @param {string} [name] @returns {import("../spec/view.js").UnitSpec} */
 function plot(end, name) {
@@ -29,17 +30,20 @@ function plot(end, name) {
         },
     };
 }
-/** @param {number} [factor] @returns {import("../spec/view.js").UnitSpec & import("../spec/view.js").MapNavigationSpec} */
-function link(factor = 1) {
+/** @param {number} [factor] @param {number} [end] */
+function makePairs(factor = 1, end = 8) {
+    return [2, end].map((value) => ({
+        a: value * factor,
+        b: value * factor * 10,
+    }));
+}
+
+/** @param {number} [factor] @param {number} [end] @returns {import("../spec/view.js").UnitSpec & import("../spec/view.js").MapNavigationSpec} */
+function link(factor = 1, end = 8) {
     return {
         mark: "rule",
         mapNavigation: true,
-        data: {
-            values: [
-                { a: 2 * factor, b: 20 * factor },
-                { a: 8 * factor, b: 80 * factor },
-            ],
-        },
+        data: { values: makePairs(factor, end) },
         encoding: {
             x: { field: "a", scale: { neighbor: "above" } },
             x2: { field: "b", scale: { neighbor: "below" } },
@@ -125,12 +129,7 @@ test("a named reference resets the chain and all plots can drive", async () => {
 test("a hidden connector rejoins from the reference despite later local input", async () => {
     const root = await createAndInitialize(
         {
-            datasets: {
-                pairs: [
-                    { a: 2, b: 20 },
-                    { a: 8, b: 80 },
-                ],
-            },
+            datasets: { pairs: makePairs() },
             resolve: { scale: { x: "independent" } },
             vconcat: [
                 plot(10),
@@ -156,10 +155,7 @@ test("a hidden connector rejoins from the reference despite later local input", 
     b.resetZoom();
     await c.zoomTo([300, 500]);
     expect(c.getDomain()).toEqual([300, 500]);
-    datasets.set("pairs", [
-        { a: 20, b: 200 },
-        { a: 80, b: 800 },
-    ]);
+    datasets.set("pairs", makePairs(10));
     await root.paramRuntime.whenPropagated();
     expect(c.getDomain()).toEqual([0, 1000]);
 });
@@ -234,28 +230,26 @@ test("changing global ranks preserves the genomic interval even when ranks drove
     expect(ranks.getDomain()).toEqual([0.5, 5.5]);
     expect(zoom.get()).toBeCloseTo(7 / 5);
 });
-test("a moving follower can take over and disposal cancels queued frames", async () => {
+/** @param {import("../spec/view.js").VConcatSpec["vconcat"]} vconcat
+ * @param {Record<string, any[]>} [datasets] */
+async function setupAnimated(vconcat, datasets) {
     const animator = new Animator(() => {});
     animator.requestRender = () => {};
     const { view } = await createHeadlessEngine(
-        {
-            resolve: { scale: { x: "independent" } },
-            vconcat: [
-                { ...plot(10), name: "top" },
-                link(),
-                { ...plot(100), name: "bottom" },
-            ],
-        },
+        { resolve: { scale: { x: "independent" } }, vconcat, datasets },
         { contextOptions: { animator } }
     );
-    const a = view
-        .getDescendants()
-        .find((v) => v.name === "top")
-        .getScaleResolution("x");
-    const b = view
-        .getDescendants()
-        .find((v) => v.name === "bottom")
-        .getScaleResolution("x");
+    return { view, animator, scales: getNamedScaleResolutions(view) };
+}
+
+test("a moving follower can take over and disposal cancels queued frames", async () => {
+    const { view, animator, scales } = await setupAnimated([
+        plot(10, "top"),
+        link(),
+        plot(100, "bottom"),
+    ]);
+    const a = scales.get("top");
+    const b = scales.get("bottom");
     await a.zoomTo([2, 8]);
     expect(b.getDomain()).toEqual([0, 100]);
     for (const frame of animator.transitions.splice(0))
@@ -358,29 +352,7 @@ test("shrinking a shared data extent refits the reference before projecting eith
         {
             datasets: { bounds: [{ n: 0 }, { n: 100 }] },
             resolve: { scale: { x: "independent" } },
-            vconcat: [
-                plot(10),
-                {
-                    ...link(),
-                    data: {
-                        values: [
-                            { a: 2, b: 20 },
-                            { a: 3, b: 30 },
-                        ],
-                    },
-                },
-                middle,
-                {
-                    ...link(),
-                    data: {
-                        values: [
-                            { a: 20, b: 200 },
-                            { a: 30, b: 300 },
-                        ],
-                    },
-                },
-                plot(1000),
-            ],
+            vconcat: [plot(10), link(1, 3), middle, link(10, 3), plot(1000)],
         },
         ConcatView
     );
@@ -414,33 +386,19 @@ test("a parameter-driven endpoint cannot compete with mapped navigation", async 
 });
 
 test("suspending the last mapping leaves upstream damping running", async () => {
-    const animator = new Animator(() => {});
-    animator.requestRender = () => {};
-    const { view } = await createHeadlessEngine(
-        {
-            datasets: {
-                pairs: [
-                    { a: 20, b: 200 },
-                    { a: 80, b: 800 },
-                ],
-            },
-            resolve: { scale: { x: "independent" } },
-            vconcat: [
-                { ...plot(10), name: "driver" },
-                link(),
-                { ...plot(100), name: "middle" },
-                { ...link(), data: { name: "pairs" } },
-                { ...plot(1000), name: "last" },
-            ],
-        },
-        { contextOptions: { animator } }
+    const { view, animator, scales } = await setupAnimated(
+        [
+            plot(10, "driver"),
+            link(),
+            plot(100, "middle"),
+            { ...link(), data: { name: "pairs" } },
+            plot(1000, "last"),
+        ],
+        { pairs: makePairs(10) }
     );
-    const [a, b, c] = ["driver", "middle", "last"].map((name) =>
-        view
-            .getDescendants()
-            .find((v) => v.name === name)
-            .getScaleResolution("x")
-    );
+    const a = scales.get("driver");
+    const b = scales.get("middle");
+    const c = scales.get("last");
     await a.zoomTo([2, 8]);
     createTopLevelDatasetApi({ viewRoot: view }).set("pairs", []);
     await view.paramRuntime.whenPropagated();

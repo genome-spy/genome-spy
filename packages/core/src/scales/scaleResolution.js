@@ -265,9 +265,7 @@ export default class ScaleResolution {
                 this.navigation && "domain" in target
                     ? this.#navigateMapped(
                           /** @type {number[]} */ (target.domain),
-                          duration,
-                          renderImmediately,
-                          !renderImmediately
+                          { duration, renderImmediately }
                       )
                     : this.#domainRuntime.update(
                           { type: "navigate", target, duration },
@@ -484,7 +482,7 @@ export default class ScaleResolution {
     navigation;
 
     /** Persist only the reference destination, even while the display is moving.
-     * @returns {Readonly<Pick<import("./mappedNavigation.js").NavigationNode, "followerOf"|"subscribeTarget"|"getTargetDomain"|"isZoomed">> | undefined}
+     * @returns {Readonly<Pick<import("./mappedNavigation.js").NavigationNode, "followerOf"|"getTargetDomain"|"isZoomed">> | undefined}
      */
     get navigationPersistence() {
         return this.navigation;
@@ -527,13 +525,14 @@ export default class ScaleResolution {
         for (const listener of this.#zoomExtentListeners) listener();
     }
 
-    /** @param {number[]} domain */
-    applyMappedDomain(domain) {
-        void this.#domainRuntime.update({
-            type: "navigate",
-            target: { domain },
-            duration: 0,
-        });
+    /** Commit a driver or follower without starting another traversal.
+     * @param {number[]} domain @param {import("./mappedNavigation.js").Interaction} [interaction] */
+    applyMappedDomain(domain, interaction) {
+        const duration = interaction?.duration ?? 0;
+        return this.#domainRuntime.update(
+            { type: "navigate", target: { domain }, duration },
+            !interaction?.renderImmediately
+        );
     }
 
     get configuredZoomExtent() {
@@ -1443,8 +1442,9 @@ export default class ScaleResolution {
         );
     }
 
-    /** @param {number[]} domain @param {number} [duration] @param {boolean} [snap] @param {boolean} [render] */
-    #navigateMapped(domain, duration = 0, snap = true, render = true) {
+    /** Gestures and zoomTo may ease followers. Setters, resets and restores snap.
+     * @param {number[]} domain @param {import("./mappedNavigation.js").Interaction} [interaction] */
+    #navigateMapped(domain, interaction) {
         if (
             domain.length !== 2 ||
             !domain.every(Number.isFinite) ||
@@ -1455,11 +1455,8 @@ export default class ScaleResolution {
             );
         const fitted = this.navigation.fit(domain.slice());
         return this.#runtime.runInTransaction(() => {
-            this.navigation.drive(fitted, snap, duration > 0);
-            return this.#domainRuntime.update(
-                { type: "navigate", target: { domain: fitted }, duration },
-                render
-            );
+            this.navigation.drive(fitted, interaction);
+            return this.applyMappedDomain(fitted, interaction);
         });
     }
 

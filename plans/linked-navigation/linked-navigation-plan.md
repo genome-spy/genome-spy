@@ -266,8 +266,9 @@ if the shared ownership model changes.
   An entirely unnamed group gets no bookmark key. Keep all named handles
   available through the embed API.
 - Give App a narrow Core query for reference identity, target and reset
-  comparison, plus target-change observation if required. Share this policy
-  across `packages/app/src/bookmark/scaleDomainUtils.js`, `bookmarkState.js`
+  comparison. Use ordinary reference domain events for debounced URL updates.
+  Share this policy across `packages/app/src/bookmark/scaleDomainUtils.js`,
+  `bookmarkState.js`
   and `app.js` URL collection **and subscriptions**. A bookmark includes the
   zoomable reference. A URL omits it when its target equals reset. The current
   displayed `isZoomed()` and `getComplexDomain()` alone do not suffice during

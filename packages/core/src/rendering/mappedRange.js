@@ -1,3 +1,4 @@
+import { getOffsetProperty } from "../encoder/encoder.js";
 import { bisectLeft, bisectRight } from "d3-array";
 
 /** The control points of straight and diagonal links stay inside the endpoint
@@ -20,15 +21,12 @@ export function mappedRange(unit, count) {
         unit.mark.properties
     );
     const encoding = unit.mark.encoding;
-    const size = encoding.size;
+    const size = constantValue(encoding.size);
     if (
         props.clip !== true ||
         props.clamp ||
         (props.linkShape !== "diagonal" && props.linkShape !== "line") ||
-        !size ||
-        !("value" in size) ||
-        typeof size.value !== "number" ||
-        "condition" in size ||
+        typeof size !== "number" ||
         typeof props.minPickingSize !== "number" ||
         unit.usesSampleFacetRendering()
     )
@@ -37,20 +35,14 @@ export function mappedRange(unit, count) {
     const x = edge.channels[0].startsWith("x");
     const length = x ? unit.layoutCoords.width : unit.layoutCoords.height;
     if (!(length > 0)) return;
-    const padding = (Math.max(size.value, props.minPickingSize) + 4) / length;
+    const padding = (Math.max(size, props.minPickingSize) + 4) / length;
     let start = count,
         end = 0;
     for (let i = 0; i < 2; i++) {
         const scale = edge.nodes[i].resolution.getScale();
-        const offset =
-            encoding[
-                /** @type {"xOffset"|"yOffset"} */ (edge.channels[i] + "Offset")
-            ];
+        const offset = encoding[getOffsetProperty(edge.channels[i])];
         if (
-            (offset &&
-                (!("value" in offset) ||
-                    offset.value !== 0 ||
-                    "condition" in offset)) ||
+            (offset && constantValue(offset) !== 0) ||
             scale.props.clamp ||
             scale.props.reverse
         )
@@ -61,4 +53,9 @@ export function mappedRange(unit, count) {
         end = Math.max(end, bisectRight(edge.columns[i], hi + margin));
     }
     return [start, end];
+}
+
+/** @param {import("../spec/channel.js").ChannelDef} def */
+function constantValue(def) {
+    if (def && "value" in def && !("condition" in def)) return def.value;
 }

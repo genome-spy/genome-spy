@@ -6,6 +6,7 @@ import { createMapping } from "./navigationMapping.js";
 import ViewError from "../view/viewError.js";
 import { isLayerSpec } from "../view/viewSpecGuards.js";
 
+/** @typedef {{duration:number,renderImmediately:boolean}} Interaction */
 /** @typedef {import("./scaleResolution.js").default} Resolution */
 /** @typedef {import("../view/unitView.js").default} Unit */
 /** @typedef {import("../spec/view.js").NavigationMapping} Options */
@@ -283,23 +284,10 @@ export class NavigationNode {
     /** @type {{center:number,span:number}} */
     motion;
 
-    /** @type {Set<()=>void>} */
-    #listeners = new Set();
-
-    /** @param {()=>void} listener */
-    subscribeTarget(listener) {
-        this.#listeners.add(listener);
-        return () => this.#listeners.delete(listener);
-    }
-
     /** @param {number[]} raw */
     setTarget(raw) {
         this.raw = raw;
-        const next = this.fit(raw);
-        if (this.target && shallowArrayEquals(next, this.target)) return;
-        this.target = next;
-        if (this === this.reference)
-            for (const listener of this.#listeners) listener();
+        this.target = this.fit(raw);
     }
 
     get followerOf() {
@@ -399,8 +387,10 @@ export class NavigationNode {
         }
     }
 
-    /** @param {number[]} domain @param {boolean} snap @param {boolean} animated */
-    drive(domain, snap, animated) {
+    /** @param {number[]} domain @param {Interaction} [interaction] */
+    drive(domain, interaction) {
+        const animated = interaction?.duration > 0;
+        const smooth = interaction && !interaction.renderImmediately;
         this.walk(domain, (node, raw, edge) => {
             node.incoming = edge;
             node.setTarget(raw);
@@ -408,7 +398,7 @@ export class NavigationNode {
                 node.resolution.applyMappedDomain(node.domain());
             node.animated = !edge && animated;
             if (!edge || animated) node.stop();
-            else node.follow(snap ? undefined : edge);
+            else node.follow(smooth ? edge : undefined);
         });
     }
 

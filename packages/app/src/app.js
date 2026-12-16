@@ -570,14 +570,6 @@ export default class App {
                 !shouldSerializeScaleDomain(resolution)
             )
                 continue;
-            if (resolution.navigationPersistence) {
-                this.#scaleSubscriptions.push(
-                    resolution.navigationPersistence.subscribeTarget(
-                        this.#updateUrl
-                    )
-                );
-                continue;
-            }
             resolution.addEventListener("domain", this.#updateUrl);
             this.#scaleSubscriptions.push(() =>
                 resolution.removeEventListener("domain", this.#updateUrl)
