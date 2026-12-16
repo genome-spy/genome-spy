@@ -11,6 +11,7 @@ import {
 } from "d3-array";
 import { physicalIndex, rowCount } from "../block.js";
 import { countCompactKeys } from "../kernels/compactCounts.js";
+import { pearsonMatrix } from "../kernels/pearsonMatrix.js";
 import { getDictionaryGroup } from "../kernels/partitionRows.js";
 import { isValidCode } from "../dictionaryColumn.js";
 import {
@@ -23,10 +24,12 @@ import {
 } from "../fields.js";
 import { getContiguousGroups } from "../ordering.js";
 
-// Match Core's aggregateOps.js, including D3's missing-value and coercion rules.
-/** @type {Record<"values" | "valid" | "sum" | "min" | "max" | "mean" | "q1" | "median" | "q3" | "variance", (values: any[]) => unknown>} */
+/** @typedef {import("../../../spec/transform.js").AggregateParams["ops"][number]} AggregateOp */
+/** @type {Record<Exclude<AggregateOp, "count">, (values: any[]) => unknown>} */
 const reducers = {
     values: (values) => values,
+    pearsonRMatrix: (values) => pearsonMatrix(values, false),
+    pearsonR2Matrix: (values) => pearsonMatrix(values, true),
     valid: count,
     sum,
     min,
@@ -38,7 +41,6 @@ const reducers = {
     variance,
 };
 
-/** @typedef {keyof reducers | "count"} AggregateOp */
 /** @typedef {{children: Map<unknown, Group>, count: number, values?: unknown[][], totals?: number[]}} Group */
 /** @typedef {Float64Array | Int32Array | Uint32Array} NumericColumn */
 /** @typedef {import("../block.js").Block} Block */

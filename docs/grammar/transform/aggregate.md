@@ -15,6 +15,8 @@ Aggregate functions are applied to the data fields in each group.
 
 - `"values"` returns an array for each field in each group, preserving input
   order, duplicates, and `null`s.
+- [`"pearsonRMatrix"` and `"pearsonR2Matrix"`](#correlation-matrices) compute
+  signed and squared Pearson correlations between vectors in a group.
 - `"count"`: Count the number of rows in each group.
 - `"valid"`: Count the number of non-null and non-NaN values.
 - `"sum"`: Sum the values.
@@ -73,3 +75,62 @@ and largest observations within those fences for the whiskers. The outlier layer
 draws each observation outside the fences as a point.
 
 EXAMPLE examples/docs/grammar/transform/aggregate/aggregate-boxplot.json height=250 spechidden
+
+### Correlation matrices
+
+Each row can hold a vector of measurements taken at the same times or from the
+same samples. For example, three sensors record these readings in one room.
+
+| sensor | readings       |
+| ------ | -------------- |
+| A      | `[1, 2, 3]`    |
+| B      | `[3, 1, 2]`    |
+| C      | `[3, null, 1]` |
+
+Collecting the sensor labels in the same step keeps them in matrix order.
+
+```json
+{
+  "type": "aggregate",
+  "groupby": ["room"],
+  "fields": ["sensor", "readings"],
+  "ops": ["values", "pearsonRMatrix"],
+  "as": ["labels", "correlation"]
+}
+```
+
+For labels A, B and C, the packed lower triangle stores pairs in the order AA,
+BA, BB, CA, CB, CC. The result has two arrays.
+
+- `correlation.value` contains `[1, -0.5, 1, -1, 1, 1]`. To get squared
+  correlations (r²), use `"pearsonR2Matrix"` instead.
+- `correlation.count` contains `[3, 3, 3, 2, 2, 2]`. Each pair uses only the
+  times when both sensors have a finite reading.
+
+Vectors in a group must have equal lengths. Numeric strings are accepted. Nulls,
+blank strings and nonnumeric or nonfinite readings are skipped. A pair with
+fewer than two shared readings or no variation in either sensor among those
+readings gets `NaN`.
+
+For a group of `n` vectors, each output array holds `n × (n + 1) / 2` entries.
+Doubling the group size roughly quadruples the output size and computation
+time. Doubling the vector length also doubles the work per pair. For large
+datasets, filter the rows or load a smaller data window before aggregating.
+
+If each row holds a single reading, first [sort](collect.md) by time and collect
+each sensor's readings. Include one row per sensor at every time, using an
+explicit `null` for a missing reading so later readings stay aligned. Run the
+matrix step above on the result.
+
+```json
+[
+  { "type": "collect", "sort": { "field": "time" } },
+  {
+    "type": "aggregate",
+    "groupby": ["room", "sensor"],
+    "fields": ["reading"],
+    "ops": ["values"],
+    "as": ["readings"]
+  }
+]
+```

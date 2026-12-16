@@ -519,8 +519,11 @@ export interface AggregateParams extends TransformParamsBase {
      * The aggregation operations to be performed on the fields, such as `"sum"`,
      * `"q1"`, `"median"`, `"q3"`, or `"count"`. Use `"values"` to collect
      * each field in input order, including duplicates and missing values.
+     * With one aligned vector per row, `"pearsonRMatrix"` and
+     * `"pearsonR2Matrix"` compute signed and squared correlations, respectively.
+     * The number of pairs grows quadratically with the group size.
      */
-    ops?: (AggregateOp | "values")[];
+    ops?: (AggregateOp | "values" | "pearsonRMatrix" | "pearsonR2Matrix")[];
 
     /**
      * The names for the output fields corresponding to each aggregated field.
