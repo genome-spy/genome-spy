@@ -23,6 +23,7 @@ import { pointMark } from "@genome-spy/webgpu-renderer/marks/point";
 import { rectMark } from "@genome-spy/webgpu-renderer/marks/rect";
 import { rasterMark } from "@genome-spy/webgpu-renderer/marks/raster";
 import { ruleMark } from "@genome-spy/webgpu-renderer/marks/rule";
+import { ribbonMark } from "@genome-spy/webgpu-renderer/marks/ribbon";
 import { linkMark } from "@genome-spy/webgpu-renderer/marks/link";
 import {
     ARROW_DIRECTIONS,
@@ -238,6 +239,9 @@ export function createWebGpuMarkConfig(mark, coords, data, placementIndex) {
     } else if (markType == "text") {
         definition = textMark;
         config = createTextConfig(mark, data, coords);
+    } else if (markType === "ribbon") {
+        definition = ribbonMark;
+        config = createRibbonConfig(mark, data, coords);
     } else if (markType == "link") {
         definition = linkMark;
         config = createLinkConfig(mark, data, coords);
@@ -1302,6 +1306,33 @@ function createTextConfig(mark, data, coords) {
  * @param {import("../../view/layout/rectangle.js").default} coords
  * @returns {object}
  */
+function createRibbonConfig(mark, data, coords) {
+    const retainedProperties = createDynamicProperties(mark, {
+        linkShape: (value) => value,
+    });
+    const vertical = readProperty(mark, "orient") === "vertical";
+    const end = vertical ? "xEnd" : "yEnd";
+    const end2 = vertical ? "x2End" : "y2End";
+    return {
+        count: data.length,
+        channels: {
+            ...createSpanChannels(mark, data, coords),
+            [end]: createPositionChannel(mark, end, data, coords),
+            [end2]: createPositionChannel(mark, end2, data, coords),
+            fill: createColorChannel(mark, "fill", data),
+            stroke: createColorChannel(mark, "stroke", data),
+            fillOpacity: createNumericChannel(mark, "fillOpacity", data),
+            strokeOpacity: createNumericChannel(mark, "strokeOpacity", data),
+            strokeWidth: createNumericChannel(mark, "strokeWidth", data),
+        },
+        linkShape: readProperty(mark, "linkShape"),
+        retainedProperties,
+    };
+}
+
+/** @param {import("../../marks/mark.js").default} mark
+ * @param {MarkData} data
+ * @param {import("../../view/layout/rectangle.js").default} coords */
 function createLinkConfig(mark, data, coords) {
     const retainedProperties = createDynamicProperties(mark, {
         arcFadingDistance: (value) => value || [0, 0],
@@ -1392,7 +1423,7 @@ function createArrowConfig(mark, data, coords) {
 
 /**
  * @param {import("../../marks/mark.js").default} mark
- * @param {"x" | "x2" | "y" | "y2"} channel
+ * @param {import("../../spec/channel.js").PositionalChannel} channel
  * @param {MarkData} data
  * @param {import("../../view/layout/rectangle.js").default} coords
  * @param {number} [bandOverride]

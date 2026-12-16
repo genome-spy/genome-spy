@@ -35,6 +35,7 @@ import {
     getDiscreteRangeMapper,
     getEncoderDataAccessor,
     getPrimaryChannel,
+    getAttachmentChannel,
     getSecondaryChannel,
     isChannelWithScale,
     isDatumDef,
@@ -718,7 +719,13 @@ export default class WebGLMark {
         };
 
         // Secondary functions use declarations emitted by their primary.
+        // End boundaries may precede the attachment that declares their scale.
         const channelEntries = Object.entries(encoders);
+        if (this.mark.getType() === "ribbon")
+            channelEntries.sort(
+                ([a], [b]) =>
+                    Number(a.endsWith("End")) - Number(b.endsWith("End"))
+            );
         for (const channel of primaryPositionalChannels) {
             const secondary = getSecondaryChannel(channel);
             const secondaryIndex = channelEntries.findIndex(
@@ -782,7 +789,7 @@ export default class WebGLMark {
                 const resource =
                     isPositionalChannel(channel) &&
                     encoders[primary]?.scale !== scale
-                        ? channel
+                        ? getAttachmentChannel(channel)
                         : primary;
                 if (
                     isPositionalChannel(channel) &&

@@ -6,7 +6,7 @@ import { snapshot } from "../../../data/columnar/collector.js";
 import { packRows } from "../../../data/columnar/fromRows.js";
 import { createAccessor } from "../../../encoder/accessor.js";
 import {
-    LinkVertexBuilder,
+    InstancedStripVertexBuilder,
     PointVertexBuilder,
     RectVertexBuilder,
 } from "./dataToVertices.js";
@@ -127,7 +127,7 @@ describe("Vertex builders", () => {
                 ],
             },
         ]);
-        const builder = new LinkVertexBuilder({
+        const builder = new InstancedStripVertexBuilder({
             encoders: { x: encoder },
             attributes: ["x"],
             numItems: 2,
@@ -290,8 +290,8 @@ describe("Vertex builders", () => {
         expect(rangeEntry.xIndex(19, 21)).toEqual([1, 2]);
     });
 
-    test("LinkVertexBuilder keeps the x-index aligned with instanced vertex ranges", () => {
-        const builder = new LinkVertexBuilder({
+    test("InstancedStripVertexBuilder keeps the x-index aligned with instanced vertex ranges", () => {
+        const builder = new InstancedStripVertexBuilder({
             encoders: {
                 x: makeEncoder("x", true),
             },

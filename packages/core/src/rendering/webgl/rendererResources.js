@@ -10,6 +10,7 @@ import {
 } from "../../encoder/encoder.js";
 
 import WebGLArrowMark from "./marks/arrow.js";
+import WebGLRibbonMark from "./marks/ribbon.js";
 import WebGLLinkMark from "./marks/link.js";
 import WebGLPointMark from "./marks/point.js";
 import WebGLRasterMark from "./marks/raster.js";
@@ -31,6 +32,7 @@ const markTypes = {
     rule: WebGLRuleMark,
     tick: WebGLRuleMark,
     link: WebGLLinkMark,
+    ribbon: WebGLRibbonMark,
     text: WebGLTextMark,
 };
 

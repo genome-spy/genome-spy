@@ -14,6 +14,7 @@ import runBandGapScene from "../examples/bandGapScene.js";
 import runRectClampingScene from "../examples/rectClampingScene.js";
 import runIndexScene from "../examples/indexScene.js";
 import runRuleScene, { ruleDefaults } from "../examples/ruleScene.js";
+import runRibbonScene from "../examples/ribbonScene.js";
 import runLinkScene from "../examples/linkScene.js";
 import runOrthogonalLinkScene from "../examples/orthogonalLinkScene.js";
 import runArrowScene from "../examples/arrowScene.js";
@@ -470,6 +471,15 @@ export const CategoricalGroupingGaps = withSource(
         render: (args) => renderScene(runBandGapScene, args),
     }
 );
+
+export const Ribbons = withSource("runRibbonScene", null, {
+    args: { linkShape: "diagonal", opacity: 0.65 },
+    argTypes: {
+        linkShape: { control: "select", options: ["diagonal", "line"] },
+        opacity: { control: { type: "range", min: 0, max: 1, step: 0.05 } },
+    },
+    render: (args) => renderScene(runRibbonScene, args),
+});
 
 export const OrthogonalLinks = withSource("runOrthogonalLinkScene", null, {
     args: { shape: "orthogonal", orient: "horizontal", size: 3, opacity: 0.5 },
