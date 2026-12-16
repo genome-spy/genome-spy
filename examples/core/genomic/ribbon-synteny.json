@@ -46,7 +46,8 @@
   "vconcat": [
     {
       "name": "human",
-      "height": 32,
+      "spacing": 0,
+      "resolve": { "axis": { "x": "shared" }, "scale": { "color": "shared" } },
       "scales": {
         "x": {
           "type": "locus",
@@ -59,12 +60,14 @@
         }
       },
       "axes": { "x": { "orient": "top", "title": "Human chr16 (hg38)" } },
-      "layer": [
+      "vconcat": [
         {
           "import": { "template": "cytobands" },
           "params": { "build": "hg38" }
         },
+
         {
+          "height": 8,
           "mark": "rect",
           "encoding": {
             "x": {
@@ -72,9 +75,7 @@
               "pos": "hg38_start",
               "type": "locus"
             },
-            "x2": { "chrom": "hg38_chrom", "pos": "hg38_end" },
-            "y": { "value": 0 },
-            "y2": { "value": 0.25 }
+            "x2": { "chrom": "hg38_chrom", "pos": "hg38_end" }
           }
         }
       ]
@@ -102,7 +103,8 @@
 
     {
       "name": "mouse",
-      "height": 32,
+      "spacing": 0,
+      "resolve": { "axis": { "x": "shared" }, "scale": { "color": "shared" } },
       "scales": {
         "x": {
           "type": "locus",
@@ -115,12 +117,9 @@
         }
       },
       "axes": { "x": { "title": "Mouse chr8 (mm10)" } },
-      "layer": [
+      "vconcat": [
         {
-          "import": { "template": "cytobands" },
-          "params": { "build": "mm10" }
-        },
-        {
+          "height": 8,
           "mark": "rect",
           "encoding": {
             "x": {
@@ -128,10 +127,13 @@
               "pos": "mm10_start",
               "type": "locus"
             },
-            "x2": { "chrom": "mm10_chrom", "pos": "mm10_end" },
-            "y": { "value": 0.75 },
-            "y2": { "value": 1 }
+            "x2": { "chrom": "mm10_chrom", "pos": "mm10_end" }
           }
+        },
+
+        {
+          "import": { "template": "cytobands" },
+          "params": { "build": "mm10" }
         }
       ]
     }
@@ -139,6 +141,7 @@
 
   "templates": {
     "cytobands": {
+      "height": 24,
       "params": [{ "name": "build", "value": "hg38" }],
       "data": { "url": "data/synteny-cytobands.tsv" },
       "transform": [{ "type": "filter", "expr": "datum.assembly == build" }],
@@ -187,7 +190,6 @@
             "tooltip": null
           },
           "encoding": {
-            "y": { "value": { "expr": "build == 'hg38' ? 0.625 : 0.375" } },
             "text": { "field": "band" },
             "color": { "value": "#1e2c39" }
           }
