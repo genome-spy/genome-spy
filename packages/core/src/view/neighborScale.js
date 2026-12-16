@@ -1,5 +1,6 @@
 import {
     getAttachmentChannel,
+    isRibbonEndChannel,
     getPrimaryChannel,
     getSecondaryChannel,
     isPositionalChannel,
@@ -73,7 +74,7 @@ export function validateNeighborDefinitions(unit, encoding) {
             !isPositionalChannel(channel) ||
             !directions.includes(scale.neighbor) ||
             !["point", "rule", "link", "arrow", "ribbon"].includes(mark) ||
-            getAttachmentChannel(channel) !== channel ||
+            isRibbonEndChannel(channel) ||
             getResolvedTriangleDirection(unit)
         ) {
             throw error(

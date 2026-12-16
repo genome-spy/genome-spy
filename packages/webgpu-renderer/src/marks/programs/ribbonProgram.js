@@ -126,20 +126,27 @@ fn ribbonDistance(p: vec2<f32>, edges: vec4<f32>, h: f32) -> f32 {
     let inside = p.y >= 0.0 && p.y <= h &&
         p.x >= min(sides.x, sides.y) && p.x <= max(sides.x, sides.y);
 
-    // Refine the closest point on each side by projecting onto its tangent.
+    // Invert the dominant axis to start near shallow bends, even at a cap.
+    let span = edges.zw - edges.xy;
     var q = vec2<f32>(t);
-    var dx: vec2<f32>;
-    var dy: vec2<f32>;
-    for (var k = 0; k <= 2; k++) {
-        let s = select(q, q * q * (3.0 - 2.0 * q), curved);
-        dx = mix(edges.xy, edges.zw, s) - p.x;
-        dy = select(q, (3.0 * q - s) * 0.5, curved) * h - p.y;
-        let ds = select(vec2<f32>(1.0), 6.0 * q * (1.0 - q), curved);
-        let vx = ds * (edges.zw - edges.xy);
-        let vy = (3.0 - ds) * 0.5 * h;
-        q = clamp(q - (dx * vx + dy * vy) / (vx * vx + vy * vy), vec2<f32>(0.0), vec2<f32>(1.0));
+    let shallow = abs(span) > vec2<f32>(h);
+    if (curved && any(shallow)) {
+        let s = clamp((p.x - edges.xy) * sign(span) / max(abs(span), vec2<f32>(h)), vec2<f32>(0.0), vec2<f32>(1.0));
+        q = select(q, 0.5 - sin(asin(1.0 - 2.0 * s) / 3.0), shallow);
     }
-    let squared = dx * dx + dy * dy;
+    // Keep positive curvature in the Newton denominator on tight bends.
+    var squared: vec2<f32>;
+    for (var k = 0; k <= 3; k++) {
+        let s = select(q, q * q * (3.0 - 2.0 * q), curved);
+        let dx = mix(edges.xy, edges.zw, s) - p.x;
+        let dy = select(q, (3.0 * q - s) * 0.5, curved) * h - p.y;
+        squared = dx * dx + dy * dy;
+        let ds = select(vec2<f32>(1.0), 6.0 * q * (1.0 - q), curved);
+        let vx = ds * span;
+        let vy = (3.0 - ds) * 0.5 * h;
+        let bend = select(vec2<f32>(0.0), (6.0 - 12.0 * q) * (dx * span - dy * h * 0.5), curved);
+        q = clamp(q - (dx * vx + dy * vy) / (vx * vx + vy * vy + max(bend, vec2<f32>(0.0))), vec2<f32>(0.0), vec2<f32>(1.0));
+    }
     let d = min(sqrt(min(squared.x, squared.y)), min(
         capDistance(p, edges.xy),
         capDistance(p - vec2<f32>(0.0, h), edges.zw)));

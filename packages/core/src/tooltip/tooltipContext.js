@@ -242,8 +242,8 @@ function buildGenomicRowsForAxis(
     if (mark.encoders?.[`${axis}End`]) {
         for (const start of [axis, secondAxis]) {
             const end = /** @type {const} */ (`${start}End`);
-            const first = readLocusCoordinate(mark, start, datum);
-            const last = readLocusCoordinate(mark, end, datum);
+            const first = readLocusCoordinate(mark, start, datum, true);
+            const last = readLocusCoordinate(mark, end, datum, true);
             if (!first || !last) continue;
             if (first.field) usedLinearizedFields.add(first.field);
             if (last.field) usedLinearizedFields.add(last.field);
@@ -451,15 +451,18 @@ function detectEndpointOrdinal(fieldName) {
  * @param {import("../marks/mark.js").default} mark
  * @param {import("../spec/channel.js").PositionalChannel} channel
  * @param {Record<string, any>} datum
+ * @param {boolean} [includeConstant] A fixed ribbon boundary still defines its interval.
  * @returns {{ value: number, field?: string } | undefined}
  */
-function readLocusCoordinate(mark, channel, datum) {
+function readLocusCoordinate(mark, channel, datum, includeConstant = false) {
     const encoder = mark.encoders?.[channel];
     if (encoder?.scale?.type !== "locus") {
         return;
     }
 
-    const accessor = getEncoderDataAccessor(encoder);
+    const accessor = includeConstant
+        ? encoder.branches[0].accessor
+        : getEncoderDataAccessor(encoder);
     if (!accessor) {
         return;
     }

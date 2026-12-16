@@ -45,6 +45,20 @@ describe("generated core schema", () => {
         ).toBe(false);
     });
 
+    test("ribbon boundaries cannot declare scales or map brush fields", () => {
+        const scales = { xEnd: { type: "linear" } };
+        expect(validate({ mark: "ribbon", scales })).toBe(false);
+
+        const filter = {
+            type: "filter",
+            param: "brush",
+            fields: { x: "a", x2: "b" },
+        };
+        expect(validate({ mark: "ribbon", transform: [filter] })).toBe(true);
+        const invalid = { ...filter, fields: { x: "a", xEnd: "b" } };
+        expect(validate({ mark: "ribbon", transform: [invalid] })).toBe(false);
+    });
+
     test("neighbor references belong to positional data encodings", () => {
         const scale = { neighbor: "right" };
         const y2 = { field: "end", scale };

@@ -167,6 +167,26 @@ test("both ends use the neighboring assembly, including an inverted target", asy
     view.disposeSubtree();
 });
 
+test("a fixed locus boundary still contributes to a ribbon tooltip", async () => {
+    const { root } = await createTestEmbed({
+        assembly: "hg38",
+        data: { values: [{ a: 10, b: 45 }] },
+        mark: "ribbon",
+        encoding: {
+            x: { field: "a", type: "locus", axis: null },
+            xEnd: { datum: 35 },
+            x2: { datum: 60 },
+            x2End: { field: "b" },
+        },
+    });
+    if (!(root instanceof UnitView)) throw new Error("Missing ribbon");
+    const [row] = root.getDataReadout().getData();
+    expect(createTooltipContext(row, root.mark).genomicRows).toEqual([
+        { key: "Source", value: "chr1:11-35 →" },
+        { key: "Target", value: "chr1:46-60 ←" },
+    ]);
+});
+
 test("a horizontal taper borrows the left scale for both intervals unless redirected", async () => {
     /** @param {number} max @returns {import("../spec/view.js").UnitSpec} */
     const track = (max) => ({

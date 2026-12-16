@@ -249,6 +249,35 @@ for (const renderer of ["webgl", "webgpu", "canvas"]) {
                 )
                 .toEqual([-2, null]);
 
+            // A thick, shallow curve can reach the top edge far from either cap.
+            await page.goto(new URL("/scale-fixture", baseURL).href);
+            await page.evaluate(launchBrowserFixture, {
+                renderer,
+                spec: {
+                    name: "bridge",
+                    width: 800,
+                    height: 40,
+                    padding: 0,
+                    data: { values: [{ n: 1 }] },
+                    mark: { type: "ribbon", filled: false, strokeWidth: 20 },
+                    encoding: {
+                        x: { value: 0.05 },
+                        xEnd: { value: 0.1 },
+                        x2: { value: 0.8 },
+                        x2End: { value: 0.85 },
+                    },
+                },
+            });
+            await expect
+                .poll(() =>
+                    picks([
+                        [140, 3],
+                        [580, 37],
+                        [140, 35],
+                    ])
+                )
+                .toEqual([1, 1, null]);
+
             // A genomic end can remain visible when both starts lie outside the x index.
             await page.goto(new URL("/scale-fixture", baseURL).href);
             const base = 2_000_000_000;

@@ -513,16 +513,27 @@ export const secondaryPositionalChannels = ["x2", "y2"];
  */
 export const offsetChannels = ["xOffset", "yOffset"];
 
+const ribbonAttachments = /** @type {const} */ ({
+    xEnd: "x",
+    x2End: "x2",
+    yEnd: "y",
+    y2End: "y2",
+});
+
+/** @param {string} channel
+ * @returns {channel is import("../spec/channel.js").RibbonEndChannel}
+ */
+export function isRibbonEndChannel(channel) {
+    return Object.hasOwn(ribbonAttachments, channel);
+}
+
 /**
  * @type {import("../spec/channel.js").PositionalChannel[]}
  */
 export const positionalChannels = [
     ...primaryPositionalChannels,
     ...secondaryPositionalChannels,
-    "xEnd",
-    "x2End",
-    "yEnd",
-    "y2End",
+    ...Object.keys(ribbonAttachments).filter(isRibbonEndChannel),
 ];
 
 /**
@@ -606,18 +617,7 @@ export function resolveSecondaryOffset(
  * @param {import("../spec/channel.js").PositionalChannel} channel
  */
 export function getAttachmentChannel(channel) {
-    switch (channel) {
-        case "xEnd":
-            return "x";
-        case "x2End":
-            return "x2";
-        case "yEnd":
-            return "y";
-        case "y2End":
-            return "y2";
-        default:
-            return channel;
-    }
+    return isRibbonEndChannel(channel) ? ribbonAttachments[channel] : channel;
 }
 
 /**

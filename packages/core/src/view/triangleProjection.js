@@ -103,7 +103,7 @@ export function normalizeTriangleProjection(spec, dataParent, inheritEncoding) {
     const mark = projected.mark;
     const markType = typeof mark === "string" ? mark : mark.type;
     if (markType === "raster") return projected;
-    if (markType === "rect" || markType === "tick") {
+    if (["rect", "tick", "ribbon"].includes(markType)) {
         throw new Error(
             `The ${markType} mark does not support triangle projection. Set projection to null to place it in the frame.`
         );

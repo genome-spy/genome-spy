@@ -4,6 +4,7 @@ import {
     isFieldDef,
     isPositionalChannel,
     isSecondaryChannel,
+    isRibbonEndChannel,
     getPrimaryChannel,
     isExprDef,
 } from "../encoder/encoder.js";
@@ -108,7 +109,8 @@ export function linearizeLocusAccess(view) {
         const rewritten = { ...(configured[channel] ?? def), field };
         delete rewritten.chrom;
         delete rewritten.pos;
-        if (def.type && !channel.endsWith("End")) rewritten.type ??= def.type;
+        if (def.type && !isRibbonEndChannel(channel))
+            rewritten.type ??= def.type;
         rewrittenEncoding[channel] = rewritten;
 
         // Only batch positions using the same assembly mapping.

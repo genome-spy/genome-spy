@@ -36,6 +36,7 @@ import {
     getEncoderDataAccessor,
     getPrimaryChannel,
     getAttachmentChannel,
+    isRibbonEndChannel,
     getSecondaryChannel,
     isChannelWithScale,
     isDatumDef,
@@ -724,7 +725,8 @@ export default class WebGLMark {
         if (this.mark.getType() === "ribbon")
             channelEntries.sort(
                 ([a], [b]) =>
-                    Number(a.endsWith("End")) - Number(b.endsWith("End"))
+                    Number(isRibbonEndChannel(a)) -
+                    Number(isRibbonEndChannel(b))
             );
         for (const channel of primaryPositionalChannels) {
             const secondary = getSecondaryChannel(channel);

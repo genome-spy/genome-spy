@@ -23,19 +23,29 @@ float ribbonDistance() {
     bool inside = vPoint.y >= 0.0 && vPoint.y <= vHeight &&
         vPoint.x >= min(sides.x, sides.y) && vPoint.x <= max(sides.x, sides.y);
 
-    // Refine the closest point on each side by projecting onto its tangent.
+    // Start from the dominant axis. A shallow bend can reach the cap's
+    // row a long way from its endpoint, where the x derivative is zero.
+    vec2 span = vEdges.zw - vEdges.xy;
     vec2 q = vec2(t);
-    vec2 dx, dy;
-    for (int k = 0; k <= 2; k++) {
-        vec2 s = uCurved ? smoothstep(0.0, 1.0, q) : q;
-        dx = mix(vEdges.xy, vEdges.zw, s) - vPoint.x;
-        dy = (uCurved ? (3.0 * q - s) * 0.5 : q) * vHeight - vPoint.y;
-        vec2 ds = uCurved ? 6.0 * q * (1.0 - q) : vec2(1.0);
-        vec2 vx = ds * (vEdges.zw - vEdges.xy);
-        vec2 vy = (3.0 - ds) * 0.5 * vHeight;
-        q = clamp(q - (dx * vx + dy * vy) / (vx * vx + vy * vy), 0.0, 1.0);
+    bvec2 shallow = greaterThan(abs(span), vec2(vHeight));
+    if (uCurved && any(shallow)) {
+        vec2 s = clamp((vPoint.x - vEdges.xy) * sign(span) / max(abs(span), vHeight), 0.0, 1.0);
+        q = mix(q, 0.5 - sin(asin(1.0 - 2.0 * s) / 3.0), shallow);
     }
-    vec2 squared = dx * dx + dy * dy;
+    // Newton steps for squared distance. Limit steps on tight bends
+    // by keeping positive curvature in the denominator.
+    vec2 squared;
+    for (int k = 0; k <= 3; k++) {
+        vec2 s = uCurved ? smoothstep(0.0, 1.0, q) : q;
+        vec2 dx = mix(vEdges.xy, vEdges.zw, s) - vPoint.x;
+        vec2 dy = (uCurved ? (3.0 * q - s) * 0.5 : q) * vHeight - vPoint.y;
+        squared = dx * dx + dy * dy;
+        vec2 ds = uCurved ? 6.0 * q * (1.0 - q) : vec2(1.0);
+        vec2 vx = ds * span;
+        vec2 vy = (3.0 - ds) * 0.5 * vHeight;
+        vec2 bend = uCurved ? (6.0 - 12.0 * q) * (dx * span - dy * vHeight * 0.5) : vec2(0.0);
+        q = clamp(q - (dx * vx + dy * vy) / (vx * vx + vy * vy + max(bend, 0.0)), 0.0, 1.0);
+    }
     float d = min(sqrt(min(squared.x, squared.y)), min(
         capDistance(vPoint, vEdges.xy),
         capDistance(vPoint - vec2(0.0, vHeight), vEdges.zw)));

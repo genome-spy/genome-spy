@@ -297,12 +297,11 @@ export default class ScaleResolution {
 
     /** Whether the host declares a typed scale independently of encodings. */
     isExplicitlyOwned() {
-        const type =
-            this.#hostView?.spec.scales?.[
-                /** @type {import("../spec/channel.js").ChannelWithScale} */ (
-                    this.channel
-                )
-            ]?.type;
+        const scales = this.#hostView?.spec.scales;
+        const channel = /** @type {keyof NonNullable<typeof scales>} */ (
+            this.channel
+        );
+        const type = scales?.[channel]?.type;
         return !!type && type !== "null" && !this.direct;
     }
 
