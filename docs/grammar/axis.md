@@ -73,9 +73,10 @@ EXAMPLE examples/docs/grammar/axis/inside-axis.json height=240
 
 ## Titles
 
-Axis titles default to the encoding title. If no encoding title is specified,
-GenomeSpy uses the encoded field name or expression. Shared axes concatenate the
-unique participant titles.
+Axis titles default to the encoding title, then the configured axis title,
+then the encoded field name or expression. Shared axes concatenate unique
+participant titles. Set `config.axisY.title` to `null` to suppress inferred
+y-axis titles while keeping explicit encoding and axis titles.
 
 Set `axis.title` to override the generated title, or to `null` to remove it.
 

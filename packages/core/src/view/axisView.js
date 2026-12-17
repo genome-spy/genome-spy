@@ -158,14 +158,22 @@ export default class AxisView extends LayerView {
 
     /**
      * @param {Axis} axisProps
+     * @param {import("../scales/axisResolution.js").default} resolution
      * @param {import("../types/viewContext.js").default} context
-     * @param {string} type Data type (quantitative, ..., locus)
      * @param {import("./containerView.js").default} layoutParent
      * @param {import("./view.js").default} dataParent
      * @param {AxisViewOptions} [options]
      */
-    constructor(axisProps, type, context, layoutParent, dataParent, options) {
-        const channel = orient2channel(axisProps.orient);
+    constructor(
+        axisProps,
+        resolution,
+        context,
+        layoutParent,
+        dataParent,
+        options
+    ) {
+        const { channel } = resolution;
+        const type = resolution.scaleResolution.type;
         const scaleResolution = dataParent.getScaleResolution(channel);
         const zoomable = scaleResolution.isZoomable();
         const hasConfiguredZoomExtent =
@@ -189,6 +197,7 @@ export default class AxisView extends LayerView {
         const preliminaryAxisProps = {
             ...configuredDefaults,
             ...axisProps,
+            title: resolution.getTitle(configuredDefaults.title),
         };
 
         // Now the presence of genomeAxis is based on field type, not scale type.

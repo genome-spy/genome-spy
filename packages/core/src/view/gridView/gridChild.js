@@ -550,9 +550,6 @@ export default class GridChild {
             }
 
             const props = { ...propsWithoutDefaults };
-            if (props.title === undefined) {
-                props.title = r.getTitle();
-            }
 
             // Pick a default orient based on what is available.
             // This logic is needed for layer views that have independent axes.
@@ -596,7 +593,7 @@ export default class GridChild {
 
                 const axisView = new AxisView(
                     props,
-                    r.scaleResolution.type,
+                    r,
                     this.layoutParent.context,
                     this.layoutParent,
                     axisParent,

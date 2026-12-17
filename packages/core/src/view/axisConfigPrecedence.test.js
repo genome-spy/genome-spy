@@ -32,6 +32,55 @@ async function createRoot(spec) {
 }
 
 describe("axis config precedence", () => {
+    test("configured titles replace only inferred titles", async () => {
+        const root = await createRoot({
+            data: { values: [{ score: 2 }] },
+            config: { axisX: { title: "Position" }, axisY: { title: null } },
+            mark: "point",
+            encoding: {
+                x: { field: "score", type: "quantitative" },
+                y: { field: "score", type: "quantitative" },
+            },
+        });
+
+        expect(findAxisView(root, "bottom").axisProps.title).toBe("Position");
+        expect(findAxisView(root, "left").axisProps.title).toBeNull();
+    });
+
+    test("shared axes retain explicit titles when inference is disabled", async () => {
+        const root = await createRoot({
+            data: { values: [{ a: 1, b: 2 }] },
+            config: { axis: { title: null } },
+            resolve: {
+                scale: { x: "shared", y: "shared" },
+                axis: { x: "shared", y: "shared" },
+            },
+            vconcat: [
+                {
+                    mark: "point",
+                    encoding: {
+                        x: { field: "a", type: "quantitative", title: "Time" },
+                        y: {
+                            field: "b",
+                            type: "quantitative",
+                            axis: { title: "Score" },
+                        },
+                    },
+                },
+                {
+                    mark: "point",
+                    encoding: {
+                        x: { field: "a", type: "quantitative" },
+                        y: { field: "b", type: "quantitative" },
+                    },
+                },
+            ],
+        });
+
+        expect(findAxisView(root, "bottom").axisProps.title).toBe("Time");
+        expect(findAxisView(root, "left").axisProps.title).toBe("Score");
+    });
+
     test("axis config buckets are applied", async () => {
         const root = await createRoot({
             data: { values: [{ x: 1, y: 2 }] },

@@ -695,13 +695,12 @@ export default class GridView extends ContainerView {
             }
 
             const propsWithDefaults = {
-                title: r.getTitle(),
                 orient: CHANNEL_ORIENTS[channel][0],
                 ...props,
             };
             const axisView = new AxisView(
                 propsWithDefaults,
-                r.scaleResolution.type,
+                r,
                 this.context,
                 this,
                 this

@@ -143,12 +143,13 @@ export default class AxisResolution {
         });
     }
 
-    getTitle() {
+    /** @param {string | null} [configuredTitle] */
+    getTitle(configuredTitle) {
         if (this.#viewLevelAxisProps?.props.title !== undefined) {
             return this.#viewLevelAxisProps.props.title;
         }
 
-        /** @param {AxisResolutionMember} member} */
+        /** @param {AxisResolutionMember} member */
         const computeTitle = (member) => {
             const channelDef = getChannelDefWithScale(
                 member.view,
@@ -187,6 +188,14 @@ export default class AxisResolution {
             return explicitAxisTitle;
         }
 
+        // A configured title replaces inference for the whole shared axis.
+        if (
+            configuredTitle !== undefined &&
+            !titles.some((title) => title.explicitTitle !== undefined)
+        ) {
+            return configuredTitle;
+        }
+
         // Skip implicit secondary channel titles if the primary channel has an explicit title
         const filteredTitles = titles.filter((title) => {
             if (
@@ -208,7 +217,9 @@ export default class AxisResolution {
         const uniqueTitles = new Set(
             filteredTitles
                 .map((title) =>
-                    coalesce(title.explicitTitle, title.implicitTitle)
+                    configuredTitle === undefined
+                        ? coalesce(title.explicitTitle, title.implicitTitle)
+                        : title.explicitTitle
                 )
                 .filter(isString)
         );
