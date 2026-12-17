@@ -32,53 +32,67 @@ function readExtent(blocks) {
     return min === Infinity ? undefined : [min, max];
 }
 
-/** @param {number} span @param {number} maxbins */
-function chooseStep(span, maxbins) {
-    const level = Math.ceil(Math.log10(maxbins));
-    let step = Math.max(
-        Number.MIN_VALUE,
-        Math.pow(10, Math.round(Math.log10(span)) - level)
-    );
-    while (Math.ceil(span / step) > maxbins) step *= 10;
+/** @param {number} min @param {number} max @param {number} maxbins */
+function chooseStep(min, max, maxbins) {
+    const span = max - min || Math.abs(min) || 1;
+    if (!Number.isFinite(span))
+        throw new Error('Bin "extent" is too wide to infer a step.');
 
-    for (const divisor of [5, 2]) {
-        const candidate = step / divisor;
-        if (span / candidate <= maxbins) step = candidate;
-    }
-    return step;
+    const minStep = Math.max(Math.abs(min), Math.abs(max)) * Number.EPSILON;
+    const target = Math.max(span / maxbins, minStep, Number.MIN_VALUE);
+    const decade = 10 ** Math.ceil(Math.log10(target));
+    return (
+        [decade / 5, decade / 2, decade].find((width) => width >= target) ??
+        decade
+    );
 }
 
-/** @param {number} value @param {number} step */
-function gridPosition(value, step) {
-    const position = value / step;
-    const nearest = Math.round(position);
-    // Decimal steps can put an exact boundary slightly to either side of an integer.
-    const tolerance = Math.min(0.125, Math.abs(position) * Number.EPSILON);
-    return Math.abs(position - nearest) <= tolerance ? nearest : position;
+/** @param {number} step @param {number} maxIndex */
+function createEdge(step, maxIndex) {
+    const [significand, exponent] = step.toExponential().split("e");
+    const digits = significand.replace(".", "");
+    const places = digits.length - 1 - Number(exponent);
+    const units = Number(digits);
+    // Scale decimal steps through exact integers when the grid permits it.
+    // For example, the third edge at step 0.1 is 3 / 10.
+    if (places > 0 && places <= 22 && Number.isSafeInteger(maxIndex * units)) {
+        const scale = 10 ** places;
+        return (/** @type {number} */ index) => (index * units) / scale;
+    }
+    return (/** @type {number} */ index) => index * step;
 }
 
 /** @param {readonly [number, number]} extent @param {number | undefined} step @param {number} maxbins */
 function createGrid([min, max], step, maxbins) {
-    const span = max - min || Math.abs(min) || 1;
-    if (step === undefined) {
-        if (!Number.isFinite(span))
-            throw new Error('Bin "extent" is too wide to infer a step.');
-        step = chooseStep(span, maxbins);
+    const width = step ?? chooseStep(min, max, maxbins);
+    const maxIndex =
+        Math.ceil(Math.max(Math.abs(min), Math.abs(max)) / width) + 1;
+    const edge = createEdge(width, maxIndex);
+
+    /** @param {number} value */
+    function indexOf(value) {
+        const index = Math.floor(value / width);
+        // Division can round across an edge. Compare with the published edges.
+        if (value < edge(index)) return index - 1;
+        return value >= edge(index + 1) ? index + 1 : index;
     }
 
-    const first = Math.floor(gridPosition(min, step));
-    const stop = Math.max(first + 1, Math.ceil(gridPosition(max, step)));
+    const first = indexOf(min);
+    const last = indexOf(max);
+    const stop = Math.max(first + 1, max === edge(last) ? last : last + 1);
+    const start = edge(first);
+    const end = edge(stop);
     if (
         first < -MAX_GRID_INDEX ||
         stop > MAX_GRID_INDEX ||
-        !Number.isFinite(first * step) ||
-        !Number.isFinite(stop * step)
+        !Number.isFinite(start) ||
+        !Number.isFinite(end)
     ) {
         throw new Error(
             'Bin "step" cannot represent bin edges for this extent.'
         );
     }
-    return { first, stop, step };
+    return { start, end, stop, edge, indexOf };
 }
 
 /**
@@ -138,17 +152,19 @@ export function createBin(
         for (let i = 0, count = rowCount(block); i < count; i++) {
             const row = physicalIndex(block, i);
             const value = grid ? read(row) : null;
-            if (grid && Number.isFinite(value)) {
-                const position = gridPosition(value, grid.step);
-                if (position >= grid.first && position <= grid.stop) {
-                    const index = Math.min(grid.stop - 1, Math.floor(position));
-                    starts[row] = index * grid.step;
-                    ends[row] = (index + 1) * grid.step;
-                    continue;
-                }
+            if (
+                grid &&
+                Number.isFinite(value) &&
+                value >= grid.start &&
+                value <= grid.end
+            ) {
+                const index = Math.min(grid.stop - 1, grid.indexOf(value));
+                starts[row] = grid.edge(index);
+                ends[row] = grid.edge(index + 1);
+            } else {
+                starts[row] = null;
+                ends[row] = null;
             }
-            starts[row] = null;
-            ends[row] = null;
         }
 
         if (!block.selection) {

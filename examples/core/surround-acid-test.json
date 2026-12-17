@@ -328,14 +328,7 @@
                     "spacing": 4,
                     "transform": [
                       { "type": "bin", "field": "mean", "step": 1 },
-
-                      {
-                        "type": "aggregate",
-                        "groupby": ["bin0", "bin1"],
-                        "fields": ["row"],
-                        "ops": ["count"],
-                        "as": ["count"]
-                      }
+                      { "type": "aggregate", "groupby": ["bin0", "bin1"] }
                     ],
                     "spec": {
                       "name": "rowHistogram",
@@ -469,14 +462,7 @@
                   "spacing": 4,
                   "transform": [
                     { "type": "bin", "field": "mean", "step": 1 },
-
-                    {
-                      "type": "aggregate",
-                      "groupby": ["bin0", "bin1"],
-                      "fields": ["column"],
-                      "ops": ["count"],
-                      "as": ["count"]
-                    }
+                    { "type": "aggregate", "groupby": ["bin0", "bin1"] }
                   ],
                   "spec": {
                     "name": "columnHistogram",
