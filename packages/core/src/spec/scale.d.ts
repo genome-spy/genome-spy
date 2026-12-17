@@ -95,7 +95,7 @@ export interface Scale {
      * For _quantitative_ fields, `domain` can take the form of a two-element array with minimum and maximum values. [Vega-Lite piecewise scales](https://vega.github.io/vega-lite/docs/scale.html#piecewise) can be created by providing a `domain` with more than two entries.
      *
      * For _ordinal_ and _nominal_ fields, `domain` can be an array that lists valid input values.
-
+     *
      * For hand-authored locus scales, paste a one-based inclusive coordinate string
      * such as `"chr3:450,001-950,001"` directly into `domain`. For programmatic
      * use, supply an array of `{ chrom, pos }` objects with zero-based inclusive positions.

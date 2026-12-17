@@ -808,6 +808,7 @@ describe("Scale resolution domain handling", () => {
             { expr: "'a:1-2'" },
             /domain expression must return an array/,
         ],
+        ["locus", [0, { expr: "'9'" }], /Locus domain endpoints/],
         ["quantitative", "a:1-2", /require a locus scale/],
     ])("rejects invalid %s domains (%j)", async (type, domain, error) => {
         await expect(
@@ -828,6 +829,25 @@ describe("Scale resolution domain handling", () => {
                 },
             })
         ).rejects.toThrow(error);
+    });
+
+    test("categorical domain expressions can supply string labels", async () => {
+        const { view } = await createHeadlessEngine({
+            data: { values: [{ group: "a" }] },
+            mark: "point",
+            encoding: {
+                x: {
+                    field: "group",
+                    type: "nominal",
+                    scale: { domain: ["a", { expr: "'b'" }] },
+                },
+            },
+        });
+        onTestFinished(() => view.disposeSubtree());
+        expect(getRequiredScaleResolution(view, "x").getDomain()).toEqual([
+            "a",
+            "b",
+        ]);
     });
 
     test("explicit locus domains use inclusive end positions and keep the genome extent intact", async () => {

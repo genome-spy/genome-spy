@@ -188,7 +188,7 @@ function parseLocusDomain(text, genome) {
     }
 
     // Parsed intervals already have the exclusive upper bound used internally.
-    return genome.toContinuousInterval(Array.from(result.interval));
+    return genome.toContinuousInterval(result.interval);
 }
 
 /**
@@ -261,6 +261,12 @@ function resolveConfiguredIntervalDomain(type, interval, genome) {
     if (!Array.isArray(interval)) {
         throw new Error(
             "A scale domain expression must return an array. Coordinate strings must be literal locus domains."
+        );
+    }
+
+    if (type === LOCUS && interval.some((value) => typeof value === "string")) {
+        throw new Error(
+            "Locus domain endpoints must be numbers or objects with a chromosome and optional position."
         );
     }
 
