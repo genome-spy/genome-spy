@@ -1,7 +1,6 @@
 import clamp from "../../../utils/clamp.js";
 
 const MAX_INTEGER = 2 ** 31 - 1;
-const MIN_INTEGER = -(2 ** 31);
 
 /**
  * @callback VertexReader
@@ -22,6 +21,7 @@ const MIN_INTEGER = -(2 ** 31);
  * @param {VertexReader} [readEnd=readStart] Reader for the end x value at a vertex
  * @param {number} [startVertexIndex=0] First vertex index in the scanned range
  * @param {number} [endVertexIndex=startVertexIndex] One past the last vertex index
+ * @param {1 | 6} [stride=1] Consecutive vertices sharing one x interval.
  * @returns {import("../../../utils/binnedIndex.js").Lookup | undefined}
  */
 export function createVertexRangeIndexer(
@@ -30,7 +30,8 @@ export function createVertexRangeIndexer(
     readStart,
     readEnd = readStart,
     startVertexIndex = 0,
-    endVertexIndex = startVertexIndex
+    endVertexIndex = startVertexIndex,
+    stride = 1
 ) {
     if (endVertexIndex <= startVertexIndex) {
         return undefined;
@@ -68,9 +69,7 @@ export function createVertexRangeIndexer(
         );
     };
 
-    let lastIndex = MIN_INTEGER;
     let lastStart = -Infinity;
-    let unordered = false;
 
     /**
      * @type {import("../../../utils/binnedIndex.js").Lookup}
@@ -91,25 +90,17 @@ export function createVertexRangeIndexer(
         const runX = readStart(i);
         const runX2 = readEnd(i);
 
-        i += 1;
+        i += stride;
         while (
             i < endVertexIndex &&
             readStart(i) === runX &&
             readEnd(i) === runX2
         ) {
-            i += 1;
-        }
-
-        if (runStart > lastIndex) {
-            lastIndex = runStart;
-        } else {
-            unordered = true;
-            break;
+            i += stride;
         }
 
         if (runX < lastStart || (!pointIndex && runX2 < runX)) {
-            unordered = true;
-            break;
+            return undefined;
         }
         lastStart = runX;
 
@@ -125,10 +116,6 @@ export function createVertexRangeIndexer(
                 endIndices[bin] = i;
             }
         }
-    }
-
-    if (unordered) {
-        return undefined;
     }
 
     for (let i = 1; i < endIndices.length; i++) {

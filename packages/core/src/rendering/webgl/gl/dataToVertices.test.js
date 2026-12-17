@@ -272,6 +272,9 @@ describe("Vertex builders", () => {
         const { arrays, rangeMap, vertexCount } = builder.toArrays();
         expect(vertexCount).toBe(18);
         expect(rangeMap.get(["b"])).toMatchObject({ offset: 12, count: 6 });
+        expect(rangeMap.get(["b"]).xIndex(2 ** 32, 2 ** 32 + 4)).toEqual([
+            12, 18,
+        ]);
         expect(arrays.width.data[11]).toBeCloseTo(metrics.measureWidth("A B"));
         expect(
             arrays.vertexCoord.data[12] - arrays.vertexCoord.data[0]

@@ -409,7 +409,8 @@ export class GeometryBuilder {
             xReader,
             x2Reader,
             startVertexIndex,
-            endVertexIndex
+            endVertexIndex,
+            this.verticesPerItem
         );
     }
 
