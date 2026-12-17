@@ -19,55 +19,52 @@ retaining larger CPU buffers would leave that work intact.
 
 ## Scope and ownership
 
-Keep changes in Core's `src/rendering/webgl/`. Semantic marks, columnar
-readouts, encoders, stable category IDs and other renderers keep their
-contracts. Use `marks/instancedStrip.js`, as links and ribbons already do.
-Retain `WebGLMark` resource disposal, buffer capacity reuse and range map
-migration. Draw offsets, facet ranges and x indices must all count instances for
-instanced marks, including picking and the WebGL2 attribute-offset fallback. No
-new required extension, sharing across layers, incremental updates, grammar
-changes or drawing benchmarks. No migration or documentation changes are needed.
-Include a Core patch note for faster data updates.
+Preserve the six-vertex layout and ordinary draw calls for rectangles, rules,
+arrows and glyphs. Discard the original instancing proposal. Base-instance
+support is optional and rebinding attributes for hundreds of sample facets can
+hurt App CNV heatmap performance. Leave the existing link and ribbon draw paths
+alone. No cross-track sharing or rendering benchmarks.
+
+Core's `src/rendering/webgl/` owns this work. Keep semantic marks, columnar
+readouts, encoders, stable category IDs and other renderers unchanged. Preserve
+`WebGLMark` buffer reuse, resource lifetimes, range migration, order and
+picking. No migration or documentation changes. Add a Core patch note.
 
 ## Milestones
 
-Keep each change only on a measurable win for its target workload. Profile again
-after changing the representation. Use V8 feedback if results are ambiguous.
+Keep only measured wins and commit each separately. Use V8 feedback if a hot
+path is inconclusive.
 
-1. `perf(core): upload one WebGL instance per rectangle`. Use a four-corner
-   strip generated from vertex ID. Remove repeated pushes and update interval
-   and gradient legend coverage. Check composition, uniform-only marks, faceting
-   and both draw paths. Keep fallback offsets on the mark's own VAO. Chrome here
-   lacks base instance support, so also check the extension call with a nonzero
-   offset in a focused test.
-2. `perf(core): instance WebGL rules and arrows`. Replace the shared rule
-   builder and per-vertex position and side attributes with strip corners. Keep
-   the dash texture binding, caps, directions and order passes. Check arrow
-   direction, dashed lines and short-read overlays.
-3. `perf(core): upload one WebGL instance per glyph`. Keep BMFont layout and
-   store both opposite corners of the geometry and texture rectangles. Select
-   corners in GLSL. Preserve spaces, multi-character labels, logo letters,
-   formatting, width, font texture and alignment. Test actual emitted ranges,
-   glyph corners and text opacity.
-4. `perf(core): fill WebGL attributes directly from columnar blocks`. Remove
-   pending-value and push dispatch where possible. Measure direct fills for
-   dense scalar fields. Keep row order, normalization, dictionary handling, high
-   precision splits, selections, sparse diagnostics and expression record reuse.
-   Check point, link and ribbon consumers as well as BAM.
-5. `perf(core): streamline WebGL x indexing for sorted intervals`. If still
-   significant, measure skipping repetitive bin updates for sorted inputs within
-   one bin in `gl/vertexRangeIndex.js`. Preserve half-open endpoints, point
-   ranges, out-of-domain clamping, unordered fallback and facet offsets. Reject
-   if the simpler instance layout already resolves this cost.
+1. `perf(core): derive rule and arrow corners from WebGL vertex IDs`. Use the
+   same six-vertex repetition as rectangles, including degenerate endpoints.
+   Remove the two redundant side and position buffers. Check arrow direction,
+   dashes, short reads and sample facet diagnostics.
+2. `perf(core): write WebGL attributes directly into vertex arrays`. Replace
+   pending values and the push dispatcher with direct scalar and
+   split-coordinate writes. Emit text coordinates and UVs directly for each
+   visible glyph, retaining BMFont layout and one encoding evaluation per
+   nonempty string. Preserve space advances, formatting, logo letters,
+   alignment, width and capacity. Check point, link and ribbon consumers,
+   selected blocks, mixed-length strings and all-uniform geometry.
+3. `perf(core): fill repeated WebGL attributes from dense columns`. Measure
+   tight block loops for eligible flat fields. Keep normalization, selection
+   order, dictionary validity, category interning order, missing field
+   diagnostics, expression record reuse and large-coordinate handling. Avoid
+   bypassing any observable accessor work.
+4. `perf(core): index WebGL geometry by primitive`. Inspect the first vertex of
+   each complete six-vertex group for x indexing. Keep offsets in vertex units,
+   including repeated runs and nonzero facet starts. Check unordered fallback,
+   split positions, half-open intervals and point marks. Consider a single-bin
+   shortcut only if profiling still justifies it.
 
-## Final checks
+## Integration checks
 
 Compare HG002 and both synthetic BAMs with master in fresh Chrome processes,
-reporting warm medians through upload submission and through fence completion,
-plus bytes. Compare normalized attribute and range hashes including 513 queries
-per indexed mark across mapping quality changes. Preserve empty range sentinels
-when translating vertex counts to instance counts. Check rendered output and
-WebGL errors separately, including selection and nonzero offsets. Run relevant
-Core unit and browser tests and static and release checks. Get independent
-integration review, address findings, trim production lines and benchmark the
-final code. Record discarded experiments and remaining risks before merge.
+reporting warm medians through upload submission and through fence completion
+plus bytes. Hash all retained attributes and range results including 513 queries
+per indexed mark across mapping quality changes. Compare rendered output and
+WebGL errors separately. Exercise a many-sample App heatmap based on
+`examples/app/copy-numbers.json`, including nonzero draw offsets. Run relevant
+Core and App tests, browser checks, static and release checks. Get independent
+final review, address findings, trim production lines and benchmark the final
+code. Record discarded experiments before merge.
