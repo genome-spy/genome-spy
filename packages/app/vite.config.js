@@ -4,6 +4,7 @@ import replace from "@rollup/plugin-replace";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createAppDevServerPlugin } from "../../devServerRoutes.mjs";
+import includeDistributionLicense from "../core/scripts/includeDistributionLicense.mjs";
 import { visualizer } from "rollup-plugin-visualizer";
 import verifyLazyFigwig from "./scripts/verifyLazyFigwig.mjs";
 
@@ -35,6 +36,7 @@ export default defineConfig(({ command }) => ({
     },
     plugins: [
         createAppDevServerPlugin(),
+        includeDistributionLicense(),
         // Don't minify
         {
             ...rawPlugin({

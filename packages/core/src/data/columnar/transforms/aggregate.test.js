@@ -7,6 +7,7 @@ import { createFormula } from "./formula.js";
 import { packRows } from "../fromRows.js";
 import { snapshot } from "../collector.js";
 import { dictionaryColumn } from "../dictionaryColumn.js";
+import { countCompactKeys } from "../kernels/compactCounts.js";
 import { materializeRows } from "../block.js";
 import { runRows } from "../tests/fixtures.js";
 import { withOrdering } from "../ordering.js";
@@ -240,6 +241,45 @@ test.each([
         ]);
     }
 );
+
+test("counts shared numeric codes without allocating a table of code pairs", () => {
+    const codes = Uint8Array.of(0, 1, 2, 0);
+    const block = {
+        length: codes.length,
+        selection: Uint32Array.of(2, 1, 0, 2),
+        columns: {
+            lo: dictionaryColumn(codes, [-0, 0.1, null]),
+            hi: dictionaryColumn(codes, [0.1, 0.2, null]),
+        },
+    };
+    // Three levels fit a one-dimensional tally on four rows, but nine pairs do not.
+    expect(countCompactKeys(block, "lo", "hi")).toEqual([
+        [null, 0.1, 0],
+        [null, 0.2, 0.1],
+        [2, 1, 1],
+    ]);
+});
+
+test("counts aliased outer keys with shared codes in nested first-use order", () => {
+    const codes = Uint8Array.of(0, 2, 1, 0);
+    const block = {
+        length: codes.length,
+        columns: {
+            lo: dictionaryColumn(codes, [0, 0, 1]),
+            hi: dictionaryColumn(codes, [2, 3, 4]),
+        },
+    };
+    const [result] = createAggregate({ groupby: ["lo", "hi"] }).run(
+        [{ key: null, blocks: [block] }],
+        {},
+        {}
+    );
+    expect(Array.from(materializeRows(result.blocks))).toEqual([
+        { lo: 0, hi: 2, count: 2 },
+        { lo: 0, hi: 3, count: 1 },
+        { lo: 1, hi: 4, count: 1 },
+    ]);
+});
 
 test("groups across files, interns keys, and preserves nested first-seen order within a facet", () => {
     const date = new Date("2000-01-01");

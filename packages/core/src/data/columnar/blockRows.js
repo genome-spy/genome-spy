@@ -171,6 +171,8 @@ function gatherInterleavedDictionaryRows(
                 return [name, dictionaryColumn(codes, dictionary, validity)];
             }
 
+            // TODO: Consider an internal transform that harmonizes dictionary
+            // codes across blocks so gathers can keep these columns encoded.
             const values = new Array(length);
             plain.push({ name, values, dense: true });
             return [name, values];

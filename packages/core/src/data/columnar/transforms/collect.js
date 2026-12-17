@@ -113,7 +113,7 @@ function collectDictionaryGroups(
 ) {
     /** @type {number[][]} */
     const slots = new Array(dictionary.length);
-    /** @type {Map<string | null, number[]>} */
+    /** @type {Map<import("../dictionaryColumn.js").DictionaryValue, number[]>} */
     const groups = new Map();
     const selection = block.selection;
     for (let i = 0, length = rowCount(block); i < length; i++) {

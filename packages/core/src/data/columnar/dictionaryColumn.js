@@ -1,5 +1,6 @@
 /** @typedef {Int8Array | Uint8Array | Int16Array | Uint16Array | Int32Array | Uint32Array} DictionaryCodes */
-/** @typedef {readonly (string | null)[]} Dictionary */
+/** @typedef {string | number | null} DictionaryValue */
+/** @typedef {readonly DictionaryValue[]} Dictionary */
 /** @typedef {ArrayLike<unknown> & Readonly<{kind: "dictionary", codes: DictionaryCodes, dictionary: Dictionary, validity?: Uint8Array}>} DictionaryColumn */
 /** @typedef {{ remaining: number }} DictionaryBudget */
 
@@ -131,7 +132,7 @@ export function usedDictionaryValues(column, selection) {
 
     const { codes, dictionary, validity } = column;
     const seen = new Uint8Array(dictionary.length);
-    /** @type {(string | null)[]} */
+    /** @type {DictionaryValue[]} */
     const values = [];
     const count = selection?.length ?? codes.length;
     for (let i = 0; i < count; i++) {

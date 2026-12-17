@@ -3,6 +3,7 @@ import {
     createAggregate,
     createAlignmentMismatches,
     createAxisLabelLayout,
+    createBin,
     createCategoricalCoverage,
     createCategoryFilter,
     createCollect,
@@ -276,6 +277,8 @@ function createOperator(
             return createAggregate(spec, (property, index) =>
                 view.paramRuntime.getSpecLocation(spec, [property, index])
             );
+        case "bin":
+            return createBin(spec, compile, locate, dictionaryHint);
         case "project":
             return createProject(spec, locate);
         case "flatten":

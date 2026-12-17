@@ -328,6 +328,8 @@ export function createAggregate({ groupby = [], fields, ops, as }, location) {
 
     /** @param {Facet} facet */
     function aggregateFacet(facet) {
+        // TODO: Have Bin share its edge dictionaries across a facet's blocks
+        // so compact counts can tally selected codes in first-use order.
         if (keys.length && facet.blocks.length === 1) {
             const columns = aggregateSingleBlock(facet, facet.blocks[0]);
             if (columns) return publish(facet, columns, columns[0].length);

@@ -83,10 +83,11 @@ enforces for Core and App.
 ### Working with dictionary columns
 
 A [dictionary column](dictionaryColumn.js) stores one integer code per physical
-row, a dictionary of string or null values, and an optional validity bitmap.
-Resolve the block's row selection before indexing the code buffer. Codes are
-local to their dictionary. Compare logical labels across different dictionaries,
-and derive inferred scale domains from the values used in logical row order.
+row, a dictionary of string, numeric, or null values, and an optional validity
+bitmap. Resolve the block's row selection before indexing the code buffer. Codes
+are local to their dictionary. Compare logical labels across different
+dictionaries, and derive inferred scale domains from the values used in logical
+row order.
 
 The [view binding](../columnarViewBinding.js) traces demand from categorical
 scales and eligible grouping operators.
