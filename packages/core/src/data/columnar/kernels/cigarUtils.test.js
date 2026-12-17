@@ -49,7 +49,7 @@ describe("CIGAR utilities", () => {
         expect(collectOperations("*", 100)).toEqual([]);
     });
 
-    test.each(["", "M10", "10Q", "10M2"])(
+    test.each(["", "M10", "10Q", "10M2", "2MI", "1M0D2M"])(
         "rejects malformed CIGAR string %j",
         (cigar) => {
             expect(() => parseCigar(cigar)).toThrow(/Malformed CIGAR/);

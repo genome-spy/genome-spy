@@ -62,8 +62,6 @@ const operationSemantics = {
     X: { consumesQuery: true, consumesReference: true, cigarType: "aligned" },
 };
 
-const cigarPattern = /([0-9]+)([MIDNSHP=X])/g;
-
 /**
  * Parses a SAM CIGAR string into operation-length pairs.
  *
@@ -80,28 +78,21 @@ export function parseCigar(cigar) {
 
     /** @type {CigarOperation[]} */
     const operations = [];
-    let consumedLength = 0;
-    let match;
-    cigarPattern.lastIndex = 0;
+    let start = 0;
+    for (let i = 0; i < cigar.length; i++) {
+        const code = cigar.charCodeAt(i);
+        if (code >= 48 && code <= 57) continue;
 
-    while ((match = cigarPattern.exec(cigar)) !== null) {
-        if (match.index !== consumedLength) {
+        const op = /** @type {CigarOp} */ (cigar[i]);
+        const length = Number(cigar.slice(start, i));
+        if (length <= 0 || !Object.hasOwn(operationSemantics, op)) {
             throw new Error(`Malformed CIGAR string: ${cigar}`);
         }
-
-        const length = Number(match[1]);
-        if (length <= 0) {
-            throw new Error(`Malformed CIGAR string: ${cigar}`);
-        }
-
-        operations.push({
-            op: /** @type {CigarOp} */ (match[2]),
-            length,
-        });
-        consumedLength = cigarPattern.lastIndex;
+        operations.push({ op, length });
+        start = i + 1;
     }
 
-    if (consumedLength !== cigar.length) {
+    if (start !== cigar.length) {
         throw new Error(`Malformed CIGAR string: ${cigar}`);
     }
 
