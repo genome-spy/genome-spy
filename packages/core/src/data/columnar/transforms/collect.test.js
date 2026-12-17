@@ -405,7 +405,7 @@ test.each([
     }
 );
 
-test("reuses one block when sorting interleaved selections of the same file", () => {
+test("coalesces sorted selections within each physical block", () => {
     const source = packRows([{ x: 0 }, { x: 1 }, { x: 2 }], "a");
     const blocks = [Uint32Array.of(0, 2), Uint32Array.of(1)].map(
         (selection) => ({ ...source, selection })
@@ -415,6 +415,20 @@ test("reuses one block when sorting interleaved selections of the same file", ()
     expect(result.blocks).toHaveLength(1);
     expect(result.blocks[0].columns).toBe(source.columns);
     expect(result.blocks[0].selection).toEqual(Uint32Array.of(0, 1, 2));
+
+    // Sampling across tiles can split each tile into many small selections.
+    // A downstream pileup allocates a source-sized lane array per output block.
+    const other = packRows([{ x: 3 }], "a");
+    const [mixed] = sort.run(
+        [{ key: null, blocks: [blocks[0], other, blocks[1]] }],
+        {},
+        {}
+    );
+    expect(mixed.blocks).toHaveLength(2);
+    expect(Array.from(materializeRows(mixed.blocks), (row) => row.x)).toEqual([
+        0, 1, 2, 3,
+    ]);
+
     const [split] = sort.run(
         [{ key: null, blocks: [blocks[0], { ...blocks[1], file: "b" }] }],
         {},
