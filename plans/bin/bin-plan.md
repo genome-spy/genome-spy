@@ -1,96 +1,64 @@
 # Bin transform
 
-Add a columnar transform that appends the two numeric edges of each row's bin.
-It supports histograms and two-dimensional bins composed with the existing
-Aggregate and Rect grammar. Migrate the penguin marginal histograms and let the
-shared positional scales infer their domains.
+## Implemented
 
-## Contract and ownership
+`bin` appends numeric edges to logical rows for use with Aggregate and Rect. It
+uses an explicit extent or infers one per facet across its blocks. Interior
+edges start a bin, and the final bin includes its upper edge. Invalid numeric
+values and values outside the rounded grid receive null edges.
 
-- The Core transform owns bin assignment. It accepts a field, optional extent,
-  exact step or automatic maximum bin count, and output field names. With no
-  extent it scans the logical rows in each facet, including all its blocks. A
-  literal extent gives separate pipelines a common grid.
-- Base step selection on Vega's decimal binning algorithm. Credit and link the
-  pinned upstream source in JavaScript, and ship the existing license page
-  alongside the production bundles.
-- Use the existing field readers, preserve facet and block metadata, reuse
-  untouched columns, and preserve ordering for untouched fields. Keep the
-  transform independent of view state, scale resolution and renderers.
-- The range's final edge belongs to its final bin. Interior edges begin the next
-  bin. Invalid numeric values and values outside the rounded bin grid receive
-  null edges. An absent authored field uses Core's missing-field diagnostic. The
-  maximum bin count guides step selection. Rounding the extent outward can add a
-  bin. Check identical values, empty inputs and fractional steps.
-- A separate extent producer and the one-shot analysis API are outside the
-  visualization grammar change. Removing the feature would affect its operator
-  registration, spec type, docs and examples.
+The penguin marginal histograms and surround acid test use `bin`. The margins
+share inferred positional domains with the scatterplot and share edges across
+the full and brushed distributions. The reference page includes a simple penguin
+histogram. The source credits Vega.
 
-## Implementation and verification
+For eligible single-block facets, both edges share a byte code buffer with a
+numeric lookup table for each edge. Code zero represents null. Aggregate can
+tally shared codes in first-use order when each code has a distinct first-key
+value. Wider grids and multi-block facets use dense edge columns. Indexed
+expressions can request dense edges. A newly attached branch can still read a
+cached dictionary until Bin runs again.
 
-1. Add the operator, authored spec binding, reference docs and changeset. Verify
-   inferred bins span logical rows across blocks, explicit bins align
-   independent inputs, and fractional boundaries produce matching edges.
-2. Use the existing histogram surround test to verify that both marginal layers
-   share the intended edges, brush updates the selected counts, and the
-   scatterplot and both margins keep shared inferred scales. The spec retains
-   zero-based count scales and excludes zero from the beak scales.
+`extent`, `step`, and `maxbins` accept expression references through the
+existing scalar binding. The graph supplies the current upstream table again
+when these dependencies change. A headless test exercises all three options,
+including an independent scale domain, and verifies that the source is fetched
+once.
 
-Tentative commit subject is `feat(core): add a numeric bin transform`.
+The operator preserves row selections, file provenance, and ordering for
+untouched fields. Aggregate's shared-code path accepts any eligible pair of
+dictionary columns. Bin uses the existing expression and graph machinery for
+replay, so removing Bin would primarily affect its binding, grammar, and
+examples.
 
-Both steps are complete. Focused tests cover multi-block and faceted input,
-fractional boundaries, and brush updates in the histogram surround. The
-shared-example suite also initializes the migrated spec with the penguin data.
-The Core and App production builds ship the license page alongside their
-bundles.
+## Verification
 
-## Compact bin codes
+The full Core suite passed, including faceted and multi-block input, fractional
+boundaries, dictionary readout, compact-count fallback, and brush updates.
+Workspace type checks, lint, dependency checks, and release checks passed. Both
+Core and App production builds included the Vega license notice.
 
-Core columnar dataflow owns the representation. For a single block with a small
-grid and enough rows to reuse its entries, Bin will store one byte code per
-physical row and use separate numeric lookup tables for the two edges. Code zero
-represents null edges. The existing field readers decode the exact numeric edges
-for filters, scales, renderers, and row readouts. Keep the dense path for wider
-grids and multiple blocks, and keep source-side string encoding as it is.
+On an Apple M5, binning, filtering, and aggregating 5 million repeated penguin
+rows took a median of 46.7 ms with shared codes and 179.1 ms with dense edges in
+one block. Five blocks took 176.1 ms on the dense path. Edge storage fell from
+80 MB to about 5 MB in the single-block case.
 
-Aggregate's compact counter can reuse its one-column tally when the two
-dictionaries share the same code array and the first key is unique per code.
-Decode both edges after counting in logical row order. Keep the existing paths
-for separate code arrays, aliases in the first key, and validity bitmaps. The
-shared counter is independent of Bin. Removing the optimization would restore
-Bin's dense writer and remove the shared-code branch without affecting the
-grammar, marks, or scale resolution.
+## Review and deferred work
 
-Verify numeric edge and null readout, selected and repeated rows, first-use
-order, alias fallback, and wide-grid fallback. Run the existing penguin brush
-and surround tests and initialize the public histogram. Compare the full bin,
-filter, and aggregate pipeline on a large single block against the dense path.
+- **Documented.** Reading a scale inferred from the bin edges can feed the
+  histogram's output back into its extent and silently undercount. The reference
+  page explains how to use an independent domain or omit the extent.
+  [Bin documentation](../../docs/grammar/transform/bin.md)
+- **Open.** Widening the extent can change decimal rounding at an interior edge
+  while the step stays fixed. With `step = 0.123456789012345`, the value
+  `3 * step` falls in different bins for `[0, 3]` and `[0, 30]`. Edge rounding
+  should depend on the step and edge index.
+- **Deferred.** Share Bin's edge dictionaries across a facet's blocks so
+  Aggregate can tally selected codes in first-use order.
+  [Aggregate TODO](../../packages/core/src/data/columnar/transforms/aggregate.js#L331)
+- **Deferred.** Consider an internal transform that harmonizes independently
+  encoded dictionaries across blocks.
+  [Dictionary harmonization TODO](../../packages/core/src/data/columnar/blockRows.js#L174)
 
-Tentative commit subject is `perf(core): count binned rows using shared codes`.
-
-The implementation normalizes signed zero for both storage paths. Core tests
-cover direct quantitative scale inference from coded edges as well as counting.
-The independent review found a decoding cost for validity filters and indexed
-arithmetic. Validity filters now evaluate each dictionary entry once, and the
-existing indexed-expression hint keeps either bin edge dense when needed. A
-newly attached branch can still read a cached dictionary until Bin runs again.
-
-After review, a local run over 516,000 repeated penguin records took 8.8 ms with
-shared codes and 20.5 ms with dense edges for binning, filtering, and
-aggregation together.
-
-The trimming pass shares one block publication for dense and coded edges.
-
-## Reactive grid options
-
-Accept `ExprRef` for `extent`, `step`, and `maxbins`. Follow `displace1d` and
-use `bindScalar` with the existing columnar operator compiler. The graph
-supplies the latest upstream table on each run and reuses it on parameter-only
-changes. Keep field names static, validate resolved grid options, and reuse the
-fixed grid for literal options. The binding and validation changes are local to
-Bin and can be removed without changing shared expression machinery.
-
-A headless spec verifies that a scale-domain expression and numeric parameter
-updates change bin edges over the same source publication. The test fetches once
-and uses no `collect`. Inferred grids and the existing histogram examples pass
-their focused checks.
+Retire this plan before merge once the open review item has been resolved or
+explicitly deferred.
