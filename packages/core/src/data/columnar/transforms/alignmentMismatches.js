@@ -74,13 +74,7 @@ export function createAlignmentMismatches(
                     return;
                 }
 
-                /** @type {Map<number, string>} */
-                const mismatches = new Map();
-                for (const event of parseMdTag(md)) {
-                    if (event.type === "mismatch") {
-                        mismatches.set(event.refOffset, event.refBase);
-                    }
-                }
+                const events = parseMdTag(md);
 
                 const quality =
                     !packedQuality &&
@@ -120,6 +114,9 @@ export function createAlignmentMismatches(
                         emit(position, position + 1, offset, base, reference);
                     }
                 };
+                // CIGAR blocks and MD events both advance in reference order.
+                // Keep the first unconsumed event for the next aligned block.
+                let cursor = 0;
                 let skippedBases = 0;
                 walkCigar(
                     cigar,
@@ -130,28 +127,45 @@ export function createAlignmentMismatches(
                             skippedBases += length;
                             return;
                         }
+                        if (op !== "M" && op !== "X") return;
+
                         const mdStart = cigarStart - start - skippedBases;
+                        while (
+                            cursor < events.length &&
+                            events[cursor].refOffset < mdStart
+                        ) {
+                            cursor++;
+                        }
+
                         if (op === "M") {
-                            for (const [offset, reference] of mismatches) {
-                                const i = offset - mdStart;
-                                if (i >= 0 && i < length)
-                                    emitMismatch(
-                                        cigarStart + i,
-                                        readStart + i,
-                                        reference
-                                    );
+                            const mdEnd = mdStart + length;
+                            while (
+                                cursor < events.length &&
+                                events[cursor].refOffset < mdEnd
+                            ) {
+                                const event = events[cursor++];
+                                if (event.type !== "mismatch") continue;
+                                const i = event.refOffset - mdStart;
+                                emitMismatch(
+                                    cigarStart + i,
+                                    readStart + i,
+                                    event.refBase
+                                );
                             }
-                        } else if (op === "X") {
+                        } else {
                             for (let i = 0; i < length; i++) {
-                                const reference = mismatches.get(mdStart + i);
-                                if (reference === undefined)
+                                const event = events[cursor++];
+                                if (
+                                    event?.type !== "mismatch" ||
+                                    event.refOffset !== mdStart + i
+                                )
                                     throw new Error(
                                         "MD tag does not provide a reference base for X operation"
                                     );
                                 emitMismatch(
                                     cigarStart + i,
                                     readStart + i,
-                                    reference
+                                    event.refBase
                                 );
                             }
                         }

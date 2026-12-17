@@ -157,33 +157,25 @@ describe("AlignmentMismatches transform", () => {
         ]);
     });
 
-    test("emits explicit X operation mismatches with MD reference bases", () => {
-        /** @type {AlignmentMismatchesParams} */
-        const params = { type: "alignmentMismatches" };
-        const data = [
-            {
-                chrom: "chr1",
-                start: 200,
-                cigar: "4=1X5=",
-                seq: "AAAATAAAAA",
-                md: "4A5",
-            },
-        ];
+    test("keeps adjacent mismatches across X and M after a deletion", () => {
+        const rows = transform(
+            { type: "alignmentMismatches", copyFields: [] },
+            [{ start: 200, cigar: "1=2D2X1M", seq: "ATGC", md: "1^GT0A0C0T0" }]
+        );
 
-        expect(transform(params, data)).toEqual([
-            {
-                chrom: "chr1",
-                start: 200,
-                cigar: "4=1X5=",
-                seq: "AAAATAAAAA",
-                md: "4A5",
-                mismatchStart: 204,
-                mismatchEnd: 205,
-                readOffset: 4,
-                base: "T",
-                refBase: "A",
-            },
+        expect(rows).toMatchObject([
+            { mismatchStart: 203, readOffset: 1, base: "T", refBase: "A" },
+            { mismatchStart: 204, readOffset: 2, base: "G", refBase: "C" },
+            { mismatchStart: 205, readOffset: 3, base: "C", refBase: "T" },
         ]);
+    });
+
+    test("rejects a gap in the MD mismatches for an X operation", () => {
+        expect(() =>
+            transform({ type: "alignmentMismatches" }, [
+                { start: 0, cigar: "3X", seq: "TTT", md: "0A1C0" },
+            ])
+        ).toThrow(/MD tag does not provide a reference base/);
     });
 
     test("maps MD offsets across skipped reference intervals", () => {
