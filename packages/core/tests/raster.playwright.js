@@ -857,6 +857,10 @@ async function checkRasterLogDomain(playwright, baseURL, renderer) {
             async ({ src, renderer, register }) => {
                 const { embed } = await import(src + "minimal.js");
                 await import(src + register);
+                // A zero-heavy tile must paint zero with the clamped color
+                // while leaving missing contacts transparent.
+                const values = Array(25).fill(0);
+                values.splice(10, 5, 0, 1, 10, 100, null);
                 const api = await embed(
                     globalThis.document.querySelector("#plot"),
                     {
@@ -874,9 +878,9 @@ async function checkRasterLogDomain(playwright, baseURL, renderer) {
                                             step: 1,
                                             count: 5,
                                         },
-                                        row: { origin: 0, step: 1, count: 1 },
+                                        row: { origin: 0, step: 1, count: 5 },
                                     },
-                                    fields: { value: [0, 1, 10, 100, null] },
+                                    fields: { value: values },
                                 },
                             ],
                         },
