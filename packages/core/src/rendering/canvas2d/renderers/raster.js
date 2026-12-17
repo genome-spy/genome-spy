@@ -187,7 +187,7 @@ function cropRasterAxis(start, step, count, min, max) {
  * @param {boolean} categorical
  * @returns {(value: string | number | null) => number}
  */
-function makeCellColorMapper(scale, categorical) {
+export function makeCellColorMapper(scale, categorical) {
     if (categorical) {
         const palette = new Map(
             scale.domain().map((value) => [value, packCssColor(scale(value))])
@@ -195,17 +195,69 @@ function makeCellColorMapper(scale, categorical) {
         return (value) => palette.get(value) ?? 0;
     }
     const logarithmic = scale.type === "log" || scale.type === "sequential-log";
-    const domain = logarithmic ? scale.domain() : [];
+    const color = makePackedScale(scale);
+    const domain = scale.domain();
     const lower = Math.min(domain[0], domain.at(-1));
     const upper = Math.max(domain[0], domain.at(-1));
-    const clampLog = logarithmic && "clamp" in scale && scale.clamp();
+    const clamped = "clamp" in scale && scale.clamp();
+    const lowColor = clamped ? color(lower) : 0;
+    const highColor = clamped ? color(upper) : 0;
+
     return (value) => {
-        let number = readNumericRasterCell(value);
+        const number = readNumericRasterCell(value);
         if (!Number.isFinite(number)) return 0;
-        // Clamp in data coordinates before the log transform, including zero.
-        if (clampLog) number = clamp(number, lower, upper);
+        // Clamp before the log transform, including zero and reversed domains.
+        if (clamped) {
+            if (number <= lower) return lowColor;
+            if (number >= upper) return highColor;
+        }
         if (logarithmic && Math.sign(number) !== Math.sign(lower)) return 0;
-        return packCssColor(scale(number));
+        return color(number);
+    };
+}
+
+/** @param {import("../../../types/encoder.js").VegaScale} scale */
+function makePackedScale(scale) {
+    if (!("interpolator" in scale)) {
+        return (/** @type {number} */ value) => packCssColor(scale(value));
+    }
+
+    // Domain updates can reuse the palette. Keep normalization on a private
+    // copy so legends and other marks still receive CSS colors.
+    const interpolate = scale.interpolator();
+    let packed = packedInterpolators.get(interpolate);
+    if (!packed) {
+        packed = makePackedInterpolator(interpolate);
+        packedInterpolators.set(interpolate, packed);
+    }
+    return scale.copy().interpolator(packed);
+}
+
+/** @type {WeakMap<(t: number) => string, (t: number) => number>} */
+const packedInterpolators = new WeakMap();
+
+/**
+ * @param {(t: number) => string} interpolate
+ * @returns {(t: number) => number}
+ */
+function makePackedInterpolator(interpolate) {
+    // An odd multiple of 255 intervals aligns nearest-sample boundaries
+    // with byte rounding for full-channel ramps such as juiceboxred.
+    const intervals = 15 * 255;
+    const colors = new Uint32Array(intervals + 1);
+    for (let i = 0; i <= intervals; i++) {
+        const color = packCssColor(interpolate(i / intervals));
+        // Picking depends on the exact rounded alpha, even near zero.
+        if (color >>> 24 !== 255) return (t) => packCssColor(interpolate(t));
+        colors[i] = color;
+    }
+
+    // The midpoint falls between samples and can be a diverging scale's pivot.
+    const midpoint = packCssColor(interpolate(0.5));
+    return (t) => {
+        if (t === 0.5) return midpoint;
+        if (t < 0 || t > 1) return packCssColor(interpolate(t));
+        return colors[Math.round(t * intervals)];
     };
 }
 
