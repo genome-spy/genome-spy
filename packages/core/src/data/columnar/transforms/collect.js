@@ -1,5 +1,5 @@
 import { accessor, compare } from "vega-util";
-import { physicalIndex, rowCount } from "../block.js";
+import { physicalIndex, rowCount, sharesRowStorage } from "../block.js";
 import {
     bindSharedField,
     hasDictionaryColumns,
@@ -68,7 +68,9 @@ function indexRows(blocks, includeOrdinals = true) {
 
     const blockAt = new Uint32Array(length);
     const indexAt = new Uint32Array(length);
-    const hasDictionaryCandidate = blocks.some(hasDictionaryColumns);
+    const first = blocks[0];
+    const shared = blocks.every((block) => sharesRowStorage(first, block));
+    const hasDictionaryCandidate = !shared && blocks.some(hasDictionaryColumns);
     let offset = 0;
     for (let blockIndex = 0; blockIndex < blocks.length; blockIndex++) {
         const block = blocks[blockIndex];
@@ -91,7 +93,7 @@ function indexRows(blocks, includeOrdinals = true) {
         select(ordered) {
             return selectOrderedRows(
                 ordered,
-                (row) => blocks[blockAt[row]],
+                shared ? () => first : (row) => blocks[blockAt[row]],
                 (row) => indexAt[row],
                 hasDictionaryCandidate
             );
