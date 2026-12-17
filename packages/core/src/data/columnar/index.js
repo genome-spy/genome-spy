@@ -6,6 +6,7 @@ export { createCategoryFilter, createFilter } from "./transforms/filter.js";
 export { createFormula } from "./transforms/formula.js";
 export { createProject } from "./transforms/project.js";
 export { createAggregate } from "./transforms/aggregate.js";
+export { createBin } from "./transforms/bin.js";
 export { createPublish } from "./transforms/publish.js";
 export { createValues } from "./transforms/values.js";
 export { createCollect } from "./transforms/collect.js";

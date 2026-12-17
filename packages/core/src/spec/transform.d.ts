@@ -32,6 +32,45 @@ export interface TransformParamsBase {
     description?: string;
 }
 
+/** Assign numeric values to equal-width bins and append their edges. */
+export interface BinParams extends TransformParamsBase {
+    type: "bin";
+
+    /** Numeric field to bin. */
+    field: Field;
+
+    /**
+     * Minimum and maximum values to cover. The bin grid rounds these bounds
+     * outward. When omitted, the finite values in each facet determine its extent.
+     */
+    extent?: [number, number];
+
+    /**
+     * Target maximum bin count when choosing a rounded bin width automatically.
+     * Rounding the extent outward can add a bin.
+     *
+     * __Default value:__ 20
+     * @minimum 1
+     * @maximum 9007199254740991
+     * @multipleOf 1
+     */
+    maxbins?: number;
+
+    /**
+     * Exact positive bin width. Takes precedence over `maxbins`.
+     *
+     * @exclusiveMinimum 0
+     */
+    step?: number;
+
+    /**
+     * Distinct, nonempty output field names for the lower and upper edges.
+     *
+     * __Default value:__ ["bin0", "bin1"]
+     */
+    as?: [string, string];
+}
+
 /** Lay out a precomputed tree and emit one parent-child edge per non-root node. */
 interface DendrogramParamsBase extends TransformParamsBase {
     type: "dendrogram";
@@ -1435,6 +1474,7 @@ export type TransformParams =
     | DendrogramParams
     | AlignmentMismatchesParams
     | AggregateParams
+    | BinParams
     | CollectParams
     | ValuesParams
     | BranchParams

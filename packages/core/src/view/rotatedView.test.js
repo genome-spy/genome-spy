@@ -3,6 +3,7 @@ import { getMarkXIndexScaleResolution } from "../rendering/xIndex/markXIndex.js"
 import Interaction from "../utils/interaction.js";
 import Point from "./layout/point.js";
 import { getZoomableResolutions } from "./gridView/zoomNavigationUtils.js";
+import { intervalSelection } from "../selection/index.js";
 import UnitView from "./unitView.js";
 import histogram from "../../../../examples/core/vertical-tracks/marginal-histograms.json" with { type: "json" };
 import refseq from "../../../../examples/docs/examples/genomic-data/scored-refSeq-genes.json" with { type: "json" };
@@ -194,7 +195,7 @@ test("original RefSeq pipeline remains horizontal", async () => {
     expect(arrows.getOpacity()).toBe(0);
 });
 
-test("both histogram sources see the outer xy brush", async () => {
+test("marginal histograms share inferred domains and see the outer xy brush", async () => {
     const values = [
         [39, 17.1],
         [39.5, 18.3],
@@ -290,6 +291,25 @@ test("both histogram sources see the outer xy brush", async () => {
             row.count,
         ])
     ).toEqual([[38, 2]]);
+    const x = center.getScaleResolution("x");
+    const y = center.getScaleResolution("y");
+    expect(top.getScaleResolution("x")).toBe(x);
+    expect(Array.from(x.getDataDomain())).toEqual([38, 52]);
+    expect(Array.from(y.getDataDomain())).toEqual([17, 21]);
+    const domains = [x.getDomain(), y.getDomain()];
+
+    center.paramRuntime.setValue(
+        "brush",
+        intervalSelection({ x: [50, 52], y: [17, 18] })
+    );
+    await center.paramRuntime.whenPropagated();
+    expect(
+        Array.from(top.getDataReadout().getData(), (row) => [
+            row.start,
+            row.count,
+        ])
+    ).toEqual([[50, 1]]);
+    expect([x.getDomain(), y.getDomain()]).toEqual(domains);
 });
 
 test("the turn preserves inferred endpoints, configured styles and range alignment", async () => {

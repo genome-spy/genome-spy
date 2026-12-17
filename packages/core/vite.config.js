@@ -4,6 +4,7 @@ import rawPlugin from "vite-raw-plugin";
 import glsl from "rollup-plugin-glsl";
 import { fileURLToPath } from "url";
 import { createCoreDevServerPlugin } from "../../devServerRoutes.mjs";
+import includeDistributionLicense from "./scripts/includeDistributionLicense.mjs";
 
 const process = globalThis.process;
 const packageDir = path.dirname(fileURLToPath(import.meta.url));
@@ -23,6 +24,7 @@ export default defineConfig({
     },
     plugins: [
         createCoreDevServerPlugin(screenshotPagePath),
+        includeDistributionLicense(),
         // Don't minify
         {
             ...rawPlugin({

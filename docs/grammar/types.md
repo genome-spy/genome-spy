@@ -93,6 +93,10 @@ See the [BigBedData documentation](data/lazy.md#parameters_2).
 
 See the [BigWigData documentation](data/lazy.md#parameters_1).
 
+## BinParams
+
+See the [BinParams documentation](transform/bin.md#parameters).
+
 ## BindCheckbox
 
 SCHEMA BindCheckbox
