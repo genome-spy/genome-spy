@@ -2471,7 +2471,8 @@ function toCategorySeries(mark, channel, data, accessor, convert, indexer) {
         // Keep the format across filtering and updates that happen to omit large IDs.
         let width = widths.get(channel) ?? 1;
         if (width === 4) return values;
-        for (const id of values) {
+        for (let i = 0; i < values.length; i++) {
+            const id = values[i];
             if (id > 0xffff) {
                 width = 4;
                 break;
