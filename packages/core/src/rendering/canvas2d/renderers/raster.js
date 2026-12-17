@@ -309,7 +309,7 @@ function paintTile(
     }
     if (paintSpans) {
         paintSpans(datum, tile, paint);
-    } else if (colorize && mostlyZeros(values)) {
+    } else if (colorize) {
         const zero = colorize(0);
         // Seed the fill word in RGBA byte order regardless of native endianness.
         bytes.setUint32(0, zero, true);
@@ -334,19 +334,6 @@ function paintTile(
         pixels,
         bitmap: /** @type {HTMLCanvasElement | undefined} */ (undefined),
     };
-}
-
-/**
- * Sample across the tile to avoid a full counting pass on every repaint.
- * @param {ReturnType<import("../../../data/rasterTile.js").readRasterTile>["values"]} values
- */
-function mostlyZeros(values) {
-    if (values.length < 16) return false;
-    let zeros = 0;
-    for (let i = 1; i <= 16; i++) {
-        if (values[Math.floor((i * values.length) / 17)] === 0) zeros++;
-    }
-    return zeros >= 8;
 }
 
 /**
