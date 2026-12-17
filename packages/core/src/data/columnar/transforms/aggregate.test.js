@@ -4,6 +4,7 @@ import { createCategoricalCoverage } from "./categoricalCoverage.js";
 import { createCross } from "./cross.js";
 import { createFilter } from "./filter.js";
 import { createFormula } from "./formula.js";
+import { getDenseFlatColumn } from "../fields.js";
 import { packRows } from "../fromRows.js";
 import { snapshot } from "../collector.js";
 import { dictionaryColumn } from "../dictionaryColumn.js";
@@ -164,6 +165,17 @@ test("counts dictionary and ordinary keys together in first-use order", () => {
     ]);
 });
 
+test("a missing minimum is a present cell in a dense aggregate column", () => {
+    const [result] = createAggregate({ fields: ["x"], ops: ["min"] }).run(
+        [{ key: null, blocks: [packRows([{ x: null }])] }],
+        {},
+        {}
+    );
+    expect(getDenseFlatColumn(result.blocks[0], "min_x")).toStrictEqual([
+        undefined,
+    ]);
+});
+
 test("counts numeric byte keys in first-use order, including repeated rows", () => {
     const block = {
         length: 4,
@@ -178,6 +190,7 @@ test("counts numeric byte keys in first-use order, including repeated rows", () 
     });
 
     const [result] = aggregate.run([{ key: null, blocks: [block] }], {}, {});
+    expect(getDenseFlatColumn(result.blocks[0], "section")).toBeDefined();
     expect(Array.from(materializeRows(result.blocks))).toEqual([
         { section: 255, selected: 3 },
         { section: 0, selected: 1 },

@@ -881,7 +881,7 @@ function normalizeTextConfig({
         ? "glyphs[renderItems[i].glyphIndex].stringIndex"
         : "glyphs[i].stringIndex";
     const strings = resolveTextStrings(textChannel, count);
-    const textLayout = buildResolvedTextLayout(strings, font, {
+    const textLayout = buildResolvedTextLayout(strings, font, effects, {
         fontSize,
         lineHeight,
         letterSpacing,
@@ -902,16 +902,47 @@ function normalizeTextConfig({
 /**
  * @param {string[]} strings
  * @param {import("../../fonts/trueTypeFont.js").TrueTypeFont} font
+ * @param {TextEffects} effects
  * @param {TextConfigInput} config
  */
-function buildResolvedTextLayout(strings, font, config) {
-    return buildOutlineTextLayout(strings, font, {
+function buildResolvedTextLayout(strings, font, effects, config) {
+    const options = {
         fontSize: typeof config.fontSize === "number" ? config.fontSize : 12,
         lineHeight:
             typeof config.lineHeight === "number" ? config.lineHeight : 1,
         letterSpacing:
             typeof config.letterSpacing === "number" ? config.letterSpacing : 0,
-    });
+    };
+    const labels =
+        !effects.enabled && strings.length > 500 && singleCharacters(strings);
+    if (labels) {
+        const layout = buildOutlineTextLayout(labels.characters, font, options);
+        // Empty outlines advance the pen but have no glyph record.
+        if (layout.glyphIds.length === labels.characters.length)
+            return { ...layout, labelIndices: labels.indices };
+    }
+    return buildOutlineTextLayout(strings, font, options);
+}
+
+/**
+ * Shape printable ASCII labels in first-occurrence order so atlas IDs agree
+ * with the full layout. Expand them only when writing the upload buffers.
+ * @param {string[]} strings
+ */
+function singleCharacters(strings) {
+    if (strings[0].length !== 1) return;
+    const ids = new Uint8Array(128);
+    const indices = new Uint8Array(strings.length);
+    const characters = [];
+    for (let i = 0; i < strings.length; i++) {
+        const text = strings[i];
+        if (text.length !== 1) return;
+        const code = text.charCodeAt(0);
+        if (code < 33 || code > 126) return;
+        if (!ids[code]) ids[code] = characters.push(text);
+        indices[i] = ids[code] - 1;
+    }
+    return { characters, indices };
 }
 
 /**
@@ -943,9 +974,9 @@ function resolveTextStrings(textChannel, count) {
             );
         }
         const value = textChannel.value;
-        return Array.from({ length: count ?? 1 }, () => value);
+        return new Array(count ?? 1).fill(value);
     }
-    return Array.from({ length: count ?? 0 }, () => "");
+    return new Array(count ?? 0).fill("");
 }
 
 /** @param {import("../../fonts/outlineFontAtlas.js").OutlineFontAtlas} atlas */
@@ -1052,20 +1083,13 @@ export default class TextProgram extends BaseProgram {
     }
 
     /**
-     * Text draw ranges address logical strings, not expanded glyph instances.
-     *
-     * @returns {number}
-     */
-    get drawCount() {
-        return this._drawOffsets.length - 1;
-    }
-
-    /**
      * @param {number} firstInstance
      * @param {number} instanceCount
      * @returns {{ firstInstance: number, instanceCount: number }}
      */
     resolveDrawRange(firstInstance, instanceCount) {
+        // One glyph per string already uses logical draw indices.
+        if (!this._drawOffsets) return { firstInstance, instanceCount };
         const firstGlyph = this._drawOffsets[firstInstance];
         const lastGlyph = this._drawOffsets[firstInstance + instanceCount];
         return {
@@ -1289,30 +1313,33 @@ export default class TextProgram extends BaseProgram {
     }
 
     /**
-     * @param {import("../../index.js").TextLayout} layout
+     * @param {import("../../index.js").TextLayout & {labelIndices?: Uint8Array}} layout
      * @returns {boolean} Whether a bound buffer identity changed.
      * @internal Called by initialization hooks during super(), before private branding.
      */
     _updateTextLayoutBuffers(layout) {
-        const glyphCount = layout.glyphIds.length;
+        const { labelIndices } = layout;
+        const glyphCount = labelIndices?.length ?? layout.glyphIds.length;
         const glyphData = new ArrayBuffer(glyphCount * 16);
         const glyphU32 = new Uint32Array(glyphData);
         const glyphF32 = new Float32Array(glyphData);
         for (let i = 0; i < glyphCount; i++) {
             const base = i * 4;
-            glyphU32[base] = layout.stringIndex[i];
-            glyphU32[base + 1] = layout.glyphIds[i];
-            glyphF32[base + 2] = layout.xOffset[i];
-            glyphF32[base + 3] = layout.yOffset ? layout.yOffset[i] : 0;
+            const id = labelIndices ? labelIndices[i] : i;
+            glyphU32[base] = labelIndices ? i : layout.stringIndex[i];
+            glyphU32[base + 1] = layout.glyphIds[id];
+            glyphF32[base + 2] = layout.xOffset[id];
+            glyphF32[base + 3] = layout.yOffset ? layout.yOffset[id] : 0;
         }
         let changed = this._writeExtraBuffer("glyphs", glyphData, 16);
 
-        const stringCount = layout.textWidth.length;
+        const stringCount = labelIndices?.length ?? layout.textWidth.length;
         const stringData = new Float32Array(stringCount * 2);
         for (let i = 0; i < stringCount; i++) {
             const base = i * 2;
-            stringData[base] = layout.textWidth[i];
-            stringData[base + 1] = layout.textHeight[i];
+            const id = labelIndices ? labelIndices[i] : i;
+            stringData[base] = layout.textWidth[id];
+            stringData[base + 1] = layout.textHeight[id];
         }
         changed =
             this._writeExtraBuffer("stringMetrics", stringData, 8) || changed;
@@ -1325,7 +1352,9 @@ export default class TextProgram extends BaseProgram {
             /** @internal Populated during super(), before subclass branding. */
             this._drawOffsets = renderItems.offsets;
         } else {
-            this._drawOffsets = buildGlyphOffsets(layout);
+            this._drawOffsets = labelIndices
+                ? undefined
+                : buildGlyphOffsets(layout);
         }
         return changed;
     }
@@ -1348,7 +1377,7 @@ export default class TextProgram extends BaseProgram {
                     "Replacing a scalar text series requires an explicit count."
                 );
             }
-            strings = Array.from({ length: count }, () => text);
+            strings = new Array(count).fill(text);
         } else if (Array.isArray(text)) {
             strings = text;
             if (count !== undefined && count !== strings.length) {
@@ -1367,6 +1396,7 @@ export default class TextProgram extends BaseProgram {
             /** @type {import("../../fonts/trueTypeFont.js").TrueTypeFont} */ (
                 this._markConfig.font
             ),
+            /** @type {TextEffects} */ (this._markConfig.effects),
             this._markConfig
         );
         const resolved = this._resolveSeries(channels);

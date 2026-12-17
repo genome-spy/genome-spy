@@ -195,8 +195,12 @@ export function createBinningRangeIndexer(
         return lookup;
     };
 
-    binningIndexer.getIndex = getIndex;
-    binningRangeIndexer.getIndex = getIndex;
-
-    return accessor == accessor2 ? binningIndexer : binningRangeIndexer;
+    const indexer =
+        accessor === accessor2 ? binningIndexer : binningRangeIndexer;
+    return Object.assign(indexer, {
+        getIndex,
+        // Treat both extrema as points so a zero-width last interval is included.
+        sameBin: (/** @type {number} */ a, /** @type {number} */ b) =>
+            getBin(a, false) === getBin(b, false),
+    });
 }

@@ -21,6 +21,7 @@ import {
     getDenseFlatColumn,
     getDictionaryColumn,
     locatedFieldPath,
+    markDenseColumn,
 } from "../fields.js";
 import { getContiguousGroups } from "../ordering.js";
 
@@ -324,6 +325,7 @@ export function createAggregate({ groupby = [], fields, ops, as }, location) {
      * @param {number} length
      */
     function publish(facet, columns, length) {
+        for (const column of columns) markDenseColumn(column);
         const columnsByName = Object.fromEntries(
             fieldNames.map((name, i) => [name, columns[i]])
         );

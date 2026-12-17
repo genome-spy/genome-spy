@@ -978,7 +978,7 @@ describe("WebGPU mark adapter", () => {
         expect(config).not.toHaveProperty("fontResource");
     });
 
-    test("applies the text channel number format", () => {
+    test("formats selected text values after scaling", () => {
         const data = [{ value: 1.2345 }, { value: -0.5 }];
         const mark = createMark(
             "text",
@@ -987,6 +987,7 @@ describe("WebGPU mark adapter", () => {
                 x: createConstantEncoder(0),
                 y: createConstantEncoder(0),
                 text: createEncoder((datum) => datum.value, {
+                    scale: (/** @type {number} */ value) => value * 2,
                     channelDef: { field: "value", format: ".2f" },
                 }),
                 size: createConstantEncoder(11),
@@ -1010,11 +1011,24 @@ describe("WebGPU mark adapter", () => {
             }
         );
 
-        const translated = createWebGpuMarkConfig(mark, Rectangle.ZERO);
-
-        expect(
-            /** @type {any} */ (translated).config.channels.text.data
-        ).toEqual(["1.23", "−0.50"]);
+        mark.encoders.text.branches[0].accessor.fieldBinding = {
+            field: "value",
+        };
+        const selection = new Uint32Array(10_001);
+        selection[0] = 1;
+        const selected = new ColumnarMarkData(
+            [{ ...packRows(data), selection }],
+            selection.length,
+            mark.unitView
+        );
+        const translated = createWebGpuMarkConfig(
+            mark,
+            Rectangle.ZERO,
+            selected
+        );
+        const text = /** @type {any} */ (translated).config.channels.text.data;
+        expect(text).toHaveLength(selection.length);
+        expect(text.slice(0, 2)).toEqual(["−1.00", "2.47"]);
     });
 
     test.each(["band", "point"])(
@@ -1399,24 +1413,28 @@ describe("WebGPU mark adapter", () => {
     });
 
     test("floors fractional index positions", () => {
-        const data = [{ x: 4.9 }, { x: 9.1 }];
+        const data = [{ x: 4.9 }, { x: 9 }];
         const mark = createMark("point", data, {
             x: createEncoder((datum) => datum.x, {
                 scale: createIndexScale([3, 10]),
                 channelDef: { field: "x", type: "index" },
             }),
         });
+        mark.encoders.x.branches[0].accessor.fieldBinding = { field: "x" };
 
-        const translated = createWebGpuMarkConfig(
-            mark,
-            Rectangle.create(10, 20, 100, 200)
-        );
-        const x = /** @type {any} */ (translated).config.channels.x;
-
+        const translate = () => createWebGpuMarkConfig(mark, Rectangle.ZERO);
+        const x = /** @type {any} */ (translate()).config.channels.x;
         expect(x.data).toEqual(new Uint32Array([4, 9]));
+
+        // Truncating before validation would silently turn this into zero.
+        publishRows(
+            /** @type {ColumnarReadout} */ (mark.unitView.getDataReadout()),
+            [{ x: -0.5 }]
+        );
+        expect(translate).toThrow("must contain finite non-negative values");
     });
 
-    test("shares rectangle endpoint index series across data replacements", async () => {
+    test("shares compatible rectangle inputs across data replacements", async () => {
         const { view } = await createHeadlessEngine({
             config: { mark: { color: "black" } },
             mark: "rect",
@@ -1427,6 +1445,16 @@ describe("WebGPU mark adapter", () => {
                 x2: { field: "x", band: 1 },
                 y: { value: 0 },
                 y2: { value: 1 },
+                fillOpacity: {
+                    field: "x",
+                    type: "quantitative",
+                    scale: { domain: [0, 10], range: [0, 1] },
+                },
+                strokeOpacity: {
+                    field: "x",
+                    type: "quantitative",
+                    scale: { domain: [0, 10], range: [1, 0] },
+                },
             },
         });
         onTestFinished(() => view.disposeSubtree());
@@ -1437,12 +1465,33 @@ describe("WebGPU mark adapter", () => {
                 .config.channels;
         const first = translate();
         expect(first.x.data).toBe(first.x2.data);
+        expect(first.fillOpacity.data).toBe(first.strokeOpacity.data);
+        expect(first.fillOpacity.scale.range).toEqual([0, 1]);
+        expect(first.strokeOpacity.scale.range).toEqual([1, 0]);
+
+        // A selected block followed by a contiguous block must keep packed order.
+        const block = getPackedMarkData(unit.mark).data.blocks[0];
+        const columns = { ...block.columns, x: Uint32Array.of(4, 9) };
+        const data = new ColumnarMarkData(
+            [
+                { ...block, columns, selection: Uint32Array.of(1, 1, 0) },
+                { ...block, columns, selection: undefined },
+            ],
+            5,
+            unit
+        );
+        const packed = /** @type {any} */ (
+            createWebGpuMarkConfig(unit.mark, bounds, data)
+        ).config.channels;
+        expect(packed.x.data).toEqual(Uint32Array.of(9, 9, 4, 4, 9));
 
         createViewMutationApi({ viewRoot: view })
             .root()
             .datasets.set("positions", [{ x: 5 }]);
         const updated = translate();
         expect(updated.x.data).toBe(updated.x2.data);
+        expect(updated.fillOpacity.data).toBe(updated.strokeOpacity.data);
+        expect(updated.strokeOpacity.data).toEqual(Float32Array.of(5));
         expect(updated.x.data).toEqual(Uint32Array.of(5));
         expect(first.x.data).toEqual(Uint32Array.of(4, 9));
     });
@@ -1631,7 +1680,13 @@ describe("WebGPU mark adapter", () => {
             ).config.channels.fill.data;
         };
 
-        expect(read(["A", "255"])).toEqual(new Uint8Array([0, 255]));
+        // Mixed labels exercise repeated character IDs and a multi-character tail.
+        const labels = Array.from({ length: 600 }, (_, i) =>
+            i % 2 ? "A" : "9"
+        );
+        const narrow = read([...labels, "255"]);
+        expect(narrow).toBeInstanceOf(Uint8Array);
+        expect(narrow.slice(-3)).toEqual(Uint8Array.of(9, 0, 255));
         expect(read(["A", "256", "65535"])).toEqual(
             new Uint16Array([0, 256, 65535])
         );
@@ -1748,6 +1803,9 @@ describe("WebGPU mark adapter", () => {
                 channelDef: { field: "id" },
             }),
         });
+        mark.encoders.uniqueId.branches[0].accessor.fieldBinding = {
+            field: "id",
+        };
         const readout = /** @type {ColumnarReadout} */ (
             mark.unitView.getDataReadout()
         );
@@ -1757,6 +1815,11 @@ describe("WebGPU mark adapter", () => {
             'Channel "uniqueId" must contain u32 integers.'
         );
         data.at(-1).id = 1;
+        // A field normalizer need not remove infinities.
+        mark.encoders.x.branches[0].accessor.fieldBinding = {
+            field: "x",
+            normalize: (value) => value,
+        };
         data.at(-1).x = Infinity;
         publishRows(readout, data);
         expect(() => createWebGpuMarkConfig(mark, Rectangle.ZERO)).toThrow(
