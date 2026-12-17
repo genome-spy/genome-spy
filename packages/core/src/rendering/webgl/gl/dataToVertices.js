@@ -315,7 +315,7 @@ export class GeometryBuilder {
     }
 }
 
-export class RectVertexBuilder extends GeometryBuilder {
+export class QuadVertexBuilder extends GeometryBuilder {
     /**
      *
      * @param {Object} object
@@ -329,73 +329,8 @@ export class RectVertexBuilder extends GeometryBuilder {
             attributes,
             numVertices: numItems * 6,
         });
-        // The shader places six vertices per rectangle using gl_VertexID.
+        // Each strip has four corners and two degenerate endpoints.
         this.variableBuilder.configure(6);
-    }
-}
-
-export class RuleVertexBuilder extends GeometryBuilder {
-    /**
-     *
-     * @param {Object} object
-     * @param {Record<string, Encoder>} object.encoders
-     * @param {string[]} object.attributes
-     * @param {number} [object.tessellationThreshold]
-     *     If the rule is wider than the threshold, tessellate it into pieces
-     * @param {number[]} [object.visibleRange]
-     * @param {number} [object.numItems] Number of data items
-     */
-    constructor({
-        encoders,
-        attributes,
-        tessellationThreshold = Infinity,
-        visibleRange = [-Infinity, Infinity],
-        numItems,
-    }) {
-        super({
-            encoders,
-            attributes,
-            numVertices:
-                tessellationThreshold == Infinity ? numItems * 6 : undefined,
-        });
-
-        this.visibleRange = visibleRange;
-
-        this.tessellationThreshold = tessellationThreshold || Infinity;
-
-        this.updateSide = this.variableBuilder.createUpdater("side", 1);
-        this.updatePos = this.variableBuilder.createUpdater("pos", 1);
-
-        this.variableBuilder.configure();
-    }
-
-    /** @type {GeometryBuilder["writeRange"]} */
-    writeRange(lo, hi, update) {
-        //const [lower, upper] = this.visibleRange; // TODO
-
-        for (let i = lo; i < hi; i++) {
-            // Start a new rule. Duplicate the first vertex to produce degenerate triangles
-            update(i);
-            this.updateSide(-0.5);
-            this.updatePos(0);
-            this.variableBuilder.pushAll();
-
-            // Tesselate segments
-            const tileCount = 1;
-            //    width < Infinity
-            //        ? Math.ceil(width / this.tessellationThreshold)
-            //        : 1;
-            for (let i = 0; i <= tileCount; i++) {
-                this.updatePos(i / tileCount);
-                this.updateSide(-0.5);
-                this.variableBuilder.pushAll();
-                this.updateSide(0.5);
-                this.variableBuilder.pushAll();
-            }
-
-            // Duplicate the last vertex to produce a degenerate triangle between the rules
-            this.variableBuilder.pushAll();
-        }
     }
 }
 

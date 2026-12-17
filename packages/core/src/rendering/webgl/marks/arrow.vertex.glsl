@@ -14,12 +14,6 @@ flat out float vDirection;
 
 out vec2 vPosInPixels;
 
-/** Position along the arrow centerline. */
-in float pos;
-
-/** Which side of the extruded strip: -0.5 or 0.5. */
-in float side;
-
 float resolveStemHalfWidth(float arrowSize) {
     if (uStem) {
         return arrowSize * 0.5;
@@ -186,6 +180,11 @@ vec2 getOutsideHeadExpansion(float outsideHeadOffset, float direction) {
 
 void main(void) {
 #pragma orderGuard
+
+    // Duplicate the first and last corners to separate consecutive strips.
+    int corner = clamp(gl_VertexID % 6 - 1, 0, 3);
+    float pos = float(corner >> 1);
+    float side = float(corner & 1) - 0.5;
 
     vec2 a = clampPosition(applyOffset(
         applySampleFacet(vec2(getScaled_x(), getScaled_y())),

@@ -8,7 +8,7 @@ import { createAccessor } from "../../../encoder/accessor.js";
 import {
     InstancedStripVertexBuilder,
     PointVertexBuilder,
-    RectVertexBuilder,
+    QuadVertexBuilder,
 } from "./dataToVertices.js";
 
 function makeScale() {
@@ -230,10 +230,10 @@ describe("Vertex builders", () => {
     });
 
     test.each([2, 2000])(
-        "RectVertexBuilder repeats attributes and indexes its vertex ranges at capacity %i",
+        "QuadVertexBuilder repeats attributes and indexes its vertex ranges at capacity %i",
         (numItems) => {
             const x = makeEncoder("x", true);
-            const builder = new RectVertexBuilder({
+            const builder = new QuadVertexBuilder({
                 encoders: {
                     x,
                     x2: { ...makeEncoder("x2"), scale: x.scale },

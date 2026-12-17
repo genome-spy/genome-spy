@@ -3,7 +3,7 @@ import { drawBufferInfo, setBuffersAndAttributes } from "twgl.js";
 import VERTEX_SHADER from "./arrow.vertex.glsl";
 import FRAGMENT_SHADER from "./arrow.fragment.glsl";
 import COMMON_SHADER from "./arrow.common.glsl";
-import { RuleVertexBuilder } from "../gl/dataToVertices.js";
+import { QuadVertexBuilder } from "../gl/dataToVertices.js";
 
 import WebGLMark, { spanAttributes } from "./webGlMark.js";
 
@@ -80,7 +80,7 @@ export default class WebGLArrowMark extends WebGLMark {
     updateGraphicsData(readout) {
         const numItems = readout.getItemCount();
 
-        const builder = new RuleVertexBuilder({
+        const builder = new QuadVertexBuilder({
             encoders: this.encoders,
             attributes: this.getEncodingAttributes(),
             numItems,

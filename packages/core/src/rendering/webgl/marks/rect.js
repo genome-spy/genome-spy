@@ -3,7 +3,7 @@ import { drawBufferInfo, setBuffersAndAttributes } from "twgl.js";
 import VERTEX_SHADER from "./rect.vertex.glsl";
 import FRAGMENT_SHADER from "./rect.fragment.glsl";
 import COMMON_SHADER from "./rect.common.glsl";
-import { RectVertexBuilder } from "../gl/dataToVertices.js";
+import { QuadVertexBuilder } from "../gl/dataToVertices.js";
 
 import WebGLMark, { spanAttributes } from "./webGlMark.js";
 import { isValueDef } from "../../../encoder/encoder.js";
@@ -143,7 +143,7 @@ export default class WebGLRectMark extends WebGLMark {
     updateGraphicsData(readout) {
         const numItems = readout.getItemCount();
 
-        const builder = new RectVertexBuilder({
+        const builder = new QuadVertexBuilder({
             encoders: this.encoders,
             attributes: this.getEncodingAttributes(),
             numItems,

@@ -9,7 +9,7 @@ import {
 import VERTEX_SHADER from "./rule.vertex.glsl";
 import FRAGMENT_SHADER from "./rule.fragment.glsl";
 import COMMON_SHADER from "./rule.common.glsl";
-import { RuleVertexBuilder } from "../gl/dataToVertices.js";
+import { QuadVertexBuilder } from "../gl/dataToVertices.js";
 import { createDashIntervals } from "./dashIntervals.js";
 
 /**
@@ -123,7 +123,7 @@ export default class WebGLRuleMark extends WebGLMark {
     updateGraphicsData(readout) {
         const itemCount = readout.getItemCount();
 
-        const builder = new RuleVertexBuilder({
+        const builder = new QuadVertexBuilder({
             encoders: this.encoders,
             attributes: this.getEncodingAttributes(),
             numItems: itemCount,

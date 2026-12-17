@@ -558,9 +558,9 @@ test("shared quantitative color/secondary-position fields retain missing values 
         root.getDescendants().find((view) => view.name === "cells")
     );
     const readout = unit.getDataReadout();
-    const { RectVertexBuilder } =
+    const { QuadVertexBuilder } =
         await import("../rendering/webgl/gl/dataToVertices.js");
-    const builder = new RectVertexBuilder({
+    const builder = new QuadVertexBuilder({
         encoders: unit.mark.encoders,
         attributes: ["x", "x2", "fill"],
         numItems: readout.getItemCount(),
