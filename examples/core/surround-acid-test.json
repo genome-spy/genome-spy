@@ -327,11 +327,11 @@
                     "name": "histogramBoard",
                     "spacing": 4,
                     "transform": [
-                      { "type": "formula", "expr": "floor(datum.mean)", "as": "bin" },
+                      { "type": "bin", "field": "mean", "step": 1 },
 
                       {
                         "type": "aggregate",
-                        "groupby": ["bin"],
+                        "groupby": ["bin0", "bin1"],
                         "fields": ["row"],
                         "ops": ["count"],
                         "as": ["count"]
@@ -342,8 +342,14 @@
                       "height": 42,
                       "mark": { "type": "rect", "color": "#14b8a6" },
                       "encoding": {
-                        "x": { "field": "bin", "type": "quantitative", "axis": null },
-                        "x2": { "expr": "datum.bin + 0.85" },
+                        "x": {
+                          "field": "bin0",
+                          "type": "quantitative",
+                          "axis": null
+                        },
+                        "x2": {
+                          "expr": "lerp([datum.bin0, datum.bin1], 0.85)"
+                        },
                         "y": {
                           "field": "count",
                           "type": "quantitative",
@@ -462,11 +468,11 @@
                   "name": "columnHistogramBoard",
                   "spacing": 4,
                   "transform": [
-                    { "type": "formula", "expr": "floor(datum.mean)", "as": "bin" },
+                    { "type": "bin", "field": "mean", "step": 1 },
 
                     {
                       "type": "aggregate",
-                      "groupby": ["bin"],
+                      "groupby": ["bin0", "bin1"],
                       "fields": ["column"],
                       "ops": ["count"],
                       "as": ["count"]
@@ -477,8 +483,14 @@
                     "width": 36,
                     "mark": { "type": "rect", "color": "#eab308" },
                     "encoding": {
-                      "y": { "field": "bin", "type": "quantitative", "axis": null },
-                      "y2": { "expr": "datum.bin + 0.85" },
+                      "y": {
+                        "field": "bin0",
+                        "type": "quantitative",
+                        "axis": null
+                      },
+                      "y2": {
+                        "expr": "lerp([datum.bin0, datum.bin1], 0.85)"
+                      },
                       "x": {
                         "field": "count",
                         "type": "quantitative",
