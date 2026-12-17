@@ -386,3 +386,13 @@ test("Descending sort", () => {
         { group: "b", choice: "x", value: 1, z0: 3, z1: 4 },
     ]);
 });
+
+test("assigns separate coordinates to repeated block occurrences", () => {
+    const block = packRows([{ x: 1 }]);
+    const stack = createStack({ type: "stack", groupby: [], field: "x" });
+    const [result] = stack.run([{ key: null, blocks: [block, block] }], {}, {});
+    expect(Array.from(materializeRows(result.blocks))).toEqual([
+        { x: 1, y0: 0, y1: 1 },
+        { x: 1, y0: 1, y1: 2 },
+    ]);
+});
