@@ -12,8 +12,15 @@
  * @typedef {MdMismatchEvent | MdDeletionEvent} MdEvent
  */
 
-const digitPattern = /[0-9]/;
-const basePattern = /[A-Z]/;
+/** @param {number} code */
+function isDigit(code) {
+    return code >= 48 && code <= 57;
+}
+
+/** @param {number} code */
+function isBase(code) {
+    return code >= 65 && code <= 90;
+}
 
 /**
  * MD tag parsing follows SAMtags, section 1.7:
@@ -36,13 +43,12 @@ export function parseMdTag(md) {
     let refOffset = 0;
 
     while (index < md.length) {
-        if (!digitPattern.test(md[index])) {
-            throw new Error(`Malformed MD tag: ${md}`);
-        }
-
         const countStart = index;
-        while (index < md.length && digitPattern.test(md[index])) {
+        while (index < md.length && isDigit(md.charCodeAt(index))) {
             index++;
+        }
+        if (index == countStart) {
+            throw new Error(`Malformed MD tag: ${md}`);
         }
         refOffset += Number(md.slice(countStart, index));
 
@@ -50,7 +56,7 @@ export function parseMdTag(md) {
             if (md[index] == "^") {
                 index++;
                 const deletionStart = index;
-                while (index < md.length && basePattern.test(md[index])) {
+                while (index < md.length && isBase(md.charCodeAt(index))) {
                     index++;
                 }
                 if (index == deletionStart) {
@@ -60,7 +66,7 @@ export function parseMdTag(md) {
                 const refBases = md.slice(deletionStart, index);
                 events.push({ type: "deletion", refOffset, refBases });
                 refOffset += refBases.length;
-            } else if (basePattern.test(md[index])) {
+            } else if (isBase(md.charCodeAt(index))) {
                 events.push({
                     type: "mismatch",
                     refOffset,

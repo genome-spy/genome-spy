@@ -4,9 +4,9 @@ import { parseMdTag } from "./mdUtils.js";
 describe("MD tag utilities", () => {
     test("parses MD tags into mismatch and deletion events", () => {
         expect(parseMdTag("101")).toEqual([]);
-        expect(parseMdTag("10A5^AC6")).toEqual([
-            { type: "mismatch", refOffset: 10, refBase: "A" },
-            { type: "deletion", refOffset: 16, refBases: "AC" },
+        expect(parseMdTag("19A5^AZ6")).toEqual([
+            { type: "mismatch", refOffset: 19, refBase: "A" },
+            { type: "deletion", refOffset: 25, refBases: "AZ" },
         ]);
     });
 
@@ -17,7 +17,7 @@ describe("MD tag utilities", () => {
         ]);
     });
 
-    test.each(["", "10^5", "10A^", "10a5", "10A", "10^AC"])(
+    test.each(["", "A5", "10^5", "10A^", "10a5", "10A", "10^AC"])(
         "rejects malformed MD tag %j",
         (md) => {
             expect(() => parseMdTag(md)).toThrow(/Malformed MD tag/);

@@ -4,4 +4,5 @@
 
 <!-- category: improvement -->
 
-Speed up BAM mismatch tracks for long reads with many insertions and deletions.
+Speed up BAM mismatch tracks for reads with many mismatches, insertions, or
+deletions.
