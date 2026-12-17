@@ -3,6 +3,7 @@ import facetKey from "../../data/columnar/facetKey.js";
 import ColumnarReadout from "../../data/columnarReadout.js";
 import { compileColumnExpression } from "../../data/columnar/expressions/compile.js";
 import { compileExpression } from "../../paramRuntime/expressionCompiler.js";
+import { finiteNumber } from "../../encoder/accessor.js";
 import { isDatumDef, isExprDef, isValueDef } from "../../encoder/encoder.js";
 import { isExprRef } from "../../paramRuntime/paramUtils.js";
 import { fieldPath, getDenseFlatColumn } from "../../data/columnar/fields.js";
@@ -153,11 +154,16 @@ export class ColumnarMarkData {
      * @param {Accessor} accessor
      * @param {T} target
      * @param {(value: Scalar) => T[number]} convert
-     * @param {{indexer?: import("../dictionaryIds.js").CategoryIndexer, copyUint32?: boolean}} [options]
-     *   Set copyUint32 only when conversion is an identity for u32 inputs.
+     * @param {{indexer?: import("../dictionaryIds.js").CategoryIndexer, copyUint32?: boolean, copyFinite?: boolean}} [options]
+     *   Copy only values the converter preserves (u32 or finite numbers and NaN).
      * @returns {T}
      */
-    writeSeries(accessor, target, convert, { indexer, copyUint32 } = {}) {
+    writeSeries(
+        accessor,
+        target,
+        convert,
+        { indexer, copyUint32, copyFinite } = {}
+    ) {
         const binding = accessor.fieldBinding;
         let writeDense = denseWriters.get(accessor);
         // Probing for a direct copy must not trigger compilation for small series.
@@ -168,9 +174,12 @@ export class ColumnarMarkData {
         const path =
             binding && (copyUint32 || useWriter) && fieldPath(binding.field);
         const normalize = binding?.normalize;
-        const convertDense = normalize
-            ? (/** @type {Scalar} */ value) => convert(normalize(value))
-            : convert;
+        const convertDense =
+            copyFinite && normalize === finiteNumber
+                ? finiteNumber
+                : normalize
+                  ? (/** @type {Scalar} */ value) => convert(normalize(value))
+                  : convert;
         let offset = 0;
         for (const block of this.blocks) {
             const count = rowCount(block);

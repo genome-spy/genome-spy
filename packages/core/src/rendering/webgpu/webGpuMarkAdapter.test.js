@@ -1812,6 +1812,11 @@ describe("WebGPU mark adapter", () => {
             'Channel "uniqueId" must contain u32 integers.'
         );
         data.at(-1).id = 1;
+        // A field normalizer need not remove infinities.
+        mark.encoders.x.branches[0].accessor.fieldBinding = {
+            field: "x",
+            normalize: (value) => value,
+        };
         data.at(-1).x = Infinity;
         publishRows(readout, data);
         expect(() => createWebGpuMarkConfig(mark, Rectangle.ZERO)).toThrow(

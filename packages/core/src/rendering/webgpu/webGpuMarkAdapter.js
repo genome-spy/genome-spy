@@ -2408,7 +2408,8 @@ function toFloat32Array(mark, channel, data, accessor) {
                     );
                 }
                 return value;
-            }
+            },
+            { copyFinite: true }
         );
     const format =
         channel === "fillOpacity" || channel === "strokeOpacity"
