@@ -404,3 +404,21 @@ test.each([
         expect(collect.run(result, {}, {})[0]).toBe(result[0]);
     }
 );
+
+test("reuses one block when sorting interleaved selections of the same file", () => {
+    const source = packRows([{ x: 0 }, { x: 1 }, { x: 2 }], "a");
+    const blocks = [Uint32Array.of(0, 2), Uint32Array.of(1)].map(
+        (selection) => ({ ...source, selection })
+    );
+    const sort = createCollect({ sort: { field: "x" } });
+    const [result] = sort.run([{ key: null, blocks }], {}, {});
+    expect(result.blocks).toHaveLength(1);
+    expect(result.blocks[0].columns).toBe(source.columns);
+    expect(result.blocks[0].selection).toEqual(Uint32Array.of(0, 1, 2));
+    const [split] = sort.run(
+        [{ key: null, blocks: [blocks[0], { ...blocks[1], file: "b" }] }],
+        {},
+        {}
+    );
+    expect(split.blocks.map((block) => block.file)).toEqual(["a", "b", "a"]);
+});

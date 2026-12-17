@@ -95,3 +95,13 @@ export function separateRepeatedRows(block) {
         selection: undefined,
     };
 }
+
+/** @param {Block} left @param {Block} right */
+export function sharesRowStorage(left, right) {
+    return (
+        left.columns === right.columns &&
+        left.length === right.length &&
+        left.root === right.root &&
+        left.file === right.file
+    );
+}

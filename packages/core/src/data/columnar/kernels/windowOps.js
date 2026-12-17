@@ -181,22 +181,17 @@ export function createWindowOperation(op, accessor, parameter) {
 
         case "next_value":
             return (rows, _bounds, results) => {
-                let nextIndex = -1;
-                let nextValue = null;
                 for (let i = 0; i < rows.length; i++) {
-                    if (i > nextIndex) {
-                        nextIndex = i;
-                        while (
-                            nextIndex < rows.length &&
-                            (nextValue = get(rows[nextIndex])) == null
-                        ) {
-                            nextIndex += 1;
-                        }
-                        if (nextIndex == rows.length) {
-                            nextValue = null;
-                        }
+                    let value = get(rows[i]);
+                    if (value == null) {
+                        // Fill a gap once its next value is known.
+                        const start = i;
+                        while (value == null && i + 1 < rows.length)
+                            value = get(rows[++i]);
+                        value ??= null;
+                        for (let j = start; j < i; j++) results[j] = value;
                     }
-                    results[i] = nextValue;
+                    results[i] = value;
                 }
             };
     }

@@ -1,5 +1,5 @@
 import { accessor, compare } from "vega-util";
-import { physicalIndex, rowCount } from "../block.js";
+import { physicalIndex, rowCount, sharesRowStorage } from "../block.js";
 import {
     bindSharedField,
     hasDictionaryColumns,
@@ -12,7 +12,10 @@ import {
     getDictionaryColumn,
 } from "../fields.js";
 import { isValidCode } from "../dictionaryColumn.js";
-import partitionRows, { getDictionaryGroup } from "../kernels/partitionRows.js";
+import partitionRows, {
+    getDictionaryGroup,
+    internDates,
+} from "../kernels/partitionRows.js";
 import {
     decodedStringValues,
     isLazyStringColumn,
@@ -68,7 +71,9 @@ function indexRows(blocks, includeOrdinals = true) {
 
     const blockAt = new Uint32Array(length);
     const indexAt = new Uint32Array(length);
-    const hasDictionaryCandidate = blocks.some(hasDictionaryColumns);
+    const first = blocks[0];
+    const shared = blocks.every((block) => sharesRowStorage(first, block));
+    const hasDictionaryCandidate = !shared && blocks.some(hasDictionaryColumns);
     let offset = 0;
     for (let blockIndex = 0; blockIndex < blocks.length; blockIndex++) {
         const block = blocks[blockIndex];
@@ -91,7 +96,7 @@ function indexRows(blocks, includeOrdinals = true) {
         select(ordered) {
             return selectOrderedRows(
                 ordered,
-                (row) => blocks[blockAt[row]],
+                shared ? () => first : (row) => blocks[blockAt[row]],
                 (row) => indexAt[row],
                 hasDictionaryCandidate
             );
@@ -368,20 +373,10 @@ export function createCollect({ groupby = [], sort } = {}, locate = fieldPath) {
                     }
                 }
                 const input = indexRows(blocks);
-                const groupKeys = groupReaders.map(input.bind);
+                const groupKeys = internDates(groupReaders.map(input.bind));
                 const sortGroup = order && bindGroupSort(order, input.bind);
-                /** @type {Map<string, {key: unknown[], rows: number[]}>} */
-                const groups = new Map();
-                for (const group of partitionRows(input.rows, groupKeys)) {
-                    const key = groupKeys.map((read) => read(group[0]));
-                    const identity = JSON.stringify(key);
-                    const previous = groups.get(identity);
-                    groups.set(identity, {
-                        key: previous?.key ?? key,
-                        rows: group,
-                    });
-                }
-                return Array.from(groups.values(), ({ key, rows }) => {
+                return partitionRows(input.rows, groupKeys).map((rows) => {
+                    const key = groupKeys.map((read) => read(rows[0]));
                     sortGroup?.(rows);
                     return { key, blocks: input.select(rows) };
                 });

@@ -9,9 +9,13 @@ import {
     selectBlockRuns,
 } from "../blockRows.js";
 import { fieldPath } from "../fields.js";
-import partitionRows, { contiguousGroups } from "../kernels/partitionRows.js";
+import partitionRows, {
+    contiguousGroups,
+    internDates,
+} from "../kernels/partitionRows.js";
 import { getContiguousGroups } from "../ordering.js";
 
+/** @typedef {import("../block.js").Block} Block */
 /** @typedef {import("../blockRows.js").BlockRow} BlockRow */
 /** @param {import("../../../spec/transform.js").StackParams} spec @param {import("../fields.js").LocateField} [locate] @returns {import("../graph.js").Operator} */
 export function createStack(
@@ -44,25 +48,28 @@ export function createStack(
                 ? compare(sortPaths.map(bindSortField), sort.order)
                 : undefined;
             return table.map((facet) => {
-                const source = facet.blocks.map(separateRepeatedRows);
+                /** @type {Map<Block, {output: Block, lower: Float64Array, upper: Float64Array}>} */
+                const blocks = new Map();
+                const source = facet.blocks.map((input) => {
+                    let block = separateRepeatedRows(input);
+                    // Each occurrence needs its own writable coordinates.
+                    if (blocks.has(block)) block = { ...block };
+                    const lower = new Float64Array(block.length);
+                    const upper = new Float64Array(block.length);
+                    const columns = {
+                        ...block.columns,
+                        [as[0]]: lower,
+                        [as[1]]: upper,
+                    };
+                    const output = { ...block, columns };
+                    blocks.set(block, { output, lower, upper });
+                    return block;
+                });
                 const contiguous = getContiguousGroups(facet, groupPaths);
                 const rows = blockRows(source);
                 const groups = contiguous
                     ? contiguousGroups(rows, keyReaders, contiguous.ends)
-                    : partitionStackRows(rows, keyReaders);
-                const blocks = new Map(
-                    source.map((block) => [
-                        block,
-                        {
-                            ...block,
-                            columns: {
-                                ...block.columns,
-                                [as[0]]: new Float64Array(block.length),
-                                [as[1]]: new Float64Array(block.length),
-                            },
-                        },
-                    ])
-                );
+                    : partitionRows(Array.from(rows), internDates(keyReaders));
                 /** @type {BlockRow[]} */
                 const ordered = [];
                 for (const group of groups) {
@@ -115,13 +122,7 @@ export function createStack(
                                 right -= total / 2;
                             }
                         }
-                        const block = blocks.get(row.block);
-                        const lower = /** @type {Float64Array} */ (
-                            block.columns[as[0]]
-                        );
-                        const upper = /** @type {Float64Array} */ (
-                            block.columns[as[1]]
-                        );
+                        const { lower, upper } = blocks.get(row.block);
                         lower[row.index] = left;
                         upper[row.index] = right;
                         ordered.push(row);
@@ -131,7 +132,7 @@ export function createStack(
                     ...facet,
                     blocks: selectBlockRuns(
                         ordered,
-                        (block) => blocks.get(block),
+                        (block) => blocks.get(block).output,
                         source.some(hasDictionaryColumns)
                     ),
                 };
@@ -159,19 +160,4 @@ function bindSortField(path) {
         }
         return read(index);
     });
-}
-
-/** @param {Iterable<BlockRow>} rows @param {((row: BlockRow) => any)[]} keyReaders */
-function partitionStackRows(rows, keyReaders) {
-    const dates = new Map();
-    const accessors = keyReaders.map(
-        (read) => (/** @type {BlockRow} */ row) => {
-            const key = read(row);
-            if (!(key instanceof Date)) return key;
-            const time = +key;
-            if (!dates.has(time)) dates.set(time, key);
-            return dates.get(time);
-        }
-    );
-    return partitionRows(Array.from(rows), accessors);
 }

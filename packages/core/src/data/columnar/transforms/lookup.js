@@ -195,9 +195,7 @@ export function createLookup(
                 }
             }
         }
-        if (!block.selection) {
-            for (const column of columns) markDenseColumn(column);
-        }
+        for (const column of columns) markDenseColumn(column, block.selection);
         return {
             ...block,
             columns: {

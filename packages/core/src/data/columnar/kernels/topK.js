@@ -43,43 +43,28 @@ export function topK(
 
     const threshold = queue.peekValue();
     const indices = [];
-    let higherCount = 0;
-    let thresholdCount = 0;
-
-    for (i = 0; i < sliceLength; i++) {
-        if (priorityAccessor(data[start + i]) > threshold) {
-            higherCount++;
-        }
-    }
-
-    const thresholdLimit = k - higherCount;
-
-    // The queue only determines the cutoff score. Select cutoff ties in input
-    // order instead of inheriting FlatQueue's unspecified tie ordering.
+    // The heap gives the cutoff but discards the original order of ties.
+    // Keep only the first k ties and append as many as fit after sorting.
+    const ties = [];
     for (i = 0; i < sliceLength; i++) {
         const priority = priorityAccessor(data[start + i]);
-        if (priority > threshold) {
-            indices.push(i);
-        } else if (
-            priority === threshold &&
-            thresholdCount++ < thresholdLimit
-        ) {
-            indices.push(i);
-        }
+        if (priority > threshold) indices.push(i);
+        else if (priority === threshold && ties.length < k) ties.push(i);
     }
 
     indices.sort((a, b) => {
         const priorityA = priorityAccessor(data[start + a]);
         const priorityB = priorityAccessor(data[start + b]);
 
-        if (priorityA > priorityB) {
-            return -1;
-        } else if (priorityA < priorityB) {
-            return 1;
-        } else {
-            return a - b;
-        }
+        if (priorityA > priorityB) return -1;
+        if (priorityA < priorityB) return 1;
+        return a - b;
     });
+
+    for (const index of ties) {
+        if (indices.length >= k) break;
+        indices.push(index);
+    }
 
     return indices.map((index) => data[start + index]);
 }

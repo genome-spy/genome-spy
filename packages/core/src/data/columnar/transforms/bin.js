@@ -220,9 +220,9 @@ export function createBin(
                 starts[code] = grid.edge(grid.first + code - 1);
                 ends[code] = grid.edge(grid.first + code);
             }
-        } else if (!block.selection) {
-            markDenseColumn(starts);
-            markDenseColumn(ends);
+        } else {
+            markDenseColumn(starts, block.selection);
+            markDenseColumn(ends, block.selection);
         }
         return {
             ...block,

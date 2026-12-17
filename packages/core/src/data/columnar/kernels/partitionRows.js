@@ -138,3 +138,19 @@ function* groupsByKey(rows, accessors) {
     }
     if (group.length) yield group;
 }
+
+/**
+ * Group equal dates together while keeping them distinct from timestamps.
+ * @template Row
+ * @param {((row: Row) => any)[]} keyReaders
+ */
+export function internDates(keyReaders) {
+    const dates = new Map();
+    return keyReaders.map((read) => (/** @type {Row} */ row) => {
+        const key = read(row);
+        if (typeof key !== "object" || !(key instanceof Date)) return key;
+        const time = +key;
+        if (!dates.has(time)) dates.set(time, key);
+        return dates.get(time);
+    });
+}

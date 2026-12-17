@@ -7,23 +7,14 @@
  * Returns the unit-coordinate adjustment for placement within a discrete scale
  * band. Continuous scales need no adjustment.
  *
- * @param {LayoutScale} scale
+ * @param {Pick<LayoutScale, "type" | "step" | "bandwidth">} scale
  * @param {number} [band]
  */
 export function getScalePositionAdjustment(scale, band = 0.5) {
     if (scale.type == "band" || scale.type == "point") {
-        const discreteScale = /** @type {{ bandwidth: () => number }} */ (
-            /** @type {unknown} */ (scale)
-        );
-        return discreteScale.bandwidth() * band;
+        return scale.bandwidth() * band;
     } else if (scale.type == "index" || scale.type == "locus") {
-        const genomicScale =
-            /** @type {{ step: () => number, bandwidth: () => number }} */ (
-                /** @type {unknown} */ (scale)
-            );
-        const signedBandwidth =
-            Math.sign(genomicScale.step()) * genomicScale.bandwidth();
-        return signedBandwidth * band;
+        return Math.sign(scale.step()) * scale.bandwidth() * band;
     } else {
         return 0;
     }

@@ -112,17 +112,16 @@ export function createAggregatePartitionEvaluator(accessor, results) {
             for (let index = 0; index < starts.length; index++) {
                 const nextStart = starts[index];
                 const nextStop = stops[index];
+                // A forward frame can skip rows that never entered the state.
+                if (nextStart > stop) {
+                    state.reset(false);
+                    start = stop = nextStart;
+                }
                 while (start < nextStart) {
                     state.remove(rows[start++]);
                 }
-                while (start > nextStart) {
-                    state.add(rows[--start]);
-                }
                 while (stop < nextStop) {
                     state.add(rows[stop++]);
-                }
-                while (stop > nextStop) {
-                    state.remove(rows[--stop]);
                 }
 
                 for (let i = 0; i < readers.length; i++) {

@@ -16,6 +16,7 @@ import ViewParamRuntime from "../paramRuntime/viewParamRuntime.js";
 import { collectConfiguredDomainExprRefs } from "../scales/domainExpressions.js";
 import { isExprRef } from "../paramRuntime/paramUtils.js";
 import { InternMap } from "internmap";
+import facetKey from "../data/columnar/facetKey.js";
 import { endWithSlash } from "../utils/addBaseUrl.js";
 import { mergeConfigScopes } from "../config/mergeConfig.js";
 import {
@@ -181,7 +182,7 @@ export default class View {
      *
      * @type {Map<any, import("./layout/rectangle.js").default>}
      */
-    facetCoords = new InternMap([], JSON.stringify);
+    facetCoords = new InternMap([], facetKey);
 
     /**
      * Full coordinates of an arbitrary occurrence, before viewport clipping.

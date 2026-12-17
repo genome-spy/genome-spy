@@ -214,27 +214,27 @@ export function firstMissingCell(block, column) {
 }
 
 /**
- * Bind a direct column after checking required fields on the selected rows.
- * Keep holes in unselected positions, and share storage for ordinary columns.
+ * Borrow a complete column or materialize the selected rows. Missing top-level
+ * fields are errors, while nested reads follow member-access semantics.
  * @param {Block} block
- * @param {string} name
- * @param {ErrorContext} [diagnostic]
+ * @param {FieldPath} path
  * @returns {import("./block.js").Column}
  */
-export function requireColumn(block, name, diagnostic) {
-    const column = getColumn(block, name);
-    const direct = column && !(name in ordinaryRecord);
-    if (direct) {
+export function requireColumn(block, path) {
+    const flat = path.length === 1;
+    const column = findColumnPath(block, path);
+    if (column && !(flat && path[0] in ordinaryRecord)) {
         const row = firstMissingCell(block, column);
-        if (row !== undefined) throw missingField(block, name, row, diagnostic);
-        return column;
+        if (row === undefined) return column;
+        if (flat) throw missingField(block, path[0], row, path.diagnostic);
     }
-    const read = bindField(block, [name], diagnostic);
+    const read = bindField(block, path);
     const values = new Array(block.length);
     for (let i = 0, count = rowCount(block); i < count; i++) {
         const row = physicalIndex(block, i);
         values[row] = read(row);
     }
+    markDenseColumn(values, block.selection);
     return values;
 }
 

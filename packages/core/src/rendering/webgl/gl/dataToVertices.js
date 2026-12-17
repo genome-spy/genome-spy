@@ -1,4 +1,5 @@
 import { InternMap } from "internmap";
+import facetKey from "../../../data/columnar/facetKey.js";
 import { format } from "d3-format";
 import { isString } from "vega-util";
 import ArrayBuilder from "./arrayBuilder.js";
@@ -166,7 +167,7 @@ export class GeometryBuilder {
         this.lastOffset = 0;
 
         /** @type {Map<any, RangeEntry>} keep track of facet locations within the vertex array */
-        this.rangeMap = new InternMap([], JSON.stringify);
+        this.rangeMap = new InternMap([], facetKey);
     }
 
     /**

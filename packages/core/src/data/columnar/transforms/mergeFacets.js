@@ -1,5 +1,6 @@
+import facetKey from "../facetKey.js";
 import FlatQueue from "flatqueue";
-import { physicalIndex, rowCount } from "../block.js";
+import { physicalIndex, rowCount, sharesRowStorage } from "../block.js";
 import { bindSharedField } from "../blockRows.js";
 import { fieldPath, firstMissingCell, markDenseColumn } from "../fields.js";
 import { isLazyStringColumn } from "../lazyStringColumn.js";
@@ -56,15 +57,6 @@ function advanceBlock(cursor, position) {
     return false;
 }
 
-/** @param {Block} left @param {Block} right */
-function sharesRowStorage(left, right) {
-    return (
-        left.columns === right.columns &&
-        left.length === right.length &&
-        left.root === right.root
-    );
-}
-
 /**
  * Merge through one cursor per member. Interleaved rows with the same file
  * and field layout can share an output block. Runs over shared storage borrow
@@ -116,11 +108,7 @@ function mergeRuns(runs, position) {
         }
 
         const previous = blocks.at(-1);
-        if (
-            previous?.selection &&
-            previous.file === block.file &&
-            sharesRowStorage(previous, block)
-        ) {
+        if (previous?.selection && sharesRowStorage(previous, block)) {
             // Both selections occupy adjacent ranges in the merge index buffer.
             // Keep one output block so transforms allocate once for these columns.
             blocks[blocks.length - 1] = {
@@ -209,14 +197,14 @@ export function createMergeFacets({ field }, membership = "groups") {
         parameters: [membership],
         run(table, values) {
             const facets = new Map(
-                table.map((facet) => [JSON.stringify(facet.key), facet.blocks])
+                table.map((facet) => [facetKey(facet.key), facet.blocks])
             );
             const groups = /** @type {readonly MergeGroup[]} */ (
                 values[membership]
             );
             return groups.map(({ key, members }) => {
                 const runs = members.map(
-                    (member) => facets.get(JSON.stringify(member)) ?? []
+                    (member) => facets.get(facetKey(member)) ?? []
                 );
                 return {
                     key,

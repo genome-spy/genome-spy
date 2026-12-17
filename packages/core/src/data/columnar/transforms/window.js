@@ -4,8 +4,7 @@ import { iterateFilePartitions } from "../blockRows.js";
 import { bindField, fieldPath, markDenseColumn } from "../fields.js";
 import partitionRows, { contiguousGroups } from "../kernels/partitionRows.js";
 import {
-    createSingletonWindowEvaluator,
-    evaluateWindow,
+    createWindowEvaluator,
     prepareWindow,
 } from "../kernels/windowPartition.js";
 import { getContiguousGroups, preserveOrdering } from "../ordering.js";
@@ -86,8 +85,7 @@ export function createWindow(spec, locate = fieldPath) {
         const outputs = blocks.map((block) =>
             plan.outputFields.map(() => new Array(block.length))
         );
-        /** @type {((rows: number[]) => unknown[][]) | undefined} */
-        let evaluateSingleton;
+        const evaluate = createWindowEvaluator(plan, compareRows);
         for (const group of groups) {
             if (!group.length) continue;
             if (compareRows && group.length > 1) group.sort(compareRows);
@@ -102,16 +100,7 @@ export function createWindow(spec, locate = fieldPath) {
                     (row, i) =>
                         blockIndices[row] === first && physicalRows[row] === i
                 );
-            const result =
-                group.length === 1 && !direct
-                    ? (evaluateSingleton ??=
-                          createSingletonWindowEvaluator(plan))(group)
-                    : evaluateWindow(
-                          group,
-                          plan,
-                          compareRows,
-                          direct ? outputs[first] : undefined
-                      );
+            const result = evaluate(group, direct ? outputs[first] : undefined);
             if (direct) continue;
             for (let index = 0; index < group.length; index++) {
                 const ordinal = group[index];

@@ -1,4 +1,5 @@
 import { InternMap } from "internmap";
+import facetKey from "../../data/columnar/facetKey.js";
 import ColumnarReadout from "../../data/columnarReadout.js";
 import { compileColumnExpression } from "../../data/columnar/expressions/compile.js";
 import { compileExpression } from "../../paramRuntime/expressionCompiler.js";
@@ -246,7 +247,7 @@ export function getPackedMarkData(mark, placementSource) {
                   blocks,
               ])
             : [],
-        JSON.stringify
+        facetKey
     );
     const indexSpec = createMarkXIndexSpec(mark);
     // A position expression can change on a config-only revision.
@@ -264,7 +265,7 @@ export function getPackedMarkData(mark, placementSource) {
     /** @type {Block[]} */
     const orderedBlocks = [];
     /** @type {InternMap<FacetKey, PackedMarkRange>} */
-    const ranges = new InternMap(undefined, JSON.stringify);
+    const ranges = new InternMap(undefined, facetKey);
     /** @type {PackedMarkRange[] | undefined} */
     const placementRanges = placementTopology ? [] : undefined;
 

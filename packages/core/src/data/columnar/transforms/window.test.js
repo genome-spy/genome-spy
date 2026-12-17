@@ -325,6 +325,26 @@ describe("Window transform", () => {
         ]);
     });
 
+    test("fills null runs with the next value only within the group", () => {
+        const rows = transform(
+            {
+                type: "window",
+                groupby: ["group"],
+                ops: ["next_value"],
+                fields: ["score"],
+            },
+            [
+                { group: "a", score: null },
+                { group: "a", score: undefined },
+                { group: "a", score: 0 },
+                { group: "a", score: undefined },
+                { group: "b", score: 4 },
+            ]
+        );
+        const next = rows.map((row) => row.next_value_score);
+        expect(next).toEqual([0, 0, 0, null, 4]);
+    });
+
     test("expands frame boundaries to peers unless ignorePeers is set", () => {
         /** @type {import("../../../spec/transform.js").WindowParams} */
         const params = {
@@ -441,6 +461,24 @@ describe("Window transform", () => {
             q3: 2.75,
             variance: 0.5,
         });
+    });
+
+    test("skips rows before a forward frame and empties it at the end", () => {
+        expect(
+            transform(
+                {
+                    type: "window",
+                    frame: [1, 1],
+                    ops: ["mean", "min"],
+                    fields: ["value", "value"],
+                },
+                [{ value: 1 }, { value: 2 }, { value: 3 }]
+            )
+        ).toEqual([
+            { value: 1, mean_value: 2, min_value: 2 },
+            { value: 2, mean_value: 3, min_value: 3 },
+            { value: 3, mean_value: undefined, min_value: undefined },
+        ]);
     });
 
     test("uses sorted calculation order for whole-partition aggregates", () => {
