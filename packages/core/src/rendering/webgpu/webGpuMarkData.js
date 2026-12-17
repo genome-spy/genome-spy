@@ -28,6 +28,9 @@ import {
 /** @typedef {(value: Scalar) => number} SeriesConversion */
 /** @typedef {(column: import("../../data/columnar/block.js").Column, selection: Uint32Array | undefined, count: number, offset: number, target: SeriesArray, convert: SeriesConversion) => void} DenseSeriesWriter */
 
+// Keep independent JIT feedback per accessor across data replacements.
+/** @type {WeakMap<Accessor, DenseSeriesWriter | null>} */
+const denseWriters = new WeakMap();
 let nextDenseWriterId = 0;
 
 const emptyDatum = Object.freeze({});
@@ -152,14 +155,23 @@ export class ColumnarMarkData {
     /** @template {SeriesArray} T @param {Accessor} accessor @param {T} target @param {SeriesConversion} convert @param {import("../dictionaryIds.js").CategoryIndexer} [indexer] @returns {T} */
     writeSeries(accessor, target, convert, indexer) {
         const binding = accessor.fieldBinding;
+        let writeDense = denseWriters.get(accessor);
+        // Defer compilation for medium series until a second extraction.
+        if (
+            binding &&
+            this.length > 400 &&
+            writeDense === undefined &&
+            this.length <= 10_000
+        )
+            denseWriters.set(accessor, null);
         const path =
-            this.length > 10_000 && binding && fieldPath(binding.field);
+            binding &&
+            (this.length > 10_000 || writeDense !== undefined) &&
+            fieldPath(binding.field);
         const normalize = binding?.normalize;
         const convertDense = normalize
             ? (/** @type {Scalar} */ value) => convert(normalize(value))
             : convert;
-        /** @type {DenseSeriesWriter | undefined} */
-        let writeDense;
         let offset = 0;
         for (const block of this.blocks) {
             const count = rowCount(block);
@@ -171,7 +183,10 @@ export class ColumnarMarkData {
                 path.length === 1 &&
                 getDenseFlatColumn(block, path[0]);
             if (column) {
-                writeDense ??= createDenseSeriesWriter();
+                if (!writeDense) {
+                    writeDense = createDenseSeriesWriter();
+                    denseWriters.set(accessor, writeDense);
+                }
                 writeDense(
                     column,
                     selection,
