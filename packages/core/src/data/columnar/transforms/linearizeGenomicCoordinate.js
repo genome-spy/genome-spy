@@ -1,5 +1,5 @@
 import { mapBlocks, physicalIndex, rowCount } from "../block.js";
-import { bindField, fieldPath } from "../fields.js";
+import { bindField, fieldPath, getDictionaryColumn } from "../fields.js";
 
 /**
  * @typedef {{
@@ -40,18 +40,33 @@ export function createLinearizeGenomicCoordinate(
                 /** @type {LinearizationAssembly} */ (values[assembly]);
             const narrow = totalSize <= 0xffffffff;
             const Storage = narrow ? Uint32Array : Float64Array;
+
             return mapBlocks(table, (block) => {
+                const encoded =
+                    chromPath.length === 1 &&
+                    getDictionaryColumn(block, chromPath[0]);
+                const singleChromosome =
+                    encoded &&
+                    !encoded.validity &&
+                    encoded.dictionary.length === 1;
                 const readChromosome = bindField(block, chromPath);
                 const reads = positions.map((path) => bindField(block, path));
                 const output = names.map(() => new Storage(block.length));
+
+                // Resolve the offset on the first selected row so empty
+                // selections never validate an unused chromosome.
+                let offset;
                 for (let i = 0, count = rowCount(block); i < count; i++) {
                     const row = physicalIndex(block, i);
-                    const chromosome = readChromosome(row);
-                    const offset = chromosomeOffsets.get(chromosome);
-                    if (offset === undefined)
-                        throw new Error(
-                            `Unknown chromosome/contig "${chromosome}".`
-                        );
+                    if (!singleChromosome || i === 0) {
+                        const chromosome = readChromosome(row);
+                        offset = chromosomeOffsets.get(chromosome);
+                        if (offset === undefined)
+                            throw new Error(
+                                `Unknown chromosome/contig "${chromosome}".`
+                            );
+                    }
+
                     for (let j = 0; j < reads.length; j++) {
                         const coordinate =
                             offset +
