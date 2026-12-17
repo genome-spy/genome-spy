@@ -76,6 +76,21 @@ describe("vertexRangeIndex", () => {
         expect(lookup(39, 41)).toEqual([2, 3]);
     });
 
+    test("rejects out-of-order and reversed intervals even within one bin", () => {
+        /** @param {number[]} x @param {number[]} x2 */
+        const index = (x, x2) =>
+            createVertexRangeIndexer(
+                10,
+                [0, 100],
+                (i) => x[i],
+                (i) => x2[i],
+                0,
+                2
+            );
+        expect(index([2, 1], [4, 3])).toBeUndefined();
+        expect(index([1, 2], [4, 1])).toBeUndefined();
+    });
+
     test("decodes split high-precision vertex values", () => {
         const x = new Uint32Array([1, 0, 1, 0, 2, 0, 2, 0]);
         const x2 = new Uint32Array([1, 1, 1, 1, 2, 1, 2, 1]);

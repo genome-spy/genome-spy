@@ -4,11 +4,14 @@ import createIndexer from "../../../utils/indexer.js";
 import ColumnarReadout from "../../../data/columnarReadout.js";
 import { snapshot } from "../../../data/columnar/collector.js";
 import { packRows } from "../../../data/columnar/fromRows.js";
+import getMetrics from "../fonts/bmFontMetrics.js";
+import latoRegular from "../fonts/Lato-Regular.json" with { type: "json" };
 import { createAccessor } from "../../../encoder/accessor.js";
 import {
     InstancedStripVertexBuilder,
     PointVertexBuilder,
-    RectVertexBuilder,
+    QuadVertexBuilder,
+    TextVertexBuilder,
 } from "./dataToVertices.js";
 
 function makeScale() {
@@ -67,11 +70,12 @@ describe("Vertex builders", () => {
         const builder = new PointVertexBuilder({
             encoders: { x: encoder },
             attributes: ["x"],
-            numItems: 5,
+            numItems: 10_001, // Exercise the dense, single-vertex writer.
         });
 
         // The selected field is sufficient for vertex preparation. Materializing
         // a whole record would touch the unused column and fail this check.
+        const block = packRows([{ x: 10 }, { x: "20" }, { x: 30 }]);
         const unused = Array(3);
         Object.defineProperty(unused, 0, {
             get() {
@@ -83,8 +87,8 @@ describe("Vertex builders", () => {
                 key: ["A"],
                 blocks: [
                     {
-                        length: 3,
-                        columns: { x: [10, "20", 30], unused },
+                        ...block,
+                        columns: { ...block.columns, unused },
                         selection: Uint32Array.of(2, 0, 2, 1),
                     },
                     packRows([{ x: 40 }]),
@@ -94,7 +98,7 @@ describe("Vertex builders", () => {
         ]);
 
         builder.addReadout(readout);
-        expect(builder.toArrays().arrays.attr_x.data).toEqual(
+        expect(builder.toArrays().arrays.attr_x.data.slice(0, 5)).toEqual(
             Float32Array.of(30, 10, 30, NaN, 40)
         );
         expect(builder.rangeMap.get(["A"])).toMatchObject({
@@ -229,43 +233,98 @@ describe("Vertex builders", () => {
         ]);
     });
 
-    test.each([2, 2000])(
-        "RectVertexBuilder repeats attributes and indexes its vertex ranges at capacity %i",
+    test("keeps label attributes and ranges aligned when spaces emit no vertices", () => {
+        const metrics = getMetrics(latoRegular);
+        const text = makeEncoder("label");
+        text.scale = undefined;
+        text.branches[0].accessor = createAccessor(
+            "text",
+            { field: "label" },
+            undefined
+        );
+        const x = makeEncoder("x", true);
+        x.scale = { type: "index", domain: () => [0, 2 ** 33] };
+        const builder = new TextVertexBuilder({
+            encoders: { x, text },
+            attributes: ["x"],
+            numCharacters: 5,
+            fontMetrics: metrics,
+            properties: {},
+        });
+
+        builder.addReadout(
+            readyReadout([
+                {
+                    key: ["a"],
+                    blocks: [
+                        packRows([
+                            { x: 1, label: "A B" },
+                            { x: 2, label: " " },
+                        ]),
+                    ],
+                },
+                {
+                    key: ["b"],
+                    blocks: [packRows([{ x: 2 ** 32 + 3, label: "C" }])],
+                },
+            ])
+        );
+
+        const { arrays, rangeMap, vertexCount } = builder.toArrays();
+        expect(vertexCount).toBe(18);
+        expect(rangeMap.get(["b"])).toMatchObject({ offset: 12, count: 6 });
+        expect(rangeMap.get(["b"]).xIndex(2 ** 32, 2 ** 32 + 4)).toEqual([
+            12, 18,
+        ]);
+        expect(arrays.width.data[11]).toBeCloseTo(metrics.measureWidth("A B"));
+        expect(
+            arrays.vertexCoord.data[12] - arrays.vertexCoord.data[0]
+        ).toBeCloseTo(metrics.measureWidth("A "));
+        expect(arrays.attr_x.data.slice(32, 36)).toEqual(
+            Uint32Array.of(2 ** 20, 3, 2 ** 20, 3)
+        );
+    });
+
+    test.each([3, 2000])(
+        "expands selected intervals and indexes their full vertex ranges at capacity %i",
         (numItems) => {
             const x = makeEncoder("x", true);
-            const builder = new RectVertexBuilder({
-                encoders: {
-                    x,
-                    x2: { ...makeEncoder("x2"), scale: x.scale },
-                },
+            const x2 = makeEncoder("x2");
+            x.branches[0].accessor = createAccessor(
+                "x",
+                { field: "x", type: "quantitative" },
+                undefined
+            );
+            x2.scale = x.scale;
+            const builder = new QuadVertexBuilder({
+                encoders: { x, x2 },
                 attributes: ["x", "x2"],
                 numItems,
             });
 
+            // Combine a dense field with a record accessor at a nonzero offset.
+            const block = packRows([
+                { x: 20, x2: 22 },
+                { x: 10, x2: 12 },
+            ]);
             builder.addReadout(
-                readoutForRows(
-                    [
-                        { x: 10, x2: 12 },
-                        { x: 20, x2: 22 },
-                    ],
-                    ["facet"]
-                )
+                readyReadout([
+                    { key: ["a"], blocks: [packRows([{ x: "5", x2: 8 }])] },
+                    {
+                        key: ["b"],
+                        blocks: [{ ...block, selection: Uint32Array.of(1, 0) }],
+                    },
+                ])
             );
 
-            const { arrays } = builder.toArrays();
-            expect([...arrays.attr_x.data.slice(0, 12)]).toEqual([
+            const { arrays, rangeMap } = builder.toArrays();
+            expect(arrays.attr_x.data[5]).toBeNaN();
+            expect(Array.from(arrays.attr_x.data.slice(6, 18))).toEqual([
                 10, 10, 10, 10, 10, 10, 20, 20, 20, 20, 20, 20,
             ]);
-            expect([...arrays.attr_x2.data.slice(0, 12)]).toEqual([
-                12, 12, 12, 12, 12, 12, 22, 22, 22, 22, 22, 22,
-            ]);
-            const rangeEntry = builder.rangeMap.get(["facet"]);
-
-            // Rects emit six vertices per datum, so the x-index should cover each run.
-            expect(rangeEntry.count).toBe(12);
-            expect(rangeEntry.xIndex).toBeTypeOf("function");
-            expect(rangeEntry.xIndex(11, 13)).toEqual([0, 6]);
-            expect(rangeEntry.xIndex(21, 23)).toEqual([6, 12]);
+            const range = rangeMap.get(["b"]);
+            expect(range.xIndex(11, 13)).toEqual([6, 12]);
+            expect(range.xIndex(21, 23)).toEqual([12, 18]);
         }
     );
 

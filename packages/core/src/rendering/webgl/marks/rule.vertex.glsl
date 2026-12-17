@@ -3,12 +3,6 @@ const int BUTT = 0;
 const int SQUARE = 1;
 const int ROUND = 2;
 
-/** Position along the rule */
-in float pos;
-
-/** Which side of the stroke: -0.5 or 0.5 */
-in float side;
-
 flat out vec4 vColor;
 
 /** Stroke width */
@@ -55,6 +49,11 @@ bool clipRuleAxis(inout vec2 a, inout vec2 b, int axis, vec2 bounds) {
 
 void main(void) {
 #pragma orderGuard
+
+    // Duplicate the first and last corners to separate consecutive strips.
+    int corner = clamp(gl_VertexID % 6 - 1, 0, 3);
+    float pos = float(corner >> 1);
+    float side = float(corner & 1) - 0.5;
 
     float pixelSize = 1.0 / uDevicePixelRatio;
 

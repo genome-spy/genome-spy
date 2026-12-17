@@ -4,7 +4,7 @@ import { initializeColumnarViewData } from "@genome-spy/core/data/columnarViewBi
 import { updateViewDataset } from "@genome-spy/core/view/viewMutationApi.js";
 import { UNIQUE_ID_KEY } from "@genome-spy/core/data/columnar/kernels/identifierAllocator.js";
 import { createHeadlessViewContext } from "@genome-spy/core/genomeSpy/headlessBootstrap.js";
-import { RuleVertexBuilder } from "@genome-spy/core/rendering/webgl/gl/dataToVertices.js";
+import { QuadVertexBuilder } from "@genome-spy/core/rendering/webgl/gl/dataToVertices.js";
 import { formatErrorMessage } from "@genome-spy/core/utils/errorPresentation.js";
 import { getSpecErrorLocation } from "@genome-spy/core/utils/specError.js";
 import UnitView from "@genome-spy/core/view/unitView.js";
@@ -57,7 +57,7 @@ describe("sample facet summaries", () => {
                 throw new Error("Missing rule view.");
             const readout = rule.getDataReadout();
             // The explicit fill domain lets initialization finish before geometry reads fill.
-            const builder = new RuleVertexBuilder({
+            const builder = new QuadVertexBuilder({
                 encoders: rule.mark.encoders,
                 attributes: ["fill"],
                 numItems: readout.getItemCount(),

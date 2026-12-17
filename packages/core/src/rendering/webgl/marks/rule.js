@@ -1,21 +1,12 @@
-import WebGLMark, { spanAttributes } from "./webGlMark.js";
-import {
-    createTexture,
-    drawBufferInfo,
-    setBlockUniforms,
-    setBuffersAndAttributes,
-    setUniforms,
-} from "twgl.js";
+import { spanAttributes } from "./webGlMark.js";
+import { createTexture, setBlockUniforms, setUniforms } from "twgl.js";
 import VERTEX_SHADER from "./rule.vertex.glsl";
 import FRAGMENT_SHADER from "./rule.fragment.glsl";
 import COMMON_SHADER from "./rule.common.glsl";
-import { RuleVertexBuilder } from "../gl/dataToVertices.js";
+import QuadStrip from "./quadStrip.js";
 import { createDashIntervals } from "./dashIntervals.js";
 
-/**
- * @extends {WebGLMark}
- */
-export default class WebGLRuleMark extends WebGLMark {
+export default class WebGLRuleMark extends QuadStrip {
     /**
      * @param {import("../../../marks/mark.js").default} mark
      * @param {import("../gl/webGLHelper.js").default} glHelper
@@ -119,31 +110,11 @@ export default class WebGLRuleMark extends WebGLMark {
         this.markUniformsAltered = true;
     }
 
-    /** @param {import("../../../data/dataReadout.js").DataReadout} readout */
-    updateGraphicsData(readout) {
-        const itemCount = readout.getItemCount();
-
-        const builder = new RuleVertexBuilder({
-            encoders: this.encoders,
-            attributes: this.getEncodingAttributes(),
-            numItems: itemCount,
-        });
-
-        builder.addReadout(readout);
-
-        const vertexData = builder.toArrays();
-        this.rangeMap.migrateEntries(vertexData.rangeMap);
-
-        this.updateBufferInfo(vertexData);
-    }
-
     /**
      * @param {import("../../../types/rendering.js").GlobalRenderingOptions} options
      */
     prepareRender(options) {
         const ops = super.prepareRender(options);
-
-        ops.push(() => this.bindOrSetMarkUniformBlock());
 
         ops.push(() =>
             // Dash texture must be set always. Otherwise the texture unit may have
@@ -153,34 +124,7 @@ export default class WebGLRuleMark extends WebGLMark {
             })
         );
 
-        ops.push(() =>
-            setBuffersAndAttributes(
-                this.gl,
-                this.programInfo,
-                this.vertexArrayInfo
-            )
-        );
-
         return ops;
-    }
-
-    /**
-     * @param {import("../types.js").WebGLMarkRenderingOptions} options
-     */
-    render(options) {
-        const gl = this.gl;
-
-        return this.createRenderCallback(
-            (offset, count) =>
-                drawBufferInfo(
-                    gl,
-                    this.vertexArrayInfo,
-                    gl.TRIANGLE_STRIP,
-                    count,
-                    offset
-                ),
-            options
-        );
     }
 
     dispose() {
