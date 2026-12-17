@@ -150,6 +150,17 @@ describe("Human genome, chromosome names prefixed with 'chr'", () => {
         ).toEqual([{ chrom: "chr2", startPos: 5, endPos: 15 }]);
     });
 
+    test("a half-open window only includes chromosomes with bases in the window", () => {
+        expect(g.continuousToDiscreteChromosomeIntervals([10, 30])).toEqual([
+            { chrom: "chr2", startPos: 0, endPos: 20 },
+        ]);
+        expect(g.continuousToDiscreteChromosomeIntervals([29, 31])).toEqual([
+            { chrom: "chr2", startPos: 19, endPos: 20 },
+            { chrom: "chr3", startPos: 0, endPos: 1 },
+        ]);
+        expect(g.continuousToDiscreteChromosomeIntervals([30, 30])).toEqual([]);
+    });
+
     test("Splits a genomic interval into discrete chromosome intervals, two chromosomes", () => {
         expect(
             g.toDiscreteChromosomeIntervals([

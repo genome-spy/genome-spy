@@ -290,40 +290,28 @@ export default class Genome {
     }
 
     /**
-     * Returns an array of discrete chromosome intervals that fall within the given interval.
+     * Split a half-open interval into nonempty chromosome intervals.
      *
      * @param {[ChromosomalLocus, ChromosomalLocus]} interval
      * @returns {DiscreteChromosomeInterval[]}
      */
     toDiscreteChromosomeIntervals(interval) {
-        const a = interval[0];
-        const b = interval[1];
-
-        const intervals = [];
-
+        const [a, b] = interval;
         if (a.chrom === b.chrom) {
-            intervals.push({ chrom: a.chrom, startPos: a.pos, endPos: b.pos });
-        } else {
-            const startIndex = this.chromosomes.findIndex(
-                (chrom) => chrom.name === a.chrom
-            );
-            const endIndex = this.chromosomes.findIndex(
-                (chrom) => chrom.name === b.chrom
-            );
+            return a.pos < b.pos
+                ? [{ chrom: a.chrom, startPos: a.pos, endPos: b.pos }]
+                : [];
+        }
 
-            intervals.push({
-                chrom: a.chrom,
-                startPos: a.pos,
-                endPos: this.chromosomes[startIndex].size,
-            });
-            for (let i = startIndex + 1; i < endIndex; i++) {
-                intervals.push({
-                    chrom: this.chromosomes[i].name,
-                    startPos: 0,
-                    endPos: this.chromosomes[i].size,
-                });
-            }
-            intervals.push({ chrom: b.chrom, startPos: 0, endPos: b.pos });
+        const first = this.getChromosome(a.chrom).index;
+        const last = this.getChromosome(b.chrom).index;
+        const intervals = [];
+        for (let i = first; i <= last; i++) {
+            const { name, size } = this.chromosomes[i];
+            const startPos = i === first ? a.pos : 0;
+            const endPos = i === last ? b.pos : size;
+            if (startPos < endPos)
+                intervals.push({ chrom: name, startPos, endPos });
         }
         return intervals;
     }
