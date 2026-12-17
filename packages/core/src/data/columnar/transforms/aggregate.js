@@ -41,7 +41,7 @@ const reducers = {
     variance,
 };
 
-/** @typedef {{children: Map<unknown, Group>, count: number, values?: unknown[][], totals?: number[]}} Group */
+/** @typedef {{children: Map<unknown, Group> | undefined, count: number, values?: unknown[][], totals?: number[]}} Group */
 /** @typedef {Float64Array | Int32Array | Uint32Array} NumericColumn */
 /** @typedef {import("../block.js").Block} Block */
 /** @typedef {import("../block.js").Column} Column */
@@ -146,10 +146,14 @@ function readFixedRuns(outer, inner, width) {
     };
 }
 
-/** @returns {Group} */
-function newGroup() {
+/**
+ * Only intermediate groups need a map for the next grouping key.
+ * @param {boolean} [hasChildren]
+ * @returns {Group}
+ */
+function newGroup(hasChildren = false) {
     return {
-        children: new Map(),
+        children: hasChildren ? new Map() : undefined,
         count: 0,
         values: undefined,
         totals: undefined,
@@ -335,7 +339,7 @@ export function createAggregate({ groupby = [], fields, ops, as }, location) {
             if (columns) return publish(facet, columns, columns[0].length);
         }
 
-        const root = newGroup();
+        const root = newGroup(keys.length > 0);
         /** @type {Map<Dictionary, Group[]> | undefined} */
         let codeGroups;
         for (const block of facet.blocks) {
@@ -361,8 +365,8 @@ export function createAggregate({ groupby = [], fields, ops, as }, location) {
             for (let i = 0, count = rowCount(block); i < count; i += width) {
                 const row = physicalIndex(block, i);
                 let group = root;
-                for (const read of groupReaders) {
-                    const value = read(row);
+                for (let k = 0; k < groupReaders.length; k++) {
+                    const value = groupReaders[k](row);
                     if (
                         value !== null &&
                         typeof value === "object" &&
@@ -371,7 +375,10 @@ export function createAggregate({ groupby = [], fields, ops, as }, location) {
                         group.children = new InternMap(group.children);
                     }
                     let child = group.children.get(value);
-                    if (!child) group.children.set(value, (child = newGroup()));
+                    if (!child) {
+                        child = newGroup(k + 1 < groupReaders.length);
+                        group.children.set(value, child);
+                    }
                     group = child;
                 }
                 group.count += width;
@@ -408,7 +415,7 @@ export function createAggregate({ groupby = [], fields, ops, as }, location) {
         let length = 0;
         /** @param {Group} group @param {unknown[]} path @param {number} [depth] */
         function emit(group, path, depth = 0) {
-            if (depth < keys.length) {
+            if (group.children) {
                 for (const [key, child] of group.children) {
                     path[depth] = key;
                     emit(child, path, depth + 1);
