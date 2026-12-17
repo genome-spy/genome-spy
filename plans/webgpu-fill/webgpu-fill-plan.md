@@ -2,8 +2,9 @@
 
 Reduce warm replacement time from published collector blocks to queued uploads
 for the BAM alignment example. Keep the same grammar, public APIs, visibility,
-picking IDs and text layout. Drawing, dataflow changes, inter-track sharing and
-persistent staging buffers are out of scope. Scratch reuse did little for time
+picking IDs and text layout. Drawing, inter-track sharing and persistent staging
+buffers are out of scope. The only dataflow change in either pass is certifying
+complete aggregate columns in the second pass. Scratch reuse did little for time
 through queue completion in the Chrome pilot.
 
 ## Ownership and milestones
@@ -83,9 +84,8 @@ fills defer writer creation until reuse. Cold application startup was outside
 the timed interval.
 
 Focused Core and renderer unit suites, native GPU tests, package type checks,
-changed-file lint and release checks passed. The changes are confined to
-unpublished WebGPU behavior and need no changeset. Retire this plan before
-merge.
+changed-file lint and release checks passed. This first pass is confined to
+unpublished WebGPU behavior and needs no changeset.
 
 ## Second pass on series extraction
 
@@ -111,9 +111,10 @@ renderers about aggregation. No public API or migration is involved.
    diagnostics and conversions for all other accessors.
 
 Measure each change against its predecessor and keep only demonstrated wins.
-Compare combined CPU and queue times against d5099a74c on all three samples.
-Review independently, address findings, then simplify and count production
-lines. Leave renderer interleaving and x indexing alone given the trial results.
+Compare combined CPU and queue times against the first pass on all three
+samples. Review independently, address findings, then simplify and count
+production lines. Leave renderer interleaving and x indexing alone given the
+trial results.
 
 ### Second pass outcome
 
@@ -123,7 +124,8 @@ the unused visitor index. Keep separate typed and checked gathers. Combining
 them cost 1.0 ms on short reads and 2.4 ms on long reads in paired trials.
 
 Median milliseconds in separate Chrome 159 processes on Apple Metal, using the
-same warm replay as above. The comparison starts at d5099a74c.
+same warm replay as above. The baseline was the first pass before the rebase
+(now 21c660dee).
 
 | Sample      | Replays per version | CPU before → after | Through queue completion |
 | ----------- | ------------------: | -----------------: | -----------------------: |
@@ -136,3 +138,12 @@ Buffer hashes and row counts also matched after changing minMapq to 46, 54
 and 0. Core WebGPU, columnar and accessor tests, type checks, changed-file lint,
 formatting, dependency and release checks passed. The internal aggregate
 metadata and unpublished WebGPU work require no release note.
+
+## Final disposition
+
+All eleven optimizations were retained after measurement, review and trimming.
+The second pass reduced its net production growth from 30 to 18 lines. Further
+changes to renderer interleaving and x indexing were discarded because the
+trials did not improve fill time. No implementation tasks remain. After
+rebasing, all 665 focused tests, both package type checks, changed-file lint and
+release checks passed. The PR preserves the results after plan retirement.
