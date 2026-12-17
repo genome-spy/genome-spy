@@ -232,15 +232,12 @@ function operation(params, index) {
  */
 function createCountEvaluator(resultIndices) {
     return (_rows, bounds, results) => {
-        const resultArrays = resultIndices.map((index) => results[index]);
         const starts = bounds.starts;
         const stops = bounds.stops;
 
         for (let index = 0; index < starts.length; index++) {
             const count = stops[index] - starts[index];
-            for (const result of resultArrays) {
-                result[index] = count;
-            }
+            for (const result of resultIndices) results[result][index] = count;
         }
     };
 }
@@ -344,39 +341,39 @@ function clamp(value, minimum, maximum) {
 }
 
 /**
- * Evaluate one sorted partition. Whole-partition aggregates need only one
- * frame and one result per operation.
+ * Evaluate sorted groups, reusing one result per operation for singletons
+ * and whole-partition aggregates. Copy results before the next evaluation.
  * @template Row
- * @param {ArrayLike<Row> & Iterable<Row>} rows
  * @param {BoundWindow<Row>} plan
  * @param {((a: Row, b: Row) => number) | undefined} comparator
- * @param {unknown[][]} [destination]
  */
-export function evaluateWindow(rows, plan, comparator, destination) {
+export function createWindowEvaluator(plan, comparator) {
     const { outputFields, partitionEvaluators, sharedFrame } = plan;
-    const bounds = sharedFrame
-        ? { starts: [0], stops: [rows.length], peerStarts: [], peerStops: [] }
-        : createPartitionBounds(rows, comparator, plan);
-    const results =
-        destination ??
-        outputFields.map(() => new Array(sharedFrame ? 1 : rows.length));
-    for (const evaluate of partitionEvaluators) evaluate(rows, bounds, results);
-    return results;
-}
+    /** @type {PartitionBounds} */
+    let singleBounds;
+    /** @type {unknown[][]} */
+    let singleResults;
 
-/**
- * Reuse the frame bounds and result columns for single-row groups. The caller
- * must copy the results to the output columns before evaluating the next group.
- * @template Row
- * @param {BoundWindow<Row>} plan
- */
-export function createSingletonWindowEvaluator(plan) {
-    const bounds = createPartitionBounds({ length: 1 }, undefined, plan);
-    const results = plan.outputFields.map(() => new Array(1));
-    return (/** @type {Row[]} */ rows) => {
-        for (const evaluate of plan.partitionEvaluators) {
-            evaluate(rows, bounds, results);
+    /** @param {Row[]} rows @param {unknown[][]} [destination] */
+    function evaluate(rows, destination) {
+        let bounds;
+        if (sharedFrame || rows.length === 1) {
+            bounds = singleBounds ??= createPartitionBounds(
+                { length: 1 },
+                undefined,
+                plan
+            );
+            if (sharedFrame) bounds.stops[0] = rows.length;
+            destination ??= singleResults ??= outputFields.map(
+                () => new Array(1)
+            );
+        } else {
+            bounds = createPartitionBounds(rows, comparator, plan);
+            destination ??= outputFields.map(() => new Array(rows.length));
         }
-        return results;
-    };
+        for (const run of partitionEvaluators) run(rows, bounds, destination);
+        return destination;
+    }
+
+    return evaluate;
 }
