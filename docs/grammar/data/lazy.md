@@ -317,6 +317,19 @@ When switching between files at different resolutions, use the same
 parameter in the `url` and `windowSize` expressions. Set `debounce` to
 zero to request each resolution during continuous zoom.
 
+For `"tabix"`, `"vcf"` and `"gff3"`, set `windowCacheSize` to a positive
+integer to reuse decoded records. For example, `"windowCacheSize": 4` keeps
+up to four windows, including the current one. When `windowSize` varies
+with zoom, the cache favors keeping one window per resolution.
+
+With caching enabled, each read includes a margin on either side of the
+viewport. Panning within that window keeps the current data. Returning
+to a cached window skips reading and parsing its records.
+
+Transforms see the entire window, so aggregates can include records outside
+the viewport. Dense windows use more memory. Leave the default of `0` to
+keep fixed windows without a decoded record cache.
+
 ### Parameters
 
 SCHEMA TabixTsvData

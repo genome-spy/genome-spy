@@ -10,7 +10,7 @@ import { getColumn } from "../columnar/fields.js";
 /** @typedef {import("../dataReadout.js").Datum} Datum */
 /** @typedef {import("../columnar/block.js").Block} Block */
 /** @typedef {{file: FileBatch, chunks: readonly (readonly Datum[])[]} | {file: FileBatch, block: Block}} SourceFile */
-/** @typedef {{status: "ready", files: readonly SourceFile[], loadedDomain?: readonly number[], encodeCategories?: boolean} | {status: "pending"} | {status: "failed", error: unknown}} SourcePublication */
+/** @typedef {{status: "ready", files: readonly SourceFile[], loadedDomain?: readonly number[], encodeCategories?: boolean, reuseKey?: object} | {status: "pending"} | {status: "failed", error: unknown}} SourcePublication */
 
 /**
  * Convert an accepted publication, preserving order and physical file identity.
@@ -32,6 +32,7 @@ export function toSourceUpdate(publication, dictionaryHints) {
         : undefined;
     return {
         status: "ready",
+        ...(publication.reuseKey && { reuseKey: publication.reuseKey }),
         table: [
             {
                 key: null,

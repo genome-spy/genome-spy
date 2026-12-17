@@ -473,7 +473,82 @@ describe("TabixSource", () => {
         ]);
     });
 
-    it("reuses cached handles when template values are sorted", async () => {
+    it("keeps a covered publication and replays recent windows on backtracking", async () => {
+        vi.useFakeTimers();
+        vi.stubGlobal("window", { setTimeout, clearTimeout });
+        const source = new TabixTsvSource(
+            {
+                url: "variants/ovarian.vcf.gz",
+                windowSize: 160,
+                windowCacheSize: 2,
+                debounceMode: "window",
+            },
+            /** @type {any} */ (createViewStub())
+        );
+        onTestFinished(() => source.dispose());
+        const publications = captureSource(source);
+
+        /** @param {number[]} domain */
+        const pan = async (domain) => {
+            source.onDomainChanged(domain);
+            await vi.runAllTimersAsync();
+            await vi.dynamicImportSettled();
+        };
+        await pan([100, 180]);
+        const first = source.getLoadedDomain();
+        const end = first[1];
+        expect(end).toBeGreaterThan(180);
+
+        // A queued replacement also covers the return trip. Keep the original.
+        source.onDomainChanged([end - 30, end + 1]);
+        await pan([end - 30, end - 1]);
+        expect(publications.map((p) => p.status)).toEqual(["pending", "ready"]);
+        expect(requestedIntervals).toHaveLength(1);
+
+        linesByUrl.clear();
+        await pan([400, 480]);
+        expect(readSourceRows(publications)).toEqual([]);
+        await pan([110, 170]);
+        expect(source.getLoadedDomain()).toEqual(first);
+        expect(readSourceRows(publications)).toMatchObject([{ value: "A" }]);
+        expect(requestedIntervals).toHaveLength(2);
+
+        await pan([700, 780]);
+        await pan([400, 480]);
+        expect(requestedIntervals).toHaveLength(4);
+    });
+
+    it("keeps the overview while replacing detail windows at the same resolution", async () => {
+        vi.useFakeTimers();
+        vi.stubGlobal("window", { setTimeout, clearTimeout });
+        const view = createViewStub();
+        const size = view.paramRuntime.allocateSetter("size", 1000);
+        const source = new TabixTsvSource(
+            {
+                url: "variants/ovarian.vcf.gz",
+                windowSize: { expr: "size" },
+                windowCacheSize: 2,
+            },
+            /** @type {any} */ (view)
+        );
+        onTestFinished(() => source.dispose());
+        const publications = captureSource(source);
+        await source.requestInterval([0, 1000]);
+        const overview = publications.at(-1);
+        size(100);
+        await vi.runAllTimersAsync();
+        source.onDomainChanged([500, 600]);
+        await vi.runAllTimersAsync();
+        size(1000);
+        await vi.runAllTimersAsync();
+        expect(requestedIntervals).toHaveLength(3);
+        const replay = publications.at(-1);
+        assert(overview.status === "ready" && replay.status === "ready");
+        expect(overview.reuseKey).toBeDefined();
+        expect(replay.reuseKey).toBe(overview.reuseKey);
+    });
+
+    it("reuses handles but respects file order in cached windows", async () => {
         vi.useFakeTimers();
         vi.stubGlobal("window", {
             setTimeout,
@@ -485,6 +560,7 @@ describe("TabixSource", () => {
             /** @type {any} */ ({
                 type: "tabix",
                 debounceMode: "domain",
+                windowCacheSize: 2,
                 url: {
                     template: "variants/{cancer}.vcf.gz",
                     values: { expr: "visibleCancers" },
@@ -494,7 +570,11 @@ describe("TabixSource", () => {
             /** @type {any} */ (view)
         );
 
-        await source.requestInterval([0, 100]);
+        onTestFinished(() => source.dispose());
+        const publications = captureSource(source);
+        source.onDomainChanged([0, 100]);
+        await vi.runAllTimersAsync();
+        await vi.dynamicImportSettled();
 
         expect(openedUrls).toEqual([
             "variants/ovarian.vcf.gz",
@@ -511,6 +591,18 @@ describe("TabixSource", () => {
         ]);
         expect(requestedIntervals).toHaveLength(4);
         expect(source.isDataReadyForDomain({ x: [0, 100] })).toBe(true);
+        expect(readSourceRows(publications)).toMatchObject([
+            { value: "B" },
+            { value: "A" },
+        ]);
+
+        view.setVisibleCancers(["ovarian", "breast"]);
+        await vi.runAllTimersAsync();
+        expect(requestedIntervals).toHaveLength(4);
+        expect(readSourceRows(publications)).toMatchObject([
+            { value: "A" },
+            { value: "B" },
+        ]);
     });
 
     it("treats maxValues overflow as an empty completed lazy source", async () => {
