@@ -190,22 +190,17 @@ export function createBin(
                 starts[code] = grid.edge(grid.first + code - 1);
                 ends[code] = grid.edge(grid.first + code);
             }
-            return {
-                ...block,
-                columns: {
-                    ...block.columns,
-                    [lower]: dictionaryColumn(codes, starts),
-                    [upper]: dictionaryColumn(codes, ends),
-                },
-            };
-        }
-        if (!block.selection) {
+        } else if (!block.selection) {
             markDenseColumn(starts);
             markDenseColumn(ends);
         }
         return {
             ...block,
-            columns: { ...block.columns, [lower]: starts, [upper]: ends },
+            columns: {
+                ...block.columns,
+                [lower]: codes ? dictionaryColumn(codes, starts) : starts,
+                [upper]: codes ? dictionaryColumn(codes, ends) : ends,
+            },
         };
     }
 

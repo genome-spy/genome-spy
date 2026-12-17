@@ -78,3 +78,5 @@ newly attached branch can still read a cached dictionary until Bin runs again.
 After review, a local run over 516,000 repeated penguin records took 8.8 ms with
 shared codes and 20.5 ms with dense edges for binning, filtering, and
 aggregation together.
+
+The trimming pass shares one block publication for dense and coded edges.
