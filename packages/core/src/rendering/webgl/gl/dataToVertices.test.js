@@ -70,11 +70,12 @@ describe("Vertex builders", () => {
         const builder = new PointVertexBuilder({
             encoders: { x: encoder },
             attributes: ["x"],
-            numItems: 5,
+            numItems: 10_001, // Exercise the dense, single-vertex writer.
         });
 
         // The selected field is sufficient for vertex preparation. Materializing
         // a whole record would touch the unused column and fail this check.
+        const block = packRows([{ x: 10 }, { x: "20" }, { x: 30 }]);
         const unused = Array(3);
         Object.defineProperty(unused, 0, {
             get() {
@@ -86,8 +87,8 @@ describe("Vertex builders", () => {
                 key: ["A"],
                 blocks: [
                     {
-                        length: 3,
-                        columns: { x: [10, "20", 30], unused },
+                        ...block,
+                        columns: { ...block.columns, unused },
                         selection: Uint32Array.of(2, 0, 2, 1),
                     },
                     packRows([{ x: 40 }]),
@@ -97,7 +98,7 @@ describe("Vertex builders", () => {
         ]);
 
         builder.addReadout(readout);
-        expect(builder.toArrays().arrays.attr_x.data).toEqual(
+        expect(builder.toArrays().arrays.attr_x.data.slice(0, 5)).toEqual(
             Float32Array.of(30, 10, 30, NaN, 40)
         );
         expect(builder.rangeMap.get(["A"])).toMatchObject({

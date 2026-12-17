@@ -1,11 +1,10 @@
 import { fillAndStrokeChannels } from "../../../marks/markUtils.js";
-import { drawBufferInfo, setBuffersAndAttributes } from "twgl.js";
 import VERTEX_SHADER from "./rect.vertex.glsl";
 import FRAGMENT_SHADER from "./rect.fragment.glsl";
 import COMMON_SHADER from "./rect.common.glsl";
-import { QuadVertexBuilder } from "../gl/dataToVertices.js";
+import QuadStrip from "./quadStrip.js";
 
-import WebGLMark, { spanAttributes } from "./webGlMark.js";
+import { spanAttributes } from "./webGlMark.js";
 import { isValueDef } from "../../../encoder/encoder.js";
 import { cssColorToRgba } from "../../color.js";
 import { getCachedOrCall } from "../../../utils/propertyCacher.js";
@@ -23,10 +22,7 @@ const hatchPatterns = [
     "ringsLarge",
 ];
 
-/**
- * @extends {WebGLMark}
- */
-export default class WebGLRectMark extends WebGLMark {
+export default class WebGLRectMark extends QuadStrip {
     get opaque() {
         return (
             getCachedOrCall(
@@ -137,58 +133,5 @@ export default class WebGLRectMark extends WebGLMark {
             props.shadowColor ?? "black",
             cssColorToRgba
         );
-    }
-
-    /** @param {import("../../../data/dataReadout.js").DataReadout} readout */
-    updateGraphicsData(readout) {
-        const numItems = readout.getItemCount();
-
-        const builder = new QuadVertexBuilder({
-            encoders: this.encoders,
-            attributes: this.getEncodingAttributes(),
-            numItems,
-        });
-
-        builder.addReadout(readout);
-
-        const vertexData = builder.toArrays();
-        this.rangeMap.migrateEntries(vertexData.rangeMap);
-        this.updateBufferInfo(vertexData);
-    }
-
-    /**
-     * @param {import("../../../types/rendering.js").GlobalRenderingOptions} options
-     */
-    prepareRender(options) {
-        const ops = super.prepareRender(options);
-
-        ops.push(() => this.bindOrSetMarkUniformBlock());
-
-        ops.push(() =>
-            setBuffersAndAttributes(
-                this.gl,
-                this.programInfo,
-                this.vertexArrayInfo
-            )
-        );
-
-        return ops;
-    }
-
-    /**
-     * @param {import("../types.js").WebGLMarkRenderingOptions} options
-     */
-    render(options) {
-        const gl = this.gl;
-
-        return this.createRenderCallback((offset, count) => {
-            drawBufferInfo(
-                gl,
-                this.vertexArrayInfo,
-                gl.TRIANGLE_STRIP,
-                count,
-                offset
-            );
-        }, options);
     }
 }

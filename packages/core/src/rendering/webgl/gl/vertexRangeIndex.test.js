@@ -77,27 +77,18 @@ describe("vertexRangeIndex", () => {
     });
 
     test("rejects out-of-order and reversed intervals even within one bin", () => {
-        for (const [x, x2] of [
-            [
-                [2, 1],
-                [4, 3],
-            ],
-            [
-                [1, 2],
-                [4, 1],
-            ],
-        ]) {
-            expect(
-                createVertexRangeIndexer(
-                    10,
-                    [0, 100],
-                    (i) => x[i],
-                    (i) => x2[i],
-                    0,
-                    2
-                )
-            ).toBeUndefined();
-        }
+        /** @param {number[]} x @param {number[]} x2 */
+        const index = (x, x2) =>
+            createVertexRangeIndexer(
+                10,
+                [0, 100],
+                (i) => x[i],
+                (i) => x2[i],
+                0,
+                2
+            );
+        expect(index([2, 1], [4, 3])).toBeUndefined();
+        expect(index([1, 2], [4, 1])).toBeUndefined();
     });
 
     test("decodes split high-precision vertex values", () => {

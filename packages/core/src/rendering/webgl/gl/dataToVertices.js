@@ -58,16 +58,16 @@ function getDenseWriter(accessor) {
             new Function(
                 "data, offset, stride, column, selection, length, normalize",
                 `
-            // WebGL attribute ${nextWriterId++}
-            for (let i = 0; i < length; i++) {
-                const raw = column[selection ? selection[i] : i];
-                const value = +(normalize ? normalize(raw) : raw);
-                data[offset++] = value;
-                if (stride === 6) {
-                    ${"data[offset++] = value;".repeat(5)}
+                // WebGL attribute ${nextWriterId++}
+                for (let i = 0; i < length; i++) {
+                    const raw = column[selection ? selection[i] : i];
+                    const value = +(normalize ? normalize(raw) : raw);
+                    data[offset++] = value;
+                    if (stride === 6) {
+                        ${"data[offset++] = value;".repeat(5)}
+                    }
                 }
-            }
-            `
+                `
             )
         );
         denseWriters.set(accessor, write);
@@ -132,8 +132,6 @@ export class GeometryBuilder {
         this.verticesPerItem = verticesPerItem;
         this.encoders = encoders;
 
-        // Encoders for variable channels
-
         this.variableEncoders =
             /** @type {Record<import("../../../spec/channel.js").Channel, Encoder>} */ (
                 Object.fromEntries(
@@ -184,21 +182,22 @@ export class GeometryBuilder {
                     : undefined);
 
             /** @type {ConvertValue | undefined} */
-            const convert = indexer
-                ? indexer
-                : largeHp
-                  ? (value) => splitLargeHighPrecision(value, largeHpArray)
-                  : packedColor
-                    ? packCssColor
-                    : unscaledEnum
-                      ? getDiscreteRangeMapper(channel)
-                      : undefined;
+            const convert =
+                indexer ??
+                (largeHp
+                    ? (value) => splitLargeHighPrecision(value, largeHpArray)
+                    : packedColor
+                      ? packCssColor
+                      : unscaledEnum
+                        ? getDiscreteRangeMapper(channel)
+                        : undefined);
 
             const attribute = {
                 data: new arrayConstructor(numVertices * numComponents),
                 numComponents,
             };
             this.arrays[attributeName] = attribute;
+
             const path =
                 numVertices > 10_000 &&
                 !convert &&
@@ -249,29 +248,8 @@ export class GeometryBuilder {
             this.xIndexConfig = undefined;
         }
 
-        this.lastOffset = 0;
-
         /** @type {Map<any, RangeEntry>} keep track of facet locations within the vertex array */
         this.rangeMap = new InternMap([], facetKey);
-    }
-
-    /**
-     * Register the vertices written for one facet.
-     *
-     * @param {any} key
-     */
-    registerBatch(key) {
-        const offset = this.lastOffset;
-        const index = this.vertexCount;
-        const size = index - offset;
-        if (size) {
-            this.rangeMap.set(key, {
-                offset,
-                count: size,
-                xIndex: this.createXIndex(offset, index),
-            });
-        }
-        this.lastOffset = index;
     }
 
     /**
@@ -283,6 +261,7 @@ export class GeometryBuilder {
         const snapshot = getGeometrySnapshot(readout);
 
         for (const { key, blocks } of snapshot.facets) {
+            const offset = this.vertexCount;
             for (const block of blocks) {
                 const length = rowCount(block);
                 if (!length) continue;
@@ -292,6 +271,7 @@ export class GeometryBuilder {
                     text?.read ??
                     (this.encoders.text &&
                         bindGeometryText(block, this.encoders.text, record));
+
                 /** @type {WriteAttribute[]} */
                 const updaters = [];
                 const selection = block.selection;
@@ -303,6 +283,7 @@ export class GeometryBuilder {
                     field,
                 } of this.#columnAttributes) {
                     const { data, numComponents } = attribute;
+
                     // Fixed-size geometry can expand each dense scalar column independently.
                     // Keep text and stateful conversions in logical row order.
                     const column =
@@ -321,6 +302,7 @@ export class GeometryBuilder {
                         );
                         continue;
                     }
+
                     const readId = bindDictionaryIds(block, accessor, indexer);
                     const read =
                         readId ?? bindColumnarAccessor(block, accessor, record);
@@ -344,10 +326,12 @@ export class GeometryBuilder {
                         });
                     }
                 }
+
                 if (!updaters.length && !readText) {
                     this.vertexCount += length * this.verticesPerItem;
                     continue;
                 }
+
                 this.writeRange(
                     length,
                     (i, start, end) => {
@@ -359,7 +343,13 @@ export class GeometryBuilder {
                         (selection ? (i) => readText(selection[i]) : readText)
                 );
             }
-            this.registerBatch(key ?? undefined);
+            const count = this.vertexCount - offset;
+            if (count)
+                this.rangeMap.set(key ?? undefined, {
+                    offset,
+                    count,
+                    xIndex: this.createXIndex(offset, this.vertexCount),
+                });
         }
     }
 
@@ -481,7 +471,7 @@ export class InstancedStripVertexBuilder extends PointVertexBuilder {
     }
 }
 
-export class TextVertexBuilder extends GeometryBuilder {
+export class TextVertexBuilder extends QuadVertexBuilder {
     /**
      *
      * @param {object} object
@@ -490,7 +480,6 @@ export class TextVertexBuilder extends GeometryBuilder {
      * @param {import("../fonts/bmFontMetrics.js").BMFontMetrics} object.fontMetrics
      * @param {Record<string, any>} object.properties
      * @param {number} object.numCharacters number of characters
-     * @param {boolean} [object.logoLetters]
      */
     constructor({
         encoders,
@@ -499,23 +488,14 @@ export class TextVertexBuilder extends GeometryBuilder {
         properties,
         numCharacters,
     }) {
-        super({
-            encoders,
-            attributes,
-            numVertices: numCharacters * 6,
-            verticesPerItem: 6,
-        });
+        super({ encoders, attributes, numItems: numCharacters });
 
-        this.metadata = fontMetrics;
         this.metrics = fontMetrics;
-
         this.properties = properties;
-
-        const e = encoders;
 
         const channelDef =
             /** @type {import("../../../spec/channel.js").TextDef} */ (
-                e.text.channelDef
+                encoders.text.channelDef
             );
         /** @type {(value: any) => string} */
         this.numberFormat =
@@ -541,8 +521,8 @@ export class TextVertexBuilder extends GeometryBuilder {
         const align = this.properties.align || "left";
         const logoLetters = this.properties.logoLetters ?? false;
 
-        const base = this.metadata.common.base;
-        const scale = this.metadata.common.scaleH; // Assume square textures
+        const base = this.metrics.common.base;
+        const scale = this.metrics.common.scaleH; // Assume square textures
 
         let baseline = -SDF_PADDING;
         switch (this.properties.baseline) {
