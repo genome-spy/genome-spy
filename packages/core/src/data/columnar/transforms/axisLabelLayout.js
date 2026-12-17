@@ -49,11 +49,7 @@ export function createAxisLabelLayout(spec, geometryInput = "axisGeometry") {
                     spec.labelOffset,
                     spec.labelVisible,
                 ]);
-                /** @type {Map<import("../blockRows.js").BlockRow, number>} */
-                const offsets = new Map();
-                /** @type {import("../blockRows.js").BlockRow[]} */
-                const rows = [];
-                layoutAxisLabels(
+                const rows = layoutAxisLabels(
                     spec,
                     geometry.scale,
                     geometry.axisLength,
@@ -66,15 +62,12 @@ export function createAxisLabelLayout(spec, geometryInput = "axisGeometry") {
                         chromLabel,
                         labelWidth,
                         chromLabelWidth,
-                        setOffset(row, offset) {
-                            offsets.set(row, offset);
-                            layout.write(row, 0, offset);
-                        },
-                        offset: (row) => offsets.get(row),
+                        setOffset: (row, offset) =>
+                            layout.write(row, 0, offset),
+                        offset: (row) => layout.read(row, 0),
                         setVisible: (row, visible) =>
                             layout.write(row, 1, visible),
-                    },
-                    { rows, visible: new Set() }
+                    }
                 );
                 return { ...facet, blocks: layout.select(rows) };
             });

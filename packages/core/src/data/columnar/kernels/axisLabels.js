@@ -46,20 +46,11 @@ export function validateAxisLabelLayout(params) {
  * @param {number} axisLength
  * @param {Iterable<Row>} input
  * @param {AxisLabelAccess<Row>} access
- * @param {{ rows: Row[], visible: Set<Scalar>, offsets?: Map<Scalar, number> }} result
+ * @returns {Row[]}
  */
-export function layoutAxisLabels(
-    params,
-    scale,
-    axisLength,
-    input,
-    access,
-    result
-) {
-    const { rows, visible, offsets } = result;
-    rows.length = 0;
-    visible.clear();
-    offsets?.clear();
+export function layoutAxisLabels(params, scale, axisLength, input, access) {
+    /** @type {Row[]} */
+    const rows = [];
 
     const positionAdjustment = getScalePositionAdjustment(scale);
     const scaleValue = /** @type {(value: Scalar) => number} */ (scale);
@@ -147,7 +138,6 @@ export function layoutAxisLabels(
         const encodedOffset =
             params.channel === "x" ? layoutOffset : -layoutOffset;
         access.setOffset(row, encodedOffset);
-        offsets?.set(value, encodedOffset);
     }
 
     const method = getOverlapMethod(params.labelOverlap, scale);
@@ -173,9 +163,14 @@ export function layoutAxisLabels(
               params.labelSeparation
           )
         : candidates;
+
+    /** @type {Set<Scalar>} */
+    const visible = new Set();
     for (const row of visibleRows) visible.add(access.value(row));
     for (const row of rows)
         access.setVisible(row, visible.has(access.value(row)));
+
+    return rows;
 }
 
 /** @param {AxisLabelLayoutParams["labelOverlap"]} method @param {VegaScale} scale */

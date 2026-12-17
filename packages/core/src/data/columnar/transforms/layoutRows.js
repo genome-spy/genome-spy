@@ -33,14 +33,13 @@ export function layoutRows(blocks, names) {
         write(row, field, value) {
             output.get(row.block).lanes[field][row.index] = value;
         },
+        /** @param {BlockRow} row @param {number} field */
+        read(row, field) {
+            return output.get(row.block).lanes[field][row.index];
+        },
         blocks: () => source.map((block) => output.get(block).block),
         /** @param {BlockRow[]} rows */
         select: (rows) =>
-            selectBlockRuns(
-                rows.map(({ block, index }) => ({
-                    block: output.get(block).block,
-                    index,
-                }))
-            ),
+            selectBlockRuns(rows, (block) => output.get(block).block),
     };
 }
