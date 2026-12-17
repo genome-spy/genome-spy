@@ -41,14 +41,57 @@ test("leaves computed keys and nested properties unchecked", () => {
     ).toBeUndefined();
 });
 
-describe("scale helpers in block loops", () => {
+describe("invariant expressions in block loops", () => {
+    test("reuses nested math only for primitive bindings and reached branches", () => {
+        const formula = createFunction(
+            "datum > 0 ? datum + sqrt(hypot(width * 2, height)) : 0"
+        ).createBlockEvaluator("formula");
+        const sqrt = vi.spyOn(Math, "sqrt");
+        try {
+            const inputs = { width: 7.5, height: 20 };
+            formula(inputs, 1, undefined);
+            expect(sqrt).not.toHaveBeenCalled();
+            const result = formula(inputs, 3, undefined);
+            expect(sqrt).toHaveBeenCalledTimes(1);
+            expect(result).toEqual(Float64Array.of(0, 6, 7));
+        } finally {
+            sqrt.mockRestore();
+        }
+
+        let n = 0;
+        const width = { valueOf: () => ++n };
+        const output = formula({ width, height: 0 }, 3, undefined);
+        expect(output).toEqual(Float64Array.of(0, 1 + Math.sqrt(2), 4));
+    });
+
+    test("keeps dynamic property reads and volatile arguments inside the loop", () => {
+        let n = 0;
+        const options = {
+            get size() {
+                return ++n;
+            },
+        };
+        const formula = createFunction(
+            "hypot(options.size) + hypot(random())"
+        ).createBlockEvaluator("formula");
+        const random = vi.spyOn(Math, "random").mockReturnValue(0);
+        try {
+            expect(formula({ options }, 3, undefined)).toEqual(
+                Float64Array.of(1, 2, 3)
+            );
+            expect(random).toHaveBeenCalledTimes(3);
+        } finally {
+            random.mockRestore();
+        }
+    });
+
     test("reuses a range span across rows and refreshes it for each block", () => {
         const x = createFakeScaleResolution([0, 1], (value) => value);
         const reads = vi.spyOn(x, "getScale");
         const helpers = {};
         // Column lowering uses datum as the physical row index.
         const formula = createFunction(
-            "values[datum] * span(range('x')) / width + offset",
+            "values[datum] * (span(range('x')) / width) + offset",
             helpers,
             { resolveScaleResolution: () => x }
         ).createBlockEvaluator("formula");
@@ -125,7 +168,7 @@ describe("scale helpers in block loops", () => {
         const reads = vi.spyOn(x, "getScale");
         const helpers = {};
         const formula = createFunction(
-            "bandstep('x', width) + bandstep('x', extents[datum])",
+            "bandstep('x', max(0, width - 1)) + bandstep('x', extents[datum])",
             helpers,
             { resolveScaleResolution: () => x }
         ).createBlockEvaluator("formula");

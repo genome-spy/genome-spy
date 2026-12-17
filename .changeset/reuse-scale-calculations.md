@@ -4,5 +4,8 @@
 
 <!-- category: improvement -->
 
-Speed up formula and filter transforms that repeatedly calculate scale spans,
-check whether values fall within the visible domain, or read the zoom level.
+Speed up formula and filter transforms that repeat the same scale or math
+calculations across rows.
+
+For example, expressions can reuse a scale span, a viewport domain in
+`inrange()`, or a distance calculated with `hypot()` from parameters.
