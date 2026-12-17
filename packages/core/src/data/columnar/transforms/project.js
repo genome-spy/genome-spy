@@ -1,11 +1,5 @@
-import { mapBlocks, physicalIndex, rowCount } from "../block.js";
-import {
-    bindField,
-    fieldPath,
-    findColumnPath,
-    firstMissingCell,
-    requireColumn,
-} from "../fields.js";
+import { mapBlocks } from "../block.js";
+import { fieldPath, requireColumn } from "../fields.js";
 
 /**
  * @param {{fields?: readonly string[], as?: readonly string[], exclude?: readonly string[]}} spec
@@ -56,31 +50,10 @@ export function createProject({ fields, as, exclude }, locate = fieldPath) {
         run(input) {
             return mapBlocks(input, (block) => {
                 const columns = Object.fromEntries(
-                    paths.map((path, i) => {
-                        if (path.length === 1)
-                            return [
-                                names[i],
-                                requireColumn(block, path[0], path.diagnostic),
-                            ];
-
-                        const existing = findColumnPath(block, path);
-                        if (
-                            existing &&
-                            firstMissingCell(block, existing) === undefined
-                        )
-                            return [names[i], existing];
-                        const read = bindField(block, path);
-                        const column = new Array(block.length);
-                        for (
-                            let j = 0, count = rowCount(block);
-                            j < count;
-                            j++
-                        ) {
-                            const row = physicalIndex(block, j);
-                            column[row] = read(row);
-                        }
-                        return [names[i], column];
-                    })
+                    paths.map((path, i) => [
+                        names[i],
+                        requireColumn(block, path),
+                    ])
                 );
                 return { ...block, columns };
             });

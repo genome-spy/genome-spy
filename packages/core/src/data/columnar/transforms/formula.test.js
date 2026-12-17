@@ -178,7 +178,7 @@ test("preserves holes outside the rows written by a selected Formula", () => {
 
     // A different selection of the same size can expose an unwritten row.
     const changed = { ...output, selection: Uint32Array.of(1) };
-    expect(() => requireColumn(changed, "copy")).toThrow(
+    expect(() => requireColumn(changed, ["copy"])).toThrow(
         'Invalid field "copy"'
     );
 });
