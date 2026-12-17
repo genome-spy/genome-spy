@@ -32,6 +32,7 @@ export function createLinearizeGenomicCoordinate(
     }
     return {
         name: "linearizeGenomicCoordinate",
+        reusable: true,
         parameters: [assembly],
         traceDictionaryInput: (field) =>
             names.includes(field) ? undefined : field,

@@ -1,6 +1,10 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
+import { compileExpression } from "../../paramRuntime/expressionCompiler.js";
 import { packRows } from "./fromRows.js";
 import { Graph } from "./graph.js";
+import { createAggregate } from "./transforms/aggregate.js";
+import { createFormula } from "./transforms/formula.js";
+import { createLookup } from "./transforms/lookup.js";
 import { createValues } from "./transforms/values.js";
 
 /** @param {number} value @returns {import("./graph.js").SourceUpdate} */
@@ -10,6 +14,84 @@ function input(value) {
         table: [{ key: null, blocks: [packRows([{ value }])] }],
     };
 }
+
+test("reuses a returned window until an upstream parameter or side table changes", () => {
+    const graph = new Graph();
+    const source = graph.source("rows");
+    const lookup = graph.source("factors");
+    const offset = graph.parameter("offset", 1);
+    const joined = graph.transform(
+        source,
+        createLookup({ key: "value", values: ["factor"] }),
+        { sides: { lookup } }
+    );
+    const scores = graph.transform(
+        joined,
+        createFormula(
+            { expr: "datum.factor + offset", as: "score" },
+            compileExpression
+        ),
+        { parameters: { offset } }
+    );
+    const sum = createAggregate({
+        fields: ["score"],
+        ops: ["sum"],
+        as: ["total"],
+    });
+    const run = vi.spyOn(sum, "run");
+    const output = graph.collect(graph.transform(scores, sum), "output");
+    const firstKey = {};
+    /** @param {number} factor */
+    const factors = (factor) => {
+        /** @type {import("./block.js").Table} */
+        const table = [
+            { key: null, blocks: [packRows([{ value: 1, factor }])] },
+        ];
+        graph.settle({
+            sources: new Map([[lookup, { status: "ready", table }]]),
+        });
+    };
+    /** @param {object} reuseKey */
+    const publish = (reuseKey) => {
+        graph.settle({
+            sources: new Map([[source, { ...input(1), reuseKey }]]),
+        });
+        const state = graph.read(output);
+        if (state.status !== "ready")
+            throw new Error("Expected a ready aggregate");
+        return state.snapshot;
+    };
+
+    factors(2);
+    const first = publish(firstKey);
+    publish({});
+    const replay = publish(firstKey);
+    expect(replay.revision).toBeGreaterThan(first.revision);
+    expect(replay.readRow(0).total).toBe(3);
+    expect(run).toHaveBeenCalledTimes(2);
+
+    publish({});
+    graph.settle({ parameters: new Map([[offset, 2]]) });
+    expect(publish(firstKey).readRow(0).total).toBe(4);
+    publish({});
+    factors(3);
+    expect(publish(firstKey).readRow(0).total).toBe(5);
+});
+
+test("a replay still evaluates volatile expressions", () => {
+    const graph = new Graph();
+    const source = graph.source("rows");
+    const draw = createFormula(
+        { expr: "random()", as: "draw" },
+        compileExpression
+    );
+    const run = vi.spyOn(draw, "run");
+    graph.collect(graph.transform(source, draw), "output");
+    const sources = new Map([[source, { ...input(1), reuseKey: {} }]]);
+    graph.settle({ sources });
+    graph.settle({ sources });
+    expect(run).toHaveBeenCalledTimes(2);
+});
 
 test("finds unique sources through side relations and produced values", () => {
     const graph = new Graph();

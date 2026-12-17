@@ -425,6 +425,7 @@ export function createAggregate({ groupby = [], fields, ops, as }, location) {
 
     return {
         name: "aggregate",
+        reusable: true,
         dictionaryKey: countKey,
         run: (table) => table.map(aggregateFacet),
     };
