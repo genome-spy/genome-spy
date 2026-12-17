@@ -4,11 +4,14 @@ import createIndexer from "../../../utils/indexer.js";
 import ColumnarReadout from "../../../data/columnarReadout.js";
 import { snapshot } from "../../../data/columnar/collector.js";
 import { packRows } from "../../../data/columnar/fromRows.js";
+import getMetrics from "../fonts/bmFontMetrics.js";
+import latoRegular from "../fonts/Lato-Regular.json" with { type: "json" };
 import { createAccessor } from "../../../encoder/accessor.js";
 import {
     InstancedStripVertexBuilder,
     PointVertexBuilder,
     QuadVertexBuilder,
+    TextVertexBuilder,
 } from "./dataToVertices.js";
 
 function makeScale() {
@@ -227,6 +230,55 @@ describe("Vertex builders", () => {
         expect(Array.from(builder.toArrays().arrays.attr_x.data)).toEqual([
             0, 65536,
         ]);
+    });
+
+    test("keeps label attributes and ranges aligned when spaces emit no vertices", () => {
+        const metrics = getMetrics(latoRegular);
+        const text = makeEncoder("label");
+        text.scale = undefined;
+        text.branches[0].accessor = createAccessor(
+            "text",
+            { field: "label" },
+            undefined
+        );
+        const x = makeEncoder("x", true);
+        x.scale = { type: "index", domain: () => [0, 2 ** 33] };
+        const builder = new TextVertexBuilder({
+            encoders: { x, text },
+            attributes: ["x"],
+            numCharacters: 5,
+            fontMetrics: metrics,
+            properties: {},
+        });
+
+        builder.addReadout(
+            readyReadout([
+                {
+                    key: ["a"],
+                    blocks: [
+                        packRows([
+                            { x: 1, label: "A B" },
+                            { x: 2, label: " " },
+                        ]),
+                    ],
+                },
+                {
+                    key: ["b"],
+                    blocks: [packRows([{ x: 2 ** 32 + 3, label: "C" }])],
+                },
+            ])
+        );
+
+        const { arrays, rangeMap, vertexCount } = builder.toArrays();
+        expect(vertexCount).toBe(18);
+        expect(rangeMap.get(["b"])).toMatchObject({ offset: 12, count: 6 });
+        expect(arrays.width.data[11]).toBeCloseTo(metrics.measureWidth("A B"));
+        expect(
+            arrays.vertexCoord.data[12] - arrays.vertexCoord.data[0]
+        ).toBeCloseTo(metrics.measureWidth("A "));
+        expect(arrays.attr_x.data.slice(32, 36)).toEqual(
+            Uint32Array.of(2 ** 20, 3, 2 ** 20, 3)
+        );
     });
 
     test.each([2, 2000])(
