@@ -68,3 +68,50 @@ WebGL errors separately. Exercise a many-sample App heatmap based on
 Core and App tests, browser checks, static and release checks. Get independent
 final review, address findings, trim production lines and benchmark the final
 code. Record discarded experiments before merge.
+
+## Outcome
+
+The branch implements all four milestones. Dense writes took two commits. A
+shared loop improved throughput, then V8 reported four wrong-map deoptimizations
+as the input storage changed. Giving each accessor its own cached loop improved
+large replacements further. The original 10,000-vertex threshold keeps
+compilation off the small-data path. No new instanced draws remain. The original
+link and ribbon delegates still use their existing paths.
+
+Discarded the separate Uint32Array loop in favor of the faster per-accessor
+writer. Removing equal-interval grouping after the stride change showed no clear
+win. Kept grouping and deferred a single-bin special case. Indexing was down to
+about 9% of samples after the stride change and further specialization would
+duplicate validation and boundary logic.
+
+### Final measurements
+
+Warm replacement medians in milliseconds on Chrome 159, Apple M5, ANGLE Metal.
+Each cell compares local master `7774dd414` with `cf69a9efe`. The first timing
+ends after submitting buffer updates. The second includes the WebGL fence and
+its polling overhead. MB uses decimal units.
+
+| Workload       | Mark rows | Replays | Submission (ms) |   Fence (ms) |     Upload (MB) |
+| -------------- | --------: | ------: | --------------: | -----------: | --------------: |
+| HG002          |    37,625 |     180 |       5.6 → 2.0 |    6.3 → 2.6 |     5.82 → 5.32 |
+| Short BAM      |   379,700 |      90 |     61.0 → 20.7 |  61.6 → 21.3 |   60.24 → 53.67 |
+| Long BAM       |   780,589 |      70 |    118.5 → 47.6 | 119.1 → 48.2 | 119.19 → 114.34 |
+| SampleView CNV |   100,000 |      90 |      8.55 → 2.9 |    9.2 → 3.5 |     9.60 → 9.60 |
+
+The App fixture used the copy-number example with 500 synthetic samples, 200
+segments per sample, a quantitative x scale and no aggregate panel. The last
+facet started at vertex 598,800. These measurements cover buffer replacement
+only. They do not measure startup, dataflow or frame rate.
+
+All retained attribute bytes, capacities, facet ranges and indexed queries
+matched, including BAM mapping quality changes to 46, 54 and 0. Settled chart
+pixels matched on all four workloads. Only the App toolbar differed between
+servers. No WebGL errors were observed.
+
+Independent review led to an all-dense point test across selected and unselected
+blocks. The simplification pass consolidated the quad strip delegates and
+removed duplicate text and facet bookkeeping. Core production JavaScript changed
+by +247/−432 non-comment lines versus master, excluding tests, declarations,
+GLSL and blank lines. Verification passed with 233 unit tests, 11 WebGL browser
+tests, four example smoke checks, Core and App type checks, lint, formatting and
+release checks.
