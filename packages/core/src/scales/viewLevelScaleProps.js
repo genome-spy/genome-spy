@@ -1,4 +1,5 @@
 import { isDiscrete } from "vega-scale";
+import { isRibbonEndChannel } from "../encoder/encoder.js";
 import ScaleResolution from "./scaleResolution.js";
 import { VISIT_SKIP } from "../view/view.js";
 import { visitNonChromeViews } from "../view/viewSelectors.js";
@@ -34,6 +35,11 @@ export function mapViewLevelScaleProps(root) {
         }
 
         for (const [channel, props] of Object.entries(scales)) {
+            if (isRibbonEndChannel(channel)) {
+                throw new Error(
+                    `${channel} inherits its scale from the interval start.`
+                );
+            }
             mappings.push(
                 mapViewLevelScaleDeclaration(
                     view,

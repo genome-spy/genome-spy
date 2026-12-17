@@ -239,6 +239,30 @@ function buildGenomicRowsForAxis(
     if (mode === "disabled") return result;
 
     const secondAxis = SECONDARY_AXIS[axis];
+    if (mark.encoders?.[`${axis}End`]) {
+        for (const start of [axis, secondAxis]) {
+            const end = /** @type {const} */ (`${start}End`);
+            const first = readLocusCoordinate(mark, start, datum, true);
+            const last = readLocusCoordinate(mark, end, datum, true);
+            if (!first || !last) continue;
+            if (first.field) usedLinearizedFields.add(first.field);
+            if (last.field) usedLinearizedFields.add(last.field);
+            const genome = getGenome(mark, start);
+            const a = first.value,
+                b = last.value;
+            rows.push({
+                key: start === axis ? "Source" : "Target",
+                value:
+                    a === b
+                        ? genome.formatLocus(a)
+                        : genome.formatInterval([
+                              Math.min(a, b),
+                              Math.max(a, b),
+                          ]) + (a > b ? " ←" : " →"),
+            });
+        }
+        return result;
+    }
     const secondScale = mark.encoders?.[secondAxis]?.scale;
     const separate = secondScale && mark.encoders[axis]?.scale !== secondScale;
     const primary = readLocusCoordinate(mark, axis, datum);
@@ -425,17 +449,20 @@ function detectEndpointOrdinal(fieldName) {
 
 /**
  * @param {import("../marks/mark.js").default} mark
- * @param {"x" | "x2" | "y" | "y2"} channel
+ * @param {import("../spec/channel.js").PositionalChannel} channel
  * @param {Record<string, any>} datum
+ * @param {boolean} [includeConstant] A fixed ribbon boundary still defines its interval.
  * @returns {{ value: number, field?: string } | undefined}
  */
-function readLocusCoordinate(mark, channel, datum) {
+function readLocusCoordinate(mark, channel, datum, includeConstant = false) {
     const encoder = mark.encoders?.[channel];
     if (encoder?.scale?.type !== "locus") {
         return;
     }
 
-    const accessor = getEncoderDataAccessor(encoder);
+    const accessor = includeConstant
+        ? encoder.branches[0].accessor
+        : getEncoderDataAccessor(encoder);
     if (!accessor) {
         return;
     }
@@ -577,9 +604,15 @@ function getConfiguredMode(params, axis) {
  * @param {import("../marks/mark.js").default} mark
  */
 function verifyLinearizationMapping(datum, linearizedField, mapping, mark) {
-    // TODO: This picks a genome by transform channel. In mixed-axis or
-    // mixed-assembly cases, verify against both active genomic axes.
-    const genome = getGenome(mark, mapping.channel);
+    const other = SECONDARY_AXIS[mapping.channel];
+    const onTarget = /** @type {const} */ ([other, `${other}End`]).some(
+        (channel) =>
+            mark.encoders?.[channel] &&
+            getEncoderDataAccessor(mark.encoders[channel])?.fields?.includes(
+                linearizedField
+            )
+    );
+    const genome = getGenome(mark, onTarget ? other : mapping.channel);
     if (!genome) {
         return false;
     }

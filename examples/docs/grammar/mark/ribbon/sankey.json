@@ -1,0 +1,50 @@
+{
+  "description": [
+    "Sankey flows",
+    "Four routes split and merge at three columns of nodes. Each row gives the two intervals for one segment of a route."
+  ],
+
+  "encoding": {
+    "x": { "field": "x", "type": "quantitative", "axis": null },
+    "x2": { "field": "x2" },
+    "y": { "field": "start", "type": "quantitative", "axis": null }
+  },
+
+  "layer": [
+    {
+      "data": {
+        "values": [
+          { "route": "A", "x": 3, "x2": 48, "start": 0, "end": 22, "to": 0, "toEnd": 22 },
+          { "route": "B", "x": 3, "x2": 48, "start": 22, "end": 48, "to": 40, "toEnd": 66 },
+          { "route": "C", "x": 3, "x2": 48, "start": 58, "end": 66, "to": 22, "toEnd": 30 },
+          { "route": "D", "x": 3, "x2": 48, "start": 66, "end": 90, "to": 66, "toEnd": 90 },
+          { "route": "A", "x": 51, "x2": 97, "start": 0, "end": 22, "to": 0, "toEnd": 22 },
+          { "route": "C", "x": 51, "x2": 97, "start": 22, "end": 30, "to": 58, "toEnd": 66 },
+          { "route": "B", "x": 51, "x2": 97, "start": 40, "end": 66, "to": 22, "toEnd": 48 },
+          { "route": "D", "x": 51, "x2": 97, "start": 66, "end": 90, "to": 66, "toEnd": 90 }
+        ]
+      },
+      "mark": { "type": "ribbon", "orient": "horizontal", "opacity": 0.65 },
+      "encoding": {
+        "yEnd": { "field": "end" },
+        "y2": { "field": "to" },
+        "y2End": { "field": "toEnd" },
+        "color": { "field": "route", "type": "nominal", "legend": null }
+      }
+    },
+    {
+      "data": {
+        "values": [
+          { "x": 0, "x2": 3, "start": 0, "end": 48 },
+          { "x": 0, "x2": 3, "start": 58, "end": 90 },
+          { "x": 48, "x2": 51, "start": 0, "end": 30 },
+          { "x": 48, "x2": 51, "start": 40, "end": 90 },
+          { "x": 97, "x2": 100, "start": 0, "end": 48 },
+          { "x": 97, "x2": 100, "start": 58, "end": 90 }
+        ]
+      },
+      "mark": { "type": "rect", "color": "#34455b" },
+      "encoding": { "y2": { "field": "end" } }
+    }
+  ]
+}

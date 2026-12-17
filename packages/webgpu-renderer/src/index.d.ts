@@ -1,4 +1,5 @@
-export type MarkType = "rect" | "point" | "rule" | "link" | "arrow" | "text";
+export type MarkType =
+    "rect" | "point" | "rule" | "link" | "ribbon" | "arrow" | "text";
 export type MarkId = number & { __brand: "MarkId" };
 
 export type ScalarType = "f32" | "u32" | "i32";
@@ -993,6 +994,30 @@ export type LinkChannelName =
 
 export type LinkChannels = Partial<Record<LinkChannelName, ChannelConfigInput>>;
 
+/** Specify xEnd and x2End for vertical ribbons, or yEnd and y2End for horizontal ones.
+ * The two intervals are directed. A reversed correspondence crosses once.
+ * Stroke width is in logical pixels and defaults to zero. */
+export type RibbonChannels = Partial<
+    Record<
+        | Exclude<LinkChannelName, "color" | "size">
+        | "xEnd"
+        | "x2End"
+        | "yEnd"
+        | "y2End"
+        | "fill"
+        | "stroke"
+        | "fillOpacity"
+        | "strokeOpacity"
+        | "strokeWidth",
+        ChannelConfigInput
+    >
+>;
+
+export type RibbonMarkProperties = {
+    /** Diagonal cubic sides (default) or straight segments. */
+    linkShape: "diagonal" | "line";
+};
+
 export type ArrowChannelName =
     /**
      * Opacity of the whole arrow, including repeated heads. Defaults to 1.
@@ -1187,13 +1212,15 @@ export type MarkConfig<T extends MarkType = MarkType> = {
           ? PointChannels
           : T extends "rule"
             ? RuleChannels
-            : T extends "link"
-              ? LinkChannels
-              : T extends "arrow"
-                ? ArrowChannels
-                : T extends "text"
-                  ? TextChannels
-                  : Record<string, ChannelConfigInput>;
+            : T extends "ribbon"
+              ? RibbonChannels
+              : T extends "link"
+                ? LinkChannels
+                : T extends "arrow"
+                  ? ArrowChannels
+                  : T extends "text"
+                    ? TextChannels
+                    : Record<string, ChannelConfigInput>;
 
     /**
      * Number of instances to draw. If omitted, the count is inferred from
@@ -1222,6 +1249,7 @@ export type MarkConfig<T extends MarkType = MarkType> = {
         order?: MarkOrder;
     } & (T extends "link" ? LinkMarkOptions : unknown) &
     (T extends "text" ? TextMarkOptions : unknown) &
+    (T extends "ribbon" ? Partial<RibbonMarkProperties> : unknown) &
     (T extends "arrow" ? ArrowMarkOptions : unknown);
 
 export type RendererOptions = {

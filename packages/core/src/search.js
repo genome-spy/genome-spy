@@ -1,3 +1,4 @@
+import { positionBounds } from "./encoder/positionBounds.js";
 import { getViewRuntime } from "./view/viewRuntime.js";
 import { getEncodingSearchFields } from "./encoder/metadataChannels.js";
 import { copyDatum } from "./data/copyDatum.js";
@@ -259,8 +260,7 @@ function createTargetProjector(unit) {
                 : Infinity;
         projectors.push({
             channel,
-            accessor,
-            accessor2,
+            ...positionBounds(unit.mark, channel, accessor, accessor2),
             resolution,
             extent,
             kind: /** @type {"locus" | "numeric"} */ (

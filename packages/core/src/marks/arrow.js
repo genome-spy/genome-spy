@@ -1,5 +1,5 @@
 import Mark from "./mark.js";
-import { fixFill, fixStroke } from "./markUtils.js";
+import { fillAndStrokeChannels, fixFillAndStroke } from "./markUtils.js";
 import { isChannelDefWithScale } from "../encoder/encoder.js";
 import { fixRuleLikeEncoding } from "./ruleLikeEncoding.js";
 
@@ -13,11 +13,7 @@ export default class ArrowMark extends Mark {
             "y2",
             "x2Offset",
             "y2Offset",
-            "fill",
-            "stroke",
-            "fillOpacity",
-            "strokeOpacity",
-            "strokeWidth",
+            ...fillAndStrokeChannels,
             "size",
             "direction",
         ];
@@ -38,13 +34,7 @@ export default class ArrowMark extends Mark {
             );
         }
 
-        fixStroke(encoding, this.properties.filled);
-        fixFill(encoding, this.properties.filled);
-
-        delete encoding.color;
-        delete encoding.opacity;
-
-        return encoding;
+        return fixFillAndStroke(encoding, this.properties.filled);
     }
 }
 

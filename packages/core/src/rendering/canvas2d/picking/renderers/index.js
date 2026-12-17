@@ -1,3 +1,4 @@
+import { renderRibbonPicking } from "./ribbon.js";
 import {
     resolveLinkFade,
     normalizeLinkArcFade,
@@ -72,6 +73,8 @@ export function renderMarkSoftwarePicking(mark, options) {
         return renderPoint(mark, options);
     } else if (type == "rule" || type == "tick") {
         return renderRule(mark, options);
+    } else if (type == "ribbon") {
+        return renderRibbonPicking(mark, options);
     } else if (type == "link") {
         return renderLink(mark, options);
     } else if (type == "text") {
@@ -91,6 +94,7 @@ export function isSoftwarePickingMarkSupported(mark) {
         type == "point" ||
         type == "rule" ||
         type == "tick" ||
+        type == "ribbon" ||
         type == "link" ||
         type == "text"
     );

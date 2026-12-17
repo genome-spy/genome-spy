@@ -101,6 +101,215 @@ const categories = {
 };
 
 for (const renderer of ["webgl", "webgpu", "canvas"]) {
+    test(`ribbon inversions, exports and zoom in ${renderer}`, async ({
+        playwright,
+        baseURL,
+    }) => {
+        const browser = await launchRendererBrowser(playwright, renderer);
+        try {
+            const page = await browser.newPage();
+            await page.route("**/scale-fixture", (route) =>
+                route.fulfill({
+                    contentType: "text/html",
+                    body: "<div id='host'></div>",
+                })
+            );
+            await page.goto(new URL("/scale-fixture", baseURL).href);
+            const ribbon = globalThis.structuredClone(spec);
+            ribbon.data.values = [{ n: 1, end: 5, target: 18, to: 12 }];
+            ribbon.vconcat[2].encoding.x = {
+                field: "target",
+                type: "quantitative",
+                scale: { domain: [0, 20], nice: false },
+                axis: null,
+            };
+            ribbon.vconcat[1] = {
+                name: "bridge",
+                height: 100,
+                mark: { type: "ribbon", color: "#c02020", opacity: 0.5 },
+                encoding: {
+                    x2End: { field: "to" },
+                    xEnd: { field: "end" },
+                    x: { field: "n", scale: { neighbor: "above" } },
+                    x2: { field: "target", scale: { neighbor: "below" } },
+                },
+            };
+            await page.evaluate(launchBrowserFixture, {
+                spec: ribbon,
+                renderer,
+            });
+            const picks = (points) =>
+                page.evaluate(async (points) => {
+                    const view = globalThis.browserFixture.views.get({
+                        scope: [],
+                        view: "bridge",
+                    });
+                    return Promise.all(
+                        points.map(async ([x, y]) => {
+                            const pick = await view.marks.pick({ x, y });
+                            return pick.status === "hit"
+                                ? pick.hit.datum.n
+                                : null;
+                        })
+                    );
+                }, points);
+            // Both lobes belong to one datum, with empty wedges around the pinch.
+            await expect
+                .poll(() =>
+                    picks([
+                        [90, 30],
+                        [225, 110],
+                        [105, 70],
+                        [195, 70],
+                    ])
+                )
+                .toEqual([1, 1, null, null]);
+            const alpha = (points) =>
+                page.evaluate(async (points) => {
+                    const { blob } =
+                        await globalThis.browserFixture.imageExport.raster({
+                            background: null,
+                            pixelRatio: 1,
+                        });
+                    const image = await globalThis.createImageBitmap(blob);
+                    const ctx = new globalThis.OffscreenCanvas(
+                        image.width,
+                        image.height
+                    ).getContext("2d");
+                    ctx.drawImage(image, 0, 0);
+                    return points.map(
+                        ([x, y]) => ctx.getImageData(x, y, 1, 1).data[3]
+                    );
+                }, points);
+            const [inside, outside] = await alpha([
+                [90, 30],
+                [105, 70],
+            ]);
+            expect(inside).toBeCloseTo(128, -1);
+            expect(outside).toBe(0);
+            const hybrid = await page.evaluate(async () => {
+                const result = await globalThis.browserFixture.imageExport.svg({
+                    rasterization: { maxVectorInstances: 0 },
+                });
+                return result.rasterized.some((run) =>
+                    run.targets.some((target) => target.markType === "ribbon")
+                );
+            });
+            expect(hybrid).toBe(true);
+            await page.evaluate(async () => {
+                const root = globalThis.browserFixture.debug.getViewRoot();
+                await root
+                    .findDescendantByName("upper")
+                    .getScaleResolution("x")
+                    .zoomTo([2, 7], { renderImmediately: true });
+            });
+            await expect
+                .poll(() =>
+                    picks([
+                        [10, 30],
+                        [225, 110],
+                    ])
+                )
+                .toEqual([1, 1]);
+
+            const mountRibbon = async (unit) => {
+                await page.goto(new URL("/scale-fixture", baseURL).href);
+                await page.evaluate(launchBrowserFixture, {
+                    renderer,
+                    spec: {
+                        name: "bridge",
+                        width: 200,
+                        height: 100,
+                        padding: 0,
+                        ...unit,
+                    },
+                });
+            };
+
+            // With stroke only, the clipped interior must miss.
+            await mountRibbon({
+                data: { values: [{ n: -2, end: 6 }] },
+                mark: {
+                    type: "ribbon",
+                    orient: "horizontal",
+                    linkShape: "line",
+                    filled: false,
+                    strokeWidth: 6,
+                },
+                encoding: {
+                    y: {
+                        field: "n",
+                        type: "quantitative",
+                        scale: { domain: [0, 10], nice: false },
+                        axis: null,
+                    },
+                    yEnd: { field: "end" },
+                    y2: { field: "n" },
+                    y2End: { field: "end" },
+                },
+            });
+            await expect
+                .poll(() =>
+                    picks([
+                        [100, 40],
+                        [100, 65],
+                    ])
+                )
+                .toEqual([-2, null]);
+
+            // A thick, shallow curve can reach the top edge far from either cap.
+            await mountRibbon({
+                width: 800,
+                height: 40,
+                data: { values: [{ n: 1 }] },
+                mark: { type: "ribbon", filled: false, strokeWidth: 20 },
+                encoding: {
+                    x: { value: 0.05 },
+                    xEnd: { value: 0.1 },
+                    x2: { value: 0.8 },
+                    x2End: { value: 0.85 },
+                },
+            });
+            const samples = [
+                [140, 3],
+                [580, 37],
+                [140, 35],
+            ];
+            await expect.poll(() => picks(samples)).toEqual([1, 1, null]);
+            expect(await alpha(samples)).toEqual([255, 255, 0]);
+
+            // A genomic end can remain visible when both starts lie outside the x index.
+            const base = 2_000_000_000;
+            await mountRibbon({
+                data: { values: [{ n: base - 30, end: base + 6 }] },
+                mark: "ribbon",
+                encoding: {
+                    x: {
+                        field: "n",
+                        type: "index",
+                        scale: { domain: [base, base + 9], zoom: true },
+                        axis: null,
+                    },
+                    xEnd: { field: "end" },
+                    x2: { field: "n" },
+                    x2End: { field: "end" },
+                },
+            });
+            await expect
+                .poll(() =>
+                    picks([
+                        [117, 50],
+                        [124, 50],
+                    ])
+                )
+                .toEqual([base - 30, null]);
+        } finally {
+            await browser.close();
+        }
+    });
+}
+
+for (const renderer of ["webgl", "webgpu", "canvas"]) {
     test(`mixed endpoints render and pick after zoom in ${renderer}`, async ({
         playwright,
         baseURL,

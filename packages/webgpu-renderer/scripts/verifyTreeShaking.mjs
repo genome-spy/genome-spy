@@ -1,5 +1,6 @@
 /* global console */
 
+import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -15,34 +16,10 @@ const packageRoot = path.resolve(
 );
 const packageName = "@genome-spy/webgpu-renderer";
 
-const publicEntries = new Map([
-    ["", "src/index.js"],
-    ["debug", "src/debug.js"],
-    ["fonts/default", "src/fonts/defaultFont.js"],
-    ["fonts/truetype", "src/fonts/trueTypeFont.js"],
-    ["high-precision", "src/utils/highPrecision.js"],
-    ["scale-authoring", "src/marks/scales/scale-authoring.js"],
-    ["marks/arrow", "src/marks/arrow.js"],
-    ["marks/link", "src/marks/link.js"],
-    ["marks/point", "src/marks/point.js"],
-    ["marks/rect", "src/marks/rect.js"],
-    ["marks/rule", "src/marks/rule.js"],
-    ["marks/text", "src/marks/text.js"],
-    ["scales/band", "src/scales/band.js"],
-    ["scales/index", "src/scales/index.js"],
-    ["scales/identity", "src/scales/identity.js"],
-    ["scales/linear", "src/scales/linear.js"],
-    ["scales/log", "src/scales/log.js"],
-    ["scales/ordinal", "src/scales/ordinal.js"],
-    ["scales/pow", "src/scales/pow.js"],
-    ["scales/quantize", "src/scales/quantize.js"],
-    ["scales/sqrt", "src/scales/sqrt.js"],
-    ["scales/symlog", "src/scales/symlog.js"],
-    ["scales/threshold", "src/scales/threshold.js"],
-]);
-
 const fixtures = [
     "rendererOnly",
+    "ribbon",
+    "link",
     "pointLinear",
     "pointOrdinal",
     "customIdentityMark",
@@ -50,20 +27,6 @@ const fixtures = [
     "fontDefault",
     "textCustomFont",
 ];
-
-function resolveSelfImport(source) {
-    if (source === packageName) {
-        return path.join(packageRoot, publicEntries.get(""));
-    }
-    if (source.startsWith(`${packageName}/`)) {
-        const subpath = source.slice(packageName.length + 1);
-        const entry = publicEntries.get(subpath);
-        if (entry) {
-            return path.join(packageRoot, entry);
-        }
-    }
-    return null;
-}
 
 function resolveAssetImport(source, importer) {
     if (!importer || !source.startsWith(".")) {
@@ -76,9 +39,8 @@ function resolveAssetImport(source, importer) {
 const resolver = {
     name: "webgpu-renderer-package-resolver",
     resolveId(source, importer) {
-        const selfImport = resolveSelfImport(source);
-        if (selfImport) {
-            return selfImport;
+        if (source === packageName || source.startsWith(packageName + "/")) {
+            return fileURLToPath(import.meta.resolve(source));
         }
 
         const assetImport = resolveAssetImport(source, importer);
@@ -151,6 +113,17 @@ async function bundleFixture(name) {
 }
 
 function assertTreeShaking(result) {
+    if (result.name === "ribbon" || result.name === "link") {
+        // Marks that share span channels must still bundle independently.
+        const programs = Array.from(result.modules).filter((id) =>
+            /^src\/marks\/programs\/[^/]+Program\.js$/.test(id)
+        );
+        assert.deepEqual(programs, [
+            `src/marks/programs/${result.name}Program.js`,
+        ]);
+        return;
+    }
+
     if (result.name === "fontTrueType") {
         for (const id of [
             "src/fonts/trueTypeFont.js",
@@ -230,6 +203,7 @@ function assertTreeShaking(result) {
 
     const forbidden = [
         "src/marks/programs/rectProgram.js",
+        "src/marks/programs/ribbonProgram.js",
         "src/marks/programs/ruleProgram.js",
         "src/marks/programs/linkProgram.js",
         "src/marks/programs/textProgram.js",

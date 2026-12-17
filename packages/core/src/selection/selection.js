@@ -3,6 +3,7 @@ import { UNIQUE_ID_KEY } from "../data/columnar/kernels/identifierAllocator.js";
 import {
     getSecondaryChannel,
     isPrimaryPositionalChannel,
+    isRibbonEndChannel,
 } from "../encoder/encoder.js";
 import { validateParameterName } from "../paramRuntime/paramUtils.js";
 import { field } from "../utils/field.js";
@@ -211,7 +212,13 @@ export function makeSelectionTestExpression(params, selection) {
             return `${bounds} ? (isNumber(${input}) && isFinite(${input}) && ${bounds}[0] < ${bounds}[1] && ${bounds}[0] <= ${input} && ${input} < ${bounds}[1]) : ${empty}`;
         }
 
-        const primaryChannelsInConfig = Object.keys(fields).filter(
+        const channels = Object.keys(fields);
+        if (channels.some(isRibbonEndChannel)) {
+            throw new Error(
+                "Interval filter fields can only map x, x2, y and y2."
+            );
+        }
+        const primaryChannelsInConfig = channels.filter(
             isPrimaryPositionalChannel
         );
 

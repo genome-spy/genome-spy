@@ -1,5 +1,9 @@
 import Mark from "./mark.js";
-import { fixCoveragePositional, fixFill, fixStroke } from "./markUtils.js";
+import {
+    fixCoveragePositional,
+    fillAndStrokeChannels,
+    fixFillAndStroke,
+} from "./markUtils.js";
 import { isNestedDiscreteOffsetDef } from "../encoder/encoder.js";
 
 /** @extends {Mark<import("../spec/mark.js").RectProps>} */
@@ -12,11 +16,7 @@ export default class RectMark extends Mark {
             "y2",
             "x2Offset",
             "y2Offset",
-            "fill",
-            "stroke",
-            "fillOpacity",
-            "strokeOpacity",
-            "strokeWidth",
+            ...fillAndStrokeChannels,
         ];
     }
 
@@ -41,10 +41,6 @@ export default class RectMark extends Mark {
             isNestedDiscreteOffsetDef(encoding.yOffset)
         );
 
-        fixStroke(encoding, this.properties.filled);
-        fixFill(encoding, this.properties.filled);
-        delete encoding.color;
-        delete encoding.opacity;
-        return encoding;
+        return fixFillAndStroke(encoding, this.properties.filled);
     }
 }

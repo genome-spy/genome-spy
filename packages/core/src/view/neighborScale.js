@@ -1,4 +1,6 @@
 import {
+    getAttachmentChannel,
+    isRibbonEndChannel,
     getPrimaryChannel,
     getSecondaryChannel,
     isPositionalChannel,
@@ -42,6 +44,7 @@ export function endpointDirection(encoding, channel) {
         return;
     return (
         neighborScale(def) ??
+        neighborScale(encoding[getAttachmentChannel(channel)]) ??
         neighborScale(encoding[getPrimaryChannel(channel)])
     )?.neighbor;
 }
@@ -70,7 +73,8 @@ export function validateNeighborDefinitions(unit, encoding) {
             !supported ||
             !isPositionalChannel(channel) ||
             !directions.includes(scale.neighbor) ||
-            !["point", "rule", "link", "arrow"].includes(mark) ||
+            !["point", "rule", "link", "arrow", "ribbon"].includes(mark) ||
+            isRibbonEndChannel(channel) ||
             getResolvedTriangleDirection(unit)
         ) {
             throw error(

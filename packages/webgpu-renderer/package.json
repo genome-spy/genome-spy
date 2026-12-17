@@ -16,6 +16,10 @@
       "types": "./src/index.d.ts",
       "default": "./src/index.js"
     },
+    "./marks/ribbon": {
+      "types": "./src/marks/ribbon.d.ts",
+      "default": "./src/marks/ribbon.js"
+    },
     "./marks/link": {
       "types": "./src/marks/link.d.ts",
       "default": "./src/marks/link.js"

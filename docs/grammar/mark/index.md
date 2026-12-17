@@ -66,7 +66,8 @@ a selected axis collapses, before minimum-size expansion. Rules and ticks
 intersect the selected bounds without changing direction; excluded or collapsed
 segments disappear, while horizontal and vertical rules remain valid. Links and
 arrows clamp their endpoints and disappear when both endpoints coincide;
-clamping can change their geometry. Text clamps its anchor or explicit fitting
+clamping can change their geometry. Ribbons clamp all four corners before
+drawing the sides. Text clamps its anchor or explicit fitting
 range; a collapsed range disappears. Glyph-local text offsets, rotation, stroke
 width, caps, and arrowheads are applied after clamping.
 
@@ -129,6 +130,12 @@ cover in the visualization.
 
 `y2`
 : The secondary position on the _y_ axis
+
+##### Ribbon intervals
+
+A [ribbon](ribbon.md) connects two intervals. For a vertical ribbon, `xEnd`
+completes the interval that starts at `x` and `x2End` completes the one that
+starts at `x2`. Horizontal ribbons use `yEnd` and `y2End`.
 
 ##### Offset channels
 

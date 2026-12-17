@@ -1,3 +1,4 @@
+import { positionBounds } from "../encoder/positionBounds.js";
 import { registerViewRuntime } from "./viewRuntime.js";
 import { copyDatum } from "../data/copyDatum.js";
 import runDataTransforms from "../data/runDataTransforms.js";
@@ -1309,8 +1310,7 @@ function createDataReadPredicate(view, scope) {
         );
         constraints.push({
             channel,
-            accessor,
-            accessor2,
+            ...positionBounds(view.mark, channel, accessor, accessor2),
             domain: [
                 Math.min(domain[0], domain.at(-1)),
                 Math.max(domain[0], domain.at(-1)),

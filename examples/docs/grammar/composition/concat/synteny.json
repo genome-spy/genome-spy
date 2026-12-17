@@ -1,0 +1,59 @@
+{
+  "description": [
+    "Synteny between two tracks",
+    "Each ribbon connects one matching block. Block C is reversed in the lower track."
+  ],
+
+  "data": {
+    "values": [
+      { "block": "A", "aStart": 3, "aEnd": 18, "bStart": 8, "bEnd": 44 },
+      { "block": "B", "aStart": 23, "aEnd": 39, "bStart": 49, "bEnd": 68 },
+      { "block": "C", "aStart": 44, "aEnd": 72, "bStart": 103, "bEnd": 75 },
+      { "block": "D", "aStart": 79, "aEnd": 97, "bStart": 109, "bEnd": 131 }
+    ]
+  },
+  "encoding": {
+    "color": { "field": "block", "type": "nominal", "legend": null }
+  },
+
+  "config": { "mark": { "clip": "x" } },
+  "spacing": 0,
+  "resolve": { "scale": { "x": "independent" } },
+  "vconcat": [
+    {
+      "height": 14,
+      "mark": "rect",
+      "encoding": {
+        "x": {
+          "field": "aStart",
+          "type": "quantitative",
+          "scale": { "domain": [0, 100], "zoom": true },
+          "axis": { "orient": "top", "title": "Track A" }
+        },
+        "x2": { "field": "aEnd" }
+      }
+    },
+    {
+      "mark": { "type": "ribbon", "opacity": 0.5 },
+      "encoding": {
+        "x": { "field": "aStart", "scale": { "neighbor": "above" } },
+        "xEnd": { "field": "aEnd" },
+        "x2": { "field": "bStart", "scale": { "neighbor": "below" } },
+        "x2End": { "field": "bEnd" }
+      }
+    },
+    {
+      "height": 14,
+      "mark": "rect",
+      "encoding": {
+        "x": {
+          "field": "bStart",
+          "type": "quantitative",
+          "scale": { "domain": [0, 150], "zoom": true },
+          "axis": { "title": "Track B" }
+        },
+        "x2": { "field": "bEnd" }
+      }
+    }
+  ]
+}

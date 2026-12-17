@@ -1,3 +1,4 @@
+import { renderRibbonSvg } from "./ribbon.js";
 import { renderArrowSvg } from "./arrow.js";
 import { renderLinkSvg } from "./link.js";
 import { renderPointSvg } from "./point.js";
@@ -8,6 +9,7 @@ import { renderLegendGradientSvg } from "../legendGradient.js";
 
 const renderers = new Map([
     ["arrow", renderArrowSvg],
+    ["ribbon", renderRibbonSvg],
     ["link", renderLinkSvg],
     ["point", renderPointSvg],
     ["rect", renderRectSvg],

@@ -7,6 +7,14 @@ import {
     findChannelDefWithScale,
 } from "../encoder/encoder.js";
 
+export const fillAndStrokeChannels = /** @type {const} */ ([
+    "fill",
+    "stroke",
+    "fillOpacity",
+    "strokeOpacity",
+    "strokeWidth",
+]);
+
 // Enumerable symbol survives normalization copies without entering the grammar.
 export const GAP_PEER = Symbol("half-open interval peer");
 
@@ -30,13 +38,26 @@ export function annotateGapPeers(encoding, channel) {
             endpointDirection(encoding, secondary) &&
         ["index", "locus"].includes(primaryDef.type)
     ) {
-        encoding[channel] = inheritSpecOrigin(encoding[channel], {
-            ...encoding[channel],
-            [GAP_PEER]: secondary,
-        });
-        encoding[secondary] = inheritSpecOrigin(encoding[secondary], {
-            ...encoding[secondary],
-            [GAP_PEER]: channel,
+        setGapPeers(encoding, channel, secondary);
+    }
+}
+
+/**
+ * Each boundary needs its partner to resolve the correct side of an index gap.
+ * @param {Encoding} encoding
+ * @param {import("../spec/channel.js").PositionalChannel} start
+ * @param {import("../spec/channel.js").PositionalChannel} end
+ * @param {import("../spec/channel.js").BandMixins} [options]
+ */
+export function setGapPeers(encoding, start, end, options) {
+    for (const channel of [start, end]) {
+        const def = encoding[channel];
+        Object.assign(encoding, {
+            [channel]: inheritSpecOrigin(def, {
+                ...def,
+                ...options,
+                [GAP_PEER]: channel === start ? end : start,
+            }),
         });
     }
 }
@@ -227,13 +248,12 @@ export function applyColorToPaintChannel(encoding, paint) {
  * @param {import("../spec/channel.js").Encoding} encoding
  * @param {boolean} filled
  */
-export function fixStroke(encoding, filled) {
+export function fixFillAndStroke(encoding, filled) {
     if (!encoding.stroke) {
         if (filled) {
             encoding.stroke = { value: null };
         } else {
             applyColorToPaintChannel(encoding, "stroke");
-            // TODO: Whattabout default strokeWidth?
         }
     }
 
@@ -245,21 +265,11 @@ export function fixStroke(encoding, filled) {
         encoding.strokeOpacity = cloneWithSpecOrigin(encoding.opacity);
         setResolutionChannel(encoding.strokeOpacity, "opacity");
     }
-}
 
-/**
- * @param {import("../spec/channel.js").Encoding} encoding
- * @param {boolean} filled
- */
-export function fixFill(encoding, filled) {
     if (isValueDef(encoding.fill) && encoding.fill.value === null) {
         encoding.fillOpacity = { value: 0 };
     } else if (!encoding.fill) {
         applyColorToPaintChannel(encoding, "fill");
-
-        if (!filled && !encoding.fillOpacity) {
-            encoding.fillOpacity = { value: 0 };
-        }
     }
 
     if (!encoding.fillOpacity) {
@@ -270,6 +280,9 @@ export function fixFill(encoding, filled) {
             encoding.fillOpacity = { value: 0 };
         }
     }
+    delete encoding.color;
+    delete encoding.opacity;
+    return encoding;
 }
 
 /**

@@ -93,12 +93,12 @@ the [SELL Promoter–Enhancer Contact example](../examples/genomic-data/sell-pro
 
 ### Marks and interactions
 
-| Marks                   | Coordinate bindings                                                                       |
-| ----------------------- | ----------------------------------------------------------------------------------------- |
-| `raster`                | Bind the column and row [grid dimensions](mark/raster.md#triangle-tracks) to `x` and `y`. |
-| `point`, `text`         | Bind the matrix coordinates of the anchor to `x` and `y`.                                 |
-| `rule`, `arrow`, `link` | Bind the first endpoint to `x` and `y` and the second to `x2` and `y2`.                   |
-| `rect`, `tick`          | Use `projection: null` for frame overlays.                                                |
+| Marks                    | Coordinate bindings                                                                       |
+| ------------------------ | ----------------------------------------------------------------------------------------- |
+| `raster`                 | Bind the column and row [grid dimensions](mark/raster.md#triangle-tracks) to `x` and `y`. |
+| `point`, `text`          | Bind the matrix coordinates of the anchor to `x` and `y`.                                 |
+| `rule`, `arrow`, `link`  | Bind the first endpoint to `x` and `y` and the second to `x2` and `y2`.                   |
+| `rect`, `tick`, `ribbon` | Use `projection: null` for frame overlays.                                                |
 
 Segment marks use their usual stroke, arrowhead, or curve between projected
 endpoints. For raster cells, interval conditions apply to color in triangle

@@ -3,7 +3,7 @@ import clamp from "../utils/clamp.js";
 import Mark from "./mark.js";
 import { getEncoderDataAccessor, isValueDef } from "../encoder/encoder.js";
 import { isExprRef } from "../paramRuntime/paramUtils.js";
-import { fixFill, fixStroke } from "./markUtils.js";
+import { fillAndStrokeChannels, fixFillAndStroke } from "./markUtils.js";
 import { collectAppearanceSelections } from "../selection/selection.js";
 import {
     collectSamplingSelections,
@@ -105,13 +105,9 @@ export default class PointMark extends Mark {
             "size",
             "semanticScore",
             "shape",
-            "strokeWidth",
             "dx",
             "dy",
-            "fill",
-            "stroke",
-            "fillOpacity",
-            "strokeOpacity",
+            ...fillAndStrokeChannels,
             "angle",
         ];
     }
@@ -146,8 +142,7 @@ export default class PointMark extends Mark {
             }
         }
 
-        fixStroke(encoding, this.properties.filled);
-        fixFill(encoding, this.properties.filled);
+        fixFillAndStroke(encoding, this.properties.filled);
 
         if (
             mayHaveLineShape &&
@@ -159,9 +154,6 @@ export default class PointMark extends Mark {
                 encoding.strokeWidth = configuredStrokeWidth;
             }
         }
-
-        delete encoding.color;
-        delete encoding.opacity;
 
         return encoding;
     }

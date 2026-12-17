@@ -304,7 +304,6 @@ export class GeometryBuilder {
 
     toArrays() {
         return {
-            /** @type {Record<string, {data: Uint16Array | Int16Array | Uint32Array | Int32Array | Float32Array, numComponents: number, divisor?: number}>} */
             arrays: this.variableBuilder.arrays,
             /** Number of vertices used */
             vertexCount: this.variableBuilder.vertexCount,
@@ -417,30 +416,13 @@ export class PointVertexBuilder extends GeometryBuilder {
     }
 }
 
-export class LinkVertexBuilder extends GeometryBuilder {
-    /**
-     * @param {object} object
-     * @param {Record<string, Encoder>} object.encoders
-     * @param {string[]} object.attributes
-     * @param {number} [object.numItems ] Number of points if known, uses TypedArray
-     */
-    constructor({ encoders, attributes, numItems = undefined }) {
-        super({
-            encoders,
-            attributes,
-            numVertices: numItems,
-        });
-        this.variableBuilder.configure();
-    }
-
+export class InstancedStripVertexBuilder extends PointVertexBuilder {
     toArrays() {
-        const arrays = this.variableBuilder.arrays;
-
-        // Prepare for instanced rendering
-        for (let a of Object.values(arrays)) {
-            a.divisor = 1;
+        // The WebGL2 fallback advances each buffer by its per-instance stride.
+        for (const attr of Object.values(this.variableBuilder.arrays)) {
+            attr.divisor = 1;
+            attr.stride = attr.numComponents * attr.data.BYTES_PER_ELEMENT;
         }
-
         return super.toArrays();
     }
 }

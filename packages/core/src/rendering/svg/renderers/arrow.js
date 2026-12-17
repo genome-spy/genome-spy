@@ -3,8 +3,7 @@ import {
     visitArrowInstances,
 } from "../../immediate/marks/arrow.js";
 import { createSvgElement } from "../svgElement.js";
-import { toPaintString } from "../../immediate/markEncoding.js";
-import { createSvgAttributeEncoder } from "../svgAttributes.js";
+import { createSvgPaintEncoder } from "../svgAttributes.js";
 import { formatSvgNumber } from "../svgNumber.js";
 
 /**
@@ -16,26 +15,11 @@ export function renderArrowSvg(baseMark, options) {
         baseMark
     );
     const { coords, data, group, viewOpacity, visibleBounds } = options;
-    const encoders =
-        /** @type {Record<string, import("../../../types/encoder.js").Encoder>} */ (
-            mark.encoders
-        );
-    const encodeStyles = createSvgAttributeEncoder(group, {
-        fill: { encoder: encoders.fill, transform: toPaintString },
-        "fill-opacity": {
-            encoder: encoders.fillOpacity,
-            transform: (value) => +value * viewOpacity,
-        },
-        stroke: { encoder: encoders.stroke, transform: toPaintString },
-        "stroke-opacity": {
-            encoder: encoders.strokeOpacity,
-            transform: (value) => +value * viewOpacity,
-        },
-        "stroke-width": {
-            encoder: encoders.strokeWidth,
-            transform: (value) => formatSvgNumber(+value),
-        },
-    });
+    const encodeStyles = createSvgPaintEncoder(
+        group,
+        mark.encoders,
+        viewOpacity
+    );
     group.setAttribute("stroke-linejoin", "miter");
     const properties = resolveArrowProperties(mark);
 

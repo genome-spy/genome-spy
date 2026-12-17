@@ -1,0 +1,81 @@
+{
+  "description": [
+    "Ribbon styles",
+    "The same three ribbons illustrate how fills, strokes and opacity affect overlapping intervals."
+  ],
+
+  "data": {
+    "values": [
+      { "route": "A", "start": 2, "end": 30, "to": 31, "toEnd": 65, "weight": 3 },
+      { "route": "B", "start": 37, "end": 58, "to": 2, "toEnd": 24, "weight": 2 },
+      { "route": "C", "start": 65, "end": 98, "to": 72, "toEnd": 98, "weight": 1 }
+    ]
+  },
+
+  "encoding": {
+    "x": {
+      "field": "start",
+      "type": "quantitative",
+      "scale": { "domain": [0, 100] },
+      "axis": null
+    },
+    "xEnd": { "field": "end" },
+    "x2": { "field": "to" },
+    "x2End": { "field": "toEnd" },
+    "color": {
+      "field": "route",
+      "type": "nominal",
+      "scale": { "range": ["#147e88", "#e88332", "#7861bc"] },
+      "legend": null
+    }
+  },
+
+  "config": { "view": { "discreteHeight": 100 } },
+  "columns": 3,
+  "spacing": 24,
+  "concat": [
+    {
+      "title": "Solid fill",
+      "mark": "ribbon"
+    },
+
+    {
+      "title": "Translucent fill",
+      "mark": { "type": "ribbon", "fillOpacity": 0.5 }
+    },
+
+    {
+      "title": "Outline only",
+      "mark": { "type": "ribbon", "filled": false, "strokeWidth": 2 }
+    },
+
+    {
+      "title": "Contrasting stroke",
+      "mark": {
+        "type": "ribbon",
+        "fillOpacity": 0.7,
+        "stroke": "#17283c",
+        "strokeOpacity": 0.8,
+        "strokeWidth": 1.5
+      }
+    },
+
+    {
+      "title": "Matching stroke",
+      "mark": { "type": "ribbon", "filled": false, "fillOpacity": 0.2, "strokeWidth": 2 }
+    },
+
+    {
+      "title": "Variable stroke width",
+      "mark": { "type": "ribbon", "filled": false, "fillOpacity": 0.2, "linkShape": "line" },
+      "encoding": {
+        "strokeWidth": {
+          "field": "weight",
+          "type": "quantitative",
+          "scale": { "domain": [1, 3], "range": [1, 5] },
+          "legend": null
+        }
+      }
+    }
+  ]
+}

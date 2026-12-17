@@ -50,20 +50,16 @@ test("WebGL uses unscaled arrow directions from fields and datums", async ({
                     hits.push(hit.status);
                 }
             }
-            api.finalize();
             return hits;
         });
     }
 
     await page.evaluate(launchBrowserFixture, { spec });
-    expect(await pickCorners()).toEqual([
-        "hit",
-        "empty",
-        "hit",
-        "hit",
-        "empty",
-        "hit",
-    ]);
+    // A pick can be invalidated while the initial layout settles.
+    await expect
+        .poll(pickCorners)
+        .toEqual(["hit", "empty", "hit", "hit", "empty", "hit"]);
+    await page.evaluate(() => globalThis.browserFixture.finalize());
 
     await page.evaluate(launchBrowserFixture, {
         spec: {
@@ -74,5 +70,6 @@ test("WebGL uses unscaled arrow directions from fields and datums", async ({
             },
         },
     });
-    expect(await pickCorners()).toEqual(Array(6).fill("hit"));
+    await expect.poll(pickCorners).toEqual(Array(6).fill("hit"));
+    await page.evaluate(() => globalThis.browserFixture.finalize());
 });

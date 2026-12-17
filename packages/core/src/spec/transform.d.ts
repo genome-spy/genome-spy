@@ -1,6 +1,6 @@
 import {
-    PositionalChannel,
     PrimaryPositionalChannel,
+    SecondaryPositionalChannel,
     Scalar,
 } from "./channel.js";
 import {
@@ -200,7 +200,12 @@ export interface SelectionFilterParams
      * cover exactly the declared component.
      */
     fields?: Partial<
-        Record<PositionalChannel | CategorySelectionChannel, Field>
+        Record<
+            | PrimaryPositionalChannel
+            | SecondaryPositionalChannel
+            | CategorySelectionChannel,
+            Field
+        >
     >;
 }
 

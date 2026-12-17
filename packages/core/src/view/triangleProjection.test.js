@@ -166,7 +166,7 @@ test.each(/** @type {const} */ (["up", "down"]))(
     }
 );
 
-test.each(/** @type {const} */ (["rect", "tick"]))(
+test.each(/** @type {const} */ (["rect", "tick", "ribbon"]))(
     "a %s in a triangle view must explicitly opt out of projection",
     async (type) => {
         await expect(

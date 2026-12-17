@@ -1,3 +1,4 @@
+import { positionBounds } from "../encoder/positionBounds.js";
 import { isScaleAccessor } from "../encoder/accessor.js";
 import {
     getEncoderAccessors,
@@ -177,8 +178,7 @@ export function getViewportConstraints(
                 const domain = resolution.getDomain();
                 return [domain[0], domain.at(-1)];
             },
-            accessor,
-            ...(accessor2 && { accessor2 }),
+            ...positionBounds(member.view.mark, channel, accessor, accessor2),
             mode,
         });
     }

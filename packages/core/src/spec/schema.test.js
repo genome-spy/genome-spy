@@ -33,6 +33,32 @@ describe("generated core schema", () => {
         expect(validate({ concat: [connector] })).toBe(false);
     });
 
+    test("ribbon end channels inherit their attachment scale", () => {
+        const xEnd = { field: "end" };
+        const spec = { mark: "ribbon", encoding: { xEnd } };
+        expect(validate(spec)).toBe(true);
+        expect(
+            validate({
+                ...spec,
+                encoding: { xEnd: { ...xEnd, scale: { neighbor: "above" } } },
+            })
+        ).toBe(false);
+    });
+
+    test("ribbon boundaries cannot declare scales or map brush fields", () => {
+        const scales = { xEnd: { type: "linear" } };
+        expect(validate({ mark: "ribbon", scales })).toBe(false);
+
+        const filter = {
+            type: "filter",
+            param: "brush",
+            fields: { x: "a", x2: "b" },
+        };
+        expect(validate({ mark: "ribbon", transform: [filter] })).toBe(true);
+        const invalid = { ...filter, fields: { x: "a", xEnd: "b" } };
+        expect(validate({ mark: "ribbon", transform: [invalid] })).toBe(false);
+    });
+
     test("neighbor references belong to positional data encodings", () => {
         const scale = { neighbor: "right" };
         const y2 = { field: "end", scale };

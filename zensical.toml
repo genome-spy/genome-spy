@@ -63,6 +63,7 @@ nav = [
             "grammar/mark/point.md",
             "grammar/mark/raster.md",
             "grammar/mark/rect.md",
+            "grammar/mark/ribbon.md",
             "grammar/mark/rule.md",
             "grammar/mark/tick.md",
             "grammar/mark/text.md",

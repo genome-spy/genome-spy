@@ -7,6 +7,7 @@ import {
     FacetFieldDef,
     NonPositionalChannelWithScale,
     PrimaryPositionalChannel,
+    RibbonEndChannel,
     SelectionPredicateDefinition,
 } from "./channel.js";
 import { MarkProps, MarkType, RuleProps } from "./mark.js";
@@ -309,7 +310,9 @@ export interface ViewSpecBase extends ResolveSpec {
      * error. Expression references in these scale properties use this view's
      * parameter scope and can access parameters declared here or on ancestors.
      */
-    scales?: Partial<Record<ChannelWithScale, Scale>>;
+    scales?: Partial<
+        Record<Exclude<ChannelWithScale, RibbonEndChannel>, Scale>
+    >;
 
     /**
      * Defines properties for axis resolutions used by this view subtree.

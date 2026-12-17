@@ -1,3 +1,4 @@
+import { renderRibbonCanvas } from "./ribbon.js";
 import RasterMark from "../../../marks/raster.js";
 import { renderArrowCanvas } from "./arrow.js";
 import { renderLinkCanvas } from "./link.js";
@@ -32,6 +33,7 @@ export function renderMarkCanvas(mark, options) {
         return 0;
     }
 
+    if (mark.getType() === "ribbon") return renderRibbonCanvas(mark, options);
     if (mark.getType() == "arrow") {
         return renderArrowCanvas(mark, options);
     } else if (mark.getType() == "link") {
