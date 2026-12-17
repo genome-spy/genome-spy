@@ -119,9 +119,9 @@ function findCandidates(nodes) {
  * Use a private tree so ordinary accessors need not retain their AST. The
  * original generator already validated the expression and bound its scales.
  * @param {string} expr
- * @param {ReturnType<typeof import("vega-expression").codegenExpression>} generate
+ * @param {() => ReturnType<typeof import("vega-expression").codegenExpression>} createGenerator
  */
-export default function generateBlockExpression(expr, generate) {
+export default function generateBlockExpression(expr, createGenerator) {
     const tree = /** @type {ReturnType<typeof parseExpression> & {
         visit: (visitor: (node: Node) => void) => void
     }} */ (parseExpression(expr));
@@ -134,8 +134,12 @@ export default function generateBlockExpression(expr, generate) {
 
     /** @type {string[]} */
     const declarations = [];
-    tree.visit((node) => {
-        if (!eligible(node)) return;
+    // Vega accumulates globals during traversal. Keep each candidate's
+    // bindings separate from those of the surrounding expression.
+    const generate = createGenerator();
+
+    /** @param {Node} node */
+    function cache(node) {
         const { code, globals } = generate(node);
         const name = "cached" + declarations.length;
         declarations.push(`let ${name};`);
@@ -152,9 +156,17 @@ export default function generateBlockExpression(expr, generate) {
             raw = `(${name}Safe && ${name} !== undefined ? ${name} : (${name} = ${code}))`;
         }
 
-        // Vega visits children after the parent. Replacing the whole subtree
-        // with generated source skips its descendants and preserves laziness.
-        Object.assign(node, { type: "Literal", raw });
+        return raw;
+    }
+
+    tree.visit((node) => {
+        if (!eligible(node)) return;
+        // A literal stops descent into the selected subtree. Only emit its
+        // source if Vega consumes this argument (e.g. length ignores extras).
+        const original = { ...node };
+        Object.assign(node, { type: "Literal" });
+        Object.defineProperty(node, "raw", { get: () => cache(original) });
     });
-    return { code: generate(tree).code, declarations: declarations.join("\n") };
+    const { code } = createGenerator()(tree);
+    return { code, declarations: declarations.join("\n") };
 }

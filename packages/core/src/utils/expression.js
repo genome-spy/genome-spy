@@ -612,13 +612,14 @@ export default function createFunction(expr, globalObject = {}, context = {}) {
                 if (!optimizeBlock)
                     return compileBlockLoop(generatedCode, errorPrefix, kind);
 
-                const emit = createExpressionCodegen((visit, helper, args) =>
-                    buildScaleHelperCall(visit, helper, args, (channel) =>
-                        scaleCallees.get(helper + ":" + channel)
-                    )
-                );
+                const createGenerator = () =>
+                    createExpressionCodegen((visit, helper, args) =>
+                        buildScaleHelperCall(visit, helper, args, (channel) =>
+                            scaleCallees.get(helper + ":" + channel)
+                        )
+                    );
                 return compileBlockLoop(
-                    generateBlockExpression(expr, emit),
+                    generateBlockExpression(expr, createGenerator),
                     errorPrefix,
                     kind
                 );

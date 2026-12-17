@@ -42,6 +42,14 @@ test("leaves computed keys and nested properties unchecked", () => {
 });
 
 describe("invariant expressions in block loops", () => {
+    test("leaves ignored arguments to Vega helpers unevaluated", () => {
+        // length only consumes its first argument, so no scale is bound.
+        const formula = createFunction(
+            "length('abc', span(range('x'))) + hypot(d, 4)"
+        ).createBlockEvaluator("formula");
+        expect(formula({ d: 3 }, 2, undefined)).toEqual(Float64Array.of(8, 8));
+    });
+
     test("reuses nested math only for primitive bindings and reached branches", () => {
         const formula = createFunction(
             "datum > 0 ? datum + sqrt(hypot(width * 2, height)) : 0"
