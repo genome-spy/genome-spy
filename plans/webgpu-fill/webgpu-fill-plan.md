@@ -86,3 +86,31 @@ Focused Core and renderer unit suites, native GPU tests, package type checks,
 changed-file lint and release checks passed. The changes are confined to
 unpublished WebGPU behavior and need no changeset. Retire this plan before
 merge.
+
+## Second pass on series extraction
+
+Keep the same measurement boundary and correctness checks. This pass includes
+one shared dataflow metadata change. Aggregate owns its complete output arrays
+and can certify them for all readers without changing the table or teaching
+renderers about aggregation. No public API or migration is involved.
+
+1. `perf(core): gather checked u32 values for WebGPU indices and picking` —
+   Extend the existing identity conversion in webGpuMarkData.js to dense
+   numeric values. Preserve selection order, the typed copy and fallbacks for
+   fractions, invalid IDs, normalization and high precision.
+2. `perf(core): scan WebGPU category widths by index` — Keep width promotion
+   across updates and check boundary IDs in webGpuMarkAdapter.js.
+3. `perf(core): certify dense aggregate outputs` — Mark complete columns at
+   publication in aggregate.js. Verify grouped and compact results and
+   downstream field reads, including missing values.
+4. `perf(core): fill WebGPU text with the series writer` — Preserve string,
+   scale, format and null semantics for constant and varying labels. Check
+   selected rows and updates without widening numeric copy behavior to strings.
+5. `perf(core): avoid repeated WebGPU quantitative conversion` — Reuse the
+   known finite-number normalization only for compatible float series. Keep
+   infinity diagnostics and conversions for all other accessors.
+
+Measure each change against its predecessor and keep only demonstrated wins.
+Compare combined CPU and queue times against d5099a74c on all three samples.
+Review independently, address findings, then simplify and count production
+lines. Leave renderer interleaving and x indexing alone given the trial results.
