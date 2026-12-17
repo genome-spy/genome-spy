@@ -39,10 +39,7 @@
         "pos": "start",
         "type": "locus",
         "scale": {
-          "domain": [
-            { "chrom": "chr10", "pos": 82400000 },
-            { "chrom": "chr10", "pos": 92400000 }
-          ]
+          "domain": "chr10:82,400,001-92,400,001"
         },
         "axis": { "grid": true, "chromGrid": true }
       },

@@ -181,41 +181,41 @@ scaling.
 
 #### Specifying the domain
 
-By default, the domain of the locus scale consists of the whole genome. However,
-You can specify a custom domain using either linearized or genomic coordinates.
-A genomic coordinate consists of a chromosome (`chrom`) and an optional position
-(`pos`). The left bound's position defaults to zero, whereas the right bound's
-position defaults to the size of the chromosome. Thus, the chromosomes are
-inclusive.
-
-Two-point locus domains are inclusive and cover both endpoint positions.
-
-For example, chromosomes 3, 4, and 5:
+A locus scale shows the whole genome by default. When writing a spec by hand,
+you can paste a genome-browser range directly into `domain`. Positions in the
+string are **one-based and inclusive**. Thousands separators are optional.
 
 ```json
-[{ "chrom": "chr3" }, { "chrom": "chr5" }]
+{ "domain": "chr3:450,001-950,001" }
 ```
 
-Only the chromosome 3:
+A chromosome name such as `"chr3"` covers the whole chromosome. A single
+position such as `"chr3:1"` covers exactly one base. A range such as
+`"chr3:450,001-chr5:20,000"` includes all of chromosome 4 when the assembly
+orders chromosomes 3, 4 and 5 consecutively.
+
+The string shorthand is for spec authors only. **For programmatic use, supply an
+array of endpoint objects.** Each `pos` is **zero-based and inclusive**. The
+following domain covers the same bases as the first example.
 
 ```json
-[{ "chrom": "chr3" }]
+{
+  "domain": [
+    { "chrom": "chr3", "pos": 450000 },
+    { "chrom": "chr3", "pos": 950000 }
+  ]
+}
 ```
 
-A specific region inside the chromosome 3:
+Omit `pos` on the first endpoint to start at the beginning of a chromosome, or
+on the last endpoint to include its final base. For example,
+`[{ "chrom": "chr3" }, { "chrom": "chr5" }]` spans chromosomes 3 through 5. A
+single object in the array, `[{ "chrom": "chr3" }]`, selects chromosome 3.
 
-```json
-[
-  { "chrom": "chr3", "pos": 1000000 },
-  { "chrom": "chr3", "pos": 2000000 }
-]
-```
-
-Somewhere inside the chromosome 1:
-
-```json
-[1000000, 2000000]
-```
+You can also supply two inclusive linearized positions, such as
+`[1000000, 2000000]`, measured from the start of the genome. An expression that
+defines the domain must return an array. A coordinate string is valid only as a
+literal `domain` value.
 
 #### Example
 

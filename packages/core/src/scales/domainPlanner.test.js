@@ -29,8 +29,6 @@ function rejectUnexpectedSelection(paramName) {
     throw new Error(`Unexpected selection: ${paramName}`);
 }
 
-/** @type {import("./domainPlanner.js").FromComplexInterval} */
-const numericInterval = (interval) => /** @type {number[]} */ (interval);
 const selectionRuntime = new ViewParamRuntime();
 const resolveSelection = () => selectionRuntime;
 
@@ -111,27 +109,9 @@ describe("configured domain resolution", () => {
             ]),
             { channel: "x", type: "nominal", domain: ["view", "a"] },
             rejectUnexpectedExpression,
-            undefined,
-            numericInterval
+            undefined
         ).read(true);
         expect(toRegularArray(domain)).toEqual(["view", "a", "b", "c"]);
-    });
-
-    test("configured locus domains convert explicit endpoints to half-open intervals", () => {
-        const interval = [
-            { chrom: "chr1", pos: 0 },
-            { chrom: "chr1", pos: 9 },
-        ];
-        const convert = vi.fn(() => [10, 20]);
-        const domain = bindConfiguredDomain(
-            new Set([configuredMember(interval, "locus")]),
-            undefined,
-            rejectUnexpectedExpression,
-            undefined,
-            convert
-        ).read(true);
-        expect(toRegularArray(domain)).toEqual([10, 21]);
-        expect(convert).toHaveBeenCalledWith(interval);
     });
 
     test("selection intervals already use internal index coordinates", () => {
@@ -147,8 +127,7 @@ describe("configured domain resolution", () => {
             members,
             undefined,
             rejectUnexpectedExpression,
-            link,
-            numericInterval
+            link
         ).read(true, { type: "interval", intervals: { x: [2, 5] } });
         expect(toRegularArray(domain)).toEqual([2, 5]);
     });
@@ -166,8 +145,7 @@ describe("configured domain resolution", () => {
                 members,
                 undefined,
                 rejectUnexpectedExpression,
-                link,
-                numericInterval
+                link
             );
             expect(
                 configured.read(
@@ -200,8 +178,7 @@ describe("configured domain resolution", () => {
                 members,
                 undefined,
                 rejectUnexpectedExpression,
-                link,
-                numericInterval
+                link
             ).read(includeInitial, {
                 type: "interval",
                 intervals: { x: null },
@@ -260,8 +237,7 @@ describe("viewport domain declarations", () => {
                     members,
                     undefined,
                     rejectUnexpectedExpression,
-                    undefined,
-                    numericInterval
+                    undefined
                 ).read(true)
             ).toBeUndefined();
         }
@@ -307,8 +283,7 @@ describe("viewport domain declarations", () => {
                 new Set(),
                 source,
                 rejectUnexpectedExpression,
-                undefined,
-                numericInterval
+                undefined
             ).read(true)
         ).toBeUndefined();
     });

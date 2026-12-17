@@ -640,7 +640,11 @@ export default class ScaleResolution {
             this.#getViewLevelDomainSource(),
             (expr) => this.#createExpression(expr),
             this.#getLinkedSelectionInfo(),
-            (interval) => this.fromComplexInterval(interval)
+            this.type === LOCUS
+                ? this.#scaleManager.getLocusGenome(
+                      this.getAssemblyRequirement().assembly
+                  )
+                : undefined
         );
     }
 

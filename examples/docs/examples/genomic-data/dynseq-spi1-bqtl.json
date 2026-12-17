@@ -9,10 +9,7 @@
 
   "scales": {
     "x": {
-      "domain": [
-        { "chrom": "chr22", "pos": 43720850 },
-        { "chrom": "chr22", "pos": 43720960 }
-      ],
+      "domain": "chr22:43,720,851-43,720,961",
       "zoom": {
         "extent": [
           { "chrom": "chr22", "pos": 43719872 },

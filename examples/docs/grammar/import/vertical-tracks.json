@@ -27,16 +27,10 @@
 
   "scales": {
     "x": {
-      "domain": [
-        { "chrom": "chr17", "pos": 500000 },
-        { "chrom": "chr17", "pos": 11500000 }
-      ]
+      "domain": "chr17:500,001-11,500,001"
     },
     "y": {
-      "domain": [
-        { "chrom": "chr17", "pos": 500000 },
-        { "chrom": "chr17", "pos": 11500000 }
-      ]
+      "domain": "chr17:500,001-11,500,001"
     }
   },
 

@@ -96,13 +96,18 @@ export interface Scale {
      *
      * For _ordinal_ and _nominal_ fields, `domain` can be an array that lists valid input values.
 
-     * The domain can also be defined by an expression reference that evaluates to the domain array.
+     * For hand-authored locus scales, paste a one-based inclusive coordinate string
+     * such as `"chr3:450,001-950,001"` directly into `domain`. For programmatic
+     * use, supply an array of `{ chrom, pos }` objects with zero-based inclusive positions.
+     *
+     * A domain expression must return an array. Coordinate strings are literal only.
      * Array elements may also be expression references. All parameter names referenced by a scale,
      * including selection-domain parameters, resolve from the view that owns the scale resolution.
      * For a shared scale, declare controlling parameters on that owning composed view or an ancestor.
      *
      */
     domain?:
+        | string
         | ScalarDomain
         | ComplexDomain
         | SelectionDomainRef

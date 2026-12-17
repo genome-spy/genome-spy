@@ -64,10 +64,7 @@
       "scales": {
         "x": {
           "name": "genome",
-          "domain": [
-            { "chrom": "chr14", "pos": 63181234 },
-            { "chrom": "chr14", "pos": 63288624 }
-          ]
+          "domain": "chr14:63,181,235-63,288,625"
         },
         "color": {
           "domain": [

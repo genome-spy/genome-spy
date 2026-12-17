@@ -18,7 +18,7 @@
       "pos": "pos",
       "type": "locus",
       "scale": {
-        "domain": [{ "chrom": "chr5" }],
+        "domain": "chr5",
         "zoom": {
           "extent": [{ "chrom": "chr3" }, { "chrom": "chr6" }]
         }

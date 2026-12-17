@@ -13,10 +13,7 @@
 
   "scales": {
     "x": {
-      "domain": [
-        { "chrom": "chr3", "pos": 450000 },
-        { "chrom": "chr3", "pos": 950000 }
-      ]
+      "domain": "chr3:450,001-950,001"
     }
   },
 
