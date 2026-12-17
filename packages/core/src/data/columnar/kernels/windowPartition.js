@@ -222,7 +222,7 @@ function operation(params, index) {
         kind,
         field: fieldName,
         parameter,
-        as: windowOutputField(params, index),
+        as: output ?? (fieldName == null ? op : `${op}_${fieldName}`),
     };
 }
 
@@ -253,13 +253,6 @@ function validateAlignedArray(name, values, length) {
             `The "${name}" property must contain one entry for every window operation.`
         );
     }
-}
-
-/** @param {Params} params @param {number} index */
-export function windowOutputField(params, index) {
-    const op = params.ops[index];
-    const field = params.fields?.[index];
-    return params.as?.[index] ?? (field == null ? op : `${op}_${field}`);
 }
 
 /**

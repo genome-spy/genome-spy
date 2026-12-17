@@ -325,6 +325,26 @@ describe("Window transform", () => {
         ]);
     });
 
+    test("fills null runs with the next value only within the group", () => {
+        const rows = transform(
+            {
+                type: "window",
+                groupby: ["group"],
+                ops: ["next_value"],
+                fields: ["score"],
+            },
+            [
+                { group: "a", score: null },
+                { group: "a", score: undefined },
+                { group: "a", score: 0 },
+                { group: "a", score: undefined },
+                { group: "b", score: 4 },
+            ]
+        );
+        const next = rows.map((row) => row.next_value_score);
+        expect(next).toEqual([0, 0, 0, null, 4]);
+    });
+
     test("expands frame boundaries to peers unless ignorePeers is set", () => {
         /** @type {import("../../../spec/transform.js").WindowParams} */
         const params = {
