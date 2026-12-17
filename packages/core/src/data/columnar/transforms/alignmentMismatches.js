@@ -9,6 +9,9 @@ import {
 } from "../nestedColumns.js";
 import { expandBlock } from "./expandBlock.js";
 
+const singleMOperation = /^[1-9][0-9]*M$/;
+const matchOnlyMd = /^[0-9]+$/;
+
 /** @param {{start?: string, cigar?: string, sequence?: string, quality?: string, md?: string, copyFields?: string[]}} [spec] @param {import("../fields.js").LocateField} [locate] */
 export function createAlignmentMismatches(
     {
@@ -68,8 +71,8 @@ export function createAlignmentMismatches(
                 // the regular path so field errors still surface.
                 if (
                     qualityPath.length === 1 &&
-                    /^[1-9][0-9]*M$/.test(cigar) &&
-                    /^[0-9]+$/.test(md)
+                    singleMOperation.test(cigar) &&
+                    matchOnlyMd.test(md)
                 ) {
                     return;
                 }
