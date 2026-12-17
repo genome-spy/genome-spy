@@ -3,6 +3,9 @@ import { createBin } from "./bin.js";
 import { packRows } from "../fromRows.js";
 import { snapshot } from "../collector.js";
 import { materializeRows } from "../block.js";
+import { getDictionaryColumn } from "../fields.js";
+import { createHeadlessEngine } from "../../../view/testUtils.js";
+import { getTopLevelSpecView } from "../../../view/viewFactory.js";
 
 test("infers bins from selected rows across blocks, separately for each facet", () => {
     const first = {
@@ -43,6 +46,8 @@ test("assigns values immediately on either side of a fractional edge", () => {
         [-0.5, null, null],
         [-0.3, -0.3, -0.2],
         [-0.2, -0.2, -0.1],
+        [-0, 0, 0.1],
+        [0, 0, 0.1],
         [0.2, 0.2, 0.3],
         [0.29999999999999993, 0.2, 0.3],
         [0.3, 0.3, 0.4],
@@ -66,6 +71,46 @@ test("assigns values immediately on either side of a fractional edge", () => {
     expect(Array.from(materializeRows(output[0].blocks))).toEqual(
         cases.map(([value, bin0, bin1]) => ({ value, bin0, bin1 }))
     );
+    const [block] = output[0].blocks;
+    const lower = getDictionaryColumn(block, "bin0");
+    const upper = getDictionaryColumn(block, "bin1");
+    expect(lower.codes).toBe(upper.codes);
+});
+
+test("keeps a wide bin grid in ordinary columns", () => {
+    const bin = createBin({ field: "value", extent: [0, 300], step: 1 });
+    const rows = Array.from({ length: 300 }, (_, value) => ({ value }));
+    const [facet] = bin.run([{ key: null, blocks: [packRows(rows)] }], {}, {});
+    expect(Array.isArray(facet.blocks[0].columns.bin0)).toBe(true);
+    expect(facet.blocks[0].columns.bin1[299]).toBe(300);
+});
+
+test("uses numeric dictionary edges to infer a quantitative scale", async () => {
+    const { view } = await createHeadlessEngine({
+        data: {
+            values: [-0.5, 0.05, 0.15, 0.35, 0.4, null].map((value) => ({
+                value,
+            })),
+        },
+        transform: [
+            { type: "bin", field: "value", extent: [0, 0.4], step: 0.1 },
+            { type: "filter", expr: "isValid(datum.bin0)" },
+        ],
+        mark: "rect",
+        encoding: {
+            x: { field: "bin0", type: "quantitative" },
+            x2: { field: "bin1" },
+        },
+    });
+    try {
+        const unit = getTopLevelSpecView(view);
+        expect(unit.getDataReadout().getItemCount()).toBe(4);
+        expect(
+            Array.from(unit.getScaleResolution("x").getDataDomain())
+        ).toEqual([0, 0.4]);
+    } finally {
+        view.disposeSubtree();
+    }
 });
 
 test("infers distinct edges for a narrow extent far from zero", () => {

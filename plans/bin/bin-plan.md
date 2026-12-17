@@ -43,3 +43,33 @@ fractional boundaries, and brush updates in the histogram surround. The
 shared-example suite also initializes the migrated spec with the penguin data.
 The Core and App production builds ship the license page alongside their
 bundles.
+
+## Compact bin codes
+
+Core columnar dataflow owns the representation. For a single block with a small
+grid and enough rows to reuse its entries, Bin will store one byte code per
+physical row and use separate numeric lookup tables for the two edges. Code zero
+represents null edges. The existing field readers decode the exact numeric edges
+for filters, scales, renderers, and row readouts. Keep the dense path for wider
+grids and multiple blocks, and keep source-side string encoding as it is.
+
+Aggregate's compact counter can reuse its one-column tally when the two
+dictionaries share the same code array and the first key is unique per code.
+Decode both edges after counting in logical row order. Keep the existing paths
+for separate code arrays, aliases in the first key, and validity bitmaps. The
+shared counter is independent of Bin. Removing the optimization would restore
+Bin's dense writer and remove the shared-code branch without affecting the
+grammar, marks, or scale resolution.
+
+Verify numeric edge and null readout, selected and repeated rows, first-use
+order, alias fallback, and wide-grid fallback. Run the existing penguin brush
+and surround tests and initialize the public histogram. Compare the full bin,
+filter, and aggregate pipeline on a large single block against the dense path.
+
+Tentative commit subject is `perf(core): count binned rows using shared codes`.
+
+The implementation normalizes signed zero for both storage paths. Core tests
+cover direct quantitative scale inference from coded edges as well as counting.
+In a local run over 516,000 repeated penguin records, the full pipeline took
+17.6 ms with codes and 21.7 ms with dense edges. Independent implementation
+review and the line-count pass follow the initial commit.

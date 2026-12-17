@@ -3,7 +3,8 @@ import { isDictionaryColumn } from "../dictionaryColumn.js";
 import { getColumn } from "../fields.js";
 
 /** @typedef {import("../block.js").Block} Block */
-/** @typedef {{codes: import("../dictionaryColumn.js").DictionaryCodes, dictionary?: import("../dictionaryColumn.js").Dictionary}} CodeColumn */
+/** @typedef {import("../dictionaryColumn.js").Dictionary} Dictionary */
+/** @typedef {{codes: import("../dictionaryColumn.js").DictionaryCodes, dictionary?: Dictionary}} CodeColumn */
 
 const maxBins = 65_536;
 
@@ -16,10 +17,20 @@ function getCountCodes(block, key) {
 }
 
 /**
+ * @param {Dictionary | undefined} dictionary
+ * @param {number} code
+ */
+function readKey(dictionary, code) {
+    const value = dictionary ? dictionary[code] : code;
+    return value === 0 ? 0 : value;
+}
+
+/**
  * @param {CodeColumn} column
  * @param {Uint32Array | undefined} selection
+ * @param {Dictionary} [secondDictionary] An equally sized dictionary sharing the codes.
  */
-function countCodes({ codes, dictionary }, selection) {
+function countCodes({ codes, dictionary }, selection, secondDictionary) {
     const size = dictionary?.length ?? 256;
     if (size > maxBins) return;
     const counts = new Uint32Array(size);
@@ -34,9 +45,16 @@ function countCodes({ codes, dictionary }, selection) {
         used.push(code);
     }
     if (!dictionary) return [used, used.map((code) => counts[code])];
+    if (secondDictionary) {
+        return [
+            used.map((code) => readKey(dictionary, code)),
+            used.map((code) => readKey(secondDictionary, code)),
+            used.map((code) => counts[code]),
+        ];
+    }
 
     // Merge aliases in first-use order after counting the physical codes.
-    /** @type {Map<string | null, number>} */
+    /** @type {Map<import("../dictionaryColumn.js").DictionaryValue, number>} */
     const groups = new Map();
     for (const code of used) {
         const label = dictionary[code];
@@ -82,8 +100,8 @@ function countPairs(outer, inner, selection, count) {
     const columns = [[], [], []];
     for (const [a, children] of groups) {
         for (const b of children) {
-            columns[0].push(outer.dictionary ? outer.dictionary[a] : a);
-            columns[1].push(inner.dictionary ? inner.dictionary[b] : b);
+            columns[0].push(readKey(outer.dictionary, a));
+            columns[1].push(readKey(inner.dictionary, b));
             columns[2].push(counts[a * innerWidth + b]);
         }
     }
@@ -106,5 +124,15 @@ export function countCompactKeys(block, firstKey, secondKey) {
     if (secondKey === undefined) return countCodes(first, block.selection);
 
     const second = getCountCodes(block, secondKey);
-    if (second) return countPairs(first, second, block.selection, count);
+    if (!second) return;
+    if (
+        first.codes === second.codes &&
+        first.dictionary &&
+        second.dictionary?.length === first.dictionary.length &&
+        new Set(first.dictionary).size === first.dictionary.length
+    ) {
+        // A unique outer key makes code order the nested group's first-use order.
+        return countCodes(first, block.selection, second.dictionary);
+    }
+    return countPairs(first, second, block.selection, count);
 }

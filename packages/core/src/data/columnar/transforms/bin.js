@@ -6,6 +6,7 @@
  */
 
 import { physicalIndex, rowCount } from "../block.js";
+import { dictionaryColumn } from "../dictionaryColumn.js";
 import { bindField, fieldPath, markDenseColumn } from "../fields.js";
 import { UNIQUE_ID_KEY } from "../kernels/identifierAllocator.js";
 import { preserveOrdering } from "../ordering.js";
@@ -71,7 +72,8 @@ function createGrid([min, max], step, maxbins) {
 
     /** @param {number} value */
     function indexOf(value) {
-        const index = Math.floor(value / width);
+        // Both signs of zero denote the same grid edge.
+        const index = Math.floor(value / width) + 0;
         // Division can round across an edge. Compare with the published edges.
         if (value < edge(index)) return index - 1;
         return value >= edge(index + 1) ? index + 1 : index;
@@ -92,7 +94,7 @@ function createGrid([min, max], step, maxbins) {
             'Bin "step" cannot represent bin edges for this extent.'
         );
     }
-    return { start, end, stop, edge, indexOf };
+    return { start, end, first, stop, edge, indexOf };
 }
 
 /**
@@ -144,12 +146,21 @@ export function createBin(
     /**
      * @param {BinInput} input
      * @param {ReturnType<typeof createGrid> | undefined} grid
+     * @param {boolean} singleBlock
      * @returns {Block}
      */
-    function writeEdges({ block, read }, grid) {
-        const starts = new Array(block.length);
-        const ends = new Array(block.length);
-        for (let i = 0, count = rowCount(block); i < count; i++) {
+    function writeEdges({ block, read }, grid, singleBlock) {
+        const count = rowCount(block);
+        // One byte per physical row, with zero reserved for null edges.
+        const levels = singleBlock && grid ? grid.stop - grid.first + 1 : 0;
+        const codes =
+            levels && levels <= Math.min(256, count)
+                ? new Uint8Array(block.length)
+                : undefined;
+        const starts = new Array(codes ? levels : block.length);
+        const ends = new Array(starts.length);
+
+        for (let i = 0; i < count; i++) {
             const row = physicalIndex(block, i);
             const value = grid ? read(row) : null;
             if (
@@ -159,14 +170,33 @@ export function createBin(
                 value <= grid.end
             ) {
                 const index = Math.min(grid.stop - 1, grid.indexOf(value));
-                starts[row] = grid.edge(index);
-                ends[row] = grid.edge(index + 1);
-            } else {
+                if (codes) {
+                    codes[row] = index - grid.first + 1;
+                } else {
+                    starts[row] = grid.edge(index);
+                    ends[row] = grid.edge(index + 1);
+                }
+            } else if (!codes) {
                 starts[row] = null;
                 ends[row] = null;
             }
         }
 
+        if (codes) {
+            starts[0] = ends[0] = null;
+            for (let code = 1; code < levels; code++) {
+                starts[code] = grid.edge(grid.first + code - 1);
+                ends[code] = grid.edge(grid.first + code);
+            }
+            return {
+                ...block,
+                columns: {
+                    ...block.columns,
+                    [lower]: dictionaryColumn(codes, starts),
+                    [upper]: dictionaryColumn(codes, ends),
+                },
+            };
+        }
         if (!block.selection) {
             markDenseColumn(starts);
             markDenseColumn(ends);
@@ -194,7 +224,9 @@ export function createBin(
                     (observed && createGrid(observed, step, maxbins));
                 return {
                     ...facet,
-                    blocks: blocks.map((block) => writeEdges(block, grid)),
+                    blocks: blocks.map((block) =>
+                        writeEdges(block, grid, blocks.length === 1)
+                    ),
                 };
             });
             return preserveOrdering(input, output, changes);

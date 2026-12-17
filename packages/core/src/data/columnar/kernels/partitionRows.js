@@ -3,7 +3,7 @@
  * @template Group
  * @param {import("../dictionaryColumn.js").Dictionary} dictionary
  * @param {number} code
- * @param {{get: (label: string | null) => Group | undefined, set: (label: string | null, group: Group) => unknown}} groups
+ * @param {{get: (label: import("../dictionaryColumn.js").DictionaryValue) => Group | undefined, set: (label: import("../dictionaryColumn.js").DictionaryValue, group: Group) => unknown}} groups
  * @param {() => Group} createGroup
  */
 export function getDictionaryGroup(dictionary, code, groups, createGroup) {
