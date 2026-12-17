@@ -34,7 +34,6 @@
       }
     },
     {
-      "height": 92,
       "mark": { "type": "ribbon", "opacity": 0.5 },
       "encoding": {
         "x": { "field": "aStart", "scale": { "neighbor": "above" } },

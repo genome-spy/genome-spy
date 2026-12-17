@@ -4,16 +4,9 @@ A `"ribbon"` connects two intervals with a filled band. Each row specifies where
 the band starts and ends and how wide it is at each end. Use ribbons to show
 matching regions in two genomes or flows between nodes in a Sankey diagram.
 
-## Synteny
+EXAMPLE examples/docs/grammar/composition/concat/synteny.json height=200
 
-One side of the ribbon joins the two starts and the other joins the two ends.
-Reverse one interval to show an inversion. In the third block below, the upper
-interval runs from 44 to 72 and the lower one from 103 to 75. Picking either
-half of the twist returns the same row.
-
-EXAMPLE examples/docs/grammar/composition/concat/synteny.json
-
-The tracks have independent scales. The ribbon borrows them with
+The tracks above have independent scales. The ribbon borrows them with
 [`scale.neighbor`](../composition/concat.md#connecting-adjacent-plots). For
 genomic coordinates, use `chrom` and `pos` on each boundary and specify the
 assembly on each track's locus scale.
@@ -46,7 +39,13 @@ one with
 [`project`](../conditional-encoding.md#testing-different-link-endpoints). For
 example, `"project": { "x": "x2" }` tests the lower block's start.
 
-## Sankey diagrams
+## Properties
+
+SCHEMA RibbonProps
+
+## Examples
+
+### Sankey diagrams
 
 Compute node positions and stack the flows at each node before drawing. In this
 example, the lower left node spans 0 to 48. Its two outgoing flows occupy 0 to
@@ -59,7 +58,3 @@ The [rectangles](rect.md) and ribbons share both scales. Each flow runs from the
 right edge of its source node (`x`) to the left edge of its target node (`x2`).
 If your layout supplies a center and a width at each end, use
 `center - width / 2` and `center + width / 2` as the interval boundaries.
-
-## Properties
-
-SCHEMA RibbonProps

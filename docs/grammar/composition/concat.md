@@ -33,9 +33,9 @@ EXAMPLE examples/docs/grammar/composition/concat/grid-concat.json height=400
 
 You can draw separators between child views using the `separator` property.
 Separators are centered within the spacing gaps and do not affect layout. Use
-`true` to enable the defaults or provide a
-[`rule` mark](../mark/rule.md) style object.
-Use `includePlotMargin: false` to keep the separators inside the plot area.
+`true` to enable the defaults or provide a [`rule` mark](../mark/rule.md) style
+object. Use `includePlotMargin: false` to keep the separators inside the plot
+area.
 
 EXAMPLE examples/docs/grammar/composition/concat/concat-separators.json height=280
 
@@ -65,12 +65,11 @@ between the child views is added to the total absolute width.
 
 Views' size properties (`width` and `height`) accept both SizeDef objects and
 shorthands. The SizeDef objects contain either or both of `px` and `grow`
-properties, and may constrain the final size with `minPx` and `maxPx`.
-Numbers are interpreted as absolute sizes, and `"container"` is the same as
+properties, and may constrain the final size with `minPx` and `maxPx`. Numbers
+are interpreted as absolute sizes, and `"container"` is the same as
 `{ grow: 1 }`. A SizeDef with only `minPx` or `maxPx` also uses `{ grow: 1 }`.
-Undefined sizes generally default to `"container"`.
-Expression references may be used where the resolved value is a number or
-`"container"`.
+Undefined sizes generally default to `"container"`. Expression references may be
+used where the resolved value is a number or `"container"`.
 
 Concatenation operators can nested flexibly to build complex layouts as in the
 following example.
@@ -90,13 +89,13 @@ step. The step may also be an expression reference.
 }
 ```
 
-Scale padding determines the cell width within each step. For example, a
-20 px band step with `paddingInner: 0.2` has a 16 px cell width.
+Scale padding determines the cell width within each step. For example, a 20 px
+band step with `paddingInner: 0.2` has a 16 px cell width.
 [Grouping gaps](../scale.md#grouping-gaps) add their pixel widths to the plot
 size without changing the base step. Four unpadded band categories at a 20 px
 step with one 8 px grouping gap need an 88 px plot width, excluding guides and
-view padding. Four unpadded point categories have three intervals and need
-68 px with the same step and gap.
+view padding. Four unpadded point categories have three intervals and need 68 px
+with the same step and gap.
 
 For nested categories, `for` chooses between
 [primary and offset steps](../scale.md#nested-offset-scales).
@@ -108,23 +107,23 @@ SCHEMA Step
 Sometimes the contents of a view are so large that they do not fit into the
 available space. In such cases, the view can be made scrollable by setting an
 explicit size for the view using the `viewportWidth` and `viewportHeight`
-properties. They accept the same values as `width` and `height` properties except
-for the step size. These **layout viewports** are useful for showing categorical
-rows or columns at a fixed step size. Band and point scales can alternatively
-use [scale viewports](../scale.md#categorical-scale-viewports) for zooming and
-panning within the available plot size.
+properties. They accept the same values as `width` and `height` properties
+except for the step size. These **layout viewports** are useful for showing
+categorical rows or columns at a fixed step size. Band and point scales can
+alternatively use [scale viewports](../scale.md#categorical-scale-viewports) for
+zooming and panning within the available plot size.
 
 Step-based `width` and `height` determine the full content size, including any
 grouping gaps. The viewport dimensions control how much of that content is
 visible at once.
 
 Besides using the scrollbars, you can scroll a viewport by dragging its content.
-Scrolling differs from panning: panning changes a continuous scale's domain or
-a band/point scale's viewport. Scrolling moves a layout viewport over content
-that is already laid out, leaving the scales unchanged. A drag pans along
-axes that have a zoomable scale and scrolls along axes that don't. For example,
-in a tall stack of tracks with a genomic x axis and a `viewportHeight`, dragging
-sideways pans the genome and dragging up or down scrolls through the tracks.
+Scrolling differs from panning: panning changes a continuous scale's domain or a
+band/point scale's viewport. Scrolling moves a layout viewport over content that
+is already laid out, leaving the scales unchanged. A drag pans along axes that
+have a zoomable scale and scrolls along axes that don't. For example, in a tall
+stack of tracks with a genomic x axis and a `viewportHeight`, dragging sideways
+pans the genome and dragging up or down scrolls through the tracks.
 
 Once a drag can scroll, it follows its main direction after the first few
 pixels, so scrolling vertically does not also pan horizontally.
@@ -145,16 +144,17 @@ edge. The default `"start"` selects the top or left edge. For example:
 The view opens at the selected edge and preserves its pixel distance from that
 edge when content or viewport dimensions change. Manual scrolling changes that
 distance. Content smaller than the viewport aligns to the same edge; if the
-scroll range disappears, subsequent growth starts at that edge again. Anchors
-do not reverse data or scale order. They apply only to viewport dimensions.
+scroll range disappears, subsequent growth starts at that edge again. Anchors do
+not reverse data or scale order. They apply only to viewport dimensions.
 
-The [Lambda phage gene map](../../examples/genomic-data/lambda-phage-gene-map.md)
+The
+[Lambda phage gene map](../../examples/genomic-data/lambda-phage-gene-map.md)
 uses bottom anchoring to keep product labels next to the gene arrows as zooming
 changes the number of label lanes.
 
 The following grid opens at its bottom-right corner:
 
-EXAMPLE examples/docs/grammar/composition/concat/viewport-anchors.json height=200
+EXAMPLE examples/docs/grammar/composition/concat/viewport-anchors.json height=160
 
 ## Aspect ratio
 
@@ -171,9 +171,9 @@ aspect-ratio plots and their enclosing grids.
 Use `aspectRatio` on standalone plots or plots inside concatenations. For
 layered or multiscale plots, set it on the outer plot.
 
-Set `viewportHeight` on the plot or a nested concat to scroll vertically.
-The ratio still applies to the full plotting area. Omit `viewportWidth` on
-the plot and all enclosing concats.
+Set `viewportHeight` on the plot or a nested concat to scroll vertically. The
+ratio still applies to the full plotting area. Omit `viewportWidth` on the plot
+and all enclosing concats.
 
 ## Collapsed overhang
 
@@ -188,14 +188,14 @@ can disable reservation on selected edges with the "overhang" property:
 
 The element remains visible, but may overlap adjacent content. This is useful
 for dense composed layouts where the author controls the overlap. Missing edges
-retain the default reservation behavior. Explicit "padding" remains reserved
-and can be used to add a deliberate safety margin.
+retain the default reservation behavior. Explicit "padding" remains reserved and
+can be used to add a deliberate safety margin.
 
 ## Render order
 
-Concat children render in declaration order by default. Set `zindex` on a
-child to override its render order without changing its layout position. Higher
-values render later, and children with equal values retain declaration order.
+Concat children render in declaration order by default. Set `zindex` on a child
+to override its render order without changing its layout position. Higher values
+render later, and children with equal values retain declaration order.
 
 This is useful when unclipped marks extend into an adjacent track. For example,
 a middle protein track can render after lollipop tracks above and below it:
@@ -224,15 +224,15 @@ positional scales or request an independent or excluded shared scale.
 Annotation positional fields do not expand the shared track domain. Other
 encodings, such as color, remain ordinary data-driven encodings. Annotations
 span the gaps without reserving layout space. They are clipped to the bounding
-area of the visible track plots, excluding outer axes and titles, and render after
-the tracks, so they remain in front of track marks even when a track has a
+area of the visible track plots, excluding outer axes and titles, and render
+after the tracks, so they remain in front of track marks even when a track has a
 higher `zindex`.
 
-Annotation legends appear around the whole concat using its usual legend regions.
-Non-positional scales, such as color and size, are shared among annotation entries
-and remain independent of track scales by default. The concat's
-`resolve.scale.color: "shared"` makes tracks and annotations use the same color
-scale and, by default, one legend.
+Annotation legends appear around the whole concat using its usual legend
+regions. Non-positional scales, such as color and size, are shared among
+annotation entries and remain independent of track scales by default. The
+concat's `resolve.scale.color: "shared"` makes tracks and annotations use the
+same color scale and, by default, one legend.
 
 Sharing is per channel, even when annotations encode different fields. An
 annotation's `resolve.scale.color: "excluded"` isolates its color scale from
@@ -266,22 +266,21 @@ coordinate systems, such as positions in two genomes.
 To use different scales, set the resolution of the aligned channel to
 `"independent"` on the enclosing concat.
 
-| Layout    | Set to `"independent"` | Channels  | `scale.neighbor`       |
-| --------- | ---------------------- | --------- | ---------------------- |
-| `vconcat` | `resolve.scale.x`      | `x`, `x2` | `"above"`, `"below"`   |
-| `hconcat` | `resolve.scale.y`      | `y`, `y2` | `"left"`, `"right"`    |
+| Layout    | Set to `"independent"` | Channels  | `scale.neighbor`     |
+| --------- | ---------------------- | --------- | -------------------- |
+| `vconcat` | `resolve.scale.x`      | `x`, `x2` | `"above"`, `"below"` |
+| `hconcat` | `resolve.scale.y`      | `y`, `y2` | `"left"`, `"right"`  |
 
-Each [ribbon](../mark/ribbon.md) below connects matching blocks on two
-tracks. Zoom either track to see how its end of each ribbon follows the
-scale. The third block runs in opposite directions on the two tracks, so
-its ribbon twists.
+Each [ribbon](../mark/ribbon.md) below connects matching blocks on two tracks.
+Zoom either track to see how its end of each ribbon follows the scale. The third
+block runs in opposite directions on the two tracks, so its ribbon twists.
 
-EXAMPLE examples/docs/grammar/composition/concat/synteny.json spechidden
+EXAMPLE examples/docs/grammar/composition/concat/synteny.json height=200 spechidden
 
-The ribbon reads the scale above on `x` and the scale below on `x2`.
-Each interval end inherits the scale of its start. The example uses
-`"clip": "x"` to clip panned blocks at the left and right edges while
-keeping the ribbons flush with the tracks.
+The ribbon reads the scale above on `x` and the scale below on `x2`. Each
+interval end inherits the scale of its start. The example uses `"clip": "x"` to
+clip panned blocks at the left and right edges while keeping the ribbons flush
+with the tracks.
 
 ```json
 {
@@ -293,36 +292,37 @@ keeping the ribbons flush with the tracks.
 ```
 
 By default, a secondary channel uses the primary channel's scale. An explicit
-`scale.neighbor` on the secondary channel overrides that default. Configure
-the scale and axis on the referenced view.
+`scale.neighbor` on the secondary channel overrides that default. Configure the
+scale and axis on the referenced view.
 
-Neighbor references are supported on Cartesian `point`, `rule`, `arrow`,
-`link` and `ribbon` marks. The following constraints apply.
+Neighbor references are supported on Cartesian `point`, `rule`, `arrow`, `link`
+and `ribbon` marks. The following constraints apply.
 
-- The referenced view must be the immediate sibling in declaration order.
-  For a mark inside a layer, adjacency is relative to the outermost layer.
-- A referenced layer or nested concat must have a single shared scale on
-  the aligned channel. Plot edges must align, and neither view can scroll
-  along that dimension.
+- The referenced view must be the immediate sibling in declaration order. For a
+  mark inside a layer, adjacency is relative to the outermost layer.
+- A referenced layer or nested concat must have a single shared scale on the
+  aligned channel. Plot edges must align, and neither view can scroll along that
+  dimension.
 - Hiding the referenced view also hides the connecting mark.
-  [Structural edits](../../api/views.md#mutating-views) must preserve the reference.
+  [Structural edits](../../api/views.md#mutating-views) must preserve the
+  reference.
 - A `rule` or `arrow` with both `x` and `y` requires at least one secondary
   endpoint. For a brush selection on a rule with different endpoint scales,
-  specify the endpoint with [`project`](../conditional-encoding.md).
-  For example, `"project": { "y": "y2" }` selects the right endpoint in
-  the parallel coordinates plot below.
+  specify the endpoint with [`project`](../conditional-encoding.md). For
+  example, `"project": { "y": "y2" }` selects the right endpoint in the parallel
+  coordinates plot below.
 
 ### Parallel coordinates
 
 In a parallel coordinates plot, each vertical axis represents a different
-variable. Each `rule` segment uses the local `y` scale for its left endpoint
-and `"scale": { "neighbor": "right" }` on `y2` for its right endpoint.
-Zero spacing and [collapsed left overhang](#collapsed-overhang) ensure that
-adjacent segments meet at the axis.
+variable. Each `rule` segment uses the local `y` scale for its left endpoint and
+`"scale": { "neighbor": "right" }` on `y2` for its right endpoint. Zero spacing
+and [collapsed left overhang](#collapsed-overhang) ensure that adjacent segments
+meet at the axis.
 
 Zoom the Horsepower axis to see how both adjoining segments change.
 
-EXAMPLE examples/docs/grammar/composition/concat/parallel-coordinates.json height=460 spechidden
+EXAMPLE examples/docs/grammar/composition/concat/parallel-coordinates.json height=300 spechidden
 
 !!! disclaimer ""
 
@@ -333,37 +333,37 @@ EXAMPLE examples/docs/grammar/composition/concat/parallel-coordinates.json heigh
 
 ### Mapping navigation between plots
 
-The `mapNavigation` property synchronizes panning and zooming between plots
-with independent scales. Each row of the connector's data defines a pair of
+The `mapNavigation` property synchronizes panning and zooming between plots with
+independent scales. Each row of the connector's data defines a pair of
 corresponding positions. Navigation is bidirectional and propagates through
 chains of connected plots.
 
 In this synthetic linkage disequilibrium (LD) example, the mapping relates
-unevenly spaced genomic positions to evenly spaced matrix columns. Zoom in
-near position 500, then drag the matrix to pan the genomic track.
+unevenly spaced genomic positions to evenly spaced matrix columns. Zoom in near
+position 500, then drag the matrix to pan the genomic track.
 
 EXAMPLE examples/docs/grammar/composition/concat/mapped-ld.json spechidden
 
-Set `"mapNavigation": true` on a unit view directly between the two plots in
-a `vconcat` or `hconcat`. Both endpoints must reference the adjacent plots'
-scales on the aligned channel. Dragging or zooming within the connector
-applies the gesture to the nearer plot. The initial pointer position
-determines which plot receives the entire drag.
+Set `"mapNavigation": true` on a unit view directly between the two plots in a
+`vconcat` or `hconcat`. Both endpoints must reference the adjacent plots' scales
+on the aligned channel. Dragging or zooming within the connector applies the
+gesture to the nearer plot. The initial pointer position determines which plot
+receives the entire drag.
 
 #### Scale and data requirements
 
-Both scales must be zoomable and of type `linear`, `locus` or `index`.
-Use the default band centers and padding. Zoom extents must be finite,
-except for a complete, zero-based index with
-`"zoom": { "extent": "unbounded" }`, whose bounds GenomeSpy can infer.
+Both scales must be zoomable and of type `linear`, `locus` or `index`. Use the
+default band centers and padding. Zoom extents must be finite, except for a
+complete, zero-based index with `"zoom": { "extent": "unbounded" }`, whose
+bounds GenomeSpy can infer.
 
 Positions must be strictly increasing on both sides in the connector's
-transformed data. Repeated positions make the mapping ambiguous. Ribbons
-connect intervals and do not support `mapNavigation`.
+transformed data. Repeated positions make the mapping ambiguous. Ribbons connect
+intervals and do not support `mapNavigation`.
 
 Filtering the connector changes the mapping. Hiding it preserves the mapping.
-For a windowed matrix, provide the complete correspondence table separately
-from the loaded cells and use global row and column origins.
+For a windowed matrix, provide the complete correspondence table separately from
+the loaded cells and use global row and column origins.
 
 #### Interpolation and transitions
 
@@ -382,17 +382,16 @@ SCHEMA NavigationTransition type halfLife
 
 #### Initialization, reset and bookmarks
 
-GenomeSpy selects a reference scale for each group of connected plots.
-The order of preference is explicitly named scales, automatically named
-scales, then unnamed scales. Ties are resolved in declaration order.
-For a matrix with changing column indices, give the genomic scale an
-explicit name so that the genomic interval remains the reference.
+GenomeSpy selects a reference scale for each group of connected plots. The order
+of preference is explicitly named scales, automatically named scales, then
+unnamed scales. Ties are resolved in declaration order. For a matrix with
+changing column indices, give the genomic scale an explicit name so that the
+genomic interval remains the reference.
 
-If the connector has fewer than two rows, navigation is independent.
-When enough data is available again, GenomeSpy realigns the plots to the
-reference scale, even if the last interaction was on another plot.
+If the connector has fewer than two rows, navigation is independent. When enough
+data is available again, GenomeSpy realigns the plots to the reference scale,
+even if the last interaction was on another plot.
 
-During a transition, bookmarks record the target domain of the reference
-scale. Restoring a bookmark can shift the other plot slightly because
-genomic intervals cover whole bases and index intervals span at least
-one column.
+During a transition, bookmarks record the target domain of the reference scale.
+Restoring a bookmark can shift the other plot slightly because genomic intervals
+cover whole bases and index intervals span at least one column.

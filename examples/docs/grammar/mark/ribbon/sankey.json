@@ -4,7 +4,6 @@
     "Four routes split and merge at three columns of nodes. Each row gives the two intervals for one segment of a route."
   ],
 
-  "height": 220,
   "encoding": {
     "x": { "field": "x", "type": "quantitative", "axis": null },
     "x2": { "field": "x2" },
