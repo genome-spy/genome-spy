@@ -154,7 +154,12 @@
             },
             {
               "type": "aggregate",
-              "groupby": ["chrom", "mismatchStart", "base", "mismatchEnd"]
+              "groupby": ["chrom", "mismatchStart", "base"]
+            },
+            {
+              "type": "formula",
+              "expr": "datum.mismatchStart + 1",
+              "as": "mismatchEnd"
             },
             {
               "type": "stack",
