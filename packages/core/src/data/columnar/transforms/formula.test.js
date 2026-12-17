@@ -5,7 +5,7 @@ import { createFormula } from "./formula.js";
 import { packRows } from "../fromRows.js";
 import { snapshot } from "../collector.js";
 import { Graph } from "../graph.js";
-import { bindField, getDictionaryColumn } from "../fields.js";
+import { bindField, getDictionaryColumn, requireColumn } from "../fields.js";
 import { dictionaryColumn } from "../dictionaryColumn.js";
 import { structColumn } from "../nestedColumns.js";
 
@@ -171,9 +171,16 @@ test("preserves holes outside the rows written by a selected Formula", () => {
         compileExpression
     );
     const [facet] = formula.run([{ key: null, blocks: [block] }], {}, {});
-    const read = bindField(facet.blocks[0], ["copy"]);
+    const output = facet.blocks[0];
+    const read = bindField(output, ["copy"]);
     expect(read(0)).toBeUndefined();
     expect(() => read(1)).toThrow('Invalid field "copy"');
+
+    // A different selection of the same size can expose an unwritten row.
+    const changed = { ...output, selection: Uint32Array.of(1) };
+    expect(() => requireColumn(changed, "copy")).toThrow(
+        'Invalid field "copy"'
+    );
 });
 
 test.each(["generated", "scalar"])(

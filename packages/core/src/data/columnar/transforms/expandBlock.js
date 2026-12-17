@@ -66,12 +66,11 @@ export function expandBlock(
                     result = Object.fromEntries(
                         fields.map((name) => {
                             const column = block.columns[name];
-                            return [
-                                name,
-                                column
-                                    ? gatherColumn(column, order, true)
-                                    : new Array(order.length).fill(undefined),
-                            ];
+                            const copied = column
+                                ? gatherColumn(column, order, true)
+                                : new Array(order.length).fill(undefined);
+                            if (Array.isArray(copied)) markDenseColumn(copied);
+                            return [name, copied];
                         })
                     );
                 } else {

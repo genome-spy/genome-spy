@@ -18,17 +18,20 @@ import {
 
 const ordinaryRecord = Object.freeze({});
 
-// A full presence check remains valid while a published column is immutable.
-/** @type {WeakSet<import("./block.js").Column>} */
-const denseColumns = new WeakSet();
+// Published columns and selections are immutable. Only true covers every physical row.
+/** @type {WeakMap<import("./block.js").Column, true | Uint32Array>} */
+const denseColumns = new WeakMap();
 
 // Each run of the given width holds one primitive value in physical row order.
 /** @type {WeakMap<import("./block.js").Column, number>} */
 const primitiveRuns = new WeakMap();
 
-/** @param {import("./block.js").Column} column An immutable column with every cell present. */
-export function markDenseColumn(column) {
-    denseColumns.add(column);
+/**
+ * @param {import("./block.js").Column} column
+ * @param {Uint32Array} [selection] Rows written, or all physical rows if omitted.
+ */
+export function markDenseColumn(column, selection) {
+    denseColumns.set(column, selection ?? true);
 }
 
 /**
@@ -87,7 +90,7 @@ export function getDictionaryColumn(block, name) {
 function isDenseColumn(column, length) {
     return (
         column.length === length &&
-        (denseColumns.has(column) ||
+        (denseColumns.get(column) === true ||
             ArrayBuffer.isView(column) ||
             isDictionaryColumn(column) ||
             isLazyStringColumn(column))
@@ -195,6 +198,7 @@ function resolveField(block, path, wrapError) {
  */
 export function firstMissingCell(block, column) {
     if (isDenseColumn(column, block.length)) return;
+    if (block.selection && denseColumns.get(column) === block.selection) return;
 
     const presence =
         isList(column) || isStruct(column) ? column.presence : column;

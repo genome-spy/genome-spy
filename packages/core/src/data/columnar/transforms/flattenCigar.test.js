@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { getDenseFlatColumn } from "../fields.js";
 import { readRows, runRows } from "../tests/fixtures.js";
 import { packRows } from "../fromRows.js";
 import { isList, listColumn } from "../nestedColumns.js";
@@ -281,6 +282,9 @@ describe("FlattenCigar transform", () => {
             {},
             {}
         );
+        expect(getDenseFlatColumn(output[0].blocks[0], "start")).toEqual([
+            0, 0,
+        ]);
         const repeated = output[0].blocks[0].columns.qual;
         if (!isList(repeated))
             throw new Error("Expected packed output qualities.");

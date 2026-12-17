@@ -129,7 +129,7 @@ export function createWindow(spec, locate = fieldPath) {
                 ...Object.fromEntries(
                     plan.outputFields.map((name, i) => {
                         const column = outputs[blockIndex][i];
-                        if (!block.selection) markDenseColumn(column);
+                        markDenseColumn(column, block.selection);
                         return [name, column];
                     })
                 ),

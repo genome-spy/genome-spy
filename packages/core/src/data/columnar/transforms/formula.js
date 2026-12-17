@@ -1,5 +1,4 @@
 import { mapBlocks, rowCount, separateRepeatedRows } from "../block.js";
-import { isDictionaryColumn } from "../dictionaryColumn.js";
 import { compileColumnExpression } from "../expressions/compile.js";
 import { markDenseColumn } from "../fields.js";
 import { preserveOrdering } from "../ordering.js";
@@ -47,10 +46,9 @@ export function createFormula({ expr, as }, compile, facetBindings) {
                         }
                     }
                 }
-                // Consider encoding materialized strings if a downstream
-                // workload shows enough benefit to justify a second pass.
-                if (!block.selection && !isDictionaryColumn(column))
-                    markDenseColumn(column);
+
+                if (Array.isArray(column))
+                    markDenseColumn(column, block.selection);
 
                 return {
                     ...block,
