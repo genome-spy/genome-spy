@@ -52,6 +52,7 @@ const functionContext = {
     selectionContains,
     selectionBounds,
     clamp,
+    sign: Math.sign,
     tickStep,
     bedColor,
     format(/** @type {number} */ value, /** @type {string} */ format) {

@@ -42,6 +42,15 @@ test("leaves computed keys and nested properties unchecked", () => {
 });
 
 describe("expression helpers", () => {
+    test("sign preserves signed zero and NaN", () => {
+        const sign = createFunction("sign(datum.value)");
+        expect(sign({ value: 3 })).toBe(1);
+        expect(sign({ value: -2 })).toBe(-1);
+        expect(sign({ value: 0 })).toBe(0);
+        expect(sign({ value: -0 })).toBe(-0);
+        expect(sign({ value: NaN })).toBeNaN();
+    });
+
     test.each([
         ["formatUnit(250, 'bp')", "250 bp"],
         ["formatUnit(12500, 'bp')", "12.5 kb"],

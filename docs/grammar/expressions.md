@@ -73,11 +73,13 @@ Common mathematical functions are supported:
   1.618
 ```
 
-### Constants and functions from Vega
+<a id="constants-and-functions-from-vega"></a>
 
-The following constants and functions are provided by the
+### Built-in constants and functions
+
+GenomeSpy extends the constants and functions provided by
 [vega-expression](https://github.com/vega/vega/tree/master/packages/vega-expression#provided-constants-and-functions)
-package.
+with additional helpers.
 
 #### Constants
 
@@ -128,6 +130,11 @@ package.
 [`sqrt`](https://vega.github.io/vega/docs/expressions/#sqrt),
 [`tan`](https://vega.github.io/vega/docs/expressions/#tan),
 [`clamp`](https://vega.github.io/vega/docs/expressions/#clamp)
+
+<a name="sign" href="#sign">#</a>
+<b>sign</b>(<i>value</i>)<br/>
+Returns `1` for positive values and `-1` for negative values. Like JavaScript's
+`Math.sign`, it preserves `0`, `-0`, and `NaN`.
 
 #### Sequence (Array or String) Functions
 
