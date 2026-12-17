@@ -924,11 +924,7 @@ function packRasterTiles(mark, data, intern, cellInputs) {
             rows,
             offsets,
             pickingIds: mark.isPickingParticipant()
-                ? toUint32Array(
-                      data,
-                      mark.encoders.uniqueId.branches[0].accessor,
-                      (value) => readUnsignedInteger(mark, "uniqueId", value)
-                  )
+                ? pickingIds(mark, data)
                 : undefined,
         },
     };
@@ -2329,13 +2325,21 @@ function createUniqueIdChannel(mark, data) {
     return {
         uniqueId: {
             data: getCachedSeries(mark, "uniqueId", data, accessor, () =>
-                toUint32Array(data, accessor, (value) =>
-                    readUnsignedInteger(mark, "uniqueId", value)
-                )
+                pickingIds(mark, data)
             ),
             type: "u32",
         },
     };
+}
+
+/** @param {import("../../marks/mark.js").default} mark @param {MarkData} data */
+function pickingIds(mark, data) {
+    return data.writeSeries(
+        mark.encoders.uniqueId.branches[0].accessor,
+        new Uint32Array(data.length),
+        (value) => readUnsignedInteger(mark, "uniqueId", value),
+        { copyUint32: true }
+    );
 }
 
 /**

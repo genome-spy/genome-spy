@@ -188,6 +188,16 @@ export class ColumnarMarkData {
                 } else {
                     target.set(column, offset);
                 }
+            } else if (copyUint32 && !normalize && column) {
+                for (let i = 0; i < count; i++) {
+                    const value = /** @type {Scalar} */ (
+                        column[selection ? selection[i] : i]
+                    );
+                    target[offset + i] =
+                        typeof value === "number" && value === value >>> 0
+                            ? value
+                            : convert(value);
+                }
             } else if (column && useWriter) {
                 if (!writeDense) {
                     writeDense = createDenseSeriesWriter();

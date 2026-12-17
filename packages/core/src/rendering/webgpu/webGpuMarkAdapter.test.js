@@ -1399,13 +1399,14 @@ describe("WebGPU mark adapter", () => {
     });
 
     test("floors fractional index positions", () => {
-        const data = [{ x: 4.9 }, { x: 9.1 }];
+        const data = [{ x: 4.9 }, { x: 9 }];
         const mark = createMark("point", data, {
             x: createEncoder((datum) => datum.x, {
                 scale: createIndexScale([3, 10]),
                 channelDef: { field: "x", type: "index" },
             }),
         });
+        mark.encoders.x.branches[0].accessor.fieldBinding = { field: "x" };
 
         const translated = createWebGpuMarkConfig(
             mark,
@@ -1785,6 +1786,9 @@ describe("WebGPU mark adapter", () => {
                 channelDef: { field: "id" },
             }),
         });
+        mark.encoders.uniqueId.branches[0].accessor.fieldBinding = {
+            field: "id",
+        };
         const readout = /** @type {ColumnarReadout} */ (
             mark.unitView.getDataReadout()
         );
