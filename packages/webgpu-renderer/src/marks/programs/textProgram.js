@@ -1087,20 +1087,13 @@ export default class TextProgram extends BaseProgram {
     }
 
     /**
-     * Text draw ranges address logical strings, not expanded glyph instances.
-     *
-     * @returns {number}
-     */
-    get drawCount() {
-        return this._drawOffsets.length - 1;
-    }
-
-    /**
      * @param {number} firstInstance
      * @param {number} instanceCount
      * @returns {{ firstInstance: number, instanceCount: number }}
      */
     resolveDrawRange(firstInstance, instanceCount) {
+        // One glyph per string already uses logical draw indices.
+        if (!this._drawOffsets) return { firstInstance, instanceCount };
         const firstGlyph = this._drawOffsets[firstInstance];
         const lastGlyph = this._drawOffsets[firstInstance + instanceCount];
         return {
@@ -1331,14 +1324,12 @@ export default class TextProgram extends BaseProgram {
     _updateTextLayoutBuffers(layout) {
         const { labelIndices } = layout;
         const glyphCount = labelIndices?.length ?? layout.glyphIds.length;
-        const offsets = labelIndices && new Uint32Array(glyphCount + 1);
         const glyphData = new ArrayBuffer(glyphCount * 16);
         const glyphU32 = new Uint32Array(glyphData);
         const glyphF32 = new Float32Array(glyphData);
         for (let i = 0; i < glyphCount; i++) {
             const base = i * 4;
             const id = labelIndices ? labelIndices[i] : i;
-            if (offsets) offsets[i + 1] = i + 1;
             glyphU32[base] = labelIndices ? i : layout.stringIndex[i];
             glyphU32[base + 1] = layout.glyphIds[id];
             glyphF32[base + 2] = layout.xOffset[id];
@@ -1365,7 +1356,9 @@ export default class TextProgram extends BaseProgram {
             /** @internal Populated during super(), before subclass branding. */
             this._drawOffsets = renderItems.offsets;
         } else {
-            this._drawOffsets = offsets ?? buildGlyphOffsets(layout);
+            this._drawOffsets = labelIndices
+                ? undefined
+                : buildGlyphOffsets(layout);
         }
         return changed;
     }

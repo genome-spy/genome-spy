@@ -1666,9 +1666,9 @@ describe("WebGPU mark adapter", () => {
         const labels = Array.from({ length: 600 }, (_, i) =>
             i % 2 ? "A" : "9"
         );
-        expect(read([...labels, "255"]).slice(-3)).toEqual(
-            Uint8Array.of(9, 0, 255)
-        );
+        const narrow = read([...labels, "255"]);
+        expect(narrow).toBeInstanceOf(Uint8Array);
+        expect(narrow.slice(-3)).toEqual(Uint8Array.of(9, 0, 255));
         expect(read(["A", "256", "65535"])).toEqual(
             new Uint16Array([0, 256, 65535])
         );

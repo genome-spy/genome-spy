@@ -156,18 +156,13 @@ export class ColumnarMarkData {
     writeSeries(accessor, target, convert, indexer, copyUint32 = false) {
         const binding = accessor.fieldBinding;
         let writeDense = denseWriters.get(accessor);
-        // Defer compilation for medium series until a second extraction.
-        if (
-            binding &&
-            this.length > 400 &&
-            writeDense === undefined &&
-            this.length <= 10_000
-        )
+        // Probing for a direct copy must not trigger compilation for small series.
+        const useWriter = this.length > 10_000 || writeDense !== undefined;
+        if (binding && !useWriter && this.length > 400) {
             denseWriters.set(accessor, null);
+        }
         const path =
-            binding &&
-            (copyUint32 || this.length > 10_000 || writeDense !== undefined) &&
-            fieldPath(binding.field);
+            binding && (copyUint32 || useWriter) && fieldPath(binding.field);
         const normalize = binding?.normalize;
         const convertDense = normalize
             ? (/** @type {Scalar} */ value) => convert(normalize(value))
@@ -189,7 +184,7 @@ export class ColumnarMarkData {
                 } else {
                     target.set(column, offset);
                 }
-            } else if (column) {
+            } else if (column && useWriter) {
                 if (!writeDense) {
                     writeDense = createDenseSeriesWriter();
                     denseWriters.set(accessor, writeDense);

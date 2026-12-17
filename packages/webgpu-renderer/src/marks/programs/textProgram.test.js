@@ -340,6 +340,7 @@ describe("TextProgram series replacement", () => {
         });
         series.replace({ text: "G" }, 600);
         expect(glyphs().slice(-4, -2)).toEqual(Uint32Array.of(599, 0));
+        expect(program.drawCount).toBe(600);
         expect(program.resolveDrawRange(599, 1)).toEqual({
             firstInstance: 599,
             instanceCount: 1,
