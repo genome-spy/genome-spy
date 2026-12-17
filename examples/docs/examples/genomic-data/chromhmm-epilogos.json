@@ -62,10 +62,7 @@
         "axis": { "x": "shared" }
       },
       "scales": {
-        "x": {
-          "name": "genome",
-          "domain": "chr14:63,181,235-63,288,625"
-        },
+        "x": { "name": "genome", "domain": "chr14:63,181,235-63,288,625" },
         "color": {
           "domain": [
             "Pr-A",

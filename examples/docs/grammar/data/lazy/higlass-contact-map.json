@@ -3,13 +3,8 @@
   "assembly": "hg19",
 
   "scales": {
-    "x": {
-      "domain": "chr1:49,152,001-57,344,000"
-    },
-    "y": {
-      "domain": "chr1:49,152,001-57,344,000",
-      "reverse": true
-    }
+    "x": { "domain": "chr1:49,152,001-57,344,000" },
+    "y": { "domain": "chr1:49,152,001-57,344,000", "reverse": true }
   },
 
   "data": {

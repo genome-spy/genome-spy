@@ -7,13 +7,8 @@
   "assembly": "mm9",
 
   "scales": {
-    "x": {
-      "domain": "chr14:75,000,001-105,000,000"
-    },
-    "y": {
-      "domain": "chr14:75,000,001-105,000,000",
-      "reverse": true
-    }
+    "x": { "domain": "chr14:75,000,001-105,000,000" },
+    "y": { "domain": "chr14:75,000,001-105,000,000", "reverse": true }
   },
 
   "params": [

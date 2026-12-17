@@ -9,9 +9,7 @@
   "projection": "triangle",
 
   "scales": {
-    "x": {
-      "domain": "chr7:101,766,006-113,444,897"
-    }
+    "x": { "domain": "chr7:101,766,006-113,444,897" }
   },
 
   "params": [

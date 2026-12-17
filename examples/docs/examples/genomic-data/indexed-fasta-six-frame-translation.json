@@ -10,9 +10,7 @@
   "name": "indexed-fasta-six-frame-translation",
 
   "scales": {
-    "x": {
-      "domain": "chr7:20,395,930-20,395,977"
-    }
+    "x": { "domain": "chr7:20,395,930-20,395,977" }
   },
 
   "datasets": {

@@ -29,10 +29,7 @@
   },
 
   "scales": {
-    "x": {
-      "domain": "chr10:82,400,001-92,400,001",
-      "assembly": "mm10"
-    }
+    "x": { "domain": "chr10:82,400,001-92,400,001", "assembly": "mm10" }
   },
 
   "facet": {

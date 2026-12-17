@@ -23,9 +23,7 @@
   ],
 
   "scales": {
-    "x": {
-      "domain": "chr7:20,003,501-20,003,541"
-    }
+    "x": { "domain": "chr7:20,003,501-20,003,541" }
   },
 
   "mark": { "type": "text", "size": 18, "fitToBand": true },

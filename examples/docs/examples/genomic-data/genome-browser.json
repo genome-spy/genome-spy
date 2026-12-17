@@ -8,9 +8,7 @@
   "assembly": "hg38",
 
   "scales": {
-    "x": {
-      "domain": "chr20:10,006,453-10,006,534"
-    }
+    "x": { "domain": "chr20:10,006,453-10,006,534" }
   },
 
   "resolve": { "axis": { "x": "shared" } },
