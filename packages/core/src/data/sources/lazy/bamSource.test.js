@@ -530,6 +530,28 @@ describe("BamSource", () => {
         }
     );
 
+    test("decodes packed BAM bases and discards odd-length padding", () => {
+        useBamRecord();
+        const record = Object.assign(records[0], {
+            seq_length: 16,
+            NUMERIC_SEQ: Uint8Array.of(
+                0x01,
+                0x23,
+                0x45,
+                0x67,
+                0x89,
+                0xab,
+                0xcd,
+                0xef
+            ),
+        });
+        const first = createBamReadDatum("chr1", record);
+        record.seq_length = 3;
+        record.NUMERIC_SEQ = Uint8Array.of(0x48, 0x10);
+        expect(createBamReadDatum("chr1", record).seq).toBe("GTA");
+        expect(first.seq).toBe("=ACMGRSVTWYHKDBN");
+    });
+
     test("keeps chromosome labels across a window spanning two contigs", async () => {
         useBamRecord();
         const view = createViewStub();

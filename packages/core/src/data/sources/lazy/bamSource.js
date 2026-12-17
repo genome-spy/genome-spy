@@ -310,6 +310,33 @@ export function createBamReadDatum(chrom, record, tagFields = []) {
     );
 }
 
+// Short sequences built by concatenation can retain many intermediate strings
+// until the first mismatch lookup. Decode into a flat string before caching.
+const baseCodes = Uint8Array.from("=ACMGRSVTWYHKDBN", (base) =>
+    base.charCodeAt(0)
+);
+const sequenceBuffer = new Uint8Array(300);
+const sequenceDecoder = new TextDecoder();
+
+/** @param {BamRecord} record */
+function decodeSequence(record) {
+    const length = record.seq_length;
+    if (length > 0 && length < sequenceBuffer.length) {
+        const packed = record.NUMERIC_SEQ;
+        if (packed.length !== Math.ceil(length / 2))
+            throw new Error("Truncated BAM sequence");
+
+        for (let i = 0; i < packed.length; i++) {
+            const pair = packed[i];
+            sequenceBuffer[2 * i] = baseCodes[pair >>> 4];
+            sequenceBuffer[2 * i + 1] = baseCodes[pair & 15];
+        }
+        // The last low nibble is padding for odd-length reads.
+        return sequenceDecoder.decode(sequenceBuffer.subarray(0, length));
+    }
+    return record.seq;
+}
+
 /** @param {Uint8Array | undefined} qualities */
 function copyReadQualities(qualities) {
     if (!qualities) return undefined;
@@ -396,7 +423,7 @@ function packBamReads(
             if (cigar) cigar[row] = record.CIGAR || "*";
             columns.mapq[row] = record.mq;
             columns.strand[row] = record.strand === 1 ? "+" : "-";
-            if (seq) seq[row] = record.seq;
+            if (seq) seq[row] = decodeSequence(record);
             if (qualities) {
                 const quality = record.qual ?? undefined;
                 qualities[row] = packQuality
