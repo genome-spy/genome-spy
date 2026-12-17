@@ -530,6 +530,31 @@ describe("BamSource", () => {
         }
     );
 
+    test("keeps chromosome labels across a window spanning two contigs", async () => {
+        useBamRecord();
+        const view = createViewStub();
+        const scale = view.getScaleResolution().getScale();
+        const genome = scale.genome();
+        scale.genome = () => ({
+            ...genome,
+            continuousToDiscreteChromosomeIntervals: () => [
+                { chrom: "chr1", startPos: 90, endPos: 150 },
+                { chrom: "chr2", startPos: 0, endPos: 120 },
+            ],
+        });
+        const source = new BamSource(
+            { type: "bam", url: "reads.bam" },
+            /** @type {any} */ (view)
+        );
+        onTestFinished(() => source.dispose());
+        const readout = readoutForSource(source);
+        await source.requestInterval([90, 270]);
+        expect(Array.from(readout.getData(), (row) => row.chrom)).toEqual([
+            "chr1",
+            "chr2",
+        ]);
+    });
+
     function useBamRecord() {
         /** @type {string[]} */
         const decoded = [];

@@ -1,5 +1,9 @@
 import { withoutExprRef } from "../../../paramRuntime/paramUtils.js";
 import { materializeRow } from "../../columnar/block.js";
+import {
+    allocateDictionaryCodes,
+    dictionaryColumn,
+} from "../../columnar/dictionaryColumn.js";
 import { markDenseColumn } from "../../columnar/fields.js";
 import { listColumn } from "../../columnar/nestedColumns.js";
 import { registerBuiltInLazyDataSource } from "./lazyDataSourceRegistry.js";
@@ -20,8 +24,7 @@ import IntervalUrlSource from "./intervalUrlSource.js";
 
 /** @typedef {import("../../dataReadout.js").Datum[][] | Block | PackedWindow} BamWindowData */
 
-const bamFieldNames = [
-    "chrom",
+const recordFields = [
     "start",
     "end",
     "name",
@@ -97,7 +100,11 @@ export default class BamSource extends IntervalUrlSource {
     }
 
     get declaredFieldNames() {
-        return [...bamFieldNames, ...this.tagFields.map(([field]) => field)];
+        return [
+            "chrom",
+            ...recordFields,
+            ...this.tagFields.map(([field]) => field),
+        ];
     }
 
     invalidateData() {
@@ -360,7 +367,7 @@ function packBamReads(
     /** @type {Record<string, unknown[]>} */
     const columns = Object.fromEntries(
         [
-            ...bamFieldNames.filter(
+            ...recordFields.filter(
                 (field) =>
                     !prunableBamFields.has(field) || shouldLoadField(field)
             ),
@@ -372,9 +379,16 @@ function packBamReads(
     );
     const { name, cigar, seq, qual: qualities, md } = columns;
 
+    // Chunks already partition reads by chromosome. The zero-filled codes
+    // cover the first (usually only) chunk without a per-read lookup.
+    const codes = allocateDictionaryCodes(length, chunks.length);
+    const chrom = dictionaryColumn(
+        codes,
+        chunks.map((chunk) => chunk.chrom)
+    );
     let row = 0;
-    for (const { chrom, records } of chunks) {
-        columns.chrom.fill(chrom, row, row + records.length);
+    for (const [index, { records }] of chunks.entries()) {
+        if (index) codes.fill(index, row, row + records.length);
         for (const record of records) {
             columns.start[row] = record.start;
             columns.end[row] = record.end;
@@ -403,15 +417,13 @@ function packBamReads(
     }
 
     // The reader exposes borrowed views. Copy them before publishing the block.
-    const output =
-        packQuality && qualities
-            ? {
-                  ...columns,
-                  qual: packReadQualities(
-                      /** @type {(Uint8Array | undefined)[]} */ (qualities)
-                  ),
-              }
-            : columns;
+    /** @type {Record<string, import("../../columnar/block.js").Column>} */
+    const output = { chrom, ...columns };
+    if (packQuality && qualities) {
+        output.qual = packReadQualities(
+            /** @type {(Uint8Array | undefined)[]} */ (qualities)
+        );
+    }
     for (const column of Object.values(output)) markDenseColumn(column);
     return { length, columns: output };
 }
