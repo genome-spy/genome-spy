@@ -1416,7 +1416,7 @@ describe("WebGPU mark adapter", () => {
         expect(x.data).toEqual(new Uint32Array([4, 9]));
     });
 
-    test("shares rectangle endpoint index series across data replacements", async () => {
+    test("shares compatible rectangle inputs across data replacements", async () => {
         const { view } = await createHeadlessEngine({
             config: { mark: { color: "black" } },
             mark: "rect",
@@ -1427,6 +1427,16 @@ describe("WebGPU mark adapter", () => {
                 x2: { field: "x", band: 1 },
                 y: { value: 0 },
                 y2: { value: 1 },
+                fillOpacity: {
+                    field: "x",
+                    type: "quantitative",
+                    scale: { domain: [0, 10], range: [0, 1] },
+                },
+                strokeOpacity: {
+                    field: "x",
+                    type: "quantitative",
+                    scale: { domain: [0, 10], range: [1, 0] },
+                },
             },
         });
         onTestFinished(() => view.disposeSubtree());
@@ -1437,6 +1447,9 @@ describe("WebGPU mark adapter", () => {
                 .config.channels;
         const first = translate();
         expect(first.x.data).toBe(first.x2.data);
+        expect(first.fillOpacity.data).toBe(first.strokeOpacity.data);
+        expect(first.fillOpacity.scale.range).toEqual([0, 1]);
+        expect(first.strokeOpacity.scale.range).toEqual([1, 0]);
 
         // A selected block followed by a contiguous block must keep packed order.
         const block = getPackedMarkData(unit.mark).data.blocks[0];
@@ -1459,6 +1472,8 @@ describe("WebGPU mark adapter", () => {
             .datasets.set("positions", [{ x: 5 }]);
         const updated = translate();
         expect(updated.x.data).toBe(updated.x2.data);
+        expect(updated.fillOpacity.data).toBe(updated.strokeOpacity.data);
+        expect(updated.strokeOpacity.data).toEqual(Float32Array.of(5));
         expect(updated.x.data).toEqual(Uint32Array.of(5));
         expect(first.x.data).toEqual(Uint32Array.of(4, 9));
     });

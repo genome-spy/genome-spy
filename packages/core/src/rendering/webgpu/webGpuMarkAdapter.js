@@ -2391,7 +2391,7 @@ function assertUnconditional(mark, channel, encoder) {
  * @param {import("../../types/encoder.js").Accessor} accessor
  */
 function toFloat32Array(mark, channel, data, accessor) {
-    return getCachedSeries(mark, channel, data, accessor, () =>
+    const create = () =>
         data.writeSeries(
             accessor,
             new Float32Array(data.length),
@@ -2405,7 +2405,15 @@ function toFloat32Array(mark, channel, data, accessor) {
                 }
                 return value;
             }
-        )
+        );
+    const opacity = channel === "fillOpacity" || channel === "strokeOpacity";
+    return getCachedSeries(
+        mark,
+        channel,
+        data,
+        accessor,
+        create,
+        opacity ? "opacity" : undefined
     );
 }
 
@@ -2635,10 +2643,10 @@ function getCategoricalMapping(mark, channel, scale) {
  * @param {MarkData} data
  * @param {import("../../types/encoder.js").Accessor} accessor
  * @param {() => T} create
- * @param {"large" | "regular"} [indexFormat]
+ * @param {"large" | "regular" | "opacity"} [format]
  * @returns {T}
  */
-function getCachedSeries(mark, channel, data, accessor, create, indexFormat) {
+function getCachedSeries(mark, channel, data, accessor, create, format) {
     if (!("field" in accessor.channelDef)) {
         return measurePerformance("seriesExtraction." + channel, create);
     }
@@ -2654,15 +2662,15 @@ function getCachedSeries(mark, channel, data, accessor, create, indexFormat) {
         return /** @type {T} */ (cached.series);
     }
 
-    // Raw index values can be shared even when channels use different bands.
+    // Share compatible raw inputs while keeping scales and bands independent.
     const binding = accessor.fieldBinding;
     const shared =
-        indexFormat &&
+        format &&
         binding &&
         cache.channels.values().find((entry) => {
             const peer = entry.accessor.fieldBinding;
             return (
-                entry.indexFormat === indexFormat &&
+                entry.format === format &&
                 peer?.field === binding.field &&
                 peer.normalize === binding.normalize
             );
@@ -2670,7 +2678,7 @@ function getCachedSeries(mark, channel, data, accessor, create, indexFormat) {
     const series =
         shared?.series ??
         measurePerformance("seriesExtraction." + channel, create);
-    cache.channels.set(channel, { accessor, series, indexFormat });
+    cache.channels.set(channel, { accessor, series, format });
     return /** @type {T} */ (series);
 }
 
@@ -2959,5 +2967,5 @@ function unsupported(mark, message, cause) {
 /**
  * @typedef {object} SeriesCache
  * @prop {MarkData} data
- * @prop {Map<string, {accessor: import("../../types/encoder.js").Accessor, series: import("@genome-spy/webgpu-renderer").SeriesData, indexFormat?: "large" | "regular"}>} channels
+ * @prop {Map<string, {accessor: import("../../types/encoder.js").Accessor, series: import("@genome-spy/webgpu-renderer").SeriesData, format?: "large" | "regular" | "opacity"}>} channels
  */
