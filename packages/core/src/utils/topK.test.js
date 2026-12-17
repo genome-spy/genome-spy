@@ -44,7 +44,12 @@ test("topK uses stable input order for equal priorities", () => {
     const arr = Array.from({ length: 10 }, (_, index) => ({ index }));
 
     expect(topK(arr, 3, () => 1)).toEqual(arr.slice(0, 3));
-    expect(topK(arr, 3, () => 1, 2, 8)).toEqual(arr.slice(2, 5));
+    // A later winner leaves two places for the earliest cutoff ties.
+    expect(topK(arr, 3, ({ index }) => (index === 5 ? 2 : 1), 2, 8)).toEqual([
+        arr[5],
+        arr[2],
+        arr[3],
+    ]);
 });
 
 test("topK returns empty array if start >= end", () => {
