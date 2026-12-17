@@ -7,10 +7,10 @@ shared positional scales infer their domains.
 
 ## Contract and ownership
 
-- The Core transform owns bin assignment. It accepts a field, optional literal
-  extent, exact step or automatic maximum bin count, and output field names.
-  With no extent it scans the logical rows in each facet, including all its
-  blocks. A literal extent gives separate pipelines a common grid.
+- The Core transform owns bin assignment. It accepts a field, optional extent,
+  exact step or automatic maximum bin count, and output field names. With no
+  extent it scans the logical rows in each facet, including all its blocks. A
+  literal extent gives separate pipelines a common grid.
 - Base step selection on Vega's decimal binning algorithm. Credit and link the
   pinned upstream source in JavaScript, and ship the existing license page
   alongside the production bundles.
@@ -22,9 +22,9 @@ shared positional scales infer their domains.
   null edges. An absent authored field uses Core's missing-field diagnostic. The
   maximum bin count guides step selection. Rounding the extent outward can add a
   bin. Check identical values, empty inputs and fractional steps.
-- A separate extent producer, reactive extent binding, and the one-shot analysis
-  API are outside the visualization grammar change. Removing the feature would
-  affect its operator registration, spec type, docs and examples.
+- A separate extent producer and the one-shot analysis API are outside the
+  visualization grammar change. Removing the feature would affect its operator
+  registration, spec type, docs and examples.
 
 ## Implementation and verification
 
@@ -80,3 +80,17 @@ shared codes and 20.5 ms with dense edges for binning, filtering, and
 aggregation together.
 
 The trimming pass shares one block publication for dense and coded edges.
+
+## Reactive grid options
+
+Accept `ExprRef` for `extent`, `step`, and `maxbins`. Follow `displace1d` and
+use `bindScalar` with the existing columnar operator compiler. The graph
+supplies the latest upstream table on each run and reuses it on parameter-only
+changes. Keep field names static, validate resolved grid options, and reuse the
+fixed grid for literal options. The binding and validation changes are local to
+Bin and can be removed without changing shared expression machinery.
+
+A headless spec verifies that a scale-domain expression and numeric parameter
+updates change bin edges over the same source publication. The test fetches once
+and uses no `collect`. Inferred grids and the existing histogram examples pass
+their focused checks.

@@ -7,6 +7,7 @@
 
 import { physicalIndex, rowCount } from "../block.js";
 import { dictionaryColumn } from "../dictionaryColumn.js";
+import { bindScalar } from "../expressions/scalar.js";
 import { bindField, fieldPath, markDenseColumn } from "../fields.js";
 import { UNIQUE_ID_KEY } from "../kernels/identifierAllocator.js";
 import { preserveOrdering } from "../ordering.js";
@@ -99,33 +100,19 @@ function createGrid([min, max], step, maxbins) {
 
 /**
  * @param {Omit<import("../../../spec/transform.js").BinParams, "type">} spec
+ * @param {import("../expressions/scalar.js").ExpressionCompiler} [compile]
  * @param {import("../fields.js").LocateField} [locate]
  * @param {(field: string) => number | undefined} [dictionaryHint]
  * @returns {import("../graph.js").Operator}
  */
 export function createBin(
     { field, extent, step, maxbins = 20, as = ["bin0", "bin1"] },
+    compile,
     locate = fieldPath,
     dictionaryHint
 ) {
     if (typeof field !== "string" || !field.length)
         throw new Error('Bin requires a "field".');
-    if (
-        extent !== undefined &&
-        (!Array.isArray(extent) ||
-            extent.length !== 2 ||
-            !Number.isFinite(extent[0]) ||
-            !Number.isFinite(extent[1]) ||
-            extent[0] > extent[1])
-    ) {
-        throw new Error(
-            'Bin "extent" must contain two ordered finite numbers.'
-        );
-    }
-    if (step !== undefined && (!Number.isFinite(step) || step <= 0))
-        throw new Error('Bin "step" must be a positive finite number.');
-    if (!Number.isSafeInteger(maxbins) || maxbins < 1)
-        throw new Error('Bin "maxbins" must be a positive safe integer.');
     if (
         !Array.isArray(as) ||
         as.length !== 2 ||
@@ -142,8 +129,51 @@ export function createBin(
 
     const path = locate(field, "field");
     const [lower, upper] = as;
-    const fixedGrid = extent && createGrid(extent, step, maxbins);
     const changes = { writtenFields: as };
+    const bounds = bindScalar(extent, compile);
+    const width = bindScalar(step, compile);
+    const limit = bindScalar(maxbins, compile);
+    const parameters = [
+        ...new Set([
+            ...bounds.parameters,
+            ...width.parameters,
+            ...limit.parameters,
+        ]),
+    ];
+
+    /** @param {import("../graph.js").Values} values */
+    function readGridOptions(values) {
+        const extent = bounds.read(values);
+        const step = width.read(values);
+        const maxbins = limit.read(values);
+        if (
+            extent !== undefined &&
+            (!Array.isArray(extent) ||
+                extent.length !== 2 ||
+                !Number.isFinite(extent[0]) ||
+                !Number.isFinite(extent[1]) ||
+                extent[0] > extent[1])
+        ) {
+            throw new Error(
+                'Bin "extent" must contain two ordered finite numbers.'
+            );
+        }
+        if (step !== undefined && (!Number.isFinite(step) || step <= 0))
+            throw new Error('Bin "step" must be a positive finite number.');
+        if (!Number.isSafeInteger(maxbins) || maxbins < 1)
+            throw new Error('Bin "maxbins" must be a positive safe integer.');
+
+        return {
+            fixedGrid: extent && createGrid(extent, step, maxbins),
+            step,
+            maxbins,
+        };
+    }
+
+    const hasExpressions = [extent, step, maxbins].some(
+        (value) => value && typeof value === "object" && "expr" in value
+    );
+    const staticOptions = hasExpressions ? undefined : readGridOptions({});
 
     /**
      * @param {BinInput} input
@@ -206,11 +236,14 @@ export function createBin(
 
     return {
         name: "bin",
+        parameters,
         outputFields: as,
         dictionaryOutputs: as,
         traceDictionaryInput: (name) =>
             name === lower || name === upper ? undefined : name,
-        run(input) {
+        run(input, values) {
+            const { fixedGrid, step, maxbins } =
+                staticOptions ?? readGridOptions(values);
             const compact = as.every((field) => dictionaryHint?.(field) !== 0);
             const output = input.map((facet) => {
                 const blocks = facet.blocks.map((block) => ({

@@ -1,4 +1,5 @@
-import { expect, test } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
+import { compileExpression } from "../../../paramRuntime/expressionCompiler.js";
 import { createBin } from "./bin.js";
 import { packRows } from "../fromRows.js";
 import { snapshot } from "../collector.js";
@@ -84,6 +85,102 @@ test("keeps a wide bin grid in ordinary columns", () => {
     const [facet] = bin.run([{ key: null, blocks: [packRows(rows)] }], {}, {});
     expect(Array.isArray(facet.blocks[0].columns.bin0)).toBe(true);
     expect(facet.blocks[0].columns.bin1[299]).toBe(300);
+});
+
+test("re-bins published rows when the grid parameters change", async () => {
+    const fetchData = vi
+        .spyOn(globalThis, "fetch")
+        .mockImplementation(async () =>
+            Response.json([1, 3, 7, 9].map((value) => ({ value })))
+        );
+    onTestFinished(() => fetchData.mockRestore());
+
+    const { view } = await createHeadlessEngine({
+        data: { url: "https://example.test/values.json" },
+        params: [
+            { name: "bounds", value: [0, 10] },
+            { name: "binCount", value: 2 },
+            { name: "binWidth", value: null },
+        ],
+        transform: [
+            {
+                type: "bin",
+                field: "value",
+                extent: { expr: "domain('x')" },
+                step: { expr: "binWidth === null ? undefined : binWidth" },
+                maxbins: { expr: "binCount" },
+            },
+            { type: "filter", expr: "isValid(datum.bin0)" },
+        ],
+        mark: "point",
+        encoding: {
+            x: {
+                field: "value",
+                type: "quantitative",
+                scale: { domain: { expr: "bounds" }, nice: false, zero: false },
+            },
+        },
+    });
+    onTestFinished(() => view.disposeSubtree());
+    const unit = getTopLevelSpecView(view);
+    const readEdges = () =>
+        Array.from(unit.getDataReadout().getData(), ({ bin0, bin1 }) => [
+            bin0,
+            bin1,
+        ]);
+
+    expect(readEdges()).toEqual([
+        [0, 5],
+        [0, 5],
+        [5, 10],
+        [5, 10],
+    ]);
+
+    view.paramRuntime.setValue("binCount", 5);
+    await view.paramRuntime.whenPropagated();
+    expect(readEdges()).toEqual([
+        [0, 2],
+        [2, 4],
+        [6, 8],
+        [8, 10],
+    ]);
+
+    view.paramRuntime.setValue("binWidth", 4);
+    await view.paramRuntime.whenPropagated();
+    expect(readEdges()).toEqual([
+        [0, 4],
+        [0, 4],
+        [4, 8],
+        [8, 12],
+    ]);
+
+    view.paramRuntime.setValue("bounds", [4, 8]);
+    await view.paramRuntime.whenPropagated();
+    expect(readEdges()).toEqual([[4, 8]]);
+
+    view.paramRuntime.setValue("bounds", [0, 10]);
+    await view.paramRuntime.whenPropagated();
+    expect(readEdges()).toEqual([
+        [0, 4],
+        [0, 4],
+        [4, 8],
+        [8, 12],
+    ]);
+    expect(fetchData).toHaveBeenCalledTimes(1);
+});
+
+test.each([
+    ["extent", [1, 0]],
+    ["step", 0],
+    ["maxbins", 1.5],
+])("validates the resolved %s", (option, value) => {
+    const bin = createBin(
+        { field: "value", [option]: { expr: "optionValue" } },
+        compileExpression
+    );
+    expect(() => bin.run([], { optionValue: value }, {})).toThrow(
+        `Bin "${option}"`
+    );
 });
 
 test.each([

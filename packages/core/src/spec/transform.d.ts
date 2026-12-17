@@ -43,7 +43,7 @@ export interface BinParams extends TransformParamsBase {
      * Minimum and maximum values to cover. The bin grid rounds these bounds
      * outward. When omitted, the finite values in each facet determine its extent.
      */
-    extent?: [number, number];
+    extent?: [number, number] | ExprRef;
 
     /**
      * Target maximum bin count when choosing a rounded bin width automatically.
@@ -54,14 +54,14 @@ export interface BinParams extends TransformParamsBase {
      * @maximum 9007199254740991
      * @multipleOf 1
      */
-    maxbins?: number;
+    maxbins?: number | ExprRef;
 
     /**
      * Exact positive bin width. Takes precedence over `maxbins`.
      *
      * @exclusiveMinimum 0
      */
-    step?: number;
+    step?: number | ExprRef;
 
     /**
      * Distinct, nonempty output field names for the lower and upper edges.

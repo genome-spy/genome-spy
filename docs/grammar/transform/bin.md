@@ -8,6 +8,12 @@ name already exists, the new edge replaces that field's value.
 
 SCHEMA BinParams field extent maxbins step as description
 
+`extent`, `step`, and `maxbins` accept
+[expression references](../expressions.md). For example,
+`"step": { "expr": "binWidth" }` lets a parameter control the bin width. When
+that parameter changes, the transform recomputes the edges for its current input
+rows.
+
 ## Example
 
 The following input has a label and an amount for each row.
