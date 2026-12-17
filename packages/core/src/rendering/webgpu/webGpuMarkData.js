@@ -24,8 +24,8 @@ import {
 /** @typedef {import("../../types/encoder.js").Accessor} Accessor */
 /** @typedef {import("../../spec/channel.js").Scalar} Scalar */
 /** @typedef {import("../../data/columnar/accessors.js").ReadValue} ReadValue */
-/** @typedef {Float32Array | Float64Array | Uint32Array} SeriesArray */
-/** @typedef {(value: Scalar) => number} SeriesConversion */
+/** @typedef {Float32Array | Float64Array | Uint32Array | string[]} SeriesArray */
+/** @typedef {(value: Scalar) => SeriesArray[number]} SeriesConversion */
 /** @typedef {(column: import("../../data/columnar/block.js").Column, selection: Uint32Array | undefined, count: number, offset: number, target: SeriesArray, convert: SeriesConversion) => void} DenseSeriesWriter */
 
 // Keep independent JIT feedback per accessor across data replacements.
@@ -152,7 +152,7 @@ export class ColumnarMarkData {
      * @template {SeriesArray} T
      * @param {Accessor} accessor
      * @param {T} target
-     * @param {SeriesConversion} convert
+     * @param {(value: Scalar) => T[number]} convert
      * @param {{indexer?: import("../dictionaryIds.js").CategoryIndexer, copyUint32?: boolean}} [options]
      *   Set copyUint32 only when conversion is an identity for u32 inputs.
      * @returns {T}
@@ -181,7 +181,12 @@ export class ColumnarMarkData {
                 path &&
                 path.length === 1 &&
                 getDenseFlatColumn(block, path[0]);
-            if (copyUint32 && !normalize && column instanceof Uint32Array) {
+            if (
+                copyUint32 &&
+                !normalize &&
+                target instanceof Uint32Array &&
+                column instanceof Uint32Array
+            ) {
                 if (selection) {
                     for (let i = 0; i < count; i++)
                         target[offset + i] = column[selection[i]];

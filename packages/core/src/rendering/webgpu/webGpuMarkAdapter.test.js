@@ -978,7 +978,7 @@ describe("WebGPU mark adapter", () => {
         expect(config).not.toHaveProperty("fontResource");
     });
 
-    test("applies the text channel number format", () => {
+    test("formats selected text values after scaling", () => {
         const data = [{ value: 1.2345 }, { value: -0.5 }];
         const mark = createMark(
             "text",
@@ -987,6 +987,7 @@ describe("WebGPU mark adapter", () => {
                 x: createConstantEncoder(0),
                 y: createConstantEncoder(0),
                 text: createEncoder((datum) => datum.value, {
+                    scale: (/** @type {number} */ value) => value * 2,
                     channelDef: { field: "value", format: ".2f" },
                 }),
                 size: createConstantEncoder(11),
@@ -1010,11 +1011,24 @@ describe("WebGPU mark adapter", () => {
             }
         );
 
-        const translated = createWebGpuMarkConfig(mark, Rectangle.ZERO);
-
-        expect(
-            /** @type {any} */ (translated).config.channels.text.data
-        ).toEqual(["1.23", "−0.50"]);
+        mark.encoders.text.branches[0].accessor.fieldBinding = {
+            field: "value",
+        };
+        const selection = new Uint32Array(10_001);
+        selection[0] = 1;
+        const selected = new ColumnarMarkData(
+            [{ ...packRows(data), selection }],
+            selection.length,
+            mark.unitView
+        );
+        const translated = createWebGpuMarkConfig(
+            mark,
+            Rectangle.ZERO,
+            selected
+        );
+        const text = /** @type {any} */ (translated).config.channels.text.data;
+        expect(text).toHaveLength(selection.length);
+        expect(text.slice(0, 2)).toEqual(["−1.00", "2.47"]);
     });
 
     test.each(["band", "point"])(

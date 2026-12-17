@@ -2053,14 +2053,14 @@ function createTextChannel(mark, data) {
         data: getCachedSeries(mark, "text", data, accessor, () => {
             /** @type {string[]} */
             const strings = new Array(data.length);
-            data.visitValues(accessor, (value, index) => {
-                strings[index] = stringify(
-                    encoder.scale
-                        ? /** @type {any} */ (encoder.scale)(value)
-                        : value
-                );
-            });
-            return strings;
+            return data.writeSeries(
+                accessor,
+                strings,
+                encoder.scale
+                    ? (value) =>
+                          stringify(/** @type {any} */ (encoder.scale)(value))
+                    : stringify
+            );
         }),
     };
 }
