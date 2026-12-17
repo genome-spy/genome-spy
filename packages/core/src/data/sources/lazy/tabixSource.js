@@ -54,8 +54,8 @@ export default class TabixSource extends IntervalUrlSource {
                 "\n" +
                 JSON.stringify(withoutExprRef(this.params.addChrPrefix)),
             loadModules: loadTabixModules,
-            createHandle: (descriptor, { TabixIndexedFile, RemoteFile }) =>
-                this.#createHandle(descriptor, TabixIndexedFile, RemoteFile),
+            createHandle: (descriptor, { TabixIndexedFile, bgzf }) =>
+                this.#createHandle(descriptor, TabixIndexedFile, bgzf),
         });
     }
 
@@ -67,15 +67,16 @@ export default class TabixSource extends IntervalUrlSource {
     /**
      * @param {import("../urlDescriptor.js").UrlDescriptor} descriptor
      * @param {typeof import("@gmod/tabix").TabixIndexedFile} TabixIndexedFile
-     * @param {typeof import("generic-filehandle2").RemoteFile} RemoteFile
+     * @param {typeof import("./bgzfRead.js")} bgzf
      * @returns {Promise<TabixHandle>}
      */
-    async #createHandle(descriptor, TabixIndexedFile, RemoteFile) {
+    async #createHandle(descriptor, TabixIndexedFile, bgzf) {
         const addChrPrefix = withoutExprRef(this.params.addChrPrefix);
         const prefix = addChrPrefix === true ? "chr" : addChrPrefix || "";
         const tbiIndex = new TabixIndexedFile({
-            filehandle: new RemoteFile(descriptor.url),
-            tbiFilehandle: new RemoteFile(
+            bgzfWorkerPool: bgzf.getSharedWorkerPool(),
+            filehandle: new bgzf.RemoteFile(descriptor.url),
+            tbiFilehandle: new bgzf.RemoteFile(
                 descriptor.indexUrl ?? descriptor.url + ".tbi"
             ),
         });
@@ -213,7 +214,7 @@ export default class TabixSource extends IntervalUrlSource {
             maxBlockSize,
             0
         );
-        const { unzip } = await import("./tabixRead.js");
+        const { unzip } = await import("./bgzfRead.js");
         const bytes = await unzip(compressedPrefix);
         return new TextDecoder("utf-8").decode(bytes);
     }
@@ -233,9 +234,9 @@ export default class TabixSource extends IntervalUrlSource {
 }
 
 async function loadTabixModules() {
-    const [{ TabixIndexedFile }, { RemoteFile }] = await Promise.all([
-        import("./tabixRead.js"),
-        import("generic-filehandle2"),
+    const [{ TabixIndexedFile }, bgzf] = await Promise.all([
+        import("@gmod/tabix"),
+        import("./bgzfRead.js"),
     ]);
-    return { TabixIndexedFile, RemoteFile };
+    return { TabixIndexedFile, bgzf };
 }

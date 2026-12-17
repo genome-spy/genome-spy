@@ -188,6 +188,8 @@ describe("BamSource", () => {
         pendingHeader = header.promise;
 
         const superseded = source.requestInterval([0, 100]);
+        // The index timer starts after the lazy reader modules have loaded.
+        await vi.dynamicImportSettled();
         await vi.advanceTimersByTimeAsync(200);
         const current = source.requestInterval([100, 200]);
         await vi.advanceTimersByTimeAsync(499);
