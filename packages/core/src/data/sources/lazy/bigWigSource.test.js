@@ -3,8 +3,10 @@ import { readoutForSource } from "../../columnar/tests/sourceFixtures.js";
 import ViewParamRuntime from "../../../paramRuntime/viewParamRuntime.js";
 import BigWigSource from "./bigWigSource.js";
 
-/** @type {Map<string, { start: number, end: number, score: number }[]>} */
+/** @type {Map<string, { chrom?: string, start: number, end: number, score: number }[]>} */
 const featuresByUrl = new Map();
+/** @type {Set<string>} */
+const summaryUrls = new Set();
 /** @type {{ refName: string, start: number, end: number }[]} */
 const requestedIntervals = [];
 /** @type {string[]} */
@@ -47,14 +49,28 @@ vi.mock("@gmod/bbi", () => ({
          * @param {{ refName: string, start: number, end: number }[]} intervals
          * @param {import("@gmod/bbi").RequestOptions2} options
          */
-        async getFeaturesMulti(intervals, options) {
+        async getFeaturesAsArraysMulti(intervals, options) {
             requestedIntervals.push(...intervals);
             await waitForFeatures(options.onProgress);
-            return intervals.map((interval) =>
-                interval.end > interval.start
-                    ? (featuresByUrl.get(this.url) ?? [])
-                    : []
-            );
+            const features = featuresByUrl.get(this.url) ?? [];
+            const rows = [];
+            const regionOffsets = [0];
+            for (const { refName, start, end } of intervals) {
+                if (end > start) {
+                    for (const feature of features) {
+                        if (!feature.chrom || feature.chrom === refName)
+                            rows.push(feature);
+                    }
+                }
+                regionOffsets.push(rows.length);
+            }
+            return {
+                starts: Int32Array.from(rows, (row) => row.start),
+                ends: Int32Array.from(rows, (row) => row.end),
+                scores: Float32Array.from(rows, (row) => row.score),
+                isSummary: summaryUrls.has(this.url),
+                regionOffsets,
+            };
         }
     },
 }));
@@ -172,6 +188,7 @@ describe("BigWigSource", () => {
     });
     beforeEach(() => {
         featuresByUrl.clear();
+        summaryUrls.clear();
         requestedIntervals.length = 0;
         openedUrls.length = 0;
         failingHeaderUrls.clear();
@@ -241,6 +258,14 @@ describe("BigWigSource", () => {
 
     it("keeps file labels aligned with features across chromosomes", async () => {
         const { view } = createViewStub();
+        featuresByUrl.set("signals/A.bw", [
+            { chrom: "chr1", start: 1, end: 2, score: 3 },
+            { chrom: "chr2", start: 9, end: 10, score: 11 },
+        ]);
+        featuresByUrl.set("signals/B.bw", [
+            { chrom: "chr1", start: 4, end: 5, score: 6 },
+            { chrom: "chr1", start: 6, end: 7, score: 8 },
+        ]);
         const genome = view.getScaleResolution().getScale().genome();
         genome.continuousToDiscreteChromosomeIntervals = () => [
             { chrom: "chr1", startPos: 0, endPos: 50 },
@@ -269,16 +294,43 @@ describe("BigWigSource", () => {
         expect(rows()).toEqual([
             { sample: "A", chrom: "chr1", start: 1, end: 2, score: 3 },
             { sample: "B", chrom: "chr1", start: 4, end: 5, score: 6 },
-            { sample: "A", chrom: "chr2", start: 1, end: 2, score: 3 },
-            { sample: "B", chrom: "chr2", start: 4, end: 5, score: 6 },
+            { sample: "B", chrom: "chr1", start: 6, end: 7, score: 8 },
+            { sample: "A", chrom: "chr2", start: 9, end: 10, score: 11 },
         ]);
         expect(publish.mock.lastCall?.[1].columns).toMatchObject({
             chrom: { kind: "dictionary" },
             sample: { kind: "dictionary" },
-            start: Uint32Array.of(1, 4, 1, 4),
-            end: Uint32Array.of(2, 5, 2, 5),
+            start: Uint32Array.of(1, 4, 6, 9),
+            end: Uint32Array.of(2, 5, 7, 10),
+            score: Float32Array.of(3, 6, 8, 11),
         });
         expect(source.isDataReadyForDomain({ x: [0, 100] })).toBe(true);
+        source.dispose();
+    });
+
+    it("preserves unsigned summary coordinates alongside negative raw starts", async () => {
+        const { view } = createViewStub();
+        summaryUrls.add("signals/A.bw");
+        featuresByUrl.set("signals/A.bw", [
+            { start: 2 ** 31, end: 2 ** 31 + 1, score: 0.7 },
+        ]);
+        featuresByUrl.set("signals/B.bw", [{ start: -1, end: 2, score: 4 }]);
+        const source = new BigWigSource(
+            { type: "bigwig", url: ["signals/A.bw", "signals/B.bw"] },
+            /** @type {any} */ (view)
+        );
+        const rows = captureRows(source);
+        await source.requestInterval([0, 100]);
+
+        expect(rows()).toEqual([
+            {
+                chrom: "chr1",
+                start: 2 ** 31,
+                end: 2 ** 31 + 1,
+                score: Math.fround(0.7),
+            },
+            { chrom: "chr1", start: -1, end: 2, score: 4 },
+        ]);
         source.dispose();
     });
 

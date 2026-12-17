@@ -107,13 +107,14 @@ The data source is based on [GMOD](https://gmod.org/)'s
 
 ## BigWig
 
-The `"bigwig"` source enables the retrieval of dense, continuous data, such as
-coverage or other signal data stored in BigWig files. It behaves similarly to
-the indexed FASTA source, loading the data in chunks that cover and flank the
-currently visible region. However, the window size automatically adapts to the
-zoom level, and data are fetched in higher resolution when zooming in. The data
-each row has the following fields: `chrom` (string),
-`start` (integer), `end` (integer), and `score` (number).
+The `"bigwig"` source loads continuous signals such as coverage from BigWig
+files. It fetches data for the visible region and its surroundings, adjusting
+the window size and resolution as you zoom.
+
+Each row contains `chrom` (string), `start` (integer), `end` (integer), and
+`score` (number). GenomeSpy stores both raw scores and zoom-level summary means
+as 32-bit floating-point numbers. Rounding can affect filters that compare a
+summary score with an exact threshold.
 
 For advanced per-sample signal views, BigWig can use
 [URL templates](multi-url.md) to load a bounded set of files and attach the
@@ -139,7 +140,7 @@ EXAMPLE examples/docs/grammar/data/lazy/bigwig-gc-content.json height=120 spechi
     available for public and commercial use.
 
 The data source is based on [GMOD](http://gmod.org/)'s
-[bbi-js 9.2.1](https://github.com/GMOD/bbi-js/tree/v9.2.1) library.
+[bbi-js 9.3.3](https://github.com/GMOD/bbi-js/tree/v9.3.3) library.
 
 ## Figwig
 

@@ -2,7 +2,6 @@ import { withoutExprRef } from "../../../paramRuntime/paramUtils.js";
 import { registerBuiltInLazyDataSource } from "./lazyDataSourceRegistry.js";
 import IntervalUrlSource, {
     checkDescriptorField,
-    writeCoordinate,
 } from "./intervalUrlSource.js";
 import {
     allocateDictionaryCodes,
@@ -15,6 +14,7 @@ import { markDenseColumn } from "../../columnar/fields.js";
 /** @typedef {import("../../../spec/channel.js").Scalar} Scalar */
 /** @typedef {import("./intervalUrlSource.js").CoordinateColumn} CoordinateColumn */
 /** @typedef {import("../../columnar/dictionaryColumn.js").DictionaryColumn} DictionaryColumn */
+/** @typedef {import("@gmod/bbi").BigWigFeatureArraysMulti | import("@gmod/bbi").SummaryFeatureArraysMulti} BigWigArrays */
 
 /** @extends {IntervalUrlSource<BigWigHandle, WindowData>} */
 export default class BigWigSource extends IntervalUrlSource {
@@ -135,9 +135,9 @@ export default class BigWigSource extends IntervalUrlSource {
             end: d.endPos,
         }));
         const pixelsPerBin = withoutExprRef(this.params.pixelsPerBin);
-        const chunksByHandle = await Promise.all(
+        const arrays = await Promise.all(
             handles.map((handle, i) =>
-                handle.bbi.getFeaturesMulti(regions, {
+                handle.bbi.getFeaturesAsArraysMulti(regions, {
                     scale: bigWigScale(
                         selectedReductionLevels[i],
                         pixelsPerBin
@@ -150,7 +150,7 @@ export default class BigWigSource extends IntervalUrlSource {
         );
         await progress.beginProcessing();
         signal.throwIfAborted();
-        const data = writeFeatureBlock(handles, regions, chunksByHandle);
+        const data = writeFeatureBlock(handles, regions, arrays);
         return { interval, windowSize, data };
     }
 }
@@ -173,28 +173,56 @@ async function loadBigWigModules() {
     return { BigWig, RemoteFile };
 }
 
+/** @param {Int32Array} values */
+function unsignedView(values) {
+    return new Uint32Array(values.buffer, values.byteOffset, values.length);
+}
+
+/**
+ * BBI packs unsigned BigWig coordinates into signed arrays. A raw interval
+ * crossing zero has a genuinely negative start, unlike a pair of high-bit
+ * coordinates on a long chromosome.
+ * @param {BigWigArrays} features
+ */
+function featureColumns({ starts, ends, scores, regionOffsets, isSummary }) {
+    /** @type {CoordinateColumn} */
+    let start = unsignedView(starts);
+    if (!isSummary) {
+        for (let i = 0; i < starts.length; i++) {
+            if (starts[i] < 0 && ends[i] >= 0) {
+                if (start instanceof Uint32Array)
+                    start = new Float64Array(start);
+                start[i] = starts[i];
+            }
+        }
+    }
+    return { start, end: unsignedView(ends), score: scores, regionOffsets };
+}
+
 /**
  * @param {BigWigHandle[]} handles
  * @param {{refName: string}[]} regions
- * @param {import("@gmod/bbi").Feature[][][]} chunksByHandle
+ * @param {BigWigArrays[]} arrays
  * @returns {import("../../columnar/block.js").Block}
  */
-function writeFeatureBlock(handles, regions, chunksByHandle) {
-    let length = 0;
-    for (const chunks of chunksByHandle) {
-        for (const features of chunks) length += features.length;
-    }
+function writeFeatureBlock(handles, regions, arrays) {
+    const length = arrays.reduce((sum, file) => sum + file.starts.length, 0);
     if (!length) return { length, columns: {} };
 
     const chrom = allocateDictionaryColumn(
         length,
         regions.map((region) => region.refName)
     );
-    /** @type {CoordinateColumn} */
-    let start = new Uint32Array(length);
-    /** @type {CoordinateColumn} */
-    let end = new Uint32Array(length);
-    const score = new Array(length);
+
+    // One file is already in region order. Interleave multiple files by region.
+    const files = arrays.map(featureColumns);
+    const single = files.length === 1 ? files[0] : undefined;
+    const StartArray = files.some((file) => file.start instanceof Float64Array)
+        ? Float64Array
+        : Uint32Array;
+    const start = single?.start ?? new StartArray(length);
+    const end = single?.end ?? new Uint32Array(length);
+    const score = single?.score ?? new Float32Array(length);
     /** @type {Record<string, import("../../columnar/block.js").Column>} */
     const coreColumns = { chrom, start, end, score };
     /** @type {Map<string, {values: Scalar[] | DictionaryColumn, present: number}>} */
@@ -219,18 +247,20 @@ function writeFeatureBlock(handles, regions, chunksByHandle) {
     let offset = 0;
     for (const regionIndex of regions.keys()) {
         for (const [handleIndex, handle] of handles.entries()) {
-            const features = chunksByHandle[handleIndex][regionIndex];
-            if (!features.length) continue;
+            const file = files[handleIndex];
+            const from = file.regionOffsets[regionIndex];
+            const to = file.regionOffsets[regionIndex + 1];
+            const count = to - from;
+            if (!count) continue;
+
             const first = offset;
-            for (const feature of features) {
-                start = writeCoordinate(start, offset, feature.start);
-                end = writeCoordinate(end, offset, feature.end);
-                score[offset] = feature.score;
-                offset++;
+            if (!single) {
+                start.set(file.start.subarray(from, to), first);
+                end.set(file.end.subarray(from, to), first);
+                score.set(file.score.subarray(from, to), first);
             }
+            offset += count;
             if (regionIndex) chrom.codes.fill(regionIndex, first, offset);
-            coreColumns.start = start;
-            coreColumns.end = end;
 
             for (const [key, value] of handle.fields) {
                 if (key in coreColumns) {
@@ -250,7 +280,7 @@ function writeFeatureBlock(handles, regions, chunksByHandle) {
                     if (Array.isArray(column.values)) {
                         column.values.fill(value, first, offset);
                     }
-                    column.present += features.length;
+                    column.present += count;
                 }
             }
             if (fileCodes && handleIndex)
