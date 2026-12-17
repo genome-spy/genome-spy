@@ -1,7 +1,10 @@
 import { withoutExprRef } from "../../../paramRuntime/paramUtils.js";
+import { allocateDictionaryColumn } from "../../columnar/dictionaryColumn.js";
 import { markDenseColumn } from "../../columnar/fields.js";
 import FigWigBinCache, { runFigWigBackgroundTask } from "./figWigBinCache.js";
-import IntervalUrlSource from "./intervalUrlSource.js";
+import IntervalUrlSource, {
+    checkDescriptorField,
+} from "./intervalUrlSource.js";
 import { registerBuiltInLazyDataSource } from "./lazyDataSourceRegistry.js";
 
 /**
@@ -418,16 +421,26 @@ function packBins(plan, batches, binSize, fields) {
     }
     if (!length) return { length, columns: {} };
 
-    const chrom = new Array(length);
+    const chrom = allocateDictionaryColumn(
+        length,
+        chromosomes.map((chunks) => chunks[0].batch.chromosome)
+    );
     const start = new Uint32Array(length);
     const end = new Uint32Array(length);
     const score = new Array(length);
-    const sampleId = new Array(length);
+
+    // All batches share the requested track order, including cached bins.
+    const { tracks } = batches[0];
+    const sampleId = allocateDictionaryColumn(
+        length,
+        tracks.map(({ track }) => track.name)
+    );
 
     let offset = 0;
-    for (const chunks of chromosomes) {
-        const { tracks } = chunks[0].batch;
-        for (const [trackIndex, { track }] of tracks.entries()) {
+    for (const [chromIndex, chunks] of chromosomes.entries()) {
+        const chromStart = offset;
+        for (const trackIndex of tracks.keys()) {
+            const trackStart = offset;
             for (const { batch, first, stop, from, to } of chunks) {
                 const { values } = batch.tracks[trackIndex];
                 for (let i = first; i < stop; i++) {
@@ -435,31 +448,22 @@ function packBins(plan, batches, binSize, fields) {
                     if (!Number.isFinite(value)) continue;
 
                     const pos = batch.start + i * binSize;
-                    chrom[offset] = batch.chromosome;
                     start[offset] = Math.max(pos, from);
                     end[offset] = Math.min(pos + binSize, to);
                     score[offset] = value;
-                    sampleId[offset] = track.name;
                     offset++;
                 }
             }
+            if (trackIndex) sampleId.codes.fill(trackIndex, trackStart, offset);
         }
+        if (chromIndex) chrom.codes.fill(chromIndex, chromStart, offset);
     }
 
-    /** @type {Record<string, import("../../../spec/channel.js").Scalar[] | Uint32Array>} */
+    /** @type {Record<string, import("../../columnar/block.js").Column>} */
     const columns = { chrom, start, end, score, sampleId };
     for (const [key, value] of Object.entries(fields ?? {})) {
         if (key in columns) {
-            if (
-                !Object.hasOwn(columns, key) ||
-                columns[key].some((cell) => cell !== value)
-            ) {
-                throw new Error(
-                    'Descriptor field "' +
-                        key +
-                        '" conflicts with loaded datum.'
-                );
-            }
+            checkDescriptorField(columns, key, value, 0, length);
         } else {
             columns[key] = new Array(length).fill(value);
         }

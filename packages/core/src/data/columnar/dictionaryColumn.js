@@ -25,6 +25,14 @@ export function allocateDictionaryCodes(length, levels) {
     return new Codes(length);
 }
 
+/** @param {number} length @param {Dictionary} dictionary */
+export function allocateDictionaryColumn(length, dictionary) {
+    return dictionaryColumn(
+        allocateDictionaryCodes(length, dictionary.length),
+        dictionary
+    );
+}
+
 /**
  * Codes and validity are borrowed immutable buffers. Invalid bits represent
  * present null values. A missing field is represented by the block schema.

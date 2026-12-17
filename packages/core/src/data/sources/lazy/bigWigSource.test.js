@@ -239,8 +239,13 @@ describe("BigWigSource", () => {
         source.dispose();
     });
 
-    it("publishes multiple descriptors in order with descriptor fields", async () => {
+    it("keeps file labels aligned with features across chromosomes", async () => {
         const { view } = createViewStub();
+        const genome = view.getScaleResolution().getScale().genome();
+        genome.continuousToDiscreteChromosomeIntervals = () => [
+            { chrom: "chr1", startPos: 0, endPos: 50 },
+            { chrom: "chr2", startPos: 0, endPos: 50 },
+        ];
         const source = new BigWigSource(
             {
                 type: "bigwig",
@@ -264,10 +269,14 @@ describe("BigWigSource", () => {
         expect(rows()).toEqual([
             { sample: "A", chrom: "chr1", start: 1, end: 2, score: 3 },
             { sample: "B", chrom: "chr1", start: 4, end: 5, score: 6 },
+            { sample: "A", chrom: "chr2", start: 1, end: 2, score: 3 },
+            { sample: "B", chrom: "chr2", start: 4, end: 5, score: 6 },
         ]);
         expect(publish.mock.lastCall?.[1].columns).toMatchObject({
-            start: Uint32Array.of(1, 4),
-            end: Uint32Array.of(2, 5),
+            chrom: { kind: "dictionary" },
+            sample: { kind: "dictionary" },
+            start: Uint32Array.of(1, 4, 1, 4),
+            end: Uint32Array.of(2, 5, 2, 5),
         });
         expect(source.isDataReadyForDomain({ x: [0, 100] })).toBe(true);
         source.dispose();
@@ -296,7 +305,10 @@ describe("BigWigSource", () => {
     it("keeps descriptor fields absent from other files and accepts matching overlaps", async () => {
         const { view } = createViewStub();
         view.paramRuntime.allocateSetter("descriptors", [
-            { url: "signals/A.bw", fields: { start: 1, sample: "A" } },
+            {
+                url: "signals/A.bw",
+                fields: { chrom: "chr1", start: 1, sample: "A" },
+            },
             { url: "signals/B.bw" },
         ]);
         const source = new BigWigSource(

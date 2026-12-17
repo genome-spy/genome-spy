@@ -2,6 +2,7 @@ import { withoutExprRef } from "../../../paramRuntime/paramUtils.js";
 import { createDescriptorFieldAttacher } from "../urlDescriptor.js";
 import { registerBuiltInLazyDataSource } from "./lazyDataSourceRegistry.js";
 import IntervalUrlSource, { writeCoordinate } from "./intervalUrlSource.js";
+import { allocateDictionaryColumn } from "../../columnar/dictionaryColumn.js";
 import { markDenseColumn } from "../../columnar/fields.js";
 
 /** @typedef {import("./singleAxisLazySource.js").WindowData} WindowData */
@@ -363,7 +364,10 @@ function makeFastParser(bed, descriptorFields) {
         const columns = Object.create(null);
         if (!length) return { length, columns };
 
-        const chroms = new Array(length);
+        const chrom = allocateDictionaryColumn(
+            length,
+            chunks.map((chunk) => chunk.chrom)
+        );
         /** @type {CoordinateColumn} */
         let starts = new Uint32Array(length);
         /** @type {CoordinateColumn} */
@@ -372,8 +376,8 @@ function makeFastParser(bed, descriptorFields) {
             isNumeric ? new Float64Array(length) : new Array(length)
         );
         let index = 0;
-        for (const { chrom, features } of chunks) {
-            chroms.fill(chrom, index, index + features.length);
+        for (const [code, { features }] of chunks.entries()) {
+            if (code) chrom.codes.fill(code, index, index + features.length);
             for (const { start, end, rest } of features) {
                 starts = writeCoordinate(starts, index, start);
                 ends = writeCoordinate(ends, index, end);
@@ -383,7 +387,7 @@ function makeFastParser(bed, descriptorFields) {
             }
         }
 
-        columns.chrom = chroms;
+        columns.chrom = chrom;
         columns.chromStart = starts;
         columns.chromEnd = ends;
         for (const [i, { name }] of fields.entries())

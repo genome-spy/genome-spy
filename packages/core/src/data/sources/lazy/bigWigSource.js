@@ -1,18 +1,27 @@
 import { withoutExprRef } from "../../../paramRuntime/paramUtils.js";
 import { registerBuiltInLazyDataSource } from "./lazyDataSourceRegistry.js";
-import IntervalUrlSource, { writeCoordinate } from "./intervalUrlSource.js";
+import IntervalUrlSource, {
+    checkDescriptorField,
+    writeCoordinate,
+} from "./intervalUrlSource.js";
+import {
+    allocateDictionaryCodes,
+    allocateDictionaryColumn,
+    dictionaryColumn,
+} from "../../columnar/dictionaryColumn.js";
 import { markDenseColumn } from "../../columnar/fields.js";
 
 /** @typedef {import("./singleAxisLazySource.js").WindowData} WindowData */
 /** @typedef {import("../../../spec/channel.js").Scalar} Scalar */
 /** @typedef {import("./intervalUrlSource.js").CoordinateColumn} CoordinateColumn */
+/** @typedef {import("../../columnar/dictionaryColumn.js").DictionaryColumn} DictionaryColumn */
 
 /** @extends {IntervalUrlSource<BigWigHandle, WindowData>} */
 export default class BigWigSource extends IntervalUrlSource {
     /**
      * @typedef {object} BigWigHandle
      * @prop {import("@gmod/bbi").BigWig} bbi
-     * @prop {[string, Scalar][]} fields
+     * @prop {Map<string, Scalar>} fields
      * @prop {number[]} reductionLevels
      * @prop {string} url
      */
@@ -76,7 +85,7 @@ export default class BigWigSource extends IntervalUrlSource {
 
         const handle = {
             bbi,
-            fields: Object.entries(descriptor.fields ?? {}),
+            fields: new Map(Object.entries(descriptor.fields ?? {})),
             reductionLevels,
             url: descriptor.url,
         };
@@ -177,52 +186,75 @@ function writeFeatureBlock(handles, regions, chunksByHandle) {
     }
     if (!length) return { length, columns: {} };
 
-    const chrom = new Array(length);
+    const chrom = allocateDictionaryColumn(
+        length,
+        regions.map((region) => region.refName)
+    );
     /** @type {CoordinateColumn} */
     let start = new Uint32Array(length);
     /** @type {CoordinateColumn} */
     let end = new Uint32Array(length);
     const score = new Array(length);
-    /** @type {Record<string, Scalar[] | CoordinateColumn>} */
+    /** @type {Record<string, import("../../columnar/block.js").Column>} */
     const coreColumns = { chrom, start, end, score };
-    /** @type {Map<string, {values: Scalar[], present: number}>} */
+    /** @type {Map<string, {values: Scalar[] | DictionaryColumn, present: number}>} */
     const extraColumns = new Map();
+    /** @type {import("../../columnar/dictionaryColumn.js").DictionaryCodes | undefined} */
+    let fileCodes;
+
+    // Complete string fields such as sample IDs can share the file index.
+    // Keep ordinary arrays for other fields, including holes for absent values.
+    /** @param {string} key @returns {Scalar[] | DictionaryColumn} */
+    function allocateField(key) {
+        const labels = [];
+        for (const { fields } of handles) {
+            const value = fields.get(key);
+            if (typeof value !== "string") return new Array(length);
+            labels.push(value);
+        }
+        fileCodes ??= allocateDictionaryCodes(length, handles.length);
+        return dictionaryColumn(fileCodes, labels);
+    }
 
     let offset = 0;
-    for (const [regionIndex, region] of regions.entries()) {
+    for (const regionIndex of regions.keys()) {
         for (const [handleIndex, handle] of handles.entries()) {
             const features = chunksByHandle[handleIndex][regionIndex];
             if (!features.length) continue;
             const first = offset;
-            chrom.fill(region.refName, first, first + features.length);
             for (const feature of features) {
                 start = writeCoordinate(start, offset, feature.start);
                 end = writeCoordinate(end, offset, feature.end);
                 score[offset] = feature.score;
                 offset++;
             }
+            if (regionIndex) chrom.codes.fill(regionIndex, first, offset);
             coreColumns.start = start;
             coreColumns.end = end;
 
             for (const [key, value] of handle.fields) {
                 if (key in coreColumns) {
-                    if (!Object.hasOwn(coreColumns, key)) {
-                        throw descriptorConflict(key);
-                    }
-                    const column = coreColumns[key];
-                    for (let i = first; i < offset; i++) {
-                        if (column[i] !== value) throw descriptorConflict(key);
-                    }
+                    checkDescriptorField(
+                        coreColumns,
+                        key,
+                        value,
+                        first,
+                        offset
+                    );
                 } else {
                     let column = extraColumns.get(key);
                     if (!column) {
-                        column = { values: new Array(length), present: 0 };
+                        column = { values: allocateField(key), present: 0 };
                         extraColumns.set(key, column);
                     }
-                    column.values.fill(value, first, offset);
+                    if (Array.isArray(column.values)) {
+                        column.values.fill(value, first, offset);
+                    }
                     column.present += features.length;
                 }
             }
+            if (fileCodes && handleIndex)
+                fileCodes.fill(handleIndex, first, offset);
         }
     }
 
@@ -232,13 +264,6 @@ function writeFeatureBlock(handles, regions, chunksByHandle) {
         if (present === length) markDenseColumn(values);
     }
     return { length, columns: coreColumns };
-}
-
-/** @param {string} key */
-function descriptorConflict(key) {
-    return new Error(
-        'Descriptor field "' + key + '" conflicts with loaded datum.'
-    );
 }
 
 /**

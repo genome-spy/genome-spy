@@ -367,6 +367,7 @@ describe("BigBedSource", () => {
             expect.objectContaining({
                 length: 2,
                 columns: expect.objectContaining({
+                    chrom: expect.objectContaining({ kind: "dictionary" }),
                     chromStart: Uint32Array.of(91, 3),
                     chromEnd: Uint32Array.of(92, 4),
                 }),

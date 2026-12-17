@@ -273,15 +273,12 @@ describe("FigWigSource", () => {
         const { source, rows, publish } = create();
         await source.requestInterval([0, 100]);
 
-        expect(publish.mock.lastCall?.[1].columns.start).toBeInstanceOf(
-            Uint32Array
-        );
-        expect(publish.mock.lastCall?.[1].columns.end).toBeInstanceOf(
-            Uint32Array
-        );
-        expect(new Set(rows().map((d) => d.sampleId))).toEqual(
-            new Set(["A", "B"])
-        );
+        expect(publish.mock.lastCall[1].columns).toMatchObject({
+            chrom: { kind: "dictionary" },
+            sampleId: { kind: "dictionary" },
+            start: expect.any(Uint32Array),
+            end: expect.any(Uint32Array),
+        });
         expect(rows().some((d) => d.score === 0)).toBe(true);
         expect(rows().some((d) => d.score === -1)).toBe(true);
         expect(rows().every((d) => Number.isFinite(d.score))).toBe(true);
@@ -340,9 +337,9 @@ describe("FigWigSource", () => {
         expect(chr2[0].start).toBe(0);
         expect(chr2.at(-1).end).toBe(1000);
         expect(chr1.length + chr2.length).toBe(regions.length);
-        expect(new Set(rows().map((d) => d.chrom))).toEqual(
-            new Set(["chr1", "chr2"])
-        );
+        expect(
+            Array.from(new Set(rows().map((d) => `${d.chrom}/${d.sampleId}`)))
+        ).toEqual(["chr1/A", "chr1/B", "chr2/A", "chr2/B"]);
         expect(
             rows().every(
                 (d) =>
@@ -971,7 +968,8 @@ describe("FigWigSource", () => {
             {
                 url: {
                     template: "{sampleId}.fw",
-                    values: ["wrong"],
+                    // Matches the first track, but conflicts with the second.
+                    values: ["A"],
                     field: "sampleId",
                 },
             },
