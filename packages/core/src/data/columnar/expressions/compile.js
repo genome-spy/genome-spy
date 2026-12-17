@@ -1,5 +1,5 @@
 import { codegenExpression, parseExpression } from "vega-expression";
-import { materializeRow, rowCount } from "../block.js";
+import { bindRowMaterializer, rowCount } from "../block.js";
 import { dictionaryColumn, isValidCode } from "../dictionaryColumn.js";
 import {
     bindField,
@@ -448,7 +448,7 @@ export function compileColumnExpression(
         }
         const readDatum =
             observesRecord || !fields
-                ? (/** @type {number} */ row) => materializeRow(block, row)
+                ? bindRowMaterializer(block)
                 : bindStaticDatum(block, fields, location);
         return {
             evaluate: (/** @type {number} */ row) => evaluate(readDatum(row)),
