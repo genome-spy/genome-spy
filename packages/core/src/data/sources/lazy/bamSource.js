@@ -326,6 +326,8 @@ function decodeSequence(record) {
         if (packed.length !== Math.ceil(length / 2))
             throw new Error("Truncated BAM sequence");
 
+        // TODO: Decode both bases per byte with a 256-entry Uint16Array lookup
+        // in native byte order and reuse decoder input views by read length.
         for (let i = 0; i < packed.length; i++) {
             const pair = packed[i];
             sequenceBuffer[2 * i] = baseCodes[pair >>> 4];
