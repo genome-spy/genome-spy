@@ -139,6 +139,45 @@ function collectDictionaryGroups(
 }
 
 /**
+ * Only discard a leading key when every logical row in the facet ties.
+ * Singleton dictionaries can prove this per block, even with a selection.
+ * @param {readonly Block[]} blocks
+ * @param {readonly string[]} path
+ */
+function isConstantKey(blocks, path) {
+    if (path.length !== 1) return false;
+    /** @type {unknown} */
+    let first;
+    for (const block of blocks) {
+        const count = rowCount(block);
+        if (!count) continue;
+        const encoded = getDictionaryColumn(block, path[0]);
+        let value;
+        if (encoded) {
+            if (encoded.validity || encoded.dictionary.length !== 1)
+                return false;
+            value = encoded.dictionary[0];
+        } else {
+            const column = getDenseFlatColumn(block, path[0]);
+            if (!column) return false;
+            value = column[physicalIndex(block, 0)];
+            if (
+                typeof value !== "string" &&
+                typeof value !== "number" &&
+                typeof value !== "boolean"
+            )
+                return false;
+            for (let i = 1; i < count; i++) {
+                if (column[physicalIndex(block, i)] !== value) return false;
+            }
+        }
+        if (first !== undefined && value !== first) return false;
+        first = value;
+    }
+    return true;
+}
+
+/**
  * Gather one key per logical occurrence, preserving selections.
  * @param {readonly Block[]} blocks
  * @param {string} name
@@ -233,21 +272,29 @@ function compileSort(sort, locate, wholeFacet) {
     const readers = paths.map((path, i) =>
         bindSortField(path, wholeFacet && i === 0 && path.length === 1)
     );
-    const firstOrder = Array.isArray(sort.order) ? sort.order[0] : sort.order;
-    const numericOrder =
+    const orders = sort.order === undefined ? [] : [sort.order].flat();
+    const last = paths.length - 1;
+    const numericKey =
         sort.numeric !== false &&
-        paths.length === 1 &&
-        paths[0].length === 1 &&
-        !fields[0].includes(".")
-            ? { path: paths[0], descending: firstOrder === "descending" }
+        last >= 0 &&
+        paths[last].length === 1 &&
+        !fields[last].includes(".")
+            ? { path: paths[last], descending: orders[last] === "descending" }
             : undefined;
+    const numericOrder = last === 0 ? numericKey : undefined;
 
     return {
         numericOrder,
+        /** @param {readonly Block[]} blocks */
+        forFacet(blocks) {
+            let skip = 0;
+            while (skip < last && isConstantKey(blocks, paths[skip])) skip++;
+            return { skip, numeric: skip === last ? numericKey : undefined };
+        },
         numericReader: numericOrder && readers[0],
-        /** @param {Bind} bind */
-        compare(bind) {
-            const reads = readers.map(bind);
+        /** @param {Bind} bind @param {number} [skip] */
+        compare(bind, skip = 0) {
+            const reads = readers.slice(skip).map(bind);
             if (numericOrder) {
                 const read = reads[0];
                 const sign = numericOrder.descending ? -1 : 1;
@@ -256,7 +303,7 @@ function compileSort(sort, locate, wholeFacet) {
             }
             return compare(
                 reads.map((read) => accessor(read, [])),
-                sort.order
+                orders.slice(skip)
             );
         },
     };
@@ -327,12 +374,8 @@ export function createCollect({ groupby = [], sort } = {}, locate = fieldPath) {
             }
             if (!order) return table;
             return table.map((facet) => {
-                if (
-                    order.numericOrder &&
-                    hasNumericOrder(facet, order.numericOrder)
-                )
-                    return facet;
-                const numeric = order.numericOrder;
+                const { skip, numeric } = order.forFacet(facet.blocks);
+                if (numeric && hasNumericOrder(facet, numeric)) return facet;
                 const keys =
                     numeric && unsignedKeys(facet.blocks, numeric.path[0]);
                 if (keys && keys.length >= 2) {
@@ -351,7 +394,7 @@ export function createCollect({ groupby = [], sort } = {}, locate = fieldPath) {
                     : {
                           ...facet,
                           blocks: input.select(
-                              input.rows.sort(order.compare(input.bind))
+                              input.rows.sort(order.compare(input.bind, skip))
                           ),
                       };
             });

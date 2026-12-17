@@ -224,6 +224,53 @@ test("reuses certified facet order across filtering and checks the sort on each 
     expect(first.readRow(0).start).toBe(1);
 });
 
+test("checks constant sort keys across blocks and keeps the remaining key direction", () => {
+    const sort = createCollect({
+        sort: { field: ["chrom", "start"], order: ["ascending", "descending"] },
+    });
+    const block = (
+        /** @type {string} */ chrom,
+        /** @type {number} */ start
+    ) => ({
+        length: 1,
+        columns: {
+            chrom: dictionaryColumn(Uint8Array.of(0), [chrom]),
+            start: Uint32Array.of(start),
+        },
+    });
+    const a = block("chr1", 1);
+    const b = block("chr1", 3);
+    const c = block("chr2", 5);
+    const [same, mixed] = sort.run(
+        [
+            { key: ["same"], blocks: [a, b] },
+            { key: ["mixed"], blocks: [c, a, b] },
+        ],
+        {},
+        {}
+    );
+    expect(
+        Array.from(materializeRows(same.blocks), (row) => row.start)
+    ).toEqual([3, 1]);
+    expect(
+        Array.from(materializeRows(mixed.blocks), (row) => row.start)
+    ).toEqual([3, 1, 5]);
+});
+
+test("retains lexical comparison after constant leading fields", () => {
+    const block = packRows([
+        { a: 1, b: "x", key: "2" },
+        { a: 1, b: "x", key: "10" },
+    ]);
+    const sort = createCollect({
+        sort: { field: ["a", "b", "key"], order: "descending" },
+    });
+    const [result] = sort.run([{ key: null, blocks: [block] }], {}, {});
+    expect(
+        Array.from(materializeRows(result.blocks), (row) => row.key)
+    ).toEqual(["10", "2"]);
+});
+
 test("sorts across chromosome resets and still applies regrouping and descending order", () => {
     const coverage = createCategoricalCoverage({
         start: "start",
