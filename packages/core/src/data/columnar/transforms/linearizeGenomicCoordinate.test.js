@@ -57,6 +57,31 @@ test("a single chromosome label does not mask a null chromosome", () => {
     ).toThrow('Unknown chromosome/contig "null".');
 });
 
+test("applies each offset and widens a dense column mid-block", () => {
+    const linearize = createLinearizeGenomicCoordinate({
+        chrom: "chrom",
+        pos: ["start", "end"],
+        as: ["left", "right"],
+        offset: [1, 0],
+    });
+    const block = {
+        length: 3,
+        columns: {
+            chrom: allocateDictionaryColumn(3, ["chr2"]),
+            start: Uint32Array.of(1, 2, 3),
+            end: Uint32Array.of(2, 0xffffffff, 4),
+        },
+    };
+    const [facet] = linearize.run(
+        [{ key: null, blocks: [block] }],
+        { assembly },
+        {}
+    );
+    const { left, right } = facet.blocks[0].columns;
+    expect(left).toEqual(Uint32Array.of(10, 11, 12));
+    expect(right).toEqual(Float64Array.of(12, 0xffffffff + 10, 14));
+});
+
 test.each([3.5, -1, 2 ** 32, NaN])(
     "preserves %s by widening only the affected coordinate column",
     (end) => {

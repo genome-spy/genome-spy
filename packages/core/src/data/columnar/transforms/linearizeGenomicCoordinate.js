@@ -1,5 +1,19 @@
 import { mapBlocks, physicalIndex, rowCount } from "../block.js";
-import { bindField, fieldPath, getDictionaryColumn } from "../fields.js";
+import {
+    bindField,
+    fieldPath,
+    getDenseFlatColumn,
+    getDictionaryColumn,
+} from "../fields.js";
+
+/**
+ * Preserve fractional and out-of-range positions without widening other columns.
+ * @param {Uint32Array | Float64Array} column
+ * @param {number} coordinate
+ */
+function needsWidening(column, coordinate) {
+    return coordinate !== coordinate >>> 0 && column instanceof Uint32Array;
+}
 
 /**
  * @typedef {{
@@ -30,6 +44,9 @@ export function createLinearizeGenomicCoordinate(
     ) {
         throw new Error("Invalid coordinate input, output, or offset arity.");
     }
+    const adjustments = positions.map(
+        (_, i) => offsets[offsets.length === 1 ? 0 : i]
+    );
     return {
         name: "linearizeGenomicCoordinate",
         parameters: [assembly],
@@ -38,52 +55,73 @@ export function createLinearizeGenomicCoordinate(
         run(table, values) {
             const { totalSize, chromosomeOffsets } =
                 /** @type {LinearizationAssembly} */ (values[assembly]);
-            const narrow = totalSize <= 0xffffffff;
-            const Storage = narrow ? Uint32Array : Float64Array;
+            const Storage =
+                totalSize <= 0xffffffff ? Uint32Array : Float64Array;
+
+            /** @param {string | number} chromosome */
+            function getOffset(chromosome) {
+                const offset = chromosomeOffsets.get(chromosome);
+                if (offset === undefined)
+                    throw new Error(
+                        `Unknown chromosome/contig "${chromosome}".`
+                    );
+                return offset;
+            }
 
             return mapBlocks(table, (block) => {
                 const encoded =
                     chromPath.length === 1 &&
                     getDictionaryColumn(block, chromPath[0]);
-                const singleChromosome =
+                // Empty selections must not validate an unused chromosome.
+                const singleOffset =
                     encoded &&
                     !encoded.validity &&
-                    encoded.dictionary.length === 1;
-                const readChromosome = bindField(block, chromPath);
-                const reads = positions.map((path) => bindField(block, path));
+                    encoded.dictionary.length === 1 &&
+                    rowCount(block)
+                        ? getOffset(encoded.dictionary[0])
+                        : undefined;
                 const output = names.map(() => new Storage(block.length));
 
-                // Resolve the offset on the first selected row so empty
-                // selections never validate an unused chromosome.
-                let offset;
-                for (let i = 0, count = rowCount(block); i < count; i++) {
-                    const row = physicalIndex(block, i);
-                    if (!singleChromosome || i === 0) {
-                        const chromosome = readChromosome(row);
-                        offset = chromosomeOffsets.get(chromosome);
-                        if (offset === undefined)
-                            throw new Error(
-                                `Unknown chromosome/contig "${chromosome}".`
-                            );
-                    }
-
-                    for (let j = 0; j < reads.length; j++) {
-                        const coordinate =
-                            offset +
-                            +reads[j](row) -
-                            offsets[offsets.length === 1 ? 0 : j];
+                // With a fixed origin, dense positions can be read one column at a time.
+                const inputs =
+                    singleOffset !== undefined &&
+                    !block.selection &&
+                    positions.map((path) =>
+                        path.length === 1
+                            ? getDenseFlatColumn(block, path[0])
+                            : undefined
+                    );
+                if (inputs && inputs.every(Boolean)) {
+                    for (let j = 0; j < inputs.length; j++) {
+                        const input = inputs[j];
+                        const adjustment = adjustments[j];
                         let column = output[j];
-                        // TODO(GenomeSpy v2.0): Consider requiring whole-base positions
-                        // within each contig, allowing exclusive ends at its length.
-                        // Preserve values that would be truncated or wrapped by Uint32.
-                        if (
-                            narrow &&
-                            coordinate !== coordinate >>> 0 &&
-                            column instanceof Uint32Array
-                        ) {
-                            column = output[j] = new Float64Array(column);
+                        for (let i = 0; i < block.length; i++) {
+                            const coordinate =
+                                singleOffset + +input[i] - adjustment;
+                            if (needsWidening(column, coordinate))
+                                column = new Float64Array(column);
+                            column[i] = coordinate;
                         }
-                        column[row] = coordinate;
+                        output[j] = column;
+                    }
+                } else {
+                    const readChromosome = bindField(block, chromPath);
+                    const reads = positions.map((path) =>
+                        bindField(block, path)
+                    );
+                    for (let i = 0, count = rowCount(block); i < count; i++) {
+                        const row = physicalIndex(block, i);
+                        const offset =
+                            singleOffset ?? getOffset(readChromosome(row));
+                        for (let j = 0; j < reads.length; j++) {
+                            const coordinate =
+                                offset + +reads[j](row) - adjustments[j];
+                            let column = output[j];
+                            if (needsWidening(column, coordinate))
+                                column = output[j] = new Float64Array(column);
+                            column[row] = coordinate;
+                        }
                     }
                 }
                 return {
