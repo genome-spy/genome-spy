@@ -1438,6 +1438,22 @@ describe("WebGPU mark adapter", () => {
         const first = translate();
         expect(first.x.data).toBe(first.x2.data);
 
+        // A selected block followed by a contiguous block must keep packed order.
+        const block = getPackedMarkData(unit.mark).data.blocks[0];
+        const columns = { ...block.columns, x: Uint32Array.of(4, 9) };
+        const data = new ColumnarMarkData(
+            [
+                { ...block, columns, selection: Uint32Array.of(1, 1, 0) },
+                { ...block, columns, selection: undefined },
+            ],
+            5,
+            unit
+        );
+        const packed = /** @type {any} */ (
+            createWebGpuMarkConfig(unit.mark, bounds, data)
+        ).config.channels;
+        expect(packed.x.data).toEqual(Uint32Array.of(9, 9, 4, 4, 9));
+
         createViewMutationApi({ viewRoot: view })
             .root()
             .datasets.set("positions", [{ x: 5 }]);

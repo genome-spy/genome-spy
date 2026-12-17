@@ -152,8 +152,8 @@ export class ColumnarMarkData {
         }
     }
 
-    /** @template {SeriesArray} T @param {Accessor} accessor @param {T} target @param {SeriesConversion} convert @param {import("../dictionaryIds.js").CategoryIndexer} [indexer] @returns {T} */
-    writeSeries(accessor, target, convert, indexer) {
+    /** @template {SeriesArray} T @param {Accessor} accessor @param {T} target @param {SeriesConversion} convert @param {import("../dictionaryIds.js").CategoryIndexer} [indexer] @param {boolean} [copyUint32] Conversion is an identity for u32 inputs. @returns {T} */
+    writeSeries(accessor, target, convert, indexer, copyUint32 = false) {
         const binding = accessor.fieldBinding;
         let writeDense = denseWriters.get(accessor);
         // Defer compilation for medium series until a second extraction.
@@ -166,7 +166,7 @@ export class ColumnarMarkData {
             denseWriters.set(accessor, null);
         const path =
             binding &&
-            (this.length > 10_000 || writeDense !== undefined) &&
+            (copyUint32 || this.length > 10_000 || writeDense !== undefined) &&
             fieldPath(binding.field);
         const normalize = binding?.normalize;
         const convertDense = normalize
@@ -182,7 +182,14 @@ export class ColumnarMarkData {
                 path &&
                 path.length === 1 &&
                 getDenseFlatColumn(block, path[0]);
-            if (column) {
+            if (copyUint32 && !normalize && column instanceof Uint32Array) {
+                if (selection) {
+                    for (let i = 0; i < count; i++)
+                        target[offset + i] = column[selection[i]];
+                } else {
+                    target.set(column, offset);
+                }
+            } else if (column) {
                 if (!writeDense) {
                     writeDense = createDenseSeriesWriter();
                     denseWriters.set(accessor, writeDense);

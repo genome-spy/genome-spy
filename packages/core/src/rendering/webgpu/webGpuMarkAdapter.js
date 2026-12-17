@@ -2487,7 +2487,14 @@ function toIndexArray(mark, channel, data, accessor, large) {
         () => {
             const convert = (/** @type {Scalar} */ value) =>
                 readIndexValue(mark, channel, value);
-            if (!large) return toUint32Array(data, accessor, convert);
+            if (!large)
+                return data.writeSeries(
+                    accessor,
+                    new Uint32Array(data.length),
+                    convert,
+                    undefined,
+                    true
+                );
             const values = data.writeSeries(
                 accessor,
                 new Float64Array(data.length),
