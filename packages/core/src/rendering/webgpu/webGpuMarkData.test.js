@@ -152,6 +152,50 @@ describe("WebGPU mark data", () => {
         expect(range.xIndex(60, 75)).toEqual([0, 1]);
     });
 
+    test.each([
+        { start: 40, expected: [3, 3] },
+        { start: 50, expected: [2, 3] },
+        { start: 10, expected: undefined },
+    ])(
+        "indexes selected u32 intervals ending at $start",
+        ({ start, expected }) => {
+            const { collector, mark, scale } = createIndexedMark(new Map());
+            mark.getType = () => "rect";
+            mark.encoders.x2 = createXEncoder(scale, "end");
+            // Draw order spans blocks. A zero-width interval at 50 belongs to bin two.
+            collector.install({
+                status: "ready",
+                snapshot: snapshot(
+                    [
+                        {
+                            key: null,
+                            blocks: [
+                                {
+                                    length: 2,
+                                    columns: {
+                                        x: Uint32Array.of(20, 15),
+                                        end: Uint32Array.of(25, 30),
+                                    },
+                                    selection: Uint32Array.of(1, 0),
+                                },
+                                {
+                                    length: 1,
+                                    columns: {
+                                        x: Uint32Array.of(start),
+                                        end: Uint32Array.of(start),
+                                    },
+                                },
+                            ],
+                        },
+                    ],
+                    1
+                ),
+            });
+            const range = getPackedMarkData(mark).ranges.get(undefined);
+            expect(range.xIndex?.(50, 60)).toEqual(expected);
+        }
+    );
+
     test("keeps the binned range for a clamped scale", () => {
         const { mark, scale } = createIndexedMark(
             new Map([[undefined, [{ x: 10 }, { x: 20 }]]])
