@@ -43,17 +43,16 @@ both edges.
 
 ## Histograms
 
-Use [Aggregate](aggregate.md) to count rows in each bin, then encode the edges
-with `x` and `x2` and the count with `y` on a [Rect](../mark/rect.md) mark.
-Filter rows with null edges before grouping so counts cover only assigned bins.
+This histogram groups penguin beak lengths into 2 mm bins. A filter removes rows
+with null edges before [Aggregate](aggregate.md) counts the rows in each bin.
+The [Rect](../mark/rect.md) mark uses `x` and `x2` for the edges and `y` for the
+count.
 
-```json
-[
-  { "type": "bin", "field": "amount", "maxbins": 12 },
-  { "type": "filter", "expr": "isValid(datum.bin0)" },
-  { "type": "aggregate", "groupby": ["bin0", "bin1"] }
-]
-```
+EXAMPLE examples/docs/grammar/transform/bin/penguin-histogram.json height=220
+
+!!! disclaimer ""
+
+    Data from [Palmer Penguins](https://allisonhorst.github.io/palmerpenguins/), collected by Kristen Gorman and Palmer Station Antarctica LTER (CC0), via `vega-datasets`. Records with missing beak lengths are excluded.
 
 For layered histograms that compare a brushed subset with the full distribution,
 bin the common input before the layers split. Then filter and count within the

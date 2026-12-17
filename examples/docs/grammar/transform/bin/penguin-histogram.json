@@ -1,0 +1,22 @@
+{
+  "description": "Penguin beak length histogram",
+
+  "data": { "url": "vega-datasets/penguins.json" },
+  "transform": [
+    { "type": "bin", "field": "Beak Length (mm)", "step": 2 },
+    { "type": "filter", "expr": "isValid(datum.bin0)" },
+    { "type": "aggregate", "groupby": ["bin0", "bin1"] }
+  ],
+
+  "mark": { "type": "rect", "clip": true, "stroke": "white", "strokeWidth": 1 },
+  "encoding": {
+    "x": {
+      "field": "bin0",
+      "type": "quantitative",
+      "title": "Beak length (mm)",
+      "scale": { "zero": false }
+    },
+    "x2": { "field": "bin1" },
+    "y": { "field": "count", "type": "quantitative", "title": "Penguins" }
+  }
+}
