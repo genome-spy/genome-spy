@@ -4,5 +4,6 @@
 
 <!-- category: improvement -->
 
-Speed up expressions that read filtered `formula` or `window` results and fields
-copied into BAM alignment overlays.
+Speed up expressions that read nested fields from `project`, filtered results
+from `bin`, `formula`, `lookup`, or `window`, and fields copied into BAM
+alignment overlays.
