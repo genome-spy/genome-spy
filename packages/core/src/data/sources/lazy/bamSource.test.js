@@ -100,19 +100,21 @@ function createDatum(chrom, record, tagFields) {
 
 /** @param {string} name @param {string} seq */
 function bamStrings(name, seq) {
-    const packed = new Uint8Array(Math.ceil(seq.length / 2));
+    const header = new TextEncoder().encode("_" + name + "\0");
+    const byteArray = new Uint8Array(header.length + Math.ceil(seq.length / 2));
+    byteArray.set(header);
     for (let i = 0; i < seq.length; i++) {
         const code = "=ACMGRSVTWYHKDBN".indexOf(seq[i]);
-        packed[i >> 1] |= code << (i % 2 ? 0 : 4);
+        byteArray[header.length + (i >> 1)] |= code << (i % 2 ? 0 : 4);
     }
     return {
         name,
         seq,
         b0: 1,
         read_name_length: name.length + 1,
-        byteArray: new TextEncoder().encode("_" + name + "\0"),
+        byteArray,
         seq_length: seq.length,
-        NUMERIC_SEQ: packed,
+        seqStart: header.length,
     };
 }
 
@@ -524,7 +526,6 @@ describe("BamSource", () => {
 
             // The reader can release its buffers before any tooltip reads a row.
             strings.byteArray.fill(0);
-            strings.NUMERIC_SEQ.fill(0);
             qualities[0] = 0;
             const [first, missing, empty] = readout.getData();
             expect(first).toStrictEqual({
@@ -577,6 +578,42 @@ describe("BamSource", () => {
         );
     });
 
+    test("preserves single-operation CIGARs across changes in length, opcode and mapping", async () => {
+        /** @type {typeof import("@gmod/bam")} */
+        const { BamRecord } = await vi.importActual("@gmod/bam");
+
+        // Use the reader's actual offsets and reference spans. SEQ is absent.
+        /** @param {number} length @param {number} [op] @param {number} [flags] */
+        function read(length, op = 0, flags = 0) {
+            const bytes = new Uint8Array(42);
+            const view = new DataView(bytes.buffer);
+            view.setUint32(0, bytes.length - 4, true);
+            view.setInt32(8, 100, true);
+            bytes[12] = 2; // NUL-terminated name
+            bytes[16] = 1; // One CIGAR operation
+            bytes[18] = flags;
+            bytes[36] = 42; // "*"
+            view.setUint32(38, (length << 4) | op, true);
+            return new BamRecord(bytes, 0, bytes.length - 1, 0, view);
+        }
+
+        records = [read(75), read(75), read(151), read(12, 7), read(25, 0, 4)];
+        const source = new BamSource(
+            { type: "bam", url: "reads.bam" },
+            /** @type {any} */ (createViewStub())
+        );
+        onTestFinished(() => source.dispose());
+        const readout = readoutForSource(source);
+        await source.requestInterval([90, 150]);
+        expect(Array.from(readout.getData(), (row) => row.cigar)).toEqual([
+            "75M",
+            "75M",
+            "151M",
+            "12=",
+            "25M",
+        ]);
+    });
+
     test("keeps chromosome labels across a window spanning two contigs", async () => {
         useBamRecord();
         const view = createViewStub();
@@ -613,9 +650,9 @@ describe("BamSource", () => {
             start: 100,
             end: 102,
             ...strings,
-            get byteArray() {
+            get b0() {
                 decoded.push("name");
-                return strings.byteArray;
+                return strings.b0;
             },
             get CIGAR() {
                 decoded.push("cigar");
@@ -623,9 +660,9 @@ describe("BamSource", () => {
             },
             mq: 60,
             strand: 1,
-            get NUMERIC_SEQ() {
+            get seqStart() {
                 decoded.push("seq");
-                return strings.NUMERIC_SEQ;
+                return strings.seqStart;
             },
             get qual() {
                 decoded.push("qual");

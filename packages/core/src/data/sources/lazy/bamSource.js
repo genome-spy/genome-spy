@@ -367,14 +367,21 @@ function packBamStrings(chunks, length, field) {
     for (const { records } of chunks) {
         for (const record of records) {
             const n = lengths[row];
-            const value = sequence
-                ? record.NUMERIC_SEQ
-                : record.byteArray.subarray(record.b0, record.b0 + n);
-            if (value.length !== (sequence ? Math.ceil(n / 2) : n))
+            const source = record.byteArray;
+            const start = sequence ? record.seqStart : record.b0;
+            const count = sequence ? Math.ceil(n / 2) : n;
+            if (start + count > source.length)
                 throw new Error("Truncated BAM " + field);
+
             offsets[row++] = offset;
-            bytes.set(value, offset);
-            offset += value.length;
+            // For short fields, creating a subarray costs more than the copy.
+            if (count <= 48) {
+                for (let i = 0; i < count; i++)
+                    bytes[offset + i] = source[start + i];
+            } else {
+                bytes.set(source.subarray(start, start + count), offset);
+            }
+            offset += count;
         }
     }
 
@@ -481,6 +488,28 @@ function packBamReads(
         });
     const { name, cigar, seq, qual: qualities, md } = columns;
 
+    let lastMatchLength = -1;
+    let lastMatch = "";
+
+    /** @param {BamRecord} record */
+    function readCigar(record) {
+        // A single M is one little-endian word just before SEQ, with opcode
+        // zero in the low nibble. Only mapped reads have a usable reference span.
+        if (
+            record.num_cigar_bytes === 4 &&
+            (record.byteArray[record.seqStart - 4] & 15) === 0 &&
+            !record.isSegmentUnmapped()
+        ) {
+            const span = record.length_on_ref;
+            if (span !== lastMatchLength) {
+                lastMatch = span + "M";
+                lastMatchLength = span;
+            }
+            return lastMatch;
+        }
+        return record.CIGAR || "*";
+    }
+
     let row = 0;
     for (const [index, { records }] of chunks.entries()) {
         if (index) codes.fill(index, row, row + records.length);
@@ -488,7 +517,7 @@ function packBamReads(
             columns.start[row] = record.start;
             columns.end[row] = record.end;
             if (name) name[row] = record.name;
-            if (cigar) cigar[row] = record.CIGAR || "*";
+            if (cigar) cigar[row] = readCigar(record);
             columns.mapq[row] = record.mq;
             columns.strand[row] = record.strand === 1 ? "+" : "-";
             if (seq) seq[row] = record.seq;

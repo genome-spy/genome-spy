@@ -4,4 +4,5 @@
 
 <!-- category: improvement -->
 
-Speed up BAM tracks by decoding read names and sequences only when needed.
+Speed up BAM tracks, especially for short reads with simple alignments. Read
+names and sequences are decoded only when needed.
