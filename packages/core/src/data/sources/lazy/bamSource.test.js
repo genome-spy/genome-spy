@@ -71,7 +71,7 @@ vi.mock("@gmod/bam", () => ({
  * @prop {number | undefined} mq
  * @prop {number} strand
  * @prop {string} seq
- * @prop {Uint8Array | undefined} qual
+ * @prop {import("@gmod/bam").BamRecord["qual"]} qual
  * @prop {number} flags
  * @prop {(tag: string) => string | number | undefined} getTag
  * @prop {() => boolean} isPaired
@@ -475,7 +475,7 @@ describe("BamSource", () => {
 
             records = [
                 record,
-                { ...record, qual: undefined },
+                { ...record, qual: null },
                 { ...record, qual: new Uint8Array() },
             ].map(
                 (read) =>
@@ -771,7 +771,7 @@ describe("BamSource", () => {
             mq: undefined,
             strand: -1,
             seq: "ACGT",
-            qual: undefined,
+            qual: null,
             flags: 16,
             getTag: () => undefined,
             isPaired: () => false,
@@ -797,13 +797,13 @@ describe("BamSource", () => {
         /** @type {FakeBamRecord} */
         const record = {
             start: 50,
-            end: 50,
+            end: 51,
             name: "read-without-cigar",
             CIGAR: "",
             mq: undefined,
             strand: 1,
             seq: "",
-            qual: undefined,
+            qual: null,
             flags: 4,
             getTag: () => undefined,
             isPaired: () => false,
@@ -831,7 +831,7 @@ describe("BamSource", () => {
             mq: 60,
             strand: 1,
             seq: "ACGT",
-            qual: undefined,
+            qual: null,
             flags: 0,
             getTag: (tag) => /** @type {any} */ (tags[tag]),
             isPaired: () => false,
