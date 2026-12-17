@@ -2051,15 +2051,11 @@ function createTextChannel(mark, data) {
     }
     return {
         data: getCachedSeries(mark, "text", data, accessor, () => {
-            /** @type {string[]} */
-            const strings = new Array(data.length);
+            const scale = /** @type {any} */ (encoder.scale);
             return data.writeSeries(
                 accessor,
-                strings,
-                encoder.scale
-                    ? (value) =>
-                          stringify(/** @type {any} */ (encoder.scale)(value))
-                    : stringify
+                /** @type {string[]} */ (new Array(data.length)),
+                scale ? (value) => stringify(scale(value)) : stringify
             );
         }),
     };
@@ -2338,7 +2334,7 @@ function pickingIds(mark, data) {
         mark.encoders.uniqueId.branches[0].accessor,
         new Uint32Array(data.length),
         (value) => readUnsignedInteger(mark, "uniqueId", value),
-        { copyUint32: true }
+        { copy: "u32" }
     );
 }
 
@@ -2409,7 +2405,7 @@ function toFloat32Array(mark, channel, data, accessor) {
                 }
                 return value;
             },
-            { copyFinite: true }
+            { copy: "finite" }
         );
     const format =
         channel === "fillOpacity" || channel === "strokeOpacity"
@@ -2511,7 +2507,7 @@ function toIndexArray(mark, channel, data, accessor, large) {
                 accessor,
                 new ArrayType(data.length),
                 (value) => readIndexValue(mark, channel, value),
-                { copyUint32: !large }
+                { copy: large ? undefined : "u32" }
             );
             return large ? packHighPrecisionU32Array(values) : values;
         },

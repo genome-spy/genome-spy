@@ -138,13 +138,12 @@ export class ColumnarMarkData {
         return bindColumnarAccessor(block, accessor, bindRecord(block));
     }
 
-    /** @param {Accessor} accessor @param {(value: Scalar, index: number) => void} visit */
+    /** @param {Accessor} accessor @param {(value: Scalar) => void} visit */
     visitValues(accessor, visit) {
-        let offset = 0;
         for (const block of this.blocks) {
             const read = this.#bindAccessor(block, accessor);
             for (let i = 0, count = rowCount(block); i < count; i++) {
-                visit(read(physicalIndex(block, i)), offset++);
+                visit(read(physicalIndex(block, i)));
             }
         }
     }
@@ -154,16 +153,11 @@ export class ColumnarMarkData {
      * @param {Accessor} accessor
      * @param {T} target
      * @param {(value: Scalar) => T[number]} convert
-     * @param {{indexer?: import("../dictionaryIds.js").CategoryIndexer, copyUint32?: boolean, copyFinite?: boolean}} [options]
+     * @param {{indexer?: import("../dictionaryIds.js").CategoryIndexer, copy?: "u32" | "finite"}} [options]
      *   Copy only values the converter preserves (u32 or finite numbers and NaN).
      * @returns {T}
      */
-    writeSeries(
-        accessor,
-        target,
-        convert,
-        { indexer, copyUint32, copyFinite } = {}
-    ) {
+    writeSeries(accessor, target, convert, { indexer, copy } = {}) {
         const binding = accessor.fieldBinding;
         let writeDense = denseWriters.get(accessor);
         // Probing for a direct copy must not trigger compilation for small series.
@@ -171,11 +165,13 @@ export class ColumnarMarkData {
         if (binding && !useWriter && this.length > 400) {
             denseWriters.set(accessor, null);
         }
+        const normalize = binding?.normalize;
+        const copyUint32 =
+            copy === "u32" && !normalize && target instanceof Uint32Array;
         const path =
             binding && (copyUint32 || useWriter) && fieldPath(binding.field);
-        const normalize = binding?.normalize;
         const convertDense =
-            copyFinite && normalize === finiteNumber
+            copy === "finite" && normalize === finiteNumber
                 ? finiteNumber
                 : normalize
                   ? (/** @type {Scalar} */ value) => convert(normalize(value))
@@ -190,19 +186,14 @@ export class ColumnarMarkData {
                 path &&
                 path.length === 1 &&
                 getDenseFlatColumn(block, path[0]);
-            if (
-                copyUint32 &&
-                !normalize &&
-                target instanceof Uint32Array &&
-                column instanceof Uint32Array
-            ) {
+            if (copyUint32 && column instanceof Uint32Array) {
                 if (selection) {
                     for (let i = 0; i < count; i++)
                         target[offset + i] = column[selection[i]];
                 } else {
                     target.set(column, offset);
                 }
-            } else if (copyUint32 && !normalize && column) {
+            } else if (copyUint32 && column) {
                 for (let i = 0; i < count; i++) {
                     const value = /** @type {Scalar} */ (
                         column[selection ? selection[i] : i]
@@ -210,7 +201,7 @@ export class ColumnarMarkData {
                     target[offset + i] =
                         typeof value === "number" && value === value >>> 0
                             ? value
-                            : convert(value);
+                            : /** @type {number} */ (convert(value));
                 }
             } else if (column && useWriter) {
                 if (!writeDense) {

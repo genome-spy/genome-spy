@@ -95,9 +95,9 @@ and can certify them for all readers without changing the table or teaching
 renderers about aggregation. No public API or migration is involved.
 
 1. `perf(core): gather checked u32 values for WebGPU indices and picking` —
-   Extend the existing identity conversion in webGpuMarkData.js to dense
-   numeric values. Preserve selection order, the typed copy and fallbacks for
-   fractions, invalid IDs, normalization and high precision.
+   Extend the existing identity conversion in webGpuMarkData.js to dense numeric
+   values. Preserve selection order, the typed copy and fallbacks for fractions,
+   invalid IDs, normalization and high precision.
 2. `perf(core): scan WebGPU category widths by index` — Keep width promotion
    across updates and check boundary IDs in webGpuMarkAdapter.js.
 3. `perf(core): certify dense aggregate outputs` — Mark complete columns at
@@ -106,11 +106,33 @@ renderers about aggregation. No public API or migration is involved.
 4. `perf(core): fill WebGPU text with the series writer` — Preserve string,
    scale, format and null semantics for constant and varying labels. Check
    selected rows and updates without widening numeric copy behavior to strings.
-5. `perf(core): avoid repeated WebGPU quantitative conversion` — Reuse the
-   known finite-number normalization only for compatible float series. Keep
-   infinity diagnostics and conversions for all other accessors.
+5. `perf(core): avoid repeated WebGPU quantitative conversion` — Reuse the known
+   finite-number normalization only for compatible float series. Keep infinity
+   diagnostics and conversions for all other accessors.
 
 Measure each change against its predecessor and keep only demonstrated wins.
 Compare combined CPU and queue times against d5099a74c on all three samples.
 Review independently, address findings, then simplify and count production
 lines. Leave renderer interleaving and x indexing alone given the trial results.
+
+### Second pass outcome
+
+All five changes showed a CPU gain on at least one 200× sample and are complete.
+The reviews led to testing negative fractions, using one copy mode and dropping
+the unused visitor index. Keep separate typed and checked gathers. Combining
+them cost 1.0 ms on short reads and 2.4 ms on long reads in paired trials.
+
+Median milliseconds in separate Chrome 159 processes on Apple Metal, using the
+same warm replay as above. The comparison starts at d5099a74c.
+
+| Sample      | Replays per version | CPU before → after | Through queue completion |
+| ----------- | ------------------: | -----------------: | -----------------------: |
+| HG002       |                 180 |        1.55 → 1.20 |              1.75 → 1.30 |
+| Short reads |                  90 |       12.00 → 9.40 |            12.90 → 10.25 |
+| Long reads  |                  70 |      25.35 → 20.55 |            27.30 → 22.60 |
+
+Logical series, uploaded buffer hashes and 513 range queries per mark matched.
+Buffer hashes and row counts also matched after changing minMapq to 46, 54
+and 0. Core WebGPU, columnar and accessor tests, type checks, changed-file lint,
+formatting, dependency and release checks passed. The internal aggregate
+metadata and unpublished WebGPU work require no release note.

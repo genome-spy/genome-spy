@@ -1422,13 +1422,16 @@ describe("WebGPU mark adapter", () => {
         });
         mark.encoders.x.branches[0].accessor.fieldBinding = { field: "x" };
 
-        const translated = createWebGpuMarkConfig(
-            mark,
-            Rectangle.create(10, 20, 100, 200)
-        );
-        const x = /** @type {any} */ (translated).config.channels.x;
-
+        const translate = () => createWebGpuMarkConfig(mark, Rectangle.ZERO);
+        const x = /** @type {any} */ (translate()).config.channels.x;
         expect(x.data).toEqual(new Uint32Array([4, 9]));
+
+        // Truncating before validation would silently turn this into zero.
+        publishRows(
+            /** @type {ColumnarReadout} */ (mark.unitView.getDataReadout()),
+            [{ x: -0.5 }]
+        );
+        expect(translate).toThrow("must contain finite non-negative values");
     });
 
     test("shares compatible rectangle inputs across data replacements", async () => {
