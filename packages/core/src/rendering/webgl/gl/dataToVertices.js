@@ -18,6 +18,10 @@ import { isContinuous } from "vega-scale";
 import { createVertexRangeIndexer } from "./vertexRangeIndex.js";
 import { packCssColor } from "../../color.js";
 import { bindDictionaryIds } from "../../dictionaryIds.js";
+import {
+    fieldPath,
+    getDenseFlatColumn,
+} from "../../../data/columnar/fields.js";
 import { rowCount } from "../../../data/columnar/block.js";
 import {
     bindColumnarAccessor,
@@ -34,6 +38,35 @@ import {
 /** @typedef {(value: any) => number | number[]} ConvertValue */
 /** @typedef {{data: Float32Array | Uint32Array, numComponents: number, divisor?: number, stride?: number}} Attribute */
 /** @typedef {(row: number, start: number, end: number) => void} WriteAttribute */
+
+/**
+ * Expand a flat scalar field in selection order. The six explicit stores
+ * avoid a nested loop on the common quad path.
+ * @param {Attribute["data"]} data
+ * @param {number} offset
+ * @param {1 | 6} stride
+ * @param {Block} block
+ * @param {import("../../../data/columnar/block.js").Column} column
+ * @param {import("../../../types/encoder.js").Accessor["fieldBinding"]["normalize"]} normalize
+ */
+function writeDense(data, offset, stride, block, column, normalize) {
+    const { selection } = block;
+    const length = rowCount(block);
+    for (let i = 0; i < length; i++) {
+        const raw = /** @type {import("../../../spec/channel.js").Scalar} */ (
+            column[selection ? selection[i] : i]
+        );
+        const value = +(normalize ? normalize(raw) : raw);
+        data[offset++] = value;
+        if (stride === 6) {
+            data[offset++] = value;
+            data[offset++] = value;
+            data[offset++] = value;
+            data[offset++] = value;
+            data[offset++] = value;
+        }
+    }
+}
 
 /**
  * Two triangles in the same order for local positions and texture coordinates.
@@ -66,7 +99,7 @@ function writeGlyphQuad(data, offset, left, top, right, bottom) {
  * @prop {import("../../../utils/binnedIndex.js").Lookup} xIndex
  */
 export class GeometryBuilder {
-    /** @type {{accessor: import("../../../types/encoder.js").Accessor, convert?: ConvertValue, indexer?: import("../../dictionaryIds.js").CategoryIndexer, attribute: Attribute}[]} */
+    /** @type {{accessor: import("../../../types/encoder.js").Accessor, convert?: ConvertValue, indexer?: import("../../dictionaryIds.js").CategoryIndexer, attribute: Attribute, field?: string}[]} */
     #columnAttributes = [];
 
     /** @type {Record<string, Attribute>} */
@@ -81,7 +114,7 @@ export class GeometryBuilder {
      * @param {Record<import("../../../spec/channel.js").Channel, Encoder>} object.encoders
      * @param {string[]} [object.attributes]
      * @param {number} object.numVertices
-     * @param {number} [object.verticesPerItem]
+     * @param {1 | 6} [object.verticesPerItem]
      */
     constructor({
         encoders,
@@ -159,7 +192,12 @@ export class GeometryBuilder {
                 numComponents,
             };
             this.arrays[attributeName] = attribute;
+            const path =
+                !convert &&
+                accessor.fieldBinding &&
+                fieldPath(accessor.fieldBinding.field);
             this.#columnAttributes.push({
+                field: path?.length === 1 ? path[0] : undefined,
                 accessor,
                 convert,
                 indexer,
@@ -247,38 +285,60 @@ export class GeometryBuilder {
                     (this.encoders.text &&
                         bindGeometryText(block, this.encoders.text, record));
                 /** @type {WriteAttribute[]} */
-                const updaters = this.#columnAttributes.map(
-                    ({ accessor, convert, indexer, attribute }) => {
-                        const { data, numComponents } = attribute;
-                        const readId = bindDictionaryIds(
+                const updaters = [];
+                const selection = block.selection;
+                for (const {
+                    accessor,
+                    convert,
+                    indexer,
+                    attribute,
+                    field,
+                } of this.#columnAttributes) {
+                    const { data, numComponents } = attribute;
+                    // Fixed-size geometry can expand each dense scalar column independently.
+                    // Keep text and stateful conversions in logical row order.
+                    const column =
+                        !readText &&
+                        field !== undefined &&
+                        getDenseFlatColumn(block, field);
+                    if (column) {
+                        writeDense(
+                            data,
+                            this.vertexCount,
+                            this.verticesPerItem,
                             block,
-                            accessor,
-                            indexer
+                            column,
+                            accessor.fieldBinding.normalize
                         );
-                        const read =
-                            readId ??
-                            bindColumnarAccessor(block, accessor, record);
-                        if (numComponents === 2) {
-                            return (row, start, end) => {
-                                const pair = /** @type {number[]} */ (
-                                    convert(read(row))
-                                );
-                                for (let j = start * 2; j < end * 2; j += 2) {
-                                    data[j] = pair[0];
-                                    data[j + 1] = pair[1];
-                                }
-                            };
-                        }
-                        return (row, start, end) => {
+                        continue;
+                    }
+                    const readId = bindDictionaryIds(block, accessor, indexer);
+                    const read =
+                        readId ?? bindColumnarAccessor(block, accessor, record);
+                    if (numComponents === 2) {
+                        updaters.push((row, start, end) => {
+                            const pair = /** @type {number[]} */ (
+                                convert(read(row))
+                            );
+                            for (let j = start * 2; j < end * 2; j += 2) {
+                                data[j] = pair[0];
+                                data[j + 1] = pair[1];
+                            }
+                        });
+                    } else {
+                        updaters.push((row, start, end) => {
                             const value = read(row);
                             const scalar = +(convert && !readId
                                 ? convert(value)
                                 : value);
                             for (let j = start; j < end; j++) data[j] = scalar;
-                        };
+                        });
                     }
-                );
-                const selection = block.selection;
+                }
+                if (!updaters.length && !readText) {
+                    this.vertexCount += length * this.verticesPerItem;
+                    continue;
+                }
                 this.writeRange(
                     length,
                     (i, start, end) => {
