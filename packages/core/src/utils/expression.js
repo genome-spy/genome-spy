@@ -18,6 +18,9 @@ import smoothstep from "./smoothstep.js";
 import clamp from "./clamp.js";
 import linearstep from "./linearstep.js";
 import { annotateSpecError } from "./specError.js";
+import generateBlockExpression, {
+    mayBenefitFromReuse,
+} from "./blockExpression.js";
 import compileDatumAccessor from "./compileDatumAccessor.js";
 import formatUnit from "./formatUnit.js";
 import { hasGroupingGaps } from "../genome/indexGapMapping.js";
@@ -445,12 +448,12 @@ function createScaleDependency(kind, resolution) {
  * Compile the expression with its original helper context. A dense Formula
  * can store its numeric prefix directly and reuse it if a mixed value appears.
  * @template {keyof BlockExpressionOutput} K
- * @param {string} code
+ * @param {{code: string, declarations?: string}} expression
  * @param {string} errorPrefix Quoted JavaScript source.
  * @param {K} kind
  * @returns {BlockExpressionEvaluator<K>}
  */
-function compileBlockLoop(code, errorPrefix, kind) {
+function compileBlockLoop({ code, declarations = "" }, errorPrefix, kind) {
     if (kind !== "formula" && kind !== "filter") {
         throw new Error("Unknown block expression kind: " + kind);
     }
@@ -506,6 +509,7 @@ function compileBlockLoop(code, errorPrefix, kind) {
         "selection",
         `"use strict";
         try {
+            ${declarations}
             ${body}
         } catch (cause) {
             throw new Error(${errorPrefix} + cause.message, { cause });
@@ -560,7 +564,10 @@ export default function createFunction(expr, globalObject = {}, context = {}) {
         }} */ (parseExpression(expr));
         /** @type {Set<string>} */
         const datumFields = new Set();
+        let optimizeBlock = false;
         parsed.visit((node) => {
+            if (node.type === "CallExpression")
+                optimizeBlock ||= mayBenefitFromReuse(node);
             if (
                 node.type === "MemberExpression" &&
                 node.object.type === "Identifier" &&
@@ -601,8 +608,22 @@ export default function createFunction(expr, globalObject = {}, context = {}) {
         // storage without paying another parse/code-generation cost.
         exprFunction.createEvaluator = createEvaluator;
         if (datumFields.size === 0) {
-            exprFunction.createBlockEvaluator = (kind) =>
-                compileBlockLoop(generatedCode.code, errorPrefix, kind);
+            exprFunction.createBlockEvaluator = (kind) => {
+                if (!optimizeBlock)
+                    return compileBlockLoop(generatedCode, errorPrefix, kind);
+
+                const createGenerator = () =>
+                    createExpressionCodegen((visit, helper, args) =>
+                        buildScaleHelperCall(visit, helper, args, (channel) =>
+                            scaleCallees.get(helper + ":" + channel)
+                        )
+                    );
+                return compileBlockLoop(
+                    generateBlockExpression(expr, createGenerator),
+                    errorPrefix,
+                    kind
+                );
+            };
         }
         exprFunction.fields = generatedCode.fields;
         exprFunction.globals = generatedCode.globals;
