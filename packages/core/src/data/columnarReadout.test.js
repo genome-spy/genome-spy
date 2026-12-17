@@ -1,4 +1,5 @@
 import { expect, test, vi } from "vitest";
+import { createCollect } from "./columnar/transforms/collect.js";
 import { snapshot } from "./columnar/collector.js";
 import { dictionaryColumn } from "./columnar/dictionaryColumn.js";
 import { packRows } from "./columnar/fromRows.js";
@@ -22,6 +23,37 @@ function accessor(field) {
         (/** @type {Record<string, number>} */ row) => row[field]
     );
 }
+
+test("preserves distinct facets even when JSON representations match", () => {
+    const labels = [
+        null,
+        NaN,
+        Infinity,
+        undefined,
+        "NaN",
+        new Date(0),
+        new Date(0).toISOString(),
+    ];
+    const block = packRows(
+        [...labels, NaN, new Date(0)].map((label, id) => ({ label, id }))
+    );
+    const facets = createCollect({ groupby: ["label"] }).run(
+        [{ key: null, blocks: [block] }],
+        {},
+        {}
+    );
+    const readout = new ColumnarReadout();
+    readout.install({ status: "ready", snapshot: snapshot(facets, 1) });
+
+    expect(Array.from(readout.getFacetIds())).toEqual(
+        labels.map((label) => [label])
+    );
+    expect(
+        labels.map((label) =>
+            Array.from(readout.getFacetRows([label]), (row) => row.id)
+        )
+    ).toEqual([[0], [1, 7], [2], [3], [4], [5, 8], [6]]);
+});
 
 test("discovers used dictionary labels in logical first-use order", () => {
     const readout = new ColumnarReadout();

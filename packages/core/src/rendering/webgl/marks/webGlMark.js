@@ -56,6 +56,7 @@ import { createProgram } from "../gl/webGLHelper.js";
 import { createUniformBlockInfo } from "../gl/uniformBlocks.js";
 import { RASTER_COORDINATE_OFFSET } from "../../renderingConstants.js";
 import { InternMap } from "internmap";
+import facetKey from "../../../data/columnar/facetKey.js";
 import ViewError from "../../../view/viewError.js";
 import {
     isExprRef,
@@ -1710,7 +1711,7 @@ export default class WebGLMark {
  */
 class RangeMap extends InternMap {
     constructor() {
-        super([], JSON.stringify);
+        super([], facetKey);
     }
 
     /**

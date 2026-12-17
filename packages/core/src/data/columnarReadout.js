@@ -1,4 +1,5 @@
 import { InternMap } from "internmap";
+import facetKey from "./columnar/facetKey.js";
 import createDomain from "../utils/domainArray.js";
 import { annotateSpecError } from "../utils/specError.js";
 import { isFieldDef } from "../encoder/encoder.js";
@@ -160,7 +161,7 @@ export default class ColumnarReadout {
     #getFacetBatches() {
         if (!this.#facetBatches) {
             /** @type {InternMap<FacetId, FacetBatch>} */
-            const facets = new InternMap([], JSON.stringify);
+            const facets = new InternMap([], facetKey);
             if (this.completed) {
                 for (const { key, blocks } of this.snapshot.facets) {
                     facets.set(/** @type {FacetId} */ (key?.slice()), {

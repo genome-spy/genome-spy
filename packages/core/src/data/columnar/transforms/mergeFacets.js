@@ -1,3 +1,4 @@
+import facetKey from "../facetKey.js";
 import FlatQueue from "flatqueue";
 import { physicalIndex, rowCount, sharesRowStorage } from "../block.js";
 import { bindSharedField } from "../blockRows.js";
@@ -196,14 +197,14 @@ export function createMergeFacets({ field }, membership = "groups") {
         parameters: [membership],
         run(table, values) {
             const facets = new Map(
-                table.map((facet) => [JSON.stringify(facet.key), facet.blocks])
+                table.map((facet) => [facetKey(facet.key), facet.blocks])
             );
             const groups = /** @type {readonly MergeGroup[]} */ (
                 values[membership]
             );
             return groups.map(({ key, members }) => {
                 const runs = members.map(
-                    (member) => facets.get(JSON.stringify(member)) ?? []
+                    (member) => facets.get(facetKey(member)) ?? []
                 );
                 return {
                     key,

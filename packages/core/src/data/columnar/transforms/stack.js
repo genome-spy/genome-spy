@@ -9,7 +9,10 @@ import {
     selectBlockRuns,
 } from "../blockRows.js";
 import { fieldPath } from "../fields.js";
-import partitionRows, { contiguousGroups } from "../kernels/partitionRows.js";
+import partitionRows, {
+    contiguousGroups,
+    internDates,
+} from "../kernels/partitionRows.js";
 import { getContiguousGroups } from "../ordering.js";
 
 /** @typedef {import("../block.js").Block} Block */
@@ -66,7 +69,7 @@ export function createStack(
                 const rows = blockRows(source);
                 const groups = contiguous
                     ? contiguousGroups(rows, keyReaders, contiguous.ends)
-                    : partitionStackRows(rows, keyReaders);
+                    : partitionRows(Array.from(rows), internDates(keyReaders));
                 /** @type {BlockRow[]} */
                 const ordered = [];
                 for (const group of groups) {
@@ -157,19 +160,4 @@ function bindSortField(path) {
         }
         return read(index);
     });
-}
-
-/** @param {Iterable<BlockRow>} rows @param {((row: BlockRow) => any)[]} keyReaders */
-function partitionStackRows(rows, keyReaders) {
-    const dates = new Map();
-    const accessors = keyReaders.map(
-        (read) => (/** @type {BlockRow} */ row) => {
-            const key = read(row);
-            if (!(key instanceof Date)) return key;
-            const time = +key;
-            if (!dates.has(time)) dates.set(time, key);
-            return dates.get(time);
-        }
-    );
-    return partitionRows(Array.from(rows), accessors);
 }

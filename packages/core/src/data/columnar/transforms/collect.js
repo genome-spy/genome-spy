@@ -12,7 +12,10 @@ import {
     getDictionaryColumn,
 } from "../fields.js";
 import { isValidCode } from "../dictionaryColumn.js";
-import partitionRows, { getDictionaryGroup } from "../kernels/partitionRows.js";
+import partitionRows, {
+    getDictionaryGroup,
+    internDates,
+} from "../kernels/partitionRows.js";
 import {
     decodedStringValues,
     isLazyStringColumn,
@@ -370,20 +373,10 @@ export function createCollect({ groupby = [], sort } = {}, locate = fieldPath) {
                     }
                 }
                 const input = indexRows(blocks);
-                const groupKeys = groupReaders.map(input.bind);
+                const groupKeys = internDates(groupReaders.map(input.bind));
                 const sortGroup = order && bindGroupSort(order, input.bind);
-                /** @type {Map<string, {key: unknown[], rows: number[]}>} */
-                const groups = new Map();
-                for (const group of partitionRows(input.rows, groupKeys)) {
-                    const key = groupKeys.map((read) => read(group[0]));
-                    const identity = JSON.stringify(key);
-                    const previous = groups.get(identity);
-                    groups.set(identity, {
-                        key: previous?.key ?? key,
-                        rows: group,
-                    });
-                }
-                return Array.from(groups.values(), ({ key, rows }) => {
+                return partitionRows(input.rows, groupKeys).map((rows) => {
+                    const key = groupKeys.map((read) => read(rows[0]));
                     sortGroup?.(rows);
                     return { key, blocks: input.select(rows) };
                 });
