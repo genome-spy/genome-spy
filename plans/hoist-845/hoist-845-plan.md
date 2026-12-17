@@ -26,17 +26,19 @@ inference are out of scope.
   block code generation optimization to revert. Cross-block reuse would add
   invalidation complexity for little expected benefit.
 
-## Single milestone
+## Completed scope
 
-Proposed commit
-`perf(core): reuse scale calculations in columnar expression loops`.
+The generated formula and filter loops now reuse eligible calculations within
+each block. Review identified a compatibility issue with ignored arguments.
+Candidate code generation now runs only when Vega consumes the argument.
+A regression test covers an unbound scale in an ignored argument alongside
+a live calculation. The Core patch changeset is included. No grammar changes
+or migration are needed.
 
-Verify dense and selected formulas and filters, skipped and empty selections,
-changed inputs, identity, volatility and errors. Exercise the two-axis viewport
-predicate from examples/core/transforms/displace2d/stress.json. Compare elapsed
-time and scale snapshot counts on large blocks against the unoptimized version,
-including a control without candidates. Check Core types, lint and release
-metadata. Ship a patch improvement note. No grammar documentation changes.
+All planned checks passed, including the two-axis viewport predicate from
+examples/core/transforms/displace2d/stress.json. There are no outstanding
+tasks. Cross-block caching was discarded for this change because per-block
+reuse already removes nearly all repeated snapshots in the measured scans.
 
 ## Revision after review
 
@@ -64,13 +66,13 @@ lightweight scale resolutions. Median of 13 timed runs after five warmups, with
 
 | Dense scan                                           | Before (ms) | After (ms) | Snapshots before and after |
 | ---------------------------------------------------- | ----------: | ---------: | -------------------------- |
-| Strand offset                                        |        7.68 |       0.56 | 262,144 to 1               |
-| Strand offset filter                                 |        7.61 |       0.47 | 262,144 to 1               |
-| Two-axis viewport formula                            |       12.43 |       0.94 | 393,238 to 2               |
-| Nested absolute range span divided by height         |        7.69 |       0.76 | 262,144 to 1               |
-| Formula with hypot                                   |        1.35 |       0.66 | 0 to 0                     |
-| Formula with sqrt                                    |        0.25 |       0.26 | 0 to 0                     |
-| Formula with a numeric parameter instead of the span |       0.255 |      0.261 | 0 to 0                     |
+| Strand offset                                        |        8.07 |       0.68 | 262,144 to 1               |
+| Strand offset filter                                 |        7.95 |       0.50 | 262,144 to 1               |
+| Two-axis viewport formula                            |       13.32 |       1.01 | 393,238 to 2               |
+| Nested absolute range span divided by height         |        8.19 |       0.79 | 262,144 to 1               |
+| Formula with hypot                                   |        1.42 |       0.70 | 0 to 0                     |
+| Formula with sqrt                                    |        0.25 |       0.23 | 0 to 0                     |
+| Formula with a numeric parameter instead of the span |       0.275 |      0.274 | 0 to 0                     |
 
 Dense and quarter-selected results matched, including physical indices. Separate
 operator checks varied facet metadata, width, offset and range. Snapshot counts
