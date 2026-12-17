@@ -2440,7 +2440,25 @@ function toUint32Array(data, accessor, convert, indexer) {
  */
 function toCategorySeries(mark, channel, data, accessor, convert, indexer) {
     return getCachedSeries(mark, channel, data, accessor, () => {
-        const values = toUint32Array(data, accessor, convert, indexer);
+        // Repeated single-character labels can skip scale lookups after first use.
+        // Keep IDs local to this conversion and leave dictionary readers intact.
+        /** @type {number[]} */
+        const ids = [];
+        const values = toUint32Array(
+            data,
+            accessor,
+            data.length > 500
+                ? (value) => {
+                      if (typeof value !== "string" || value.length !== 1)
+                          return convert(value);
+                      const code = value.charCodeAt(0);
+                      return code < 128
+                          ? (ids[code] ??= convert(value))
+                          : convert(value);
+                  }
+                : convert,
+            indexer
+        );
         // Raster strip endpoints go into the tile buffer's full-word layout.
         if (mark instanceof RasterMark) return values;
 

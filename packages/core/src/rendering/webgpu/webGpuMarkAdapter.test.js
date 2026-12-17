@@ -1647,7 +1647,13 @@ describe("WebGPU mark adapter", () => {
             ).config.channels.fill.data;
         };
 
-        expect(read(["A", "255"])).toEqual(new Uint8Array([0, 255]));
+        // Mixed labels exercise repeated character IDs and a multi-character tail.
+        const labels = Array.from({ length: 600 }, (_, i) =>
+            i % 2 ? "A" : "9"
+        );
+        expect(read([...labels, "255"]).slice(-3)).toEqual(
+            Uint8Array.of(9, 0, 255)
+        );
         expect(read(["A", "256", "65535"])).toEqual(
             new Uint16Array([0, 256, 65535])
         );
