@@ -39,33 +39,40 @@ import {
 /** @typedef {{data: Float32Array | Uint32Array, numComponents: number, divisor?: number, stride?: number}} Attribute */
 /** @typedef {(row: number, start: number, end: number) => void} WriteAttribute */
 
+/** @typedef {import("../../../types/encoder.js").Accessor} Accessor */
+/** @typedef {(data: Attribute["data"], offset: number, stride: 1 | 6, column: import("../../../data/columnar/block.js").Column, selection: Uint32Array | undefined, length: number, normalize: Accessor["fieldBinding"]["normalize"]) => void} DenseWriter */
+
+/** @type {WeakMap<Accessor, DenseWriter>} */
+const denseWriters = new WeakMap();
+let nextWriterId = 0;
+
 /**
- * Expand a flat scalar field in selection order. The six explicit stores
- * avoid a nested loop on the common quad path.
- * @param {Attribute["data"]} data
- * @param {number} offset
- * @param {1 | 6} stride
- * @param {Block} block
- * @param {import("../../../data/columnar/block.js").Column} column
- * @param {import("../../../types/encoder.js").Accessor["fieldBinding"]["normalize"]} normalize
+ * Give each accessor independent JIT feedback for its input and output types.
+ * Reuse the compiled loop across blocks, facets and data replacements.
+ * @param {Accessor} accessor
  */
-function writeDense(data, offset, stride, block, column, normalize) {
-    const { selection } = block;
-    const length = rowCount(block);
-    for (let i = 0; i < length; i++) {
-        const raw = /** @type {import("../../../spec/channel.js").Scalar} */ (
-            column[selection ? selection[i] : i]
+function getDenseWriter(accessor) {
+    let write = denseWriters.get(accessor);
+    if (!write) {
+        write = /** @type {DenseWriter} */ (
+            new Function(
+                "data, offset, stride, column, selection, length, normalize",
+                `
+            // WebGL attribute ${nextWriterId++}
+            for (let i = 0; i < length; i++) {
+                const raw = column[selection ? selection[i] : i];
+                const value = +(normalize ? normalize(raw) : raw);
+                data[offset++] = value;
+                if (stride === 6) {
+                    ${"data[offset++] = value;".repeat(5)}
+                }
+            }
+            `
+            )
         );
-        const value = +(normalize ? normalize(raw) : raw);
-        data[offset++] = value;
-        if (stride === 6) {
-            data[offset++] = value;
-            data[offset++] = value;
-            data[offset++] = value;
-            data[offset++] = value;
-            data[offset++] = value;
-        }
+        denseWriters.set(accessor, write);
     }
+    return write;
 }
 
 /**
@@ -99,7 +106,7 @@ function writeGlyphQuad(data, offset, left, top, right, bottom) {
  * @prop {import("../../../utils/binnedIndex.js").Lookup} xIndex
  */
 export class GeometryBuilder {
-    /** @type {{accessor: import("../../../types/encoder.js").Accessor, convert?: ConvertValue, indexer?: import("../../dictionaryIds.js").CategoryIndexer, attribute: Attribute, field?: string}[]} */
+    /** @type {{accessor: Accessor, convert?: ConvertValue, indexer?: import("../../dictionaryIds.js").CategoryIndexer, attribute: Attribute, field?: string}[]} */
     #columnAttributes = [];
 
     /** @type {Record<string, Attribute>} */
@@ -193,6 +200,7 @@ export class GeometryBuilder {
             };
             this.arrays[attributeName] = attribute;
             const path =
+                numVertices > 10_000 &&
                 !convert &&
                 accessor.fieldBinding &&
                 fieldPath(accessor.fieldBinding.field);
@@ -302,12 +310,13 @@ export class GeometryBuilder {
                         field !== undefined &&
                         getDenseFlatColumn(block, field);
                     if (column) {
-                        writeDense(
+                        getDenseWriter(accessor)(
                             data,
                             this.vertexCount,
                             this.verticesPerItem,
-                            block,
                             column,
+                            selection,
+                            length,
                             accessor.fieldBinding.normalize
                         );
                         continue;

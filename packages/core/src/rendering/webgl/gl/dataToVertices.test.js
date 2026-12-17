@@ -284,45 +284,48 @@ describe("Vertex builders", () => {
         );
     });
 
-    test("expands selected intervals and indexes their full vertex ranges", () => {
-        const x = makeEncoder("x", true);
-        const x2 = makeEncoder("x2");
-        x.branches[0].accessor = createAccessor(
-            "x",
-            { field: "x", type: "quantitative" },
-            undefined
-        );
-        x2.scale = x.scale;
-        const builder = new QuadVertexBuilder({
-            encoders: { x, x2 },
-            attributes: ["x", "x2"],
-            numItems: 3,
-        });
+    test.each([3, 2000])(
+        "expands selected intervals and indexes their full vertex ranges at capacity %i",
+        (numItems) => {
+            const x = makeEncoder("x", true);
+            const x2 = makeEncoder("x2");
+            x.branches[0].accessor = createAccessor(
+                "x",
+                { field: "x", type: "quantitative" },
+                undefined
+            );
+            x2.scale = x.scale;
+            const builder = new QuadVertexBuilder({
+                encoders: { x, x2 },
+                attributes: ["x", "x2"],
+                numItems,
+            });
 
-        // Combine a dense field with a record accessor at a nonzero offset.
-        const block = packRows([
-            { x: 20, x2: 22 },
-            { x: 10, x2: 12 },
-        ]);
-        builder.addReadout(
-            readyReadout([
-                { key: ["a"], blocks: [packRows([{ x: "5", x2: 8 }])] },
-                {
-                    key: ["b"],
-                    blocks: [{ ...block, selection: Uint32Array.of(1, 0) }],
-                },
-            ])
-        );
+            // Combine a dense field with a record accessor at a nonzero offset.
+            const block = packRows([
+                { x: 20, x2: 22 },
+                { x: 10, x2: 12 },
+            ]);
+            builder.addReadout(
+                readyReadout([
+                    { key: ["a"], blocks: [packRows([{ x: "5", x2: 8 }])] },
+                    {
+                        key: ["b"],
+                        blocks: [{ ...block, selection: Uint32Array.of(1, 0) }],
+                    },
+                ])
+            );
 
-        const { arrays, rangeMap } = builder.toArrays();
-        expect(arrays.attr_x.data[5]).toBeNaN();
-        expect(Array.from(arrays.attr_x.data.slice(6))).toEqual([
-            10, 10, 10, 10, 10, 10, 20, 20, 20, 20, 20, 20,
-        ]);
-        const range = rangeMap.get(["b"]);
-        expect(range.xIndex(11, 13)).toEqual([6, 12]);
-        expect(range.xIndex(21, 23)).toEqual([12, 18]);
-    });
+            const { arrays, rangeMap } = builder.toArrays();
+            expect(arrays.attr_x.data[5]).toBeNaN();
+            expect(Array.from(arrays.attr_x.data.slice(6, 18))).toEqual([
+                10, 10, 10, 10, 10, 10, 20, 20, 20, 20, 20, 20,
+            ]);
+            const range = rangeMap.get(["b"]);
+            expect(range.xIndex(11, 13)).toEqual([6, 12]);
+            expect(range.xIndex(21, 23)).toEqual([12, 18]);
+        }
+    );
 
     test("PointVertexBuilder builds x-indexes from generated vertex buffers", () => {
         const builder = new PointVertexBuilder({
