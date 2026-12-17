@@ -278,7 +278,7 @@ function createOperator(
                 view.paramRuntime.getSpecLocation(spec, [property, index])
             );
         case "bin":
-            return createBin(spec, locate);
+            return createBin(spec, locate, dictionaryHint);
         case "project":
             return createProject(spec, locate);
         case "flatten":

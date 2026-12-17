@@ -100,11 +100,13 @@ function createGrid([min, max], step, maxbins) {
 /**
  * @param {Omit<import("../../../spec/transform.js").BinParams, "type">} spec
  * @param {import("../fields.js").LocateField} [locate]
+ * @param {(field: string) => number | undefined} [dictionaryHint]
  * @returns {import("../graph.js").Operator}
  */
 export function createBin(
     { field, extent, step, maxbins = 20, as = ["bin0", "bin1"] },
-    locate = fieldPath
+    locate = fieldPath,
+    dictionaryHint
 ) {
     if (typeof field !== "string" || !field.length)
         throw new Error('Bin requires a "field".');
@@ -146,13 +148,13 @@ export function createBin(
     /**
      * @param {BinInput} input
      * @param {ReturnType<typeof createGrid> | undefined} grid
-     * @param {boolean} singleBlock
+     * @param {boolean} compact
      * @returns {Block}
      */
-    function writeEdges({ block, read }, grid, singleBlock) {
+    function writeEdges({ block, read }, grid, compact) {
         const count = rowCount(block);
         // One byte per physical row, with zero reserved for null edges.
-        const levels = singleBlock && grid ? grid.stop - grid.first + 1 : 0;
+        const levels = compact && grid ? grid.stop - grid.first + 1 : 0;
         const codes =
             levels && levels <= Math.min(256, count)
                 ? new Uint8Array(block.length)
@@ -210,9 +212,11 @@ export function createBin(
     return {
         name: "bin",
         outputFields: as,
+        dictionaryOutputs: as,
         traceDictionaryInput: (name) =>
             name === lower || name === upper ? undefined : name,
         run(input) {
+            const compact = as.every((field) => dictionaryHint?.(field) !== 0);
             const output = input.map((facet) => {
                 const blocks = facet.blocks.map((block) => ({
                     block,
@@ -225,7 +229,7 @@ export function createBin(
                 return {
                     ...facet,
                     blocks: blocks.map((block) =>
-                        writeEdges(block, grid, blocks.length === 1)
+                        writeEdges(block, grid, compact && blocks.length === 1)
                     ),
                 };
             });

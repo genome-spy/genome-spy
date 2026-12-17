@@ -252,9 +252,15 @@ export function compileColumnExpression(
             ? evaluator.createBlockEvaluator?.(kind)
             : undefined;
 
-    // These expressions are total on strings and null, including unused levels.
-    const dictionaryComparison =
-        kind === "filter" &&
+    const fieldCall =
+        tree.type === "CallExpression" &&
+        tree.callee.type === "Identifier" &&
+        tree.arguments.length === 1 &&
+        tree.arguments[0].type === "MemberExpression" &&
+        fieldReads.has(tree.arguments[0]) &&
+        tree.callee.name;
+    // These expressions are total on dictionary values, including unused levels.
+    const strictComparison =
         tree.type === "BinaryExpression" &&
         (tree.operator === "===" || tree.operator === "!==") &&
         [tree.left, tree.right].every(
@@ -263,16 +269,12 @@ export function compileColumnExpression(
                 node.type === "Identifier" ||
                 (node.type === "MemberExpression" && fieldReads.has(node))
         );
+    const dictionaryFilter =
+        kind === "filter" && (fieldCall === "isValid" || strictComparison);
     const dictionaryCase =
-        kind === "formula" &&
-        tree.type === "CallExpression" &&
-        tree.callee.type === "Identifier" &&
-        (tree.callee.name === "lower" || tree.callee.name === "upper") &&
-        tree.arguments.length === 1 &&
-        tree.arguments[0].type === "MemberExpression" &&
-        fieldReads.has(tree.arguments[0]);
+        kind === "formula" && (fieldCall === "lower" || fieldCall === "upper");
     const candidate =
-        (dictionaryComparison || dictionaryCase) &&
+        (dictionaryFilter || dictionaryCase) &&
         columns.size === 1 &&
         columns.values().next().value;
     const dictionaryRead =
@@ -319,12 +321,12 @@ export function compileColumnExpression(
             const labels = validity ? [...dictionary, null] : dictionary;
             globals[dictionaryRead.slot] = labels;
             const evaluate = evaluator.createEvaluator(globals);
-            const results = dictionaryComparison
+            const results = dictionaryFilter
                 ? Uint8Array.from(labels, (_, i) =>
                       Number(Boolean(evaluate(i)))
                   )
                 : labels.map((_, i) => evaluate(i));
-            if (dictionaryComparison && !validity) {
+            if (dictionaryFilter && !validity) {
                 const { selection } = block;
                 const count = rowCount(block);
                 return {

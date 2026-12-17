@@ -70,6 +70,11 @@ Tentative commit subject is `perf(core): count binned rows using shared codes`.
 
 The implementation normalizes signed zero for both storage paths. Core tests
 cover direct quantitative scale inference from coded edges as well as counting.
-In a local run over 516,000 repeated penguin records, the full pipeline took
-17.6 ms with codes and 21.7 ms with dense edges. Independent implementation
-review and the line-count pass follow the initial commit.
+The independent review found a decoding cost for validity filters and indexed
+arithmetic. Validity filters now evaluate each dictionary entry once, and the
+existing indexed-expression hint keeps either bin edge dense when needed. A
+newly attached branch can still read a cached dictionary until Bin runs again.
+
+After review, a local run over 516,000 repeated penguin records took 8.8 ms with
+shared codes and 20.5 ms with dense edges for binning, filtering, and
+aggregation together.

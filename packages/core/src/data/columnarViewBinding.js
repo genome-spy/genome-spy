@@ -643,7 +643,7 @@ export default class ColumnarViewBinding {
                 /** @type {Handle} */
                 let output;
                 const dictionaryHint =
-                    spec.type === "regexFold"
+                    spec.type === "regexFold" || spec.type === "bin"
                         ? (/** @type {string} */ field) =>
                               this.#dictionaryHints.get(output)?.get(field)
                         : undefined;
@@ -1032,7 +1032,7 @@ export default class ColumnarViewBinding {
         if (fromInput) relations.next();
         for (const handle of relations) {
             const operator = this.#graph.getOperator(handle);
-            if (!operator || operator.dictionaryOutput === field)
+            if (!operator || operator.dictionaryOutputs?.includes(field))
                 return { handle, field };
 
             if (operator.traceDictionaryInput) {

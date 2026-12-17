@@ -56,7 +56,8 @@ export function createRegexFold(
     }
     return {
         name: "regexFold",
-        dictionaryOutput,
+        dictionaryOutputs:
+            dictionaryOutput === undefined ? undefined : [dictionaryOutput],
         run(table) {
             /** @type {Map<unknown, ReturnType<typeof schema>>} */
             const schemas = new Map();

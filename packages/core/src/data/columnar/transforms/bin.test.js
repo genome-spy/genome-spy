@@ -6,6 +6,7 @@ import { materializeRows } from "../block.js";
 import { getDictionaryColumn } from "../fields.js";
 import { createHeadlessEngine } from "../../../view/testUtils.js";
 import { getTopLevelSpecView } from "../../../view/viewFactory.js";
+import ColumnarReadout from "../../columnarReadout.js";
 
 test("infers bins from selected rows across blocks, separately for each facet", () => {
     const first = {
@@ -85,7 +86,10 @@ test("keeps a wide bin grid in ordinary columns", () => {
     expect(facet.blocks[0].columns.bin1[299]).toBe(300);
 });
 
-test("uses numeric dictionary edges to infer a quantitative scale", async () => {
+test.each([
+    ["keeps coded edges through a validity filter", true],
+    ["keeps dense edges for a downstream indexed formula", false],
+])("%s and infers a quantitative scale", async (_, encoded) => {
     const { view } = await createHeadlessEngine({
         data: {
             values: [-0.5, 0.05, 0.15, 0.35, 0.4, null].map((value) => ({
@@ -95,6 +99,15 @@ test("uses numeric dictionary edges to infer a quantitative scale", async () => 
         transform: [
             { type: "bin", field: "value", extent: [0, 0.4], step: 0.1 },
             { type: "filter", expr: "isValid(datum.bin0)" },
+            ...(encoded
+                ? []
+                : [
+                      {
+                          type: /** @type {const} */ ("formula"),
+                          expr: "datum.bin1 + 1",
+                          as: "offset",
+                      },
+                  ]),
         ],
         mark: "rect",
         encoding: {
@@ -104,7 +117,12 @@ test("uses numeric dictionary edges to infer a quantitative scale", async () => 
     });
     try {
         const unit = getTopLevelSpecView(view);
-        expect(unit.getDataReadout().getItemCount()).toBe(4);
+        const readout = unit.getDataReadout();
+        if (!(readout instanceof ColumnarReadout))
+            throw new Error("Missing readout");
+        const [block] = readout.snapshot.facets[0].blocks;
+        expect(!!getDictionaryColumn(block, "bin0")).toBe(encoded);
+        expect(readout.getItemCount()).toBe(4);
         expect(
             Array.from(unit.getScaleResolution("x").getDataDomain())
         ).toEqual([0, 0.4]);
