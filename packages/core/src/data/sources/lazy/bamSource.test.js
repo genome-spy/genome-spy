@@ -10,6 +10,7 @@ import {
 import { createHeadlessEngine } from "../../../genomeSpy/headlessBootstrap.js";
 import { createViewMutationApi } from "../../../view/viewMutationApi.js";
 import ViewParamRuntime from "../../../paramRuntime/viewParamRuntime.js";
+import { isLazyStringColumn } from "../../columnar/lazyStringColumn.js";
 import { isList } from "../../columnar/nestedColumns.js";
 import { readoutForSource } from "../../columnar/tests/sourceFixtures.js";
 import BamSource, { createBamReadDatum, createTagFields } from "./bamSource.js";
@@ -95,6 +96,24 @@ function createDatum(chrom, record, tagFields) {
         ),
         tagFields
     );
+}
+
+/** @param {string} name @param {string} seq */
+function bamStrings(name, seq) {
+    const packed = new Uint8Array(Math.ceil(seq.length / 2));
+    for (let i = 0; i < seq.length; i++) {
+        const code = "=ACMGRSVTWYHKDBN".indexOf(seq[i]);
+        packed[i >> 1] |= code << (i % 2 ? 0 : 4);
+    }
+    return {
+        name,
+        seq,
+        b0: 1,
+        read_name_length: name.length + 1,
+        byteArray: new TextEncoder().encode("_" + name + "\0"),
+        seq_length: seq.length,
+        NUMERIC_SEQ: packed,
+    };
 }
 
 /**
@@ -360,11 +379,10 @@ describe("BamSource", () => {
         const read = (name, start, end, quality) =>
             /** @type {import("@gmod/bam").BamRecord} */ (
                 /** @type {unknown} */ ({
-                    name,
+                    ...bamStrings(name, "A"),
                     start,
                     end,
                     CIGAR: "1M",
-                    seq: "A",
                     qual: Uint8Array.of(quality),
                     mq: 60,
                     strand: 1,
@@ -455,15 +473,15 @@ describe("BamSource", () => {
             const qualities = Uint8Array.of(30, 31, 32, 255);
             /** @type {Record<string, string | number>} */
             const tags = { MD: "10A13", HP: 1 };
+            const strings = bamStrings("read1", "ACGT");
             /** @type {FakeBamRecord} */
             const record = {
                 start: 100,
                 end: 125,
-                name: "read1",
+                ...strings,
                 CIGAR: "10M2I13M",
                 mq: 60,
                 strand: 1,
-                seq: "ACGT",
                 qual: qualities,
                 flags: 99,
                 getTag: (tag) => tags[tag],
@@ -496,12 +514,17 @@ describe("BamSource", () => {
             await source.requestInterval([90, 150]);
             if (publish) {
                 expect(publish).toHaveBeenCalledOnce();
-                const qual = publish.mock.lastCall[1].columns.qual;
+                const { name, seq, qual } = publish.mock.lastCall[1].columns;
+                expect(isLazyStringColumn(name)).toBe(true);
+                expect(isLazyStringColumn(seq)).toBe(true);
                 if (!isList(qual))
                     throw new Error("Expected packed quality scores.");
                 expect(qual.values).toEqual(Uint8Array.of(30, 31, 32, 255));
             }
 
+            // The reader can release its buffers before any tooltip reads a row.
+            strings.byteArray.fill(0);
+            strings.NUMERIC_SEQ.fill(0);
             qualities[0] = 0;
             const [first, missing, empty] = readout.getData();
             expect(first).toStrictEqual({
@@ -532,26 +555,26 @@ describe("BamSource", () => {
         }
     );
 
-    test("decodes packed BAM bases and discards odd-length padding", () => {
+    test("decodes mixed read lengths without exposing padding", async () => {
         useBamRecord();
-        const record = Object.assign(records[0], {
-            seq_length: 16,
-            NUMERIC_SEQ: Uint8Array.of(
-                0x01,
-                0x23,
-                0x45,
-                0x67,
-                0x89,
-                0xab,
-                0xcd,
-                0xef
-            ),
-        });
-        const first = createBamReadDatum("chr1", record);
-        record.seq_length = 3;
-        record.NUMERIC_SEQ = Uint8Array.of(0x48, 0x10);
-        expect(createBamReadDatum("chr1", record).seq).toBe("GTA");
-        expect(first.seq).toBe("=ACMGRSVTWYHKDBN");
+        const sequences = ["GTA", "", "=ACMGRSVTWYHKDBN", "ACG".repeat(501)];
+        records = sequences.map(
+            (seq, i) =>
+                /** @type {import("@gmod/bam").BamRecord} */ ({
+                    ...records[0],
+                    ...bamStrings("r" + i, seq),
+                })
+        );
+        const source = new BamSource(
+            { type: "bam", url: "reads.bam" },
+            /** @type {any} */ (createViewStub())
+        );
+        onTestFinished(() => source.dispose());
+        const readout = readoutForSource(source);
+        await source.requestInterval([90, 150]);
+        expect(Array.from(readout.getData(), (row) => row.seq)).toEqual(
+            sequences
+        );
     });
 
     test("keeps chromosome labels across a window spanning two contigs", async () => {
@@ -584,13 +607,15 @@ describe("BamSource", () => {
         const decoded = [];
         /** @type {Record<string, string | number>} */
         const tags = { MD: "0A1", HP: 1 };
-        /** @type {FakeBamRecord} */
+        const strings = bamStrings("read1", "TC");
+        /** @type {FakeBamRecord & ReturnType<typeof bamStrings>} */
         const record = {
             start: 100,
             end: 102,
-            get name() {
+            ...strings,
+            get byteArray() {
                 decoded.push("name");
-                return "read1";
+                return strings.byteArray;
             },
             get CIGAR() {
                 decoded.push("cigar");
@@ -598,9 +623,9 @@ describe("BamSource", () => {
             },
             mq: 60,
             strand: 1,
-            get seq() {
+            get NUMERIC_SEQ() {
                 decoded.push("seq");
-                return "TC";
+                return strings.NUMERIC_SEQ;
             },
             get qual() {
                 decoded.push("qual");

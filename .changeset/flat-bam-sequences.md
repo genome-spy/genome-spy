@@ -4,4 +4,4 @@
 
 <!-- category: improvement -->
 
-Reduce loading time and memory use for dense short-read BAM tracks.
+Speed up BAM tracks by decoding read names and sequences only when needed.
