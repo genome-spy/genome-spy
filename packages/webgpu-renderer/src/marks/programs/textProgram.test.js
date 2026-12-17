@@ -322,11 +322,7 @@ describe("TextProgram series replacement", () => {
             );
         const program = createTextProgram(renderer, {
             channels: {
-                text: {
-                    data: Array.from({ length: 600 }, (_, i) =>
-                        i % 2 ? "A" : "C"
-                    ),
-                },
+                text: { data: Array.from("CA".repeat(300)) },
                 x: { value: 0, scale: identityScale() },
                 y: { value: 0, scale: identityScale() },
             },

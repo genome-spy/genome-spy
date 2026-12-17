@@ -29,6 +29,7 @@ import {
 /** @typedef {(column: import("../../data/columnar/block.js").Column, selection: Uint32Array | undefined, count: number, offset: number, target: SeriesArray, convert: SeriesConversion) => void} DenseSeriesWriter */
 
 // Keep independent JIT feedback per accessor across data replacements.
+// A null entry defers compilation of a medium series until its next fill.
 /** @type {WeakMap<Accessor, DenseSeriesWriter | null>} */
 const denseWriters = new WeakMap();
 let nextDenseWriterId = 0;
@@ -84,12 +85,7 @@ function bindEncodingExpression(view, source) {
 function createDenseSeriesWriter() {
     return /** @type {DenseSeriesWriter} */ (
         new Function(
-            "column",
-            "selection",
-            "count",
-            "offset",
-            "target",
-            "convert",
+            "column, selection, count, offset, target, convert",
             `
             // WebGPU series ${nextDenseWriterId++}
             if (selection) {
@@ -152,8 +148,16 @@ export class ColumnarMarkData {
         }
     }
 
-    /** @template {SeriesArray} T @param {Accessor} accessor @param {T} target @param {SeriesConversion} convert @param {import("../dictionaryIds.js").CategoryIndexer} [indexer] @param {boolean} [copyUint32] Conversion is an identity for u32 inputs. @returns {T} */
-    writeSeries(accessor, target, convert, indexer, copyUint32 = false) {
+    /**
+     * @template {SeriesArray} T
+     * @param {Accessor} accessor
+     * @param {T} target
+     * @param {SeriesConversion} convert
+     * @param {{indexer?: import("../dictionaryIds.js").CategoryIndexer, copyUint32?: boolean}} [options]
+     *   Set copyUint32 only when conversion is an identity for u32 inputs.
+     * @returns {T}
+     */
+    writeSeries(accessor, target, convert, { indexer, copyUint32 } = {}) {
         const binding = accessor.fieldBinding;
         let writeDense = denseWriters.get(accessor);
         // Probing for a direct copy must not trigger compilation for small series.
@@ -199,17 +203,11 @@ export class ColumnarMarkData {
                 );
             } else {
                 const read = readId ?? this.#bindAccessor(block, accessor);
-                if (!selection) {
-                    for (let i = 0; i < count; i++)
-                        target[offset + i] = readId
-                            ? readId(i)
-                            : convert(read(i));
-                } else if (readId) {
-                    for (let i = 0; i < count; i++)
-                        target[offset + i] = readId(selection[i]);
-                } else {
-                    for (let i = 0; i < count; i++)
-                        target[offset + i] = convert(read(selection[i]));
+                for (let i = 0; i < count; i++) {
+                    const row = selection ? selection[i] : i;
+                    target[offset + i] = readId
+                        ? readId(row)
+                        : convert(read(row));
                 }
             }
             offset += count;

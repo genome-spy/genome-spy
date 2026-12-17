@@ -2406,15 +2406,11 @@ function toFloat32Array(mark, channel, data, accessor) {
                 return value;
             }
         );
-    const opacity = channel === "fillOpacity" || channel === "strokeOpacity";
-    return getCachedSeries(
-        mark,
-        channel,
-        data,
-        accessor,
-        create,
-        opacity ? "opacity" : undefined
-    );
+    const format =
+        channel === "fillOpacity" || channel === "strokeOpacity"
+            ? "opacity"
+            : undefined;
+    return getCachedSeries(mark, channel, data, accessor, create, format);
 }
 
 /** @param {MarkData} data @param {import("../../types/encoder.js").Encoder} encoder */
@@ -2430,12 +2426,24 @@ function readFirstEncoded(data, encoder) {
  * @param {import("../dictionaryIds.js").CategoryIndexer} [indexer]
  */
 function toUint32Array(data, accessor, convert, indexer) {
-    return data.writeSeries(
-        accessor,
-        new Uint32Array(data.length),
-        convert,
-        indexer
-    );
+    return data.writeSeries(accessor, new Uint32Array(data.length), convert, {
+        indexer,
+    });
+}
+
+/**
+ * Cache single-character IDs for this conversion only, in encounter order.
+ * @param {(value: Scalar) => number} convert
+ */
+function cacheCharacterIds(convert) {
+    /** @type {number[]} */
+    const ids = [];
+    return (/** @type {Scalar} */ value) => {
+        if (typeof value !== "string" || value.length !== 1)
+            return convert(value);
+        const code = value.charCodeAt(0);
+        return code < 128 ? (ids[code] ??= convert(value)) : convert(value);
+    };
 }
 
 /**
@@ -2448,25 +2456,8 @@ function toUint32Array(data, accessor, convert, indexer) {
  */
 function toCategorySeries(mark, channel, data, accessor, convert, indexer) {
     return getCachedSeries(mark, channel, data, accessor, () => {
-        // Repeated single-character labels can skip scale lookups after first use.
-        // Keep IDs local to this conversion and leave dictionary readers intact.
-        /** @type {number[]} */
-        const ids = [];
-        const values = toUint32Array(
-            data,
-            accessor,
-            data.length > 500
-                ? (value) => {
-                      if (typeof value !== "string" || value.length !== 1)
-                          return convert(value);
-                      const code = value.charCodeAt(0);
-                      return code < 128
-                          ? (ids[code] ??= convert(value))
-                          : convert(value);
-                  }
-                : convert,
-            indexer
-        );
+        const encode = data.length > 500 ? cacheCharacterIds(convert) : convert;
+        const values = toUint32Array(data, accessor, encode, indexer);
         // Raster strip endpoints go into the tile buffer's full-word layout.
         if (mark instanceof RasterMark) return values;
 
@@ -2493,9 +2484,7 @@ function toCategorySeries(mark, channel, data, accessor, convert, indexer) {
 }
 
 /**
- * The renderer accepts Float64 index data as a request to pack each safe
- * integer into two u32 components. Always use that path so scale-domain updates
- * cannot change the series representation.
+ * Only large domains need two u32 words per index.
  *
  * @param {import("../../marks/mark.js").default} mark
  * @param {string} channel
@@ -2511,22 +2500,14 @@ function toIndexArray(mark, channel, data, accessor, large) {
         data,
         accessor,
         () => {
-            const convert = (/** @type {Scalar} */ value) =>
-                readIndexValue(mark, channel, value);
-            if (!large)
-                return data.writeSeries(
-                    accessor,
-                    new Uint32Array(data.length),
-                    convert,
-                    undefined,
-                    true
-                );
+            const ArrayType = large ? Float64Array : Uint32Array;
             const values = data.writeSeries(
                 accessor,
-                new Float64Array(data.length),
-                convert
+                new ArrayType(data.length),
+                (value) => readIndexValue(mark, channel, value),
+                { copyUint32: !large }
             );
-            return packHighPrecisionU32Array(values);
+            return large ? packHighPrecisionU32Array(values) : values;
         },
         indexFormat
     );

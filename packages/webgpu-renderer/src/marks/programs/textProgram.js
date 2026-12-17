@@ -913,18 +913,13 @@ function buildResolvedTextLayout(strings, font, effects, config) {
         letterSpacing:
             typeof config.letterSpacing === "number" ? config.letterSpacing : 0,
     };
-    if (!effects.enabled && strings.length > 500) {
-        const labels = singleCharacters(strings);
-        if (labels) {
-            const layout = buildOutlineTextLayout(
-                labels.characters,
-                font,
-                options
-            );
-            // Empty outlines advance the pen but have no glyph record.
-            if (layout.glyphIds.length === labels.characters.length)
-                return { ...layout, labelIndices: labels.indices };
-        }
+    const labels =
+        !effects.enabled && strings.length > 500 && singleCharacters(strings);
+    if (labels) {
+        const layout = buildOutlineTextLayout(labels.characters, font, options);
+        // Empty outlines advance the pen but have no glyph record.
+        if (layout.glyphIds.length === labels.characters.length)
+            return { ...layout, labelIndices: labels.indices };
     }
     return buildOutlineTextLayout(strings, font, options);
 }
@@ -935,6 +930,7 @@ function buildResolvedTextLayout(strings, font, effects, config) {
  * @param {string[]} strings
  */
 function singleCharacters(strings) {
+    if (strings[0].length !== 1) return;
     const ids = new Uint8Array(128);
     const indices = new Uint8Array(strings.length);
     const characters = [];
@@ -980,7 +976,7 @@ function resolveTextStrings(textChannel, count) {
         const value = textChannel.value;
         return new Array(count ?? 1).fill(value);
     }
-    return Array.from({ length: count ?? 0 }, () => "");
+    return new Array(count ?? 0).fill("");
 }
 
 /** @param {import("../../fonts/outlineFontAtlas.js").OutlineFontAtlas} atlas */

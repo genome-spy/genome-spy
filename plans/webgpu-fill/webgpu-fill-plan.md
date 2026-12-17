@@ -8,48 +8,81 @@ through queue completion in the Chrome pilot.
 
 ## Ownership and milestones
 
-Follow the [rendering boundary](../../packages/core/docs/architecture/rendering.md).
-Core owns accessor and scale semantics, physical selections and x queries.
-The renderer owns glyph packing and GPU resources. Keep each shortcut local
-with the existing generic path available. No spec migration or user docs are
-needed for these unpublished WebGPU changes.
+Follow the
+[rendering boundary](../../packages/core/docs/architecture/rendering.md). Core
+owns accessor and scale semantics, physical selections and x queries. The
+renderer owns glyph packing and GPU resources. Keep each shortcut local with the
+existing generic path available. No spec migration or user docs are needed for
+these unpublished WebGPU changes.
 
-1. `perf(core): reuse WebGPU series writers across publications` — Key
-   generated loops by accessor in webGpuMarkData.js, passing fresh conversions
-   and buffers. Measure the threshold for smaller series including first use.
-   Check fresh selections, normalization and invalid values after replacement.
-2. `perf(core): index single-bin WebGPU intervals as one span` — Scan dense
-   u32 interval columns in logical order and collapse a sorted span only when
-   all endpoints occupy one bin. Reuse binnedIndex.js boundary math. Preserve
-   point searches, multi-bin fallback, facet offsets, empty blocks, zero widths,
+1. `perf(core): reuse WebGPU series writers across publications` — Key generated
+   loops by accessor in webGpuMarkData.js, passing fresh conversions and
+   buffers. Measure the threshold for smaller series including first use. Check
+   fresh selections, normalization and invalid values after replacement.
+2. `perf(core): index single-bin WebGPU intervals as one span` — Scan dense u32
+   interval columns in logical order and collapse a sorted span only when all
+   endpoints occupy one bin. Reuse binnedIndex.js boundary math. Preserve point
+   searches, multi-bin fallback, facet offsets, empty blocks, zero widths,
    unsorted rejection and half-open queries. Require single-segment field paths
-   and test the maximum end as a point to cover zero-width edge items. Check WebGL's shared utility too.
+   and test the maximum end as a point to cover zero-width edge items. Check
+   WebGL's shared utility too.
 3. `perf(core): copy compatible WebGPU index columns directly` — Opt regular
    index channels into contiguous u32 copies or selection gathers. Test multiple
    blocks and retain conversions for normalization, expressions, IDs, non-u32
    and high-precision inputs.
-4. `perf(webgpu-renderer): pack repeated single glyphs directly` — Reuse
-   outline shaping for unique printable ASCII labels. Write glyphs, metrics
-   and logical offsets directly on eligible text updates. Keep validation,
-   atlas order, empty outlines, effects and general layout intact. Compare
-   scalar and array replacements, changing alphabet order, fallback transitions,
-   validation before any writes, draw subranges and actual upload bytes.
+4. `perf(webgpu-renderer): pack repeated single glyphs directly` — Reuse outline
+   shaping for unique printable ASCII labels. Write glyphs, metrics and logical
+   offsets directly on eligible text updates. Keep validation, atlas order,
+   empty outlines, effects and general layout intact. Compare scalar and array
+   replacements, changing alphabet order, fallback transitions, validation
+   before any writes, draw subranges and actual upload bytes.
 5. `perf(core): memoize single-character WebGPU category IDs` — Cache
-   conversions per extraction for repeated ASCII symbols in webGpuMarkAdapter.js.
-   Preserve first-use order, dictionary codes, general keys and invalid values.
-   Check scale and data changes.
-6. `perf(core): reuse matching WebGPU opacity series` — Extend existing
-   per-mark series reuse to compatible numeric fill and stroke opacity with
-   identical field and normalization. Keep scale leaves independent and
-   tag only float conversion so aliases stay valid across replacements. Test differing encodings.
+   conversions per extraction for repeated ASCII symbols in
+   webGpuMarkAdapter.js. Preserve first-use order, dictionary codes, general
+   keys and invalid values. Check scale and data changes.
+6. `perf(core): reuse matching WebGPU opacity series` — Extend existing per-mark
+   series reuse to compatible numeric fill and stroke opacity with identical
+   field and normalization. Keep scale leaves independent and tag only float
+   conversion so aliases stay valid across replacements. Test differing
+   encodings.
 
 ## Verification and risks
 
-Run focused Vitest suites per milestone. Compare the HG002 example and local
-100 kb 200× short and long BAM fixtures in Chrome. Separate CPU preparation
-from queue completion, excluding draw submission and dataflow. Compare uploads
-and range queries with baseline, accounting for intentional alias compaction.
-Exercise minMapq changes and check GPU errors. Prefer measured gains over
-more specialized code. Watch cold compilation, bins crossed near boundaries,
-and glyph fallback cost. Run package type checks, lint and release checks,
-review integration independently, then measure and trim production lines.
+Run focused Vitest suites per milestone. Compare the HG002 example and local 100
+kb 200× short and long BAM fixtures in Chrome. Separate CPU preparation from
+queue completion, excluding draw submission and dataflow. Compare uploads and
+range queries with baseline, accounting for intentional alias compaction.
+Exercise minMapq changes and check GPU errors. Prefer measured gains over more
+specialized code. Watch cold compilation, bins crossed near boundaries, and
+glyph fallback cost. Run package type checks, lint and release checks, review
+integration independently, then measure and trim production lines.
+
+## Outcome
+
+All six milestones are complete. The plan review clarified bin edges and alias
+stability. Integration review led to deferring writer compilation for small
+non-u32 inputs and eliminating the identity offsets for one-glyph labels. A
+trial of the general physical-row helper slowed the interval scan in paired
+runs, so the scan keeps its local selection lookup.
+
+Chrome 159 on Apple Metal, median warm replacement times in milliseconds. Each
+comparison used the same BAM example and either the local HG002 file or the
+first 100 kb of the indicated synthetic fixture at 200× coverage.
+
+| Sample      | Mark instances | CPU before → after | Through queue completion |
+| ----------- | -------------: | -----------------: | -----------------------: |
+| HG002       |         37,625 |          4.5 → 1.5 |                4.7 → 1.7 |
+| Short reads |        379,700 |        27.2 → 11.5 |              28.3 → 12.3 |
+| Long reads  |        780,589 |        53.7 → 25.4 |              55.7 → 27.6 |
+
+The measurements replayed published collector blocks into retained GPU
+resources, excluding dataflow, startup and drawing. Logical series, glyph
+uploads, 513 range queries per mark and row counts after minMapq changes agreed
+with baseline. Opacity aliasing reduced uploaded bytes in every workload. Medium
+fills defer writer creation until reuse. Cold application startup was outside
+the timed interval.
+
+Focused Core and renderer unit suites, native GPU tests, package type checks,
+changed-file lint and release checks passed. The changes are confined to
+unpublished WebGPU behavior and need no changeset. Retire this plan before
+merge.
