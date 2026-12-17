@@ -271,6 +271,43 @@ test("retains lexical comparison after constant leading fields", () => {
     ).toEqual(["10", "2"]);
 });
 
+test("sorts selected array keys stably alongside unsigned typed keys", () => {
+    const selection = Uint32Array.from({ length: 100 }, (_, i) => i % 2);
+    const a = {
+        length: 3,
+        columns: { key: [0xffffffff, 0, -1], id: ["a", "b", "c"] },
+        selection,
+    };
+    const b = {
+        length: 1,
+        columns: { key: Uint32Array.of(0xffffffff), id: ["d"] },
+    };
+    const sort = createCollect({ sort: { field: "key", order: "descending" } });
+    const [result] = sort.run([{ key: null, blocks: [a, b] }], {}, {});
+    expect(
+        Array.from(materializeRows(result.blocks), (row) => row.id).join("")
+    ).toBe("a".repeat(50) + "d" + "b".repeat(50));
+    expect(sort.run([result], {}, {})[0]).toBe(result);
+});
+
+test("preserves out-of-range keys and reports holes in ordinary sort columns", () => {
+    const sort = createCollect({ sort: { field: "key" } });
+    const run = (/** @type {number[]} */ key) =>
+        sort.run(
+            [{ key: null, blocks: [{ length: key.length, columns: { key } }] }],
+            {},
+            {}
+        );
+    const key = [...new Array(100).fill(1), 2 ** 32, -1, 0.9, 0.1];
+    const [result] = run(key);
+    expect(
+        Array.from(materializeRows(result.blocks), (row) => row.key)
+    ).toEqual(key.toSorted((a, b) => a - b));
+    const sparse = new Array(100).fill(1);
+    delete sparse[90];
+    expect(() => run(sparse)).toThrow(/Invalid field "key"/);
+});
+
 test("sorts across chromosome resets and still applies regrouping and descending order", () => {
     const coverage = createCategoricalCoverage({
         start: "start",

@@ -183,24 +183,38 @@ function isConstantKey(blocks, path) {
  * @param {string} name
  */
 function unsignedKeys(blocks, name) {
-    const columns = blocks.map((block) => getDenseFlatColumn(block, name));
-    if (!columns.every((column) => column instanceof Uint32Array))
-        return undefined;
-    if (blocks.length === 1 && !blocks[0].selection) return columns[0];
-
-    const keys = new Uint32Array(
-        blocks.reduce((sum, block) => sum + rowCount(block), 0)
-    );
+    const length = blocks.reduce((sum, block) => sum + rowCount(block), 0);
+    /** @type {Uint32Array | undefined} */
+    let keys;
     let offset = 0;
-    for (let i = 0; i < blocks.length; i++) {
-        const { selection } = blocks[i];
-        const column = columns[i];
-        if (selection) {
-            for (const row of selection) keys[offset++] = column[row];
-        } else {
-            keys.set(column, offset);
-            offset += column.length;
-        }
+    for (const block of blocks) {
+        const { selection } = block;
+        const count = rowCount(block);
+        if (!count) continue;
+        const column = getColumn(block, name);
+        if (column instanceof Uint32Array && column.length === block.length) {
+            if (blocks.length === 1 && !selection) return column;
+            keys ??= new Uint32Array(length);
+            if (selection) {
+                for (const row of selection) keys[offset++] = column[row];
+            } else {
+                keys.set(column, offset);
+                offset += count;
+            }
+        } else if (Array.isArray(column)) {
+            // For short arrays, validation and radix setup cost more than sorting.
+            if (length < 64) return;
+            // Validate selected values before conversion can truncate or wrap
+            // them. Fall back to the comparator for holes and non-uint32 keys.
+            for (let j = 0; j < count; j++) {
+                const row = physicalIndex(block, j);
+                if (!Object.hasOwn(column, row)) return;
+                const key = column[row];
+                if (typeof key !== "number" || key !== key >>> 0) return;
+                keys ??= new Uint32Array(length);
+                keys[offset++] = key;
+            }
+        } else return;
     }
     return keys;
 }
