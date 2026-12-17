@@ -1,6 +1,6 @@
 import { describe, expect, onTestFinished, test, vi } from "vitest";
 import { createCoverage } from "./coverage.js";
-import { getDenseFlatColumn } from "../fields.js";
+import { getDenseFlatColumn, getDictionaryColumn } from "../fields.js";
 import { packRows } from "../fromRows.js";
 import { readRows, runRows } from "../tests/fixtures.js";
 import { createHeadlessEngine } from "../../../genomeSpy/headlessBootstrap.js";
@@ -143,15 +143,22 @@ describe("Coverage transform", () => {
             ]
         ));
 
-    test("Chromosomes and coverage pass through as dense columns", () => {
-        const reads = [
-            { chrom: "chr1", start: 0, end: 1 },
-            { chrom: "chr2", start: 0, end: 1 },
-            { chrom: "chr3", start: 1, end: 3 },
+    test("a second chromosome preserves all earlier spans across blocks", () => {
+        const blocks = [
+            packRows([
+                { chrom: "chr1", start: 0, end: 3 },
+                { chrom: "chr1", start: 1, end: 2 },
+            ]),
+            packRows([
+                { chrom: "chr2", start: 0, end: 1 },
+                { chrom: "chr3", start: 1, end: 3 },
+            ]),
         ];
 
         const coverageSegments = [
             { chrom: "chr1", start: 0, end: 1, coverage: 1 },
+            { chrom: "chr1", start: 1, end: 2, coverage: 2 },
+            { chrom: "chr1", start: 2, end: 3, coverage: 1 },
             { chrom: "chr2", start: 0, end: 1, coverage: 1 },
             { chrom: "chr3", start: 1, end: 3, coverage: 1 },
         ];
@@ -165,7 +172,7 @@ describe("Coverage transform", () => {
         };
 
         const result = createCoverage(coverageConfig).run(
-            [{ key: null, blocks: [packRows(reads)] }],
+            [{ key: null, blocks }],
             {},
             {}
         );
@@ -285,6 +292,9 @@ test("uses output aliases and combines files only within a facet", () => {
     ];
     const result = coverage.run(table, {}, {});
 
+    expect(
+        getDictionaryColumn(result[1].blocks[0], "contig")?.dictionary
+    ).toEqual(["chr1"]);
     expect(readRows([result[0]])).toEqual([
         { contig: "chr1", from: 0, to: 3, depth: 2 },
         { contig: "chr1", from: 1, to: 2, depth: 3 },

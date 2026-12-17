@@ -1,5 +1,6 @@
 import { physicalIndex, rowCount } from "../block.js";
 import { bindSharedFields, iterateFilePartitions } from "../blockRows.js";
+import { allocateDictionaryColumn } from "../dictionaryColumn.js";
 import { fieldPath, markDenseColumn } from "../fields.js";
 import CoverageSweep from "../kernels/coverageSweep.js";
 
@@ -42,17 +43,34 @@ export function createCoverage(
         /** @type {number[]} */
         const depths = [];
         /** @type {unknown[]} */
-        const chromosomes = [];
+        let chromosomes = [];
+        /** @type {string | undefined} */
+        let singleChromosome;
         /** @type {unknown} */
         let chromosome;
         /** @type {[number, number, number] | undefined} */
         let span;
 
         function publish() {
+            // Defer storing repeated labels until a second chromosome emits a span.
+            if (asChrom) {
+                if (!starts.length && typeof chromosome === "string") {
+                    singleChromosome = chromosome;
+                } else if (
+                    singleChromosome !== undefined &&
+                    chromosome !== singleChromosome
+                ) {
+                    chromosomes = new Array(starts.length).fill(
+                        singleChromosome
+                    );
+                    singleChromosome = undefined;
+                }
+                if (singleChromosome === undefined)
+                    chromosomes.push(chromosome);
+            }
             starts.push(span[0]);
             ends.push(span[1]);
             depths.push(span[2]);
-            if (asChrom) chromosomes.push(chromosome);
         }
 
         const sweep = new CoverageSweep((left, right, depth) => {
@@ -84,11 +102,15 @@ export function createCoverage(
         }
         flush();
 
+        const labels =
+            singleChromosome === undefined
+                ? chromosomes
+                : allocateDictionaryColumn(starts.length, [singleChromosome]);
         const columns = {
             [asStart]: starts,
             [asEnd]: ends,
             [as]: depths,
-            ...(asChrom ? { [asChrom]: chromosomes } : {}),
+            ...(asChrom ? { [asChrom]: labels } : {}),
         };
         for (const column of Object.values(columns)) markDenseColumn(column);
 
