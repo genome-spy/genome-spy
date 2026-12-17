@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { bindField, getDenseFlatColumn } from "../fields.js";
 import { packRows } from "../fromRows.js";
 import { gatherColumn, listColumn } from "../nestedColumns.js";
 import { readRows, runRows } from "../tests/fixtures.js";
@@ -273,29 +274,29 @@ describe("AlignmentMismatches transform", () => {
         ).toThrow(/Invalid field "seq"/);
     });
 
-    test("keeps copied base quality when the mismatch has no score", () => {
-        const rows = transform(
-            { type: "alignmentMismatches", copyFields: ["baseQuality"] },
-            [
-                {
-                    start: 20,
-                    cigar: "1M",
-                    seq: "T",
-                    md: "0A0",
-                    baseQuality: 17,
-                },
-                {
-                    start: 21,
-                    cigar: "1M",
-                    seq: "C",
-                    md: "0A0",
-                    qual: [0],
-                    baseQuality: 17,
-                },
-            ]
+    test("dense mismatch positions preserve missing and inherited quality scores", () => {
+        const read = { cigar: "1M", md: "0A0", baseQuality: 17 };
+        const block = packRows([
+            { ...read, start: 20, seq: "T" },
+            { ...read, start: 21, seq: "C", qual: [0] },
+        ]);
+        /** @type {import("../block.js").Table} */
+        const input = [{ key: null, blocks: [block] }];
+        const [facet] = createAlignmentMismatches({ copyFields: [] }).run(
+            input,
+            {},
+            {}
         );
+        const output = facet.blocks[0];
+        expect(getDenseFlatColumn(output, "mismatchStart")).toEqual([20, 21]);
+        const readQuality = bindField(output, ["baseQuality"]);
+        expect(() => readQuality(0)).toThrow(/Invalid field "baseQuality"/);
+        expect(readQuality(1)).toBe(0);
 
-        expect(rows.map((row) => row.baseQuality)).toEqual([17, 0]);
+        const copied = createAlignmentMismatches({
+            copyFields: ["baseQuality"],
+        }).run(input, {}, {});
+        expect(readRows(copied).map((row) => row.baseQuality)).toEqual([17, 0]);
     });
 
     test.each([

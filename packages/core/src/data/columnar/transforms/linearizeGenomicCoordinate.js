@@ -16,6 +16,35 @@ function needsWidening(column, coordinate) {
 }
 
 /**
+ * Keep the contiguous scan free of selection checks. A selection can reorder
+ * or repeat rows, but results still belong at their physical indices.
+ * @param {import("../block.js").Column} input
+ * @param {Uint32Array<ArrayBuffer> | Float64Array<ArrayBuffer>} column
+ * @param {number} offset
+ * @param {number} adjustment
+ * @param {Uint32Array | undefined} selection
+ */
+function linearizeDense(input, column, offset, adjustment, selection) {
+    if (selection) {
+        for (let i = 0; i < selection.length; i++) {
+            const row = selection[i];
+            const coordinate = offset + +input[row] - adjustment;
+            if (needsWidening(column, coordinate))
+                column = new Float64Array(column);
+            column[row] = coordinate;
+        }
+    } else {
+        for (let row = 0, count = input.length; row < count; row++) {
+            const coordinate = offset + +input[row] - adjustment;
+            if (needsWidening(column, coordinate))
+                column = new Float64Array(column);
+            column[row] = coordinate;
+        }
+    }
+    return column;
+}
+
+/**
  * @typedef {{
  *     totalSize: number,
  *     chromosomeOffsets: ReadonlyMap<string | number, number>
@@ -85,7 +114,6 @@ export function createLinearizeGenomicCoordinate(
                 // With a fixed origin, dense positions can be read one column at a time.
                 const inputs =
                     singleOffset !== undefined &&
-                    !block.selection &&
                     positions.map((path) =>
                         path.length === 1
                             ? getDenseFlatColumn(block, path[0])
@@ -93,17 +121,13 @@ export function createLinearizeGenomicCoordinate(
                     );
                 if (inputs && inputs.every(Boolean)) {
                     for (let j = 0; j < inputs.length; j++) {
-                        const input = inputs[j];
-                        const adjustment = adjustments[j];
-                        let column = output[j];
-                        for (let i = 0; i < block.length; i++) {
-                            const coordinate =
-                                singleOffset + +input[i] - adjustment;
-                            if (needsWidening(column, coordinate))
-                                column = new Float64Array(column);
-                            column[i] = coordinate;
-                        }
-                        output[j] = column;
+                        output[j] = linearizeDense(
+                            inputs[j],
+                            output[j],
+                            singleOffset,
+                            adjustments[j],
+                            block.selection
+                        );
                     }
                 } else {
                     const readChromosome = bindField(block, chromPath);

@@ -1,4 +1,5 @@
 import { mapBlocks, physicalIndex, rowCount } from "../block.js";
+import { markDenseColumn } from "../fields.js";
 import {
     gatherColumn,
     gatherFields,
@@ -34,8 +35,12 @@ export function expandBlock(
                 const order = [];
                 /** @type {unknown[][]} */
                 const values = names.map(() => /** @type {unknown[]} */ ([]));
+                // Optional trailing fields, such as baseQuality, can be absent
+                // on some rows. Only the common prefix is guaranteed dense.
+                let denseCount = names.length;
                 let row = -1;
                 const emit = (/** @type {unknown[]} */ ...columns) => {
+                    denseCount = Math.min(denseCount, columns.length);
                     for (let i = 0; i < columns.length; i++)
                         values[i][order.length] = columns[i];
                     order.push(row);
@@ -82,28 +87,26 @@ export function expandBlock(
                     result = { ...gatherFields(inherited, order) };
                 }
                 for (let i = 0; i < names.length; i++) {
-                    if (names[i] !== undefined) {
-                        if (
-                            values[i].length ||
-                            !Object.hasOwn(result, names[i])
-                        ) {
-                            const previous = result[names[i]];
-                            const column = values[i];
-                            column.length = order.length;
-                            for (
-                                let j = 0;
-                                previous && j < column.length;
-                                j++
-                            ) {
-                                if (
-                                    !Object.hasOwn(column, j) &&
-                                    hasCell(previous, j)
-                                )
-                                    column[j] = readCell(previous, j);
-                            }
-                            result[names[i]] = column;
+                    const field = names[i];
+                    if (field === undefined) continue;
+                    const column = values[i];
+                    if (!column.length && Object.hasOwn(result, field))
+                        continue;
+
+                    if (i < denseCount) {
+                        markDenseColumn(column);
+                    } else {
+                        const previous = result[field];
+                        column.length = order.length;
+                        for (let j = 0; previous && j < column.length; j++) {
+                            if (
+                                !Object.hasOwn(column, j) &&
+                                hasCell(previous, j)
+                            )
+                                column[j] = readCell(previous, j);
                         }
                     }
+                    result[field] = column;
                 }
                 return {
                     length: order.length,

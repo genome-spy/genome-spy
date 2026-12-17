@@ -57,7 +57,7 @@ test("a single chromosome label does not mask a null chromosome", () => {
     ).toThrow('Unknown chromosome/contig "null".');
 });
 
-test("applies each offset and widens a dense column mid-block", () => {
+test("widens a dense column only when the overflowing row is selected", () => {
     const linearize = createLinearizeGenomicCoordinate({
         chrom: "chrom",
         pos: ["start", "end"],
@@ -72,14 +72,24 @@ test("applies each offset and widens a dense column mid-block", () => {
             end: Uint32Array.of(2, 0xffffffff, 4),
         },
     };
-    const [facet] = linearize.run(
-        [{ key: null, blocks: [block] }],
-        { assembly },
-        {}
-    );
+    const blocks = [block, { ...block, selection: Uint32Array.of(2, 0, 2) }];
+    const [facet] = linearize.run([{ key: null, blocks }], { assembly }, {});
     const { left, right } = facet.blocks[0].columns;
     expect(left).toEqual(Uint32Array.of(10, 11, 12));
     expect(right).toEqual(Float64Array.of(12, 0xffffffff + 10, 14));
+
+    const selected = facet.blocks[1];
+    expect(selected.columns.right).toBeInstanceOf(Uint32Array);
+    expect(
+        readRows([{ key: null, blocks: [selected] }]).map(({ left, right }) => [
+            left,
+            right,
+        ])
+    ).toEqual([
+        [12, 14],
+        [10, 12],
+        [12, 14],
+    ]);
 });
 
 test.each([3.5, -1, 2 ** 32, NaN])(
