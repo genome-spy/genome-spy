@@ -180,8 +180,9 @@ function invalidExpression(expr, cause, location) {
 
 /**
  * @param {(visit: (node: any) => string, kind: ScaleHelperKind, args: any[]) => string} scaleCall
+ * @param {(code: string) => string} [reuse] Only supplied for block loops.
  */
-function createExpressionCodegen(scaleCall) {
+function createExpressionCodegen(scaleCall, reuse) {
     return codegenExpression({
         allowed: ["datum", "undefined"],
         globalvar: "globalObject",
@@ -206,9 +207,82 @@ function createExpressionCodegen(scaleCall) {
                 fn[kind] = (/** @type {any[]} */ args) =>
                     scaleCall(visit, kind, args);
             }
+            if (reuse) {
+                for (const name of ["span", "center", "inrange"]) {
+                    fn[name] = (/** @type {any[]} */ args) => {
+                        const inputs = args.map(visit);
+                        // Only share snapshots that cannot escape the call.
+                        if (name === "inrange" && isScaleSnapshot(args[1])) {
+                            inputs[1] = reuse(inputs[1]);
+                        }
+                        const code = `this.${name}(${inputs.join(",")})`;
+                        return name !== "inrange" &&
+                            args.length === 1 &&
+                            isScaleSnapshot(args[0])
+                            ? reuse(code)
+                            : code;
+                    };
+                }
+            }
             return fn;
         },
     });
+}
+
+/** @param {import("estree").Node | undefined} node */
+function isScaleSnapshot(node) {
+    return (
+        node?.type === "CallExpression" &&
+        node.callee.type === "Identifier" &&
+        (node.callee.name === "range" || node.callee.name === "domain") &&
+        node.arguments.length === 1
+    );
+}
+
+/**
+ * The ordinary generator has already validated the calls and bound the scales.
+ * Keep evaluation at the original call site, even inside Vega's if() or a
+ * short-circuit operator. All eligible results are non-null scalars or arrays.
+ * @param {string} expr
+ * @param {Map<string, string>} scaleCallees
+ */
+function generateBlockExpression(expr, scaleCallees) {
+    /** @type {string[]} */
+    const locals = [];
+
+    /** @param {string} code */
+    function reuse(code) {
+        const name = "cached" + locals.length;
+        locals.push(name);
+        return `(${name} ??= ${code})`;
+    }
+
+    const generate = createExpressionCodegen((visit, kind, args) => {
+        const code = buildScaleHelperCall(visit, kind, args, (channel) =>
+            scaleCallees.get(kind + ":" + channel)
+        );
+        // Extra arguments can contain arbitrary work even if a helper
+        // ignores them. bandstep validates its optional extent as a number.
+        if (
+            kind === "zoomLevel" ||
+            (kind === "bandwidth" && args.length === 1) ||
+            (kind === "bandstep" &&
+                (args.length === 1 ||
+                    args[1].type === "Literal" ||
+                    (args[1].type === "Identifier" &&
+                        args[1].name !== "datum")))
+        ) {
+            return reuse(code);
+        }
+        return code;
+    }, reuse);
+
+    // Parse only on demand so ordinary accessors need not retain their AST.
+    const { code } = generate(parseExpression(expr));
+    return {
+        code,
+        declarations: locals.length ? `let ${locals.join(",")};` : "",
+    };
 }
 
 /**
@@ -445,12 +519,12 @@ function createScaleDependency(kind, resolution) {
  * Compile the expression with its original helper context. A dense Formula
  * can store its numeric prefix directly and reuse it if a mixed value appears.
  * @template {keyof BlockExpressionOutput} K
- * @param {string} code
+ * @param {{code: string, declarations?: string}} expression
  * @param {string} errorPrefix Quoted JavaScript source.
  * @param {K} kind
  * @returns {BlockExpressionEvaluator<K>}
  */
-function compileBlockLoop(code, errorPrefix, kind) {
+function compileBlockLoop({ code, declarations = "" }, errorPrefix, kind) {
     if (kind !== "formula" && kind !== "filter") {
         throw new Error("Unknown block expression kind: " + kind);
     }
@@ -506,6 +580,7 @@ function compileBlockLoop(code, errorPrefix, kind) {
         "selection",
         `"use strict";
         try {
+            ${declarations}
             ${body}
         } catch (cause) {
             throw new Error(${errorPrefix} + cause.message, { cause });
@@ -602,7 +677,13 @@ export default function createFunction(expr, globalObject = {}, context = {}) {
         exprFunction.createEvaluator = createEvaluator;
         if (datumFields.size === 0) {
             exprFunction.createBlockEvaluator = (kind) =>
-                compileBlockLoop(generatedCode.code, errorPrefix, kind);
+                compileBlockLoop(
+                    scaleBindings.size
+                        ? generateBlockExpression(expr, scaleCallees)
+                        : generatedCode,
+                    errorPrefix,
+                    kind
+                );
         }
         exprFunction.fields = generatedCode.fields;
         exprFunction.globals = generatedCode.globals;
