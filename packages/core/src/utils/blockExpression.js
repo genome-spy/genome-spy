@@ -1,43 +1,28 @@
 import { parseExpression } from "vega-expression";
 
 /** @typedef {import("estree").Node} Node */
+/** @typedef {ReturnType<typeof parseExpression> & {visit: (visitor: (node: Node) => void) => void}} Tree */
+/** @typedef {"input" | "cache" | "snapshot"} Kind */
 
 // Only deterministic calls returning non-null scalars qualify. Unknown calls,
 // arbitrary property reads, and expressions producing objects are barriers.
-const scalarCalls = new Set([
-    "abs",
-    "acos",
-    "asin",
-    "atan",
-    "atan2",
-    "ceil",
-    "cos",
-    "exp",
-    "floor",
-    "log",
-    "max",
-    "min",
-    "pow",
-    "round",
-    "sin",
-    "sqrt",
-    "tan",
-    "clamp",
-    "sign",
-    "linearstep",
-    "smoothstep",
-]);
+const scalarCalls = new Set(
+    `abs acos asin atan atan2 ceil cos exp floor log max min pow round sin sqrt tan
+     clamp sign linearstep smoothstep`.split(/\s+/)
+);
 
 // V8 can move simple math such as sqrt(width * height) out of hot
 // loops. Reserve a lazy cache for work that benefits from explicit reuse.
-const costlyCalls = new Set([
-    "hypot",
-    "tickStep",
-    "zoomLevel",
-    "bandwidth",
-    "bandstep",
+/** @type {Map<string, Kind>} */
+const costlyCalls = new Map([
+    ["hypot", "cache"],
+    ["tickStep", "cache"],
+    ["zoomLevel", "cache"],
+    ["bandwidth", "cache"],
+    ["bandstep", "cache"],
+    ["domain", "snapshot"],
+    ["range", "snapshot"],
 ]);
-const snapshotCalls = new Set(["domain", "range"]);
 
 // These scalar consumers only read the snapshot and cannot expose its identity.
 const snapshotArgument = new Map([
@@ -49,9 +34,7 @@ const snapshotArgument = new Map([
 /** @param {import("estree").CallExpression} node */
 export function mayBenefitFromReuse(node) {
     return (
-        node.callee.type === "Identifier" &&
-        (costlyCalls.has(node.callee.name) ||
-            snapshotCalls.has(node.callee.name))
+        node.callee.type === "Identifier" && costlyCalls.has(node.callee.name)
     );
 }
 
@@ -59,24 +42,32 @@ export function mayBenefitFromReuse(node) {
  * Classify children before parents. "input" means invariant but cheap,
  * "cache" includes work worth caching, and "snapshot" needs a private
  * consumer. Unclassified nodes may vary by row or have side effects.
- * @param {Node[]} nodes Preorder traversal.
+ * @param {Tree} tree
  */
-function findCandidates(nodes) {
-    /** @type {Map<Node, "input" | "cache" | "snapshot">} */
-    const invariant = new Map();
+function classify(tree) {
+    /** @type {Node[]} */
+    const nodes = [];
+    tree.visit((node) => {
+        nodes.push(node);
+    });
 
+    /** @type {Map<Node, Kind>} */
+    const kinds = new Map();
     for (const node of nodes.reverse()) {
+        if (
+            (node.type === "Identifier" && node.name !== "datum") ||
+            (node.type === "Literal" && !(node.value instanceof RegExp))
+        ) {
+            kinds.set(node, "input");
+            continue;
+        }
+
         /** @type {Node[]} */
         let operands;
-        let costly = false;
-        let snapshot = false;
-        if (node.type === "Identifier" && node.name !== "datum") {
-            invariant.set(node, "input");
-            continue;
-        } else if (node.type === "Literal" && !(node.value instanceof RegExp)) {
-            invariant.set(node, "input");
-            continue;
-        } else if (node.type === "UnaryExpression") {
+
+        /** @type {Kind} */
+        let result = "input";
+        if (node.type === "UnaryExpression") {
             operands = [node.argument];
         } else if (node.type === "BinaryExpression") {
             operands = [node.left, node.right];
@@ -86,33 +77,28 @@ function findCandidates(nodes) {
         ) {
             const name = node.callee.name;
             operands = node.arguments;
-            costly = costlyCalls.has(name);
-            snapshot = snapshotCalls.has(name);
             const index = snapshotArgument.get(name);
             if (index !== undefined) {
-                if (invariant.get(operands[index]) !== "snapshot") continue;
-                // Each AST node has one parent. This argument cannot escape,
-                // even if another argument depends on the current row.
-                invariant.set(operands[index], "cache");
-            } else if (!costly && !snapshot && !scalarCalls.has(name)) {
-                continue;
+                // A private snapshot is reusable even if another argument varies.
+                if (kinds.get(operands[index]) !== "snapshot") continue;
+                kinds.set(operands[index], "cache");
+            } else if (!scalarCalls.has(name)) {
+                result = costlyCalls.get(name);
+                if (!result) continue;
             }
         } else {
             continue;
         }
 
         // Even ignored extra arguments may have observable effects.
-        const kinds = operands.map((operand) => invariant.get(operand));
-        if (kinds.every((kind) => kind === "input" || kind === "cache")) {
-            const reuse = costly || kinds.includes("cache");
-            invariant.set(
-                node,
-                snapshot ? "snapshot" : reuse ? "cache" : "input"
-            );
+        const inputs = operands.map((operand) => kinds.get(operand));
+        if (inputs.every((kind) => kind === "input" || kind === "cache")) {
+            if (result === "input" && inputs.includes("cache"))
+                result = "cache";
+            kinds.set(node, result);
         }
     }
-
-    return (/** @type {Node} */ node) => invariant.get(node) === "cache";
+    return kinds;
 }
 
 /**
@@ -122,18 +108,12 @@ function findCandidates(nodes) {
  * @param {() => ReturnType<typeof import("vega-expression").codegenExpression>} createGenerator
  */
 export default function generateBlockExpression(expr, createGenerator) {
-    const tree = /** @type {ReturnType<typeof parseExpression> & {
-        visit: (visitor: (node: Node) => void) => void
-    }} */ (parseExpression(expr));
-    /** @type {Node[]} */
-    const nodes = [];
-    tree.visit((node) => {
-        nodes.push(node);
-    });
-    const eligible = findCandidates(nodes);
+    const tree = /** @type {Tree} */ (parseExpression(expr));
+    const kinds = classify(tree);
 
     /** @type {string[]} */
     const declarations = [];
+
     // Vega accumulates globals during traversal. Keep each candidate's
     // bindings separate from those of the surrounding expression.
     const generate = createGenerator();
@@ -146,21 +126,18 @@ export default function generateBlockExpression(expr, createGenerator) {
 
         // Block globals are plain bindings. Object coercion, however, may
         // run user code on every row. Check each binding once per block.
-        let raw = `(${name} ??= ${code})`;
-        if (globals.length) {
-            const safe = globals.map((key) => {
-                const value = `globalObject[${JSON.stringify(key)}]`;
-                return `typeof ${value} !== "object" && typeof ${value} !== "function"`;
-            });
-            declarations.push(`const ${name}Safe = ${safe.join(" && ")};`);
-            raw = `(${name}Safe && ${name} !== undefined ? ${name} : (${name} = ${code}))`;
-        }
+        if (!globals.length) return `(${name} ??= ${code})`;
 
-        return raw;
+        const safe = globals.map((key) => {
+            const value = `globalObject[${JSON.stringify(key)}]`;
+            return `typeof ${value} !== "object" && typeof ${value} !== "function"`;
+        });
+        declarations.push(`const ${name}Safe = ${safe.join(" && ")};`);
+        return `(${name}Safe && ${name} !== undefined ? ${name} : (${name} = ${code}))`;
     }
 
     tree.visit((node) => {
-        if (!eligible(node)) return;
+        if (kinds.get(node) !== "cache") return;
         // A literal stops descent into the selected subtree. Only emit its
         // source if Vega consumes this argument (e.g. length ignores extras).
         const original = { ...node };

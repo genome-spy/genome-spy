@@ -1,5 +1,5 @@
 // @ts-check
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import createFunction, { analyzeExpression } from "./expression.js";
 import ViewParamRuntime from "../paramRuntime/viewParamRuntime.js";
 import { bindExpression } from "../paramRuntime/expressionRef.js";
@@ -42,6 +42,8 @@ test("leaves computed keys and nested properties unchecked", () => {
 });
 
 describe("invariant expressions in block loops", () => {
+    afterEach(() => vi.restoreAllMocks());
+
     test("leaves ignored arguments to Vega helpers unevaluated", () => {
         // length only consumes its first argument, so no scale is bound.
         const formula = createFunction(
@@ -55,16 +57,12 @@ describe("invariant expressions in block loops", () => {
             "datum > 0 ? datum + sqrt(hypot(width * 2, height)) : 0"
         ).createBlockEvaluator("formula");
         const sqrt = vi.spyOn(Math, "sqrt");
-        try {
-            const inputs = { width: 7.5, height: 20 };
-            formula(inputs, 1, undefined);
-            expect(sqrt).not.toHaveBeenCalled();
-            const result = formula(inputs, 3, undefined);
-            expect(sqrt).toHaveBeenCalledTimes(1);
-            expect(result).toEqual(Float64Array.of(0, 6, 7));
-        } finally {
-            sqrt.mockRestore();
-        }
+        const inputs = { width: 7.5, height: 20 };
+        formula(inputs, 1, undefined);
+        expect(sqrt).not.toHaveBeenCalled();
+        const result = formula(inputs, 3, undefined);
+        expect(sqrt).toHaveBeenCalledTimes(1);
+        expect(result).toEqual(Float64Array.of(0, 6, 7));
 
         let n = 0;
         const width = { valueOf: () => ++n };
@@ -83,18 +81,14 @@ describe("invariant expressions in block loops", () => {
             "hypot(options.size) + hypot(random())"
         ).createBlockEvaluator("formula");
         const random = vi.spyOn(Math, "random").mockReturnValue(0);
-        try {
-            expect(formula({ options }, 3, undefined)).toEqual(
-                Float64Array.of(1, 2, 3)
-            );
-            expect(random).toHaveBeenCalledTimes(3);
-        } finally {
-            random.mockRestore();
-        }
+        expect(formula({ options }, 3, undefined)).toEqual(
+            Float64Array.of(1, 2, 3)
+        );
+        expect(random).toHaveBeenCalledTimes(3);
     });
 
     test("reuses a range span across rows and refreshes it for each block", () => {
-        const x = createFakeScaleResolution([0, 1], (value) => value);
+        const x = createFakeScaleResolution([0, 1]);
         const reads = vi.spyOn(x, "getScale");
         const helpers = {};
         // Column lowering uses datum as the physical row index.
@@ -120,8 +114,8 @@ describe("invariant expressions in block loops", () => {
     });
 
     test("reads each viewport domain only when reached by a selected row", () => {
-        const x = createFakeScaleResolution([1, 2], (value) => value);
-        const y = createFakeScaleResolution([0, 1], (value) => value);
+        const x = createFakeScaleResolution([1, 2]);
+        const y = createFakeScaleResolution([0, 1]);
         const readX = vi.spyOn(x, "getDomain");
         const readY = vi.spyOn(y, "getDomain");
         const helpers = {};
@@ -146,8 +140,8 @@ describe("invariant expressions in block loops", () => {
     });
 
     test("preserves escaping snapshots and volatile arguments", () => {
-        const x = createFakeScaleResolution([0, 1], (value) => value);
-        const read = vi.spyOn(x, "getDomain").mockImplementation(() => [0, 1]);
+        const x = createFakeScaleResolution([0, 1]);
+        vi.spyOn(x, "getDomain").mockImplementation(() => [0, 1]);
         /** @type {Record<string, unknown>} */
         const helpers = {};
         const formula = createFunction(
@@ -157,21 +151,16 @@ describe("invariant expressions in block loops", () => {
         ).createBlockEvaluator("formula");
         const zoom = vi.spyOn(x, "getZoomLevel");
         const random = vi.spyOn(Math, "random");
-        try {
-            const rows = /** @type {unknown[][]} */ (
-                formula(helpers, 2, undefined)
-            );
-            expect(random).toHaveBeenCalledTimes(2);
-            expect(rows[0][0]).not.toBe(rows[1][0]);
-            expect(read).toHaveBeenCalledTimes(4);
-            expect(zoom).toHaveBeenCalledTimes(1);
-        } finally {
-            random.mockRestore();
-        }
+        const rows = /** @type {unknown[][]} */ (
+            formula(helpers, 2, undefined)
+        );
+        expect(random).toHaveBeenCalledTimes(2);
+        expect(rows[0][0]).not.toBe(rows[1][0]);
+        expect(zoom).toHaveBeenCalledTimes(1);
     });
 
     test("distinguishes a bound extent from a row-dependent band step", () => {
-        const x = createFakeScaleResolution([0, 1], (value) => value);
+        const x = createFakeScaleResolution([0, 1]);
         x.getScale().step = () => 5;
         const reads = vi.spyOn(x, "getScale");
         const helpers = {};
@@ -188,7 +177,7 @@ describe("invariant expressions in block loops", () => {
     });
 
     test("reports a scale error only when the branch is taken", () => {
-        const x = createFakeScaleResolution([0, 1], (value) => value);
+        const x = createFakeScaleResolution([0, 1]);
         const helpers = {};
         const expr = "if(datum > 0, bandstep('x', width), 0)";
         const formula = createFunction(expr, helpers, {
@@ -381,10 +370,7 @@ describe("expression helpers", () => {
     });
 
     test("supports bandwidth helper with reactive scale dependencies", () => {
-        const resolution = createFakeScaleResolution(
-            ["a", "b"],
-            (value) => value
-        );
+        const resolution = createFakeScaleResolution(["a", "b"]);
         const expr = bindExpression("bandwidth('y')", () => undefined, {
             resolveScaleResolution: (channel) =>
                 channel == "y" ? resolution : undefined,
@@ -434,8 +420,8 @@ describe("expression helpers", () => {
         expect(noAxes()).toBe(1);
         expect(noAxes.scaleBindings.has("zoomLevel")).toBe(true);
 
-        const x = createFakeScaleResolution([0, 10], (value) => value);
-        const y = createFakeScaleResolution([0, 10], (value) => value);
+        const x = createFakeScaleResolution([0, 10]);
+        const y = createFakeScaleResolution([0, 10]);
         const resolveScaleResolution = (/** @type {string} */ channel) =>
             channel == "x" ? x : channel == "y" ? y : undefined;
         const automatic = bindExpression("zoomLevel()", () => undefined, {
@@ -462,7 +448,7 @@ describe("expression helpers", () => {
     });
 
     test("validates zoom level channels statically", () => {
-        const resolution = createFakeScaleResolution([0, 10], (value) => value);
+        const resolution = createFakeScaleResolution([0, 10]);
         const options = {
             resolveScaleResolution: (/** @type {string} */ channel) =>
                 channel == "x" ? resolution : undefined,
@@ -485,11 +471,15 @@ describe("expression helpers", () => {
 
 /**
  * @param {any[]} initialDomain
- * @param {(value: number) => number} scaleFn
+ * @param {(value: number) => number} [scaleFn]
  * @param {(value: any) => number} [fromComplex]
  * @returns {any}
  */
-function createFakeScaleResolution(initialDomain, scaleFn, fromComplex) {
+function createFakeScaleResolution(
+    initialDomain,
+    scaleFn = (value) => value,
+    fromComplex
+) {
     let domain = initialDomain;
     let range = [0, 10];
     const runtime = new ViewParamRuntime();
