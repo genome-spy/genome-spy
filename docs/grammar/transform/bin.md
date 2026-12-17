@@ -14,6 +14,11 @@ SCHEMA BinParams field extent maxbins step as description
 that parameter changes, the transform recomputes the edges for its current input
 rows.
 
+When `extent` reads `domain('x')`, use a scale whose domain comes from fixed
+bounds or unbinned data. If the scale infers its domain from the bin edges, the
+domain and extent depend on each other, and the histogram can silently
+undercount. Omit `extent` to bin all finite input values.
+
 ## Example
 
 The following input has a label and an amount for each row.
