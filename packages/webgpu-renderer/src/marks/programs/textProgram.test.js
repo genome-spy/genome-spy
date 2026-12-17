@@ -309,6 +309,43 @@ describe("TextProgram series replacement", () => {
         expect(createBindGroup).toHaveBeenCalledOnce();
     });
 
+    it("keeps glyph IDs and logical ranges across repeated labels and mixed strings", () => {
+        const renderer = createMockRenderer();
+        const writes = vi.spyOn(renderer.device.queue, "writeBuffer");
+        const glyphs = () =>
+            new Uint32Array(
+                /** @type {ArrayBuffer} */ (
+                    writes.mock.calls.findLast(([buffer]) =>
+                        buffer.label.endsWith(": glyphs")
+                    )[2]
+                )
+            );
+        const program = createTextProgram(renderer, {
+            channels: {
+                text: {
+                    data: Array.from({ length: 600 }, (_, i) =>
+                        i % 2 ? "A" : "C"
+                    ),
+                },
+                x: { value: 0, scale: identityScale() },
+                y: { value: 0, scale: identityScale() },
+            },
+        });
+        expect(glyphs().slice(-4, -2)).toEqual(Uint32Array.of(599, 1));
+        const series = program.getSlotHandles().series;
+        series.replace({ text: ["AC", " ", "G"] });
+        expect(program.resolveDrawRange(1, 2)).toEqual({
+            firstInstance: 2,
+            instanceCount: 1,
+        });
+        series.replace({ text: "G" }, 600);
+        expect(glyphs().slice(-4, -2)).toEqual(Uint32Array.of(599, 0));
+        expect(program.resolveDrawRange(599, 1)).toEqual({
+            firstInstance: 599,
+            instanceCount: 1,
+        });
+    });
+
     it("requires a count when replacing scalar text", () => {
         const program = createTextProgram(createMockRenderer(), {
             count: 1,
