@@ -443,6 +443,24 @@ describe("Window transform", () => {
         });
     });
 
+    test("skips rows before a forward frame and empties it at the end", () => {
+        expect(
+            transform(
+                {
+                    type: "window",
+                    frame: [1, 1],
+                    ops: ["mean", "min"],
+                    fields: ["value", "value"],
+                },
+                [{ value: 1 }, { value: 2 }, { value: 3 }]
+            )
+        ).toEqual([
+            { value: 1, mean_value: 2, min_value: 2 },
+            { value: 2, mean_value: 3, min_value: 3 },
+            { value: 3, mean_value: undefined, min_value: undefined },
+        ]);
+    });
+
     test("uses sorted calculation order for whole-partition aggregates", () => {
         // Floating-point addition makes the input and calculation orders distinguishable.
         expect(
