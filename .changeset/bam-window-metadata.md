@@ -12,3 +12,6 @@ use these statistics to skip expensive work on dense regions. BigBed, Tabix TSV,
 VCF and GFF3 sources can publish row and file counts with the loaded span. GFF3
 also reports the number of feature lines before nesting. VCF reports the number
 of samples per file.
+
+Figwig reports the bin size, track count and whether the resolution uses
+summaries.

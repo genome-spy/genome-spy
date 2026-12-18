@@ -150,6 +150,7 @@ function createFixture() {
         getScale: () => ({ genome: () => genome }),
     };
     const view = {
+        setSourceMetadata: vi.fn(),
         isVisible: () => visible,
         paramRuntime,
         getBaseUrl: () => "",
@@ -174,13 +175,8 @@ function createFixture() {
             { type: "figwig", url: "signals.fw", debounce: 0, ...params },
             /** @type {any} */ (view)
         );
-        const publish = vi.fn(
-            (
-                /** @type {import("../../../types/flowBatch.js").FileBatch} */ _file,
-                /** @type {import("../../columnar/block.js").Block} */ _block
-            ) => {}
-        );
-        source.acceptColumnBlock = publish;
+        source.connectPublication(() => {});
+        const publish = vi.spyOn(source, "acceptColumnBlock");
         return {
             source,
             publish,
@@ -351,8 +347,11 @@ describe("FigWigSource", () => {
     });
 
     it("reactively selects, empties and restores tracks while retaining the reader", async () => {
-        const { create, setTracks, paramRuntime } = createFixture();
-        const { source, rows } = create({ tracks: { expr: "visibleSamples" } });
+        const { create, setTracks, paramRuntime, view } = createFixture();
+        const { source, rows } = create({
+            tracks: { expr: "visibleSamples" },
+            metadataParam: "stats",
+        });
         await source.requestInterval([0, 100]);
 
         setTracks(["B"]);
@@ -366,6 +365,9 @@ describe("FigWigSource", () => {
         setTracks([]);
         await vi.runAllTimersAsync();
         expect(rows()).toEqual([]);
+        expect(view.setSourceMetadata).toHaveBeenLastCalledWith(
+            expect.objectContaining({ rowCount: 0, trackCount: 0 })
+        );
         expect(queries).toHaveLength(queryCount);
         expect(source.isDataReadyForDomain({ x: [0, 100] })).toBe(true);
 
@@ -583,11 +585,15 @@ describe("FigWigSource", () => {
     });
 
     it("publishes the visible range before filling the margin with adjacent blocks", async () => {
-        const { create, setAxisLength, setDomain, setVisible, statuses } =
+        const { create, setAxisLength, setDomain, setVisible, statuses, view } =
             createFixture();
         setAxisLength(128);
         setVisible(true);
-        const { source, publish } = create({ mode: "exact", pixelsPerBin: 1 });
+        const { source, publish } = create({
+            mode: "exact",
+            pixelsPerBin: 1,
+            metadataParam: "stats",
+        });
         const domain = [384, 896];
         setDomain(domain);
         await source.requestInterval(domain);
@@ -607,6 +613,14 @@ describe("FigWigSource", () => {
         expect(statuses).toHaveLength(statusCount);
         expect(publish).toHaveBeenCalledTimes(2);
         expect(source.isDataReadyForDomain({ x: [128, 1152] })).toBe(true);
+        expect(view.setSourceMetadata).toHaveBeenCalledTimes(2);
+        expect(view.setSourceMetadata).toHaveBeenLastCalledWith({
+            rowCount: publish.mock.lastCall[1].length,
+            trackCount: 2,
+            binSize: 4,
+            useSummaries: false,
+            windowSpan: 1024,
+        });
         source.dispose();
     });
 
@@ -766,12 +780,13 @@ describe("FigWigSource", () => {
     });
 
     it("switches modes and fine/coarse resolutions reactively while retaining the reader", async () => {
-        const { create, setMode, setTracks, setDomain, setAxisLength } =
+        const { create, setMode, setTracks, setDomain, setAxisLength, view } =
             createFixture();
         setDomain([0, 3000]);
         setAxisLength(10);
         const { source, rows } = create({
             mode: { expr: "signalMode" },
+            metadataParam: "stats",
             tracks: { expr: "visibleSamples" },
             pixelsPerBin: 1,
             maxSummaryPixels: 0,
@@ -793,6 +808,13 @@ describe("FigWigSource", () => {
         setTracks(["B"]);
         await vi.runAllTimersAsync();
         expect(new Set(rows().map((d) => d.sampleId))).toEqual(new Set(["B"]));
+        expect(view.setSourceMetadata).toHaveBeenLastCalledWith(
+            expect.objectContaining({
+                binSize: 512,
+                trackCount: 1,
+                useSummaries: true,
+            })
+        );
 
         setAxisLength(3000 / 128);
         await source.requestInterval([0, 3000]);

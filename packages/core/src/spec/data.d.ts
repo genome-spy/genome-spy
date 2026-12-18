@@ -632,6 +632,15 @@ export interface FigWigData extends DebouncedData {
     type: "figwig";
 
     /**
+     * Name a read-only parameter reporting the last published window's
+     * `rowCount` (finite bins across tracks), `trackCount` (tracks returned
+     * by the reader), `binSize` in bp, `useSummaries` (whether the selected
+     * resolution uses summaries) and `windowSpan` in bp including prefetch.
+     * Fast mode can switch between raw values and summaries as you zoom.
+     */
+    metadataParam?: string;
+
+    /**
      * Which channel's scale domain to monitor.
      *
      * __Default value:__ `"x"`
