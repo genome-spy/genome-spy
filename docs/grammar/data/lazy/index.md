@@ -1,53 +1,57 @@
 # Lazy Data Sources
 
-_Lazy_ data sources load data on-demand in response to user interactions. Unlike
-[eager](../eager/index.md) sources, most lazy data sources support indexing, which offers
-the capability to retrieve and load data partially and incrementally, as users
-navigate the genome. This is especially useful for very large datasets that are
-infeasible to load in their entirety.
+Set `data.lazy.type` to the reader or generator you want. For example,
+this BigWig track requests signal values as you navigate the hg38 genome.
 
-!!! note "How it works"
-
-    Most lazy data sources observe the scale domains of the view where the data
-    source is specified. When the domain changes as a result of a user interaction,
-    the data source requests a new subset. For single-axis genomic sources,
-    `channel` selects the scale to observe and defaults to `"x"`.
-
-Lazy data sources are specified using the `lazy` property of the `data` object.
-Unlike in eager data, the `type` of the data source must be specified explicitly:
-
-```json title="Example: Specifiying a lazy data source"
+```json
 {
+  "assembly": "hg38",
   "data": {
     "lazy": {
       "type": "bigwig",
       "url": "https://data.genomespy.app/genomes/hg38/hg38.gc5Base.bw"
     }
-  },
-  ...
+  }
 }
 ```
 
-Some lazy sources also support advanced
-[URL templates and multiple files](../multi-url.md), which are useful in complex
-cohort visualizations that load per-sample signal or partitioned variant files.
+For genomic tracks, choose an [assembly](../../genomic-coordinates.md)
+that matches the file. If you embed GenomeSpy with the
+[minimal entry point](../../../api/embedding.md#minimal), import the optional
+reader modules you use.
 
 ## Data sources
 
-- [Indexed FASTA](sequence.md#indexed-fasta){#indexed-fasta} and
-  [UCSC 2bit](sequence.md#ucsc-2bit){#ucsc-2bit}
-- [BigWig](bigwig.md){#bigwig}
-- [FigWig](figwig.md){#figwig}
-- [BigBed](bigbed.md){#bigbed}
-- [Tabix TSV](tabix-tsv.md){#tabix-tsv}
-- [VCF](vcf.md){#vcf}
-- [GFF3](gff3.md){#gff3}
-- [Read alignments (BAM)](read-alignments.md){#bam}
-- [Juicer .hic](hi-c.md#juicer-hic){#juicer-hic} and
-  [HiGlass](hi-c.md#higlass){#higlass}
-- [Axis ticks](axis-and-scale.md#axis-ticks){#axis-ticks},
-  [axis genome](axis-and-scale.md#axis-genome){#axis-genome}, and
-  [scale groups](axis-and-scale.md#scale-groups){#scale-groups}
+| Data | Source | What you get |
+| --- | --- | --- |
+| Reference sequence | [Indexed FASTA](sequence.md#indexed-fasta){#indexed-fasta} or [UCSC 2bit](sequence.md#ucsc-2bit){#ucsc-2bit} | Chunks of bases |
+| Signal | [BigWig](bigwig.md){#bigwig} or [FigWig](figwig.md){#figwig} | Scores at the current resolution |
+| Intervals | [BigBed](bigbed.md){#bigbed} or [Tabix TSV](tabix-tsv.md){#tabix-tsv} | Records with file-specific fields |
+| Alignments | [BAM](read-alignments.md){#bam} | Individual read alignments |
+| Contact matrices | [Juicer .hic](hi-c.md#juicer-hic){#juicer-hic} or [HiGlass](hi-c.md#higlass){#higlass} | Raster tiles |
+| Guides | [Axis ticks](axis-and-scale.md#axis-ticks){#axis-ticks}, [axis genome](axis-and-scale.md#axis-genome){#axis-genome} or [scale groups](axis-and-scale.md#scale-groups){#scale-groups} | Tick labels, chromosomes or group boundaries |
+| Variants | [VCF](vcf.md){#vcf} | Variant records and sample calls |
+| Annotations | [GFF3](gff3.md){#gff3} | Hierarchical features |
+
+## What changes as you zoom?
+
+For single-axis genomic files, `channel` selects the scale to follow and
+defaults to `"x"`. The visible span is the length of that scale's domain.
+
+- **Windowed tracks.** Indexed FASTA, 2bit, BigBed, BAM and Tabix readers
+  request data when the visible span is at most `windowSize`. If a track is
+  empty at a broad zoom level, zoom in. A request can cover more than the
+  visible region so that a short pan can reuse the result.
+- **Signals.** BigWig and FigWig adjust resolution to the visible span and
+  available pixels. Zooming in can reveal peaks hidden by summary values.
+- **Matrices.** Juicer and HiGlass select tiles at a resolution suited to
+  the viewport.
+- **Guides.** Scale-derived sources generate rows locally. Ticks can change
+  with the visible domain. Chromosomes and full-domain group boundaries
+  stay fixed as you pan.
+
+For multiple tracks backed by separate files, see
+[URL templates and multiple files](../multi-url.md).
 
 ## Loading progress
 

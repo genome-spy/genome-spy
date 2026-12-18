@@ -4,38 +4,41 @@ title: Genomic Data Input and File Formats
 
 # Data Input
 
-Like [Vega-Lite's data model](https://vega.github.io/vega-lite/docs/data.html),
-GenomeSpy utilizes a tabular data structure as its fundamental data model,
-resembling a spreadsheet or database table. Each data set in GenomeSpy is
-considered to consist of a set of records, each containing various named data
-fields.
+A view's `data` property supplies the records it displays. For example, this
+fragment loads a table from a file. Each row becomes a record, and the column
+headers give the field names you can use in encodings and transforms.
 
-In GenomeSpy, the `data` property within a view specification describes the
-data source. In a hierarchically [composed](../composition/index.md) view
-specification, the views inherit the data, which may be further
-[transformed](../transform/index.md), from their parent views. However, each
-view can also override the inherited data.
+```json
+{ "data": { "url": "samples.tsv" } }
+```
 
-Non-indexed _[eager](eager/index.md)_ data, which is fully loaded during the
-visualization initialization stage, can be provided as inline data (`values`) or
-by specifying a URL from which the data can be loaded (`url`). Additionally, you
-can use a `sequence` generator for generating sequences of numbers.
+In a [composed view](../composition/index.md), children inherit the parent's
+data, including the results of its [transforms](../transform/index.md). A
+child can apply more transforms or supply its own `data` to replace that input.
 
-GenomeSpy provides several _[lazy](lazy/index.md)_ data sources that load data
-on-demand in response to user interactions to support large genomic data sets
-comprising millions of records. These data sources enable easy handling of
-standard bioinformatic data formats such as [indexed
-FASTA](lazy/sequence.md#indexed-fasta) and [BigWig](lazy/bigwig.md).
+## Choose a source
 
-Advanced cohort visualizations may need to load one file per sample, patient, or
-other partition. See [URL templates and multiple files](multi-url.md) for
-template-based URL expansion and row tagging.
+An [eager source](eager/index.md) supplies a dataset independently of the visible
+region. It can still respond to changes, for example by reloading a URL when a
+parameter changes. A [lazy source](lazy/index.md) uses the view's scales to
+select or generate records. For example, zooming into a signal track can fetch
+higher-resolution values.
 
-Furthermore, GenomeSpy enables the creation of an empty data source with a given
-`name`. This data source can be dynamically updated using the
-[API](eager/index.md#named-data), making it particularly useful when embedding
-GenomeSpy in web applications.
+| What you want to display | Where to start |
+| --- | --- |
+| Rows in the specification or supplied by an application | [Inline data](eager/index.md#inline-data) or [named data](eager/index.md#named-data) |
+| A table from a file | [CSV, TSV or JSON](eager/loading-and-parsing.md#tabular-formats) or [Arrow and Parquet](eager/arrow-and-parquet.md) |
+| A series of numbers | [Sequence generator](eager/index.md#sequence-generator) |
+| Intervals and annotations | [BED](eager/genomic-formats.md#bed) for the whole file or [BigBed](lazy/bigbed.md) for a region |
+| A genomic signal | [WIG](eager/genomic-formats.md#wig) for the whole file or [BigWig](lazy/bigwig.md) for zoom-dependent detail |
+| One record per sequence | [FASTA](eager/genomic-formats.md#fasta) |
+| Reference bases around a locus | [Indexed FASTA or UCSC 2bit](lazy/sequence.md) |
+| Aligned reads | [BAM](lazy/read-alignments.md) |
+| A contact matrix | [Juicer or HiGlass](lazy/hi-c.md) |
+| Custom ticks or group outlines | [Axis and scale data](lazy/axis-and-scale.md) |
+| One file per sample | [URL templates and multiple files](multi-url.md) |
 
-- [Eager data](eager/index.md)
-- [Lazy data](lazy/index.md)
-- [URL templates and multiple files](multi-url.md)
+Choose a reader that matches the file you have. For example, switching a BED
+track to BigBed requires a BigBed file. For the full lists, see
+[eager file formats](eager/index.md#additional-formats) and
+[lazy data sources](lazy/index.md#data-sources).
