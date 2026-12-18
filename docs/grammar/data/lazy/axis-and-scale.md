@@ -17,7 +17,7 @@ can change as you zoom.
 
 SCHEMA AxisTicksData
 
-### Example {#axis-ticks-example}
+### Axis ticks example
 
 The axis requests about three ticks. Zoom in to see how the tick spacing
 changes with the domain.
@@ -41,7 +41,7 @@ fields give the chromosome's endpoints in assembly-wide coordinates.
 
 SCHEMA AxisGenomeData
 
-### Example {#axis-genome-example}
+### Axis genome example
 
 The rectangles use `odd` to shade alternate chromosomes. The labels use
 `name` and span the same endpoints.
@@ -84,7 +84,7 @@ An outline layer shares the data-bearing view's scales and sets view-level
 
 SCHEMA ScaleGroupsData
 
-### Example {#scale-groups-example}
+### Scale groups example
 
 This index-scale heatmap has three column groups and three row groups. The
 `scaleGroups` source generates their nine combinations, and the final layer

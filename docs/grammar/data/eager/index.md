@@ -1,3 +1,10 @@
+---
+fragment_redirects:
+  example: genomic-formats/#bed-example
+  item-colors: genomic-formats/#item-colors
+  example_1: genomic-formats/#bedpe-example
+---
+
 # Eager Data Sources
 
 An eager source supplies rows for the dataset you specify, regardless of the
@@ -59,7 +66,7 @@ another file when a parameter changes. See
 lists, [download progress](loading-and-parsing.md#download-progress){#download-progress}
 and [parsing field types](loading-and-parsing.md#parsing-field-types){#parsing-field-types}.
 
-### File formats {#additional-formats}
+### Additional formats
 
 - [Tabular formats](loading-and-parsing.md#tabular-formats){#tabular-formats}
   (`"csv"`, `"tsv"`, `"dsv"`, and `"json"`)

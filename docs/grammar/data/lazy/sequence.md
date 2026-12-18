@@ -23,7 +23,7 @@ the index is elsewhere.
 
 SCHEMA IndexedFastaData
 
-### Example {#indexed-fasta-example}
+### Indexed FASTA example
 
 The [`flattenSequence`](../../transform/flatten-sequence.md) transform gives
 each base an offset within its chunk. Add `start` to get the position on the
@@ -56,7 +56,7 @@ files and preserves unknown bases and lowercase soft masking.
 
 SCHEMA TwoBitData
 
-### Example {#twobit-example}
+### 2bit example
 
 The track shows the same hg38 interval as the indexed FASTA example above.
 

@@ -46,7 +46,7 @@ zero-based. Additional columns can supply `name`, `score` and `strand`.
   numeric arrays.
 - Non-BED12 extra columns are preserved as positional fallback fields (`fieldN`).
 
-### Example
+### BED example
 
 Here `name` places each interval on a row and `strand` determines its color.
 
@@ -97,7 +97,7 @@ half-open interval. Optional fields include `name`, `score`, `strand1` and
   with 1-based indexing).
 - Rows with fewer than six columns are rejected with a parse error.
 
-### Example
+### BEDPE example
 
 Each link connects `start1` on `chrom1` to `start2` on `chrom2`. Its height
 encodes `score`.

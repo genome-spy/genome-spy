@@ -1,3 +1,35 @@
+---
+# The numbered fragments follow the source order before the reference was split.
+fragment_redirects:
+  parameters: sequence/#indexed-fasta-parameters
+  example: sequence/#indexed-fasta-example
+  twobit-parameters: sequence/#twobit-parameters
+  twobit-example: sequence/#2bit-example
+  parameters_1: bigwig/#parameters
+  example_1: bigwig/#example
+  figwig-parameters: figwig/#parameters
+  example_2: figwig/#example
+  hic-parameters: hi-c/#hic-parameters
+  example_3: hi-c/#juicer-example
+  higlass-parameters: hi-c/#higlass-parameters
+  triangle-track: hi-c/#triangle-track
+  parameters_2: bigbed/#parameters
+  example_4: bigbed/#example
+  parameters_3: tabix-tsv/#parameters
+  parameters_4: vcf/#parameters
+  example_5: vcf/#example
+  parameters_5: gff3/#parameters
+  example_6: gff3/#example
+  parameters_6: read-alignments/#parameters
+  example_7: read-alignments/#example
+  parameters_7: axis-and-scale/#axis-ticks-parameters
+  example_8: axis-and-scale/#axis-ticks-example
+  parameters_8: axis-and-scale/#axis-genome-parameters
+  example_9: axis-and-scale/#axis-genome-example
+  scale-groups-parameters: axis-and-scale/#scale-groups-parameters
+  example_10: axis-and-scale/#scale-groups-example
+---
+
 # Lazy Data Sources
 
 Set `data.lazy.type` to the reader or generator you want. For example,

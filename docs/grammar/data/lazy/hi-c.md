@@ -31,7 +31,7 @@ for the visible chromosomes and resolution.
 
 SCHEMA HicData
 
-### Example
+### Juicer example
 
 Switch from KR normalization to raw counts to compare the same contacts.
 Zoom in on chromosome 7 to load a finer resolution.
@@ -71,7 +71,7 @@ For these tiles, `binSize` equals the `step` of both dimensions.
 
 SCHEMA HiGlassData
 
-### Example {#triangle-track}
+### Triangle track
 
 Set the [view projection](../../projection.md#triangle-projection) to `"triangle"`
 and bind both raster dimensions. HiGlass selects tiles for the projected
