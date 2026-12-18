@@ -27,7 +27,7 @@ export function findSpan(binding, view) {
 
 /**
  * Each worker owns a fixed span and accepts one request at a time.
- * @param {{filter?: unknown,aggregate?:unknown}} span
+ * @param {{filter?: unknown,aggregate?:unknown, histograms?:unknown}} span
  * @param {(reply:Completion, stats?:Stats)=>void} finish
  */
 export function createSpanWorker(span, finish) {

@@ -491,3 +491,145 @@ test("a stopped runner fails its branch without stranding the queue or blocking 
         error: fatal,
     });
 });
+
+// The first export identifies the worker even when only the other one is read.
+test("a shared request keeps both exports current across suspension, replacement and failure", () => {
+    const graph = new Graph();
+    const source = graph.source("rows");
+    const brush = graph.parameter("brush", 1);
+    const remote = {
+        name: "remote",
+        run() {
+            throw new Error("Host execution");
+        },
+    };
+    const shared = graph.transform(
+        source,
+        { ...remote, parameters: ["brush"] },
+        { parameters: { brush } }
+    );
+    const a = graph.transform(shared, remote);
+    const b = graph.transform(shared, remote);
+    graph.defer(shared, [a, b]);
+    const right = graph.collect(b, "right");
+    const first = graph.settle({ sources: new Map([[source, input(0)]]) }).work;
+    expect([...first.keys()]).toEqual([a]);
+    /** @param {number} n @returns {import("./graph.js").Outcome} */
+    const pair = (n) => ({
+        status: "batch",
+        tables: [input(n).table, input(n * 2).table],
+    });
+    graph.settle({ completions: reply(a, first.get(a).start, pair(1)) });
+    const left = graph.collect(a, "left");
+    expect(graph.settle().work).toBeUndefined();
+    /** @param {symbol} h */
+    function read(h) {
+        const state = graph.read(h);
+        if (state.status !== "ready") throw new Error("Missing export");
+        return state.snapshot;
+    }
+    expect(read(left).revision).toBe(read(right).revision);
+    const suspendedEndpoints = new Set([left]);
+    const next = graph
+        .settle({ parameters: new Map([[brush, 2]]), suspendedEndpoints })
+        .work.get(a).start;
+    graph.settle({ completions: reply(a, next, pair(2)), suspendedEndpoints });
+    expect(read(right).readRow(0).value).toBe(4);
+    expect(graph.settle().work).toBeUndefined();
+    expect(read(left).readRow(0).value).toBe(2);
+
+    const superseded = graph
+        .settle({ parameters: new Map([[brush, 3]]) })
+        .work.get(a).start;
+    // A partial reply is a failure. Only a current failure can clear the pair.
+    const old = graph
+        .settle({
+            parameters: new Map([[brush, 5]]),
+            completions: reply(a, superseded, input(3)),
+        })
+        .work.get(a).start;
+    expect([read(left).readRow(0).value, read(right).readRow(0).value]).toEqual(
+        [2, 4]
+    );
+
+    const fresh = graph
+        .settle({
+            sources: new Map([[source, input(9)]]),
+            completions: reply(a, old, pair(5)),
+        })
+        .work.get(a).start;
+    expect([graph.read(left).status, graph.read(right).status]).toEqual([
+        "pending",
+        "pending",
+    ]);
+    graph.settle({ completions: reply(a, fresh, input(9)) });
+    for (const handle of [left, right])
+        expect(graph.read(handle)).toMatchObject({
+            status: "failed",
+            origin: a,
+        });
+    const retry = graph
+        .settle({ parameters: new Map([[brush, 4]]) })
+        .work.get(a).start;
+    graph.settle({ completions: reply(a, retry, pair(4)) });
+    expect(read(left).revision).toBe(read(right).revision);
+    graph.settle({
+        completions: new Map([[a, { fatal: new Error("closed") }]]),
+    });
+    for (const handle of [left, right])
+        expect(graph.read(handle)).toMatchObject({
+            status: "failed",
+            origin: a,
+        });
+    graph.dispose([shared, a, b, left, right]);
+    expect(
+        graph.settle({ completions: reply(a, retry, pair(4)) }).collectors.size
+    ).toBe(0);
+});
+
+test("rejects unexported branches and overlapping ownership before changing the graph", () => {
+    const graph = new Graph();
+    const source = graph.source("source");
+    const operator = {
+        name: "identity",
+        run: (/** @type {import("./block.js").Table} */ t) => t,
+    };
+    const first = graph.transform(source, operator);
+    const a = graph.transform(first, operator);
+    const b = graph.transform(first, operator);
+    expect(() => graph.defer(first, a)).toThrow(/unexported/);
+    graph.defer(first, [a, b]);
+    expect(() => graph.defer(first, first)).toThrow(/unplaced/);
+    expect(() => graph.collect(first, "tap")).toThrow(/unexported/);
+    expect(() =>
+        graph.transform(source, operator, { sides: { lookup: first } })
+    ).toThrow(/unexported/);
+    expect(() => graph.dispose([b])).toThrow(/Cannot dispose/);
+    const next = graph.transform(source, operator);
+    const end = graph.transform(next, operator);
+    graph.defer(next, next);
+    expect(() => graph.defer(next, end)).toThrow(/unplaced/);
+});
+
+test.each([true, false])(
+    "selection storage must remain accessible across placements (upstream first: %s)",
+    (upstreamFirst) => {
+        const graph = new Graph();
+        const op = {
+            name: "identity",
+            run: (/** @type {import("./block.js").Table} */ t) => t,
+        };
+        const bin = graph.transform(graph.source("rows"), op);
+        const filter = graph.transform(bin, op);
+        const count = graph.transform(filter, op);
+        const upstream = () => graph.defer(bin, filter);
+        const downstream = () => graph.defer(count, count, true);
+        if (upstreamFirst) {
+            upstream();
+            expect(downstream).toThrow(/unexported/);
+        } else {
+            downstream();
+            expect(upstream).toThrow(/unexported/);
+        }
+    }
+);

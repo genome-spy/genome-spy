@@ -22,15 +22,20 @@
             <section class="histograms">
                 <form>
                     <label
-                        >Publish histograms
+                        >Execution
                         <select id="policy">
-                            <option value="together">Together</option>
-                            <option value="independent">Independently</option>
+                            <option value="shared">One shared worker</option>
+                            <option value="together">
+                                Two workers · paired
+                            </option>
+                            <option value="independent">
+                                Two · independent
+                            </option>
                             <option value="main">Synchronous</option>
                         </select></label
                     >
                     <label
-                        >Depth worker delay
+                        ><span id="delayLabel">Worker delay</span>
                         <output id="ms" for="delay">400 ms</output>
                         <input
                             id="delay"

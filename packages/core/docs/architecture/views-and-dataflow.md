@@ -170,6 +170,15 @@ producers because consumers can read the last value while a producer is pending.
 This check covers deferred work only. Debounced replays retain their existing
 semantics.
 
+A deferred region can have multiple exports. The first export identifies the
+shared request. Reading any export evaluates demand once, and Graph retains a
+complete batch for all consumers, including those that reattach later.
+`deferredRegion.js` validates the fixed primary paths at installation. New local
+branches may consume exports. Hidden intermediate tables and partial removal of
+the region are unsupported. The histogram demo owns worker setup, the transform
+recipe and teardown at the common ancestor. Its editable layers own only local
+consumers.
+
 ## Scale domain ownership
 
 `DomainRuntime` owns the displayed domain, reset target, initial reference,

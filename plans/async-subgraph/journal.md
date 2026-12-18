@@ -182,3 +182,49 @@ Before offering arbitrary placement, decide what a held debounce means to a
 join. Also test a retained worker graph with a shared filter and multiple
 exports, including a consumer attached to an intermediate relation. The current
 placement hook still allows that relation to execute on the host.
+
+## Checkpoint 2e. Share a filter across views
+
+2026-12-18 · [Linked histograms](http://127.0.0.1:5182/histograms.html) · One
+shared worker
+
+**Experiment.** The parent bins both measurements, filters once and publishes
+the selected rows. Each marginal view groups those rows by its own bin edges.
+One worker keeps this graph and the input table. It returns both reductions for
+each sampled brush. The background histograms, scales, guides and editable
+layers remain local. Try removing depth, pressing Wide and inserting depth
+again. Watch the table and job counters.
+
+**Evidence.** In Chromium, removing depth and pressing Wide changed the count
+from 126 to 307. Insertion restored the second histogram with one table sent and
+two jobs total. Replacing the layer during No matches settled at 0. Adding
+labels, reordering and clearing the brush gave 342. A subsequent drag at 400 ms
+delay showed 56 live positions and eight paired positions including the initial
+position. None of 162 frame samples showed different brush IDs. It settled
+at 310. Temporary browser instrumentation counted one worker, one table upload,
+11 jobs, 11 filter runs and 11 paired replies for that entire sequence. Timing
+and sample counts vary. The four modes agreed on the initial 126.
+
+The headless test compares bin edges and counts with the original synchronous
+spec, including an empty selection and an exact upper edge. Binning the full
+input before selection preserves the original grid. Graph tests exercise absent
+and suspended consumers, invalidation of both tables on source replacement,
+failure, recovery and disposal. Review found two additional cases. A selection
+also needs the backing table for its indices. Placement now checks that edge in
+either installation order. An incomplete superseded result leaves the last good
+pair visible.
+
+**Decision.** Share one request and one acceptance decision for this fixed set
+of outputs. Keep the two-worker coordinator as a comparison in the demo only.
+The shared mode never waits for a second message. Reattaching a local consumer
+needs no worker edit. The cost is computing and returning depth even while its
+consumer is absent. Core grew by 88 net runtime lines, including a separate
+placement check. Ordinary operators, grammar and renderers stayed unchanged.
+
+**Limits and next question.** A region still has one primary input, at most one
+external parameter, a fixed recipe and fixed exports. Interior consumers,
+overlapping placement and partial producer teardown are rejected. The worker
+here receives its input from the host. For the next experiment, try one fixed
+BAM window with worker-owned data and two exports. Measure packing, transfer,
+installation and time to the first usable rendered frame before tackling
+viewport churn or generalizing the recipe.

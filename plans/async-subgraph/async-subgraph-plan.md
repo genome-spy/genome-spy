@@ -9,7 +9,7 @@ expensive transform, a branch, or a pipeline spanning several views. Ordinary
 operators stay synchronous. Placement is optional and the same specification
 must also work entirely on the main thread.
 
-**Pause after checkpoint 2d for a hands-on review.** Each checkpoint ends with a
+**Pause after checkpoint 2e for a hands-on review.** Each checkpoint ends with a
 working browser demo, a launch command and URL, a short exercise and a
 reviewable diff. Walk through the code and the demo together before deciding
 whether to continue, revise the design or stop. Revisit the remaining
@@ -27,6 +27,7 @@ hands-on feedback.
 | 2b. Coherence     | Delay one of two selected histograms.                   | Which results must advance together?                        |
 | 2c. Live edits    | Replace a layer mid-gesture.                            | Can branches share inputs safely?                           |
 | 2d. Async join    | Delay one branch of a lookup on the main thread.        | Can the display advance without mixing revisions?           |
+| 2e. One worker    | Edit two histograms sharing one worker graph.           | Can a fixed set of exports replace reply coordination?      |
 | 3. Long reads     | Pan and zoom through BAM loading and publication.       | Does moving the dataflow keep interaction smooth?           |
 | 4. Distribution   | Run a standalone embed from a packed release candidate. | What should Core expose and support?                        |
 
@@ -313,6 +314,48 @@ coordination and GPU or server integration for later experiments.
 
 Tentative commit
 `chore(core): exercise asynchronous dependencies through a lookup`.
+
+## Checkpoint 2e. Share a filter across views in one worker
+
+Add a retained worker option to
+[Linked histograms](http://127.0.0.1:5182/histograms.html). Use the same server
+as checkpoint 1. Compare it to the existing synchronous and paired modes. The
+paired workers each received a table and sampled the brush separately. Try one
+worker graph with a fixed set of exported relations.
+
+```text
+parent → bin both measurements → brush filter → publish
+                                                 ├→ length aggregate → local bars
+                                                 └→ depth aggregate  → local bars
+```
+
+**Build.** Keep both bin grids tied to the full input, including their upper
+edges. Place the shared branch in the parent and the two reductions in distinct
+views. Keep the producers installed while editing local consumers. Reuse
+[Graph](../../packages/core/src/data/columnar/graph.js) in the worker and keep
+logical edges and ownership in the host. Share one active request, latest demand
+and acceptance decision across the exports. Keep all results for a sample even
+if a consumer is temporarily absent. An independent async operation can still
+use its own boundary. Keep recipes and transport private to the demo.
+
+**Verify.** Check histogram bins and counts against synchronous execution, one
+input upload per source publication, one filter pass per sampled brush and no
+execution of placed operators on the host. Exercise continuous brushing, an
+empty result, suspension, consumer insertion, replacement and removal during a
+delay, source replacement, errors and disposal. Reattach after a brush change
+with no new job. Fail both outputs together and discard superseded results
+together. Reject overlapping placements, unexported interior consumers and
+partial producer teardown before mutation. Retain existing synchronous and
+single-output behavior, including 2d's join. Check in Chromium and record
+evidence in the journal and architecture notes.
+
+**Stop for review.** Fixed membership trades some unused computation for simpler
+consistency. Review the cost and removal path before BAM. Leave changes to the
+worker topology, side inputs inside a region, automatic placement and public
+configuration open.
+
+Tentative commit
+`chore(core): share a retained worker graph across histogram views`.
 
 ## Checkpoint 3. Pan through the long-read pileup
 

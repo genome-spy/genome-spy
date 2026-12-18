@@ -3,6 +3,7 @@ import { GenomeSpy, icon, favIcon, intervalSelection } from "../src/index.js";
 import { createSpanWorker, findSpan } from "./spanWorker.js";
 import { createViewMutationApi } from "../src/view/viewMutationApi.js";
 import { getViewRuntime } from "../src/view/viewRuntime.js";
+import { shareSelection, histogramRegion } from "./retainedHistograms.js";
 import { pairReplies } from "./publication.js";
 
 /** @typedef {import("../src/data/columnar/graph.js").Completion} Completion */
@@ -40,6 +41,10 @@ function connect(root) {
     const binding = root.context.columnarBinding;
     const brush = root.paramRuntime.getParamRef("brush");
     const mode = policy.value;
+    const shared = mode === "shared";
+    const inserted = shared
+        ? { name: selected.name, layer: selected.layer }
+        : selected;
     const api = createViewMutationApi({ viewRoot: root });
     const { getHandle } = getViewRuntime(api);
     const parent = getHandle(
@@ -55,7 +60,7 @@ function connect(root) {
     );
     const depth = () =>
         parent.children().find((v) => v.name === "selectionLayer");
-    /** @type {Map<symbol,{id:string, readout:import("../src/data/columnarReadout.js").default, shown?:object, stop:()=>void}>} */
+    /** @type {Map<symbol,{id:string, readout:import("../src/data/columnarReadout.js").default, shown?:object, stop?:()=>void}>} */
     const layers = new Map();
     /** @type {ReturnType<typeof pairReplies> | undefined} */
     let pair;
@@ -63,12 +68,20 @@ function connect(root) {
     let editing = false;
     let instance = 0;
     let uploads = 0;
+    let jobs = 0;
+    /** @type {object | undefined} */
+    let sharedBrush;
+
+    /** @type {symbol | undefined} */
+    let sharedOutput;
     function renderInstance() {
         el("instance").textContent = editing
             ? "Editing…"
-            : depth()
-              ? `Instance ${instance} · Tables sent ${uploads}`
-              : "Removed";
+            : shared
+              ? `1 worker · Tables sent ${uploads} · Jobs ${jobs}`
+              : depth()
+                ? `Instance ${instance} · Tables sent ${uploads}`
+                : "Removed";
     }
     let generation = 0;
     /** @type {WeakMap<object,number>} */
@@ -133,21 +146,23 @@ function connect(root) {
         );
         try {
             if (pair && batch.values().some((item) => "fatal" in item)) {
-                for (const layer of layers.values()) layer.stop();
+                for (const layer of layers.values()) layer.stop?.();
             }
             binding.completeDeferred(batch);
-            for (const [output, item] of batch) {
-                const layer = layers.get(output);
+            for (const [output, layer] of layers) {
+                const item = batch.get(sharedOutput ?? output);
                 if (
-                    layer &&
+                    item &&
                     "request" in item &&
-                    item.outcome.status === "ready" &&
+                    item.outcome.status !== "failed" &&
                     layer.readout.completed &&
                     layer.readout.dataRevision !== previous.get(output)
-                )
+                ) {
                     layer.shown = /** @type {Brush} */ (
                         item.request.parameter.value
                     );
+                    if (shared) sharedBrush = layer.shown;
+                }
             }
             if (!layers.values().some((l) => l.readout.failure))
                 el("error").textContent = "";
@@ -166,8 +181,8 @@ function connect(root) {
             : "length";
         if (view.paramRuntime.getParamRef("brush") !== brush)
             throw new Error("Expected a shared brush.");
-        const { filter, aggregate } = findSpan(binding, view);
-        const last = aggregate.handle;
+        const span = shared ? undefined : findSpan(binding, view);
+        const last = shared ? Symbol(id) : span.aggregate.handle;
         const readout = binding.readout(
             view.getDescendants().find((v) => v.name === "selected")
         );
@@ -178,15 +193,21 @@ function connect(root) {
             if (pair) pair.finish(last, reply);
             else publish(new Map([[last, reply]]));
         }
-        const runner = createSpanWorker(
-            { filter: filter.params, aggregate: aggregate.params },
-            finish
-        );
+        const runner =
+            shared || mode === "main"
+                ? undefined
+                : createSpanWorker(
+                      {
+                          filter: span.filter.params,
+                          aggregate: span.aggregate.params,
+                      },
+                      finish
+                  );
         const stop =
-            mode === "main" ? readout.observe(refresh) : runner.dispose;
-        layers.set(last, { id, readout, stop });
+            mode === "main" ? readout.observe(refresh) : runner?.dispose;
+        layers.set(last, { id, readout, stop, shown: sharedBrush });
         view.registerDisposer(() => {
-            stop();
+            stop?.();
             layers.delete(last);
             pair?.remove(last);
             pair = undefined;
@@ -195,10 +216,10 @@ function connect(root) {
                 queueMicrotask(refresh);
             }
         });
-        if (mode === "main") return;
+        if (!runner) return;
         let sent = 0;
         binding.defer(
-            { first: filter.handle, last },
+            { first: span.filter.handle, last },
             ({ start }) => {
                 if (!start) return;
                 try {
@@ -217,6 +238,24 @@ function connect(root) {
             },
             report
         );
+    }
+
+    if (shared) {
+        const { first, last, span } = histogramRegion(binding);
+        const runner = createSpanWorker(span, (reply) =>
+            publish(new Map([[sharedOutput, reply]]))
+        );
+        sharedOutput = binding.defer(
+            { first, last },
+            ({ start }) => {
+                if (!start) return;
+                uploads = runner.run(start, delay.valueAsNumber);
+                jobs++;
+                renderInstance();
+            },
+            report
+        );
+        root.registerDisposer(runner.dispose);
     }
 
     binding.onViewsBound = (bound) => {
@@ -255,12 +294,12 @@ function connect(root) {
             switch (action) {
                 case "toggle":
                     if (layer) await api.remove(layer);
-                    else await api.insert(parent, selected);
+                    else await api.insert(parent, inserted);
                     break;
                 case "replace":
                     await api.transaction(async (views) => {
                         await views.remove(layer);
-                        await views.insert(parent, selected);
+                        await views.insert(parent, inserted);
                     });
                     break;
                 case "labels": {
@@ -363,6 +402,9 @@ async function show() {
     for (const button of document.querySelectorAll("button"))
         button.disabled = true;
     const spec = structuredClone(original);
+    if (policy.value === "shared") shareSelection(spec);
+    el("delayLabel").textContent =
+        policy.value === "shared" ? "Worker delay" : "Depth worker delay";
     spec.baseUrl = "/examples/";
     spec.spec.params[0].value = savedBrush;
     demo = new HistogramDemo(el("plot"), spec, { onError: report });

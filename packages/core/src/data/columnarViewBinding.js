@@ -205,7 +205,7 @@ export default class ColumnarViewBinding {
 
     /**
      * @internal Development hook for the worker experiment.
-     * @param {{first:Handle, last:Handle, selectedInput?: boolean}} span
+     * @param {{first:Handle, last:Handle | readonly Handle[], selectedInput?: boolean}} span
      * @param {(change: import("./columnar/graph.js").WorkChange) => void} onWorkChange
      * @param {(error: unknown) => void} onError
      */
@@ -218,8 +218,9 @@ export default class ColumnarViewBinding {
                     "Expected a selection filter before the worker span."
                 );
         }
-        this.#graph.defer(first, last, selectedInput);
-        this.#deferred.set(last, { onWorkChange, onError });
+        const output = this.#graph.defer(first, last, selectedInput);
+        this.#deferred.set(output, { onWorkChange, onError });
+        return output;
     }
 
     /**
