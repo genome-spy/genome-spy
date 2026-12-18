@@ -163,12 +163,12 @@ Formats such as Tabix-backed TSV, GFF3, and VCF use an index file. Keep
     "lazy": {
       "type": "tabix",
       "url": {
-        "template": "variants/{sample}.vcf.gz",
+        "template": "intervals/{sample}.tsv.gz",
         "values": { "expr": "samplesToLoad" },
         "field": "sample"
       },
       "indexUrl": {
-        "template": "variants/{sample}.vcf.gz.tbi"
+        "template": "intervals/{sample}.tsv.gz.tbi"
       }
     }
   }

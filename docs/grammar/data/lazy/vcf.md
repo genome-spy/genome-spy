@@ -3,11 +3,18 @@
 The tabix-based `"vcf"` source retrieves variants in the visible genomic region
 from bgzip-compressed, tabix-indexed [VCF files](https://samtools.github.io/hts-specs/VCFv4.3.pdf).
 
+!!! warning "Breaking changes to VCF sample calls expected in GenomeSpy 2.0"
+
+    In GenomeSpy 1.x, `SAMPLES` is an object keyed by sample ID. You can read
+    a known sample's genotype with `SAMPLES.sample1.GT`, but
+    [`flatten`](../../transform/flatten.md) cannot expand the object directly
+    into one row per sample for a genotype matrix. Specifications that read
+    `SAMPLES` may need updating in 2.0. See
+    [issue #812](https://github.com/genome-spy/genome-spy/issues/812).
+
 Rows follow the `Variant` object format from GMOD's
 [vcf-js 7.0.9](https://github.com/GMOD/vcf-js/tree/v7.0.9) library, with fields
-such as `CHROM`, `POS`, `ID`, `REF`, `ALT`, `QUAL`, `FILTER`, and `INFO`. This
-parser-derived format will remain in GenomeSpy 1.x. GenomeSpy 2.0 will use a
-standardized row format.
+such as `CHROM`, `POS`, `ID`, `REF`, `ALT`, `QUAL`, `FILTER`, and `INFO`.
 
 GenomeSpy materializes sample values in `SAMPLES` and omits `GENOTYPES`.
 With an explicit field list in a [leading `project`](../../transform/project.md#source-pruning),
@@ -15,8 +22,7 @@ GenomeSpy skips building `SAMPLES` if the projection omits it. Include
 `SAMPLES` or a path such as `SAMPLES.sample1.GT` when the view needs per-sample
 values.
 
-For partitioned VCF files, use the same multi-file mechanism as Tabix. Complex
-multi-sample VCF row shaping may still require additional transforms.
+For partitioned VCF files, see [URL templates and multiple files](../multi-url.md#indexed-files).
 
 Small VCF files that do not need indexed region queries can also be loaded
 directly with the eager [`url` data source](../eager/genomic-formats.md#vcf).

@@ -101,7 +101,15 @@ EXAMPLE examples/docs/grammar/data/eager/bedpe.json height=160
 [VCF](https://samtools.github.io/hts-specs/VCFv4.3.pdf) parsing is based on
 GMOD's [vcf-js](https://github.com/GMOD/vcf-js) library. Each VCF row produces
 an object with fields such as `CHROM`, `POS`, `ID`, `REF`, `ALT`, `QUAL`,
-`FILTER`, and `INFO`. Sample columns are materialized in the `SAMPLES` object.
+`FILTER`, and `INFO`.
+
+!!! warning "Breaking changes to VCF sample calls expected in GenomeSpy 2.0"
+
+    Both eager and [indexed VCF](../lazy/vcf.md) store sample calls in
+    `SAMPLES`, keyed by sample ID. In GenomeSpy 1.x, this object cannot be
+    flattened directly into one row per sample. Specifications that read
+    `SAMPLES` may need updating in 2.0. See
+    [issue #812](https://github.com/genome-spy/genome-spy/issues/812).
 
 VCF files can be loaded directly with the eager `url` data source:
 

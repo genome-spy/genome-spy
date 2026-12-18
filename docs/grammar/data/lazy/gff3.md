@@ -1,14 +1,25 @@
 # GFF3
 
-The tabix-based `"gff3"` source enables the retrieval of hierarchical data, such
-as genomic annotations stored in GFF3 files. GenomeSpy currently exposes the
+The `"gff3"` source loads genomic annotations from bgzip-compressed,
+Tabix-indexed GFF3 files for the visible region.
+
+!!! warning "Breaking changes to GFF3 records expected in GenomeSpy 2.0"
+
+    In GenomeSpy 1.x, each feature is an array of records, and
+    `child_features` contains nested arrays. Flattening the hierarchy can
+    produce several rows for the same exon, so overlapping marks can hide
+    duplicates. Before counting exons, check whether you want each distinct
+    exon or each occurrence within a transcript.
+    Specifications that depend on this nesting or the current field names
+    may need updating in 2.0. See
+    [issue #460](https://github.com/genome-spy/genome-spy/issues/460).
+
+GenomeSpy exposes the
 [gff-nostream 3.0.11 object
 format](https://github.com/GMOD/gff-nostream/blob/v3.0.11/README.md#object-format)
-directly. This parser-defined format will remain in GenomeSpy 1.x and will be
-replaced by a standardized row format in GenomeSpy 2.0. The
-[flatten](../../transform/flatten.md) and [project](../../transform/project.md)
-transforms are useful when extracting child features and attributes from the
-hierarchical data structure. See the visualization below.
+directly. The example below uses [`flatten`](../../transform/flatten.md)
+to expand `child_features` and [`project`](../../transform/project.md) to
+select fields such as `seq_id`, `start`, and `end` from each child.
 
 ## Parameters
 
