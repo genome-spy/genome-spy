@@ -1,4 +1,4 @@
-import { physicalIndex, rowCount } from "./block.js";
+import { physicalIndex, rowCount, sharesRowStorage } from "./block.js";
 import { bindField, getDictionaryColumn, markDenseColumn } from "./fields.js";
 import {
     allocateDictionaryCodes,
@@ -236,13 +236,23 @@ export function selectOrderedRows(
     /** @type {Block[]} */
     const blocks = [];
     let start = 0;
-    while (start < rows.length) {
-        const block = blockFor(rows[start]);
-        let end = start;
+    let end = 0;
+    while (end < rows.length) {
+        const block = blockFor(rows[end]);
         do {
             indices[end] = indexFor(rows[end]);
             end++;
         } while (end < rows.length && blockFor(rows[end]) === block);
+
+        // Join adjacent selections over the same storage unless the transform
+        // supplies separate output columns for each input block.
+        if (
+            !outputBlock &&
+            end < rows.length &&
+            sharesRowStorage(block, blockFor(rows[end]))
+        )
+            continue;
+
         blocks.push({
             ...(outputBlock ? outputBlock(block) : block),
             selection: indices.subarray(start, end),
