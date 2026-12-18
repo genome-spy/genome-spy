@@ -290,6 +290,47 @@ test("sorts selected array keys stably alongside unsigned typed keys", () => {
     expect(sort.run([result], {}, {})[0]).toBe(result);
 });
 
+test.each(/** @type {const} */ (["ascending", "descending"]))(
+    "sorts selected Float32 keys in %s order with stable signed zeros",
+    (order) => {
+        // Arrow columns can start at a nonzero byte offset. Skip the NaN.
+        const key = Float32Array.of(99, 0, -1.25, -0, 1.5, NaN).subarray(1);
+        const blocks = [
+            {
+                length: key.length,
+                columns: { key },
+                selection: Uint32Array.from({ length: 100 }, (_, i) => i % 4),
+            },
+            { length: 3, columns: { key: Float32Array.of(-2.5, -0, 0.25) } },
+        ];
+        const expected = Array.from(materializeRows(blocks), (row) =>
+            Number(row.key)
+        ).sort((a, b) => (order === "ascending" ? a - b : b - a));
+        const sort = createCollect({ sort: { field: "key", order } });
+        const [result] = sort.run([{ key: null, blocks }], {}, {});
+
+        expect(
+            Array.from(materializeRows(result.blocks), (row) => row.key)
+        ).toEqual(expected);
+        expect(sort.run([result], {}, {})[0]).toBe(result);
+    }
+);
+
+test("keeps numeric comparison for mixed key types and Float32 NaNs", () => {
+    const sort = createCollect({ sort: { field: "key" } });
+    const first = new Float32Array(100).fill(1.25);
+    for (const last of [Uint32Array.of(2), Float32Array.of(NaN, -1)]) {
+        const blocks = [first, last].map((key) => ({
+            length: key.length,
+            columns: { key },
+        }));
+        const [result] = sort.run([{ key: null, blocks }], {}, {});
+        expect(
+            Array.from(materializeRows(result.blocks), (row) => row.key)
+        ).toEqual([...first, ...last].sort((a, b) => a - b));
+    }
+});
+
 test("preserves out-of-range keys and reports holes in ordinary sort columns", () => {
     const sort = createCollect({ sort: { field: "key" } });
     const run = (/** @type {number[]} */ key) =>
