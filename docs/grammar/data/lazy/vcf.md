@@ -1,31 +1,49 @@
 # VCF
 
-The tabix-based `"vcf"` source retrieves variants in the visible genomic region
-from bgzip-compressed, tabix-indexed [VCF files](https://samtools.github.io/hts-specs/VCFv4.3.pdf).
+The `"vcf"` source retrieves variants in the visible region from a
+bgzip-compressed, Tabix-indexed VCF. To read a whole file without an index,
+see [eager VCF](../eager/genomic-formats.md#vcf).
 
 !!! warning "Breaking changes to VCF sample calls expected in GenomeSpy 2.0"
 
     In GenomeSpy 1.x, `SAMPLES` is an object keyed by sample ID. You can read
-    a known sample's genotype with `SAMPLES.sample1.GT`, but
+    a known sample's genotype with `SAMPLES.TUMOR.GT[0]`, but
     [`flatten`](../../transform/flatten.md) cannot expand the object directly
     into one row per sample for a genotype matrix. Specifications that read
     `SAMPLES` may need updating in 2.0. See
     [issue #812](https://github.com/genome-spy/genome-spy/issues/812).
 
-Rows follow the `Variant` object format from GMOD's
-[vcf-js 7.0.9](https://github.com/GMOD/vcf-js/tree/v7.0.9) library, with fields
-such as `CHROM`, `POS`, `ID`, `REF`, `ALT`, `QUAL`, `FILTER`, and `INFO`.
+```json
+{ "data": { "lazy": { "type": "vcf", "url": "variants.vcf.gz" } } }
+```
 
-GenomeSpy materializes sample values in `SAMPLES` and omits `GENOTYPES`.
-With an explicit field list in a [leading `project`](../../transform/project.md#source-pruning),
-GenomeSpy skips building `SAMPLES` if the projection omits it. Include
-`SAMPLES` or a path such as `SAMPLES.sample1.GT` when the view needs per-sample
-values.
+GenomeSpy looks for `variants.vcf.gz.tbi`. Set `indexUrl` for a different
+location. For partitioned files, see [index URL templates](../multi-url.md#indexed-files).
 
-For partitioned VCF files, see [URL templates and multiple files](../multi-url.md#indexed-files).
+## Returned fields
 
-Small VCF files that do not need indexed region queries can also be loaded
-directly with the eager [`url` data source](../eager/genomic-formats.md#vcf).
+Each row represents one variant record. GenomeSpy uses the field names from
+[vcf-js](https://github.com/GMOD/vcf-js), including `CHROM`, `POS`, `ID`,
+`REF`, `ALT`, `QUAL`, `FILTER` and `INFO`. For a point at the variant's
+one-based `POS`, set [`offset`](../../genomic-coordinates.md#coordinate-counting)
+to 1.
+
+```json
+{
+  "encoding": {
+    "x": { "type": "locus", "chrom": "CHROM", "pos": "POS", "offset": 1 }
+  }
+}
+```
+
+GenomeSpy exposes sample calls in `SAMPLES` and omits `GENOTYPES`.
+Each sample ID points to its FORMAT fields. For example, the first value
+in `SAMPLES.TUMOR.GT` could be `"0/1"`.
+
+With an explicit field list in a
+[leading `project`](../../transform/project.md#source-pruning), the indexed
+reader can skip decoding sample calls. Include `SAMPLES` or the required
+path, such as `SAMPLES.TUMOR.GT`, to retain them.
 
 ## Parameters
 
@@ -33,9 +51,9 @@ SCHEMA VcfData
 
 ## Example
 
-The visualization below shows ClinVar variants loaded from a tabix-indexed VCF
-file and reshaped for a small-variant classification track. For a fuller
-explanation of the track, see [ClinVar Small-Variant Classifications](../../../examples/genomic-data/clinvar-variants.md).
+In the [ClinVar track](../../../examples/genomic-data/clinvar-variants.md),
+horizontal position comes from `CHROM` and `POS`. The track derives the
+classification shown by color and vertical position from `INFO.CLNSIG`.
 
 EXAMPLE examples/docs/examples/genomic-data/clinvar-variants.json height=130 spechidden
 

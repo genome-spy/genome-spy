@@ -1,7 +1,16 @@
 # Data source documentation
 
-Proposed follow-up to the page split in `3ea0fd1ce`. Keep the current routes,
-sidebar groups and example assets. Work from two common starting points.
+Completed on `codex/split-data-source-docs` after the page split and the
+Read Alignments rename. The five milestones below cover the documentation
+changes. Example assets, source behavior and public types are unchanged.
+
+The browser checks covered the indexed FASTA request threshold, filtering
+the five BigWig tracks to a single sample, and the fields and transforms in
+the BED, BigWig, ClinVar, HCC1954 and GENCODE examples. The earlier BAM
+compatibility policy in `d3c29d4b9` still applies. The reader changes tracked
+by #460 and #812 remain separate from this documentation work.
+
+The references address two common starting points.
 
 - **I have a file or a dataset.** Which declaration should I write, and what
   else do I need to serve alongside it?
@@ -112,7 +121,7 @@ and indexed retrieval.
 
 ### 1. Make source selection reliable
 
-Proposed commit `docs: guide readers from their data to a source`.
+Commit `docs: guide readers from their data to a source`.
 
 - Rewrite the three entry pages around the chooser and linked directories.
   Remove repeated introductory lists. Distinguish numeric `sequence` from
@@ -129,7 +138,7 @@ Proposed commit `docs: guide readers from their data to a source`.
 
 ### 2. Establish the format and field conventions
 
-Proposed commit `docs: clarify file parsing and genomic record fields`.
+Commit `docs: clarify file parsing and genomic record fields`.
 
 - Complete the BED and BigWig pilot. Order Loading and Parsing
   Files from one file and its field types through compression, lists,
@@ -147,7 +156,7 @@ Proposed commit `docs: clarify file parsing and genomic record fields`.
 
 ### 3. Standardize the remaining signal, sequence, alignment and guide references
 
-Proposed commit `docs: standardize lazy source setup and returned data`.
+Commit `docs: standardize lazy source setup and returned data`.
 
 | Sources | Highest priority for the content pass |
 | --- | --- |
@@ -170,7 +179,7 @@ anchors.
 
 ### 4. Connect multiple-file workflows
 
-Proposed commit `docs: clarify URL templates and index pairing`.
+Commit `docs: clarify URL templates and index pairing`.
 
 - In the multiple-file guide compare a fixed list, `urlsFromFile` and a
   template. Explain which inputs allow multiple resolved files, which require
@@ -185,7 +194,7 @@ Proposed commit `docs: clarify URL templates and index pairing`.
 
 ### 5. Document VCF and GFF3 compatibility
 
-Proposed commit `docs: explain VCF sample calls and nested GFF3 features in 1.x`.
+Commit `docs: explain VCF sample calls and nested GFF3 features in 1.x`.
 
 Keep both formats discoverable in the source directories. Reserve examples
 of their parser-specific structures for their own references. Keep visible
@@ -203,13 +212,13 @@ what can break in 2.0 without promising replacement fields or a migration API.
   transformed rows as overlapping marks can hide repeated data. The future
   hierarchy is undecided in [#460](https://github.com/genome-spy/genome-spy/issues/460).
 
-## Decisions and open questions
+## Decisions
 
 - Keep related formats together so readers can compare them directly. A page
   per discriminator would separate close alternatives and lengthen navigation.
   A single exhaustive capability matrix would duplicate the specification.
-- Check the BAM compatibility commitment separately before editing its
-  version guidance. The VCF and GFF3 proposals concern different records.
+- Keep the BAM compatibility guidance separate. The VCF and GFF3 proposals
+  concern different records.
 - If an example exposes a runtime defect, record it separately. Do not change
   loader behavior to fit the prose. Correct misleading generated descriptions
   at their source and rebuild affected artifacts.

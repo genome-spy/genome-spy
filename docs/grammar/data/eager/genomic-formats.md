@@ -106,10 +106,10 @@ EXAMPLE examples/docs/grammar/data/eager/bedpe.json height=160
 
 ## VCF
 
-[VCF](https://samtools.github.io/hts-specs/VCFv4.3.pdf) parsing is based on
-GMOD's [vcf-js](https://github.com/GMOD/vcf-js) library. Each VCF row produces
-an object with fields such as `CHROM`, `POS`, `ID`, `REF`, `ALT`, `QUAL`,
-`FILTER`, and `INFO`.
+Read an entire [VCF](https://samtools.github.io/hts-specs/VCFv4.3.pdf)
+when you need all variants, for example to draw links across chromosomes.
+No index is required. For regional queries on large files, see
+[indexed VCF](../lazy/vcf.md).
 
 !!! warning "Breaking changes to VCF sample calls expected in GenomeSpy 2.0"
 
@@ -119,25 +119,17 @@ an object with fields such as `CHROM`, `POS`, `ID`, `REF`, `ALT`, `QUAL`,
     `SAMPLES` may need updating in 2.0. See
     [issue #812](https://github.com/genome-spy/genome-spy/issues/812).
 
-VCF files can be loaded directly with the eager `url` data source:
-
 ```json
-{
-  "data": {
-    "url": "variants.vcf.gz",
-    "format": {
-      "type": "vcf"
-    }
-  }
-}
+{ "data": { "url": "variants.vcf.gz", "format": { "type": "vcf" } } }
 ```
 
-The format is inferred for URLs ending in `.vcf`, including compressed suffixes
-such as `.vcf.gz`.
+GenomeSpy recognizes `.vcf` and `.vcf.gz` URLs. Each row represents one
+variant record with the [same fields as indexed VCF](../lazy/vcf.md#returned-fields).
+Use `CHROM` and the one-based `POS` with `"offset": 1` to position a point.
 
-Eager loading downloads, decompresses, and parses the whole file. For large
-bgzip-compressed and tabix-indexed VCF files, use the lazy
-[VCF data source](../lazy/vcf.md) to retrieve only the visible genomic region.
+The [HCC1954 example](../../../examples/genomic-data/hcc1954-sv-cnv.md)
+reads the structural variant type from `INFO.SVTYPE[0]` and a named sample's
+genotype from `SAMPLES.wakhan_haplotagged.GT[0]`.
 
 ## FASTA
 
