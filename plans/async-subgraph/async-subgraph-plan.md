@@ -9,18 +9,25 @@ expensive transform, a branch, or a pipeline spanning several views. Ordinary
 operators stay synchronous. Placement is optional and the same specification
 must also work entirely on the main thread.
 
-**Pause after checkpoint 1b for a hands-on review.** Each checkpoint ends with a
+**Pause after checkpoint 2a for a hands-on review.** Each checkpoint ends with a
 working browser demo, a launch command and URL, a short exercise and a
 reviewable diff. Walk through the code and the demo together before deciding
 whether to continue, revise the design or stop. Revisit the remaining
 checkpoints after each review.
 
-| Checkpoint         | Try it                                                  | Decision                                          |
-| ------------------ | ------------------------------------------------------- | ------------------------------------------------- |
-| 1. Selected count  | Drag a brush while a real worker is busy.               | Is the boundary small enough to keep?             |
-| 2. Live histograms | Change placement and replace a layer mid-gesture.       | Can branches share inputs safely?                 |
-| 3. Long reads      | Pan and zoom through BAM loading and publication.       | Does moving the dataflow keep interaction smooth? |
-| 4. Distribution    | Run a standalone embed from a packed release candidate. | What should Core expose and support?              |
+At each checkpoint, record the experiment, evidence, decision and open questions
+in the [experiment journal](journal.md). Commit the implementation, tests and
+journal entry together after verification and review, before pausing for
+hands-on feedback.
+
+| Checkpoint        | Try it                                                  | Decision                                                    |
+| ----------------- | ------------------------------------------------------- | ----------------------------------------------------------- |
+| 1. Selected count | Drag a brush while a real worker is busy.               | Is the boundary small enough to keep?                       |
+| 2a. Placement     | Move the worker boundary in the count demo.             | Does each placement preserve progress and the final answer? |
+| 2b. Coherence     | Delay one of two selected histograms.                   | Which results must advance together?                        |
+| 2c. Live edits    | Replace a layer mid-gesture.                            | Can branches share inputs safely?                           |
+| 3. Long reads     | Pan and zoom through BAM loading and publication.       | Does moving the dataflow keep interaction smooth?           |
+| 4. Distribution   | Run a standalone embed from a packed release candidate. | What should Core expose and support?                        |
 
 The [investigation results](investigation.md) describe what the probes already
 established. [Execution and live views](execution.md) and
@@ -123,13 +130,58 @@ rendering or public APIs, revisit the cut before expanding it.
 Tentative commit
 `chore(core): prototype a worker branch for the selected count`.
 
-## Checkpoint 2. Edit a live histogram
+## Checkpoint 2a. Move the boundary
+
+Use the [count demo](http://127.0.0.1:5182/) and its launch command above. Keep
+the brush and final text formula local. Select the worker span in the
+development page. Recreate the embed on placement changes and preserve the
+brush. Keep the existing operator factories and the same input records in every
+mode.
+
+| Placement      | Main thread          | Worker               | Per-gesture exchange after setup     |
+| -------------- | -------------------- | -------------------- | ------------------------------------ |
+| Synchronous    | Filter and aggregate | None                 | None                                 |
+| Both           | Display              | Filter and aggregate | Brush out, count back                |
+| Aggregate only | Filter               | Aggregate            | Selected row indices out, count back |
+| Filter only    | Aggregate            | Filter               | Brush out, selected row indices back |
+
+**Build and verify**
+
+Support a single operator or a pair with at most one external parameter.
+Separate the input publication that changes with each gesture from the
+publication that owns the columns. For a local filter, use the pre-filter
+publication as the basis for accepting progress. A new basis must invalidate
+earlier results even when its rows are identical. Keep this rule explicit and
+limited to a filter that only selects rows.
+
+Send the backing table once per revision. Exchange only owned copies of row
+indices for each selection. Preserve the difference between selecting every row
+and selecting none. Show the index bytes in each direction and distinguish them
+from the initial table and scalar messages. Exercise both cases and
+noncontiguous selections on real operators.
+
+Drag continuously at 300 ms delay in each worker placement. After the first
+count, expect intermediate results and no blanking. Compare the final count
+against the synchronous result. Repeat with zero delay and a large input.
+Replace a dataset while an aggregate is pending in a graph test. Check that the
+old result is rejected and the replacement settles.
+
+The [placement results](journal.md#checkpoint-2a-move-the-boundary) compare the
+bytes exchanged for the same selection in all four modes.
+
+**Stop for review**
+
+Compare the diffs in Graph, the binding and the transport. Can the scheduling
+logic be isolated? How much work moves to the main thread in each case? Record
+what this experiment can demonstrate before generalizing it.
+
+Tentative commit `chore(core): compare worker placements in the brush demo`.
+
+## Checkpoint 2b. Coordinate two histograms
 
 Extend the page with
 [marginal histograms](../../examples/core/vertical-tracks/marginal-histograms.json).
-Run both selected layers in the worker. Delay one result to check whether the
-two selected distributions must advance together. Keep points, brushing and full
-distributions local.
+Keep points, brushing and full distributions local.
 
 ```text
 shared input ─┬─→ points and brush
@@ -137,45 +189,45 @@ shared input ─┬─→ points and brush
                        └─→ [ filter by brush → aggregate ] → selected bars
 ```
 
-**Try it**
+**Try it.** Delay one selected layer and drag continuously. Compare independent
+publication with advancing both selected distributions for the same brush.
+Include a downstream consumer of both a live value and a delayed result.
 
-Add buttons to remove, insert and recreate a selected layer in its mutable layer
+**Build and verify.** Extend the
+[binding tests](../../packages/core/src/data/columnarViewBinding.test.js) to
+cover scoped fields, the two selected distributions and a shared input. Use the
+same brush revision to coordinate compatible results across the two branches.
+Test unrelated changes and one failed branch. Preserve progress during sustained
+gestures and verify both final distributions against the synchronous result.
+Record the freshness and grouping policy in the execution notes.
+
+**Stop for review.** Decide whether grouping is necessary for the two displays,
+how to keep strict consumers from mixing revisions and how to avoid blocking
+unrelated branches.
+
+Tentative commit
+`chore(core): coordinate worker publications across histograms`.
+
+## Checkpoint 2c. Edit a live histogram
+
+Add buttons to remove, insert and recreate a selected layer in its mutable
 parent. Replace it under the same name while a delayed request is pending. Move
 the brush again. The new layer must reflect the latest brush and the other
-histogram must keep updating. Compare moving just `aggregate` with moving both
-operators. Measure how much data crosses the boundary on each gesture. Reuse the
-same operators in both placements.
+histogram must keep updating.
 
-**First check the input identity rule from 1b.** Moving only the aggregate
-leaves the filter on the host. Each brush then creates a new primary table.
-Applying the current replacement rule unchanged would blank the histogram and
-starve publication again. Track which source publication a selection came from
-separately from its row indices. Allow progress for compatible selections of the
-same source. A source swap must still reject earlier work.
-
-**Build and verify**
-
-Extend the
-[binding tests](../../packages/core/src/data/columnarViewBinding.test.js) and
+**Build and verify.** Extend the
 [mutation suite](../../packages/core/src/view/viewMutationApi.acid.test.js) for
 [ordered additions and removals](execution.md#3-mutate-the-existing-graph). Keep
-installed identities stable on reorder and retire them on removal. Check scoped
-fields, attaching a local consumer to worker output, shared source reuse,
-awaited transactions, rollback and last-owner cleanup. Deliver the removed
-layer's reply last. Suspend and resume its only consumer during a reply. Drag
-continuously with both placements, then replace the source while a request is
-active. Check for intermediate bars and compare both final distributions against
-the synchronous result. Record the observed ownership and readiness rules in
-Core's dataflow notes.
+installed identities stable on reorder and retire them on removal. Check
+attaching a local consumer to worker output, shared source reuse, awaited
+transactions, rollback and last-owner cleanup. Deliver the removed layer's reply
+last. Suspend and resume its only consumer during a reply. Record the ownership
+and readiness rules in Core's dataflow notes.
 
-**Stop for review**
+**Stop for review.** Inspect the lifetime of the shared input. Decide which
+additional edges and mutation cases deserve support before moving on to BAM.
 
-Inspect the edits and the lifetime of a shared input. Does the same boundary
-work across view instances? Is any complexity specific to this example? Decide
-which additional edges and mutation cases deserve support before expanding the
-protocol.
-
-Tentative commit `feat(core): support live edits to worker-backed histograms`.
+Tentative commit `chore(core): exercise live edits to worker-backed histograms`.
 
 ## Checkpoint 3. Pan through the long-read pileup
 

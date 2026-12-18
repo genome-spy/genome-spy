@@ -3,12 +3,24 @@
 Companion to the [implementation plan](async-subgraph-plan.md) and
 [execution contract](execution.md). Keep a module worker alive between updates.
 
-**First checkpoint only.** Let the development page create the worker. Install a
-fixed filter and aggregate, clone the input once, and exchange brush updates and
-count results with request IDs. Use the existing factories directly. Terminate
-the worker on disposal. The full command set below describes later experiments.
-Add extension and pruning for live edits, then window commands and packed
-transfers for BAM. Defer the package entry to checkpoint 4.
+**Checkpoints 1 and 2a.** The development page starts a worker and installs the
+chosen span on the first request. Its only possible operators are the example's
+interval filter and count aggregate. The host tracks one in-flight request by
+identity. The worker replies in order. Changing placement recreates the embed
+and terminates the worker.
+
+Clone the underlying table once per publication. When only one operator runs in
+the worker, the
+[selection transport](../../packages/core/async-demo/selection.js) sends
+physical row indices in facet and block order. Each transferred buffer owns a
+copy of the active indices. A missing vector means the entire physical block,
+while a zero-length vector means no rows. Reuse the receiving side's columns.
+Decode replies against the dispatched input before settling the graph, since
+settlement can start another request.
+
+The full command set below describes later experiments. Add extension and
+pruning for live edits, then window commands and packed transfers for BAM. Defer
+the package entry to checkpoint 4.
 
 ## Build the same operators in each context
 

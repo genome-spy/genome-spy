@@ -21,7 +21,7 @@ main {
 }
 header,
 form,
-.switch,
+.pipeline,
 .presets {
     display: flex;
     align-items: center;
@@ -53,12 +53,6 @@ form {
     gap: 16px 36px;
     border-bottom: 1px solid var(--line);
 }
-fieldset {
-    padding: 0;
-    border: none;
-    margin: 0;
-}
-legend,
 form > label,
 .presets > span,
 dt {
@@ -66,36 +60,27 @@ dt {
     font-size: 13px;
     color: var(--muted);
 }
-legend {
-    padding: 0;
+.pipeline {
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 12px 8px 0;
+    color: var(--muted);
+    font-size: 13px;
 }
-.switch {
+.pipeline span {
+    border-radius: 5px;
     background: #edf1f8;
-    padding: 3px;
-    border-radius: 9px;
-    gap: 0;
-    margin-top: 6px;
-}
-.switch input {
-    position: absolute;
-    opacity: 0;
-    width: 1px;
-    height: 1px;
-}
-.switch span {
-    display: block;
-    cursor: pointer;
-    padding: 6px 16px;
+    padding: 3px 8px;
     font-weight: 550;
-    font-size: 14px;
 }
-.switch input:checked + span {
-    background: var(--accent);
+.pipeline span.worker {
     color: white;
-    border-radius: 7px;
+    background: var(--accent);
 }
-.switch input:focus-visible + span {
-    outline: 2px solid #142945;
+.pipeline small {
+    font-size: 12px;
+    margin-left: 10px;
 }
 select,
 button {
@@ -109,7 +94,7 @@ button {
 }
 select {
     display: block;
-    width: 170px;
+    width: 192px;
     height: 39px;
     margin-top: 6px;
     color: #202d44;
@@ -134,7 +119,7 @@ input[type="range"] {
     accent-color: var(--accent);
 }
 #plot {
-    height: clamp(270px, 100vh - 510px, 490px);
+    height: clamp(270px, 100vh - 560px, 490px);
     position: relative;
     margin: 10px 16px 0;
 }
@@ -183,7 +168,7 @@ dl {
 }
 dl div {
     flex: 1;
-    min-width: 110px;
+    min-width: 105px;
 }
 dd {
     font-weight: 600;
@@ -211,7 +196,12 @@ dd {
     .presets button {
         padding: 6px 8px;
     }
+    .pipeline small {
+        flex-basis: 100%;
+        text-align: center;
+        margin: 0;
+    }
     select {
-        width: 125px;
+        width: 145px;
     }
 }

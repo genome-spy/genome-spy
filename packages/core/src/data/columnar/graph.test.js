@@ -261,6 +261,63 @@ test("continuous brush changes publish progress and run only the latest waiting 
     expect(value()).toBe(50);
 });
 
+test("a local filter can publish progress until its backing data changes", () => {
+    const graph = new Graph();
+    const source = graph.source("rows");
+    const brush = graph.parameter("brush", true);
+    const filter = graph.transform(
+        source,
+        {
+            name: "filter",
+            parameters: ["brush"],
+            run: (table, { brush }) =>
+                brush
+                    ? table
+                    : [
+                          {
+                              key: null,
+                              blocks: [
+                                  {
+                                      ...table[0].blocks[0],
+                                      selection: new Uint32Array(0),
+                                  },
+                              ],
+                          },
+                      ],
+        },
+        { parameters: { brush } }
+    );
+    const count = graph.transform(filter, {
+        name: "aggregate",
+        run() {
+            throw new Error("Unexpected host evaluation");
+        },
+    });
+    graph.defer(count, count, true);
+    const result = graph.collect(count, "count");
+    const rows = new Map([[source, input(1)]]);
+    const request = graph.settle({ sources: rows }).work.start;
+    const next = graph.settle({
+        parameters: new Map([[brush, false]]),
+        completion: { request, outcome: input(1) },
+    }).work.start;
+    expect(graph.read(result).status).toBe("ready");
+    expect(next.base).toBe(request.base);
+    expect(next.input.table[0].blocks[0].selection).toHaveLength(0);
+
+    // Re-publishing identical rows must still invalidate the selection in flight.
+    const replacement = graph.settle({
+        sources: rows,
+        completion: { request: next, outcome: input(0) },
+    }).work.start;
+    expect(graph.read(result).status).toBe("pending");
+    graph.settle({ completion: { request: replacement, outcome: input(0) } });
+    const settled = graph.read(result);
+    expect(
+        settled.status === "ready" && settled.snapshot.readRow(0).value
+    ).toBe(0);
+});
+
 test("replacing the input invalidates both the displayed count and in-flight work", () => {
     const { graph, source, brush, request, result, value } = deferredBranch();
     graph.settle({ completion: { request, outcome: input(10) } });

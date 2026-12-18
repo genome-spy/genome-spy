@@ -20,26 +20,15 @@
             </p>
             <section>
                 <form>
-                    <fieldset>
-                        <legend>Execution</legend>
-                        <div class="switch">
-                            <label
-                                ><input
-                                    name="mode"
-                                    value="worker"
-                                    type="radio"
-                                    checked
-                                /><span>Worker</span></label
-                            >
-                            <label
-                                ><input
-                                    name="mode"
-                                    value="main"
-                                    type="radio"
-                                /><span>Main thread</span></label
-                            >
-                        </div>
-                    </fieldset>
+                    <label
+                        >Worker placement
+                        <select id="placement">
+                            <option value="both">Filter + aggregate</option>
+                            <option value="aggregate">Aggregate only</option>
+                            <option value="filter">Filter only</option>
+                            <option value="main">Synchronous</option>
+                        </select>
+                    </label>
                     <label
                         >Input rows
                         <select id="rows">
@@ -61,12 +50,18 @@
                         />
                     </label>
                 </form>
+                <div class="pipeline">
+                    <span>Input</span> → <span id="filter">Filter</span> →
+                    <span id="aggregate">Aggregate</span> → <span>Text</span>
+                    <small>Blue steps run in the worker</small>
+                </div>
                 <div id="plot"></div>
                 <div class="presets">
                     <span>Set brush</span>
                     <button id="initial">Initial</button>
                     <button id="wide">Wide</button>
                     <button id="none">No matches</button>
+                    <button id="clear">Clear</button>
                     <strong id="status" role="status">Loading</strong>
                 </div>
                 <div id="error" role="alert"></div>
@@ -91,14 +86,22 @@
                         <dd id="sent">0</dd>
                     </div>
                     <div>
-                        <dt>Compute time</dt>
+                        <dt>Indices sent</dt>
+                        <dd id="out">—</dd>
+                    </div>
+                    <div>
+                        <dt>Indices received</dt>
+                        <dd id="in">—</dd>
+                    </div>
+                    <div>
+                        <dt>Worker time</dt>
                         <dd id="time">—</dd>
                     </div>
                 </dl>
                 <p>
-                    The worker finishes each count, then takes the latest brush
-                    position. Intermediate counts appeared while another update
-                    was waiting. Compute time excludes the artificial delay.
+                    Intermediate results appear while a newer brush is waiting.
+                    Index sizes cover the last completed update and exclude the
+                    initial table. Worker time excludes the artificial delay.
                 </p>
             </div>
         </main>

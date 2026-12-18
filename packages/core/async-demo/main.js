@@ -1,5 +1,6 @@
 /* global document, Worker, URL, fetch, structuredClone */
 import { GenomeSpy, intervalSelection, icon, favIcon } from "../src/index.js";
+import { applySelection, packSelection } from "./selection.js";
 
 /** @typedef {import("../src/data/columnar/graph.js").DeferredRequest} Request */
 /** @param {string} id */
@@ -9,14 +10,13 @@ document.querySelector('link[rel="icon"]').setAttribute("href", favIcon);
 
 const delay = /** @type {HTMLInputElement} */ (el("delay"));
 const rows = /** @type {HTMLSelectElement} */ (el("rows"));
-const mode = /** @type {HTMLInputElement} */ (
-    document.querySelector('[value="worker"]')
-);
+const placement = /** @type {HTMLSelectElement} */ (el("placement"));
 /** @type {Record<string, Parameters<typeof intervalSelection>[0]>} */
 const presets = {
     initial: { x: [2.5, 4], y: [-0.6, 0.6] },
     wide: { x: [0, 6], y: [-1, 1] },
     none: { x: [1, 2], y: [-1, -0.5] },
+    clear: { x: null, y: null },
 };
 
 /** @param {unknown} reason */
@@ -45,9 +45,18 @@ function startWorker(binding) {
                 (params.type === "filter" || params.type === "aggregate")
         )
         .toArray();
+    const localFilter = placement.value === "aggregate";
+    const localAggregate = placement.value === "filter";
+    const span = {
+        filter: localFilter ? undefined : filter.params,
+        aggregate: localAggregate ? undefined : aggregate.params,
+    };
     const complete = binding.defer(
-        filter.handle,
-        aggregate.handle,
+        {
+            first: localFilter ? aggregate.handle : filter.handle,
+            last: localAggregate ? filter.handle : aggregate.handle,
+            selectedInput: localFilter,
+        },
         onWorkChange,
         report
     );
@@ -57,6 +66,7 @@ function startWorker(binding) {
     /** @type {Request | undefined} */
     let active;
     let sentRevision = -1;
+    let sentBytes = 0;
     let sent = 0;
     let completed = 0;
     let intermediate = 0;
@@ -65,22 +75,29 @@ function startWorker(binding) {
     function onWorkChange({ start, pending }) {
         if (start) {
             active = start;
-            const { input, parameter } = start;
-            const sendTable = input.revision !== sentRevision;
+            const { input, base, parameter } = start;
+            const sendTable = base.revision !== sentRevision;
             try {
                 worker ??= createWorker();
-                worker.postMessage({
-                    filter: sent === 0 ? filter.params : undefined,
-                    aggregate: sent === 0 ? aggregate.params : undefined,
-                    table: sendTable ? input.table : undefined,
-                    brush: parameter.value,
-                    delay: delay.valueAsNumber,
-                });
+                const packed = localFilter
+                    ? packSelection(base.table, input.table)
+                    : undefined;
+                sentBytes = packed?.bytes ?? 0;
+                worker.postMessage(
+                    {
+                        span: sent === 0 ? span : undefined,
+                        table: sendTable ? base.table : undefined,
+                        selections: packed?.selections,
+                        brush: parameter?.value,
+                        delay: delay.valueAsNumber,
+                    },
+                    packed?.transfer ?? []
+                );
             } catch (error) {
                 dispose();
                 throw error;
             }
-            sentRevision = input.revision;
+            sentRevision = base.revision;
             if (sendTable) sent++;
         }
         el("pending").textContent = String(pending);
@@ -96,14 +113,31 @@ function startWorker(binding) {
         );
         instance.onmessage = ({ data }) => {
             const request = active;
+            let outcome = data.outcome;
+            try {
+                // Decode with this request's storage before settlement can start the next job.
+                if (outcome.status === "selection") {
+                    outcome = {
+                        status: "ready",
+                        table: applySelection(
+                            request.base.table,
+                            outcome.selections
+                        ),
+                    };
+                }
+            } catch (error) {
+                stop(error);
+                return;
+            }
+
             active = undefined;
             el("time").textContent = data.ms.toFixed(2) + " ms";
             try {
-                // Settlement may dispatch the next computation before returning.
-                if (data.outcome.status === "ready")
-                    el("error").textContent = "";
-                complete({ request, outcome: data.outcome });
-                if (data.outcome.status === "ready") {
+                el("out").textContent = sentBytes.toLocaleString() + " B";
+                el("in").textContent = data.bytes.toLocaleString() + " B";
+                if (outcome.status === "ready") el("error").textContent = "";
+                complete({ request, outcome });
+                if (outcome.status === "ready") {
                     el("completed").textContent = String(++completed);
                     if (active)
                         el("intermediate").textContent = String(++intermediate);
@@ -144,7 +178,7 @@ class CountDemo extends GenomeSpy {
 
     /** @param {import("../src/genomeSpy.js").BroadcastEventType} type @param {unknown} payload */
     broadcast(type, payload) {
-        if (type === "dataFlowBuilt" && mode.checked) {
+        if (type === "dataFlowBuilt" && placement.value !== "main") {
             this.disposeWorker = startWorker(
                 this.viewRoot.context.columnarBinding
             );
@@ -164,15 +198,32 @@ const original = await fetch(
 /** @type {CountDemo} */
 let demo;
 
+// Keep the same brush when comparing placements, including a cleared selection.
+/** @type {import("../src/types/selectionTypes.js").IntervalSelection["intervals"]} */
+let savedBrush = original.vconcat[1].params[0].value;
 async function show() {
+    if (demo?.viewRoot) {
+        const brush =
+            /** @type {import("../src/types/selectionTypes.js").IntervalSelection} */ (
+                demo.getParam("brush").getValue()
+            );
+        savedBrush = structuredClone(brush.intervals);
+    }
     demo?.destroy();
     el("plot").replaceChildren();
     el("error").textContent = "";
     el("status").textContent = "Loading";
     el("status").removeAttribute("data-busy");
-    for (const id of ["pending", "completed", "intermediate", "sent", "time"])
-        el(id).textContent = mode.checked && id !== "time" ? "0" : "—";
-    delay.disabled = !mode.checked;
+    const synchronous = placement.value === "main";
+    for (const id of ["filter", "aggregate"])
+        el(id).classList.toggle(
+            "worker",
+            placement.value === "both" || placement.value === id
+        );
+    for (const id of ["pending", "completed", "intermediate", "sent"])
+        el(id).textContent = synchronous ? "—" : "0";
+    for (const id of ["time", "in", "out"]) el(id).textContent = "—";
+    delay.disabled = synchronous;
     for (const button of document.querySelectorAll("button"))
         button.disabled = true;
 
@@ -181,6 +232,7 @@ async function show() {
     spec.padding = 10;
     spec.vconcat[0].name = "count";
     const points = spec.vconcat[1];
+    points.params[0].value = savedBrush;
     points.encoding.color = {
         condition: { param: "brush", value: "#0b8d7c" },
         value: "#376acb",
@@ -207,7 +259,7 @@ async function show() {
     if ((await current.launch()) && current === demo) {
         for (const button of document.querySelectorAll("button"))
             button.disabled = false;
-        if (!mode.checked) el("status").textContent = "Synchronous";
+        if (synchronous) el("status").textContent = "Synchronous";
     }
 }
 

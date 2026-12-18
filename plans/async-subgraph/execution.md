@@ -1,12 +1,12 @@
 # Execution and live views
 
-These are design options for the [four checkpoints](async-subgraph-plan.md). The
+These are design options for the [checkpoints](async-subgraph-plan.md). The
 section numbers below are local to this note. At the first checkpoint, use a
 fixed placement in the development page and only the single-output settlement
 path in section 2. Revisit the rest after trying the demo.
 
 - Use the dependency and ownership rules in sections 1 and 3 for the live
-  histograms. Keep the placement hook private.
+  histograms in 2b and 2c. Keep the placement hook private.
 - Evaluate publication groups and the display changes in section 4 with the
   long-read pileup.
 - Decide on embedding options and supported API guarantees at the packaging
@@ -86,10 +86,10 @@ not infer execution from layout ancestry or serialize callbacks into JSON.
 published result separately. Parameter changes can coalesce. A successful
 completion for the same table advances local descendants while the next request
 runs. No readout changes are needed for this isolated branch. A new table, even
-with identical rows, breaks continuity in this prototype. The next cut needs to
-distinguish a derived selection from a new source revision. Track source
-identity and selection revision separately. Verify that the inputs really differ
-only in selection before allowing progressive publication.
+with identical rows, breaks continuity in this prototype. Checkpoint 2a
+distinguishes the selection from its input publication. A filter may select
+different rows on every gesture without changing the table that owns the
+columns.
 
 **Before composing branches**, test a consumer that depends on both a worker
 result and the live brush. Avoid evaluating a join as if the two inputs came

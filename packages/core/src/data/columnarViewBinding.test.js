@@ -402,8 +402,7 @@ test("a failed first worker dispatch leaves a synchronous sibling live", async (
                     )
                     .toArray();
                 binding.defer(
-                    filter.handle,
-                    aggregate.handle,
+                    { first: filter.handle, last: aggregate.handle },
                     ({ start }) => {
                         if (start) throw new Error("transport unavailable");
                     },

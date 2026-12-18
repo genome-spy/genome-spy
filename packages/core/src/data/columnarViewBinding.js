@@ -197,13 +197,20 @@ export default class ColumnarViewBinding {
 
     /**
      * @internal Development hook for the single-output worker experiment.
-     * @param {Handle} first
-     * @param {Handle} last
+     * @param {{first:Handle, last:Handle, selectedInput?: boolean}} span
      * @param {(change: import("./columnar/graph.js").WorkChange) => void} onWorkChange
      * @param {(error: unknown) => void} onError
      */
-    defer(first, last, onWorkChange, onError) {
-        this.#graph.defer(first, last);
+    defer({ first, last, selectedInput }, onWorkChange, onError) {
+        if (selectedInput) {
+            const [, primary] = this.#graph.primaryPath(first);
+            const spec = this.#transformOrigins.get(primary)?.spec;
+            if (spec?.type !== "filter" || !("param" in spec))
+                throw new Error(
+                    "Expected a selection filter before the worker span."
+                );
+        }
+        this.#graph.defer(first, last, selectedInput);
         this.#deferred = { output: last, onWorkChange, onError };
         return (
             /** @type {import("./columnar/graph.js").Completion} */ completion

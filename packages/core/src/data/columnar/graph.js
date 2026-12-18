@@ -19,10 +19,10 @@ import { snapshot } from "./collector.js";
 /** @typedef {{status: "ready", table: Table} | {status: "failed", error: unknown} | typeof pending} SourceUpdate */
 /** @typedef {Readonly<{status: "ready", snapshot: Snapshot}> | Failure | typeof pending} CollectorState */
 /** @typedef {Readonly<{publication: PublishedValue} & ({status: "ready"} | Failure | typeof pending)>} ValueState */
-/** @typedef {Readonly<{input: Publication, parameter: ParameterValue}>} DeferredRequest */
+/** @typedef {Readonly<{input: Publication, base: Publication, parameter?: ParameterValue}>} DeferredRequest */
 /** @typedef {Exclude<SourceUpdate, typeof pending>} Outcome */
 /** @typedef {{request: DeferredRequest, outcome: Outcome} | {fatal: unknown}} Completion */
-/** @typedef {{primary: Handle, parameter: Handle, output: Handle, active?: DeferredRequest, latest?: DeferredRequest, reply?: Outcome, result: Result} | {output: Handle, failure: Failure}} Boundary */
+/** @typedef {{primary: Handle, base: Handle, parameter?: Handle, output: Handle, active?: DeferredRequest, latest?: DeferredRequest, reply?: Outcome, result: Result} | {output: Handle, failure: Failure}} Boundary */
 /** @typedef {{start?: DeferredRequest, pending: number}} WorkChange */
 /** @typedef {Readonly<{work?: WorkChange, collectors: ReadonlyMap<Handle, CollectorState>, values: ReadonlyMap<Handle, ValueState>, replays: ReadonlyMap<Handle, number | null>}>} Settlement */
 /** @typedef {{kind: "source", result: Result}} Source */
@@ -124,12 +124,13 @@ export class Graph {
     }
 
     /**
-     * Prototype one linear span with one external parameter. Keep its original
-     * edges for ownership and diagnostics. Only evaluation takes the shortcut.
+     * Bind one or two consecutive operators. For an input that only selects
+     * rows, use the pre-selection publication to decide which replies can publish.
      * @param {Handle} first
      * @param {Handle} last
+     * @param {boolean} [selectedInput]
      */
-    defer(first, last) {
+    defer(first, last, selectedInput = false) {
         const start = this.#requireRelation(first);
         const end = this.#requireRelation(last);
         if (
@@ -137,11 +138,20 @@ export class Graph {
             this.#revision ||
             start.kind !== "transform" ||
             end.kind !== "transform" ||
-            end.primary !== first ||
-            start.parameters.length !== 1 ||
-            end.parameters.length ||
-            !this.#parameters.has(start.parameters[0][1]) ||
-            [start, end].some(
+            (first !== last && end.primary !== first)
+        ) {
+            throw new Error(
+                "Expected one fixed span of one or two transforms before settlement."
+            );
+        }
+
+        const span = first === last ? [start] : [start, end];
+        const params = span.flatMap((node) => node.parameters);
+        const parameter = params[0]?.[1];
+        if (
+            params.length > 1 ||
+            (parameter && !this.#parameters.has(parameter)) ||
+            span.some(
                 (node) =>
                     node.sides.length ||
                     node.deferred ||
@@ -150,12 +160,21 @@ export class Graph {
             )
         ) {
             throw new Error(
-                "Expected one fixed pair of transforms with a single external parameter before settlement."
+                "Deferred transforms require a single input and at most one external parameter."
             );
         }
+        let base = start.primary;
+        if (selectedInput) {
+            const selection = this.#requireRelation(base);
+            if (selection.kind !== "transform")
+                throw new Error("Expected an upstream selection transform.");
+            base = selection.primary;
+        }
+
         this.#boundary = {
             primary: start.primary,
-            parameter: start.parameters[0][1],
+            base,
+            parameter,
             output: last,
             result: pending,
         };
@@ -479,8 +498,8 @@ export class Graph {
 
     /**
      * Sample the latest parameter whenever the worker becomes free. A completed
-     * table can advance the local branch during a gesture. A new input table,
-     * unlike a new parameter, invalidates the entire previous publication.
+     * table can advance the branch across changes to parameters or the row
+     * selection. Replacing the underlying publication invalidates earlier work.
      * @param {Boundary} boundary
      * @param {Evaluation} evaluation
      * @returns {Result}
@@ -489,23 +508,27 @@ export class Graph {
         if ("failure" in boundary) return boundary.failure;
 
         const input = this.#evaluate(boundary.primary, evaluation);
+        const base = this.#evaluate(boundary.base, evaluation);
         const parameter = this.#parameters.get(boundary.parameter);
         const { active, latest, reply } = boundary;
         const { revision } = evaluation;
 
-        if (input.status !== "ready") {
+        if (input.status !== "ready" || base.status !== "ready") {
             boundary.latest = undefined;
             boundary.result = pending;
         } else if (latest?.input !== input || latest.parameter !== parameter) {
-            boundary.latest = { input, parameter };
-            if (latest?.input !== input || boundary.result.status === "failed")
+            boundary.latest = { input, base, parameter };
+            if (latest?.base !== base || boundary.result.status === "failed")
                 boundary.result = pending;
         }
 
         if (reply) {
             boundary.active = undefined;
             boundary.reply = undefined;
-            if (active.input === input && reply.status === "ready") {
+            if (
+                active.base === boundary.latest?.base &&
+                reply.status === "ready"
+            ) {
                 boundary.result = { ...reply, revision };
             } else if (
                 active === boundary.latest &&
