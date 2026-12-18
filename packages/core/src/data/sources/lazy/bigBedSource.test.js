@@ -305,6 +305,7 @@ describe("BigBedSource", () => {
             data: {
                 lazy: {
                     type: "bigbed",
+                    metadataParam: "stats",
                     url: {
                         template:
                             "https://example.org/spec/features/{sample}.bb",
@@ -341,6 +342,11 @@ describe("BigBedSource", () => {
         const readout = view.getDataReadout();
 
         await source.requestInterval([90, 110]);
+        expect(source.paramRuntime.getValue("stats")).toEqual({
+            rowCount: 2,
+            fileCount: 1,
+            windowSpan: 20,
+        });
         const rows = Array.from(readout.getData());
         expect(rows).toMatchObject([
             {
@@ -401,11 +407,18 @@ describe("BigBedSource", () => {
         expect(readout.getItemCount()).toBe(0);
         expect(readout.dataRevision).toBe(revision);
         expect(source.getLoadedDomain()).toEqual([20, 30]);
+        expect(source.paramRuntime.getValue("stats")).toEqual({
+            rowCount: 0,
+            fileCount: 1,
+            windowSpan: 10,
+        });
     });
 
     it("loads multiple descriptors and tags parsed rows", async () => {
+        const setSourceMetadata = vi.fn();
         const source = new BigBedSource(
             {
+                metadataParam: "stats",
                 type: "bigbed",
                 debounceMode: "domain",
                 url: {
@@ -414,7 +427,7 @@ describe("BigBedSource", () => {
                     field: "sample",
                 },
             },
-            /** @type {any} */ (createViewStub())
+            /** @type {any} */ ({ ...createViewStub(), setSourceMetadata })
         );
         const collector = readoutForSource(source, { acceptColumns: false });
         /**
@@ -451,6 +464,11 @@ describe("BigBedSource", () => {
             },
         ]);
         expect(readinessAtCompletion).toEqual([true]);
+        expect(setSourceMetadata).toHaveBeenCalledWith({
+            rowCount: 2,
+            fileCount: 2,
+            windowSpan: 100,
+        });
     });
 
     it("skips failed template URLs when configured", async () => {

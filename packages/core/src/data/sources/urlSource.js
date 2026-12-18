@@ -307,7 +307,7 @@ export default class UrlSource extends DataSource {
 
         // Finish failed/empty streams too, but never retry completion if it throws.
         try {
-            this.complete(!error, error, encodeCategories);
+            this.complete({ successful: !error, error, encodeCategories });
         } catch (cause) {
             error ??= cause;
         }

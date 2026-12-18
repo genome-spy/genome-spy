@@ -13,8 +13,22 @@ export function bamMetadata(chunks, windowSpan) {
             stats.cigarOpCount += record.num_cigar_ops;
         }
     }
-    return Object.freeze(stats);
+    return stats;
 }
+
+/** @param {import("../../spec/data.js").LazyDataParams["type"]} type */
+function initialMetadata(type) {
+    switch (type) {
+        case "bam":
+            return bamMetadata([], 0);
+        case "bigbed":
+            return { rowCount: 0, fileCount: 0, windowSpan: 0 };
+        default:
+            throw new Error("Unsupported metadata source: " + type);
+    }
+}
+
+/** @typedef {ReturnType<typeof initialMetadata>} SourceMetadata */
 
 /**
  * Reserve the name before view expressions bind, without loading the reader.
@@ -22,7 +36,7 @@ export function bamMetadata(chunks, windowSpan) {
  * @param {import("../../paramRuntime/viewParamRuntime.js").default} runtime
  */
 export function bindMetadata(data, runtime) {
-    if (!data || !("lazy" in data) || data.lazy.type !== "bam") return;
+    if (!data || !("lazy" in data) || !("metadataParam" in data.lazy)) return;
     const name = data.lazy.metadataParam;
     if (name === undefined) return;
 
@@ -30,7 +44,10 @@ export function bindMetadata(data, runtime) {
         if (typeof name !== "string" || name === "datum") {
             throw new Error("Expected a parameter name other than datum.");
         }
-        return runtime.registerSourceParam(name, bamMetadata([], 0));
+        return runtime.registerSourceParam(
+            name,
+            Object.freeze(initialMetadata(data.lazy.type))
+        );
     } catch (error) {
         throw annotateSpecError(
             error,

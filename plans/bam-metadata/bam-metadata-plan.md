@@ -73,3 +73,44 @@ to the scheduler, graph, renderers or existing specs.
    unnecessary abstractions and overlapping tests, then repeat affected checks.
    Commit worthwhile changes separately. Keep the plan for review until merge
    preparation.
+
+## Extending metadata to other lazy sources
+
+The BAM implementation and both reviews are complete. Extend the same
+declaration, scope and transaction rules to other primary genomic sources. Keep
+a stable shape per format, including an initial zero/false/empty snapshot. Use
+the existing ready publication in `data/sources/dataSource.js` to write opted-in
+statistics and submit data in the same parameter transaction. Source code
+supplies format-specific fields synchronously. Count rows using lengths of
+published blocks or chunks, and derive span from accepted coverage. Keep the
+graph, renderers, and unrelated views independent of these fields. Only the
+declaring primary source can supply metadata. Preserve the BAM shape. As with
+the existing Vega-style expression approach, users can gate expensive transforms
+immediately. Aggregating after publication would be too late. Exclude FASTA,
+2bit, generated sources and an exact BigWig reduction level.
+
+Each milestone extends specification JSDoc and the Core minor change note. No
+migration is required. Verify with the existing source and binding suites.
+
+1. `feat(core): publish BigBed window counts` — share atomic publication with
+   BAM. Verify column and row counts, multi-file inputs and empty results. Count
+   URL descriptors separately from the packed output files.
+2. `feat(core): publish Tabix window counts` — expose row and file counts for
+   TSV, GFF3 and VCF. Add separate GFF3 feature line counts before nesting, and
+   VCF sample counts in descriptor order from headers. Verify real indexed
+   fixtures, including nested annotations as in the GENCODE spec.
+3. `feat(core): publish Figwig bin metadata` — include bin size, summary use and
+   track count for foreground and background publication. Check prefetch, empty
+   selection and raw/summary queries.
+4. `feat(core): publish BigWig summary counts` — count summary files from reader
+   results. Verify mixed raw/summary and single-file results. Leave actual
+   reduction level as a TODO until the reader reports it.
+5. `feat(core): publish Hi-C tile metadata` — report bin size, normalization,
+   published tile and cell counts, including cached reads and missing tiles.
+6. `feat(core): publish HiGlass tile metadata` — report zoom level, bin size,
+   tile and cell counts, including mirrored positions. Check the resolution used
+   by displays such as the SELL contact map overlay.
+
+Run focused tests, Core type and schema checks, dataflow boundaries and release
+checks. Review the combined change independently, especially cancellation,
+atomicity, side inputs, and cost for opted-out sources.

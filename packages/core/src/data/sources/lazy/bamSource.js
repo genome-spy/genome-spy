@@ -163,15 +163,13 @@ export default class BamSource extends IntervalUrlSource {
             : chunks.map(({ records }) =>
                   records.map(() => materializeRow(block, row++))
               );
-        if (this.params.metadataParam === undefined)
-            return this.publishData(data, interval);
-
-        // Immediate derived parameters must settle before the first filter pass.
-        const metadata = bamMetadata(chunks, interval[1] - interval[0]);
-        this.paramRuntime.runInTransaction(() => {
-            this.view.setSourceMetadata(metadata);
-            this.publishData(data, interval);
-        });
+        this.publishData(
+            data,
+            interval,
+            this.params.metadataParam === undefined
+                ? undefined
+                : bamMetadata(chunks, interval[1] - interval[0])
+        );
     }
 }
 

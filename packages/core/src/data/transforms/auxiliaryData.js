@@ -61,9 +61,9 @@ export function getAuxiliaryDataInput(params) {
                 params
             );
         const { lazy } = lookup.from.data;
-        if (lazy.type === "bam" && lazy.metadataParam !== undefined) {
+        if ("metadataParam" in lazy && lazy.metadataParam !== undefined) {
             throw new Error(
-                "metadataParam requires the view's main BAM source."
+                "metadataParam requires the view's main data source."
             );
         }
         return {

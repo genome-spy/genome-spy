@@ -700,6 +700,13 @@ export interface BigBedData extends DebouncedData {
     type: "bigbed";
 
     /**
+     * Name a read-only parameter reporting the last published window's
+     * `rowCount` before transforms, `fileCount` (loaded files) and
+     * `windowSpan` in bp including prefetch. All counts start at zero.
+     */
+    metadataParam?: string;
+
+    /**
      * Which channel's scale domain to monitor.
      *
      * __Default value:__ `"x"`

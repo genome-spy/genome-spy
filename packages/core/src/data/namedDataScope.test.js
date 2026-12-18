@@ -369,7 +369,7 @@ describe("derived named datasets", () => {
 
         const { dataSource } = context.dataFlow.findNamedDataSource("labels");
         dataSource.reset();
-        dataSource.complete(false);
+        dataSource.complete({ successful: false });
         await view.paramRuntime.whenPropagated();
         expect(genes.getDataReadout().isPublicationReady()).toBe(false);
 
