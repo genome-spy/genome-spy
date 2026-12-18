@@ -629,14 +629,18 @@ describe("BamSource", () => {
         return decoded;
     }
 
+    const metadataSource = /** @type {const} */ ({
+        type: "bam",
+        url: "reads.bam",
+        metadataParam: "bam",
+    });
+
     test("publishes the matching BAM statistics before a derived filter runs", async () => {
         const decoded = useBamRecord();
         const [record] = records;
         const { view } = await createHeadlessEngine({
             assembly: "hg38",
-            data: {
-                lazy: { type: "bam", url: "reads.bam", metadataParam: "bam" },
-            },
+            data: { lazy: metadataSource },
             params: [{ name: "detail", expr: "bam.totalBases < 4" }],
             transform: [
                 { type: "project", fields: ["chrom", "start"] },
@@ -669,11 +673,13 @@ describe("BamSource", () => {
         });
 
         // A late parameter update would briefly admit both reads or hide the singleton.
-        const published = vi.fn(() => [
-            api.getValue(),
-            Array.from(readout.getData()).length,
-        ]);
-        onTestFinished(readout.observe(published));
+        /** @type {unknown[]} */
+        const published = [];
+        onTestFinished(
+            readout.observe(() =>
+                published.push([api.getValue(), readout.getItemCount()])
+            )
+        );
         records = [record, record];
         await source.requestInterval([90, 150]);
         expect(Object.isFrozen(api.getValue())).toBe(true);
@@ -683,25 +689,21 @@ describe("BamSource", () => {
         records = [];
         await source.requestInterval([200, 300]);
 
-        expect(published.mock.results.map((result) => result.value)).toEqual([
-            [
-                {
-                    readCount: 2,
-                    totalBases: 4,
-                    cigarOpCount: 6,
-                    windowSpan: 60,
-                },
-                0,
-            ],
-            [
-                {
-                    readCount: 1,
-                    totalBases: 2,
-                    cigarOpCount: 3,
-                    windowSpan: 45,
-                },
-                1,
-            ],
+        const pair = {
+            readCount: 2,
+            totalBases: 4,
+            cigarOpCount: 6,
+            windowSpan: 60,
+        };
+        const single = {
+            readCount: 1,
+            totalBases: 2,
+            cigarOpCount: 3,
+            windowSpan: 45,
+        };
+        expect(published).toEqual([
+            [pair, 0],
+            [single, 1],
             [{ ...empty, windowSpan: 100 }, 0],
         ]);
         expect(decoded).toEqual([]);
@@ -714,15 +716,7 @@ describe("BamSource", () => {
                 transform: [
                     {
                         type: "coordinateLookup",
-                        from: {
-                            data: {
-                                lazy: {
-                                    type: "bam",
-                                    url: "reads.bam",
-                                    metadataParam: "bam",
-                                },
-                            },
-                        },
+                        from: { data: { lazy: metadataSource } },
                         key: "start",
                         values: ["end"],
                     },

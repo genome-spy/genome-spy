@@ -1,8 +1,19 @@
 import { annotateSpecError } from "../../utils/specError.js";
 
-/** @param {number} windowSpan */
-export function bamMetadata(windowSpan) {
-    return { readCount: 0, totalBases: 0, cigarOpCount: 0, windowSpan };
+/**
+ * @param {import("./lazy/bamSource.js").ReadChunk[]} chunks
+ * @param {number} windowSpan
+ */
+export function bamMetadata(chunks, windowSpan) {
+    const stats = { readCount: 0, totalBases: 0, cigarOpCount: 0, windowSpan };
+    for (const { records } of chunks) {
+        stats.readCount += records.length;
+        for (const record of records) {
+            stats.totalBases += record.seq_length;
+            stats.cigarOpCount += record.num_cigar_ops;
+        }
+    }
+    return Object.freeze(stats);
 }
 
 /**
@@ -10,18 +21,16 @@ export function bamMetadata(windowSpan) {
  * @param {import("../../spec/data.js").Data | undefined} data
  * @param {import("../../paramRuntime/viewParamRuntime.js").default} runtime
  */
-export function registerSourceMetadata(data, runtime) {
+export function bindMetadata(data, runtime) {
     if (!data || !("lazy" in data) || data.lazy.type !== "bam") return;
-    const { metadataParam } = data.lazy;
-    if (metadataParam === undefined) return;
+    const name = data.lazy.metadataParam;
+    if (name === undefined) return;
+
     try {
-        if (typeof metadataParam !== "string" || metadataParam === "datum") {
+        if (typeof name !== "string" || name === "datum") {
             throw new Error("Expected a parameter name other than datum.");
         }
-        return runtime.registerSourceParam(
-            metadataParam,
-            Object.freeze(bamMetadata(0))
-        );
+        return runtime.registerSourceParam(name, bamMetadata([], 0));
     } catch (error) {
         throw annotateSpecError(
             error,
