@@ -9,7 +9,7 @@ expensive transform, a branch, or a pipeline spanning several views. Ordinary
 operators stay synchronous. Placement is optional and the same specification
 must also work entirely on the main thread.
 
-**Pause after checkpoint 2c for a hands-on review.** Each checkpoint ends with a
+**Pause after checkpoint 2d for a hands-on review.** Each checkpoint ends with a
 working browser demo, a launch command and URL, a short exercise and a
 reviewable diff. Walk through the code and the demo together before deciding
 whether to continue, revise the design or stop. Revisit the remaining
@@ -26,6 +26,7 @@ hands-on feedback.
 | 2a. Placement     | Move the worker boundary in the count demo.             | Does each placement preserve progress and the final answer? |
 | 2b. Coherence     | Delay one of two selected histograms.                   | Which results must advance together?                        |
 | 2c. Live edits    | Replace a layer mid-gesture.                            | Can branches share inputs safely?                           |
+| 2d. Async join    | Delay one branch of a lookup on the main thread.        | Can the display advance without mixing revisions?           |
 | 3. Long reads     | Pan and zoom through BAM loading and publication.       | Does moving the dataflow keep interaction smooth?           |
 | 4. Distribution   | Run a standalone embed from a packed release candidate. | What should Core expose and support?                        |
 
@@ -263,6 +264,53 @@ and readiness rules in Core's dataflow notes.
 additional edges and mutation cases deserve support before moving on to BAM.
 
 Tentative commit `chore(core): exercise live edits to worker-backed histograms`.
+
+## Checkpoint 2d. Join a delayed result on the main thread
+
+The 2c review reproduced a wrong answer when a live parameter and its delayed
+copy met again. A paired worker also lost synchronization when demand diverged.
+Separate when work finishes from where it runs. Defer the multi-worker grouping
+proposal in [execution](execution.md) and try a single async operator first.
+
+```text
+points → brush filter ┬→ delayed aggregate → publish → progress label
+                      │                         └→ side table ┐
+                      └→ live aggregate → live label          │
+                                        └→ lookup ←───────────┘
+                                             └→ comparison
+```
+
+**Try it.** Drag continuously with a delay, then stop. Compare live and delayed
+counts. Add or remove a progress label while the operation runs. Keep the
+lookup installed. Waiting for its first current result during insertion could
+starve the mutation queue. Check that the join waits even when two different
+selections yield equal counts. Include an empty selection.
+
+**Build and verify.** Reuse the existing private dispatch and completion hooks
+in [the binding](../../packages/core/src/data/columnarViewBinding.js) with
+a promise and a controllable delay. Keep timers and I/O out of
+[Graph](../../packages/core/src/data/columnar/graph.js). Preserve logical
+dependencies through named datasets and side inputs. Keep one active request
+and replace only the waiting request. Carry progress through single-input
+transforms that depend solely on the displayed table. Gate joins, live
+parameters on current inputs. Reject downstream `values` for now. Its consumers
+can otherwise read the last value when the producer is pending. A conservative
+wait can delay a safe join with static metadata. Measure the complexity before
+refining it.
+
+Exercise the real binding, scoped brush, named table, lookup and mutation API.
+Check a late reply, source replacement, a changing parameter reached twice,
+cache reuse, current failure and recovery, and uninterrupted sibling updates.
+Compare settled results to synchronous execution. Recheck the existing worker
+examples. Record evidence and limits in the journal. Keep the experiment out of
+the grammar, public API and renderer.
+
+**Stop for review.** Decide whether a worker can run the same graph with these
+semantics. Before moving a branching pipeline, require explicit exports for
+interior consumers and reject overlapping placements. Leave arbitrary worker
+coordination and GPU or server integration for later experiments.
+
+Tentative commit `chore(core): exercise asynchronous dependencies through a lookup`.
 
 ## Checkpoint 3. Pan through the long-read pileup
 
