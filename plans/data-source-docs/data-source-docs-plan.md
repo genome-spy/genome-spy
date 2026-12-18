@@ -1,8 +1,22 @@
 # Data source documentation
 
-Completed on `codex/split-data-source-docs` after the page split and the
-Read Alignments rename. The five milestones below cover the documentation
-changes. Example assets, source behavior and public types are unchanged.
+All five milestones and the review follow-up are complete. The split kept
+the eager and lazy overview URLs. The BAM page is now Read Alignments.
+The loader implementations and public types are unchanged.
+
+## Final review
+
+- Corrected the documented BAM window and the source-specific debounce
+  defaults. The GFF3 example and its browser test now set `debounce` because
+  the legacy `debounceDomainChange` option has no effect.
+- Clarified which readers attach template fields and when a failed download
+  or file open can be skipped. A later range read can still fail a window.
+- Replaced repeated example headings on grouped pages with descriptive
+  headings so HTML and exported Markdown agree. Retained the grouped
+  parameter IDs and redirected legacy bookmarks for moved sections.
+- Verified all 60 original heading targets, including the 14 lazy parameter
+  links, and all 16 Playground example references. The site build, focused
+  tests and GFF3 browser tests passed.
 
 The browser checks covered the indexed FASTA request threshold, filtering
 the five BigWig tracks to a single sample, and the fields and transforms in
@@ -117,7 +131,7 @@ finer detail. Keep the example and attribution together after the parameter
 block. Use the FASTA pair to illustrate the choice between whole sequences
 and indexed retrieval.
 
-## Implementation sequence
+## Completed milestones
 
 ### 1. Make source selection reliable
 
