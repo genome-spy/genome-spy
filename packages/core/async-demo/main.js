@@ -1,8 +1,7 @@
-/* global document, Worker, URL, fetch, structuredClone */
+/* global document, fetch, structuredClone */
 import { GenomeSpy, intervalSelection, icon, favIcon } from "../src/index.js";
-import { applySelection, packSelection } from "./selection.js";
+import { createSpanWorker, findSpan } from "./spanWorker.js";
 
-/** @typedef {import("../src/data/columnar/graph.js").DeferredRequest} Request */
 /** @param {string} id */
 const el = (id) => document.getElementById(id);
 el("icon").setAttribute("src", icon);
@@ -31,145 +30,58 @@ function report(reason) {
  */
 function startWorker(binding) {
     // Resolve the authored span only after the binding has wired the scoped brush.
-    const nodes = binding
+    const view = binding
         .debugNodes()
-        .filter(
-            (node) => node.view?.name === "count" && node.kind === "transform"
-        );
-    const [filter, aggregate] = nodes
-        .filter(
-            ({ params }) =>
-                params &&
-                typeof params === "object" &&
-                "type" in params &&
-                (params.type === "filter" || params.type === "aggregate")
-        )
-        .toArray();
+        .find((node) => node.view?.name === "count").view;
+    const { filter, aggregate } = findSpan(binding, view);
     const localFilter = placement.value === "aggregate";
     const localAggregate = placement.value === "filter";
     const span = {
         filter: localFilter ? undefined : filter.params,
         aggregate: localAggregate ? undefined : aggregate.params,
     };
-    const complete = binding.defer(
-        {
-            first: localFilter ? aggregate.handle : filter.handle,
-            last: localAggregate ? filter.handle : aggregate.handle,
-            selectedInput: localFilter,
-        },
-        onWorkChange,
-        report
-    );
-    /** @type {Worker} */
-    let worker;
-
-    /** @type {Request | undefined} */
-    let active;
-    let sentRevision = -1;
-    let sentBytes = 0;
-    let sent = 0;
+    const last = localAggregate ? filter.handle : aggregate.handle;
     let completed = 0;
     let intermediate = 0;
-
-    /** @param {import("../src/data/columnar/graph.js").WorkChange} change */
-    function onWorkChange({ start, pending }) {
-        if (start) {
-            active = start;
-            const { input, base, parameter } = start;
-            const sendTable = base.revision !== sentRevision;
-            try {
-                worker ??= createWorker();
-                const packed = localFilter
-                    ? packSelection(base.table, input.table)
-                    : undefined;
-                sentBytes = packed?.bytes ?? 0;
-                worker.postMessage(
-                    {
-                        span: sent === 0 ? span : undefined,
-                        table: sendTable ? base.table : undefined,
-                        selections: packed?.selections,
-                        brush: parameter?.value,
-                        delay: delay.valueAsNumber,
-                    },
-                    packed?.transfer ?? []
-                );
-            } catch (error) {
-                dispose();
-                throw error;
-            }
-            sentRevision = base.revision;
-            if (sendTable) sent++;
+    let pending = 0;
+    const runner = createSpanWorker(span, (reply, stats) => {
+        if (stats) {
+            el("time").textContent = stats.ms.toFixed(2) + " ms";
+            el("out").textContent = stats.sentBytes.toLocaleString() + " B";
+            el("in").textContent = stats.receivedBytes.toLocaleString() + " B";
         }
-        el("pending").textContent = String(pending);
-        el("sent").textContent = String(sent);
-        el("status").toggleAttribute("data-busy", pending > 0);
-        el("status").textContent = pending ? "Counting…" : "Ready";
-    }
-
-    function createWorker() {
-        const instance = new Worker(
-            new URL("./countWorker.js", import.meta.url),
-            { type: "module" }
-        );
-        instance.onmessage = ({ data }) => {
-            const request = active;
-            let outcome = data.outcome;
-            try {
-                // Decode with this request's storage before settlement can start the next job.
-                if (outcome.status === "selection") {
-                    outcome = {
-                        status: "ready",
-                        table: applySelection(
-                            request.base.table,
-                            outcome.selections
-                        ),
-                    };
-                }
-            } catch (error) {
-                stop(error);
-                return;
+        const ready = "outcome" in reply && reply.outcome.status === "ready";
+        if (ready) el("error").textContent = "";
+        try {
+            binding.completeDeferred(new Map([[last, reply]]));
+            if (ready) {
+                el("completed").textContent = String(++completed);
+                if (pending)
+                    el("intermediate").textContent = String(++intermediate);
             }
-
-            active = undefined;
-            el("time").textContent = data.ms.toFixed(2) + " ms";
-            try {
-                el("out").textContent = sentBytes.toLocaleString() + " B";
-                el("in").textContent = data.bytes.toLocaleString() + " B";
-                if (outcome.status === "ready") el("error").textContent = "";
-                complete({ request, outcome });
-                if (outcome.status === "ready") {
-                    el("completed").textContent = String(++completed);
-                    if (active)
-                        el("intermediate").textContent = String(++intermediate);
-                }
-            } catch (error) {
-                report(error);
-            }
-        };
-        instance.onerror = (event) => {
-            event.preventDefault();
-            stop(new Error(event.message || "The count worker stopped."));
-        };
-        instance.onmessageerror = () =>
-            stop(new Error("Cannot read the count worker response."));
-        return instance;
-    }
-
-    function dispose() {
-        active = undefined;
-        if (!worker) return;
-        worker.onmessage = null;
-        worker.onerror = null;
-        worker.onmessageerror = null;
-        worker.terminate();
-    }
-
-    /** @param {unknown} fatal */
-    function stop(fatal) {
-        dispose();
-        complete({ fatal });
-    }
-    return dispose;
+        } catch (error) {
+            report(error);
+        }
+    });
+    binding.defer(
+        {
+            first: localFilter ? aggregate.handle : filter.handle,
+            last,
+            selectedInput: localFilter,
+        },
+        (change) => {
+            if (change.start)
+                el("sent").textContent = String(
+                    runner.run(change.start, delay.valueAsNumber)
+                );
+            pending = change.pending;
+            el("pending").textContent = String(pending);
+            el("status").toggleAttribute("data-busy", pending > 0);
+            el("status").textContent = pending ? "Counting…" : "Ready";
+        },
+        report
+    );
+    return runner.dispose;
 }
 
 class CountDemo extends GenomeSpy {

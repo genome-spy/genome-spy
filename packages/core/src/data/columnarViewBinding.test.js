@@ -6,6 +6,8 @@ import {
 import ColumnarReadout from "./columnarReadout.js";
 import { createViewMutationApi } from "../view/viewMutationApi.js";
 import { isDictionaryColumn } from "./columnar/dictionaryColumn.js";
+import histograms from "../../../../examples/core/vertical-tracks/marginal-histograms.json" with { type: "json" };
+import { packRows } from "./columnar/fromRows.js";
 import { intervalSelection } from "../selection/index.js";
 import { createCategorySelection } from "../selection/categorySelection.js";
 
@@ -421,4 +423,138 @@ test("a failed first worker dispatch leaves a synchronous sibling live", async (
     view.paramRuntime.flushNow();
     expect(local.getDataReadout().getItemCount()).toBe(2);
     expect(onError).toHaveBeenCalledTimes(1);
+});
+
+test("installs both marginal histograms before notifying observers and samples their next shared brush", async () => {
+    const context = createHeadlessViewContext();
+    const values = [
+        [39, 17.1],
+        [39.5, 18.3],
+        [51, 17.4],
+    ].map(([length, depth]) => ({
+        "Beak Length (mm)": length,
+        "Beak Depth (mm)": depth,
+    }));
+    /** @type {Map<symbol,import("./columnar/graph.js").DeferredRequest>} */
+    const active = new Map();
+    const errors = vi.fn();
+    const { view } = await createHeadlessEngine(
+        /** @type {import("../spec/root.js").RootSpec} */ (
+            /** @type {unknown} */ ({ ...histograms, data: { values } })
+        ),
+        {
+            context,
+            onDataFlowBuilt: () => {
+                const binding = context.columnarBinding;
+                const nodes = Array.from(binding.debugNodes());
+                for (const filter of nodes.filter(
+                    (n) =>
+                        n.view?.name === "selected" &&
+                        n.params &&
+                        typeof n.params === "object" &&
+                        "type" in n.params &&
+                        n.params.type === "filter"
+                )) {
+                    const last = nodes.find(
+                        (n) => n.parent === filter.handle
+                    ).handle;
+                    binding.defer(
+                        { first: filter.handle, last },
+                        ({ start }) => {
+                            if (start) active.set(last, start);
+                        },
+                        errors
+                    );
+                }
+            },
+        }
+    );
+    onTestFinished(() => view.disposeSubtree());
+    const binding = context.columnarBinding;
+    const layers = view
+        .getDescendants()
+        .filter((v) => v.name === "selected")
+        .map((v) => binding.readout(v));
+    const [top, left] = layers;
+    const [x, y] = active.keys();
+    expect(active.size).toBe(2);
+    expect(active.get(x).parameter.value).toBe(active.get(y).parameter.value);
+    const before = active.get(x);
+    const observations = vi.fn(() => layers.map((l) => l.dataRevision));
+    top.observe(observations);
+    left.observe(observations);
+
+    // A cursor update must leave the pending requests alone.
+    view.paramRuntime.setValue("columnCursor", 39);
+    view.paramRuntime.flushNow();
+    expect(active.get(x)).toBe(before);
+
+    // Both workers are still busy while the brush changes twice.
+    const move = (/** @type {[number,number]} */ x) => {
+        view.paramRuntime.setValue(
+            "brush",
+            intervalSelection({ x, y: [16, 20] })
+        );
+        view.paramRuntime.flushNow();
+    };
+    move([38, 40]);
+    move([50, 52]);
+    expect(active.get(x)).toBe(before);
+    /** @param {symbol} output @param {number} start @returns {import("./columnar/graph.js").Completion} */
+    function success(output, start) {
+        /** @type {import("./columnar/block.js").Table} */
+        const table = [
+            {
+                key: null,
+                blocks: [packRows([{ start, end: start + 1, count: 1 }])],
+            },
+        ];
+        return {
+            request: active.get(output),
+            outcome: { status: "ready", table },
+        };
+    }
+    binding.completeDeferred(
+        new Map([
+            [x, success(x, 38)],
+            [y, success(y, 17)],
+        ])
+    );
+    expect(top.completed && left.completed).toBe(true);
+    expect(observations.mock.results.map((r) => r.value)).toEqual([
+        [top.dataRevision, top.dataRevision],
+        [top.dataRevision, top.dataRevision],
+    ]);
+    expect(active.get(x).parameter.value).toBe(
+        view.paramRuntime.getValue("brush")
+    );
+    expect(active.get(y).parameter.value).toBe(active.get(x).parameter.value);
+    expect(active.get(x).base).toBe(before.base);
+
+    // A failure in an independent branch leaves its sibling and source live.
+    binding.completeDeferred(
+        new Map([
+            [x, success(x, 50)],
+            [
+                y,
+                {
+                    request: active.get(y),
+                    outcome: {
+                        status: "failed",
+                        error: new Error("depth unavailable"),
+                    },
+                },
+            ],
+        ])
+    );
+    expect(left.failure.error).toMatchObject({ message: "depth unavailable" });
+    expect(errors).toHaveBeenCalledTimes(1);
+    expect([...top.getData()]).toMatchObject([{ start: 50 }]);
+    expect(
+        view
+            .getDescendants()
+            .find((v) => v.name === "beaks")
+            .getDataReadout()
+            .getItemCount()
+    ).toBe(3);
 });

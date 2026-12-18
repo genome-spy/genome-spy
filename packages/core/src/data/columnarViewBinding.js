@@ -135,11 +135,11 @@ export async function initializeColumnarViewData(root, onDataFlowBuilt) {
 export default class ColumnarViewBinding {
     #graph = new Graph();
 
-    /** @type {{output: Handle, onWorkChange: (change: import("./columnar/graph.js").WorkChange) => void, onError: (error: unknown) => void} | undefined} */
-    #deferred;
+    /** @type {Map<Handle, {onWorkChange: (change: import("./columnar/graph.js").WorkChange) => void, onError: (error: unknown) => void}>} */
+    #deferred = new Map();
 
-    /** @type {import("./columnar/graph.js").Completion | undefined} */
-    #completion;
+    /** @type {Map<Handle, import("./columnar/graph.js").Completion> | undefined} */
+    #completions;
 
     #publicationRevision = 0;
     /** @type {Map<View, BoundView>} */
@@ -196,7 +196,7 @@ export default class ColumnarViewBinding {
     }
 
     /**
-     * @internal Development hook for the single-output worker experiment.
+     * @internal Development hook for the worker experiment.
      * @param {{first:Handle, last:Handle, selectedInput?: boolean}} span
      * @param {(change: import("./columnar/graph.js").WorkChange) => void} onWorkChange
      * @param {(error: unknown) => void} onError
@@ -211,14 +211,22 @@ export default class ColumnarViewBinding {
                 );
         }
         this.#graph.defer(first, last, selectedInput);
-        this.#deferred = { output: last, onWorkChange, onError };
-        return (
-            /** @type {import("./columnar/graph.js").Completion} */ completion
-        ) => {
-            this.#completion = completion;
-            this.#requestSettlement();
-            this.runtime.flushNow();
-        };
+        this.#deferred.set(last, { onWorkChange, onError });
+    }
+
+    /**
+     * Install all replies in one pass so observers see the entire batch.
+     * @internal
+     * @param {ReadonlyMap<Handle, import("./columnar/graph.js").Completion>} replies
+     */
+    completeDeferred(replies) {
+        for (const [output, reply] of replies) {
+            if (this.#deferred.has(output))
+                (this.#completions ??= new Map()).set(output, reply);
+        }
+        if (!this.#completions) return;
+        this.#requestSettlement();
+        this.runtime.flushNow();
     }
 
     *debugNodes() {
@@ -843,7 +851,7 @@ export default class ColumnarViewBinding {
     }
 
     #clearPending = () => {
-        this.#completion = undefined;
+        this.#completions = undefined;
         this.#pendingSources.clear();
         this.#pendingParameters.clear();
         this.#replayRequests.clear();
@@ -874,11 +882,11 @@ export default class ColumnarViewBinding {
                 ref.get(),
             ])
         );
-        const completion = this.#completion;
+        const completions = this.#completions;
         const replayRequests = new Map(this.#replayRequests);
         this.#clearPending();
         const result = this.#graph.settle({
-            completion,
+            completions,
             sources,
             parameters,
             replayRequests,
@@ -938,12 +946,14 @@ export default class ColumnarViewBinding {
             }
         }
         if (result.work) {
-            try {
-                this.#deferred.onWorkChange(result.work);
-            } catch (fatal) {
-                // A failed send must not abort publication of synchronous siblings.
-                this.#completion = { fatal };
-                this.#requestSettlement();
+            for (const [output, change] of result.work) {
+                try {
+                    this.#deferred.get(output).onWorkChange(change);
+                } catch (fatal) {
+                    // A failed send must not abort publication of synchronous siblings.
+                    (this.#completions ??= new Map()).set(output, { fatal });
+                    this.#requestSettlement();
+                }
             }
         }
 
@@ -956,8 +966,9 @@ export default class ColumnarViewBinding {
                     state.error,
                     this.#transformOrigins.get(state.origin)?.location
                 );
-                if (state.origin === this.#deferred?.output) {
-                    this.#deferred.onError(error);
+                const deferred = this.#deferred.get(state.origin);
+                if (deferred) {
+                    deferred.onError(error);
                     continue;
                 }
                 const load =
@@ -1119,8 +1130,7 @@ export default class ColumnarViewBinding {
         if (!removed.size) return;
         const handles = this.#handlesForDisposal(removed);
         this.#graph.dispose(handles);
-        if (this.#deferred && handles.has(this.#deferred.output))
-            this.#deferred = undefined;
+        for (const handle of handles) this.#deferred.delete(handle);
         for (const view of removed) {
             const owner = this.#views.get(view);
             if (!owner) continue;

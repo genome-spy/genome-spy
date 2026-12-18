@@ -1,9 +1,10 @@
 # Async subgraph experiment journal
 
 The [plan](async-subgraph-plan.md) describes the next experiments. This journal
-records what happened and why we changed direction. The first entries were
-reconstructed on 2026-12-18 from the [initial probes](investigation.md),
-implementation reviews and browser runs.
+records what happened and why we changed direction. Use
+`git log --oneline -- plans/async-subgraph/journal.md` to find checkpoint
+commits. The first entries were reconstructed on 2026-12-18 from the
+[initial probes](investigation.md), implementation reviews and browser runs.
 
 ## Checkpoint 1. Keep the count visible
 
@@ -31,7 +32,7 @@ for the worker. How can we distinguish a changed selection from replaced data?
 
 ## Checkpoint 2a. Move the boundary
 
-2026-12-18 · [Brush and count](http://127.0.0.1:5182/)
+2026-12-18 · [Brush and count](http://127.0.0.1:5182/) · `7fdbfa21e`
 
 **Experiment.** Set the delay to zero, choose 500,000 rows and press Wide. All
 four placements selected 477,465 rows. The table shows row-index payloads for
@@ -60,3 +61,38 @@ workload. We still need latency and memory measurements on larger pipelines.
 
 **Next question.** Can two related branches show progress together when their
 workers finish at different times?
+
+## Checkpoint 2b. Coordinate two histograms
+
+2026-12-18 · [Linked histograms](http://127.0.0.1:5182/histograms.html)
+
+**Experiment.** Drag across the penguin scatterplot with a 400 ms delay on the
+depth worker. Each worker receives its own binned input. Both selected
+histograms use the same scoped brush. A mixed frame shows histograms from
+different brush positions.
+
+| Policy        | Mixed frames in one Chromium drag | Distinct positions shown by length / depth |
+| ------------- | --------------------------------: | -----------------------------------------: |
+| Together      |                          0 of 132 |                                      7 / 7 |
+| Independently |                        103 of 108 |                                     36 / 6 |
+| Synchronous   |                          0 of 133 |                                    36 / 36 |
+
+Final bin edges and counts matched across all three modes. Frame counts vary
+with timing. The important observation is that the paired bars advanced during
+the drag and stayed consistent with each other while trailing the live brush.
+
+**Decision.** Install a batch of replies before notifying any observer. Keep the
+choice of which replies belong together in the demo. Holding the faster reply
+lets both workers sample the next gesture together. The strict total waits until
+both displayed distributions match the live brush. A common settlement alone
+cannot establish that they used the same brush.
+
+**Failure checks.** A failed computation rejects the pair and a later brush can
+recover. A broken transport retires both paired workers. Independent workers
+keep publishing through a sibling failure and the error stays visible. The
+[execution notes](execution.md#2-synchronous-evaluation-with-deferred-results)
+describe how the demo checks freshness.
+
+**Next question.** The pair assumes both branches stay present. In 2c, remove a
+layer while a reply is waiting, then recreate it under the same name. The
+surviving layer must keep updating and the replacement must ignore old replies.

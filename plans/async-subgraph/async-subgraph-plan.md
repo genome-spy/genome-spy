@@ -9,7 +9,7 @@ expensive transform, a branch, or a pipeline spanning several views. Ordinary
 operators stay synchronous. Placement is optional and the same specification
 must also work entirely on the main thread.
 
-**Pause after checkpoint 2a for a hands-on review.** Each checkpoint ends with a
+**Pause after checkpoint 2b for a hands-on review.** Each checkpoint ends with a
 working browser demo, a launch command and URL, a short exercise and a
 reviewable diff. Walk through the code and the demo together before deciding
 whether to continue, revise the design or stop. Revisit the remaining
@@ -179,7 +179,8 @@ Tentative commit `chore(core): compare worker placements in the brush demo`.
 
 ## Checkpoint 2b. Coordinate two histograms
 
-Extend the page with
+Open [Linked histograms](http://127.0.0.1:5182/histograms.html) on the same Vite
+server. The page uses the
 [marginal histograms](../../examples/core/vertical-tracks/marginal-histograms.json).
 Keep points, brushing and full distributions local.
 
@@ -189,9 +190,23 @@ shared input ─┬─→ points and brush
                        └─→ [ filter by brush → aggregate ] → selected bars
 ```
 
-**Try it.** Delay one selected layer and drag continuously. Compare independent
-publication with advancing both selected distributions for the same brush.
-Include a downstream consumer of both a live value and a delayed result.
+**Placement.** Keep coordination in the development page for this experiment.
+Give each selected span a worker running the existing count module. Key work by
+output in [Graph](../../packages/core/src/data/columnar/graph.js) and let
+[the binding](../../packages/core/src/data/columnarViewBinding.js) submit a
+batch of completions to one settlement. Keep one active and one waiting request
+per span. The demo can hold the first reply until its peer finishes, which also
+makes both workers sample the next gesture together. This relies on two
+always-present branches with a common input lifetime and brush. Revisit that
+assumption in 2c.
+
+**Try it.** Keep the depth delay at 400 ms and drag continuously. In Together
+mode the two histogram numbers should match each other even when they trail the
+live brush. Switch to Independently and repeat. The top histogram can now outrun
+the left one. The total waits for both to match the live brush. Switch to
+Synchronous to check the same selection with no workers. The initial brush
+selects 126 penguins, Wide selects 307, No matches selects zero and Clear
+selects all 342 with both measurements.
 
 **Build and verify.** Extend the
 [binding tests](../../packages/core/src/data/columnarViewBinding.test.js) to

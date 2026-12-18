@@ -24,12 +24,12 @@ import { snapshot } from "./collector.js";
 /** @typedef {{request: DeferredRequest, outcome: Outcome} | {fatal: unknown}} Completion */
 /** @typedef {{primary: Handle, base: Handle, parameter?: Handle, output: Handle, active?: DeferredRequest, latest?: DeferredRequest, reply?: Outcome, result: Result} | {output: Handle, failure: Failure}} Boundary */
 /** @typedef {{start?: DeferredRequest, pending: number}} WorkChange */
-/** @typedef {Readonly<{work?: WorkChange, collectors: ReadonlyMap<Handle, CollectorState>, values: ReadonlyMap<Handle, ValueState>, replays: ReadonlyMap<Handle, number | null>}>} Settlement */
+/** @typedef {Readonly<{work?: ReadonlyMap<Handle, WorkChange>, collectors: ReadonlyMap<Handle, CollectorState>, values: ReadonlyMap<Handle, ValueState>, replays: ReadonlyMap<Handle, number | null>}>} Settlement */
 /** @typedef {{kind: "source", result: Result}} Source */
 /** @typedef {{value: unknown}} ParameterValue */
 /** @typedef {{revision: number, parameters: ParameterValue[]}} PendingReplay */
-/** @typedef {{kind: "transform", primary: Handle, operator: Operator, parameters: [string, Handle][], sides: [string, Handle][], deferred?: {pending?: PendingReplay}, cache?: {dependencies: unknown[], result: Result}}} Transform */
-/** @typedef {{work?: WorkChange, results: Map<Handle, Result>, revision: number, replayRequests?: ReadonlyMap<Handle, number>, suspendedEndpoints?: ReadonlySet<Handle>, replays: Map<Handle, number | null>}} Evaluation */
+/** @typedef {{kind: "transform", primary: Handle, boundary?: Boundary, operator: Operator, parameters: [string, Handle][], sides: [string, Handle][], deferred?: {pending?: PendingReplay}, cache?: {dependencies: unknown[], result: Result}}} Transform */
+/** @typedef {{work?: Map<Handle, WorkChange>, results: Map<Handle, Result>, revision: number, replayRequests?: ReadonlyMap<Handle, number>, suspendedEndpoints?: ReadonlySet<Handle>, replays: Map<Handle, number | null>}} Evaluation */
 
 const pending = Object.freeze(/** @type {const} */ ({ status: "pending" }));
 
@@ -54,9 +54,6 @@ export class Graph {
 
     /** @type {Map<Handle, {input: Handle, result: Result, state: CollectorState}>} */
     #collectors = new Map();
-
-    /** @type {Boundary | undefined} */
-    #boundary;
 
     #revision = 0;
 
@@ -134,14 +131,13 @@ export class Graph {
         const start = this.#requireRelation(first);
         const end = this.#requireRelation(last);
         if (
-            this.#boundary ||
             this.#revision ||
             start.kind !== "transform" ||
             end.kind !== "transform" ||
             (first !== last && end.primary !== first)
         ) {
             throw new Error(
-                "Expected one fixed span of one or two transforms before settlement."
+                "Expected a fixed span of one or two transforms before settlement."
             );
         }
 
@@ -153,6 +149,7 @@ export class Graph {
             (parameter && !this.#parameters.has(parameter)) ||
             span.some(
                 (node) =>
+                    node.boundary ||
                     node.sides.length ||
                     node.deferred ||
                     node.operator.output ||
@@ -171,7 +168,7 @@ export class Graph {
             base = selection.primary;
         }
 
-        this.#boundary = {
+        end.boundary = {
             primary: start.primary,
             base,
             parameter,
@@ -230,9 +227,8 @@ export class Graph {
             const result =
                 node.kind === "source"
                     ? node.result
-                    : this.#boundary?.output === handle &&
-                        "result" in this.#boundary
-                      ? this.#boundary.result
+                    : node.boundary && "result" in node.boundary
+                      ? node.boundary.result
                       : node.cache?.result;
             yield {
                 handle,
@@ -294,11 +290,11 @@ export class Graph {
      * the host's timers. Changes are available after the full pass.
      * The host can keep new collectors and value outputs pending while it
      * prepares their resources, without blocking existing endpoints.
-     * @param {{completion?: Completion, sources?: ReadonlyMap<Handle, SourceUpdate>, parameters?: ReadonlyMap<Handle, unknown>, replayRequests?: ReadonlyMap<Handle, number>, suspendedEndpoints?: ReadonlySet<Handle>}} [updates]
+     * @param {{completions?: ReadonlyMap<Handle, Completion>, sources?: ReadonlyMap<Handle, SourceUpdate>, parameters?: ReadonlyMap<Handle, unknown>, replayRequests?: ReadonlyMap<Handle, number>, suspendedEndpoints?: ReadonlySet<Handle>}} [updates]
      * @returns {Settlement}
      */
     settle({
-        completion,
+        completions,
         sources = new Map(),
         parameters = new Map(),
         replayRequests,
@@ -354,20 +350,24 @@ export class Graph {
 
         // Match replies independently of demand. A suspended collector may
         // not pull this relation until a later pass.
-        const boundary = this.#boundary;
-        if (completion && boundary && !("failure" in boundary)) {
-            if ("fatal" in completion) {
-                this.#boundary = {
-                    output: boundary.output,
-                    failure: failed(
-                        boundary.output,
-                        completion.fatal,
-                        revision
-                    ),
-                };
-                evaluation.work = { pending: 0 };
-            } else if (completion.request === boundary.active) {
-                boundary.reply = completion.outcome;
+        if (completions) {
+            for (const [output, completion] of completions) {
+                const node = this.#relations.get(output);
+                if (
+                    node?.kind !== "transform" ||
+                    !node.boundary ||
+                    "failure" in node.boundary
+                )
+                    continue;
+                if ("fatal" in completion) {
+                    node.boundary = {
+                        output,
+                        failure: failed(output, completion.fatal, revision),
+                    };
+                    (evaluation.work ??= new Map()).set(output, { pending: 0 });
+                } else if (node.boundary.active === completion.request) {
+                    node.boundary.reply = completion.outcome;
+                }
             }
         }
 
@@ -434,8 +434,6 @@ export class Graph {
     dispose(handles) {
         const removed = new Set(handles);
         this.assertCanDispose(removed);
-        if (this.#boundary && removed.has(this.#boundary.output))
-            this.#boundary = undefined;
         for (const handle of removed) {
             this.#collectors.delete(handle);
             this.#relations.delete(handle);
@@ -489,8 +487,8 @@ export class Graph {
         const result =
             node.kind === "source"
                 ? node.result
-                : this.#boundary?.output === handle
-                  ? this.#evaluateDeferred(this.#boundary, evaluation)
+                : node.boundary
+                  ? this.#evaluateDeferred(node.boundary, evaluation)
                   : this.#runTransform(handle, node, evaluation);
         results.set(handle, result);
         return result;
@@ -544,14 +542,18 @@ export class Graph {
 
         if (reply || latest !== boundary.latest) {
             const next = boundary.latest;
-            if (boundary.active) {
-                evaluation.work = { pending: next ? 2 : 1 };
-            } else if (next && next !== active) {
-                boundary.active = next;
-                evaluation.work = { start: next, pending: 1 };
-            } else {
-                evaluation.work = { pending: 0 };
-            }
+            const start =
+                !boundary.active && next !== active ? next : undefined;
+            if (start) boundary.active = start;
+            const pendingCount = boundary.active
+                ? next && next !== boundary.active
+                    ? 2
+                    : 1
+                : 0;
+            (evaluation.work ??= new Map()).set(boundary.output, {
+                start,
+                pending: pendingCount,
+            });
         }
         return input.status === "ready" ? boundary.result : input;
     }

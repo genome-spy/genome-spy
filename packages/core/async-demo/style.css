@@ -205,3 +205,16 @@ dd {
         width: 145px;
     }
 }
+
+header a {
+    margin-left: auto;
+    font-weight: 550;
+    color: var(--accent);
+    font-size: 14px;
+}
+.histograms #plot {
+    height: clamp(360px, 100vh - 500px, 620px);
+}
+dd[data-behind] {
+    color: #a5550d;
+}

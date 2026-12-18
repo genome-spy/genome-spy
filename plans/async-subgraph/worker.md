@@ -18,6 +18,13 @@ while a zero-length vector means no rows. Reuse the receiving side's columns.
 Decode replies against the dispatched input before settling the graph, since
 settlement can start another request.
 
+**Checkpoint 2b.** Reuse the same module for two independent worker instances.
+Each receives its own locally binned table once and runs a selection and grouped
+aggregate. Points, full distributions and binning stay local. The paired mode
+coordinates replies on the host. A common upstream source in the host does not
+imply shared worker memory. This experiment neither schedules a worker pool nor
+moves the common prefix across the boundary.
+
 The full command set below describes later experiments. Add extension and
 pruning for live edits, then window commands and packed transfers for BAM. Defer
 the package entry to checkpoint 4.

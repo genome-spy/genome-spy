@@ -91,12 +91,38 @@ distinguishes the selection from its input publication. A filter may select
 different rows on every gesture without changing the table that owns the
 columns.
 
-**Before composing branches**, test a consumer that depends on both a worker
-result and the live brush. Avoid evaluating a join as if the two inputs came
-from the same gesture. Investigate publishing related outputs as a group and
-exposing freshness separately from the ability to draw or consume progress. Keep
-the stricter acceptance rules for sources, side inputs and cancellation until
-each case has an explicit policy.
+**Checkpoint 2b.** A settlement can carry multiple replies keyed by output. The
+graph matches the active request of each output independently. The binding
+installs all changed snapshots before notifying any observer. A batch alone
+gives no guarantee that requests sampled the same brush.
+
+The [histogram demo](../../packages/core/async-demo/histograms.js) tries two
+policies. Independent workers can advance as soon as each finishes. A
+[pair of workers](../../packages/core/async-demo/publication.js) can instead
+withhold the first reply until the second arrives. Both workers then sample the
+latest waiting brush in the same pass. Comparing the host's immutable interval
+value by identity checks that both requests used the same gesture. The demo
+checks the shared scoped parameter reference during installation. Each transform
+has its own graph handle, and each worker receives a clone.
+
+- Both displays can lag while continuing to make progress. The
+  [journal](journal.md#checkpoint-2b-coordinate-two-histograms) records the
+  observed differences between paired and independent publication.
+- The total is a stricter consumer. It reads the two published distributions
+  only when both belong to the live brush. A displayed number identifies a brush
+  value within one embed. A readout revision identifies a settlement. Neither
+  alone establishes freshness for arbitrary joins.
+- Fail a paired computation together. Superseded failures leave the previous
+  pair visible, and the next gesture can recover from a current computation
+  error. A broken transport retires the pair. Independent branches fail in
+  isolation. Local points and full distributions keep working.
+
+Use paired publication when comparing distributions for a single population.
+Keep unrelated work independent. This demo assumes fixed members and a common
+input lifetime. Before live edits, decide how a removed or suspended member
+releases its peer and how a new member joins. Before arbitrary joins, attach
+freshness to the actual dependency publications and check it at consumption. The
+current strict check lives in the demo. Core has no general join policy.
 
 Extend the graph at the point where `#evaluate` would call `#runTransform`. Keep
 a placement record for selected handles alongside the existing node metadata. A
