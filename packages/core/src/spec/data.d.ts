@@ -868,6 +868,14 @@ export interface Gff3Data extends TabixData {
 
 export interface VcfData extends TabixData {
     type: "vcf";
+
+    /**
+     * Name a read-only parameter reporting `rowCount` (variants),
+     * `fileCount`, `sampleCounts` (sample columns per loaded file in URL
+     * order) and `windowSpan` in bp including prefetch for the last published
+     * window. Sample counts come from headers even when no variants overlap.
+     */
+    metadataParam?: string;
 }
 
 /**

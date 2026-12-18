@@ -162,23 +162,42 @@ export default class TabixSource extends IntervalUrlSource {
     }
 
     /**
+     * @param {number[]} interval
+     * @param {TabixHandle[]} handles
+     */
+    #windowMetadata(interval, handles) {
+        if (this.params.metadataParam === undefined) return;
+        const counts = {
+            rowCount: 0,
+            fileCount: handles.length,
+            windowSpan: interval[1] - interval[0],
+        };
+        switch (this.params.type) {
+            case "tabix":
+                return counts;
+            case "gff3":
+                return { ...counts, featureLineCount: 0 };
+            case "vcf": {
+                const sampleCounts = handles.map(({ parserContext }) => {
+                    const parser = /** @type {import("@gmod/vcf").default} */ (
+                        parserContext
+                    );
+                    return parser.samples.length;
+                });
+                return { ...counts, sampleCounts: Object.freeze(sampleCounts) };
+            }
+            default:
+                throw new Error("Unknown Tabix source type.");
+        }
+    }
+
+    /**
      * @param {[TabixHandle, T[], number][][]} featureChunksByHandle
      * @param {number[]} interval
      * @param {TabixHandle[]} handles
      */
     publishInterval(featureChunksByHandle, interval, handles) {
-        const metadata =
-            !("metadataParam" in this.params) ||
-            this.params.metadataParam === undefined
-                ? undefined
-                : {
-                      ...(this.params.type === "gff3" && {
-                          featureLineCount: 0,
-                      }),
-                      rowCount: 0,
-                      fileCount: handles.length,
-                      windowSpan: interval[1] - interval[0],
-                  };
+        const metadata = this.#windowMetadata(interval, handles);
         this.reset();
         const fieldNames = this.declaredFieldNames;
         for (const [handleIndex, handle] of handles.entries()) {
@@ -189,7 +208,7 @@ export default class TabixSource extends IntervalUrlSource {
                     throw new Error("Tabix feature chunks are out of order.");
                 if (metadata) {
                     metadata.rowCount += data.length;
-                    if (metadata.featureLineCount !== undefined)
+                    if ("featureLineCount" in metadata)
                         metadata.featureLineCount += lineCount;
                 }
                 return data;

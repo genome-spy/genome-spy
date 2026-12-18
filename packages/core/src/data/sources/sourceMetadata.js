@@ -21,6 +21,13 @@ function initialMetadata(type) {
     switch (type) {
         case "bam":
             return bamMetadata([], 0);
+        case "vcf":
+            return {
+                rowCount: 0,
+                fileCount: 0,
+                windowSpan: 0,
+                sampleCounts: Object.freeze(/** @type {number[]} */ ([])),
+            };
         case "gff3":
             return {
                 rowCount: 0,

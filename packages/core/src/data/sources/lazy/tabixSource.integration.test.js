@@ -314,6 +314,7 @@ it.each([false, true])(
             data: {
                 lazy: {
                     type: "vcf",
+                    metadataParam: "stats",
                     url: "variants.vcf.gz",
                     addChrPrefix: true,
                 },
@@ -351,6 +352,14 @@ it.each([false, true])(
         expect(sourceNode.fields.loaded.includes("SAMPLES")).toBe(withSamples);
         expect(sourceNode.fields.complete).toBe(true);
         expect(parseSamples).toHaveBeenCalledTimes(withSamples ? 1 : 0);
+        const stats = source.paramRuntime.getValue("stats");
+        expect(stats).toEqual({
+            rowCount: 1,
+            fileCount: 1,
+            windowSpan: 1,
+            sampleCounts: [1],
+        });
+        expect(Object.isFrozen(stats.sampleCounts)).toBe(true);
         const [row] = view.getDataReadout().getData();
         expect(row).toMatchObject({
             POS: 101,
