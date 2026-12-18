@@ -363,7 +363,7 @@ function packReadQualities(reads) {
  * @param {(field: string) => boolean} [shouldLoadField]
  * @returns {import("../../columnar/block.js").Block}
  */
-function packBamReads(
+export function packBamReads(
     chunks,
     tagFields,
     columnar = false,

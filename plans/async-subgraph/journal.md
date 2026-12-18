@@ -228,3 +228,63 @@ here receives its input from the host. For the next experiment, try one fixed
 BAM window with worker-owned data and two exports. Measure packing, transfer,
 installation and time to the first usable rendered frame before tackling
 viewport churn or generalizing the recipe.
+
+## Checkpoint 3a. One fixed BAM window
+
+2026-12-18 · [Local slice](http://127.0.0.1:5182/bam.html?local) ·
+[Public BAM](http://127.0.0.1:5182/bam.html)
+
+**Try it.** Drag minimum mapping quality while panning. Compare One worker
+and Main thread. Toggle Full window and 400 bp. Hover a block to see the read,
+strand and lane. The local option needs the indexed NA12878 HLA slice under
+`private/long-reads/`. The NCBI option uses the pileup example's URL and has
+a roughly 54 MB index. Measurements used the local slice.
+
+**Boundary.** The selected realm loads chr6 [32,581,500, 32,591,500) once
+using @gmod/bam with in-realm decoding and Core's packer. It owns the retained
+Graph, filters secondary and low-quality alignments, assigns lanes and expands
+CIGAR once for both branches. A sorted sweep computes depth across aligned
+bases. The two exports clip spanning intervals and transfer fresh coordinate,
+lane and depth buffers together. Read names, mapping qualities and strands
+travel as cloned arrays for local picking and color. The host checks both
+tables and sets two named datasets in one transaction. Scales, guides,
+geometry, GPU upload, drawing and tooltips remain on the host.
+
+**Evidence.** A synthetic deletion and overlapping reads checked exact
+coordinates and depth independently. A headless observer saw both tables
+change together, including an empty result. In Chromium both modes agreed on
+every exported value at thresholds 0, 20, 60 and back to 0. The 214 records
+produced 34,088 blocks and 8,082 depth intervals at 0, down to 25,488 and
+7,606 at 60. Navigation kept the job count at one. Filtering made no further
+BAM requests. A 60-step slider sweep settled at 60 with intermediate updates.
+Rapid reloads left one worker. A missing index reported failure and reloading
+after restoring it recovered. The retained results identify their own source,
+mode and quality during replacement.
+
+**Timing.** One local worker load in headless Chromium with software WebGL
+spent 33 ms reading and decoding, 7 ms packing, 22 ms evaluating and 4 ms
+exporting. The 494 KiB of typed buffers exclude cloned labels and quality.
+The initial 833 ms to draw included Vite worker startup. In a warm run with
+15 changes cycling through 20, 60 and 0, median times in milliseconds were
+
+| Placement | Input handler | Graph + export | Install + draw | Request to draw |
+| --- | ---: | ---: | ---: | ---: |
+| Worker | <0.1 | 12.0 | 3.3 | 42.2 |
+| Main thread | 14.4 | 12.1 | 3.9 | 50.8 |
+
+The input handler includes synchronous work. Draw ends when renderAll returns,
+before GPU completion. Total includes scheduling. With 150 ms between changes
+the medians to draw were 42 ms in the worker and 16 ms on the host. A separate
+worker with no publication took about 2 ms to deliver and 2 ms to read the
+message. In the full-window UI a trace showed 43–59 ms before handling warm
+replies and 2–3 ms reading them. The delivery counter includes queueing.
+These timings show an input responsiveness benefit and variable latency.
+They do not establish a frame rate or explain the entire delay.
+
+**Decision.** Named datasets are enough for a source-owned region with fixed
+exports and explicit controls. This demo adds only an internal packer export
+to Core. It bypasses automatic dependency tracking across the boundary and
+does not replace 2e for an expensive middle branch. Keep the two cases distinct
+for now. Try viewport replacement with these two outputs before adding all the
+pileup layers. Measure scheduling and presentation on hardware WebGL before
+deciding whether to move geometry construction.

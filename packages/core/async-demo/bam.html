@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Fixed BAM window · GenomeSpy</title>
+        <link rel="icon" href="data:," />
+        <link rel="stylesheet" href="./style.css" />
+    </head>
+    <body>
+        <main>
+            <header>
+                <img id="icon" alt="" width="34" /><strong>GenomeSpy</strong
+                ><span>Dataflow lab</span>
+                <a href="./histograms.html">← Linked histograms</a>
+            </header>
+            <h1>Fixed BAM window</h1>
+            <p>
+                NA12878 · Oxford Nanopore · GRCh38 ·
+                <span id="interval"></span>. Pan or zoom inside this 10 kb
+                window. Hover over a read block for details.
+            </p>
+            <section class="histograms">
+                <form>
+                    <label
+                        >Execution
+                        <select id="mode">
+                            <option value="worker">One worker</option>
+                            <option value="main">Main thread</option>
+                        </select></label
+                    >
+                    <label
+                        >Source
+                        <select id="source">
+                            <option value="public">NCBI · public BAM</option>
+                            <option value="local">Local HLA slice</option>
+                        </select></label
+                    >
+                    <label
+                        >Minimum mapping quality
+                        <output id="requested">0</output>
+                        <input
+                            id="quality"
+                            type="range"
+                            min="0"
+                            max="60"
+                            step="1"
+                            value="0"
+                    /></label>
+                </form>
+                <div id="plot"></div>
+                <div class="presets">
+                    <button id="full">Full window</button>
+                    <button id="detail">400 bp</button>
+                    <button id="reload">Reload</button>
+                    <span id="shown"></span>
+                    <strong id="status" role="status">Starting…</strong>
+                </div>
+                <div id="error" role="alert"></div>
+            </section>
+            <div class="foot">
+                <h2 id="counts">Waiting for alignments</h2>
+                <p>
+                    Teal blocks align to the forward strand, orange to the
+                    reverse. Gaps interrupt aligned depth. Secondary alignments
+                    are excluded.
+                </p>
+                <dl>
+                    <div>
+                        <dt>Read + decode</dt>
+                        <dd id="load">—</dd>
+                    </div>
+                    <div>
+                        <dt>Pack BAM</dt>
+                        <dd id="pack">—</dd>
+                    </div>
+                    <div>
+                        <dt>Graph</dt>
+                        <dd id="compute">—</dd>
+                    </div>
+                    <div>
+                        <dt>Export</dt>
+                        <dd id="export">—</dd>
+                    </div>
+                    <div>
+                        <dt>Delivery</dt>
+                        <dd id="deliver">—</dd>
+                    </div>
+                    <div>
+                        <dt>Install</dt>
+                        <dd id="install">—</dd>
+                    </div>
+                    <div>
+                        <dt>Draw</dt>
+                        <dd id="draw">—</dd>
+                    </div>
+                    <div>
+                        <dt>To draw</dt>
+                        <dd id="total">—</dd>
+                    </div>
+                </dl>
+                <p>
+                    Jobs <strong id="jobs">—</strong> · Typed buffers
+                    <strong id="bytes">—</strong> (excludes read names, strand
+                    and quality). Delivery includes queueing. Read and pack run
+                    once per load. Other times show the latest update through
+                    draw submission, including frame scheduling in the total.
+                    The public index is about 54 MB.
+                </p>
+            </div>
+        </main>
+        <script type="module" src="./bamPage.js"></script>
+    </body>
+</html>
