@@ -857,6 +857,13 @@ export interface TabixTsvData extends TabixData {
 
 export interface Gff3Data extends TabixData {
     type: "gff3";
+
+    /**
+     * Name a read-only parameter reporting `rowCount` (top-level groups),
+     * `featureLineCount` (indexed feature lines before nesting), `fileCount`
+     * and `windowSpan` in bp including prefetch for the last published window.
+     */
+    metadataParam?: string;
 }
 
 export interface VcfData extends TabixData {

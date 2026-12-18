@@ -21,6 +21,13 @@ function initialMetadata(type) {
     switch (type) {
         case "bam":
             return bamMetadata([], 0);
+        case "gff3":
+            return {
+                rowCount: 0,
+                fileCount: 0,
+                windowSpan: 0,
+                featureLineCount: 0,
+            };
         case "tabix":
         case "bigbed":
             return { rowCount: 0, fileCount: 0, windowSpan: 0 };

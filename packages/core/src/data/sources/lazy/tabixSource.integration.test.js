@@ -97,6 +97,7 @@ function createSource(Source, params, chromosome = "chr1") {
     /** @type {{status: string, detail?: string}[]} */
     const statuses = [];
     const view = {
+        setSourceMetadata: vi.fn(),
         paramRuntime,
         getBaseUrl: () => "https://tabix.test/",
         getScaleResolution: () => scaleResolution,
@@ -134,6 +135,7 @@ function createSource(Source, params, chromosome = "chr1") {
     return {
         source,
         rows,
+        setSourceMetadata: view.setSourceMetadata,
         paramRuntime,
         setPrefix,
         setWindowSize,
@@ -382,13 +384,23 @@ it("rejects VCF descriptor fields that collide with projected-out samples", asyn
 });
 
 it("preserves GFF3 hierarchy and original feature chromosome names", async () => {
-    const { source, rows, statuses } = createSource(Gff3Source, {
-        type: "gff3",
-        url: "genes.gff3.gz",
-        addChrPrefix: true,
-    });
+    const { source, rows, statuses, setSourceMetadata } = createSource(
+        Gff3Source,
+        {
+            metadataParam: "stats",
+            type: "gff3",
+            url: "genes.gff3.gz",
+            addChrPrefix: true,
+        }
+    );
 
     await source.requestInterval([100, 120]);
+    expect(setSourceMetadata).toHaveBeenCalledWith({
+        rowCount: 1,
+        fileCount: 1,
+        featureLineCount: 3,
+        windowSpan: 20,
+    });
 
     expect(statuses.at(-1).status).toBe("complete");
     expect(rows()).toMatchObject([
