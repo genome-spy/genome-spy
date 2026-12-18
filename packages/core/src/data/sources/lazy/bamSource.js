@@ -87,8 +87,8 @@ export default class BamSource extends IntervalUrlSource {
             singleUrl: true,
             loadsIndex: true,
             loadModules: loadBamModules,
-            createHandle: (descriptor, { BamFile, RemoteFile }) =>
-                this.#createHandle(descriptor, BamFile, RemoteFile),
+            createHandle: (descriptor, { BamFile, bgzf }) =>
+                this.#createHandle(descriptor, BamFile, bgzf),
         });
         this.registerDisposer(() => {
             this.#packedWindow = undefined;
@@ -127,12 +127,13 @@ export default class BamSource extends IntervalUrlSource {
     /**
      * @param {import("../urlDescriptor.js").UrlDescriptor} descriptor
      * @param {typeof import("@gmod/bam").BamFile} BamFile
-     * @param {typeof import("generic-filehandle2").RemoteFile} RemoteFile
+     * @param {typeof import("./bgzfRead.js")} bgzf
      */
-    async #createHandle(descriptor, BamFile, RemoteFile) {
+    async #createHandle(descriptor, BamFile, bgzf) {
         const bam = new BamFile({
-            bamFilehandle: new RemoteFile(descriptor.url),
-            baiFilehandle: new RemoteFile(
+            bgzfWorkerPool: bgzf.getSharedWorkerPool(),
+            bamFilehandle: new bgzf.RemoteFile(descriptor.url),
+            baiFilehandle: new bgzf.RemoteFile(
                 descriptor.indexUrl ?? descriptor.url + ".bai"
             ),
         });
@@ -256,11 +257,11 @@ export default class BamSource extends IntervalUrlSource {
 }
 
 async function loadBamModules() {
-    const [{ BamFile }, { RemoteFile }] = await Promise.all([
+    const [{ BamFile }, bgzf] = await Promise.all([
         import("@gmod/bam"),
-        import("generic-filehandle2"),
+        import("./bgzfRead.js"),
     ]);
-    return { BamFile, RemoteFile };
+    return { BamFile, bgzf };
 }
 
 /**
