@@ -5,24 +5,14 @@ import {
     dictionaryColumn,
 } from "../../columnar/dictionaryColumn.js";
 import { markDenseColumn } from "../../columnar/fields.js";
+import { lazyStringColumn } from "../../columnar/lazyStringColumn.js";
 import { listColumn } from "../../columnar/nestedColumns.js";
 import { registerBuiltInLazyDataSource } from "./lazyDataSourceRegistry.js";
 import IntervalUrlSource from "./intervalUrlSource.js";
 
 /** @typedef {import("@gmod/bam").BamRecord} BamRecord */
-/** @typedef {import("../../columnar/block.js").Block} Block */
+/** @typedef {import("./singleAxisLazySource.js").WindowData} WindowData */
 /** @typedef {{chrom: string, records: BamRecord[]}} ReadChunk */
-/** @typedef {ReadChunk & {startPos: number, endPos: number}} ReadWindow */
-
-/**
- * @typedef {object} PackedWindow
- * @prop {Block[]} blocks
- * @prop {Map<string | undefined, Block>} tiles
- * @prop {BamHandle} handle
- * @prop {readonly string[] | undefined} fields
- */
-
-/** @typedef {import("../../dataReadout.js").Datum[][] | Block | PackedWindow} BamWindowData */
 
 const recordFields = [
     "start",
@@ -44,16 +34,13 @@ const recordFields = [
 ];
 const prunableBamFields = new Set(["name", "cigar", "seq", "qual", "md"]);
 
-/** @extends {IntervalUrlSource<BamHandle, BamWindowData>} */
+/** @extends {IntervalUrlSource<BamHandle, WindowData>} */
 export default class BamSource extends IntervalUrlSource {
     /**
      * @typedef {object} BamHandle
      * @prop {import("@gmod/bam").BamFile} bam
      * @prop {(chr: string) => string} fixChrPrefix
      */
-
-    /** @type {PackedWindow | undefined} */
-    #packedWindow;
 
     /**
      * @param {import("../../../spec/data.js").BamData} params
@@ -90,9 +77,6 @@ export default class BamSource extends IntervalUrlSource {
             createHandle: (descriptor, { BamFile, bgzf }) =>
                 this.#createHandle(descriptor, BamFile, bgzf),
         });
-        this.registerDisposer(() => {
-            this.#packedWindow = undefined;
-        });
     }
 
     get label() {
@@ -105,23 +89,6 @@ export default class BamSource extends IntervalUrlSource {
             ...recordFields,
             ...this.tagFields.map(([field]) => field),
         ];
-    }
-
-    invalidateData() {
-        this.#packedWindow = undefined;
-        super.invalidateData();
-    }
-
-    /**
-     * @param {BamWindowData} data
-     * @param {number[]} interval
-     * @param {BamHandle[]} handles
-     */
-    publishInterval(data, interval, handles) {
-        super.publishInterval(data, interval, handles);
-        // Keep only the last published window. Aborted loads never enter the cache.
-        this.#packedWindow =
-            !Array.isArray(data) && "tiles" in data ? data : undefined;
     }
 
     /**
@@ -155,16 +122,15 @@ export default class BamSource extends IntervalUrlSource {
      * @param {BamHandle[]} handles
      * @param {AbortSignal} signal
      * @param {import("./intervalUrlSource.js").WindowProgress} progress
-     * @returns {Promise<{interval: number[], data: BamWindowData}>}
+     * @returns {Promise<{interval: number[], data: WindowData}>}
      */
     async loadWindow(interval, handles, signal, progress) {
         const handle = handles[0];
         // Query the whole window so reads crossing its left edge are included.
-        // The cache only saves the work of packing records into columns.
         const chunks = await this.discretizeAndLoad(
             interval,
             async (d, signal, progress) => ({
-                ...d,
+                chrom: d.chrom,
                 records: await handle.bam.getRecordsForRange(
                     handle.fixChrPrefix(d.chrom),
                     d.startPos,
@@ -179,18 +145,14 @@ export default class BamSource extends IntervalUrlSource {
         signal.throwIfAborted();
 
         const acceptColumns = !!this.acceptColumnBlock;
-        const pack = (/** @type {ReadChunk[]} */ chunks) =>
-            packBamReads(chunks, this.tagFields, acceptColumns, (field) =>
-                this.shouldLoadField(field)
-            );
-        if (acceptColumns) {
-            return {
-                interval,
-                data: this.#packWindow(chunks, handle, pack) ?? pack(chunks),
-            };
-        }
+        const block = packBamReads(
+            chunks,
+            this.tagFields,
+            acceptColumns,
+            (field) => this.shouldLoadField(field)
+        );
+        if (acceptColumns) return { interval, data: block };
 
-        const block = pack(chunks);
         let row = 0;
         return {
             interval,
@@ -198,61 +160,6 @@ export default class BamSource extends IntervalUrlSource {
                 records.map(() => materializeRow(block, row++))
             ),
         };
-    }
-
-    /**
-     * Pack reads by their start tile. Reads entering from the left depend on
-     * the query boundary, so pack them into a separate block on every load.
-     * @param {ReadWindow[]} chunks
-     * @param {BamHandle} handle
-     * @param {(chunks: ReadChunk[]) => Block} pack
-     * @returns {PackedWindow | undefined}
-     */
-    #packWindow(chunks, handle, pack) {
-        const size = withoutExprRef(this.params.windowSize);
-        if (chunks.length !== 1 || !Number.isSafeInteger(size) || size <= 0)
-            return;
-        const { chrom, startPos, endPos, records } = chunks[0];
-        if (!records.length) return;
-
-        // Fall back to whole-window packing if grouping could reorder reads
-        // or a read starts at or beyond the right edge.
-        let lastStart = -Infinity;
-        let ordered = true;
-        const groups = Map.groupBy(records, ({ start }) => {
-            ordered &&= start >= lastStart && start < endPos;
-            lastStart = start;
-            return start < startPos
-                ? -1
-                : Math.floor((start - startPos) / size);
-        });
-        if (!ordered) return;
-
-        // Reuse is scoped to the same BAM handle and column projection.
-        const fields = this.requestedFields;
-        const previous = this.#packedWindow;
-        const retained =
-            previous?.handle === handle && previous.fields === fields
-                ? previous.tiles
-                : undefined;
-        /** @type {Map<string | undefined, Block>} */
-        const tiles = new Map();
-        for (const [tile, records] of groups) {
-            const start = startPos + tile * size;
-            // A clipped tile can contain fewer reads than the full tile.
-            const key =
-                tile < 0
-                    ? undefined
-                    : `${chrom}:${size}:${start}:${Math.min(start + size, endPos)}`;
-            const block = key === undefined ? undefined : retained?.get(key);
-            tiles.set(
-                key,
-                block?.length === records.length
-                    ? block
-                    : pack([{ chrom, records }])
-            );
-        }
-        return { blocks: Array.from(tiles.values()), tiles, handle, fields };
     }
 }
 
@@ -311,33 +218,98 @@ export function createBamReadDatum(chrom, record, tagFields = []) {
     );
 }
 
-// Short sequences built by concatenation can retain many intermediate strings
-// until the first mismatch lookup. Decode into a flat string before caching.
-const baseCodes = Uint8Array.from("=ACMGRSVTWYHKDBN", (base) =>
-    base.charCodeAt(0)
-);
-const sequenceBuffer = new Uint8Array(300);
-const sequenceDecoder = new TextDecoder();
+// Write bytes in sequence order so the 16-bit lookup works on either endian.
+const basePairs = new Uint16Array(256);
+const pairBytes = new Uint8Array(basePairs.buffer);
+const alphabet = "=ACMGRSVTWYHKDBN";
+for (let i = 0; i < basePairs.length; i++) {
+    pairBytes[2 * i] = alphabet.charCodeAt(i >>> 4);
+    pairBytes[2 * i + 1] = alphabet.charCodeAt(i & 15);
+}
+const sequenceBuffer = new Uint16Array(150);
+const decoder = new TextDecoder();
 
-/** @param {BamRecord} record */
-function decodeSequence(record) {
-    const length = record.seq_length;
-    if (length > 0 && length < sequenceBuffer.length) {
-        const packed = record.NUMERIC_SEQ;
-        if (packed.length !== Math.ceil(length / 2))
-            throw new Error("Truncated BAM sequence");
+/** @param {Uint8Array} bytes @param {number} offset @param {number} length */
+function decodeSequence(bytes, offset, length) {
+    const pairs = Math.ceil(length / 2);
+    const bases =
+        pairs <= sequenceBuffer.length
+            ? sequenceBuffer
+            : new Uint16Array(pairs);
+    for (let i = 0; i < pairs; i++) bases[i] = basePairs[bytes[offset + i]];
+    // The last low nibble is padding for odd-length reads.
+    return decoder.decode(new Uint8Array(bases.buffer, 0, length));
+}
 
-        // TODO: Decode both bases per byte with a 256-entry Uint16Array lookup
-        // in native byte order and reuse decoder input views by read length.
-        for (let i = 0; i < packed.length; i++) {
-            const pair = packed[i];
-            sequenceBuffer[2 * i] = baseCodes[pair >>> 4];
-            sequenceBuffer[2 * i + 1] = baseCodes[pair & 15];
+/**
+ * Copy only the requested bytes. Keeping records or their subarrays in a
+ * decoder would pin entire decompressed BAM chunks after cache eviction.
+ * @param {ReadChunk[]} chunks
+ * @param {number} length
+ * @param {"name" | "seq"} field
+ */
+function packBamStrings(chunks, length, field) {
+    const sequence = field === "seq";
+    const lengths = sequence ? new Uint32Array(length) : new Uint8Array(length);
+    let size = 0;
+    let row = 0;
+    for (const { records } of chunks) {
+        for (const record of records) {
+            // BAM names include a trailing NUL. Sequence lengths count bases.
+            const n = sequence
+                ? record.seq_length
+                : record.read_name_length - 1;
+            if (n < 0) throw new Error(`Invalid BAM ${field} length`);
+            lengths[row++] = n;
+            size += sequence ? Math.ceil(n / 2) : n;
         }
-        // The last low nibble is padding for odd-length reads.
-        return sequenceDecoder.decode(sequenceBuffer.subarray(0, length));
     }
-    return record.seq;
+
+    const offsets =
+        size > 0xffffffff ? new Float64Array(length) : new Uint32Array(length);
+    const bytes = new Uint8Array(size);
+    let offset = 0;
+    row = 0;
+    for (const { records } of chunks) {
+        for (const record of records) {
+            const n = lengths[row];
+            const source = record.byteArray;
+            const start = sequence ? record.seqStart : record.b0;
+            const count = sequence ? Math.ceil(n / 2) : n;
+            if (start + count > source.length)
+                throw new Error("Truncated BAM " + field);
+
+            offsets[row++] = offset;
+            // For short fields, creating a subarray costs more than the copy.
+            if (count <= 48) {
+                for (let i = 0; i < count; i++)
+                    bytes[offset + i] = source[start + i];
+            } else {
+                bytes.set(source.subarray(start, start + count), offset);
+            }
+            offset += count;
+        }
+    }
+
+    // Consecutive mismatches often read the same sequence several times.
+    let lastRow = -1;
+    let lastValue = "";
+
+    /** @param {number} row */
+    const read = (row) => {
+        if (row !== lastRow) {
+            const start = offsets[row];
+            lastValue = sequence
+                ? decodeSequence(bytes, start, lengths[row])
+                : decoder.decode(bytes.subarray(start, start + lengths[row]));
+            lastRow = row;
+        }
+        return lastValue;
+    };
+    return lazyStringColumn(length, {
+        read,
+        decodeAll: () => Array.from({ length }, (_, i) => read(i)),
+    });
 }
 
 /** @param {Uint8Array | undefined} qualities */
@@ -377,14 +349,14 @@ function packReadQualities(reads) {
 /**
  * @param {ReadChunk[]} chunks
  * @param {[string, string][]} tagFields
- * @param {boolean} [packQuality]
+ * @param {boolean} [columnar]
  * @param {(field: string) => boolean} [shouldLoadField]
  * @returns {import("../../columnar/block.js").Block}
  */
 function packBamReads(
     chunks,
     tagFields,
-    packQuality = false,
+    columnar = false,
     shouldLoadField = () => true
 ) {
     const length = chunks.reduce(
@@ -393,22 +365,6 @@ function packBamReads(
     );
     if (!length) return { length, columns: {} };
 
-    const includedTags = tagFields.filter(([field]) => shouldLoadField(field));
-    /** @type {Record<string, unknown[]>} */
-    const columns = Object.fromEntries(
-        [
-            ...recordFields.filter(
-                (field) =>
-                    !prunableBamFields.has(field) || shouldLoadField(field)
-            ),
-            ...includedTags.map(([field]) => field),
-        ].map((name) => [name, new Array(length)])
-    );
-    const tags = includedTags.map(
-        ([field, tag]) => /** @type {const} */ ([columns[field], tag])
-    );
-    const { name, cigar, seq, qual: qualities, md } = columns;
-
     // Chunks already partition reads by chromosome. The zero-filled codes
     // cover the first (usually only) chunk without a per-read lookup.
     const codes = allocateDictionaryCodes(length, chunks.length);
@@ -416,6 +372,50 @@ function packBamReads(
         codes,
         chunks.map((chunk) => chunk.chrom)
     );
+
+    /** @type {Record<string, import("../../columnar/block.js").Column>} */
+    const output = { chrom };
+    /** @type {Record<string, unknown[]>} */
+    const columns = {};
+    for (const field of recordFields) {
+        if (prunableBamFields.has(field) && !shouldLoadField(field)) continue;
+        if (columnar && (field === "name" || field === "seq")) {
+            output[field] = packBamStrings(chunks, length, field);
+        } else {
+            output[field] = columns[field] = new Array(length);
+        }
+    }
+    const tags = tagFields
+        .filter(([field]) => shouldLoadField(field))
+        .map(([field, tag]) => {
+            const values = new Array(length);
+            output[field] = values;
+            return /** @type {const} */ ([values, tag]);
+        });
+    const { name, cigar, seq, qual: qualities, md } = columns;
+
+    let lastMatchLength = -1;
+    let lastMatch = "";
+
+    /** @param {BamRecord} record */
+    function readCigar(record) {
+        // A single M is one little-endian word just before SEQ, with opcode
+        // zero in the low nibble. Only mapped reads have a usable reference span.
+        if (
+            record.num_cigar_bytes === 4 &&
+            (record.byteArray[record.seqStart - 4] & 15) === 0 &&
+            !record.isSegmentUnmapped()
+        ) {
+            const span = record.length_on_ref;
+            if (span !== lastMatchLength) {
+                lastMatch = span + "M";
+                lastMatchLength = span;
+            }
+            return lastMatch;
+        }
+        return record.CIGAR || "*";
+    }
+
     let row = 0;
     for (const [index, { records }] of chunks.entries()) {
         if (index) codes.fill(index, row, row + records.length);
@@ -423,13 +423,13 @@ function packBamReads(
             columns.start[row] = record.start;
             columns.end[row] = record.end;
             if (name) name[row] = record.name;
-            if (cigar) cigar[row] = record.CIGAR || "*";
+            if (cigar) cigar[row] = readCigar(record);
             columns.mapq[row] = record.mq;
             columns.strand[row] = record.strand === 1 ? "+" : "-";
-            if (seq) seq[row] = decodeSequence(record);
+            if (seq) seq[row] = record.seq;
             if (qualities) {
                 const quality = record.qual ?? undefined;
-                qualities[row] = packQuality
+                qualities[row] = columnar
                     ? quality
                     : copyReadQualities(quality);
             }
@@ -447,9 +447,7 @@ function packBamReads(
     }
 
     // The reader exposes borrowed views. Copy them before publishing the block.
-    /** @type {Record<string, import("../../columnar/block.js").Column>} */
-    const output = { chrom, ...columns };
-    if (packQuality && qualities) {
+    if (columnar && qualities) {
         output.qual = packReadQualities(
             /** @type {(Uint8Array | undefined)[]} */ (qualities)
         );

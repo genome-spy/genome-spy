@@ -4,4 +4,4 @@
 
 <!-- category: improvement -->
 
-Reuse packed BAM reads when panning across overlapping alignment windows.
+Reduce stalls when panning through long-read BAM pileups with CIGAR overlays.

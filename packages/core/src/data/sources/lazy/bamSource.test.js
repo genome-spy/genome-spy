@@ -10,6 +10,7 @@ import {
 import { createHeadlessEngine } from "../../../genomeSpy/headlessBootstrap.js";
 import { createViewMutationApi } from "../../../view/viewMutationApi.js";
 import ViewParamRuntime from "../../../paramRuntime/viewParamRuntime.js";
+import { isLazyStringColumn } from "../../columnar/lazyStringColumn.js";
 import { isList } from "../../columnar/nestedColumns.js";
 import { readoutForSource } from "../../columnar/tests/sourceFixtures.js";
 import BamSource, { createBamReadDatum, createTagFields } from "./bamSource.js";
@@ -95,6 +96,26 @@ function createDatum(chrom, record, tagFields) {
         ),
         tagFields
     );
+}
+
+/** @param {string} name @param {string} seq */
+function bamStrings(name, seq) {
+    const header = new TextEncoder().encode("_" + name + "\0");
+    const byteArray = new Uint8Array(header.length + Math.ceil(seq.length / 2));
+    byteArray.set(header);
+    for (let i = 0; i < seq.length; i++) {
+        const code = "=ACMGRSVTWYHKDBN".indexOf(seq[i]);
+        byteArray[header.length + (i >> 1)] |= code << (i % 2 ? 0 : 4);
+    }
+    return {
+        name,
+        seq,
+        b0: 1,
+        read_name_length: name.length + 1,
+        byteArray,
+        seq_length: seq.length,
+        seqStart: header.length,
+    };
 }
 
 /**
@@ -355,98 +376,36 @@ describe("BamSource", () => {
         ]);
     });
 
-    test("reuses the overlapping packed tile while fetching each full window", async () => {
-        /** @param {string} name @param {number} start @param {number} end @param {number} quality */
-        const read = (name, start, end, quality) =>
-            /** @type {import("@gmod/bam").BamRecord} */ (
-                /** @type {unknown} */ ({
-                    name,
-                    start,
-                    end,
-                    CIGAR: "1M",
-                    seq: "A",
-                    qual: Uint8Array.of(quality),
-                    mq: 60,
-                    strand: 1,
-                    flags: 0,
-                    getTag: /** @returns {undefined} */ () => undefined,
-                    isPaired: () => false,
-                    isProperlyPaired: () => false,
-                    isDuplicate: () => false,
-                    isFailedQc: () => false,
-                    isSecondary: () => false,
-                    isSupplementary: () => false,
-                })
-            );
-        const reads = [
-            read("left", 20, 21, 10),
-            read("spanning", 95, 106, 20),
-            read("duplicate", 120, 121, 30),
-            read("duplicate", 120, 121, 31),
-            read("right", 230, 231, 40),
-        ];
+    test("keeps spanning reads and duplicates when panning", async () => {
+        useBamRecord();
+        const [record] = records;
+        /** @param {number} start */
+        const read = (start) =>
+            /** @type {import("@gmod/bam").BamRecord} */ ({
+                ...record,
+                start,
+                end: start + 2,
+            });
         const source = new BamSource(
             { type: "bam", url: "reads.bam", windowSize: 100 },
             /** @type {any} */ (createViewStub())
         );
         onTestFinished(() => source.dispose());
         const readout = readoutForSource(source);
-        const publish = vi.spyOn(source, "acceptColumnBlock");
-        records = reads.slice(0, 4);
+
+        records = [read(20), read(99), record, record];
         await source.requestInterval([0, 200]);
-        const retained = publish.mock.lastCall[1];
-
-        publish.mockClear();
-        records = reads.slice(1);
+        records = [read(99), record, record, read(230)];
         await source.requestInterval([100, 300]);
-        expect(publish.mock.calls.map(([, block]) => block.length)).toEqual([
-            1, 2, 1,
-        ]);
-        expect(publish.mock.calls[1][1]).toBe(retained);
-        const [file] = publish.mock.calls[0];
-        expect(publish.mock.calls.every(([batch]) => batch === file)).toBe(
-            true
-        );
-        expect(
-            Array.from(readout.getData(), (row) => [row.name, row.qual])
-        ).toEqual([
-            ["spanning", [20]],
-            ["duplicate", [30]],
-            ["duplicate", [31]],
-            ["right", [40]],
-        ]);
-        expect(source.getLoadedDomain()).toEqual([100, 300]);
 
-        publish.mockClear();
-        records = reads.slice(0, 4);
-        await source.requestInterval([0, 200]);
-        expect(publish.mock.lastCall[1]).toBe(retained);
-        expect(Array.from(readout.getData(), (row) => row.name)).toEqual([
-            "left",
-            "spanning",
-            "duplicate",
-            "duplicate",
-        ]);
-
-        source.requestedFields = ["qual"];
-        publish.mockClear();
-        records = reads.slice(1);
-        await source.requestInterval([100, 300]);
-        const projected = publish.mock.calls[1][1];
-        expect(projected).not.toBe(retained);
-        expect(projected.columns).not.toHaveProperty("name");
-        expect(Array.from(readout.getData(), (row) => row.qual)).toEqual([
-            [20],
-            [30],
-            [31],
-            [40],
-        ]);
         expect(requestedIntervals).toEqual([
             { chrom: "chr1", start: 0, end: 200 },
             { chrom: "chr1", start: 100, end: 300 },
-            { chrom: "chr1", start: 0, end: 200 },
-            { chrom: "chr1", start: 100, end: 300 },
         ]);
+        expect(Array.from(readout.getData(), (row) => row.start)).toEqual([
+            99, 100, 100, 230,
+        ]);
+        expect(source.getLoadedDomain()).toEqual([100, 300]);
     });
 
     test.each([{ acceptColumns: true }, { acceptColumns: false }])(
@@ -455,15 +414,15 @@ describe("BamSource", () => {
             const qualities = Uint8Array.of(30, 31, 32, 255);
             /** @type {Record<string, string | number>} */
             const tags = { MD: "10A13", HP: 1 };
+            const strings = bamStrings("read1", "ACGT");
             /** @type {FakeBamRecord} */
             const record = {
                 start: 100,
                 end: 125,
-                name: "read1",
+                ...strings,
                 CIGAR: "10M2I13M",
                 mq: 60,
                 strand: 1,
-                seq: "ACGT",
                 qual: qualities,
                 flags: 99,
                 getTag: (tag) => tags[tag],
@@ -496,12 +455,16 @@ describe("BamSource", () => {
             await source.requestInterval([90, 150]);
             if (publish) {
                 expect(publish).toHaveBeenCalledOnce();
-                const qual = publish.mock.lastCall[1].columns.qual;
+                const { name, seq, qual } = publish.mock.lastCall[1].columns;
+                expect(isLazyStringColumn(name)).toBe(true);
+                expect(isLazyStringColumn(seq)).toBe(true);
                 if (!isList(qual))
                     throw new Error("Expected packed quality scores.");
                 expect(qual.values).toEqual(Uint8Array.of(30, 31, 32, 255));
             }
 
+            // The reader can release its buffers before any tooltip reads a row.
+            strings.byteArray.fill(0);
             qualities[0] = 0;
             const [first, missing, empty] = readout.getData();
             expect(first).toStrictEqual({
@@ -532,26 +495,62 @@ describe("BamSource", () => {
         }
     );
 
-    test("decodes packed BAM bases and discards odd-length padding", () => {
+    test("decodes mixed read lengths without exposing padding", async () => {
         useBamRecord();
-        const record = Object.assign(records[0], {
-            seq_length: 16,
-            NUMERIC_SEQ: Uint8Array.of(
-                0x01,
-                0x23,
-                0x45,
-                0x67,
-                0x89,
-                0xab,
-                0xcd,
-                0xef
-            ),
-        });
-        const first = createBamReadDatum("chr1", record);
-        record.seq_length = 3;
-        record.NUMERIC_SEQ = Uint8Array.of(0x48, 0x10);
-        expect(createBamReadDatum("chr1", record).seq).toBe("GTA");
-        expect(first.seq).toBe("=ACMGRSVTWYHKDBN");
+        const sequences = ["GTA", "", "=ACMGRSVTWYHKDBN", "ACG".repeat(501)];
+        records = sequences.map(
+            (seq, i) =>
+                /** @type {import("@gmod/bam").BamRecord} */ ({
+                    ...records[0],
+                    ...bamStrings("r" + i, seq),
+                })
+        );
+        const source = new BamSource(
+            { type: "bam", url: "reads.bam" },
+            /** @type {any} */ (createViewStub())
+        );
+        onTestFinished(() => source.dispose());
+        const readout = readoutForSource(source);
+        await source.requestInterval([90, 150]);
+        expect(Array.from(readout.getData(), (row) => row.seq)).toEqual(
+            sequences
+        );
+    });
+
+    test("preserves single-operation CIGARs across changes in length, opcode and mapping", async () => {
+        /** @type {typeof import("@gmod/bam")} */
+        const { BamRecord } = await vi.importActual("@gmod/bam");
+
+        // Use the reader's actual offsets and reference spans. SEQ is absent.
+        /** @param {number} length @param {number} [op] @param {number} [flags] */
+        function read(length, op = 0, flags = 0) {
+            const bytes = new Uint8Array(42);
+            const view = new DataView(bytes.buffer);
+            view.setUint32(0, bytes.length - 4, true);
+            view.setInt32(8, 100, true);
+            bytes[12] = 2; // NUL-terminated name
+            bytes[16] = 1; // One CIGAR operation
+            bytes[18] = flags;
+            bytes[36] = 42; // "*"
+            view.setUint32(38, (length << 4) | op, true);
+            return new BamRecord(bytes, 0, bytes.length - 1, 0, view);
+        }
+
+        records = [read(75), read(75), read(151), read(12, 7), read(25, 0, 4)];
+        const source = new BamSource(
+            { type: "bam", url: "reads.bam" },
+            /** @type {any} */ (createViewStub())
+        );
+        onTestFinished(() => source.dispose());
+        const readout = readoutForSource(source);
+        await source.requestInterval([90, 150]);
+        expect(Array.from(readout.getData(), (row) => row.cigar)).toEqual([
+            "75M",
+            "75M",
+            "151M",
+            "12=",
+            "25M",
+        ]);
     });
 
     test("keeps chromosome labels across a window spanning two contigs", async () => {
@@ -584,13 +583,15 @@ describe("BamSource", () => {
         const decoded = [];
         /** @type {Record<string, string | number>} */
         const tags = { MD: "0A1", HP: 1 };
-        /** @type {FakeBamRecord} */
+        const strings = bamStrings("read1", "TC");
+        /** @type {FakeBamRecord & ReturnType<typeof bamStrings>} */
         const record = {
             start: 100,
             end: 102,
-            get name() {
+            ...strings,
+            get b0() {
                 decoded.push("name");
-                return "read1";
+                return strings.b0;
             },
             get CIGAR() {
                 decoded.push("cigar");
@@ -598,9 +599,9 @@ describe("BamSource", () => {
             },
             mq: 60,
             strand: 1,
-            get seq() {
+            get seqStart() {
                 decoded.push("seq");
-                return "TC";
+                return strings.seqStart;
             },
             get qual() {
                 decoded.push("qual");
