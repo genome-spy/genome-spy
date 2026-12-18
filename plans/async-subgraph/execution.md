@@ -121,8 +121,15 @@ Use paired publication when comparing distributions for a single population.
 Keep unrelated work independent. The live-edit experiment below changes the
 membership of a pair with a common input lifetime. Before arbitrary joins,
 attach freshness to the actual dependency publications and check it at
-consumption. The current strict check lives in the demo. Core has no general
-join policy.
+consumption. The 2b strict check lives in the demo.
+
+**Checkpoint 2d.** The [async lookup](../../packages/core/async-demo/join.js)
+uses a promise on the main thread. Graph tracks which relations still display
+progress in this settlement, including cached named tables. Joins wait when
+either input carries progress. The
+[journal](journal.md#checkpoint-2d-join-a-delayed-result-on-the-main-thread)
+records the limits for debounced inputs and produced values. The remaining
+design below is a proposal. Revisit grouping before extending placement.
 
 Extend the graph at the point where `#evaluate` would call `#runTransform`. Keep
 a placement record for selected handles alongside the existing node metadata. A
@@ -206,7 +213,7 @@ For newly attached eager collectors, wait for a compatible first result on an
 active primary path. Settle that wait after observer notification so an
 exception reaches insertion rollback. Continuous gestures need only produce
 progress for insertion to finish. See the
-[ownership rules](../../packages/core/docs/architecture/views-and-dataflow.md#experimental-worker-spans)
+[ownership rules](../../packages/core/docs/architecture/views-and-dataflow.md#experimental-asynchronous-transforms)
 and [journal](journal.md#checkpoint-2c-edit-a-live-histogram).
 
 The broader cases below remain design work. The prototype uses a dedicated

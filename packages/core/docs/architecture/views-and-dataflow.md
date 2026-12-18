@@ -141,7 +141,7 @@ implement, bind, and test a columnar transform.
   source after its last owner leaves. Mutation preflight rejects removing a
   producer while a surviving endpoint depends on it.
 
-### Experimental worker spans
+### Experimental asynchronous transforms
 
 The development demo uses an internal `ColumnarViewBinding.onViewsBound` hook to
 place freshly bound transforms before their first evaluation. Placement follows
@@ -159,6 +159,16 @@ Disposal also releases the wait. A successful empty result counts as ready. This
 wait does not require the brush to stop, a layout pass or all workers to be
 idle. Initial launch and viewport-dependent readiness retain their own rules.
 The demo coordinates paired replies outside the graph.
+
+The async lookup demo uses the same dispatch and completion hooks with a promise
+on the main thread. During a settlement, Graph marks a deferred result as
+progress while a newer request is running. Transforms whose only input is that
+result can propagate progress to collectors, including through a named
+`publish`. A transform combining it with a parameter or a side table waits.
+Further asynchronous work also waits. The experiment rejects downstream value
+producers because consumers can read the last value while a producer is pending.
+This check covers deferred work only. Debounced replays retain their existing
+semantics.
 
 ## Scale domain ownership
 

@@ -276,6 +276,57 @@ test("continuous brush changes publish progress and run only the latest waiting 
     expect(value()).toBe(50);
 });
 
+test("a live parameter waits for its delayed counterpart through a cached projection", () => {
+    const { graph, local, output, brush, request, value } = deferredBranch();
+    const sums = /** @type {number[]} */ ([]);
+    const add = graph.transform(
+        local,
+        {
+            name: "add",
+            parameters: ["brush"],
+            run(table, params) {
+                sums.push(
+                    Number(table[0].blocks[0].columns.value[0]) +
+                        Number(params.brush)
+                );
+                return table;
+            },
+        },
+        { parameters: { brush } }
+    );
+    const sum = graph.collect(add, "sum");
+    graph.settle({ completions: reply(output, request, input(1)) });
+    const next = graph
+        .settle({ parameters: new Map([[brush, 2]]) })
+        .work.get(output).start;
+    expect(graph.read(sum).status).toBe("pending");
+    expect(value()).toBe(1);
+    graph.settle({ parameters: new Map([[brush, 3]]) });
+    const last = graph
+        .settle({ completions: reply(output, next, input(2)) })
+        .work.get(output).start;
+    expect(value()).toBe(2);
+    expect(graph.read(sum).status).toBe("pending");
+    graph.settle({ completions: reply(output, last, input(3)) });
+    expect(sums).toEqual([2, 6]);
+});
+
+test("rejects value publication over delayed data in either binding order", () => {
+    const { graph, local } = deferredBranch();
+    const values = createValues({ field: "value" });
+    expect(() => graph.transform(local, values)).toThrow(/publish values/);
+
+    const data = graph.source("data");
+    const side = graph.transform(data, { name: "side", run: (t) => t });
+    const join = graph.transform(
+        data,
+        { name: "join", run: (t) => t },
+        { sides: { side } }
+    );
+    graph.transform(join, values);
+    expect(() => graph.defer(side, side)).toThrow(/publish values/);
+});
+
 test("a local filter can publish progress until its backing data changes", () => {
     const graph = new Graph();
     const source = graph.source("rows");

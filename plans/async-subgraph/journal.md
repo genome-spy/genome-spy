@@ -134,3 +134,51 @@ disposal and cleanup of the last source owner.
 These tests cover eager primary paths. Before BAM, review which lifecycle rules
 belong in Core, which belong to the runner, and how to keep a long-lived worker
 source when its set of consumers changes.
+
+## Checkpoint 2d. Join a delayed result on the main thread
+
+2026-12-18 · [Async lookup](http://127.0.0.1:5182/join.html)
+
+**Question.** Can a transform finish later while its synchronous siblings stay
+responsive? In review of 2c a delayed copy of 1 and a live value of 2 produced a
+sum of 3. That sum described neither input state. Pairing workers also failed
+when one consumer paused. Moving the entire graph into a worker would leave the
+same problem if a transform there waited for a GPU or a server.
+
+**Experiment.** One filter feeds two counts. The delayed aggregate runs after a
+promise resolves on the main thread. Both branches publish named tables. A third
+view joins on a constant key, so a mismatch would be visible. The same binding
+hooks used for workers delivered the completion. Ordinary operators and graph
+traversal stayed synchronous. This tests waiting and consistency. The aggregate
+itself still occupies the main thread when it runs.
+
+**What worked.** In Chromium with 400 ms delay, two frames in one drag showed
+live and delayed counts of 59 and 0, then 149 and 72. The comparison waited.
+Both settled at 180 and switching to synchronous execution gave the same pair.
+Switching between two selections of 50 also made the lookup wait. Inserting a
+label during an update showed twice the delayed count and followed it to zero.
+The headless test covers that edit, removal, lookup failure and recovery. The
+existing worker count and linked histogram pages still produced results.
+
+**Decision.** Track progress only during a graph settlement. Recompute that
+status even for a cached table. A formula or named publication with only that
+input can still serve the display. A side input, a live parameter or another
+deferred operation must wait for current data. This conservative rule can also
+hold back a safe join with static metadata. Reject downstream value producers
+such as `values` because their consumers can read the previous value while the
+producer is pending. The prototype still exposes progress to ordinary readouts.
+
+**Cost.** Graph grew from 695 to 754 lines. Much of the addition checks the
+unsupported value path in both binding orders. In a Node probe comparing 2c and
+2d, three synchronous chains of 32 trivial parameterized operators took 6.11 and
+6.35 µs per cached settlement, or 13.46 and 13.36 µs with a parameter change.
+These are medians of 17 alternating batches after warm-up. They exclude view
+binding and rendering.
+
+**Limits and next question.** A reviewer made an ordinary debounced sibling
+retain input 1 while the async branch completed input 2. That lookup could still
+publish the pair (1, 2). The rule here tracks only outstanding async work.
+Before offering arbitrary placement, decide what a held debounce means to a
+join. Also test a retained worker graph with a shared filter and multiple
+exports, including a consumer attached to an intermediate relation. The current
+placement hook still allows that relation to execute on the host.

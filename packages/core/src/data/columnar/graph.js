@@ -29,7 +29,7 @@ import { snapshot } from "./collector.js";
 /** @typedef {{value: unknown}} ParameterValue */
 /** @typedef {{revision: number, parameters: ParameterValue[]}} PendingReplay */
 /** @typedef {{kind: "transform", primary: Handle, boundary?: Boundary, operator: Operator, parameters: [string, Handle][], sides: [string, Handle][], deferred?: {pending?: PendingReplay}, cache?: {dependencies: unknown[], result: Result}}} Transform */
-/** @typedef {{work?: Map<Handle, WorkChange>, results: Map<Handle, Result>, revision: number, replayRequests?: ReadonlyMap<Handle, number>, suspendedEndpoints?: ReadonlySet<Handle>, replays: Map<Handle, number | null>}} Evaluation */
+/** @typedef {{progress?: Set<Handle>, work?: Map<Handle, WorkChange>, results: Map<Handle, Result>, revision: number, replayRequests?: ReadonlyMap<Handle, number>, suspendedEndpoints?: ReadonlySet<Handle>, replays: Map<Handle, number | null>}} Evaluation */
 
 const pending = Object.freeze(/** @type {const} */ ({ status: "pending" }));
 
@@ -56,6 +56,9 @@ export class Graph {
     #collectors = new Map();
 
     #revision = 0;
+
+    // Skip value dependency validation in graphs that never opt in.
+    #usesDeferredWork = false;
 
     /** @param {string} name */
     source(name) {
@@ -95,6 +98,11 @@ export class Graph {
         });
         const boundSides = Object.entries(sides);
         for (const [, input] of boundSides) this.#requireRelation(input);
+
+        if (operator.output && this.#usesDeferredWork) {
+            this.#checkValueInput(primary);
+            for (const [, input] of boundSides) this.#checkValueInput(input);
+        }
 
         const handle = Symbol(operator.name);
         this.#relations.set(handle, {
@@ -169,6 +177,10 @@ export class Graph {
             base = selection.primary;
         }
 
+        for (const output of this.#outputs.keys())
+            this.#checkValueInput(output, last);
+
+        this.#usesDeferredWork = true;
         end.boundary = {
             primary: start.primary,
             base,
@@ -176,6 +188,25 @@ export class Graph {
             output: last,
             result: pending,
         };
+    }
+
+    /**
+     * A pending value producer exposes its previous value. Reject this path
+     * whether the value or the asynchronous operation was bound first.
+     * @param {Handle} input
+     * @param {Handle} [candidate]
+     */
+    #checkValueInput(input, candidate) {
+        for (const handle of this.#dependencies(input)) {
+            const node = this.#relations.get(handle);
+            if (
+                handle === candidate ||
+                (node.kind === "transform" && node.boundary)
+            )
+                throw new Error(
+                    "Cannot publish values downstream of asynchronous work."
+                );
+        }
     }
 
     /** Does this primary path have work that can produce an initial snapshot?
@@ -284,7 +315,16 @@ export class Graph {
      * @param {Handle} relation
      */
     *sourceDependencies(relation) {
-        const pending = [this.#collectors.get(relation)?.input ?? relation];
+        for (const handle of this.#dependencies(
+            this.#collectors.get(relation)?.input ?? relation
+        )) {
+            if (this.#relations.get(handle).kind === "source") yield handle;
+        }
+    }
+
+    /** @param {Handle} relation */
+    *#dependencies(relation) {
+        const pending = [relation];
         const seen = new Set();
         while (pending.length) {
             const handle = pending.pop();
@@ -292,9 +332,8 @@ export class Graph {
             seen.add(handle);
             if (this.#parameters.has(handle)) continue;
             const node = this.#requireRelation(handle);
-            if (node.kind === "source") {
-                yield handle;
-            } else {
+            yield handle;
+            if (node.kind === "transform") {
                 for (const [, input] of node.sides) pending.push(input);
                 for (const [, input] of node.parameters) pending.push(input);
                 pending.push(node.primary);
@@ -524,8 +563,8 @@ export class Graph {
     #evaluateDeferred(boundary, evaluation) {
         if ("failure" in boundary) return boundary.failure;
 
-        const input = this.#evaluate(boundary.primary, evaluation);
-        const base = this.#evaluate(boundary.base, evaluation);
+        const input = this.#current(boundary.primary, evaluation);
+        const base = this.#current(boundary.base, evaluation);
         const parameter = this.#parameters.get(boundary.parameter);
         const { active, latest, reply } = boundary;
         const { revision } = evaluation;
@@ -574,16 +613,36 @@ export class Graph {
                 pending: pendingCount,
             });
         }
+        if (boundary.active && boundary.result.status === "ready")
+            (evaluation.progress ??= new Set()).add(boundary.output);
         return input.status === "ready" ? boundary.result : input;
+    }
+
+    /** @param {Handle} handle @param {Evaluation} evaluation */
+    #current(handle, evaluation) {
+        const result = this.#evaluate(handle, evaluation);
+        return evaluation.progress?.has(handle) && result.status === "ready"
+            ? pending
+            : result;
     }
 
     /** @param {Handle} handle @param {Transform} node @param {Evaluation} evaluation @returns {Result} */
     #runTransform(handle, node, evaluation) {
         const { revision, replayRequests, replays } = evaluation;
-        const primary = this.#evaluate(node.primary, evaluation);
+        let primary = this.#evaluate(node.primary, evaluation);
         const sides = node.sides.map(([, input]) =>
-            this.#evaluate(input, evaluation)
+            this.#current(input, evaluation)
         );
+
+        // A unary projection of progress still describes one captured input.
+        // Recheck even on cache hits, before combining it with any live input.
+        if (
+            evaluation.progress?.has(node.primary) &&
+            primary.status === "ready"
+        ) {
+            if (node.parameters.length || sides.length) primary = pending;
+            else evaluation.progress.add(handle);
+        }
         const inputs = [primary, ...sides];
         const deferred = node.deferred;
         if (!inputs.every((result) => result.status === "ready")) {
