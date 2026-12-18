@@ -1,5 +1,5 @@
 /** @typedef {{start:number,end:number,size:number}} Region */
-/** @typedef {{region:Region, minMapq:number}} Request */
+/** @typedef {{region:Region, minMapq:number,params:Record<string,unknown>}} Request */
 
 /** Match the lazy source grid. A viewport straddling a boundary requires
  * both tiles. Prefer already displayed coverage when reversing direction.
@@ -10,6 +10,8 @@
  * @returns {Region | undefined}
  */
 export function chooseRegion([left, right], size, limits, candidates) {
+    if (!Number.isFinite(size) || size <= 0)
+        throw Error("Invalid BAM window size");
     if (right - left > size) return;
     const start = Math.max(left, limits[0]);
     const end = Math.min(right, limits[1]);
@@ -51,6 +53,13 @@ export function createScheduler({ run, install, clear, status, fail, signal }) {
     let wanted;
 
     let empty = false;
+    let pendingDelay = 0;
+
+    /** @type {ReturnType<typeof globalThis.setTimeout>} */
+    let timer;
+    signal.addEventListener("abort", () => globalThis.clearTimeout(timer), {
+        once: true,
+    });
 
     /** @param {Request} request */
     function matches(request) {
@@ -58,7 +67,10 @@ export function createScheduler({ run, install, clear, status, fail, signal }) {
             request &&
             wanted &&
             sameRegion(request.region, wanted.region) &&
-            request.minMapq === wanted.minMapq
+            request.minMapq === wanted.minMapq &&
+            Object.keys(wanted.params).every(
+                (name) => request.params[name] === wanted.params[name]
+            )
         );
     }
 
@@ -66,7 +78,7 @@ export function createScheduler({ run, install, clear, status, fail, signal }) {
         if (signal.aborted || !wanted) return;
         const current = matches(shown);
         status(!current);
-        if (!current && !active) void execute(wanted);
+        if (!current && !active && !timer) void execute(wanted);
     }
 
     /** @param {Request} request */
@@ -93,14 +105,35 @@ export function createScheduler({ run, install, clear, status, fail, signal }) {
         pump();
     }
 
-    /** @param {number[]} domain @param {number} size @param {number[]} limits @param {number} minMapq */
-    return (domain, size, limits, minMapq) => {
+    /** @param {number[]} domain @param {number} size @param {number[]} limits @param {number} minMapq @param {Record<string,unknown>} [params] @param {number} [debounce] */
+    return (domain, size, limits, minMapq, params = {}, debounce = 0) => {
         if (signal.aborted) return;
         const region = chooseRegion(domain, size, limits, [
             shown?.region,
             active?.region,
             wanted?.region,
         ]);
+        if (
+            !region ||
+            !wanted ||
+            !sameRegion(wanted.region, region) ||
+            (timer && debounce !== pendingDelay)
+        ) {
+            globalThis.clearTimeout(timer);
+            timer = undefined;
+            if (
+                region &&
+                debounce &&
+                !(shown && sameRegion(shown.region, region)) &&
+                !(active && sameRegion(active.region, region))
+            ) {
+                pendingDelay = debounce;
+                timer = globalThis.setTimeout(() => {
+                    timer = undefined;
+                    pump();
+                }, debounce);
+            }
+        }
         if (!region) {
             shown = wanted = undefined;
             if (!empty) {
@@ -110,7 +143,7 @@ export function createScheduler({ run, install, clear, status, fail, signal }) {
             return;
         }
         empty = false;
-        wanted = { region, minMapq };
+        wanted = { region, minMapq, params };
         pump();
     };
 }

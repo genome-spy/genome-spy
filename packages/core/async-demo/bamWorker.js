@@ -5,12 +5,13 @@ import { buffers } from "./bamGraph.js";
 /** @type {ReturnType<typeof createReader>} */
 let compute;
 
-/** @param {MessageEvent<{url:string,query:import("./bamReader.js").Query}>} event */
+/** @param {MessageEvent<{chromosomes?:{name:string,size:number}[],url:string,query:import("./bamReader.js").Query}>} event */
 globalThis.onmessage = async ({ data }) => {
     try {
         compute ??= createReader(
             data.url,
-            new globalThis.AbortController().signal
+            new globalThis.AbortController().signal,
+            data.chromosomes
         );
         const result = await compute(data.query);
         const transfer = buffers(result);

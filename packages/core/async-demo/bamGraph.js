@@ -164,8 +164,7 @@ export function createBamGraph(block, intervals = [locus]) {
     };
 }
 
-/** @typedef {ReturnType<ReturnType<typeof createBamGraph>>} BamResult */
-/** @param {BamResult} result */
+/** @param {{tables:Record<string,import("./bamView.js").ExportTable>}} result */
 export function buffers({ tables }) {
     return Object.values(tables).flatMap((table) =>
         Object.values(table.columns)

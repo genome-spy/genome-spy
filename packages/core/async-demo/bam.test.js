@@ -158,3 +158,24 @@ test("a reversal ignores a stale failure and recomputes quality on the displayed
     update([0, 50], 10, limits, 20);
     expect(shown).toEqual([0, 20, -1]);
 });
+
+test("disabling a pending window debounce starts the latest demand immediately", async () => {
+    /** @type {number[]} */
+    const calls = [];
+    const controller = new globalThis.AbortController();
+    const update = createScheduler({
+        signal: controller.signal,
+        run: async ({ minMapq }) => {
+            calls.push(minMapq);
+        },
+        install: async () => {},
+        status: () => {},
+        clear: () => {},
+        fail: () => {},
+    });
+    update([4, 6], 10, [0, 100], 0, {}, 1000);
+    expect(calls).toEqual([]);
+    update([4, 6], 10, [0, 100], 20, {}, 0);
+    expect(calls).toEqual([20]);
+    controller.abort();
+});

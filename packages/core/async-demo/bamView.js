@@ -75,18 +75,33 @@ export function bamSpec() {
     };
 }
 
-/** @param {import("../src/view/view.js").default} root */
-export function bindOutputs(root) {
+/** @typedef {{length:number,columns:Record<string,Uint32Array|unknown[]>,labels?:Record<string,unknown[]>}} ExportTable */
+
+/** @param {ExportTable} table */
+function unpack({ length, columns, labels }) {
+    if (!labels) return { length, columns };
+    const decoded = { ...columns };
+    for (const [name, values] of Object.entries(labels)) {
+        const codes = /** @type {Uint32Array} */ (columns[name]);
+        const column = (decoded[name] = new Array(length));
+        for (let i = 0; i < codes.length; i++) column[i] = values[codes[i]];
+    }
+    return { length, columns: decoded };
+}
+
+/** @param {import("../src/view/view.js").default} root @param {string[]} [names] */
+export function bindOutputs(root, names = ["depth", "reads"]) {
     const { datasets } = createViewMutationApi({ viewRoot: root }).root();
-    /** @param {import("./bamGraph.js").BamResult["tables"]} tables */
-    return ({ reads, depth }) => {
-        // A runtime transaction delays propagation but cannot undo the first
-        // write on a malformed second payload. Check both shapes up front.
-        borrowColumns(depth);
-        borrowColumns(reads);
+    /** @param {Record<string,ExportTable>} tables */
+    return (tables) => {
+        // Check every column set before the first irreversible write.
+        const batch = names.map((name) => {
+            const table = tables[name];
+            borrowColumns(table);
+            return { name, data: unpack(table) };
+        });
         root.paramRuntime.runInTransaction(() => {
-            datasets.setColumns("depth", depth);
-            datasets.setColumns("reads", reads);
+            for (const { name, data } of batch) datasets.setColumns(name, data);
         });
     };
 }

@@ -11,8 +11,8 @@
         <main>
             <header>
                 <img id="icon" alt="" width="34" /><strong>GenomeSpy</strong
-                ><span>Dataflow lab</span>
-                <a href="./histograms.html">← Linked histograms</a>
+                ><span>Dataflow lab</span> <a id="switch">Full pileup →</a
+                ><a href="./histograms.html">← Linked histograms</a>
             </header>
             <h1>BAM viewport</h1>
             <p>
@@ -63,13 +63,18 @@
                             "
                     /></label>
                 </form>
+                <details id="settings" hidden>
+                    <summary>Pileup settings</summary>
+                    <div id="bindings"></div>
+                </details>
                 <div id="plot"></div>
                 <div class="presets">
                     <button id="previous">← 10 kb</button
                     ><button id="next">10 kb →</button
                     ><button id="full">10 kb</button>
                     <button id="detail">400 bp</button>
-                    <button id="wide">150 kb</button
+                    <button id="overview" hidden>50 kb</button
+                    ><button id="wide">150 kb</button
                     ><button id="reload">Reload</button>
                     <span id="shown"></span>
                     <strong id="status" role="status">Starting…</strong>
@@ -79,7 +84,7 @@
             <div class="foot">
                 <div>Displayed window <strong id="interval">—</strong></div>
                 <h2 id="counts">Waiting for alignments</h2>
-                <p>
+                <p id="legend">
                     Teal blocks align to the forward strand, orange to the
                     reverse. Gaps interrupt aligned depth. Secondary alignments
                     are excluded.
@@ -120,11 +125,11 @@
                 </dl>
                 <p>
                     Jobs <strong id="jobs">—</strong> · Typed buffers
-                    <strong id="bytes">—</strong> (excludes chromosomes, read
-                    names, strand and quality). Delivery includes queueing. Read
-                    and pack run once per window. Other times show the latest
-                    update through draw submission, including frame scheduling
-                    in the total. The public index is about 54 MB.
+                    <strong id="bytes">—</strong> (excludes cloned labels).
+                    Delivery includes queueing. Read and pack run once per
+                    window. Other times show the latest update through draw
+                    submission, including frame scheduling in the total. The
+                    public index is about 54 MB.
                 </p>
             </div>
         </main>

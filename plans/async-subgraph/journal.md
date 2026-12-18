@@ -317,3 +317,91 @@ Review also caught the need to clear on an initially out-of-bounds session.
 **Decision.** Reuse the same host scheduler for the full spec. Keep cache
 ownership independent of what was last displayed. A request always identifies
 its target even when it appears to be a filter-only change.
+
+## Checkpoint 3b.2. Run the long-read pileup
+
+2026-12-19 · [WebGL](http://127.0.0.1:5182/bam.html?local&pileup) ·
+[WebGPU](http://127.0.0.1:5182/bam.html?local&pileup&webgpu)
+
+**Try it.** Step 10 kb, reverse and change minimum mapping quality. Open
+Pileup settings for base quality, soft clips, read filtering and debounce.
+Compare 400 bp, 10 kb, 50 kb and 150 kb. A 2 s reply delay makes it easy
+to inspect pending frames. Use zero for timing.
+
+**What moved.** The lab splits the original NA12878 spec at ten named
+outputs feeding twelve marks. It builds a fixed recipe from the authored
+transform lists with Core operators, including the pre-expansion identifier
+and the chromosome lookup. The first request supplies the chromosome side
+table. Each subsequent job snapshots all effective controls. Changes to
+width, zoom and lane height that leave those inputs and the window unchanged
+issue no job. The graph reuses cached operators within one window, including
+mismatch extraction on a base-quality change. It reprojects all ten tables
+on each reply. A complete reply makes discarding a superseded window safe.
+
+The worker copies selected fields into owned uint32 arrays, dictionary-coding
+labels and nullable values. It evaluates the insertion preview before transfer.
+The implicit deletion, skip and soft-clip tooltips show projected fields only,
+omitting raw sequence and intermediate fields. The host expands codes, installs
+one batch and handles coordinate conversion, generated picking IDs, guides,
+geometry, upload and drawing. The experiment is confined to the lab.
+
+**Checks.** An independent headless run of the original spec on a small
+fixture matched all projected fields across two quality thresholds. The test
+also checks the deletion connector and bridged backbone, clipped bases,
+duplicate read names and empty replacement. Worker and main-thread runs over
+the local BAM matched every projected column and dictionary at the initial
+position, base Q 25, MAPQ 20 with soft clips, a second window and return.
+The initial 215 records gave 378,964 exported rows and 13,318 KiB of typed
+buffers. At 50 kb with soft clips, one run exceeded a million output rows.
+The local slice is marked partial when a read extends into a viewport crossing
+its boundary. Outside the displayed window apparent depth can be incomplete.
+The neighboring unmodified HG002 example gave 9,083 → 9,359 → 9,083 depth
+intervals on pan and return, then 9,080 at MAPQ 60.
+
+Both hardware WebGL and WebGPU retained a usable read tooltip during a
+delayed MAPQ change. Once initial layout settled, the raster export hashes
+matched before and during the delay within each renderer. The read backbone
+stayed at revision 5 and 60,443 blocks until the change to 53,619 blocks.
+The new export changed. A pan inside the loaded window kept the job count
+at three. Changing base quality to 25 during a delayed window update gave the same
+194,400 rows as reloading at that threshold. Changing a pending debounce to
+zero now starts immediately.
+
+**Timing.** Headless Chrome with ANGLE Metal on Apple M5, WebGL, 1080 × 875,
+local slice, default filters, no artificial delay. Warm up one step out and
+back, then click six 10 kb steps right and six left, three times per mode.
+Wait for Current after every job and allow 30 ms before the next step.
+Sample consecutive requestAnimationFrame callbacks and observe long tasks.
+Idle frame intervals were 16.6–16.7 ms. The frame column gives the range of
+per-run p95 values. The last column is median step to Current, including
+debounce and polling. All times are milliseconds.
+
+| Debounce | Placement | Frame p95 | Worst | Above 2× idle | Tasks ≥50 ms | To Current |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 200 | Worker | 22–24 | 36 | 3 | 0 | 385 |
+| 200 | Main | 151–158 | 221 | 36 | 36 | 384 |
+| 0 | Worker | 27–30 | 34 | 3 | 0 | 157 |
+| 0 | Main | 147–154 | 178 | 36 | 36 | 158 |
+
+Median worker times with 200 ms debounce were 102 for graph execution,
+26 for projection, 0.2 for delivery, 17 for installation and 22 for draw
+submission. Draw excludes GPU completion. This test measures responsiveness
+during discrete steps. It cannot predict every continuous gesture or network
+delay. Post-GC memory after each of three four-step return trips was 59, 60,
+60 MB on the page and 56 MB of heap plus 37 MB backing storage in the worker.
+This short check excludes GPU resources.
+
+To inspect placement, record Chrome Performance with JS samples while changing
+MAPQ and stepping right, then drag during the load. The dedicated worker
+profile contained @gmod/bam, packing, flattenCigar, coverage, aggregate,
+alignmentMismatches and pileup. The renderer main thread included host Graph,
+linearizeGenomicCoordinate, identifier and dataToVertices.
+
+**Decision.** This boundary improves responsiveness with similar final latency.
+The comparison uses identical projection in both modes. The result supports
+source-owned regions with explicit inputs. Core's host readout still reports
+ready during the delay. The lab knows the desired window and controls, but
+a downstream consumer cannot distinguish displayed from fresh through the
+named datasets alone. Resolve that contract before exposing placement to
+arbitrary consumers. Projection and host preparation still deserve measurement
+on dense views. No public grammar or renderer API follows from this trial.

@@ -1,6 +1,11 @@
 /* global performance */
 import { BamFile } from "@gmod/bam";
-import { packBamReads } from "../src/data/sources/lazy/bamSource.js";
+import { createPileupGraph } from "./bamPileupGraph.js";
+import { recipe } from "./bamPileupSpec.js";
+import {
+    createTagFields,
+    packBamReads,
+} from "../src/data/sources/lazy/bamSource.js";
 import { createBamGraph } from "./bamGraph.js";
 import { sameRegion } from "./bamWindow.js";
 
@@ -9,8 +14,9 @@ import { sameRegion } from "./bamWindow.js";
 /** Keep one index and one packed window alive per source session.
  * @param {string} bamUrl
  * @param {AbortSignal} signal
+ * @param {{name:string,size:number}[]} [chromosomes] Provided only by the full pileup.
  */
-export function createReader(bamUrl, signal) {
+export function createReader(bamUrl, signal, chromosomes) {
     const bam = new BamFile({ bamUrl, baiUrl: bamUrl + ".bai" });
     /** @type {Awaited<ReturnType<typeof load>>} */
     let cached;
@@ -31,12 +37,16 @@ export function createReader(bamUrl, signal) {
         const loaded = performance.now();
         const block = packBamReads(
             chunks,
-            [],
+            chromosomes ? createTagFields(recipe.tags) : [],
             true,
-            (field) => field === "name" || field === "cigar"
+            chromosomes
+                ? undefined
+                : (field) => field === "name" || field === "cigar"
         );
         const packed = performance.now();
-        const compute = createBamGraph(block, intervals);
+        const compute = chromosomes
+            ? createPileupGraph(block, chromosomes)
+            : createBamGraph(block, intervals);
         return {
             region,
             compute,
@@ -52,7 +62,10 @@ export function createReader(bamUrl, signal) {
         if (!cached || !sameRegion(cached.region, query.region))
             cached = await load(query);
         signal.throwIfAborted();
-        return { ...cached.compute(query.minMapq), source: cached.source };
+        return {
+            ...cached.compute(query.minMapq, query.params),
+            source: cached.source,
+        };
     };
 }
 /** @typedef {Awaited<ReturnType<ReturnType<typeof createReader>>>} WindowResult */
