@@ -1,4 +1,4 @@
-# BAM
+# Read Alignments
 
 The `"bam"` source loads read alignments from indexed BAM files for the visible
 genomic region. It returns one row per read with alignment coordinates, CIGAR,

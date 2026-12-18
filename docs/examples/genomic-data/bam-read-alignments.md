@@ -45,7 +45,7 @@ a zoom-in message.
 
 This example combines several GenomeSpy capabilities in one alignment view:
 
-- [Lazy data sources](../../grammar/data/lazy/bam.md) load BAM alignments only for
+- [BAM alignments](../../grammar/data/lazy/read-alignments.md) load only for
   the visible region. The BAM loading window is controlled by an
   [`ExprRef`](../../grammar/expressions.md) so the same parameter can drive
   the zoom message.

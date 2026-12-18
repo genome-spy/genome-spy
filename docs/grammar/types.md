@@ -71,7 +71,7 @@ See the [AxisTicksData documentation](data/lazy/axis-and-scale.md#axis-ticks-par
 
 ## BamData
 
-See the [BamData documentation](data/lazy/bam.md#parameters).
+See the [BamData documentation](data/lazy/read-alignments.md#parameters).
 
 ## Baseline
 

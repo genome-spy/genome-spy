@@ -42,7 +42,7 @@ cohort visualizations that load per-sample signal or partitioned variant files.
 - [Tabix TSV](tabix-tsv.md){#tabix-tsv}
 - [VCF](vcf.md){#vcf}
 - [GFF3](gff3.md){#gff3}
-- [BAM](bam.md){#bam}
+- [Read alignments (BAM)](read-alignments.md){#bam}
 - [Juicer .hic](hi-c.md#juicer-hic){#juicer-hic} and
   [HiGlass](hi-c.md#higlass){#higlass}
 - [Axis ticks](axis-and-scale.md#axis-ticks){#axis-ticks},

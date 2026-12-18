@@ -30,7 +30,7 @@ nav = [
                 "grammar/data/lazy/tabix-tsv.md",
                 "grammar/data/lazy/vcf.md",
                 "grammar/data/lazy/gff3.md",
-                "grammar/data/lazy/bam.md",
+                "grammar/data/lazy/read-alignments.md",
                 "grammar/data/lazy/hi-c.md",
                 "grammar/data/lazy/axis-and-scale.md",
             ] },
@@ -198,7 +198,7 @@ preprocess = "scripts/prepare-llms-markdown.py"
     "grammar/data/lazy/tabix-tsv.md",
     "grammar/data/lazy/vcf.md",
     "grammar/data/lazy/gff3.md",
-    "grammar/data/lazy/bam.md",
+    "grammar/data/lazy/read-alignments.md",
     "grammar/data/lazy/hi-c.md",
     "grammar/data/lazy/axis-and-scale.md",
 ]

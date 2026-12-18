@@ -7,7 +7,7 @@
   "AxisConfig": "/grammar/axis/#config-properties",
   "AxisGenomeData": "/grammar/data/lazy/axis-and-scale/#axis-genome-parameters",
   "AxisTicksData": "/grammar/data/lazy/axis-and-scale/#axis-ticks-parameters",
-  "BamData": "/grammar/data/lazy/bam/#parameters",
+  "BamData": "/grammar/data/lazy/read-alignments/#parameters",
   "BigBedData": "/grammar/data/lazy/bigbed/#parameters",
   "BigWigData": "/grammar/data/lazy/bigwig/#parameters",
   "BinParams": "/grammar/transform/bin/#parameters",
