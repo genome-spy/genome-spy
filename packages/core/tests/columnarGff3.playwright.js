@@ -16,7 +16,7 @@ function specForFixture() {
         url: fixtureUrl,
         addChrPrefix: true,
         windowSize: 100,
-        debounceDomainChange: 0,
+        debounce: 0,
     });
     spec.scales.x.domain = [
         { chrom: "chr1", pos: 95 },

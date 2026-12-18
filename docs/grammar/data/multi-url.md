@@ -17,8 +17,8 @@ and [FigWig](lazy/figwig.md) accept a template that resolves to a single file.
 ## URL Templates
 
 Set `field` to the name inside the braces in `template`. GenomeSpy
-substitutes each entry in `values` into the path and adds the value to the
-loaded rows. This fragment belongs inside a BigWig source.
+substitutes each entry in `values` into the path. This fragment belongs
+inside a BigWig source.
 
 ```json title="Example: Per-sample URL template"
 {
@@ -34,9 +34,13 @@ This resolves to two files, `signals/S1.bw` and `signals/S2.bw`. Rows loaded
 from the first file receive `"sample": "S1"`, and rows loaded from the second
 file receive `"sample": "S2"`.
 
-Use this field to group or facet the rows. If the field already exists, its
-value must match the template value. Set `"attach": false` when the path
-identifies a partition and the rows already carry the identifiers you need.
+Eager sources, BigWig, BigBed, FigWig and Tabix readers add the template
+field to each row by default. You can group or facet the rows by this field.
+If the field already exists, its value must match the template value. Set
+`"attach": false` when the rows already carry the identifiers you need.
+
+BAM, indexed FASTA and 2bit use the template value only to select a file.
+Their rows have no extra field to encode.
 
 SCHEMA UrlTemplate
 
@@ -165,7 +169,14 @@ inputs exceeds `maxValues`, the source loads **no rows**. For an interactive
 selection, this lets you prompt the user to narrow the selection before
 starting a large download.
 
-A load error normally fails the source. When some files may be unavailable,
-`"onLoadError": "skip"` loads the remaining files and logs a warning to the
-browser console. A skipped file contributes no rows. The active set of
-files is published together once the current request completes.
+By default, a failed load stops the request. With `"onLoadError": "skip"`,
+GenomeSpy logs a warning and continues with the remaining files in two cases.
+
+- An eager source cannot download a file. Parsing errors can still fail the
+  request.
+- A lazy source cannot open a file, for example because its index is missing.
+  Once the file is open, a failed range request can still fail the entire
+  window.
+
+Skipped files contribute no rows. GenomeSpy publishes the results together
+when the current request completes.
