@@ -1,39 +1,38 @@
 # Genomic Formats
 
-The following additional formats are supported by the eager `url` data source.
-Most bioinformatic data formats are supported through [lazy](../lazy/index.md) data.
+These [URL sources](index.md#url-data) read the entire file. When encoding
+genomic positions, check the field names and
+[coordinate convention](../../genomic-coordinates.md#coordinate-counting)
+of the returned records.
 
 ## WIG
 
-[WIG](https://www.genome.ucsc.edu/goldenPath/help/wiggle.html) parsing supports
-`fixedStep` and `variableStep` records. The parser outputs objects with the
-normalized fields `chrom`, `start`, `end`, and `score`.
-WIG's 1-based, fully closed coordinates are converted to GenomeSpy's 0-based,
-half-open intervals.
-
-WIG is an eager format, so the complete file is downloaded and parsed. For
-large signal tracks, use the lazy [BigWig data source](../lazy/bigwig.md) instead.
+A [WIG](https://www.genome.ucsc.edu/goldenPath/help/wiggle.html) file
+describes a genomic signal using `fixedStep` or `variableStep` records.
+GenomeSpy recognizes `.wig` and `.wig.gz` URLs.
 
 ```json
-{
-  "data": {
-    "url": "scores.wig",
-    "format": { "type": "wig" }
-  }
-}
+{ "data": { "url": "scores.wig", "format": { "type": "wig" } } }
 ```
 
-The format is inferred for URLs ending in `.wig`, including compressed suffixes
-such as `.wig.gz`.
+Each row has `chrom`, `start`, `end` and `score`. GenomeSpy converts WIG's
+one-based, closed coordinates to zero-based, half-open intervals. For example,
+a span of five bases starting at position 1 produces `start: 0` and `end: 5`.
+
+For zoom-dependent resolution, use a [BigWig file](../lazy/bigwig.md).
 
 ## BED
 
-[BED](https://genome.ucsc.edu/FAQ/FAQformat#format1) parsing is based on
-[@gmod/bed](https://github.com/GMOD/bed-js) and supports tab-delimited
-BED3-BED12 files. Output uses standard BED field names such as `chrom`,
-`chromStart`, and `chromEnd`.
+Each tab-delimited [BED](https://genome.ucsc.edu/FAQ/FAQformat#format1)
+record describes one interval. GenomeSpy accepts BED3 through BED12.
 
-Behavior details:
+```json
+{ "data": { "url": "regions.bed", "format": { "type": "bed" } } }
+```
+
+Bind `chrom` and `chromStart` to `x` and `chrom` and `chromEnd` to `x2`.
+The interval includes the start and excludes the end. Both positions are
+zero-based. Additional columns can supply `name`, `score` and `strand`.
 
 - Leading `browser`, `track`, and `#` lines are skipped before the first data
   row.
@@ -48,6 +47,8 @@ Behavior details:
 - Non-BED12 extra columns are preserved as positional fallback fields (`fieldN`).
 
 ### Example
+
+Here `name` places each interval on a row and `strand` determines its color.
 
 EXAMPLE examples/docs/grammar/data/eager/bed.json height=160
 
@@ -65,27 +66,31 @@ use their item colors from column 9. All three tracks share a reusable
 
 EXAMPLE examples/docs/grammar/data/eager/bed-item-colors.json height=120 spechidden
 
-For larger BED files, consider using the lazy [BigBed data
-source](../lazy/bigbed.md) instead of the eager `url` source.
+For regional queries on a large set of intervals, convert the file to
+[BigBed](../lazy/bigbed.md).
 
 ## BEDPE
 
-[BEDPE](https://bedtools.readthedocs.io/en/latest/content/general-usage.html#bedpe-format)
-is parsed as tab-delimited text with positional columns. It is commonly used
-for paired loci, such as structural variant breakpoints and link/arc
-annotations between two regions. The required leading fields are
-`chrom1, start1, end1, chrom2, start2, end2`; common optional fields are
-`name, score, strand1, strand2`. BEDPE files are typically headerless.
+A [BEDPE](https://bedtools.readthedocs.io/en/latest/content/general-usage.html#bedpe-format)
+record pairs two genomic intervals, for example the breakpoints of a
+structural variant.
 
-Behavior details:
+```json
+{ "data": { "url": "events.bedpe", "format": { "type": "bedpe" } } }
+```
+
+The first six tab-separated fields are `chrom1`, `start1`, `end1`, `chrom2`,
+`start2` and `end2`. Each pair of coordinates describes a zero-based,
+half-open interval. Optional fields include `name`, `score`, `strand1` and
+`strand2`.
 
 - Leading `browser`, `track`, and `#` lines are skipped before the first data
   row.
 - If a header row is present, it is detected when the first six columns match
-  the required BEDPE prefix; headerless files use the default BEDPE column
+  the required BEDPE prefix. Headerless files use the default BEDPE column
   order or explicit names from `format.columns`.
-- Sentinel normalization: `.` -> `null` for string fields (`chrom*`, `name`);
-  `-1` and `""` -> `null` for coordinates; `""` -> `null` for `score`.
+- GenomeSpy returns `null` for `.` in chromosome names or `name`, for `-1` or
+  empty coordinates, and for an empty `score`.
 - `strand1` and `strand2` are normalized to numeric codes: `"+"` -> `1`,
   `"-"` -> `-1`, and any other value -> `0`.
 - Extra trailing columns are preserved as positional fallback fields (`fieldN`,
@@ -93,6 +98,9 @@ Behavior details:
 - Rows with fewer than six columns are rejected with a parse error.
 
 ### Example
+
+Each link connects `start1` on `chrom1` to `start2` on `chrom2`. Its height
+encodes `score`.
 
 EXAMPLE examples/docs/grammar/data/eager/bedpe.json height=160
 
@@ -133,21 +141,17 @@ bgzip-compressed and tabix-indexed VCF files, use the lazy
 
 ## FASTA
 
-The type of _FASTA_ format is `"fasta"` as shown in the example below:
+To read complete sequences, set `format.type` to `"fasta"`. This also works
+for a FASTA alignment with a different filename extension.
 
 ```json
-{
-  "data": {
-    "url": "16SRNA_Deino_87seq_copy.aln",
-    "format": {
-      "type": "fasta"
-    }
-  },
-  ...
-}
+{ "data": { "url": "sequences.aln", "format": { "type": "fasta" } } }
 ```
 
-The FASTA loader produces records with two fields: `identifier` and `sequence`.
-With the [`"flattenSequence"`](../../transform/flatten-sequence.md) transform you
-can split the sequences into individual bases (one row per base) for easier
-visualization.
+Each header starts a new record. The first word after `>` becomes
+`identifier`. GenomeSpy joins the sequence lines and removes whitespace to
+produce `sequence`. The [`flattenSequence`](../../transform/flatten-sequence.md)
+transform expands a sequence into one row per base.
+
+To retrieve reference bases near the visible locus, see
+[indexed FASTA and 2bit](../lazy/sequence.md).

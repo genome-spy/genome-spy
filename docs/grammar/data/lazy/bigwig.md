@@ -1,17 +1,27 @@
 # BigWig
 
-The `"bigwig"` source loads continuous signals such as coverage from BigWig
-files. It fetches data for the visible region and its surroundings, adjusting
-the window size and resolution as you zoom.
+The `"bigwig"` source reads a continuous signal such as coverage from a
+BigWig file. The file contains its own index.
 
-Each row contains `chrom` (string), `start` (integer), `end` (integer), and
-`score` (number). GenomeSpy stores both raw scores and zoom-level summary means
-as 32-bit floating-point numbers. Rounding can affect filters that compare a
-summary score with an exact threshold.
+```json
+{ "data": { "lazy": { "type": "bigwig", "url": "signal.bw" } } }
+```
 
-For advanced per-sample signal views, BigWig can use
-[URL templates](../multi-url.md) to load a bounded set of files and attach the
-sample identifier to each returned row.
+Each row describes a zero-based, half-open interval on `chrom` from `start`
+to `end`. Bind these positions to `x` and `x2` and the numeric `score` to
+`y` for a signal track.
+
+## Resolution and scores
+
+At a broad zoom level, `score` can be the mean over the bases with data in
+a summary interval. Zoom in to see finer intervals and eventually the raw
+scores. A narrow peak can disappear in a mean. GenomeSpy stores both raw
+and summary scores as 32-bit floating-point numbers, so rounding can affect
+filters near a threshold.
+
+For one BigWig per sample, [URL templates](../multi-url.md#lazy-bigwig-files)
+can attach a sample ID to each row. For multiple tracks stored in a single
+file, see [FigWig](figwig.md).
 
 ## Parameters
 
@@ -19,8 +29,9 @@ SCHEMA BigWigData
 
 ## Example
 
-The visualization below shows the GC content of the human genome in 5-base windows.
-When you zoom in, the resolution of the data automatically increases.
+The height of each rectangle shows GC content as a percentage. Zoom into a
+chromosome to see the signal resolve into finer intervals, down to the
+original five-base windows.
 
 EXAMPLE examples/docs/grammar/data/lazy/bigwig-gc-content.json height=120 spechidden
 
@@ -31,6 +42,3 @@ EXAMPLE examples/docs/grammar/data/lazy/bigwig-gc-content.json height=120 spechi
     [goldenPath/hg38/bigZips/latest/hg38.gc5Base.bw](https://hgdownload.soe.ucsc.edu/goldenPath/hg38/bigZips/latest/hg38.gc5Base.bw).
     UCSC states that its downloadable data files and database tables are freely
     available for public and commercial use.
-
-The data source is based on [GMOD](http://gmod.org/)'s
-[bbi-js 9.3.3](https://github.com/GMOD/bbi-js/tree/v9.3.3) library.
