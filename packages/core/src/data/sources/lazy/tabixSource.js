@@ -5,11 +5,13 @@ import {
 } from "../urlDescriptor.js";
 import IntervalUrlSource from "./intervalUrlSource.js";
 
+/** @typedef {Extract<import("../../../spec/data.js").LazyDataParams, {type: "tabix" | "gff3" | "vcf"}>} TabixParams */
+
 /**
  * @template T
  * @template P
  * @abstract
- * @extends {IntervalUrlSource<TabixHandle, [TabixHandle, T[]][][]>}
+ * @extends {IntervalUrlSource<TabixHandle, [TabixHandle, T[], number][][]>}
  */
 export default class TabixSource extends IntervalUrlSource {
     /**
@@ -22,11 +24,11 @@ export default class TabixSource extends IntervalUrlSource {
      */
 
     /**
-     * @param {import("../../../spec/data.js").TabixData} params
+     * @param {TabixParams} params
      * @param {import("../../../view/view.js").default} view
      */
     constructor(params, view) {
-        /** @type {import("../../../spec/data.js").TabixData} */
+        /** @type {TabixParams} */
         const paramsWithDefaults = {
             channel: "x",
             windowSize: 3_000_000,
@@ -107,7 +109,7 @@ export default class TabixSource extends IntervalUrlSource {
      * @param {TabixHandle[]} handles
      * @param {AbortSignal} signal
      * @param {import("./intervalUrlSource.js").WindowProgress} progress
-     * @returns {Promise<{interval: number[], data: [TabixHandle, T[]][][]}>}
+     * @returns {Promise<{interval: number[], data: [TabixHandle, T[], number][][]}>}
      */
     async loadWindow(interval, handles, signal, progress) {
         return {
@@ -139,7 +141,7 @@ export default class TabixSource extends IntervalUrlSource {
                                 if (progress) await progress.beginProcessing();
                             }
 
-                            return /** @type {[TabixHandle, T[]]} */ ([
+                            return /** @type {[TabixHandle, T[], number]} */ ([
                                 handle,
                                 attachDescriptorFieldsToData(
                                     this._parseFeatures(
@@ -149,6 +151,7 @@ export default class TabixSource extends IntervalUrlSource {
                                     ),
                                     handle.fields
                                 ),
+                                lines.length,
                             ]);
                         })
                     ),
@@ -159,18 +162,53 @@ export default class TabixSource extends IntervalUrlSource {
     }
 
     /**
-     * @param {[TabixHandle, T[]][][]} featureChunksByHandle
-     * @param {number[]} interval
      * @param {TabixHandle[]} handles
      */
-    publishInterval(featureChunksByHandle, interval, handles) {
+    #windowMetadata(handles) {
+        if (this.params.metadataParam === undefined) return;
+        const counts = {
+            rowCount: 0,
+            fileCount: handles.length,
+        };
+        switch (this.params.type) {
+            case "tabix":
+                return counts;
+            case "gff3":
+                return { ...counts, featureLineCount: 0 };
+            case "vcf": {
+                const sampleCounts = handles.map(({ parserContext }) => {
+                    const parser = /** @type {import("@gmod/vcf").default} */ (
+                        parserContext
+                    );
+                    return parser.samples.length;
+                });
+                return { ...counts, sampleCounts: Object.freeze(sampleCounts) };
+            }
+            default:
+                throw new Error("Unknown Tabix source type.");
+        }
+    }
+
+    /**
+     * @param {[TabixHandle, T[], number][][]} featureChunksByHandle
+     * @param {number[]} _interval
+     * @param {TabixHandle[]} handles
+     */
+    publishInterval(featureChunksByHandle, _interval, handles) {
+        const metadata = this.#windowMetadata(handles);
         this.reset();
         const fieldNames = this.declaredFieldNames;
         for (const [handleIndex, handle] of handles.entries()) {
             const chunks = featureChunksByHandle.map((featureChunks) => {
-                const [chunkHandle, data] = featureChunks[handleIndex];
+                const [chunkHandle, data, lineCount] =
+                    featureChunks[handleIndex];
                 if (chunkHandle !== handle)
                     throw new Error("Tabix feature chunks are out of order.");
+                if (metadata) {
+                    metadata.rowCount += data.length;
+                    if ("featureLineCount" in metadata)
+                        metadata.featureLineCount += lineCount;
+                }
                 return data;
             });
             this.publishFileRows(
@@ -187,7 +225,7 @@ export default class TabixSource extends IntervalUrlSource {
                 chunks
             );
         }
-        this.complete();
+        this.completeWindow(metadata);
     }
 
     /**

@@ -10,6 +10,7 @@ import {
 import { createHeadlessEngine } from "../../../genomeSpy/headlessBootstrap.js";
 import { createViewMutationApi } from "../../../view/viewMutationApi.js";
 import ViewParamRuntime from "../../../paramRuntime/viewParamRuntime.js";
+import { resolveScopedEmbedParam } from "../../../paramRuntime/embedParamApi.js";
 import { isLazyStringColumn } from "../../columnar/lazyStringColumn.js";
 import { isList } from "../../columnar/nestedColumns.js";
 import { readoutForSource } from "../../columnar/tests/sourceFixtures.js";
@@ -584,10 +585,11 @@ describe("BamSource", () => {
         /** @type {Record<string, string | number>} */
         const tags = { MD: "0A1", HP: 1 };
         const strings = bamStrings("read1", "TC");
-        /** @type {FakeBamRecord & ReturnType<typeof bamStrings>} */
+        /** @type {FakeBamRecord & ReturnType<typeof bamStrings> & {num_cigar_ops: number}} */
         const record = {
             start: 100,
             end: 102,
+            num_cigar_ops: 3,
             ...strings,
             get b0() {
                 decoded.push("name");
@@ -595,7 +597,7 @@ describe("BamSource", () => {
             },
             get CIGAR() {
                 decoded.push("cigar");
-                return "2M";
+                return "1H1X1=";
             },
             mq: 60,
             strand: 1,
@@ -627,6 +629,118 @@ describe("BamSource", () => {
         return decoded;
     }
 
+    const metadataSource = /** @type {const} */ ({
+        type: "bam",
+        url: "reads.bam",
+        metadataParam: "bam",
+    });
+
+    test("publishes the matching BAM statistics before a derived filter runs", async () => {
+        const decoded = useBamRecord();
+        const [record] = records;
+        const { view } = await createHeadlessEngine({
+            assembly: "hg38",
+            data: { lazy: metadataSource },
+            params: [
+                { name: "detail", expr: "bam.totalBases < 4" },
+                {
+                    name: "covered",
+                    expr: "bam.loadedDomain != null && bam.loadedDomain[0] <= domain('x')[0] && domain('x')[1] <= bam.loadedDomain[1]",
+                },
+            ],
+            transform: [
+                { type: "project", fields: ["chrom", "start"] },
+                { type: "filter", expr: "detail" },
+            ],
+            mark: "point",
+            encoding: {
+                x: {
+                    chrom: "chrom",
+                    pos: "start",
+                    type: "locus",
+                    scale: { domain: [96, 120] },
+                },
+            },
+        });
+        onTestFinished(() => view.disposeSubtree());
+        const source = /** @type {BamSource} */ (view.getDataSource());
+        const readout = view.getDataReadout();
+        const api = resolveScopedEmbedParam(view, "bam");
+        const empty = {
+            readCount: 0,
+            totalBases: 0,
+            cigarOpCount: 0,
+            windowSpan: 0,
+            loadedDomain: /** @type {null} */ (null),
+        };
+        expect(api.getValue()).toEqual(empty);
+        expect(view.paramRuntime.getValue("covered")).toBe(false);
+        expect(() => api.setValue(0)).toThrow(/Cannot set/);
+        expect(view.paramRuntime.paramConfigs.get("bam")).toMatchObject({
+            persist: false,
+        });
+
+        // A late parameter update would briefly admit both reads or hide the singleton.
+        /** @type {unknown[]} */
+        const published = [];
+        onTestFinished(
+            readout.observe(() =>
+                published.push([api.getValue(), readout.getItemCount()])
+            )
+        );
+        records = [record, record];
+        await source.requestInterval([90, 150]);
+        expect(view.paramRuntime.getValue("covered")).toBe(true);
+        expect(Object.isFrozen(api.getValue())).toBe(true);
+        expect(
+            Object.isFrozen(source.paramRuntime.getValue("bam").loadedDomain)
+        ).toBe(true);
+        records = [record];
+        const superseded = source.requestInterval([100, 200]);
+        await Promise.all([superseded, source.requestInterval([95, 140])]);
+        records = [];
+        await source.requestInterval([200, 300]);
+        expect(view.paramRuntime.getValue("covered")).toBe(false);
+
+        const pair = {
+            readCount: 2,
+            totalBases: 4,
+            cigarOpCount: 6,
+            windowSpan: 60,
+            loadedDomain: [90, 150],
+        };
+        const single = {
+            readCount: 1,
+            totalBases: 2,
+            cigarOpCount: 3,
+            windowSpan: 45,
+            loadedDomain: [95, 140],
+        };
+        expect(published).toEqual([
+            [pair, 0],
+            [single, 1],
+            [{ ...empty, windowSpan: 100, loadedDomain: [200, 300] }, 0],
+        ]);
+        expect(decoded).toEqual([]);
+    });
+
+    test("rejects a BAM metadata writer on a coordinate lookup side input", async () => {
+        await expect(
+            createHeadlessEngine({
+                data: { values: [{ start: 1 }] },
+                transform: [
+                    {
+                        type: "coordinateLookup",
+                        from: { data: { lazy: metadataSource } },
+                        key: "start",
+                        values: ["end"],
+                    },
+                ],
+                mark: "point",
+            })
+        ).rejects.toThrow(/metadataParam/);
+    });
+
     test.each(
         /** @type {{name: string, transform: import("../../../spec/transform.js").TransformParams[], decoded: string[], output?: object}[]} */ ([
             {
@@ -653,7 +767,7 @@ describe("BamSource", () => {
                 decoded: ["name", "cigar", "seq", "md", "tag_HP"],
                 output: {
                     name: "read1",
-                    cigar: "2M",
+                    cigar: "1H1X1=",
                     seq: "TC",
                     md: "0A1",
                     tag_HP: 1,

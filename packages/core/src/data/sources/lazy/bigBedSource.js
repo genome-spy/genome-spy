@@ -99,6 +99,26 @@ export default class BigBedSource extends IntervalUrlSource {
     }
 
     /**
+     * @param {WindowData} data
+     * @param {number[]} interval
+     * @param {BigBedHandle[]} handles
+     */
+    publishInterval(data, interval, handles) {
+        this.publishData(
+            data,
+            interval,
+            this.params.metadataParam === undefined
+                ? undefined
+                : {
+                      rowCount: Array.isArray(data)
+                          ? data.reduce((n, rows) => n + rows.length, 0)
+                          : data.length,
+                      fileCount: handles.length,
+                  }
+        );
+    }
+
+    /**
      * @param {number[]} interval linearized domain
      * @param {BigBedHandle[]} handles
      * @param {AbortSignal} signal

@@ -97,6 +97,7 @@ function createSource(Source, params, chromosome = "chr1") {
     /** @type {{status: string, detail?: string}[]} */
     const statuses = [];
     const view = {
+        setSourceMetadata: vi.fn(),
         paramRuntime,
         getBaseUrl: () => "https://tabix.test/",
         getScaleResolution: () => scaleResolution,
@@ -134,6 +135,7 @@ function createSource(Source, params, chromosome = "chr1") {
     return {
         source,
         rows,
+        setSourceMetadata: view.setSourceMetadata,
         paramRuntime,
         setPrefix,
         setWindowSize,
@@ -151,6 +153,7 @@ it("replays a facet-local window across lazy files and replacement intervals", a
         data: {
             lazy: {
                 type: "tabix",
+                metadataParam: "stats",
                 // Query aliases serve the fixture as distinct physical files.
                 url: {
                     template: "intervals.tsv.gz?part={part}",
@@ -163,6 +166,15 @@ it("replays a facet-local window across lazy files and replacement intervals", a
             },
         },
         transform: [
+            {
+                type: "coordinateLookup",
+                from: {
+                    data: { lazy: { type: "tabix", url: "intervals.tsv.gz" } },
+                },
+                key: "start",
+                values: ["value"],
+                as: ["label"],
+            },
             { type: "collect", groupby: ["value"] },
             { type: "window", ops: ["row_number"], as: ["rank"] },
         ],
@@ -180,24 +192,37 @@ it("replays a facet-local window across lazy files and replacement intervals", a
         },
     });
     onTestFinished(() => view.disposeSubtree());
-    const source = context.dataFlow.dataSources.find(
-        (source) => source instanceof TabixTsvSource
-    );
-    const readout = view
+    const unit = view
         .getDescendants()
-        .find((child) => child.name === "intervals")
-        .getDataReadout();
+        .find((child) => child.name === "intervals");
+    const source = /** @type {TabixTsvSource} */ (unit.getDataSource());
+    const side = context.dataFlow.dataSources
+        .filter((input) => input instanceof TabixTsvSource)
+        .find((input) => input !== source);
+    const readout = unit.getDataReadout();
     const rows = () => Array.from(readout.getData());
 
     await source.requestInterval([100, 101]);
     expect(source.resultError).toBeUndefined();
+    // A wider lookup window shares the view but cannot overwrite its statistics.
+    await side.requestInterval([100, 202]);
+    expect(source.paramRuntime.getValue("stats")).toEqual({
+        rowCount: 2,
+        fileCount: 2,
+        windowSpan: 1,
+        loadedDomain: [100, 101],
+    });
     expect(rows()).toMatchObject([
-        { part: 1, rank: 1 },
+        { part: 1, rank: 1, label: "alpha" },
         { part: 2, rank: 2 },
     ]);
 
     await source.requestInterval([200, 201]);
     expect(rows()).toEqual([]);
+    expect(source.paramRuntime.getValue("stats")).toMatchObject({
+        rowCount: 0,
+        fileCount: 2,
+    });
     expect(source.isDataReadyForDomain({ x: [200, 201] })).toBe(true);
 
     await source.requestInterval([100, 101]);
@@ -302,6 +327,7 @@ it.each([false, true])(
             data: {
                 lazy: {
                     type: "vcf",
+                    metadataParam: "stats",
                     url: "variants.vcf.gz",
                     addChrPrefix: true,
                 },
@@ -339,6 +365,15 @@ it.each([false, true])(
         expect(sourceNode.fields.loaded.includes("SAMPLES")).toBe(withSamples);
         expect(sourceNode.fields.complete).toBe(true);
         expect(parseSamples).toHaveBeenCalledTimes(withSamples ? 1 : 0);
+        const stats = source.paramRuntime.getValue("stats");
+        expect(stats).toEqual({
+            rowCount: 1,
+            fileCount: 1,
+            windowSpan: 1,
+            loadedDomain: [100, 101],
+            sampleCounts: [1],
+        });
+        expect(Object.isFrozen(stats.sampleCounts)).toBe(true);
         const [row] = view.getDataReadout().getData();
         expect(row).toMatchObject({
             POS: 101,
@@ -372,13 +407,24 @@ it("rejects VCF descriptor fields that collide with projected-out samples", asyn
 });
 
 it("preserves GFF3 hierarchy and original feature chromosome names", async () => {
-    const { source, rows, statuses } = createSource(Gff3Source, {
-        type: "gff3",
-        url: "genes.gff3.gz",
-        addChrPrefix: true,
-    });
+    const { source, rows, statuses, setSourceMetadata } = createSource(
+        Gff3Source,
+        {
+            metadataParam: "stats",
+            type: "gff3",
+            url: "genes.gff3.gz",
+            addChrPrefix: true,
+        }
+    );
 
     await source.requestInterval([100, 120]);
+    expect(setSourceMetadata).toHaveBeenCalledWith({
+        rowCount: 1,
+        fileCount: 1,
+        featureLineCount: 3,
+        windowSpan: 20,
+        loadedDomain: [100, 120],
+    });
 
     expect(statuses.at(-1).status).toBe("complete");
     expect(rows()).toMatchObject([

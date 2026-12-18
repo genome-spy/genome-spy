@@ -32,6 +32,7 @@ import {
 import { analyzeExpression } from "../utils/expression.js";
 import { getOutputDeclarations } from "./transformOutputDeclarations.js";
 import { NamedDataScope } from "../data/namedDataScope.js";
+import { bindMetadata } from "../data/sources/sourceMetadata.js";
 import { annotateSpecError } from "../utils/specError.js";
 import { warnOnce } from "../utils/warning.js";
 
@@ -297,6 +298,8 @@ export default class View {
                     )
             );
         }
+
+        this.setSourceMetadata = bindMetadata(spec.data, this.paramRuntime);
 
         for (const { transform, property, target } of getOutputDeclarations(
             spec.transform ?? []

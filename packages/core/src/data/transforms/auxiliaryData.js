@@ -60,6 +60,12 @@ export function getAuxiliaryDataInput(params) {
             /** @type {import("../../spec/transform.js").CoordinateLookupParams} */ (
                 params
             );
+        const { lazy } = lookup.from.data;
+        if ("metadataParam" in lazy && lazy.metadataParam !== undefined) {
+            throw new Error(
+                "metadataParam requires the view's main data source."
+            );
+        }
         return {
             data: lookup.from.data,
             transforms: validateSideTransforms(lookup.from.transform ?? []),

@@ -305,6 +305,7 @@ describe("BigBedSource", () => {
             data: {
                 lazy: {
                     type: "bigbed",
+                    metadataParam: "stats",
                     url: {
                         template:
                             "https://example.org/spec/features/{sample}.bb",
@@ -341,6 +342,12 @@ describe("BigBedSource", () => {
         const readout = view.getDataReadout();
 
         await source.requestInterval([90, 110]);
+        expect(source.paramRuntime.getValue("stats")).toEqual({
+            rowCount: 2,
+            fileCount: 1,
+            windowSpan: 20,
+            loadedDomain: [90, 110],
+        });
         const rows = Array.from(readout.getData());
         expect(rows).toMatchObject([
             {
@@ -383,6 +390,18 @@ describe("BigBedSource", () => {
         ).toStrictEqual(rows.map(({ __uniqueId, ...row }) => row));
         source.acceptColumnBlock = publish;
 
+        const current = source.paramRuntime.getValue("stats");
+        const metadata = vi.spyOn(source.view, "setSourceMetadata");
+        // A failed pan must preserve coverage even if the readiness check resets.
+        const error = vi.spyOn(console, "error").mockImplementation(() => {});
+        onTestFinished(() => error.mockRestore());
+        vi.spyOn(source, "loadWindow").mockRejectedValueOnce(
+            new Error("Read failed")
+        );
+        await source.requestInterval([30, 40]);
+        expect(error).toHaveBeenCalledOnce();
+        expect(source.paramRuntime.getValue("stats")).toBe(current);
+
         const superseded = source.requestInterval([10, 20]);
         await vi.waitFor(() =>
             expect(requestedIntervals).toContainEqual({
@@ -391,21 +410,31 @@ describe("BigBedSource", () => {
                 end: 20,
             })
         );
+        expect(source.paramRuntime.getValue("stats")).toBe(current);
         await source.requestInterval([20, 30]);
         const revision = readout.dataRevision;
         stale.resolve([{ start: 11, end: 12, rest: "stale\t1\t1.0" }]);
         await superseded;
 
         expect(publish).toHaveBeenCalledTimes(2);
+        expect(metadata).toHaveBeenCalledOnce();
         expect(readout.isPublicationReady()).toBe(true);
         expect(readout.getItemCount()).toBe(0);
         expect(readout.dataRevision).toBe(revision);
         expect(source.getLoadedDomain()).toEqual([20, 30]);
+        expect(source.paramRuntime.getValue("stats")).toEqual({
+            rowCount: 0,
+            fileCount: 1,
+            windowSpan: 10,
+            loadedDomain: [20, 30],
+        });
     });
 
     it("loads multiple descriptors and tags parsed rows", async () => {
+        const setSourceMetadata = vi.fn();
         const source = new BigBedSource(
             {
+                metadataParam: "stats",
                 type: "bigbed",
                 debounceMode: "domain",
                 url: {
@@ -414,7 +443,7 @@ describe("BigBedSource", () => {
                     field: "sample",
                 },
             },
-            /** @type {any} */ (createViewStub())
+            /** @type {any} */ ({ ...createViewStub(), setSourceMetadata })
         );
         const collector = readoutForSource(source, { acceptColumns: false });
         /**
@@ -451,6 +480,12 @@ describe("BigBedSource", () => {
             },
         ]);
         expect(readinessAtCompletion).toEqual([true]);
+        expect(setSourceMetadata).toHaveBeenCalledWith({
+            rowCount: 2,
+            fileCount: 2,
+            windowSpan: 100,
+            loadedDomain: [0, 100],
+        });
     });
 
     it("skips failed template URLs when configured", async () => {

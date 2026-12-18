@@ -1,3 +1,5 @@
+import { metadataSnapshot } from "./sourceMetadata.js";
+
 /** @typedef {import("../dataReadout.js").Datum} Datum */
 /** @typedef {import("../../types/flowBatch.js").FileBatch} FileBatch */
 /** @typedef {import("./sourcePublication.js").SourcePublication} SourcePublication */
@@ -200,15 +202,25 @@ export default class DataSource {
     }
 
     /**
+     * @protected
+     * @param {import("./sourceMetadata.js").SourceMetadata} [metadata]
+     */
+    completeWindow(metadata) {
+        this.complete(true, undefined, undefined, metadata);
+    }
+
+    /**
      * Publish the staged files or the loader failure.
      * @param {boolean} [successful]
      * @param {unknown} [error]
      * @param {boolean} [encodeCategories] Whether Core may encode hinted string columns.
+     * @param {import("./sourceMetadata.js").SourceMetadata} [metadata]
      */
     complete(
         successful = true,
         error,
-        encodeCategories = this.supportsDictionaryEncoding
+        encodeCategories = this.supportsDictionaryEncoding,
+        metadata
     ) {
         this.completed = true;
         this.resultError = error;
@@ -238,7 +250,15 @@ export default class DataSource {
         const submit = this.#submit;
         const runtime = this.view?.paramRuntime;
         if (runtime) {
-            runtime.runInTransaction(() => submit(publication));
+            runtime.runInTransaction(() => {
+                // Immediate derived parameters must settle before the first filter pass.
+                if (publication.status === "ready" && metadata) {
+                    this.view.setSourceMetadata(
+                        metadataSnapshot(metadata, publication.loadedDomain)
+                    );
+                }
+                submit(publication);
+            });
         } else {
             submit(publication);
         }

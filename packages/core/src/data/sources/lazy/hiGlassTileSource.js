@@ -263,7 +263,17 @@ export default class HiGlassTileSource extends DataSource {
             this.reset();
             this.publishFileRows({ type: "file" }, [tiles]);
             this.#publishedKey = window.key;
-            this.complete();
+            const bins = this.#metadata.bins_per_dimension;
+            const metadata =
+                this.params.metadataParam === undefined
+                    ? undefined
+                    : {
+                          binSize: window.width / bins,
+                          zoomLevel: window.level,
+                          tileCount: tiles.length,
+                          cellCount: tiles.length * bins * bins,
+                      };
+            this.completeWindow(metadata);
             this.setLoadingStatus("complete");
         } catch (error) {
             if (

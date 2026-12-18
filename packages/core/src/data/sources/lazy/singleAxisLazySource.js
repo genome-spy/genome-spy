@@ -182,9 +182,14 @@ export default class SingleAxisLazySource extends DataSource {
      * Publish one file batch as row chunks or an owned column block.
      * @param {WindowData} data
      * @param {number[]} [loadedDomain] Continuous interval covered by the batch.
+     * @param {import("../sourceMetadata.js").SourceMetadata} [metadata]
      * @protected
      */
-    publishData(data, loadedDomain = this.scaleResolution.getDomain()) {
+    publishData(
+        data,
+        loadedDomain = this.scaleResolution.getDomain(),
+        metadata
+    ) {
         this._lastLoadedDomain = Array.from(loadedDomain);
         this.reset();
 
@@ -197,7 +202,7 @@ export default class SingleAxisLazySource extends DataSource {
             this.acceptColumnBlock(file, data);
         }
 
-        this.complete();
+        this.completeWindow(metadata);
     }
 
     /**

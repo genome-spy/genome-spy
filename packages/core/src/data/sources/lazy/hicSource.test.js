@@ -122,6 +122,7 @@ test("a rectangular .hic view keeps assembly axes, terminal bins, and normalized
             data: {
                 lazy: {
                     type: "hic",
+                    metadataParam: "matrix",
                     url: "https://example.org/test.hic",
                     normalization: { expr: "normalization" },
                     debounce: 0,
@@ -156,6 +157,13 @@ test("a rectangular .hic view keeps assembly axes, terminal bins, and normalized
             5,
             expect.objectContaining({ bothOrientations: true })
         );
+        const matrix = () => source.paramRuntime.getValue("matrix");
+        expect(matrix()).toEqual({
+            binSize: 5,
+            normalization: "KR",
+            tileCount: 4,
+            cellCount: 9,
+        });
         const tiles = data();
         expect(tiles).toHaveLength(4);
         expect(
@@ -180,11 +188,14 @@ test("a rectangular .hic view keeps assembly axes, terminal bins, and normalized
             'normalization "SCALE" is unavailable'
         );
 
+        expect(matrix().normalization).toBe("KR");
+
         // A host can request an export as soon as the corrected param settles.
         source.paramRuntime.setValue("normalization", "NONE");
         await source.paramRuntime.whenPropagated();
         await ready();
         expect(data()[0].fields.value).toEqual(Float32Array.of(21, 0, 0, 0));
+        expect(matrix().normalization).toBe("NONE");
 
         read.mockClear();
         source.paramRuntime.setValue("normalization", "KR");
@@ -197,11 +208,13 @@ test("a rectangular .hic view keeps assembly axes, terminal bins, and normalized
         await scale.zoomTo([13, 26], 0);
         await vi.waitFor(() => expect(source.isViewportReady()).toBe(true));
         expect(data()).toEqual([]);
+        expect(matrix()).toMatchObject({ tileCount: 0, cellCount: 0 });
         expect(read).not.toHaveBeenCalled();
 
         await scale.zoomTo([0, 12], 0);
         await vi.waitFor(() => expect(source.isViewportReady()).toBe(true));
         expect(data()).toEqual(tiles);
+        expect(matrix()).toMatchObject({ tileCount: 4, normalization: "KR" });
         expect(read).not.toHaveBeenCalled();
     } finally {
         view.disposeSubtree();

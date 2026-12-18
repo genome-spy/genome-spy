@@ -22,7 +22,7 @@ import { registerBuiltInLazyDataSource } from "./lazyDataSourceRegistry.js";
 /** @typedef {import("./intervalUrlSource.js").WindowProgress} WindowProgress */
 /** @typedef {{ tileSize: number, binSize: number, useSummaries: boolean, blockSize: number }} FigWigResolution */
 /** @typedef {{handle: FigWigHandle, resolution: FigWigResolution, tracks?: readonly Track[]}} FigWigWindow */
-/** @typedef {{ block: Block, window: FigWigWindow } | []} FigWigPublication */
+/** @typedef {{ block: Block, window: FigWigWindow, trackCount: number } | []} FigWigPublication */
 /** @typedef {{start: number, end: number, regions: Region[]}} FigWigChromosomeRead */
 
 const maxBinsPerBlock = 128;
@@ -156,6 +156,7 @@ export default class FigWigSource extends IntervalUrlSource {
                 data: {
                     block: { length: 0, columns: {} },
                     window: { handle, resolution },
+                    trackCount: 0,
                 },
             };
         }
@@ -179,7 +180,10 @@ export default class FigWigSource extends IntervalUrlSource {
         await progress.beginProcessing();
         signal.throwIfAborted();
         const block = packBins(plan, batches, binSize, handle.fields);
-        return { interval, data: { block, window } };
+        return {
+            interval,
+            data: { block, window, trackCount: batches[0]?.tracks.length ?? 0 },
+        };
     }
 
     /**
@@ -243,7 +247,17 @@ export default class FigWigSource extends IntervalUrlSource {
      */
     publishInterval(data, interval) {
         const loaded = Array.isArray(data) ? undefined : data;
-        this.publishData(loaded?.block ?? [], interval);
+        const resolution = loaded?.window.resolution;
+        const metadata =
+            this.params.metadataParam === undefined
+                ? undefined
+                : {
+                      rowCount: loaded?.block.length ?? 0,
+                      trackCount: loaded?.trackCount ?? 0,
+                      binSize: resolution?.binSize ?? 0,
+                      useSummaries: resolution?.useSummaries ?? false,
+                  };
+        this.publishData(loaded?.block ?? [], interval, metadata);
         this.#published = loaded?.window;
     }
 
@@ -329,7 +343,10 @@ export default class FigWigSource extends IntervalUrlSource {
         await runFigWigBackgroundTask(() => {
             if (!isCurrent()) return;
             const block = packBins(plan, batches, binSize, handle.fields);
-            this.publishData(block, interval);
+            this.publishInterval(
+                { block, window, trackCount: tracks.length },
+                interval
+            );
         }, signal);
     }
 

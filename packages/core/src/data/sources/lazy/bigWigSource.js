@@ -10,13 +10,13 @@ import {
 } from "../../columnar/dictionaryColumn.js";
 import { markDenseColumn } from "../../columnar/fields.js";
 
-/** @typedef {import("./singleAxisLazySource.js").WindowData} WindowData */
+/** @typedef {{block: import("../../columnar/block.js").Block, summaryFileCount: number} | []} BigWigPublication */
 /** @typedef {import("../../../spec/channel.js").Scalar} Scalar */
 /** @typedef {import("./intervalUrlSource.js").CoordinateColumn} CoordinateColumn */
 /** @typedef {import("../../columnar/dictionaryColumn.js").DictionaryColumn} DictionaryColumn */
 /** @typedef {import("@gmod/bbi").BigWigFeatureArraysMulti | import("@gmod/bbi").SummaryFeatureArraysMulti} BigWigArrays */
 
-/** @extends {IntervalUrlSource<BigWigHandle, WindowData>} */
+/** @extends {IntervalUrlSource<BigWigHandle, BigWigPublication>} */
 export default class BigWigSource extends IntervalUrlSource {
     /**
      * @typedef {object} BigWigHandle
@@ -106,7 +106,7 @@ export default class BigWigSource extends IntervalUrlSource {
      * @param {BigWigHandle[]} handles
      * @param {AbortSignal} signal
      * @param {import("./intervalUrlSource.js").WindowProgress} progress
-     * @returns {Promise<{interval: number[], data: WindowData, windowSize: number} | undefined>}
+     * @returns {Promise<{interval: number[], data: BigWigPublication, windowSize: number} | undefined>}
      */
     async loadWindow(domain, handles, signal, progress) {
         // TODO: Postpone the initial load until layout is computed and remove 700.
@@ -150,8 +150,32 @@ export default class BigWigSource extends IntervalUrlSource {
         );
         await progress.beginProcessing();
         signal.throwIfAborted();
-        const data = writeFeatureBlock(handles, regions, arrays);
-        return { interval, windowSize, data };
+        const block = writeFeatureBlock(handles, regions, arrays);
+        // TODO: Expose the actual reduction level when @gmod/bbi returns it.
+        // The requested scale alone cannot tell us which zoom level was used.
+        const summaryFileCount =
+            this.params.metadataParam === undefined
+                ? 0
+                : arrays.reduce((n, file) => n + Number(file.isSummary), 0);
+        return { interval, windowSize, data: { block, summaryFileCount } };
+    }
+
+    /**
+     * @param {BigWigPublication} data
+     * @param {number[]} interval
+     * @param {BigWigHandle[]} handles
+     */
+    publishInterval(data, interval, handles) {
+        const loaded = Array.isArray(data) ? undefined : data;
+        const metadata =
+            this.params.metadataParam === undefined
+                ? undefined
+                : {
+                      rowCount: loaded?.block.length ?? 0,
+                      fileCount: handles.length,
+                      summaryFileCount: loaded?.summaryFileCount ?? 0,
+                  };
+        this.publishData(loaded?.block ?? [], interval, metadata);
     }
 }
 

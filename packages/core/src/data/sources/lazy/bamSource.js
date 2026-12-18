@@ -7,11 +7,11 @@ import {
 import { markDenseColumn } from "../../columnar/fields.js";
 import { lazyStringColumn } from "../../columnar/lazyStringColumn.js";
 import { listColumn } from "../../columnar/nestedColumns.js";
+import { bamMetadata } from "../sourceMetadata.js";
 import { registerBuiltInLazyDataSource } from "./lazyDataSourceRegistry.js";
 import IntervalUrlSource from "./intervalUrlSource.js";
 
 /** @typedef {import("@gmod/bam").BamRecord} BamRecord */
-/** @typedef {import("./singleAxisLazySource.js").WindowData} WindowData */
 /** @typedef {{chrom: string, records: BamRecord[]}} ReadChunk */
 
 const recordFields = [
@@ -34,7 +34,7 @@ const recordFields = [
 ];
 const prunableBamFields = new Set(["name", "cigar", "seq", "qual", "md"]);
 
-/** @extends {IntervalUrlSource<BamHandle, WindowData>} */
+/** @extends {IntervalUrlSource<BamHandle, ReadChunk[]>} */
 export default class BamSource extends IntervalUrlSource {
     /**
      * @typedef {object} BamHandle
@@ -122,7 +122,7 @@ export default class BamSource extends IntervalUrlSource {
      * @param {BamHandle[]} handles
      * @param {AbortSignal} signal
      * @param {import("./intervalUrlSource.js").WindowProgress} progress
-     * @returns {Promise<{interval: number[], data: WindowData}>}
+     * @returns {Promise<{interval: number[], data: ReadChunk[]}>}
      */
     async loadWindow(interval, handles, signal, progress) {
         const handle = handles[0];
@@ -142,8 +142,14 @@ export default class BamSource extends IntervalUrlSource {
             progress
         );
         await progress.beginProcessing();
-        signal.throwIfAborted();
+        return { interval, data: chunks };
+    }
 
+    /**
+     * @param {ReadChunk[]} chunks
+     * @param {number[]} interval
+     */
+    publishInterval(chunks, interval) {
         const acceptColumns = !!this.acceptColumnBlock;
         const block = packBamReads(
             chunks,
@@ -151,15 +157,19 @@ export default class BamSource extends IntervalUrlSource {
             acceptColumns,
             (field) => this.shouldLoadField(field)
         );
-        if (acceptColumns) return { interval, data: block };
-
         let row = 0;
-        return {
+        const data = acceptColumns
+            ? block
+            : chunks.map(({ records }) =>
+                  records.map(() => materializeRow(block, row++))
+              );
+        this.publishData(
+            data,
             interval,
-            data: chunks.map(({ records }) =>
-                records.map(() => materializeRow(block, row++))
-            ),
-        };
+            this.params.metadataParam === undefined
+                ? undefined
+                : bamMetadata(chunks)
+        );
     }
 }
 

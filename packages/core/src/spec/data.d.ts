@@ -365,6 +365,13 @@ export type LazyDataParams =
 export interface HiGlassData extends Pick<DebouncedData, "debounce"> {
     type: "higlass";
 
+    /**
+     * Name a read-only parameter reporting `binSize` in bp, `zoomLevel`,
+     * `tileCount` and `cellCount` for the last published matrix window.
+     * Counts include mirrored positions and missing values in the tiles.
+     */
+    metadataParam?: string;
+
     /** Base URL of the HiGlass API, for example `https://higlass.io/api/v1/`. */
     url: string;
 
@@ -384,6 +391,14 @@ export interface HiGlassData extends Pick<DebouncedData, "debounce"> {
 /** Reads a Juicer .hic contact matrix as two-dimensional raster tiles. */
 export interface HicData extends Pick<DebouncedData, "debounce"> {
     type: "hic";
+
+    /**
+     * Name a read-only parameter reporting `binSize` in bp, `normalization`,
+     * `tileCount` and `cellCount` for the last published matrix window.
+     * Cells include missing values in published tiles. Absent chromosome
+     * pairs contribute no tiles. The initial normalization is an empty string.
+     */
+    metadataParam?: string;
 
     /** URL of the .hic file. The server must support HTTP byte-range requests. */
     url: string;
@@ -607,6 +622,19 @@ export interface BigWigData extends DebouncedData {
     type: "bigwig";
 
     /**
+     * Name a read-only parameter reporting `rowCount` before transforms,
+     * `fileCount`, `summaryFileCount` and `windowSpan` in bp including
+     * prefetch for the last published window. Each loaded file can use a
+     * different resolution. A positive `summaryFileCount` means at least
+     * one reader selected precomputed summaries.
+     *
+     * `loadedDomain` is the linearized genomic interval `[start, end)` in
+     * assembly-wide bp, including prefetch. It is `null` before the first
+     * publication and after the source invalidates its data.
+     */
+    metadataParam?: string;
+
+    /**
      * Which channel's scale domain to monitor.
      *
      * __Default value:__ `"x"`
@@ -630,6 +658,19 @@ export interface BigWigData extends DebouncedData {
 /** Multitrack signal data from a single Figwig file. */
 export interface FigWigData extends DebouncedData {
     type: "figwig";
+
+    /**
+     * Name a read-only parameter reporting the last published window's
+     * `rowCount` (finite bins across tracks), `trackCount` (tracks returned
+     * by the reader), `binSize` in bp, `useSummaries` (whether the selected
+     * resolution uses summaries) and `windowSpan` in bp including prefetch.
+     * Fast mode can switch between raw values and summaries as you zoom.
+     *
+     * `loadedDomain` is the linearized genomic interval `[start, end)` in
+     * assembly-wide bp, including prefetch. It is `null` before the first
+     * publication and after the source invalidates its data.
+     */
+    metadataParam?: string;
 
     /**
      * Which channel's scale domain to monitor.
@@ -700,6 +741,17 @@ export interface BigBedData extends DebouncedData {
     type: "bigbed";
 
     /**
+     * Name a read-only parameter reporting the last published window's
+     * `rowCount` before transforms, `fileCount` (loaded files) and
+     * `windowSpan` in bp including prefetch. All counts start at zero.
+     *
+     * `loadedDomain` is the linearized genomic interval `[start, end)` in
+     * assembly-wide bp, including prefetch. It is `null` before the first
+     * publication and after the source invalidates its data.
+     */
+    metadataParam?: string;
+
+    /**
      * Which channel's scale domain to monitor.
      *
      * __Default value:__ `"x"`
@@ -723,6 +775,28 @@ export interface BigBedData extends DebouncedData {
 
 export interface BamData extends DebouncedData {
     type: "bam";
+
+    /**
+     * Name a read-only parameter in the view declaring this BAM source.
+     * For example, with `"metadataParam": "bam"`, a filter before
+     * `alignmentMismatches` can use `bam.totalBases < 2000000`.
+     *
+     * The last published window supplies `readCount` (alignment records),
+     * `totalBases` (stored sequence lengths including soft clips),
+     * `cigarOpCount` (CIGAR operations) and `windowSpan` (bp including
+     * prefetch). Counts include whole reads before any transforms.
+     * Counts and span start at zero. An empty window still reports its span.
+     * Loading, cancellation and failed requests preserve the previous value.
+     *
+     * Use immediate expressions for workload limits. Transitions and debounce
+     * retain their usual timing. Avoid feeding this parameter back into the
+     * source's own loading settings. Only supported on the view's main data.
+     *
+     * `loadedDomain` is the linearized genomic interval `[start, end)` in
+     * assembly-wide bp, including prefetch. It is `null` before the first
+     * publication and after the source invalidates its data.
+     */
+    metadataParam?: string;
 
     /**
      * Which channel's scale domain to monitor.
@@ -806,6 +880,17 @@ export interface TabixTsvData extends TabixData {
     type: "tabix";
 
     /**
+     * Name a read-only parameter reporting the last published window's
+     * `rowCount` before transforms, `fileCount` (loaded files) and
+     * `windowSpan` in bp including prefetch.
+     *
+     * `loadedDomain` is the linearized genomic interval `[start, end)` in
+     * assembly-wide bp, including prefetch. It is `null` before the first
+     * publication and after the source invalidates its data.
+     */
+    metadataParam?: string;
+
+    /**
      * Ordered list of field names for headerless tabix TSV input.
      * If omitted, the source tries to read a commented header line from the
      * tabix file header or the first row of a plain TSV header.
@@ -825,10 +910,33 @@ export interface TabixTsvData extends TabixData {
 
 export interface Gff3Data extends TabixData {
     type: "gff3";
+
+    /**
+     * Name a read-only parameter reporting `rowCount` (top-level groups),
+     * `featureLineCount` (indexed feature lines before nesting), `fileCount`
+     * and `windowSpan` in bp including prefetch for the last published window.
+     *
+     * `loadedDomain` is the linearized genomic interval `[start, end)` in
+     * assembly-wide bp, including prefetch. It is `null` before the first
+     * publication and after the source invalidates its data.
+     */
+    metadataParam?: string;
 }
 
 export interface VcfData extends TabixData {
     type: "vcf";
+
+    /**
+     * Name a read-only parameter reporting `rowCount` (variants),
+     * `fileCount`, `sampleCounts` (sample columns per loaded file in URL
+     * order) and `windowSpan` in bp including prefetch for the last published
+     * window. Sample counts come from headers even when no variants overlap.
+     *
+     * `loadedDomain` is the linearized genomic interval `[start, end)` in
+     * assembly-wide bp, including prefetch. It is `null` before the first
+     * publication and after the source invalidates its data.
+     */
+    metadataParam?: string;
 }
 
 /**

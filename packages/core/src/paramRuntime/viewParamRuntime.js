@@ -301,6 +301,20 @@ export default class ViewParamRuntime {
         return this.#claimOutput(name);
     }
 
+    /**
+     * Only the source gets the setter. Its input participates in ordinary
+     * parameter propagation before the columnar graph settles.
+     * @template T
+     * @param {string} name
+     * @param {T} value
+     * @returns {(value: T) => void}
+     */
+    registerSourceParam(name, value) {
+        const set = this.registerParam({ name, value, persist: false });
+        this.#allocatedSetters.delete(name);
+        return set;
+    }
+
     /** @param {string} name */
     #claimOutput(name) {
         const existing = this.#outputs.get(name);
