@@ -97,15 +97,25 @@ export function bindConfiguredDomain(
         getDomainSources(members, viewLevelDomain).filter(
             (source) => !isViewportDomainRef(source.domain)
         ),
-        ({ type, domain }) => ({
-            type,
-            domain,
-            // Cache the endpoints, as each read mutates its own domain union.
-            coordinates:
-                typeof domain === "string"
-                    ? parseLocusDomain(domain, genome)
-                    : undefined,
-        })
+        ({ type, domain }) => {
+            // Normalize only authored literals, before evaluating expressions.
+            if (typeof domain === "string") {
+                domain = normalizeLiteralInterval(domain, genome, "domain");
+            } else if (
+                isSelectionDomainRef(domain) &&
+                domain.initial !== undefined
+            ) {
+                domain = {
+                    ...domain,
+                    initial: normalizeLiteralInterval(
+                        domain.initial,
+                        genome,
+                        "domain.initial"
+                    ),
+                };
+            }
+            return { type, domain };
+        }
     );
 
     /** @type {Map<string, import("../paramRuntime/types.js").ExprRefFunction>} */
@@ -133,11 +143,9 @@ export function bindConfiguredDomain(
             /** @type {DomainArray | undefined} */
             let domain;
 
-            for (const { type, domain: declaration, coordinates } of sources) {
+            for (const { type, domain: declaration } of sources) {
                 let contribution;
-                if (coordinates) {
-                    contribution = createDomain(type, coordinates);
-                } else if (isSelectionDomainRef(declaration)) {
+                if (isSelectionDomainRef(declaration)) {
                     if (hasInterval) {
                         // Selection intervals already use internal coordinates.
                         contribution = createDomain(
@@ -170,25 +178,53 @@ export function bindConfiguredDomain(
 }
 
 /**
- * @param {string} text
+ * @param {ScalarDomain | ComplexDomain | string} value
  * @param {Genome | undefined} genome
+ * @param {"domain" | "domain.initial" | "zoom.extent"} property
+ * @returns {ScalarDomain | ComplexDomain}
  */
-function parseLocusDomain(text, genome) {
-    if (!genome) throw new Error("String domains require a locus scale.");
+export function normalizeLiteralInterval(value, genome, property) {
+    if (Array.isArray(value)) {
+        if (genome) validateLocusEndpoints(value, property);
+        return value;
+    }
+    if (typeof value !== "string") {
+        throw new Error(`${property} must be a literal interval.`);
+    }
+    if (!genome)
+        throw new Error(
+            `Coordinate strings in ${property} require a locus scale.`
+        );
 
-    const result = parseCoordinates(text, { contigs: genome.chromosomes });
+    const result = parseCoordinates(value, { contigs: genome.chromosomes });
     if (result.kind !== "coordinate") {
         const reason =
             result.kind === "invalid-coordinate"
                 ? result.message
                 : "Expected a chromosome name or coordinates.";
         throw new Error(
-            `Invalid locus domain ${JSON.stringify(text)}: ${reason}`
+            `Invalid locus ${property} ${JSON.stringify(value)}: ${reason}`
         );
     }
 
-    // Parsed intervals already have the exclusive upper bound used internally.
-    return genome.toContinuousInterval(result.interval);
+    // The parser returns a half-open interval. Authored endpoint arrays are inclusive.
+    const [start, end] = result.interval;
+    return [start, { chrom: end.chrom, pos: end.pos - 1 }];
+}
+
+/**
+ * @param {ScalarDomain | ComplexDomain} interval
+ * @param {string} property
+ */
+function validateLocusEndpoints(interval, property) {
+    if (
+        !isChromosomalLocusInterval(interval) &&
+        !interval.every((value) => typeof value === "number")
+    ) {
+        throw new Error(
+            `Locus ${property} endpoints must be numbers or objects with a chromosome and optional position.`
+        );
+    }
 }
 
 /**
@@ -253,7 +289,7 @@ export function resolveSelectionDomainInfo(
 
 /**
  * @param {import("../spec/channel.js").Type} type
- * @param {ScalarDomain | ComplexDomain} interval
+ * @param {ScalarDomain | ComplexDomain | string} interval
  * @param {Genome | undefined} genome
  * @returns {DomainArray}
  */
@@ -264,11 +300,7 @@ function resolveConfiguredIntervalDomain(type, interval, genome) {
         );
     }
 
-    if (type === LOCUS && interval.some((value) => typeof value === "string")) {
-        throw new Error(
-            "Locus domain endpoints must be numbers or objects with a chromosome and optional position."
-        );
-    }
+    if (type === LOCUS) validateLocusEndpoints(interval, "domain");
 
     const numericDomain = fromComplexInterval(genome, interval);
     // TODO: support Vega-Lite-style `unionWith` domains.

@@ -800,19 +800,76 @@ describe("Scale resolution domain handling", () => {
         ).toBe(true);
     });
 
+    test("literal locus bounds initialize the brush and constrain navigation", async () => {
+        const { view } = await createHeadlessEngine({
+            data: { values: [{}] },
+            params: [
+                {
+                    name: "brush",
+                    value: { type: "interval", intervals: { x: null } },
+                },
+            ],
+            scales: {
+                x: {
+                    type: "locus",
+                    assembly: {
+                        contigs: [
+                            { name: "a", size: 10 },
+                            { name: "b", size: 10 },
+                        ],
+                    },
+                    domain: { param: "brush", initial: "a:10-b:1" },
+                    zoom: { extent: "a:8-b:4" },
+                },
+            },
+            mark: "point",
+            encoding: { x: { datum: 0, type: "locus" } },
+        });
+        onTestFinished(() => view.disposeSubtree());
+        const x = getRequiredScaleResolution(view, "x");
+        expect(x.getDomain()).toEqual([9, 11]);
+        expect(view.paramRuntime.getValue("brush").intervals.x).toEqual([
+            9, 11,
+        ]);
+        expect(x.zoomExtent).toEqual([7, 14]);
+    });
+
     test.each([
-        ["locus", "", /Invalid locus domain ""/],
-        ["locus", "a:11", /a:11.*bounds/],
+        ["locus", { domain: "" }, /Invalid locus domain ""/],
+        ["locus", { domain: "a:11" }, /a:11.*bounds/],
         [
             "locus",
-            { expr: "'a:1-2'" },
+            { domain: { expr: "'a:1-2'" } },
             /domain expression must return an array/,
         ],
-        ["locus", [0, { expr: "'9'" }], /Locus domain endpoints/],
-        ["quantitative", "a:1-2", /require a locus scale/],
-    ])("rejects invalid %s domains (%j)", async (type, domain, error) => {
+        ["locus", { domain: [0, { expr: "'9'" }] }, /Locus domain endpoints/],
+        ["quantitative", { domain: "a:1-2" }, /require a locus scale/],
+        [
+            "quantitative",
+            { zoom: { extent: "a:1-2" } },
+            /zoom.extent require a locus scale/,
+        ],
+        ["locus", { zoom: { extent: "a:11" } }, /zoom.extent.*bounds/],
+        ["locus", { zoom: { extent: ["1", "9"] } }, /zoom.extent endpoints/],
+        [
+            "locus",
+            { domain: { param: "brush", initial: { expr: "'a:1-2'" } } },
+            /domain.initial must be a literal/,
+        ],
+        [
+            "locus",
+            { zoom: { extent: { expr: "'a:1-2'" } } },
+            /zoom.extent must be a literal/,
+        ],
+    ])("rejects invalid %s intervals (%j)", async (type, scale, error) => {
         await expect(
             createHeadlessEngine({
+                params: [
+                    {
+                        name: "brush",
+                        value: { type: "interval", intervals: { x: [1, 3] } },
+                    },
+                ],
                 mark: "point",
                 encoding: {
                     x: {
@@ -823,7 +880,7 @@ describe("Scale resolution domain handling", () => {
                                 type === "locus"
                                     ? { contigs: [{ name: "a", size: 10 }] }
                                     : undefined,
-                            domain,
+                            ...scale,
                         },
                     },
                 },

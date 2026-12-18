@@ -107,7 +107,7 @@ export interface Scale {
      *
      */
     domain?:
-        | string
+        | LocusIntervalString
         | ScalarDomain
         | ComplexDomain
         | SelectionDomainRef
@@ -349,12 +349,14 @@ export interface SelectionDomainRef {
      * Initial configured domain for the linked scale when the linked interval
      * selection is empty.
      *
-     * Only supported when the linked scale is zoomable.
+     * Only supported when the linked scale is zoomable. On locus scales, spec
+     * authors can paste a one-based inclusive range such as `"chr3:1-100"`.
+     * For programmatic use, supply zero-based inclusive endpoint objects.
      *
      * Clearing the linked interval selection resets the domain to the normal
      * default/data-derived domain instead of restoring `initial`.
      */
-    initial?: ScalarDomain | ComplexDomain;
+    initial?: ScalarDomain | ComplexDomain | LocusIntervalString;
 
     /**
      * Selection interval channel to use.
@@ -430,6 +432,13 @@ export type ScalarDomain = NumericDomain | string[] | boolean[];
  */
 export type ComplexDomain = ChromosomalLocus[];
 
+/**
+ * A literal genome-browser interval for spec authors, such as `"chr3:1-100"`.
+ * Positions are one-based and inclusive. For programmatic use, supply an array
+ * of zero-based inclusive endpoint objects instead.
+ */
+export type LocusIntervalString = string;
+
 export interface ZoomParams {
     /**
      * The boundaries that limit zoom and pan interactions on continuous scales.
@@ -441,6 +450,11 @@ export interface ZoomParams {
      * quantitative scales, `"unbounded"` allows zooming and panning without
      * fixed boundaries. Locus scales do not support unbounded zoom.
      *
+     * On locus scales, spec authors can also paste a one-based inclusive range
+     * such as `"chr3:1-100"`. The keywords `"data"` and `"unbounded"` take
+     * precedence over chromosome names. Use endpoint objects for chromosomes
+     * with those names and for programmatic use.
+     *
      * With an unbounded extent, the initial scale domain is used as the
      * reference for the `zoomLevel()` expression helper and its
      * channel-specific form, such as `zoomLevel("x")`.
@@ -448,5 +462,10 @@ export interface ZoomParams {
      * __Default value:__ The initial scale domain, except the whole genome for
      * locus scales.
      */
-    extent?: ScalarDomain | ComplexDomain | "data" | "unbounded";
+    extent?:
+        | ScalarDomain
+        | ComplexDomain
+        | "data"
+        | "unbounded"
+        | LocusIntervalString;
 }

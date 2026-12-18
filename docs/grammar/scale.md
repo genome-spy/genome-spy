@@ -182,8 +182,11 @@ scaling.
 #### Specifying the domain
 
 A locus scale shows the whole genome by default. When writing a spec by hand,
-you can paste a genome-browser range directly into `domain`. Positions in the
-string are **one-based and inclusive**. Thousands separators are optional.
+you can paste a genome-browser range into `domain`,
+[`zoom.extent`](#zoom-extent), or a
+[selection-linked domain's `initial`](#domain-from-selection-parameters).
+Positions in the string are **one-based and inclusive**. Thousands separators
+are optional.
 
 ```json
 { "domain": "chr3:450,001-950,001" }
@@ -214,8 +217,8 @@ single object in the array, `[{ "chrom": "chr3" }]`, selects chromosome 3.
 
 You can also supply two inclusive linearized positions, such as
 `[1000000, 2000000]`, measured from the start of the genome. An expression that
-defines the domain must return an array. A coordinate string is valid only as a
-literal `domain` value.
+defines the domain must return an array. Coordinate strings must appear
+literally in the spec.
 
 #### Example
 
@@ -296,6 +299,19 @@ Continuous scales can constrain navigation with the following options:
 SCHEMA ZoomParams
 
 For `"index"` and `"locus"` scales, two-point zoom extents are inclusive.
+
+For example, this locus scale starts with a close-up of a variant and limits
+navigation to the surrounding region.
+
+```json
+{
+  "domain": "chr22:43,720,851-43,720,961",
+  "zoom": { "extent": "chr22:43,719,873-43,721,986" }
+}
+```
+
+In `zoom.extent`, `"data"` and `"unbounded"` are reserved keywords. To select a
+chromosome named `data`, use `"extent": [{ "chrom": "data" }]`.
 
 The following scale starts at `[10, 20]` and allows zooming out to the full
 data extent:
@@ -651,6 +667,9 @@ above:
   }
 }
 ```
+
+For a locus scale, you can write
+`"domain": { "param": "brush", "initial": "chr3:450,001-950,001" }`.
 
 Clearing the linked interval selection returns the scale to its normal default
 or data-derived domain instead of restoring `initial`.
