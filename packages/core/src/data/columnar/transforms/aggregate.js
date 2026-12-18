@@ -236,13 +236,9 @@ export function createAggregate({ groupby = [], fields, ops, as }, location) {
                 : reducers[op](values);
         };
     });
-    const countKeys =
-        paths.length === 0 && keys.every((key) => key.length === 1)
-            ? keys.map(([key]) => key)
-            : [];
-    const countKey = countKeys.length === 1 ? countKeys[0] : undefined;
-    const compactCount =
-        names.length === 1 && countKeys.length > 0 && countKeys.length <= 2;
+    const flatCount = !paths.length && keys.every((key) => key.length === 1);
+    const countKey = flatCount && keys.length === 1 ? keys[0][0] : undefined;
+    const compactCount = flatCount && names.length === 1 && keys.length <= 2;
     const fieldNames = [...groupby, ...names];
     /** @type {WeakMap<Column, WeakMap<Column, FixedRuns>> | undefined} */
     let fixedRuns;
@@ -285,18 +281,20 @@ export function createAggregate({ groupby = [], fields, ops, as }, location) {
             return /** @type {NumericColumn[]} */ (columns);
     }
 
-    /** @param {Facet} facet @param {Block} block */
-    function aggregateSingleBlock(facet, block) {
+    /** @param {Facet} facet */
+    function aggregateColumns(facet) {
+        const { blocks } = facet;
         const groups = getContiguousGroups(facet, keys);
-        const width = commonPrimitiveRunWidth(block, keys);
-        if (compactCount && width === 1 && !groups?.ends) {
-            const columns = countCompactKeys(block, countKeys[0], countKeys[1]);
+        if (compactCount && !groups?.ends) {
+            const columns = countCompactKeys(blocks, keys);
             if (columns) return columns;
         }
 
         // Certified ends are logical offsets. Only an unselected block can
         // use them directly as physical row boundaries.
-        if (block.selection) return;
+        if (blocks.length !== 1 || blocks[0].selection) return;
+        const [block] = blocks;
+        const width = commonPrimitiveRunWidth(block, keys);
         const certifiedEnds =
             keys.length === 1 || groups?.prefixContiguous
                 ? groups?.ends
@@ -334,10 +332,8 @@ export function createAggregate({ groupby = [], fields, ops, as }, location) {
 
     /** @param {Facet} facet */
     function aggregateFacet(facet) {
-        // TODO: Have Bin share its edge dictionaries across a facet's blocks
-        // so compact counts can tally selected codes in first-use order.
-        if (keys.length && facet.blocks.length === 1) {
-            const columns = aggregateSingleBlock(facet, facet.blocks[0]);
+        if (keys.length && facet.blocks.length) {
+            const columns = aggregateColumns(facet);
             if (columns) return publish(facet, columns, columns[0].length);
         }
 
