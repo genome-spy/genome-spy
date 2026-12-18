@@ -9,7 +9,7 @@ expensive transform, a branch, or a pipeline spanning several views. Ordinary
 operators stay synchronous. Placement is optional and the same specification
 must also work entirely on the main thread.
 
-**Pause after checkpoint 2e for a hands-on review.** Each checkpoint ends with a
+**Pause after checkpoint 3a for a hands-on review.** Each checkpoint ends with a
 working browser demo, a launch command and URL, a short exercise and a
 reviewable diff. Walk through the code and the demo together before deciding
 whether to continue, revise the design or stop. Revisit the remaining
@@ -28,7 +28,8 @@ hands-on feedback.
 | 2c. Live edits    | Replace a layer mid-gesture.                            | Can branches share inputs safely?                           |
 | 2d. Async join    | Delay one branch of a lookup on the main thread.        | Can the display advance without mixing revisions?           |
 | 2e. One worker    | Edit two histograms sharing one worker graph.           | Can a fixed set of exports replace reply coordination?      |
-| 3. Long reads     | Pan and zoom through BAM loading and publication.       | Does moving the dataflow keep interaction smooth?           |
+| 3a. Fixed BAM     | Filter a retained 10 kb window and inspect reads.       | What does a worker-owned source cost through first draw?    |
+| 3b. Long reads    | Pan and zoom through BAM loading and publication.       | Does moving the dataflow keep interaction smooth?           |
 | 4. Distribution   | Run a standalone embed from a packed release candidate. | What should Core expose and support?                        |
 
 The [investigation results](investigation.md) describe what the probes already
@@ -357,7 +358,49 @@ configuration open.
 Tentative commit
 `chore(core): share a retained worker graph across histogram views`.
 
-## Checkpoint 3. Pan through the long-read pileup
+## Checkpoint 3a. Explore one fixed BAM window
+
+Serve [the lab](http://127.0.0.1:5182/bam.html) with the checkpoint 1 command.
+Use the indexed NA12878 HLA slice when available and offer the public BAM from
+the [pileup example](../../examples/core/lazy-data/na12878-ont-pileup.json).
+Read chr6 [32,581,500, 32,591,500) once, including alignments crossing the left
+edge. Keep navigation inside that interval. Compare the same graph on the main
+thread and in a module worker. Change minimum mapping quality during a pan,
+hover a read and zoom back out.
+
+**Build.** Use the same BAM reader, Core's column packer and native operators in
+both modes. Keep the packed source and retained graph in the chosen realm.
+Filter reads, assign lanes, expand CIGAR once and export aligned blocks and
+depth. Bound the exported rows to the window. Transfer owned columns, leaving
+cached input intact. Coalesce quality changes behind the active job. Retain the
+last complete display until both tables are ready. Validate both column sets
+before the transaction. Retire replies and failures when replacing a session.
+Show requested and displayed quality separately.
+
+Take the opportunity to test the named-source alternative from the 2c review.
+The worker owns the entire upstream graph in this experiment. Deliver both
+exports via the existing `setColumns` API in one parameter runtime transaction.
+No placeholder source, grammar change or renderer dependency is needed. This
+severs automatic host dependency inspection across the boundary. Keep this
+adapter in the demo and compare it with the 2e placement mechanism before
+generalizing. Preserve the normal lazy source path.
+
+**Verify.** Check exact depth for a left-crossing read with a deletion and a
+second overlapping read. Compare both tables including coordinates, lane
+identity and depth, empty selections, repeated filtering and recovery after
+replacement. Check one host publication with no half-pair visible to observers.
+Verify loading, pan, zoom, tooltips and filter changes in Chromium. Separate
+fetch/decode, packing, graph evaluation, export, message delivery, host
+installation and first draw submission. Record limitations and measurements in
+the journal. Check the existing BAM source and the 2e graph.
+
+**Stop for review.** Decide whether result preparation or rendering dominates.
+Keep dynamic loading, full pileup detail, arbitrary graph serialization,
+distributed scheduling and public API decisions for later.
+
+Tentative commit `chore(core): explore a worker-owned fixed BAM window`.
+
+## Checkpoint 3b. Pan through the long-read pileup
 
 Open the [NA12878 pileup](../../examples/core/lazy-data/na12878-ont-pileup.json)
 with the same execution switch. Move
