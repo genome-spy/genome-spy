@@ -56,6 +56,7 @@ mitochondrial sequence.
 | `hg19`     | Human                         | GRCh37                            | [hg19.chrom.sizes](https://hgdownload.soe.ucsc.edu/goldenPath/hg19/bigZips/hg19.chrom.sizes)      |
 | `hg18`     | Human                         | NCBI Build 36.1                   | [hg18.chrom.sizes](https://hgdownload.soe.ucsc.edu/goldenPath/hg18/bigZips/hg18.chrom.sizes)      |
 | `hs1`      | Human                         | T2T-CHM13v2.0 (`GCA_009914755.4`) | [hs1.chrom.sizes.txt](https://hgdownload.soe.ucsc.edu/goldenPath/hs1/bigZips/hs1.chrom.sizes.txt) |
+| `mm39`     | Mouse                         | GRCm39                            | [mm39.chrom.sizes](https://hgdownload.soe.ucsc.edu/goldenPath/mm39/bigZips/mm39.chrom.sizes)      |
 | `mm10`     | Mouse                         | GRCm38                            | [mm10.chrom.sizes](https://hgdownload.soe.ucsc.edu/goldenPath/mm10/bigZips/mm10.chrom.sizes)      |
 | `mm9`      | Mouse                         | NCBI Build 37                     | [mm9.chrom.sizes](https://hgdownload.soe.ucsc.edu/goldenPath/mm9/bigZips/mm9.chrom.sizes)         |
 | `dm6`      | Fruit fly (_D. melanogaster_) | BDGP Release 6 + ISO1 MT          | [dm6.chrom.sizes](https://hgdownload.soe.ucsc.edu/goldenPath/dm6/bigZips/dm6.chrom.sizes)         |
