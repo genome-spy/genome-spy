@@ -1,23 +1,60 @@
 # Tabix TSV
 
-The `"tabix"` source enables the retrieval of tab-separated records stored in
-a bgzip-compressed, tabix-indexed file. It returns plain objects using the
-field names from `columns`, from a commented header line in the tabix file
-header, or from the first row of a plain TSV header. Field types are inferred
-automatically unless you provide `parse` (see [eager data sources](../eager/loading-and-parsing.md#tabular-formats)
-for the supported syntax). If the file uses bare chromosome names, set
-`addChrPrefix` to `true` to align them with GenomeSpy's UCSC-style genomes.
+The `"tabix"` source retrieves rows from a bgzip-compressed, Tabix-indexed
+TSV file. For `intervals.tsv.gz`, the default index is
+`intervals.tsv.gz.tbi`. The two files must describe the same records.
 
-Advanced multi-file Tabix views can use a URL template together with an
-`indexUrl` template. See [URL templates and multiple files](../multi-url.md).
+```json
+{
+  "data": {
+    "lazy": {
+      "type": "tabix",
+      "url": "intervals.tsv.gz",
+      "columns": ["chrom", "start", "end", "score"],
+      "parse": { "start": "number", "end": "number", "score": "number" }
+    }
+  }
+}
+```
 
-When switching between files at different resolutions, use the same
-parameter in the `url` and `windowSize` expressions. Set `debounce` to
-zero to request each resolution during continuous zoom.
+## Returned fields
+
+For a headerless file, list `columns` in file order as above. Otherwise
+GenomeSpy looks for a commented header such as `#chrom` followed by
+tab-separated names, then tries a plain header in the first row.
+
+The first field holds the chromosome name as a string. Check the file's
+[coordinate convention](../../genomic-coordinates.md#coordinate-counting)
+before encoding positions. If the file uses `1` and the assembly uses `chr1`,
+set `addChrPrefix` to `true` to match the index to the assembly. The returned
+records retain their original chromosome names.
+
+A `parse` mapping uses the same [field types](../eager/loading-and-parsing.md#parsing-field-types)
+as delimited text. For this reader, omitting `parse` or setting it to `null`
+both enable automatic inference.
 
 ## Parameters
 
 SCHEMA TabixTsvData
 
-Indexed retrieval is based on [GMOD](http://gmod.org/)'s
-[tabix-js 3.2.2](https://github.com/GMOD/tabix-js/tree/v3.2.2) library.
+## Example
+
+For a file with a header and a separately hosted index, specify `indexUrl`
+alongside `url`.
+
+```json
+{
+  "data": {
+    "lazy": {
+      "type": "tabix",
+      "url": "intervals.tsv.gz",
+      "indexUrl": "indexes/intervals.tbi"
+    }
+  }
+}
+```
+
+For partitioned data, see [index URL templates](../multi-url.md#indexed-files).
+When switching between files at different resolutions, use the same parameter
+in the `url` and `windowSize` expressions. Set `debounce` to zero to request
+each resolution during continuous zoom.

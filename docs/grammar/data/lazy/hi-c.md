@@ -1,36 +1,40 @@
 # Juicer and HiGlass
 
+Use `"hic"` for a Juicer file or `"higlass"` for a tileset on a HiGlass
+server. Both readers select a resolution as you zoom. Match the view's
+assembly to the matrix, including chromosome names, order and lengths.
+
+Each record is a [raster tile](../../mark/raster.md#tile-format). Bind
+`column` and `row` to `x` and `y` with `"type": "locus"`. Encode color
+with `value` to read the contact values in `fields.value`. The tile's
+`binSize` gives the matrix resolution in base pairs.
+
 ## Juicer .hic
 
-The `"hic"` source reads a Juicer contact matrix in place over HTTP. The server
-must support byte-range requests. For a cross-origin file, it must also allow
-the page's origin. Exposing the `Content-Range` header lets GenomeSpy validate
-the returned byte range.
+The server hosting the file must support HTTP byte-range requests.
+For a cross-origin file, allow the page's origin and expose `Content-Range`
+so GenomeSpy can validate the returned byte range.
 
-Use a locus assembly that matches the file. As you zoom, GenomeSpy chooses a
-bin size for the view from the resolutions stored in the `.hic` file.
+```json
+{ "data": { "lazy": { "type": "hic", "url": "contacts.hic" } } }
+```
 
-A genome-wide view can require too many raster tiles even at the largest bin
-size in the file. If this happens, set the initial locus scale `domain` to a
-smaller region, as in the example below.
+A genome-wide view can require too many tiles even at the largest bin size
+in the file. Start with a smaller locus scale `domain` in that case. At a
+chromosome's end, the final cell can have a shorter `step`.
 
-Raw counts are the default. Bind `normalization` to a parameter to switch
-methods interactively, as in the example below. The requested method must be
-available for the visible chromosomes and resolution.
-
-Each record is a [raster tile](../../mark/raster.md#tile-format). Bind the `column`
-and `row` dimensions to `x` and `y` with `type: "locus"`, and encode color using
-the `value` field. Each tile's `binSize` gives the matrix resolution in base
-pairs. At a chromosome's end, the final cell can have a shorter `step`.
-
-With the [minimal entry point](../../../api/embedding.md#minimal), import
-`@genome-spy/core/data/sources/lazy/hicSource.js` to register this source.
+Raw counts are the default. To switch methods interactively, bind
+`normalization` to a parameter. The file must contain the chosen normalization
+for the visible chromosomes and resolution.
 
 ### Parameters {#hic-parameters}
 
 SCHEMA HicData
 
 ### Example
+
+Switch from KR normalization to raw counts to compare the same contacts.
+Zoom in on chromosome 7 to load a finer resolution.
 
 EXAMPLE examples/docs/grammar/data/lazy/hic-triangle-track.json height=240 spechidden
 
@@ -46,24 +50,26 @@ EXAMPLE examples/docs/grammar/data/lazy/hic-triangle-track.json height=240 spech
 
 ## HiGlass
 
-The `"higlass"` source loads a Hi-C contact matrix from a HiGlass tile server.
-It selects tiles and bin sizes as you pan and zoom. Use a square-bin matrix
-tileset and the matching genome assembly, including chromosome names, order, and
-lengths.
+Supply the HiGlass API URL and the identifier of a square-bin matrix
+tileset. This example uses the hg19 assembly.
 
-With the [minimal entry point](../../../api/embedding.md#minimal), import
-`@genome-spy/core/data/sources/lazy/hiGlassSource.js` to enable this source.
+```json
+{
+  "data": {
+    "lazy": {
+      "type": "higlass",
+      "url": "https://higlass.io/api/v1/",
+      "tileset": "CQMd6V_cRw6iCI_-Unl3PQ"
+    }
+  }
+}
+```
 
-Each data record is a [raster tile](../../mark/raster.md#tile-format) with `column`
-and `row` dimensions and contact values in `fields.value`. The `binSize` field
-gives the matrix resolution in base pairs and equals the dimensions' `step`.
+For these tiles, `binSize` equals the `step` of both dimensions.
 
 ### Parameters {#higlass-parameters}
 
 SCHEMA HiGlassData
-
-The raster mark guide shows a
-[rectangular contact map](../../mark/raster.md#rectangular-contact-map).
 
 ### Example {#triangle-track}
 
@@ -71,7 +77,7 @@ Set the [view projection](../../projection.md#triangle-projection) to `"triangle
 and bind both raster dimensions. HiGlass selects tiles for the projected
 viewport, and the raster draws them against a single horizontal locus axis.
 Track height limits the visible contact distance. Set `projection: null` to
-display a rectangular matrix with the same encodings. The logarithmic color
+display a [rectangular matrix](../../mark/raster.md#rectangular-contact-map) with the same encodings. The logarithmic color
 domain follows the loaded tiles and stays stable while you pan within the same
 tile set. Cells in clipped parts of a tile can affect the visible contrast.
 

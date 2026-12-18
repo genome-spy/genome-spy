@@ -1,12 +1,17 @@
 # Axis and Scale Data
 
+These sources generate rows from the view's scales. They need no file or
+index. Share a scale with the data track to keep a custom guide aligned.
+
 ## Axis ticks
 
-The `"axisTicks"` data source generates a set of ticks for the specified channel.
-While GenomeSpy internally uses this data source for generating axis ticks, you
-also have the flexibility to employ it for creating fully customized axes
-according to your requirements. Each generated row has `value` and `label`
-fields.
+The `"axisTicks"` source produces one row per tick. Position a mark with
+`value` and use `label` for the formatted text. Tick positions and labels
+can change as you zoom.
+
+```json
+{ "data": { "lazy": { "type": "axisTicks", "channel": "x" } } }
+```
 
 ### Parameters {#axis-ticks-parameters}
 
@@ -14,18 +19,23 @@ SCHEMA AxisTicksData
 
 ### Example {#axis-ticks-example}
 
-The visualization below generates approximately three ticks for the `x` axis.
+The axis requests about three ticks. Zoom in to see how the tick spacing
+changes with the domain.
 
 EXAMPLE examples/docs/grammar/data/lazy/axis-ticks.json height=80 spechidden
 
 ## Axis genome
 
-The `axisGenome` data source, in fact, does not dynamically update data.
-However, it provides a convenient access to the genome (chromosomes) of the
-given channel, allowing creation of customized chromosome ticks or annotations.
-Each generated row has the following fields: `name`, `size`
-(in bp), `continuousStart` (linearized coordinate), `continuousEnd`, `odd`
-(boolean), and `number` (1-based index).
+The `"axisGenome"` source produces one row per chromosome in the assembly
+of a locus scale. The rows stay the same as you pan and zoom.
+
+```json
+{ "data": { "lazy": { "type": "axisGenome", "channel": "x" } } }
+```
+
+Each row includes `name`, `size` in base pairs, the one-based chromosome
+`number` and the Boolean `odd`. The `continuousStart` and `continuousEnd`
+fields give the chromosome's endpoints in assembly-wide coordinates.
 
 ### Parameters {#axis-genome-parameters}
 
@@ -33,13 +43,16 @@ SCHEMA AxisGenomeData
 
 ### Example {#axis-genome-example}
 
+The rectangles use `odd` to shade alternate chromosomes. The labels use
+`name` and span the same endpoints.
+
 EXAMPLE examples/docs/grammar/data/lazy/axis-genome.json height=150 spechidden
 
 ## Scale groups
 
 The `"scaleGroups"` source generates endpoints for outlines and guides around
-[band, point, index, or locus scale groups](../../scale.md#grouping-gaps). It uses
-the following data declaration:
+[band, point, index, or locus scale groups](../../scale.md#grouping-gaps). Here the source
+uses both positional scales.
 
 ```json
 { "data": { "lazy": { "type": "scaleGroups", "channels": ["x", "y"] } } }

@@ -1,9 +1,16 @@
 # BigBed
 
-The `"bigbed"` source enables the retrieval of segmented data, such as annotated
-genomic regions stored in BigBed files. The fields and their types are determined
-by the file's embedded AutoSQL schema, or by the standard BED schema when the
-file does not include one.
+The `"bigbed"` source reads intervals in the current genomic region from a
+BigBed file with an embedded index. For plain BED text, see
+[eager BED](../eager/genomic-formats.md#bed).
+
+```json
+{ "data": { "lazy": { "type": "bigbed", "url": "regions.bb" } } }
+```
+
+Each row describes one interval. The file's AutoSQL schema determines field
+names and types. Without it, GenomeSpy uses the standard BED schema.
+Check the schema before reusing a color or label field from another track.
 
 ## Parameters
 
@@ -11,7 +18,9 @@ SCHEMA BigBedData
 
 ## Example
 
-The visualization below displays the "ENCODE Candidate Cis-Regulatory Elements (cCREs) combined from all cell types" dataset for the hg38 genome.
+The ENCODE track combines candidate cis-regulatory elements (cCREs) from
+all cell types. Each rectangle spans `chromStart` to `chromEnd` on `chrom`.
+Its color comes from `ucscLabel`, a field specific to this dataset.
 
 EXAMPLE examples/docs/grammar/data/lazy/bigbed-ccre-track.json height=85 spechidden
 
@@ -25,7 +34,3 @@ EXAMPLE examples/docs/grammar/data/lazy/bigbed-ccre-track.json height=85 spechid
     may be freely downloaded, analyzed, and published without restriction, and
     UCSC also states that its downloadable data files are freely available for
     public and commercial use.
-
-The data source is based on [GMOD](http://gmod.org/)'s
-[bbi-js 9.2.1](https://github.com/GMOD/bbi-js/tree/v9.2.1) and
-[bed-js 2.2.6](https://github.com/GMOD/bed-js/tree/v2.2.6) libraries.

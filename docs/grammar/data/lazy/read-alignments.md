@@ -1,11 +1,18 @@
 # Read Alignments
 
-The `"bam"` source loads read alignments from indexed BAM files for the visible
-genomic region. It returns one row per read with alignment coordinates, CIGAR,
-MAPQ, sequence, base qualities, selected SAM tags, and selected SAM flag
-booleans.
+The `"bam"` source loads alignments overlapping the current genomic region.
+For `reads.bam`, GenomeSpy looks for `reads.bam.bai`. Set `indexUrl` if the
+index is elsewhere. Choose the reference assembly used for alignment and
+start with a region within the [loading window](index.md#what-changes-as-you-zoom).
 
-Returned fields:
+```json
+{ "data": { "lazy": { "type": "bam", "url": "reads.bam" } } }
+```
+
+## Returned fields
+
+Each row describes one alignment. A read can have multiple alignments.
+The interval on the reference is zero-based and half-open.
 
 | Field             | Type     | Description                                                                      |
 | ----------------- | -------- | -------------------------------------------------------------------------------- |
@@ -27,6 +34,8 @@ Returned fields:
 | `isSecondary`     | boolean  | Whether the alignment is secondary.                                              |
 | `isSupplementary` | boolean  | Whether the alignment is supplementary.                                          |
 | `tag_<TAG>`       | any      | Value of each SAM tag listed in the `tags` parameter, e.g. `tag_HP`.             |
+
+## Optional fields and transforms
 
 The source decodes additional SAM tags only when requested in `tags`. Each
 listed tag, such as haplotype (`HP`) or cell barcode (`CB`), becomes a field named
@@ -63,6 +72,10 @@ SCHEMA BamData
 
 ## Example
 
+Compare the coverage track with the reads below it. The upper track counts
+overlapping alignment intervals. The lower track packs the same intervals
+into lanes and colors them by strand.
+
 EXAMPLE examples/docs/grammar/data/lazy/bam-read-alignments.json height=350 spechidden
 
 !!! disclaimer ""
@@ -74,8 +87,6 @@ EXAMPLE examples/docs/grammar/data/lazy/bam-read-alignments.json height=350 spec
     data files are freely available for public and commercial use, and the
     underlying 1000 Genomes / IGSR data are also openly available.
 
-The data source is based on [GMOD](http://gmod.org/)'s
-[bam-js 7.3.3](https://github.com/GMOD/bam-js/tree/v7.3.3) library.
-The row format above is a GenomeSpy adaptation of `bam-js` records. It will
-remain in GenomeSpy 1.x and will be replaced by a standardized row format in
-GenomeSpy 2.0.
+GenomeSpy 1.x uses the alignment fields above, adapted from
+[`@gmod/bam`](https://github.com/GMOD/bam-js). Expect changes to the row
+format in GenomeSpy 2.0.

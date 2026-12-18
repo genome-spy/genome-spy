@@ -1,30 +1,44 @@
 # FigWig
 
-The `"figwig"` source loads multiple signal tracks from one
-[Figwig](https://github.com/jmschrei/figwig) file. Rows contain `chrom`, `start`,
-`end`, `score`, and `sampleId`, where `sampleId` is the stored track name.
-GenomeSpy App can also use embedded track attributes as
-[sample metadata](../../../sample-collections/metadata-sources.md#figwig-backend).
+The `"figwig"` source reads multiple signal tracks from one
+[Figwig](https://github.com/jmschrei/figwig) file. Select tracks by their
+stored names or omit `tracks` to read all of them.
+
+```json
+{
+  "data": {
+    "lazy": { "type": "figwig", "url": "signals.fw", "tracks": ["S1", "S2"] }
+  }
+}
+```
+
+Each row represents a bin in one track. Its `sampleId` is the stored track
+name. The `chrom`, `start` and `end` fields locate the bin, and `score` gives
+its mean signal.
+
+## Missing values and resolution
+
+Consider a 100-base bin with ten bases scoring 10 and 90 missing values
+encoded as NaN. A fast summary counts those missing values as zero, giving
+a mean of **1**. A wholly missing summary bin appears as zero.
+With `"mode": "exact"`, GenomeSpy reads raw values and omits NaNs, giving
+a mean of **10**. Unwritten bases in a Figwig file count as zeros in both
+modes.
+
+At broad zoom levels, summaries can hide narrow peaks and exact queries can
+read substantial amounts of data. At close zoom levels both modes use the
+same raw queries. Statistics over a brush still depend on bin boundaries.
 
 ## Parameters
 
 SCHEMA FigWigData
 
-The default favors interactive browsing. Its coarser summaries can hide narrow
-features and change comparisons between tracks with different amounts of missing
-data. For example, ten observed bases scoring 10 in a 100-base bin have an
-observed-base mean of **10**, but a zero-filled summary mean of **1**. A wholly
-missing summary bin appears as zero rather than missing.
-
-Choose `mode: "exact"` when raw-derived, missing-aware bin means are required;
-broad views can then read substantial raw data. Statistics calculated from
-displayed bins, including brush summaries, still depend on binning and brush
-boundaries. At close zooms, both modes use the same raw queries and resolution.
-
 ## Example
 
-This [sample collection](../../../sample-collections/visualizing.md) source follows
-the App's sample filters:
+In a GenomeSpy App [sample collection](../../../sample-collections/visualizing.md),
+`visibleSamples` limits the query to tracks whose names match the visible
+sample IDs. The App can also read embedded track attributes as
+[sample metadata](../../../sample-collections/metadata-sources.md#figwig-backend).
 
 ```json
 {
@@ -37,6 +51,3 @@ the App's sample filters:
   }
 }
 ```
-
-The data source uses the
-[`@genome-spy/figwig`](https://www.npmjs.com/package/@genome-spy/figwig) library.

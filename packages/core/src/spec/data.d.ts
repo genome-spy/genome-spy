@@ -584,8 +584,8 @@ export interface IndexedFastaData extends DebouncedData {
     indexUrl?: IndexUrlSourceRef;
 
     /**
-     * Size of each chunk when fetching the fasta file. Data is only fetched
-     * when the length of the visible domain smaller than the window size.
+     * Window size in bases. Fetch data when the visible span is at most
+     * this size.
      *
      * __Default value:__ `7000`
      */
@@ -765,8 +765,8 @@ export interface BigBedData extends DebouncedData {
     url: MultiUrlSourceRef;
 
     /**
-     * Size of each chunk when fetching the BigBed file. Data is only fetched
-     * when the length of the visible domain smaller than the window size.
+     * Window size in bases. Fetch data when the visible span is at most
+     * this size.
      *
      * __Default value:__ `1000000`
      */
@@ -820,8 +820,8 @@ export interface BamData extends DebouncedData {
     indexUrl?: IndexUrlSourceRef;
 
     /**
-     * Size of each chunk when fetching the BAM file. Data is only fetched
-     * when the length of the visible domain smaller than the window size.
+     * Window size in bases. Fetch data when the visible span is at most
+     * this size.
      *
      * __Default value:__ `10000`
      */
@@ -860,8 +860,9 @@ export interface TabixData extends DebouncedData {
     indexUrl?: IndexUrlSourceRef;
 
     /**
-     * Add a `chr` (boolean) or custom (string) prefix to the chromosome names
-     * in the Tabix file.
+     * Prefix chromosome names in the Tabix index with `"chr"` (`true`) or a
+     * custom string for region lookup. Returned records keep the names
+     * from the file.
      *
      * __Default value:__ `false`
      */
@@ -898,12 +899,9 @@ export interface TabixTsvData extends TabixData {
     columns?: string[];
 
     /**
-     * Optional type parsing for TSV fields. When omitted, field types are
-     * inferred automatically. Set to `null` to disable spec-based type
-     * inference and rely on data inference, or provide a field-to-type map to
-     * override selected columns.
-     *
-     * __Default value:__ `"auto"`
+     * Map field names to types for parsing TSV values. Omit this option or
+     * set it to `null` for automatic type inference. The first column holds
+     * the chromosome name and is always returned as a string.
      */
     parse?: Parse | null;
 }

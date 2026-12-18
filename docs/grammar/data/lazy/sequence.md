@@ -1,12 +1,23 @@
 # Indexed FASTA and 2bit
 
+Both readers fetch reference bases for the visible locus. Match the file's
+contig names and lengths to the [assembly](../../genomic-coordinates.md).
+For one record per complete sequence, see [eager FASTA](../eager/genomic-formats.md#fasta).
+
+Each row is a chunk with a chromosome name (`chrom`), a zero-based start
+position (`start`) and a string of bases (`sequence`). The readers request
+sequence when the visible span is at most `windowSize`. Start with a narrow
+locus domain to show bases immediately.
+
 ## Indexed FASTA
 
-The `"indexedFasta"` source enable fast random access to a reference sequence.
-It loads the sequence as three consecutive chuncks that cover and flank the
-currently visible region (domain), allowing the user to rapidly pan the view.
-Each row in the chunks has the following fields: `chrom`
-(string), `start` (integer), and `sequence` (a string of bases).
+The `"indexedFasta"` source reads a FASTA file and a separate index. For
+`reference.fa`, GenomeSpy looks for `reference.fa.fai`. Supply `indexUrl` if
+the index is elsewhere.
+
+```json
+{ "data": { "lazy": { "type": "indexedFasta", "url": "reference.fa" } } }
+```
 
 ### Parameters {#indexed-fasta-parameters}
 
@@ -14,11 +25,11 @@ SCHEMA IndexedFastaData
 
 ### Example {#indexed-fasta-example}
 
-The visualization below shows a sequence track backed by an indexed FASTA
-source. GenomeSpy fetches new sequence only when the visible region is smaller
-than the source window size (default: 7000 bp). The [Indexed FASTA Six-Frame
-Translation](../../../examples/genomic-data/indexed-fasta-six-frame-translation.md)
-example builds on this source with reference bases and translated reading frames.
+The [`flattenSequence`](../../transform/flatten-sequence.md) transform gives
+each base an offset within its chunk. Add `start` to get the position on the
+chromosome. Pan along the track to load adjacent bases. The
+[Indexed FASTA Six-Frame Translation](../../../examples/genomic-data/indexed-fasta-six-frame-translation.md)
+example also displays translated reading frames.
 
 EXAMPLE examples/docs/grammar/data/lazy/indexed-fasta-sequence-track.json height=60 spechidden
 
@@ -31,19 +42,15 @@ EXAMPLE examples/docs/grammar/data/lazy/indexed-fasta-sequence-track.json height
     available for public and commercial use, subject to any upstream
     restrictions noted for the original assembly data.
 
-The data source is based on [GMOD](http://gmod.org/)'s
-[indexedfasta-js 5.0.7](https://github.com/GMOD/indexedfasta-js/tree/v5.0.7)
-library.
-
 ## UCSC 2bit
 
-The `"twobit"` source reads the visible reference sequence from a UCSC 2bit
-file. The file contains its own index. Configure the locus scale with an
-assembly whose contig names and lengths match the reference.
+The `"twobit"` source reads a UCSC 2bit file with an embedded index. The
+server must support HTTP byte-range requests. The reader accepts little-endian
+files and preserves unknown bases and lowercase soft masking.
 
-Like indexed FASTA, the source returns rows with `chrom`, a zero-based `start`,
-and `sequence`. The sequence preserves unknown bases and lowercase soft masking.
-The reader supports little-endian 2bit files.
+```json
+{ "data": { "lazy": { "type": "twobit", "url": "reference.2bit" } } }
+```
 
 ### Parameters {#twobit-parameters}
 
@@ -60,6 +67,3 @@ EXAMPLE examples/docs/grammar/data/lazy/twobit-sequence-track.json height=60
     Reference sequence from the UCSC Genome Browser's hg38 (GRCh38) assembly.
     The track reads `hg38.2bit` directly from UCSC.
     [UCSC hg38 downloads](https://hgdownload.soe.ucsc.edu/goldenPath/hg38/bigZips/latest/)
-
-The data source is based on [GMOD](https://gmod.org/)'s
-[twobit-js 6.0.14](https://github.com/GMOD/twobit-js/tree/v6.0.14) library.
