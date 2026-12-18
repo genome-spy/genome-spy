@@ -6,11 +6,11 @@
   ],
   "assembly": "mm9",
 
-  "spacing": 0,
-
   "scales": {
     "x": { "domain": "chr14:75,000,001-105,000,000" }
   },
+
+  "spacing": 0,
 
   "vconcat": [
     {

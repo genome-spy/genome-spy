@@ -7,6 +7,10 @@
 
   "assembly": "hg38",
 
+  "scales": {
+    "x": { "domain": "chr18:31,524,102-31,525,004" }
+  },
+
   "name": "clinvar",
   "title": {
     "text": "ClinVar Variants",
@@ -16,10 +20,6 @@
   "height": { "step": 13 },
 
   "view": { "fill": "#f8f8f8" },
-
-  "scales": {
-    "x": { "domain": "chr18:31,524,102-31,525,004" }
-  },
 
   "layer": [
     {

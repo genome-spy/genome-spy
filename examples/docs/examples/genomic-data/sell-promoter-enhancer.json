@@ -5,6 +5,10 @@
   ],
   "assembly": "hg19",
 
+  "scales": {
+    "x": { "domain": "chr1:169,420,001-169,840,000" }
+  },
+
   "params": [
     { "name": "contactHover", "persist": false },
     { "name": "contactSelection", "persist": false },
@@ -46,10 +50,6 @@
     { "type": "identifier" },
     { "type": "formula", "expr": "[datum.left, datum.right]", "as": "_anchors" }
   ],
-
-  "scales": {
-    "x": { "domain": "chr1:169,420,001-169,840,000" }
-  },
 
   "resolve": { "axis": { "x": "shared" } },
   "axes": { "x": { "orient": "bottom", "title": null, "domain": false } },

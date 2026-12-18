@@ -8,8 +8,6 @@
 
   "assembly": "hg38",
 
-  "params": [{ "name": "brush" }],
-
   "scales": {
     "x": {
       "domain": {
@@ -21,6 +19,8 @@
       }
     }
   },
+
+  "params": [{ "name": "brush" }],
 
   "spacing": 0,
 

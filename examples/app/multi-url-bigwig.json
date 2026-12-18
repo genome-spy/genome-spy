@@ -2,6 +2,10 @@
   "description": "Five H3K27ac BigWigs",
   "assembly": "mm10",
 
+  "scales": {
+    "x": { "domain": "chr10:82,400,001-92,400,001" }
+  },
+
   "samples": {
     "identity": {
       "data": {
@@ -38,7 +42,6 @@
         "chrom": "chrom",
         "pos": "start",
         "type": "locus",
-        "scale": { "domain": "chr10:82,400,001-92,400,001" },
         "axis": { "grid": true, "chromGrid": true }
       },
       "x2": { "chrom": "chrom", "pos": "end" },

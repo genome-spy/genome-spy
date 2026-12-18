@@ -7,6 +7,10 @@
 
   "assembly": "hg38",
 
+  "scales": {
+    "x": { "domain": "chr5:177,482,501-177,518,001" }
+  },
+
   "height": { "step": 28 },
 
   "viewportHeight": "container",
@@ -76,10 +80,6 @@
     },
     { "type": "pileup", "start": "start", "end": "end", "as": "_lane" }
   ],
-
-  "scales": {
-    "x": { "domain": "chr5:177,482,501-177,518,001" }
-  },
 
   "encoding": {
     "x": {

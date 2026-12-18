@@ -3,16 +3,16 @@
 
   "assembly": "hg38",
 
+  "scales": {
+    "x": { "domain": "chr3:450,001-950,001" }
+  },
+
   "data": {
     "values": [
       { "chrom": "chr3", "start": 500000, "end": 560000, "state": "loss" },
       { "chrom": "chr3", "start": 560000, "end": 830000, "state": "neutral" },
       { "chrom": "chr3", "start": 830000, "end": 900000, "state": "gain" }
     ]
-  },
-
-  "scales": {
-    "x": { "domain": "chr3:450,001-950,001" }
   },
 
   "mark": "rect",

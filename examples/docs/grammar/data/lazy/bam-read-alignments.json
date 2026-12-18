@@ -6,16 +6,16 @@
 
   "assembly": "hg18",
 
+  "scales": {
+    "x": { "domain": "chr21:33,037,318-33,039,138" }
+  },
+
   "data": {
     "lazy": {
       "type": "bam",
       "url": "https://data.genomespy.app/sample-data/bamExample.bam",
       "windowSize": 30000
     }
-  },
-
-  "scales": {
-    "x": { "domain": "chr21:33,037,318-33,039,138" }
   },
 
   "resolve": { "axis": { "x": "shared" } },

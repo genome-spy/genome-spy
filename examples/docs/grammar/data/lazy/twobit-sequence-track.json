@@ -6,6 +6,10 @@
 
   "assembly": "hg38",
 
+  "scales": {
+    "x": { "domain": "chr7:20,003,501-20,003,541" }
+  },
+
   "data": {
     "lazy": {
       "type": "twobit",
@@ -21,10 +25,6 @@
     },
     { "type": "formula", "expr": "datum.start + datum.offset", "as": "pos" }
   ],
-
-  "scales": {
-    "x": { "domain": "chr7:20,003,501-20,003,541" }
-  },
 
   "mark": { "type": "text", "size": 18, "fitToBand": true },
   "encoding": {

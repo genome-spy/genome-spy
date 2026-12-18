@@ -4,7 +4,16 @@
     "Sets a zoom limit and an initial locus domain."
   ],
 
-  "genome": { "name": "hg38" },
+  "assembly": "hg38",
+
+  "scales": {
+    "x": {
+      "domain": "chr5",
+      "zoom": {
+        "extent": [{ "chrom": "chr3" }, { "chrom": "chr6" }]
+      }
+    }
+  },
 
   "data": {
     "values": [{ "chr": 5, "pos": 50000000 }]
@@ -16,13 +25,7 @@
     "x": {
       "chrom": "chr",
       "pos": "pos",
-      "type": "locus",
-      "scale": {
-        "domain": "chr5",
-        "zoom": {
-          "extent": [{ "chrom": "chr3" }, { "chrom": "chr6" }]
-        }
-      }
+      "type": "locus"
     }
   }
 }

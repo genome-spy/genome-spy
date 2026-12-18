@@ -4,6 +4,10 @@
     "Using the facet operator to create a multi-track view of the same region across multiple samples."
   ],
 
+  "scales": {
+    "x": { "domain": "chr10:82,400,001-92,400,001", "assembly": "mm10" }
+  },
+
   "params": [
     {
       "name": "samples",
@@ -26,10 +30,6 @@
         "field": "sample"
       }
     }
-  },
-
-  "scales": {
-    "x": { "domain": "chr10:82,400,001-92,400,001", "assembly": "mm10" }
   },
 
   "facet": {

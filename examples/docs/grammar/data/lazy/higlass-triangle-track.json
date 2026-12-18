@@ -1,11 +1,12 @@
 {
   "description": "Hi-C triangle track",
   "assembly": "hg19",
-  "projection": "triangle",
 
   "scales": {
     "x": { "domain": "chr1:49,152,001-57,344,000" }
   },
+
+  "projection": "triangle",
 
   "data": {
     "lazy": {
