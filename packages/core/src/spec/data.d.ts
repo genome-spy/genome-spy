@@ -365,6 +365,13 @@ export type LazyDataParams =
 export interface HiGlassData extends Pick<DebouncedData, "debounce"> {
     type: "higlass";
 
+    /**
+     * Name a read-only parameter reporting `binSize` in bp, `zoomLevel`,
+     * `tileCount` and `cellCount` for the last published matrix window.
+     * Counts include mirrored positions and missing values in the tiles.
+     */
+    metadataParam?: string;
+
     /** Base URL of the HiGlass API, for example `https://higlass.io/api/v1/`. */
     url: string;
 

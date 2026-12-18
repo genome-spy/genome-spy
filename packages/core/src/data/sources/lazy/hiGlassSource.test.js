@@ -96,11 +96,14 @@ test("keeps the columnar publication pending until the HiGlass window arrives", 
             data: {
                 lazy: {
                     type: "higlass",
+                    metadataParam: "matrix",
                     url: "https://tiles.example/",
                     tileset: "test",
                     debounce: 0,
                 },
             },
+            params: [{ name: "hasTiles", expr: "matrix.tileCount > 0" }],
+            transform: [{ type: "filter", expr: "hasTiles" }],
             mark: "raster",
             encoding: {
                 x: { dimension: "column", type: "locus" },
@@ -127,6 +130,8 @@ test("keeps the columnar publication pending until the HiGlass window arrives", 
             undefined,
             AbortSignal.timeout(1500)
         );
+        const observed = vi.fn(() => readout.getItemCount());
+        const stop = readout.observe(() => observed());
         const ids = await requestedTiles.promise;
         expect(readout.completed).toBe(false);
         const dense = Buffer.from(
@@ -144,7 +149,19 @@ test("keeps the columnar publication pending until the HiGlass window arrives", 
         );
         await ready;
 
+        stop();
         expect(unit.getDataSource()).toBeInstanceOf(HiGlassTileSource);
+        // Ten unique requests produce sixteen positions after mirroring.
+        expect(ids).toHaveLength(10);
+        expect(unit.paramRuntime.getValue("matrix")).toEqual({
+            binSize: 1,
+            zoomLevel: 2,
+            tileCount: 16,
+            cellCount: 64,
+        });
+        expect(observed.mock.results.map((result) => result.value)).toEqual([
+            16,
+        ]);
         const [tile] =
             /** @type {Iterable<import("../../rasterTile.js").RasterTile & {binSize: number}>} */ (
                 readout.getData()
