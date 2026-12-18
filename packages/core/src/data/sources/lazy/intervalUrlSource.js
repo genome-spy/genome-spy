@@ -273,6 +273,20 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
         );
     }
 
+    invalidateData() {
+        super.invalidateData();
+        // Panning retains the published data. Only a change to the backing
+        // data invalidates its coverage, even if a replacement read fails.
+        const name = this.params.metadataParam;
+        if (name === undefined) return;
+        const previous = this.paramRuntime.getValue(name);
+        if (previous.loadedDomain !== null) {
+            this.view.setSourceMetadata(
+                Object.freeze({ ...previous, loadedDomain: null })
+            );
+        }
+    }
+
     /** @param {number[]} domain */
     requestDataForDomain(domain) {
         this.reloadLastDomain(domain);

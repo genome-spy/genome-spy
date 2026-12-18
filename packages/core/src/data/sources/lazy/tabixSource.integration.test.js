@@ -210,6 +210,7 @@ it("replays a facet-local window across lazy files and replacement intervals", a
         rowCount: 2,
         fileCount: 2,
         windowSpan: 1,
+        loadedDomain: [100, 101],
     });
     expect(rows()).toMatchObject([
         { part: 1, rank: 1, label: "alpha" },
@@ -369,6 +370,7 @@ it.each([false, true])(
             rowCount: 1,
             fileCount: 1,
             windowSpan: 1,
+            loadedDomain: [100, 101],
             sampleCounts: [1],
         });
         expect(Object.isFrozen(stats.sampleCounts)).toBe(true);
@@ -421,6 +423,7 @@ it("preserves GFF3 hierarchy and original feature chromosome names", async () =>
         fileCount: 1,
         featureLineCount: 3,
         windowSpan: 20,
+        loadedDomain: [100, 120],
     });
 
     expect(statuses.at(-1).status).toBe("complete");

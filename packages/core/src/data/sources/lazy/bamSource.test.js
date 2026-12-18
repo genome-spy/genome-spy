@@ -641,7 +641,13 @@ describe("BamSource", () => {
         const { view } = await createHeadlessEngine({
             assembly: "hg38",
             data: { lazy: metadataSource },
-            params: [{ name: "detail", expr: "bam.totalBases < 4" }],
+            params: [
+                { name: "detail", expr: "bam.totalBases < 4" },
+                {
+                    name: "covered",
+                    expr: "bam.loadedDomain != null && bam.loadedDomain[0] <= domain('x')[0] && domain('x')[1] <= bam.loadedDomain[1]",
+                },
+            ],
             transform: [
                 { type: "project", fields: ["chrom", "start"] },
                 { type: "filter", expr: "detail" },
@@ -652,7 +658,7 @@ describe("BamSource", () => {
                     chrom: "chrom",
                     pos: "start",
                     type: "locus",
-                    scale: { domain: [90, 150] },
+                    scale: { domain: [96, 120] },
                 },
             },
         });
@@ -665,8 +671,10 @@ describe("BamSource", () => {
             totalBases: 0,
             cigarOpCount: 0,
             windowSpan: 0,
+            loadedDomain: /** @type {null} */ (null),
         };
         expect(api.getValue()).toEqual(empty);
+        expect(view.paramRuntime.getValue("covered")).toBe(false);
         expect(() => api.setValue(0)).toThrow(/Cannot set/);
         expect(view.paramRuntime.paramConfigs.get("bam")).toMatchObject({
             persist: false,
@@ -682,29 +690,36 @@ describe("BamSource", () => {
         );
         records = [record, record];
         await source.requestInterval([90, 150]);
+        expect(view.paramRuntime.getValue("covered")).toBe(true);
         expect(Object.isFrozen(api.getValue())).toBe(true);
+        expect(
+            Object.isFrozen(source.paramRuntime.getValue("bam").loadedDomain)
+        ).toBe(true);
         records = [record];
         const superseded = source.requestInterval([100, 200]);
         await Promise.all([superseded, source.requestInterval([95, 140])]);
         records = [];
         await source.requestInterval([200, 300]);
+        expect(view.paramRuntime.getValue("covered")).toBe(false);
 
         const pair = {
             readCount: 2,
             totalBases: 4,
             cigarOpCount: 6,
             windowSpan: 60,
+            loadedDomain: [90, 150],
         };
         const single = {
             readCount: 1,
             totalBases: 2,
             cigarOpCount: 3,
             windowSpan: 45,
+            loadedDomain: [95, 140],
         };
         expect(published).toEqual([
             [pair, 0],
             [single, 1],
-            [{ ...empty, windowSpan: 100 }, 0],
+            [{ ...empty, windowSpan: 100, loadedDomain: [200, 300] }, 0],
         ]);
         expect(decoded).toEqual([]);
     });

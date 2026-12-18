@@ -114,7 +114,6 @@ export default class BigBedSource extends IntervalUrlSource {
                           ? data.reduce((n, rows) => n + rows.length, 0)
                           : data.length,
                       fileCount: handles.length,
-                      windowSpan: interval[1] - interval[0],
                   }
         );
     }

@@ -627,6 +627,10 @@ export interface BigWigData extends DebouncedData {
      * prefetch for the last published window. Each loaded file can use a
      * different resolution. A positive `summaryFileCount` means at least
      * one reader selected precomputed summaries.
+     *
+     * `loadedDomain` is the linearized genomic interval `[start, end)` in
+     * assembly-wide bp, including prefetch. It is `null` before the first
+     * publication and after the source invalidates its data.
      */
     metadataParam?: string;
 
@@ -661,6 +665,10 @@ export interface FigWigData extends DebouncedData {
      * by the reader), `binSize` in bp, `useSummaries` (whether the selected
      * resolution uses summaries) and `windowSpan` in bp including prefetch.
      * Fast mode can switch between raw values and summaries as you zoom.
+     *
+     * `loadedDomain` is the linearized genomic interval `[start, end)` in
+     * assembly-wide bp, including prefetch. It is `null` before the first
+     * publication and after the source invalidates its data.
      */
     metadataParam?: string;
 
@@ -736,6 +744,10 @@ export interface BigBedData extends DebouncedData {
      * Name a read-only parameter reporting the last published window's
      * `rowCount` before transforms, `fileCount` (loaded files) and
      * `windowSpan` in bp including prefetch. All counts start at zero.
+     *
+     * `loadedDomain` is the linearized genomic interval `[start, end)` in
+     * assembly-wide bp, including prefetch. It is `null` before the first
+     * publication and after the source invalidates its data.
      */
     metadataParam?: string;
 
@@ -773,12 +785,16 @@ export interface BamData extends DebouncedData {
      * `totalBases` (stored sequence lengths including soft clips),
      * `cigarOpCount` (CIGAR operations) and `windowSpan` (bp including
      * prefetch). Counts include whole reads before any transforms.
-     * All fields start at zero. An empty window still reports its span.
+     * Counts and span start at zero. An empty window still reports its span.
      * Loading, cancellation and failed requests preserve the previous value.
      *
      * Use immediate expressions for workload limits. Transitions and debounce
      * retain their usual timing. Avoid feeding this parameter back into the
      * source's own loading settings. Only supported on the view's main data.
+     *
+     * `loadedDomain` is the linearized genomic interval `[start, end)` in
+     * assembly-wide bp, including prefetch. It is `null` before the first
+     * publication and after the source invalidates its data.
      */
     metadataParam?: string;
 
@@ -867,6 +883,10 @@ export interface TabixTsvData extends TabixData {
      * Name a read-only parameter reporting the last published window's
      * `rowCount` before transforms, `fileCount` (loaded files) and
      * `windowSpan` in bp including prefetch.
+     *
+     * `loadedDomain` is the linearized genomic interval `[start, end)` in
+     * assembly-wide bp, including prefetch. It is `null` before the first
+     * publication and after the source invalidates its data.
      */
     metadataParam?: string;
 
@@ -895,6 +915,10 @@ export interface Gff3Data extends TabixData {
      * Name a read-only parameter reporting `rowCount` (top-level groups),
      * `featureLineCount` (indexed feature lines before nesting), `fileCount`
      * and `windowSpan` in bp including prefetch for the last published window.
+     *
+     * `loadedDomain` is the linearized genomic interval `[start, end)` in
+     * assembly-wide bp, including prefetch. It is `null` before the first
+     * publication and after the source invalidates its data.
      */
     metadataParam?: string;
 }
@@ -907,6 +931,10 @@ export interface VcfData extends TabixData {
      * `fileCount`, `sampleCounts` (sample columns per loaded file in URL
      * order) and `windowSpan` in bp including prefetch for the last published
      * window. Sample counts come from headers even when no variants overlap.
+     *
+     * `loadedDomain` is the linearized genomic interval `[start, end)` in
+     * assembly-wide bp, including prefetch. It is `null` before the first
+     * publication and after the source invalidates its data.
      */
     metadataParam?: string;
 }

@@ -192,6 +192,7 @@ describe("BigWigSource", () => {
             fileCount: 0,
             summaryFileCount: 0,
             windowSpan: 100,
+            loadedDomain: [200, 300],
         });
     });
     beforeEach(() => {
@@ -339,6 +340,7 @@ describe("BigWigSource", () => {
             fileCount: 2,
             summaryFileCount: 1,
             windowSpan: 1000,
+            loadedDomain: [0, 1000],
         });
         expect(rows()).toEqual([
             {

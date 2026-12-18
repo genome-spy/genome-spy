@@ -256,7 +256,6 @@ export default class FigWigSource extends IntervalUrlSource {
                       trackCount: loaded?.trackCount ?? 0,
                       binSize: resolution?.binSize ?? 0,
                       useSummaries: resolution?.useSummaries ?? false,
-                      windowSpan: interval[1] - interval[0],
                   };
         this.publishData(loaded?.block ?? [], interval, metadata);
         this.#published = loaded?.window;

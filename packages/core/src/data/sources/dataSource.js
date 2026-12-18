@@ -1,3 +1,5 @@
+import { metadataSnapshot } from "./sourceMetadata.js";
+
 /** @typedef {import("../dataReadout.js").Datum} Datum */
 /** @typedef {import("../../types/flowBatch.js").FileBatch} FileBatch */
 /** @typedef {import("./sourcePublication.js").SourcePublication} SourcePublication */
@@ -250,8 +252,11 @@ export default class DataSource {
         if (runtime) {
             runtime.runInTransaction(() => {
                 // Immediate derived parameters must settle before the first filter pass.
-                if (successful && metadata)
-                    this.view.setSourceMetadata(Object.freeze(metadata));
+                if (publication.status === "ready" && metadata) {
+                    this.view.setSourceMetadata(
+                        metadataSnapshot(metadata, publication.loadedDomain)
+                    );
+                }
                 submit(publication);
             });
         } else {

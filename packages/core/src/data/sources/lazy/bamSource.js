@@ -168,7 +168,7 @@ export default class BamSource extends IntervalUrlSource {
             interval,
             this.params.metadataParam === undefined
                 ? undefined
-                : bamMetadata(chunks, interval[1] - interval[0])
+                : bamMetadata(chunks)
         );
     }
 }

@@ -13,15 +13,19 @@ before filtering or sampling.
 | `totalBases`   | Sum of stored query sequence lengths, including soft clips and bases outside the window                        |
 | `cigarOpCount` | Sum of CIGAR operation counts, including long CIGARs                                                           |
 | `windowSpan`   | Length in bp of the published linear interval, including prefetch                                              |
+| `loadedDomain` | Linearized assembly interval of the published window, or `null` without coverage                               |
 
-Start with a frozen all-zero value so expressions can access fields immediately.
-An empty result has zero counts and its actual span. Keep the last published
-value while loading, on cancellation or load failure, and until the next
-accepted source publication, even after source invalidation. A downstream
-transform error does not roll back an accepted window. Do not feed metadata back
-into the producing source's URL, window, or layout. Fetch budgets, index
-estimates, automatic sampling, outer-scope writes and support for other formats
-are outside this change.
+Start with zero counts and a null loaded domain. An empty result has zero counts
+and its actual span. Keep the published statistics while loading, on
+cancellation or load failure, and after invalidation. Single-axis window
+metadata also exposes `loadedDomain`, the frozen, half-open interval in
+linearized assembly coordinates. Use the same coverage as the dataflow
+publication. Clear only this field on backing-data invalidation. Panning
+replaces the interval directly with the next accepted window, including
+prefetch. A downstream transform error does not roll back an accepted window. Do
+not feed metadata back into the producing source's URL, window, or layout. Fetch
+budgets, index estimates, automatic sampling and outer-scope writes are outside
+this change.
 
 ## Ownership and timing
 

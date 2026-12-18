@@ -2,10 +2,9 @@ import { annotateSpecError } from "../../utils/specError.js";
 
 /**
  * @param {import("./lazy/bamSource.js").ReadChunk[]} chunks
- * @param {number} windowSpan
  */
-export function bamMetadata(chunks, windowSpan) {
-    const stats = { readCount: 0, totalBases: 0, cigarOpCount: 0, windowSpan };
+export function bamMetadata(chunks) {
+    const stats = { readCount: 0, totalBases: 0, cigarOpCount: 0 };
     for (const { records } of chunks) {
         stats.readCount += records.length;
         for (const record of records) {
@@ -20,7 +19,7 @@ export function bamMetadata(chunks, windowSpan) {
 function initialMetadata(type) {
     switch (type) {
         case "bam":
-            return bamMetadata([], 0);
+            return bamMetadata([]);
         case "higlass":
             return { binSize: 0, tileCount: 0, cellCount: 0, zoomLevel: 0 };
         case "hic":
@@ -35,7 +34,6 @@ function initialMetadata(type) {
                 rowCount: 0,
                 fileCount: 0,
                 summaryFileCount: 0,
-                windowSpan: 0,
             };
         case "figwig":
             return {
@@ -43,31 +41,43 @@ function initialMetadata(type) {
                 trackCount: 0,
                 binSize: 0,
                 useSummaries: false,
-                windowSpan: 0,
             };
         case "vcf":
             return {
                 rowCount: 0,
                 fileCount: 0,
-                windowSpan: 0,
                 sampleCounts: Object.freeze(/** @type {number[]} */ ([])),
             };
         case "gff3":
             return {
                 rowCount: 0,
                 fileCount: 0,
-                windowSpan: 0,
                 featureLineCount: 0,
             };
         case "tabix":
         case "bigbed":
-            return { rowCount: 0, fileCount: 0, windowSpan: 0 };
+            return { rowCount: 0, fileCount: 0 };
         default:
             throw new Error("Unsupported metadata source: " + type);
     }
 }
 
 /** @typedef {ReturnType<typeof initialMetadata>} SourceMetadata */
+
+/**
+ * Use the same linearized interval as the accepted dataflow publication.
+ * Matrix tiles have no single-axis coverage.
+ * @param {SourceMetadata} stats
+ * @param {readonly number[] | null} [loadedDomain]
+ */
+export function metadataSnapshot(stats, loadedDomain = null) {
+    if ("tileCount" in stats) return Object.freeze(stats);
+    return Object.freeze({
+        ...stats,
+        loadedDomain: loadedDomain && Object.freeze(loadedDomain),
+        windowSpan: loadedDomain ? loadedDomain[1] - loadedDomain[0] : 0,
+    });
+}
 
 /**
  * Reserve the name before view expressions bind, without loading the reader.
@@ -85,7 +95,7 @@ export function bindMetadata(data, runtime) {
         }
         return runtime.registerSourceParam(
             name,
-            Object.freeze(initialMetadata(data.lazy.type))
+            metadataSnapshot(initialMetadata(data.lazy.type))
         );
     } catch (error) {
         throw annotateSpecError(

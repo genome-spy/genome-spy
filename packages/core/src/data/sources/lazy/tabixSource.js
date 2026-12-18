@@ -162,15 +162,13 @@ export default class TabixSource extends IntervalUrlSource {
     }
 
     /**
-     * @param {number[]} interval
      * @param {TabixHandle[]} handles
      */
-    #windowMetadata(interval, handles) {
+    #windowMetadata(handles) {
         if (this.params.metadataParam === undefined) return;
         const counts = {
             rowCount: 0,
             fileCount: handles.length,
-            windowSpan: interval[1] - interval[0],
         };
         switch (this.params.type) {
             case "tabix":
@@ -193,11 +191,11 @@ export default class TabixSource extends IntervalUrlSource {
 
     /**
      * @param {[TabixHandle, T[], number][][]} featureChunksByHandle
-     * @param {number[]} interval
+     * @param {number[]} _interval
      * @param {TabixHandle[]} handles
      */
-    publishInterval(featureChunksByHandle, interval, handles) {
-        const metadata = this.#windowMetadata(interval, handles);
+    publishInterval(featureChunksByHandle, _interval, handles) {
+        const metadata = this.#windowMetadata(handles);
         this.reset();
         const fieldNames = this.declaredFieldNames;
         for (const [handleIndex, handle] of handles.entries()) {

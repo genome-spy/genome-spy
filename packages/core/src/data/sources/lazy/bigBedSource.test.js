@@ -346,6 +346,7 @@ describe("BigBedSource", () => {
             rowCount: 2,
             fileCount: 1,
             windowSpan: 20,
+            loadedDomain: [90, 110],
         });
         const rows = Array.from(readout.getData());
         expect(rows).toMatchObject([
@@ -389,6 +390,18 @@ describe("BigBedSource", () => {
         ).toStrictEqual(rows.map(({ __uniqueId, ...row }) => row));
         source.acceptColumnBlock = publish;
 
+        const current = source.paramRuntime.getValue("stats");
+        const metadata = vi.spyOn(source.view, "setSourceMetadata");
+        // A failed pan must preserve coverage even if the readiness check resets.
+        const error = vi.spyOn(console, "error").mockImplementation(() => {});
+        onTestFinished(() => error.mockRestore());
+        vi.spyOn(source, "loadWindow").mockRejectedValueOnce(
+            new Error("Read failed")
+        );
+        await source.requestInterval([30, 40]);
+        expect(error).toHaveBeenCalledOnce();
+        expect(source.paramRuntime.getValue("stats")).toBe(current);
+
         const superseded = source.requestInterval([10, 20]);
         await vi.waitFor(() =>
             expect(requestedIntervals).toContainEqual({
@@ -397,12 +410,14 @@ describe("BigBedSource", () => {
                 end: 20,
             })
         );
+        expect(source.paramRuntime.getValue("stats")).toBe(current);
         await source.requestInterval([20, 30]);
         const revision = readout.dataRevision;
         stale.resolve([{ start: 11, end: 12, rest: "stale\t1\t1.0" }]);
         await superseded;
 
         expect(publish).toHaveBeenCalledTimes(2);
+        expect(metadata).toHaveBeenCalledOnce();
         expect(readout.isPublicationReady()).toBe(true);
         expect(readout.getItemCount()).toBe(0);
         expect(readout.dataRevision).toBe(revision);
@@ -411,6 +426,7 @@ describe("BigBedSource", () => {
             rowCount: 0,
             fileCount: 1,
             windowSpan: 10,
+            loadedDomain: [20, 30],
         });
     });
 
@@ -468,6 +484,7 @@ describe("BigBedSource", () => {
             rowCount: 2,
             fileCount: 2,
             windowSpan: 100,
+            loadedDomain: [0, 100],
         });
     });
 

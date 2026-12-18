@@ -41,6 +41,45 @@ BAM and Tabix show `Loading index...` when index and header setup is still
 pending after half a second. FigWig summaries and windows that need multiple
 independent reads show `Loading...`.
 
+## Loaded window
+
+On a BAM, BigBed, BigWig, FigWig, Tabix TSV, GFF3 or VCF source, set
+`metadataParam` to name a read-only parameter for the view and its descendants.
+Its `loadedDomain` is the **linearized genomic domain** of the published data,
+including prefetch. The two numbers are offsets in base pairs from the start of
+the [genome assembly](../genomic-coordinates.md). The start is inclusive and the
+end is exclusive. For example, if the first chromosome is 100 bp long,
+`[90, 110]` covers its last 10 bases and the first 10 bases of the next
+chromosome.
+
+Compare the interval with `domain('x')` on an ascending x scale to check whether
+the source covers the viewport. For a source monitoring y, use `domain('y')`
+instead.
+
+```json
+{
+  "data": {
+    "lazy": { "type": "bam", "url": "reads.bam", "metadataParam": "bam" }
+  },
+  "params": [
+    {
+      "name": "covered",
+      "expr": "bam.loadedDomain != null && bam.loadedDomain[0] <= domain('x')[0] && domain('x')[1] <= bam.loadedDomain[1]"
+    }
+  ]
+}
+```
+
+While you pan, the previous interval stays in place until the new data and
+metadata arrive together. A cancelled or failed pan leaves it unchanged.
+`loadedDomain` is `null` initially and when a change such as a new URL
+invalidates the data. Other statistics, including `windowSpan`, retain their
+last published values until the next successful load.
+
+An empty result still has a loaded interval. Coverage describes the window
+queried for the participating files. It does not imply a feature at every base
+or include files skipped by a [multi-file source](multi-url.md).
+
 ## Indexed FASTA
 
 The `"indexedFasta"` source enable fast random access to a reference sequence.

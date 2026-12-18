@@ -174,7 +174,6 @@ export default class BigWigSource extends IntervalUrlSource {
                       rowCount: loaded?.block.length ?? 0,
                       fileCount: handles.length,
                       summaryFileCount: loaded?.summaryFileCount ?? 0,
-                      windowSpan: interval[1] - interval[0],
                   };
         this.publishData(loaded?.block ?? [], interval, metadata);
     }

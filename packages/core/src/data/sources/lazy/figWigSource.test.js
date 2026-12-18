@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { materializeRow } from "../../columnar/block.js";
 import ViewParamRuntime from "../../../paramRuntime/viewParamRuntime.js";
+import { bindMetadata } from "../sourceMetadata.js";
 import FigWigSource from "./figWigSource.js";
 
 /** @type {{ url: string, getHeader: ReturnType<typeof vi.fn>, close: ReturnType<typeof vi.fn> }[]} */
@@ -171,10 +172,15 @@ function createFixture() {
     };
     /** @param {Partial<import("../../../spec/data.js").FigWigData>} [params] */
     function create(params = {}) {
-        const source = new FigWigSource(
-            { type: "figwig", url: "signals.fw", debounce: 0, ...params },
-            /** @type {any} */ (view)
-        );
+        const lazy = {
+            type: /** @type {const} */ ("figwig"),
+            url: "signals.fw",
+            debounce: 0,
+            ...params,
+        };
+        const setMetadata = bindMetadata({ lazy }, paramRuntime);
+        if (setMetadata) view.setSourceMetadata.mockImplementation(setMetadata);
+        const source = new FigWigSource(lazy, /** @type {any} */ (view));
         source.connectPublication(() => {});
         const publish = vi.spyOn(source, "acceptColumnBlock");
         return {
@@ -354,8 +360,14 @@ describe("FigWigSource", () => {
         });
         await source.requestInterval([0, 100]);
 
+        const first = paramRuntime.getValue("stats");
+        expect(first.loadedDomain).toEqual(source.getLoadedDomain());
         setTracks(["B"]);
         await paramRuntime.whenPropagated();
+        expect(paramRuntime.getValue("stats")).toEqual({
+            ...first,
+            loadedDomain: null,
+        });
         expect(source.isDataReadyForDomain({ x: [0, 100] })).toBe(false);
         expect(readers[0].close).not.toHaveBeenCalled();
         await vi.runAllTimersAsync();
@@ -366,7 +378,11 @@ describe("FigWigSource", () => {
         await vi.runAllTimersAsync();
         expect(rows()).toEqual([]);
         expect(view.setSourceMetadata).toHaveBeenLastCalledWith(
-            expect.objectContaining({ rowCount: 0, trackCount: 0 })
+            expect.objectContaining({
+                rowCount: 0,
+                trackCount: 0,
+                loadedDomain: source.getLoadedDomain(),
+            })
         );
         expect(queries).toHaveLength(queryCount);
         expect(source.isDataReadyForDomain({ x: [0, 100] })).toBe(true);
@@ -620,6 +636,7 @@ describe("FigWigSource", () => {
             binSize: 4,
             useSummaries: false,
             windowSpan: 1024,
+            loadedDomain: [128, 1152],
         });
         source.dispose();
     });
