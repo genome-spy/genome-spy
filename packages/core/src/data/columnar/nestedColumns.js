@@ -17,6 +17,97 @@ import {
 /** @typedef {ArrayLike<unknown> & Readonly<{kind: "struct", fields: Columns, presence?: Presence}>} Struct */
 /** @typedef {ArrayLike<unknown> & Readonly<{kind: "list", offsets: Uint32Array, values: Column, indices?: Uint32Array, selection?: Uint32Array, presence?: Presence}>} List */
 
+/** @typedef {ArrayLike<unknown> & Readonly<{kind: "indexed", length: number, sources: readonly Column[], slots: Uint32Array, rows: Uint32Array}>} Indexed */
+
+/** @param {Column | undefined} column @returns {column is Indexed} */
+export function isIndexed(column) {
+    return /** @type {Indexed|undefined} */ (column)?.kind === "indexed";
+}
+
+/**
+ * Compose through previous selections so that an indexed column always points
+ * directly at its leaf columns. Padding is present even when its value is null.
+ * @param {readonly Column[]} inputs
+ * @param {ArrayLike<number> | undefined} owners Omitted for a single input.
+ * @param {ArrayLike<number>} order
+ * @param {boolean} [missingAsUndefined]
+ * @returns {Indexed}
+ */
+export function composeColumns(
+    inputs,
+    owners,
+    order,
+    missingAsUndefined = false
+) {
+    const slots = new Uint32Array(order.length);
+    const rows = new Uint32Array(order.length);
+    /** @type {Column} */
+    const padding = [null, undefined];
+    /** @type {Map<Column, number>} */
+    const indices = new Map();
+    for (let i = 0; i < order.length; i++) {
+        let column = inputs[owners ? owners[i] : 0];
+        let row = order[i];
+        if (row < 0 || (missingAsUndefined && !hasCell(column, row))) {
+            column = padding;
+            row = row < 0 ? 0 : 1;
+        } else if (isIndexed(column)) {
+            const source = column.sources[column.slots[row]];
+            row = column.rows[row];
+            column = source;
+        }
+        if (!indices.has(column)) indices.set(column, indices.size);
+        slots[i] = indices.get(column);
+        rows[i] = row;
+    }
+    return indexedColumn(Array.from(indices.keys()), slots, rows);
+}
+
+/**
+ * Preserve native array storage for numeric kernels. Leave lazy strings and
+ * packed children in their source columns until a consumer asks for a value.
+ * @param {Column[]} sources
+ * @param {Uint32Array} slots
+ * @param {Uint32Array} rows
+ * @returns {Column}
+ */
+export function combineColumns(sources, slots, rows) {
+    const first = sources[0];
+    const length = rows.length;
+    if (sources.every(isDictionaryColumn)) {
+        const encoded = gatherDictionaryColumn(sources, rows, slots);
+        if (encoded) return encoded;
+    }
+    if (
+        ArrayBuffer.isView(first) &&
+        sources.every((c) => c.constructor === first.constructor)
+    ) {
+        const Typed =
+            /** @type {new(length:number)=>{[key:number]:unknown,length:number}} */ (
+                first.constructor
+            );
+        const values = new Typed(length);
+        for (let i = 0; i < length; i++) values[i] = sources[slots[i]][rows[i]];
+        return values;
+    }
+    if (sources.every(Array.isArray)) {
+        const values = new Array(length);
+        for (let i = 0; i < length; i++) {
+            const source = sources[slots[i]];
+            const row = rows[i];
+            if (Object.hasOwn(source, row)) values[i] = source[row];
+        }
+        return values;
+    }
+    return indexedColumn(sources, slots, rows);
+}
+
+/** @param {Column[]} sources @param {Uint32Array} slots @param {Uint32Array} rows @returns {Indexed} */
+function indexedColumn(sources, slots, rows) {
+    if (sources.some(isIndexed)) return composeColumns(sources, slots, rows);
+    return { kind: "indexed", length: rows.length, sources, slots, rows };
+}
+
 /**
  * An omitted presence array means every entry is valid. Sparse entries are
  * absent, and present null or undefined entries retain their distinct values.
@@ -80,8 +171,42 @@ export function isStruct(column) {
     return /** @type {Struct | undefined} */ (column)?.kind === "struct";
 }
 
-/** @param {Column} column @param {number} row */
+/** @param {Column} column @param {string} name @returns {Column | undefined} */
+export function structField(column, name) {
+    if (isIndexed(column)) {
+        const fields = column.sources.map((source) =>
+            structField(source, name)
+        );
+        if (fields.every((field) => field !== undefined))
+            return indexedColumn(fields, column.slots, column.rows);
+    } else if (
+        isStruct(column) &&
+        !column.presence &&
+        Object.hasOwn(column.fields, name)
+    )
+        return column.fields[name];
+}
+
+/**
+ * Packed records and lists produce a fresh object on every read.
+ * @param {Column} column
+ * @returns {boolean}
+ */
+export function hasNestedValues(column) {
+    return isIndexed(column)
+        ? column.sources.some(hasNestedValues)
+        : isList(column) || isStruct(column);
+}
+
+/** @param {Column} column @param {number} row @returns {boolean} */
 export function hasCell(column, row) {
+    if (isIndexed(column))
+        return (
+            row >= 0 &&
+            row < column.length &&
+            hasCell(column.sources[column.slots[row]], column.rows[row])
+        );
+
     if (isDictionaryColumn(column) || isLazyStringColumn(column))
         return row >= 0 && row < column.length;
     if (isList(column) || isStruct(column)) {
@@ -106,8 +231,18 @@ export function listIndex(list, row, position) {
     return list.indices?.[index] ?? index;
 }
 
-/** @param {List} list @param {number} row @param {number} position */
+/** @param {Column} list @param {number} row @param {number} position @returns {unknown} */
 export function readListElement(list, row, position) {
+    if (isIndexed(list))
+        return readListElement(
+            list.sources[list.slots[row]],
+            list.rows[row],
+            position
+        );
+    if (!isList(list)) {
+        const value = readCell(list, row);
+        return Array.isArray(value) ? value[position] : undefined;
+    }
     if (position < 0 || position >= listSize(list, row)) return undefined;
     const index = listIndex(list, row, position);
     return hasCell(list.values, index)
@@ -135,13 +270,18 @@ export function bindCellReader(column) {
             ? (row) => values[row]
             : (row) => readLazyString(column, row);
     }
-    if (isList(column) || isStruct(column))
+    if (isIndexed(column) || isList(column) || isStruct(column))
         return (row) => readCell(column, row);
     return (row) => column[row];
 }
 
 /** @param {Column} column @param {number} row @returns {unknown} */
 export function readCell(column, row) {
+    if (isIndexed(column))
+        return row >= 0 && row < column.length
+            ? readCell(column.sources[column.slots[row]], column.rows[row])
+            : undefined;
+
     if (isLazyStringColumn(column)) return readLazyString(column, row);
     if (isDictionaryColumn(column)) {
         return !column.validity || isValidCode(column.validity, row)
@@ -184,9 +324,11 @@ export function readCell(column, row) {
  * @returns {Column}
  */
 export function gatherColumn(column, order, missingAsUndefined = false) {
+    if (isIndexed(column))
+        return composeColumns([column], undefined, order, missingAsUndefined);
     if (isLazyStringColumn(column)) return gatherLazyStrings(column, order);
     if (isDictionaryColumn(column))
-        return gatherDictionaryColumn(column, order);
+        return gatherDictionaryColumn([column], order);
     if (isList(column) || isStruct(column)) {
         /** @type {(true | null | undefined)[] | undefined} */
         let presence;

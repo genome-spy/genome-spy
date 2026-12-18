@@ -4,7 +4,7 @@ import {
     dictionaryColumn,
 } from "../dictionaryColumn.js";
 import { getColumn, markDenseColumn } from "../fields.js";
-import { bindCellReader, hasCell, isList, isStruct } from "../nestedColumns.js";
+import { bindCellReader, hasCell, hasNestedValues } from "../nestedColumns.js";
 
 /**
  * @param {{columnRegex: string | string[], asValue: string | string[], skipRegex?: string, asKey?: string}} spec
@@ -101,8 +101,7 @@ export function createRegexFold(
                 const nested = [];
                 for (const [i, field] of layout.retained.entries()) {
                     const column = getColumn(block, field);
-                    const target =
-                        isList(column) || isStruct(column) ? nested : retained;
+                    const target = hasNestedValues(column) ? nested : retained;
                     target.push({
                         values: columns[i],
                         read: bindCellReader(column),

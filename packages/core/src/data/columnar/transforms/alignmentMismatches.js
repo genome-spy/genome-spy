@@ -1,12 +1,7 @@
 import { bindField, fieldPath, getColumn } from "../fields.js";
 import { createCigarWalker } from "../kernels/cigarUtils.js";
 import { parseMdTag } from "../kernels/mdUtils.js";
-import {
-    hasCell,
-    isList,
-    readCell,
-    readListElement,
-} from "../nestedColumns.js";
+import { hasCell, readListElement } from "../nestedColumns.js";
 import { expandBlock } from "./expandBlock.js";
 
 const singleMOperation = /^[1-9][0-9]*M$/;
@@ -47,11 +42,8 @@ export function createAlignmentMismatches(
                 bindField(block, path)
             );
             const qualityColumn = getColumn(block, qualityPath[0]);
-            const packedQuality =
-                qualityPath.length === 1 && isList(qualityColumn)
-                    ? qualityColumn
-                    : undefined;
-            const readQuality = bindField(block, qualityPath);
+            const readQuality =
+                qualityPath.length > 1 && bindField(block, qualityPath);
             const walkCigar = createCigarWalker();
             return (row, emit) => {
                 const cigar = readCigar(row);
@@ -80,12 +72,8 @@ export function createAlignmentMismatches(
                 const events = parseMdTag(md);
 
                 const quality =
-                    !packedQuality &&
-                    qualityColumn &&
-                    hasCell(qualityColumn, row)
-                        ? qualityPath.length === 1
-                            ? readCell(qualityColumn, row)
-                            : readQuality(row)
+                    readQuality && qualityColumn && hasCell(qualityColumn, row)
+                        ? readQuality(row)
                         : undefined;
                 /** @param {number} position @param {number} offset @param {string} reference */
                 const emitMismatch = (position, offset, reference) => {
@@ -100,8 +88,8 @@ export function createAlignmentMismatches(
                             `Read sequence is too short for mismatch offset: ${offset}`
                         );
                     let score;
-                    if (packedQuality)
-                        score = readListElement(packedQuality, row, offset);
+                    if (!readQuality && qualityColumn)
+                        score = readListElement(qualityColumn, row, offset);
                     else if (Array.isArray(quality)) score = quality[offset];
 
                     if (score != null) {

@@ -6,8 +6,10 @@ import {
     markDenseColumn,
 } from "../fields.js";
 import {
+    composeColumns,
     gatherColumn,
     gatherFields,
+    isIndexed,
     isList,
     isStruct,
     listIndex,
@@ -59,6 +61,59 @@ function flattenRoot(block, index) {
 }
 
 /**
+ * Gather child positions for packed lists. For ordinary array fields, collect
+ * the values themselves. A mixed column can address both kinds of children.
+ * @param {Block} block
+ * @param {import("../fields.js").FieldPath} path
+ */
+function expansion(block, path) {
+    const column = findColumnPath(block, path);
+    const indexed = isIndexed(column) ? column : undefined;
+    const read = bindField(block, path);
+    /** @type {unknown[]} */
+    const values = [];
+    /** @type {number[]} */
+    const order = [];
+    /** @type {number[]} */
+    const slots = [];
+    return {
+        /** @param {number} row @param {number} [limit] */
+        expand(row, limit) {
+            const slot = indexed ? indexed.slots[row] : 0;
+            const source = indexed ? indexed.sources[slot] : column;
+            if (isList(source)) {
+                const parent = indexed ? indexed.rows[row] : row;
+                const size = listSize(source, parent);
+                limit ??= size;
+                for (let i = 0; i < limit; i++)
+                    order.push(i < size ? listIndex(source, parent, i) : -1);
+            } else {
+                const array = read(row);
+                const size = array?.length ?? 0;
+                limit ??= size;
+                for (let i = 0; i < limit; i++) {
+                    if (indexed) order.push(values.length);
+                    values.push(i < size ? array[i] : null);
+                }
+            }
+            if (indexed) for (let i = 0; i < limit; i++) slots.push(slot);
+            return limit;
+        },
+        finish() {
+            if (indexed) {
+                const children = indexed.sources.map((source) =>
+                    isList(source) ? source.values : values
+                );
+                return composeColumns(children, slots, order);
+            }
+            if (isList(column)) return gatherColumn(column.values, order);
+            markDenseColumn(values);
+            return values;
+        },
+    };
+}
+
+/**
  * Both raw arrays and packed lists contribute lengths and child positions to
  * the same expansion loop. The first field determines output cardinality.
  * @param {{fields?: string | string[], as?: string | string[], index?: string}} spec
@@ -86,65 +141,22 @@ export function createFlatten(
         name: "flatten",
         run(table) {
             return mapBlocks(table, (block) => {
-                /** @type {{column?: import("../nestedColumns.js").List, read?: (row: number) => any}[]} */
-                const inputs = paths.map((path) => {
-                    const column = findColumnPath(block, path);
-                    if (isList(column)) return { column };
-                    return { read: bindField(block, path) };
-                });
-                /** @type {unknown[][]} */
-                const childValues = inputs.map(
-                    () => /** @type {unknown[]} */ ([])
-                );
+                const inputs = paths.map((path) => expansion(block, path));
                 const parentRows = [];
                 /** @type {number[] | undefined} */
                 const childIndices = index ? [] : undefined;
-                const arrays = new Array(inputs.length);
-                const sizes = new Array(inputs.length);
                 for (let i = 0, count = rowCount(block); i < count; i++) {
                     const row = physicalIndex(block, i);
-                    for (let field = 0; field < inputs.length; field++) {
-                        const { column, read } = inputs[field];
-                        if (column) {
-                            sizes[field] = listSize(column, row);
-                        } else {
-                            const array = read(row);
-                            arrays[field] = array;
-                            sizes[field] = array?.length ?? 0;
-                        }
-                    }
-                    for (let child = 0; child < sizes[0]; child++) {
+                    const size = inputs[0].expand(row);
+                    for (let field = 1; field < inputs.length; field++)
+                        inputs[field].expand(row, size);
+                    for (let child = 0; child < size; child++) {
                         parentRows.push(row);
                         childIndices?.push(child);
-                        for (let field = 0; field < inputs.length; field++) {
-                            const { column } = inputs[field];
-                            const present = child < sizes[field];
-                            childValues[field].push(
-                                column
-                                    ? present
-                                        ? listIndex(column, row, child)
-                                        : -1
-                                    : present
-                                      ? arrays[field][child]
-                                      : null
-                            );
-                        }
                     }
                 }
                 const additions = Object.fromEntries(
-                    names.map((name, i) => {
-                        const { column } = inputs[i];
-                        if (!column) markDenseColumn(childValues[i]);
-                        return [
-                            name,
-                            column
-                                ? gatherColumn(
-                                      column.values,
-                                      /** @type {number[]} */ (childValues[i])
-                                  )
-                                : childValues[i],
-                        ];
-                    })
+                    names.map((name, i) => [name, inputs[i].finish()])
                 );
                 const inherited = gatherFields(block.columns, parentRows);
                 return {

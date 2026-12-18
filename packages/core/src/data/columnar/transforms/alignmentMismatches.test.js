@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { bindField, getDenseFlatColumn } from "../fields.js";
 import { packRows } from "../fromRows.js";
-import { gatherColumn, listColumn } from "../nestedColumns.js";
+import { combineColumns, gatherColumn, listColumn } from "../nestedColumns.js";
 import { readRows, runRows } from "../tests/fixtures.js";
 import { createAlignmentMismatches } from "./alignmentMismatches.js";
 
@@ -80,6 +80,39 @@ describe("AlignmentMismatches transform", () => {
             ]);
         }
     );
+
+    test("reads only the mismatch quality across packed batches", () => {
+        // Only the second base is a mismatch. Reading the whole list would touch the first.
+        const bases = [31, 42];
+        Object.defineProperty(bases, 0, {
+            get() {
+                throw new Error("Unneeded base");
+            },
+        });
+        const qual = combineColumns(
+            [
+                listColumn(Uint32Array.of(0, 2), bases),
+                listColumn(Uint32Array.of(0, 1), [6]),
+            ],
+            Uint32Array.of(1, 0),
+            Uint32Array.of(0, 0)
+        );
+        const input = packRows([
+            { start: 0, cigar: "1M", seq: "G", md: "0A0" },
+            { start: 1, cigar: "2M", seq: "CT", md: "1A0" },
+        ]);
+        const table = createAlignmentMismatches({ copyFields: [] }).run(
+            [
+                {
+                    key: null,
+                    blocks: [{ ...input, columns: { ...input.columns, qual } }],
+                },
+            ],
+            {},
+            {}
+        );
+        expect(readRows(table).map((r) => r.baseQuality)).toEqual([6, 42]);
+    });
 
     test("computes offsets across soft clips, insertions, and deletions", () => {
         /** @type {AlignmentMismatchesParams} */

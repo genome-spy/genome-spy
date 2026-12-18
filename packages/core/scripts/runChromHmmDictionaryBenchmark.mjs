@@ -7,7 +7,11 @@ import { join } from "node:path";
 import { BigBed } from "@gmod/bbi";
 import BED from "@gmod/bed";
 import { LocalFile } from "generic-filehandle2";
-import { materializeRows, rowCount } from "../src/data/columnar/block.js";
+import {
+    mapBlocks,
+    materializeRows,
+    rowCount,
+} from "../src/data/columnar/block.js";
 import { dictionaryColumn } from "../src/data/columnar/dictionaryColumn.js";
 import { getContiguousGroups } from "../src/data/columnar/ordering.js";
 import { createAggregate } from "../src/data/columnar/transforms/aggregate.js";
@@ -26,34 +30,23 @@ import { compileExpression } from "../src/paramRuntime/expressionCompiler.js";
 
 /** @typedef {import("../src/data/columnar/block.js").Table} Table */
 
-/** @param {string} source @param {string} from @param {string} to */
-function replace(source, from, to) {
-    assert(source.includes(from), "Missing benchmark anchor: " + from);
-    return source.replace(from, to);
-}
-
-// Reuse the production parser and compare facet merging with forced copying.
-const variants = {
-    "bigBedSource.js": (source) => source + "\nexport { makeFastParser };",
-    "mergeFacets.js": (source) =>
-        replace(source, "!sharesRowStorage(block, current.block)", "true"),
-};
+// Expose the production parser only in this benchmark.
 const hooks = registerHooks({
     load(url, context, nextLoad) {
         const loaded = nextLoad(url, context);
-        if (!url.startsWith("file:") || !url.endsWith("?benchmark"))
-            return loaded;
-
-        const filename = new URL(url).pathname.split("/").at(-1);
-        return { ...loaded, source: variants[filename](String(loaded.source)) };
+        if (!url.endsWith("bigBedSource.js?benchmark")) return loaded;
+        return {
+            ...loaded,
+            source: String(loaded.source) + "\nexport { makeFastParser };",
+        };
     },
 });
-const probe = (path) =>
-    import(new URL("../src/" + path + "?benchmark", import.meta.url));
-const [bigBed, copying] = await Promise.all([
-    probe("data/sources/lazy/bigBedSource.js"),
-    probe("data/columnar/transforms/mergeFacets.js"),
-]);
+const bigBed = await import(
+    new URL(
+        "../src/data/sources/lazy/bigBedSource.js?benchmark",
+        import.meta.url
+    )
+);
 hooks.deregister();
 
 const directory =
@@ -154,8 +147,16 @@ assert.equal(plainWindow.length, orderedSamples.length);
 
 const [covSpec, lookupSpec, valueSpec, validSpec, stackSpec] =
     layer.aggregateSamples[0].transform;
-const merge = copying.createMergeFacets({ field: "start" });
 const share = createMergeFacets({ field: "start" });
+// Distinct column sets force the same mixed-storage path as separate batches of one file.
+const merge = {
+    run(table, parameters) {
+        return share.run(
+            mapBlocks(table, (b) => ({ ...b, columns: { ...b.columns } })),
+            parameters
+        );
+    },
+};
 const coverage = createCategoricalCoverage(covSpec);
 const lookup = createLookup(lookupSpec);
 const value = createFormula(valueSpec, compile);

@@ -1,45 +1,12 @@
 import facetKey from "../facetKey.js";
 import FlatQueue from "flatqueue";
-import { physicalIndex, rowCount, sharesRowStorage } from "../block.js";
-import { bindSharedField } from "../blockRows.js";
-import { fieldPath, firstMissingCell, markDenseColumn } from "../fields.js";
-import { isLazyStringColumn } from "../lazyStringColumn.js";
-import { bindCellReader, isList, isStruct } from "../nestedColumns.js";
-import { isDictionaryColumn } from "../dictionaryColumn.js";
+import { physicalIndex, rowCount } from "../block.js";
+import { bindSharedField, orderedOutput } from "../blockRows.js";
+import { fieldPath } from "../fields.js";
 
 /** @typedef {import("../block.js").Block} Block */
 /** @typedef {Readonly<{key: readonly unknown[], members: readonly (readonly unknown[])[]}>} MergeGroup */
-/** @typedef {ReturnType<typeof describeBlock>} MergeBlock */
-/** @typedef {{blocks: readonly Block[], blockIndex: number, block?: Block, layout?: MergeBlock, offset: number, count: number, read?: (row: number) => number}} Cursor */
-
-const batchSize = 4096;
-
-/** @param {Block} block */
-function describeBlock(block) {
-    const names = Object.keys(block.columns);
-    const columns = names.map((name) => block.columns[name]);
-    // Preserve the source layout when copying would change its shape or
-    // unpack structural columns. Ordinary complete fields can share a batch.
-    const complete =
-        !block.root &&
-        columns.every(
-            (column) =>
-                !isList(column) &&
-                !isStruct(column) &&
-                firstMissingCell(block, column) === undefined
-        );
-    return {
-        block,
-        names,
-        columns,
-        readers: columns.some(
-            (column) => isDictionaryColumn(column) || isLazyStringColumn(column)
-        )
-            ? columns.map(bindCellReader)
-            : undefined,
-        shape: complete ? JSON.stringify(names) : undefined,
-    };
-}
+/** @typedef {{blocks: readonly Block[], blockIndex: number, block?: Block, offset: number, count: number, read?: (row: number) => number}} Cursor */
 
 /** @param {Cursor} cursor @param {ReturnType<typeof bindSharedField>} position */
 function advanceBlock(cursor, position) {
@@ -48,7 +15,6 @@ function advanceBlock(cursor, position) {
         const count = rowCount(block);
         if (!count) continue;
         cursor.block = block;
-        cursor.layout = describeBlock(block);
         cursor.offset = 0;
         cursor.count = count;
         cursor.read = position(block);
@@ -82,94 +48,11 @@ function mergeRuns(runs, position) {
         }
     }
 
-    const indices = new Uint32Array(length);
-    /** @type {Block[]} */
-    const blocks = [];
-    /** @type {MergeBlock | undefined} */
-    let current;
-    /** @type {unknown[][] | undefined} */
-    let gathered;
-    let start = 0;
-    let end = 0;
-
-    function publish() {
-        const { block, names } = current;
-        if (gathered) {
-            const length = end - start;
-            const columns = Object.fromEntries(
-                names.map((name, i) => {
-                    const values = gathered[i];
-                    markDenseColumn(values);
-                    return [name, values];
-                })
-            );
-            blocks.push({ length, columns, file: block.file });
-            return;
-        }
-
-        const previous = blocks.at(-1);
-        if (previous?.selection && sharesRowStorage(previous, block)) {
-            // Both selections occupy adjacent ranges in the merge index buffer.
-            // Keep one output block so transforms allocate once for these columns.
-            blocks[blocks.length - 1] = {
-                ...previous,
-                selection: indices.subarray(
-                    start - previous.selection.length,
-                    end
-                ),
-            };
-        } else {
-            blocks.push({ ...block, selection: indices.subarray(start, end) });
-        }
-    }
-
+    const output = orderedOutput(length);
     let member;
     while ((member = queue.pop()) !== undefined) {
         const cursor = cursors[member];
-        const block = cursor.block;
-        const layout = cursor.layout;
-        if (
-            !current ||
-            (current.shape !== undefined && end - start === batchSize) ||
-            (block !== current.block &&
-                (current.shape === undefined ||
-                    current.shape !== layout.shape ||
-                    current.block.file !== block.file))
-        ) {
-            if (current) publish();
-            current = layout;
-            gathered = undefined;
-            start = end;
-        }
-
-        const row = physicalIndex(block, cursor.offset++);
-        if (
-            !gathered &&
-            block !== current.block &&
-            !sharesRowStorage(block, current.block)
-        ) {
-            gathered = current.columns.map((column, j) => {
-                const values = [];
-                const read = current.readers?.[j];
-                for (let i = start; i < end; i++)
-                    values[i - start] = read
-                        ? read(indices[i])
-                        : column[indices[i]];
-                return values;
-            });
-        }
-        if (gathered) {
-            if (layout.readers) {
-                for (let i = 0; i < gathered.length; i++)
-                    gathered[i][end - start] = layout.readers[i](row);
-            } else {
-                for (let i = 0; i < gathered.length; i++)
-                    gathered[i][end - start] = layout.columns[i][row];
-            }
-        } else {
-            indices[end] = row;
-        }
-        end++;
+        output.add(cursor.block, physicalIndex(cursor.block, cursor.offset++));
         if (cursor.offset < cursor.count || advanceBlock(cursor, position)) {
             queue.push(
                 member,
@@ -177,8 +60,7 @@ function mergeRuns(runs, position) {
             );
         }
     }
-    if (current) publish();
-    return blocks;
+    return output.finish();
 }
 
 /**

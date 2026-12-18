@@ -21,7 +21,7 @@ test("gathers interleaved dictionary batches with their computed stack coordinat
             order: Uint32Array.from({ length: 32 }, (_, i) => 2 * i + offset),
             label: dictionaryColumn(
                 new Uint8Array(32).fill(offset),
-                dictionary,
+                offset ? dictionary.slice() : dictionary,
                 offset ? Uint8Array.of(254, 255, 255, 255) : undefined
             ),
         },

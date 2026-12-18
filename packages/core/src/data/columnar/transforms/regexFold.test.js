@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { getDenseFlatColumn } from "../fields.js";
 import { isDictionaryColumn } from "../dictionaryColumn.js";
 import { packRows } from "../fromRows.js";
-import { listColumn } from "../nestedColumns.js";
+import { combineColumns, listColumn } from "../nestedColumns.js";
 import { readRows, runRows } from "../tests/fixtures.js";
 import { createRegexFold } from "./regexFold.js";
 
@@ -49,7 +49,14 @@ describe("RegexFold", () => {
             columns: {
                 sample1_a: [1, 2],
                 sample2_a: [3, 4],
-                inherited: listColumn(Uint32Array.of(0, 1, 3), [5, 6, 7]),
+                inherited: combineColumns(
+                    [
+                        listColumn(Uint32Array.of(0, 1), [5]),
+                        listColumn(Uint32Array.of(0, 2), [6, 7]),
+                    ],
+                    Uint32Array.of(0, 1),
+                    Uint32Array.of(0, 0)
+                ),
             },
         };
         const table = createRegexFold({

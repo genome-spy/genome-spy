@@ -117,7 +117,7 @@ test("coalesces shared row selections across merge batches", () => {
     expect(group.blocks[0].selection).toEqual(block.columns.start);
 });
 
-test("batches interleaved complete rows while preserving ties and source layouts", () => {
+test("merges interleaved rows while preserving ties, sparse fields and lists", () => {
     const first = packRows(
         [
             { start: 0, value: "a0" },
@@ -153,11 +153,8 @@ test("batches interleaved complete rows while preserving ties and source layouts
         {}
     );
     const output = snapshot(result, 1);
-    const [batch, beforePacked, betweenSparse, afterPacked] = result[0].blocks;
-    expect(batch).toMatchObject({ length: 4, file: "shared" });
-    expect(beforePacked.columns).toBe(sparse.columns);
-    expect(betweenSparse.columns).toBe(packed.columns);
-    expect(afterPacked.columns).toBe(sparse.columns);
+    expect(result[0].blocks).toHaveLength(1);
+    expect(result[0].blocks[0].file).toBe("shared");
     expect(
         Array.from({ length: output.rowCount }, (_, i) => output.readRow(i))
     ).toStrictEqual([
