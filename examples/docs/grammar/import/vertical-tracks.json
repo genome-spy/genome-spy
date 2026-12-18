@@ -2,6 +2,11 @@
   "description": "Cytobands and RefSeq genes on both axes",
   "assembly": "hg38",
 
+  "scales": {
+    "x": { "domain": "chr17:500,001-11,500,001" },
+    "y": { "domain": "chr17:500,001-11,500,001" }
+  },
+
   "surround": {
     "left": {
       "baseUrl": "docs/examples/genomic-data/",
@@ -21,21 +26,6 @@
       "views": [
         { "name": "topBands", "import": { "url": "cytobands.json" } },
         { "name": "topGenes", "import": { "url": "scored-refSeq-genes.json" } }
-      ]
-    }
-  },
-
-  "scales": {
-    "x": {
-      "domain": [
-        { "chrom": "chr17", "pos": 500000 },
-        { "chrom": "chr17", "pos": 11500000 }
-      ]
-    },
-    "y": {
-      "domain": [
-        { "chrom": "chr17", "pos": 500000 },
-        { "chrom": "chr17", "pos": 11500000 }
       ]
     }
   },

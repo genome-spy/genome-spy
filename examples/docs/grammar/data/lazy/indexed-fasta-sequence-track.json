@@ -7,6 +7,10 @@
 
   "assembly": "hg38",
 
+  "scales": {
+    "x": { "domain": "chr7:20,003,501-20,003,541" }
+  },
+
   "data": {
     "lazy": {
       "type": "indexedFasta",
@@ -22,15 +26,6 @@
     },
     { "type": "formula", "expr": "datum.rawPos + datum.start", "as": "pos" }
   ],
-
-  "scales": {
-    "x": {
-      "domain": [
-        { "chrom": "chr7", "pos": 20003500 },
-        { "chrom": "chr7", "pos": 20003540 }
-      ]
-    }
-  },
 
   "encoding": {
     "x": {

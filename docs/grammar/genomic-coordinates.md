@@ -235,8 +235,10 @@ The `offset` property allows for aligning and adjusting for different coordinate
 notations: zero or one based, closed or half-open. GenomeSpy subtracts the offset
 from the input position. For a one-based position, use `"offset": 1`.
 
-GenomeSpy's [`"locus"`](scale.md#locus-scale) scale expects
-**half-open**, **zero-based** coordinates.
+Encoded intervals on a locus scale use **zero-based, half-open** coordinates.
+An explicit [scale domain](scale.md#specifying-the-domain) includes both
+endpoints. Positions in domain arrays start at zero. Positions in pasted
+genome-browser strings start at one.
 
 Read more about coordinates at the [UCSC Genome Browser
 Blog](https://genome-blog.gi.ucsc.edu/blog/2016/12/12/the-ucsc-genome-browser-coordinate-counting-systems/).

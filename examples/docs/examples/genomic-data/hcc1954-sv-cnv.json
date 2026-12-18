@@ -8,12 +8,7 @@
   "assembly": "hg38",
 
   "scales": {
-    "x": {
-      "domain": [
-        { "chrom": "chr21", "pos": 4708647 },
-        { "chrom": "chr22", "pos": 43863053 }
-      ]
-    }
+    "x": { "domain": "chr21:4,708,648-chr22:43,863,054" }
   },
 
   "resolve": { "scale": { "x": "shared" }, "axis": { "x": "shared" } },

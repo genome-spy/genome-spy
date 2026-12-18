@@ -22,6 +22,7 @@ import {
     getDomainAccessors,
     getDomainSources,
     isViewportDomainRef,
+    normalizeLiteralInterval,
     resolveDataDomain,
     resolveDefaultDomain,
     resolveSelectionDomainInfo,
@@ -640,7 +641,11 @@ export default class ScaleResolution {
             this.#getViewLevelDomainSource(),
             (expr) => this.#createExpression(expr),
             this.#getLinkedSelectionInfo(),
-            (interval) => this.fromComplexInterval(interval)
+            this.type === LOCUS
+                ? this.#scaleManager.getLocusGenome(
+                      this.getAssemblyRequirement().assembly
+                  )
+                : undefined
         );
     }
 
@@ -1181,6 +1186,30 @@ export default class ScaleResolution {
         });
     }
 
+    // Merged props are also read before assembly preflight. Resolve literal
+    // zoom bounds only when binding properties to a live scale.
+    #getBoundScaleProps() {
+        const props = this.#getMergedScaleProps();
+        const zoom = props?.zoom;
+        if (typeof zoom !== "object") return props;
+        const { extent } = zoom;
+        if (
+            extent === undefined ||
+            extent === "data" ||
+            extent === "unbounded"
+        ) {
+            return props;
+        }
+        const genome =
+            props.type === LOCUS
+                ? this.#scaleManager.getLocusGenome(props.assembly)
+                : undefined;
+        const bounds = normalizeLiteralInterval(extent, genome, "zoom.extent");
+        return bounds === extent
+            ? props
+            : { ...props, zoom: { ...zoom, extent: bounds } };
+    }
+
     #invalidateMergedScaleProps() {
         invalidate(this, "mergedScaleProps");
         if (this.#configurationRef)
@@ -1412,7 +1441,7 @@ export default class ScaleResolution {
         if (!scale || scale.type === "null") {
             return;
         }
-        const props = this.#getMergedScaleProps();
+        const props = this.#getBoundScaleProps();
         this.#scaleManager.configureProperties(props);
         this.#domainInputs.request(reason);
         this.#domainRuntime.runtime.flushNow({ afterTransaction: true });
@@ -1497,7 +1526,7 @@ export default class ScaleResolution {
             return this.#scaleManager.scale;
         }
 
-        let props = this.#getMergedScaleProps();
+        let props = this.#getBoundScaleProps();
         let configuredDomain;
         /** @type {import("../spec/channel.js").Scalar[]} */
         let initialDomain;

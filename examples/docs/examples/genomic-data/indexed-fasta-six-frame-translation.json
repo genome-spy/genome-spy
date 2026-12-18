@@ -7,16 +7,11 @@
 
   "assembly": "hg38",
 
-  "name": "indexed-fasta-six-frame-translation",
-
   "scales": {
-    "x": {
-      "domain": [
-        { "chrom": "chr7", "pos": 20395929 },
-        { "chrom": "chr7", "pos": 20395976 }
-      ]
-    }
+    "x": { "domain": "chr7:20,395,930-20,395,977" }
   },
+
+  "name": "indexed-fasta-six-frame-translation",
 
   "datasets": {
     "nucleotideComplements": [
