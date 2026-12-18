@@ -3,7 +3,7 @@ import { packRows } from "./fromRows.js";
 import { Graph } from "./graph.js";
 import { createValues } from "./transforms/values.js";
 
-/** @param {number} value @returns {import("./graph.js").SourceUpdate} */
+/** @param {number} value @returns {Extract<import("./graph.js").SourceUpdate, { status: "ready" }>} */
 function input(value) {
     return {
         status: "ready",
@@ -169,4 +169,147 @@ test("replays a derived side relation and disposes a branch with shared input", 
         sources: new Map([[primary, input(7)]]),
     });
     expect([...replacement.keys()]).toEqual([independent, attached]);
+});
+
+// Keep both host edges so this also exercises a local child and an independent sibling.
+function deferredBranch() {
+    const graph = new Graph();
+    const source = graph.source("rows");
+    const brush = graph.parameter("brush", 1);
+    const remote = {
+        name: "remote",
+        run() {
+            throw new Error("Unexpected host evaluation");
+        },
+    };
+    const first = graph.transform(
+        source,
+        { ...remote, parameters: ["brush"] },
+        { parameters: { brush } }
+    );
+    const last = graph.transform(first, remote);
+    graph.defer(first, last);
+    const sibling = graph.collect(source, "sibling");
+    const local = graph.transform(last, {
+        name: "local",
+        run: (table) => table,
+    });
+    const result = graph.collect(local, "result");
+
+    const { work } = graph.settle({
+        sources: new Map([[source, input(1)]]),
+    });
+    function value() {
+        const state = graph.read(result);
+        if (state.status !== "ready")
+            throw new Error("Expected a visible result");
+        return state.snapshot.readRow(0).value;
+    }
+    return {
+        graph,
+        source,
+        brush,
+        first,
+        last,
+        local,
+        result,
+        sibling,
+        request: work.start,
+        value,
+    };
+}
+
+test("continuous brush changes publish progress and run only the latest waiting position", () => {
+    const { graph, brush, result, sibling, request, value } = deferredBranch();
+    expect(graph.read(sibling).status).toBe("ready");
+    expect(graph.read(result).status).toBe("pending");
+    const move = (/** @type {number} */ x) =>
+        graph.settle({ parameters: new Map([[brush, x]]) });
+    expect(move(2).work).toEqual({ pending: 2 });
+    expect(move(3).work).toEqual({ pending: 2 });
+
+    // Include a gesture in the same pass as the first completion.
+    const next = graph.settle({
+        parameters: new Map([[brush, 4]]),
+        completion: { request, outcome: input(10) },
+    }).work.start;
+    expect(next.parameter.value).toBe(4);
+    expect(value()).toBe(10);
+    const displayed = graph.read(result);
+    move(5);
+    expect(graph.read(result)).toBe(displayed);
+
+    const last = graph.settle({
+        completion: { request: next, outcome: input(40) },
+    }).work.start;
+    expect(last.parameter.value).toBe(5);
+    expect(value()).toBe(40);
+    const done = graph.settle({
+        completion: { request: last, outcome: input(50) },
+    });
+    expect(done.work).toEqual({ pending: 0 });
+    expect(value()).toBe(50);
+
+    // A duplicate late message cannot move the count backwards.
+    graph.settle({ completion: { request: next, outcome: input(40) } });
+    expect(value()).toBe(50);
+    const other = graph.parameter("unrelated", 0);
+    expect(
+        graph.settle({ parameters: new Map([[other, 1]]) }).work
+    ).toBeUndefined();
+    expect(move(6).work.start.parameter.value).toBe(6);
+    expect(value()).toBe(50);
+});
+
+test("replacing the input invalidates both the displayed count and in-flight work", () => {
+    const { graph, source, brush, request, result, value } = deferredBranch();
+    graph.settle({ completion: { request, outcome: input(10) } });
+    const old = graph.settle({ parameters: new Map([[brush, 2]]) }).work.start;
+    const replacement = graph.settle({
+        sources: new Map([[source, input(2)]]),
+        completion: { request: old, outcome: input(20) },
+    }).work.start;
+    expect(graph.read(result).status).toBe("pending");
+    graph.settle({ completion: { request: replacement, outcome: input(30) } });
+    expect(value()).toBe(30);
+});
+
+test("a superseded failure leaves the display intact and a current failure can recover to empty", () => {
+    const { graph, brush, last, result, request, value } = deferredBranch();
+    graph.settle({ completion: { request, outcome: input(10) } });
+    const old = graph.settle({ parameters: new Map([[brush, 2]]) }).work.start;
+    const error = new Error("worker failure");
+    const outcome = /** @type {const} */ ({ status: "failed", error });
+    const current = graph.settle({
+        parameters: new Map([[brush, 3]]),
+        completion: { request: old, outcome },
+    }).work.start;
+    expect(value()).toBe(10);
+    graph.settle({ completion: { request: current, outcome } });
+    expect(graph.read(result)).toMatchObject({
+        status: "failed",
+        origin: last,
+        error,
+    });
+    const retry = graph.settle({ parameters: new Map([[brush, 4]]) }).work
+        .start;
+    graph.settle({
+        completion: { request: retry, outcome: { status: "ready", table: [] } },
+    });
+    expect(graph.read(result)).toMatchObject({
+        status: "ready",
+        snapshot: { rowCount: 0 },
+    });
+});
+
+test("disposal retires a pending branch and preserves the shared input", () => {
+    const { graph, first, last, local, result, sibling, request } =
+        deferredBranch();
+    graph.dispose([first, last, local, result]);
+    expect(
+        graph.settle({
+            completion: { request, outcome: input(4) },
+        }).collectors.size
+    ).toBe(0);
+    expect(graph.read(sibling).status).toBe("ready");
 });

@@ -9,8 +9,8 @@ expensive transform, a branch, or a pipeline spanning several views. Ordinary
 operators stay synchronous. Placement is optional and the same specification
 must also work entirely on the main thread.
 
-**Build checkpoint 1, then stop for a hands-on review.** Each checkpoint ends
-with a working browser demo, a launch command and URL, a short exercise and a
+**Pause after checkpoint 1b for a hands-on review.** Each checkpoint ends with a
+working browser demo, a launch command and URL, a short exercise and a
 reviewable diff. Walk through the code and the demo together before deciding
 whether to continue, revise the design or stop. Revisit the remaining
 checkpoints after each review.
@@ -44,18 +44,29 @@ source ─┬─→ points and brush
 
 ### Try it
 
+Run the development page from the repository root and open
+[the demo](http://127.0.0.1:5182/).
+
+```sh
+npm exec -w @genome-spy/core -- vite async-demo --config vite.config.js --port 5182
+```
+
+The [page](../../packages/core/async-demo/main.js) selects the span on
+`dataFlowBuilt`. A
+[module worker](../../packages/core/async-demo/countWorker.js) owns the filter
+and aggregate. The demo has its own Vite root so the page and worker stay
+outside the published Core package.
+
 1. Switch between synchronous and worker execution. Recreating the embed on mode
    or input-size changes is fine. Use the original data by default and offer
    larger deterministic inputs with the same fields.
-2. Drag the brush across the points. Show pending work, completed requests and
-   discarded replies alongside the visualization. Add a 0–500 ms control to
-   delay worker completion. A timer makes late replies easy to see. Set it to
-   zero and increase the row count to exercise real computation.
-3. At 300 ms, change the brush several times before the first reply. The brush
-   must track the pointer. The count may disappear while pending. Once the final
-   reply arrives, the formula must show the latest count. An obsolete success or
-   error must never overwrite it. Repeat in synchronous mode to compare the
-   settled result.
+2. Drag continuously at 300 ms delay. The points follow the brush immediately.
+   Once visible, the count stays on screen and advances at the worker's pace.
+   The intermediate counter shows how many counts completed with work waiting.
+   Set delay to zero and increase the row count to exercise real computation.
+3. Press Wide, then No matches within one delay interval. The count should
+   advance from 3 to 16 to 0. Repeat with the main thread to compare the final
+   result.
 
 ### Smallest implementation worth reviewing
 
@@ -65,17 +76,30 @@ source ─┬─→ points and brush
   names and transform positions out of Core.
 - Add just enough
   [deferred publication](execution.md#2-synchronous-evaluation-with-deferred-results)
-  for one table, one scoped brush and one result. Have `Graph.settle()` mark the
-  affected output pending and return synchronously. Dispatch after the pass.
-  Feed the completion back through settlement after applying any newer inputs.
-  The existing formula, readout and text mark consume the result normally.
+  for one table, one scoped brush and one result. Dispatch after synchronous
+  settlement and feed the completion through the next settlement. The existing
+  formula, readout and text mark consume each published result normally.
 - Start one persistent module worker from the page. Use the existing filter and
   aggregate factories in a worker-local graph. Clone the portable table once per
   revision, then send brush updates and return the small count table. Allow one
   active request and one replaceable next request. Dispose the worker with the
   embed. Surface failures in the demo.
-- Defer general placement, graph edits, multiple outputs, retained presentation,
-  packed buffers, BAM, packaging and public interfaces.
+- Defer general placement, graph edits, multiple outputs, packed buffers, BAM,
+  packaging and public interfaces.
+
+### Checkpoint 1b. Publish progress during continuous input
+
+Dropping every superseded count left the branch blank until brushing stopped.
+Keep the last successful table available to the local formula. Finish the active
+request and publish its result if the underlying table is still current. Start
+the latest requested brush in the same pass, skipping intermediate gestures that
+never started. A superseded failure leaves the display alone. Replacing the
+input or removing the branch invalidates old results.
+
+This models a stream of completed counts. A ready readout can lag behind the
+live brush. The demonstration has no downstream join with live parameters.
+Before widening placement, decide how consumers that require fresh data can
+distinguish progress from convergence.
 
 ### Verify and pause
 
@@ -84,9 +108,10 @@ control reply order, including a completion arriving with new input. Check
 current failure, recovery, unrelated updates, disposal and a synchronous
 sibling. In the browser verify the original count sequence **3 → 16 → 0 → 3**
 from the
-[probe](investigation.md#can-ordinary-operators-run-in-another-context). Confirm
-actual worker execution, input reuse and a bounded queue. Document how to launch
-the page with `npm run dev -w @genome-spy/core` and repeat the exercise.
+[probe](investigation.md#can-ordinary-operators-run-in-another-context). Use the
+Initial, Wide, No matches and Initial buttons in order. Confirm that there is
+one worker in browser developer tools, the table is sent once and the pending
+count never exceeds two.
 
 **Stop for review**
 
@@ -102,7 +127,8 @@ Tentative commit
 
 Extend the page with
 [marginal histograms](../../examples/core/vertical-tracks/marginal-histograms.json).
-Run both selected layers in the worker. Keep points, brushing and full
+Run both selected layers in the worker. Delay one result to check whether the
+two selected distributions must advance together. Keep points, brushing and full
 distributions local.
 
 ```text

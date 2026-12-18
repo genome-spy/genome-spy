@@ -68,8 +68,11 @@ inputs. Recompute the changes to send against the last inputs delivered to the
 worker. Never lose an earlier table update when a later brush update coalesces
 with it. Preserve structural command order. An edit that references new handles
 must be acknowledged before use. A synchronous CPU loop cannot be interrupted by
-a queued cancel message. Ignore obsolete results on receipt, including errors,
-and immediately dispatch remaining demand.
+a queued cancel message. For the brush demo, let the active computation finish
+and publish its result before moving to the latest parameter. Match the reply to
+its request and check the table identity during settlement. Drop superseded
+errors and invalidated replies. A cancelled BAM window is invalid even when the
+previous window remains on screen.
 
 Track accepted output versions separately from delivered input versions. Send
 all requested outcomes in one envelope. Keep a worker collector alive for each

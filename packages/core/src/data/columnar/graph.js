@@ -19,12 +19,16 @@ import { snapshot } from "./collector.js";
 /** @typedef {{status: "ready", table: Table} | {status: "failed", error: unknown} | typeof pending} SourceUpdate */
 /** @typedef {Readonly<{status: "ready", snapshot: Snapshot}> | Failure | typeof pending} CollectorState */
 /** @typedef {Readonly<{publication: PublishedValue} & ({status: "ready"} | Failure | typeof pending)>} ValueState */
-/** @typedef {Readonly<{collectors: ReadonlyMap<Handle, CollectorState>, values: ReadonlyMap<Handle, ValueState>, replays: ReadonlyMap<Handle, number | null>}>} Settlement */
+/** @typedef {Readonly<{input: Publication, parameter: ParameterValue}>} DeferredRequest */
+/** @typedef {{request: DeferredRequest, outcome: Exclude<SourceUpdate, typeof pending>}} Completion */
+/** @typedef {{primary: Handle, parameter: Handle, output: Handle, active?: DeferredRequest, latest?: DeferredRequest, result: Result}} Boundary */
+/** @typedef {{start?: DeferredRequest, pending: number}} WorkChange */
+/** @typedef {Readonly<{work?: WorkChange, collectors: ReadonlyMap<Handle, CollectorState>, values: ReadonlyMap<Handle, ValueState>, replays: ReadonlyMap<Handle, number | null>}>} Settlement */
 /** @typedef {{kind: "source", result: Result}} Source */
 /** @typedef {{value: unknown}} ParameterValue */
 /** @typedef {{revision: number, parameters: ParameterValue[]}} PendingReplay */
 /** @typedef {{kind: "transform", primary: Handle, operator: Operator, parameters: [string, Handle][], sides: [string, Handle][], deferred?: {pending?: PendingReplay}, cache?: {dependencies: unknown[], result: Result}}} Transform */
-/** @typedef {{results: Map<Handle, Result>, revision: number, replayRequests?: ReadonlyMap<Handle, number>, suspendedEndpoints?: ReadonlySet<Handle>, replays: Map<Handle, number | null>}} Evaluation */
+/** @typedef {{completion?: Completion, work?: WorkChange, results: Map<Handle, Result>, revision: number, replayRequests?: ReadonlyMap<Handle, number>, suspendedEndpoints?: ReadonlySet<Handle>, replays: Map<Handle, number | null>}} Evaluation */
 
 const pending = Object.freeze(/** @type {const} */ ({ status: "pending" }));
 
@@ -49,6 +53,9 @@ export class Graph {
 
     /** @type {Map<Handle, {input: Handle, result: Result, state: CollectorState}>} */
     #collectors = new Map();
+
+    /** @type {Boundary | undefined} */
+    #boundary;
 
     #revision = 0;
 
@@ -113,6 +120,44 @@ export class Graph {
             });
         }
         return handle;
+    }
+
+    /**
+     * Prototype one linear span with one external parameter. Keep its original
+     * edges for ownership and diagnostics. Only evaluation takes the shortcut.
+     * @param {Handle} first
+     * @param {Handle} last
+     */
+    defer(first, last) {
+        const start = this.#requireRelation(first);
+        const end = this.#requireRelation(last);
+        if (
+            this.#boundary ||
+            this.#revision ||
+            start.kind !== "transform" ||
+            end.kind !== "transform" ||
+            end.primary !== first ||
+            start.parameters.length !== 1 ||
+            end.parameters.length ||
+            !this.#parameters.has(start.parameters[0][1]) ||
+            [start, end].some(
+                (node) =>
+                    node.sides.length ||
+                    node.deferred ||
+                    node.operator.output ||
+                    node.operator.ready
+            )
+        ) {
+            throw new Error(
+                "Expected one fixed pair of transforms with a single external parameter before settlement."
+            );
+        }
+        this.#boundary = {
+            primary: start.primary,
+            parameter: start.parameters[0][1],
+            output: last,
+            result: pending,
+        };
     }
 
     /** @param {Handle} input @param {string} name */
@@ -224,10 +269,11 @@ export class Graph {
      * the host's timers. Changes are available after the full pass.
      * The host can keep new collectors and value outputs pending while it
      * prepares their resources, without blocking existing endpoints.
-     * @param {{sources?: ReadonlyMap<Handle, SourceUpdate>, parameters?: ReadonlyMap<Handle, unknown>, replayRequests?: ReadonlyMap<Handle, number>, suspendedEndpoints?: ReadonlySet<Handle>}} [updates]
+     * @param {{completion?: Completion, sources?: ReadonlyMap<Handle, SourceUpdate>, parameters?: ReadonlyMap<Handle, unknown>, replayRequests?: ReadonlyMap<Handle, number>, suspendedEndpoints?: ReadonlySet<Handle>}} [updates]
      * @returns {Settlement}
      */
     settle({
+        completion,
         sources = new Map(),
         parameters = new Map(),
         replayRequests,
@@ -274,6 +320,7 @@ export class Graph {
         const results = new Map();
         /** @type {Evaluation} */
         const evaluation = {
+            completion,
             results,
             revision,
             replayRequests,
@@ -327,7 +374,12 @@ export class Graph {
             endpoint.result = results.get(handle);
             if (values.has(handle)) endpoint.state = values.get(handle);
         }
-        return { collectors: changed, values, replays: evaluation.replays };
+        return {
+            collectors: changed,
+            values,
+            replays: evaluation.replays,
+            work: evaluation.work,
+        };
     }
 
     /**
@@ -338,6 +390,8 @@ export class Graph {
     dispose(handles) {
         const removed = new Set(handles);
         this.assertCanDispose(removed);
+        if (this.#boundary && removed.has(this.#boundary.output))
+            this.#boundary = undefined;
         for (const handle of removed) {
             this.#collectors.delete(handle);
             this.#relations.delete(handle);
@@ -391,9 +445,67 @@ export class Graph {
         const result =
             node.kind === "source"
                 ? node.result
-                : this.#runTransform(handle, node, evaluation);
+                : this.#boundary?.output === handle
+                  ? this.#evaluateDeferred(this.#boundary, evaluation)
+                  : this.#runTransform(handle, node, evaluation);
         results.set(handle, result);
         return result;
+    }
+
+    /**
+     * Sample the latest parameter whenever the worker becomes free. A completed
+     * table can advance the local branch during a gesture. A new input table,
+     * unlike a new parameter, invalidates the entire previous publication.
+     * @param {Boundary} boundary
+     * @param {Evaluation} evaluation
+     * @returns {Result}
+     */
+    #evaluateDeferred(boundary, evaluation) {
+        const input = this.#evaluate(boundary.primary, evaluation);
+        const parameter = this.#parameters.get(boundary.parameter);
+        const { active, latest } = boundary;
+        const { completion, revision } = evaluation;
+
+        if (input.status !== "ready") {
+            boundary.latest = undefined;
+            boundary.result = pending;
+        } else if (latest?.input !== input || latest.parameter !== parameter) {
+            boundary.latest = { input, parameter };
+            if (latest?.input !== input || boundary.result.status === "failed")
+                boundary.result = pending;
+        }
+
+        // Match the actual dispatch, even if a newer brush arrived in this pass.
+        const finished = active && completion?.request === active;
+        if (finished) {
+            boundary.active = undefined;
+            const { outcome } = completion;
+            if (active.input === input && outcome.status === "ready") {
+                boundary.result = { ...outcome, revision };
+            } else if (
+                active === boundary.latest &&
+                outcome.status === "failed"
+            ) {
+                boundary.result = failed(
+                    boundary.output,
+                    outcome.error,
+                    revision
+                );
+            }
+        }
+
+        if (finished || latest !== boundary.latest) {
+            const next = boundary.latest;
+            if (boundary.active) {
+                evaluation.work = { pending: next ? 2 : 1 };
+            } else if (next && next !== active) {
+                boundary.active = next;
+                evaluation.work = { start: next, pending: 1 };
+            } else {
+                evaluation.work = { pending: 0 };
+            }
+        }
+        return input.status === "ready" ? boundary.result : input;
     }
 
     /** @param {Handle} handle @param {Transform} node @param {Evaluation} evaluation @returns {Result} */

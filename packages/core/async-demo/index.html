@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Brush &amp; count · GenomeSpy</title>
+        <link rel="icon" href="data:," />
+        <link rel="stylesheet" href="./style.css" />
+    </head>
+    <body>
+        <main>
+            <header>
+                <img id="icon" alt="" width="34" /><strong>GenomeSpy</strong
+                ><span>Dataflow lab</span>
+            </header>
+            <h1>Brush &amp; count</h1>
+            <p>
+                Drag across the plot to select points. The brush updates
+                immediately while the count catches up.
+            </p>
+            <section>
+                <form>
+                    <fieldset>
+                        <legend>Execution</legend>
+                        <div class="switch">
+                            <label
+                                ><input
+                                    name="mode"
+                                    value="worker"
+                                    type="radio"
+                                    checked
+                                /><span>Worker</span></label
+                            >
+                            <label
+                                ><input
+                                    name="mode"
+                                    value="main"
+                                    type="radio"
+                                /><span>Main thread</span></label
+                            >
+                        </div>
+                    </fieldset>
+                    <label
+                        >Input rows
+                        <select id="rows">
+                            <option value="17">17 · original</option>
+                            <option value="10000">10,000</option>
+                            <option value="100000">100,000</option>
+                            <option value="500000">500,000</option>
+                        </select>
+                    </label>
+                    <label
+                        >Worker delay <output id="ms">300 ms</output>
+                        <input
+                            id="delay"
+                            type="range"
+                            min="0"
+                            max="500"
+                            step="10"
+                            value="300"
+                        />
+                    </label>
+                </form>
+                <div id="plot"></div>
+                <div class="presets">
+                    <span>Set brush</span>
+                    <button id="initial">Initial</button>
+                    <button id="wide">Wide</button>
+                    <button id="none">No matches</button>
+                    <strong id="status" role="status">Loading</strong>
+                </div>
+                <div id="error" role="alert"></div>
+            </section>
+            <div class="foot">
+                <h2>Worker activity</h2>
+                <dl>
+                    <div>
+                        <dt>Pending</dt>
+                        <dd id="pending">0</dd>
+                    </div>
+                    <div>
+                        <dt>Completed</dt>
+                        <dd id="completed">0</dd>
+                    </div>
+                    <div>
+                        <dt>Intermediate</dt>
+                        <dd id="intermediate">0</dd>
+                    </div>
+                    <div>
+                        <dt>Tables sent</dt>
+                        <dd id="sent">0</dd>
+                    </div>
+                    <div>
+                        <dt>Compute time</dt>
+                        <dd id="time">—</dd>
+                    </div>
+                </dl>
+                <p>
+                    The worker finishes each count, then takes the latest brush
+                    position. Intermediate counts appeared while another update
+                    was waiting. Compute time excludes the artificial delay.
+                </p>
+            </div>
+        </main>
+        <script type="module" src="./main.js"></script>
+    </body>
+</html>

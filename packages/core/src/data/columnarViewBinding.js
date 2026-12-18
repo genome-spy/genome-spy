@@ -134,6 +134,13 @@ export async function initializeColumnarViewData(root, onDataFlowBuilt) {
 /** Binds authored Core views to one columnar graph and owns its scheduled work. */
 export default class ColumnarViewBinding {
     #graph = new Graph();
+
+    /** @type {((change: import("./columnar/graph.js").WorkChange) => void) | undefined} */
+    #onWorkChange;
+
+    /** @type {import("./columnar/graph.js").Completion | undefined} */
+    #completion;
+
     #publicationRevision = 0;
     /** @type {Map<View, BoundView>} */
     #views = new Map();
@@ -186,6 +193,24 @@ export default class ColumnarViewBinding {
     /** Changes when any endpoint publishes or loses its accepted snapshot. */
     get publicationRevision() {
         return this.#publicationRevision;
+    }
+
+    /**
+     * @internal Development hook for the single-output worker experiment.
+     * @param {Handle} first
+     * @param {Handle} last
+     * @param {(change: import("./columnar/graph.js").WorkChange) => void} onWorkChange
+     */
+    defer(first, last, onWorkChange) {
+        this.#graph.defer(first, last);
+        this.#onWorkChange = onWorkChange;
+        return (
+            /** @type {import("./columnar/graph.js").Completion} */ completion
+        ) => {
+            this.#completion = completion;
+            this.#requestSettlement();
+            this.runtime.flushNow();
+        };
     }
 
     *debugNodes() {
@@ -810,6 +835,7 @@ export default class ColumnarViewBinding {
     }
 
     #clearPending = () => {
+        this.#completion = undefined;
         this.#pendingSources.clear();
         this.#pendingParameters.clear();
         this.#replayRequests.clear();
@@ -840,9 +866,11 @@ export default class ColumnarViewBinding {
                 ref.get(),
             ])
         );
+        const completion = this.#completion;
         const replayRequests = new Map(this.#replayRequests);
         this.#clearPending();
         const result = this.#graph.settle({
+            completion,
             sources,
             parameters,
             replayRequests,
@@ -850,6 +878,8 @@ export default class ColumnarViewBinding {
                 ? this.#initializingEndpoints
                 : undefined,
         });
+        if (result.work) this.#onWorkChange(result.work);
+
         /** @type {Set<Handle> | undefined} */
         let loads;
         for (const [handle, update] of sources) {

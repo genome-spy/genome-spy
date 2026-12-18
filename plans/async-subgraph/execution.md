@@ -82,6 +82,19 @@ not infer execution from layout ancestry or serialize callbacks into JSON.
 
 ## 2. Synchronous evaluation with deferred results
 
+**Checkpoint 1b.** The graph tracks the active request, latest demand and
+published result separately. Parameter changes can coalesce. A successful
+completion for the same table advances local descendants while the next request
+runs. No readout changes are needed for this isolated branch. A new table, even
+with identical rows, breaks continuity.
+
+**Before composing branches**, test a consumer that depends on both a worker
+result and the live brush. Avoid evaluating a join as if the two inputs came
+from the same gesture. Investigate publishing related outputs as a group and
+exposing freshness separately from the ability to draw or consume progress. Keep
+the stricter acceptance rules for sources, side inputs and cancellation until
+each case has an explicit policy.
+
 Extend the graph at the point where `#evaluate` would call `#runTransform`. Keep
 a placement record for selected handles alongside the existing node metadata. A
 request for a remote result evaluates its **external** dependencies locally,
@@ -93,14 +106,14 @@ Use existing result and parameter identities for equality in the host graph.
 Allocate integer versions only for messages. Keep the host's settlement revision
 for installed snapshots. Worker revision numbers are local.
 
-| Event                            | Graph action                                                                                                          | Host action                                                                              |
-| -------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| Input or parameter update        | Apply all updates before evaluating any reply. Compare dependencies of each demanded output.                          | Queue one synchronous settlement on the existing reactive runtime.                       |
-| Required table pending or failed | Invalidate affected requests and propagate the upstream outcome.                                                      | Cancel obsolete I/O where possible. Do not dispatch that output.                         |
-| New runnable dependencies        | Record an invocation and return pending immediately. Unrelated collectors can publish.                                | Dispatch input snapshots after settlement, outside the graph.                            |
-| Same invocation still pending    | Keep it eligible. Do not issue it again.                                                                              | Ignore unrelated settlements.                                                            |
-| Reply or error                   | Accept only a live output whose invocation and dependency identities still match. Run local descendants in this pass. | Submit a completion to the next settlement, never call a readout from a message handler. |
-| Removal or replacement           | Retire the instance and its pending outputs synchronously.                                                            | Release local work, send ordered cleanup and ignore late replies.                        |
+| Event                            | Graph action                                                                                                           | Host action                                                                              |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Input or parameter update        | Apply all updates before evaluating any reply. Compare dependencies of each demanded output.                           | Queue one synchronous settlement on the existing reactive runtime.                       |
+| Required table pending or failed | Invalidate affected requests and propagate the upstream outcome.                                                       | Cancel obsolete I/O where possible. Do not dispatch that output.                         |
+| New runnable dependencies        | Start work or replace waiting demand. Keep a compatible publication during brush changes.                              | Dispatch input snapshots after settlement, outside the graph.                            |
+| Same invocation still pending    | Keep it eligible. Do not issue it again.                                                                               | Ignore unrelated settlements.                                                            |
+| Reply or error                   | Match the active request and input. Permit progressive success for the brush. Only current errors can fail the branch. | Submit a completion to the next settlement, never call a readout from a message handler. |
+| Removal or replacement           | Retire the instance and its pending outputs synchronously.                                                             | Release local work, send ordered cleanup and ignore late replies.                        |
 
 Add an optional `completions` input to `Graph.settle()` and return dispatch
 requests alongside collector, value and replay changes. Each request pairs
