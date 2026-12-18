@@ -1,5 +1,26 @@
 # BAM window metadata
 
+## Final disposition for PR #874
+
+All three BAM delivery steps and all six extension milestones are complete.
+The decisions and verification below supersede the original task list.
+
+- The nine formats share the opt-in parameter and atomic publication path.
+  The seven single-axis formats derive `loadedDomain` and `windowSpan` from
+  the accepted interval. Hi-C and HiGlass publish matrix statistics only.
+- The final review confirmed the navigation and invalidation behavior. Panning
+  replaces coverage directly. Expressions that also read the scale domain
+  still react to viewport changes.
+- In Chrome, read, base and CIGAR counts matched `samtools` at six positions
+  and zoom levels on the NA12878 slice. The coverage expression matched the
+  loaded interval, with one publication per navigation and no intermediate
+  null. A 190-read cutoff allowed expansion at 173 reads and skipped it at 215.
+- The 361 focused tests and Core checks passed. After simplification the
+  change adds 236 net production lines, including 15 for loaded domains.
+- Exact BigWig reduction levels remain outside this PR. The reader reports
+  summary use, and a TODO records the missing information. No tasks remain
+  for this branch.
+
 ## Contract
 
 Genomic span alone cannot predict the cost of expanding reads. Let a view opt in
