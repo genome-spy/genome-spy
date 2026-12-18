@@ -183,20 +183,27 @@ function isConstantKey(blocks, path) {
 }
 
 /**
- * Gather one key per logical occurrence, preserving selections.
+ * Gather one unsigned radix key per logical occurrence, preserving selections.
  * @param {readonly Block[]} blocks
  * @param {string} name
  */
-function unsignedKeys(blocks, name) {
+function radixKeys(blocks, name) {
     const length = blocks.reduce((sum, block) => sum + rowCount(block), 0);
     /** @type {Uint32Array | undefined} */
     let keys;
+    let floatKeys = false;
     let offset = 0;
     for (const block of blocks) {
         const { selection } = block;
         const count = rowCount(block);
         if (!count) continue;
         const column = getColumn(block, name);
+
+        // Encoded floats and raw unsigned integers have different orderings.
+        const isFloat = column instanceof Float32Array;
+        if (offset && isFloat !== floatKeys) return;
+        floatKeys = isFloat;
+
         if (column instanceof Uint32Array && column.length === block.length) {
             if (blocks.length === 1 && !selection) return column;
             keys ??= new Uint32Array(length);
@@ -205,6 +212,24 @@ function unsignedKeys(blocks, name) {
             } else {
                 keys.set(column, offset);
                 offset += count;
+            }
+        } else if (isFloat) {
+            if (length < 64 || column.length !== block.length) return;
+            const bits = new Uint32Array(
+                column.buffer,
+                column.byteOffset,
+                column.length
+            );
+            keys ??= new Uint32Array(length);
+            for (let j = 0; j < count; j++) {
+                const row = physicalIndex(block, j);
+                const value = column[row];
+                if (!Number.isFinite(value)) return;
+
+                // Tie signed zeros, reverse negative magnitudes and move
+                // nonnegative values above them in unsigned order.
+                const word = value === 0 ? 0 : bits[row];
+                keys[offset++] = value < 0 ? ~word : word ^ 0x80000000;
             }
         } else if (Array.isArray(column)) {
             // For short arrays, validation and radix setup cost more than sorting.
@@ -386,7 +411,7 @@ export function createCollect({ groupby = [], sort } = {}, locate = fieldPath) {
                 const { skip, numeric } = order.forFacet(facet.blocks);
                 if (numeric && hasNumericOrder(facet, numeric)) return facet;
                 const keys =
-                    numeric && unsignedKeys(facet.blocks, numeric.path[0]);
+                    numeric && radixKeys(facet.blocks, numeric.path[0]);
                 if (keys && keys.length >= 2) {
                     if (orderedKeys(keys, numeric.descending)) return facet;
                     const input = indexRows(facet.blocks, false);
