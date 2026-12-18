@@ -70,6 +70,7 @@ export default class HicTileSource extends DataSource {
             {
                 debounce: params.debounce ?? 200,
                 normalization: params.normalization ?? "NONE",
+                metadataParam: params.metadataParam,
             },
             (changed) => {
                 if (changed.has("normalization")) {
@@ -279,15 +280,29 @@ export default class HicTileSource extends DataSource {
             signal.throwIfAborted();
             if (this.#window()?.key !== window.key) return;
 
+            const metadata =
+                this.params.metadataParam === undefined
+                    ? undefined
+                    : {
+                          binSize: window.binSize,
+                          normalization: window.normalization,
+                          tileCount: 0,
+                          cellCount: 0,
+                      };
             this.#publishedKey = undefined;
             this.reset();
             this.beginBatch({ type: "file" });
             for (const [i, tile] of tiles.entries()) {
                 if (this.#cacheLimit) this.#retain(cacheKeys[i], tile);
-                if (tile) this.appendRow(tile);
+                if (!tile) continue;
+                this.appendRow(tile);
+                if (metadata) {
+                    metadata.tileCount++;
+                    metadata.cellCount += tile.fields.value.length;
+                }
             }
             this.#publishedKey = window.key;
-            this.complete();
+            this.complete({ metadata });
             this.setLoadingStatus("complete");
         } catch (error) {
             if (

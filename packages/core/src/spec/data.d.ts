@@ -385,6 +385,14 @@ export interface HiGlassData extends Pick<DebouncedData, "debounce"> {
 export interface HicData extends Pick<DebouncedData, "debounce"> {
     type: "hic";
 
+    /**
+     * Name a read-only parameter reporting `binSize` in bp, `normalization`,
+     * `tileCount` and `cellCount` for the last published matrix window.
+     * Cells include missing values in published tiles. Absent chromosome
+     * pairs contribute no tiles. The initial normalization is an empty string.
+     */
+    metadataParam?: string;
+
     /** URL of the .hic file. The server must support HTTP byte-range requests. */
     url: string;
 

@@ -15,3 +15,5 @@ of samples per file.
 
 Figwig reports the bin size, track count and whether the resolution uses
 summaries. BigWig reports how many files used summaries.
+
+Hi-C sources report bin size, normalization and tile and cell counts.

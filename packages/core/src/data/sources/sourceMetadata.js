@@ -21,6 +21,13 @@ function initialMetadata(type) {
     switch (type) {
         case "bam":
             return bamMetadata([], 0);
+        case "hic":
+            return {
+                binSize: 0,
+                tileCount: 0,
+                cellCount: 0,
+                normalization: "",
+            };
         case "bigwig":
             return {
                 rowCount: 0,
