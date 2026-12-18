@@ -55,5 +55,5 @@ This example combines:
 - [Surround composition](../../grammar/composition/surround.md) aligns
   accessibility and contribution-score margin tracks with the matrix.
 - A multiscale contribution track that changes from bars to a Dynseq logo.
-- Eager [Parquet](../../grammar/data/eager.md#parquet) loading for the matrix,
+- Eager [Parquet](../../grammar/data/eager/arrow-and-parquet.md#parquet) loading for the matrix,
   tracks, and motif intervals.

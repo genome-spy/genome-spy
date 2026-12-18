@@ -29,7 +29,7 @@ direction markers, which makes overlapping annotations easier to interpret.
 
 This example combines several GenomeSpy capabilities in one spec:
 
-- [Lazy data sources](../../grammar/data/lazy.md) load visible GFF3 features
+- [Lazy data sources](../../grammar/data/lazy/gff3.md) load visible GFF3 features
   from a tabix-indexed file.
 - [`flatten`](../../grammar/transform/flatten.md) expands hierarchical GFF3
   feature arrays.

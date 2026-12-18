@@ -51,7 +51,7 @@ See the [AxisConfig documentation](axis.md#config-properties).
 
 ## AxisGenomeData
 
-See the [AxisGenomeData documentation](data/lazy.md#parameters_8).
+See the [AxisGenomeData documentation](data/lazy/axis-and-scale.md#axis-genome-parameters).
 
 ## AxisLabelLayoutParams
 
@@ -67,11 +67,11 @@ SCHEMA AxisPlacement
 
 ## AxisTicksData
 
-See the [AxisTicksData documentation](data/lazy.md#parameters_7).
+See the [AxisTicksData documentation](data/lazy/axis-and-scale.md#axis-ticks-parameters).
 
 ## BamData
 
-See the [BamData documentation](data/lazy.md#parameters_6).
+See the [BamData documentation](data/lazy/bam.md#parameters).
 
 ## Baseline
 
@@ -87,11 +87,11 @@ SCHEMA BedpeDataFormat
 
 ## BigBedData
 
-See the [BigBedData documentation](data/lazy.md#parameters_2).
+See the [BigBedData documentation](data/lazy/bigbed.md#parameters).
 
 ## BigWigData
 
-See the [BigWigData documentation](data/lazy.md#parameters_1).
+See the [BigWigData documentation](data/lazy/bigwig.md#parameters).
 
 ## BinParams
 
@@ -339,7 +339,7 @@ SCHEMA FieldName
 
 ## FigWigData
 
-See the [FigWigData documentation](data/lazy.md#figwig-parameters).
+See the [FigWigData documentation](data/lazy/figwig.md#parameters).
 
 ## FilterParams
 
@@ -383,7 +383,7 @@ See the [FormulaParams documentation](transform/formula.md#parameters).
 
 ## Generator
 
-See the [Generator documentation](data/eager.md#sequence-generator).
+See the [Generator documentation](data/eager/index.md#sequence-generator).
 
 ## GenomeAxis
 
@@ -407,7 +407,7 @@ See the [GenomeSpyConfig documentation](config.md#properties).
 
 ## Gff3Data
 
-See the [Gff3Data documentation](data/lazy.md#parameters_5).
+See the [Gff3Data documentation](data/lazy/gff3.md#parameters).
 
 ## HConcatSpec
 
@@ -419,11 +419,11 @@ SCHEMA HandledTooltip
 
 ## HiGlassData
 
-See the [HiGlassData documentation](data/lazy.md#higlass-parameters).
+See the [HiGlassData documentation](data/lazy/hi-c.md#higlass-parameters).
 
 ## HicData
 
-See the [HicData documentation](data/lazy.md#hic-parameters).
+See the [HicData documentation](data/lazy/hi-c.md#hic-parameters).
 
 ## IdentifierParams
 
@@ -447,11 +447,11 @@ See the [IndexUrlTemplate documentation](data/multi-url.md#indexed-files).
 
 ## IndexedFastaData
 
-See the [IndexedFastaData documentation](data/lazy.md#parameters).
+See the [IndexedFastaData documentation](data/lazy/sequence.md#indexed-fasta-parameters).
 
 ## InlineData
 
-See the [InlineData documentation](data/eager.md#inline-data).
+See the [InlineData documentation](data/eager/index.md#inline-data).
 
 ## InlineDataset
 
@@ -495,7 +495,7 @@ SCHEMA LayerSpec
 
 ## LazyData
 
-See the [LazyData documentation](data/lazy.md).
+See the [LazyData documentation](data/lazy/index.md).
 
 ## LazyDataParams
 
@@ -611,7 +611,7 @@ SCHEMA MultiscaleStopsDef
 
 ## NamedData
 
-See the [NamedData documentation](data/eager.md#named-data).
+See the [NamedData documentation](data/eager/index.md#named-data).
 
 ## NamedGenomeConfig
 
@@ -915,7 +915,7 @@ See the [ScaleConfig documentation](config.md#scale-defaults).
 
 ## ScaleGroupsData
 
-See the [ScaleGroupsData documentation](data/lazy.md#scale-groups-parameters).
+See the [ScaleGroupsData documentation](data/lazy/axis-and-scale.md#scale-groups-parameters).
 
 ## ScaleInterpolate
 
@@ -1079,7 +1079,7 @@ See the [SurroundSpec documentation](composition/surround.md#properties).
 
 ## TabixTsvData
 
-See the [TabixTsvData documentation](data/lazy.md#parameters_3).
+See the [TabixTsvData documentation](data/lazy/tabix-tsv.md#parameters).
 
 ## TemplateImport
 
@@ -1159,7 +1159,7 @@ SCHEMA TruncateTextParams
 
 ## TwoBitData
 
-See the [TwoBitData documentation](data/lazy.md#twobit-parameters).
+See the [TwoBitData documentation](data/lazy/sequence.md#twobit-parameters).
 
 ## Type
 
@@ -1175,7 +1175,7 @@ See the [UnitSpec documentation](index.md#unit-view-reference).
 
 ## UrlData
 
-See the [UrlData documentation](data/eager.md#url-data).
+See the [UrlData documentation](data/eager/index.md#url-data).
 
 ## UrlGenomeConfig
 
@@ -1219,7 +1219,7 @@ See the [VariableParameter documentation](parameters.md).
 
 ## VcfData
 
-See the [VcfData documentation](data/lazy.md#parameters_4).
+See the [VcfData documentation](data/lazy/vcf.md#parameters).
 
 ## VcfDataFormat
 

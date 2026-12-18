@@ -42,7 +42,7 @@ cannot identify a matching base in the other genome.
   [`scale.neighbor`](../../grammar/composition/concat.md#connecting-adjacent-plots).
   The upper track supplies `x` and `xEnd`, and the lower track supplies `x2`
   and `x2End`.
-- [BEDPE](../../grammar/data/eager.md#bedpe) stores both intervals in ascending
+- [BEDPE](../../grammar/data/eager/genomic-formats.md#bedpe) stores both intervals in ascending
   order. The [formula transforms](../../grammar/transform/formula.md) swap
   the mouse endpoints when the strands differ, producing the twist.
 - A [named template](../../grammar/import.md#repeating-with-named-templates)

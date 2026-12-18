@@ -42,7 +42,7 @@ rectangles provide a compact overview.
 
 This example combines several GenomeSpy capabilities in one alignment view:
 
-- [FASTA data](../../grammar/data/eager.md#fasta) loads the aligned sequences
+- [FASTA data](../../grammar/data/eager/genomic-formats.md#fasta) loads the aligned sequences
   with their identifiers.
 - [`flattenSequence`](../../grammar/transform/flatten-sequence.md) expands
   each sequence into one row per aligned position.

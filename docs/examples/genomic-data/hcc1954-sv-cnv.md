@@ -54,7 +54,7 @@ example for haplotype-specific copy numbers.
 
 This example combines:
 
-- An eager [`vcf`](../../grammar/data/eager.md#vcf) data source for parsing the
+- An eager [`vcf`](../../grammar/data/eager/genomic-formats.md#vcf) data source for parsing the
   compressed callset in the browser.
 - A self-input [`lookup`](../../grammar/transform/lookup.md) to match BND records
   using their `MATE_ID` and `ID`.

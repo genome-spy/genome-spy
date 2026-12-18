@@ -321,7 +321,7 @@ view resizes. Ordinary scale padding continues to apply.
 
 Gaps can be configured in an encoding's `scale` or a view's `scales` declaration,
 including shared scales. Axis domain lines split into groups automatically. The
-[`scaleGroups` data source](data/lazy.md#scale-groups) provides matching endpoints
+[`scaleGroups` data source](data/lazy/axis-and-scale.md#scale-groups) provides matching endpoints
 for custom guides and outlines.
 
 ### Band and point scales
@@ -361,7 +361,7 @@ The boundaries come from that scale's assembly, so the same configuration works
 on linear genomic tracks and scales bound to different assemblies.
 
 This example uses hg38 chromosome intervals from the
-[`axisGenome` source](data/lazy.md#axis-genome), with a 5 px gap between chromosomes:
+[`axisGenome` source](data/lazy/axis-and-scale.md#axis-genome), with a 5 px gap between chromosomes:
 
 EXAMPLE examples/docs/grammar/scale/chromosome-gaps.json height=150
 

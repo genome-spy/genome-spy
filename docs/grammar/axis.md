@@ -180,11 +180,11 @@ EXAMPLE examples/docs/grammar/axis/genome-axis.json height=150
 
 ## Custom Axes
 
-The [`"axisTicks"`](data/lazy.md#axis-ticks) data source provides tick values
+The [`"axisTicks"`](data/lazy/axis-and-scale.md#axis-ticks) data source provides tick values
 and labels for a channel. It can be used to build custom axes or custom
 axis-aligned annotations.
 
-The [`"axisGenome"`](data/lazy.md#axis-genome) data source provides the
+The [`"axisGenome"`](data/lazy/axis-and-scale.md#axis-genome) data source provides the
 chromosomes and their sizes for a locus channel. It can be used to build custom
 chromosome ticks, bands, or grids.
 

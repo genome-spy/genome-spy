@@ -317,7 +317,7 @@ undeclared components. They read stored values without scanning matching rows.
 
 <a name="bedColor" href="#bedColor">#</a>
 <b>bedColor</b>(<i>value</i>, <i>fallback?</i>)<br/>
-Converts a [BED](data/eager.md#bed) `itemRgb` value to a CSS hex color. For
+Converts a [BED](data/eager/genomic-formats.md#bed) `itemRgb` value to a CSS hex color. For
 example, `bedColor('123,123,123')` returns `'#7b7b7b'`. The value must be three
 comma-separated integers between 0 and 255, or `0` (as a string or number) for
 black. Malformed values raise an error.

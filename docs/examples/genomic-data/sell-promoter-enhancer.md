@@ -45,7 +45,7 @@ right reports the loaded bin size.
 
 ## GenomeSpy Features
 
-- A [lazy Juicer source](../../grammar/data/lazy.md#juicer-hic) streams the stored
+- A [lazy Juicer source](../../grammar/data/lazy/hi-c.md#juicer-hic) streams the stored
   resolutions into a [`raster` mark](../../grammar/mark/raster.md).
 - A shared [triangle projection](../../grammar/projection.md) places the raster,
   guides, points, and labels from their matrix coordinates.
@@ -54,7 +54,7 @@ right reports the loaded bin size.
   tracks](../../grammar/composition/concat.md#track-annotations).
 - [`displace2d`](../../grammar/transform/displace2d.md) separates contact labels
   around their projected anchors as you zoom.
-- [Lazy BigWig sources](../../grammar/data/lazy.md#bigwig) fetch the signal tracks
+- [Lazy BigWig sources](../../grammar/data/lazy/bigwig.md) fetch the signal tracks
   for the visible region.
 - [`pileup`](../../grammar/transform/pileup.md) uses the measured gene symbols
   and gene spans to add rows inside a [scrollable

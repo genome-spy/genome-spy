@@ -1,7 +1,7 @@
 # Coordinate Lookup
 
 The `"coordinateLookup"` transform is the lazy, coordinate-constrained form of
-[`"lookup"`](lookup.md). It adds values from a [lazy](../data/lazy.md) side
+[`"lookup"`](lookup.md). It adds values from a [lazy](../data/lazy/index.md) side
 input to rows whose coordinates are on the same positional scale, using an exact
 one-to-one lookup by a continuous coordinate or a `[chrom, pos]` pair.
 

@@ -52,8 +52,8 @@ A source can emit several updates with `status: "loading"` as its optional
 `"processing"`. During a download, `activity.bytes` can provide `received`
 and `total` byte counts. Use `status` for completion and errors. For the
 built-in indicator's behavior and hosting requirements, see
-[eager download progress](../grammar/data/eager.md#download-progress) and
-[lazy loading progress](../grammar/data/lazy.md#loading-progress).
+[eager download progress](../grammar/data/eager/loading-and-parsing.md#download-progress) and
+[lazy loading progress](../grammar/data/lazy/index.md#loading-progress).
 
 Equivalent declarations may share one source and one entry. `viewId` and `viewPath`
 describe its original declaring view, even if that view is later removed. The

@@ -3,9 +3,9 @@
 The `"lookup"` transform performs a keyed, one-to-one left outer join: it
 retains every input row and adds values from a matching lookup-table row.
 
-The table can use an eager [`data`](../data/eager.md) descriptor, such as inline
+The table can use an eager [`data`](../data/eager/index.md) descriptor, such as inline
 values, a URL, or named data. It can also use the chromosome table from
-[`axisGenome`](../data/lazy.md#axis-genome). `{ "source": "input" }` uses the
+[`axisGenome`](../data/lazy/axis-and-scale.md#axis-genome). `{ "source": "input" }` uses the
 current input data as the lookup table.
 
 ## Parameters

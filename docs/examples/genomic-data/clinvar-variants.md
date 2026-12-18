@@ -32,7 +32,7 @@ single category.
 
 This example combines several GenomeSpy capabilities in one compact track:
 
-- [Lazy data sources](../../grammar/data/lazy.md) load only the visible VCF
+- [Lazy data sources](../../grammar/data/lazy/vcf.md) load only the visible VCF
   records from a tabix-indexed file.
 - [`formula`](../../grammar/transform/formula.md) and
   [`regexExtract`](../../grammar/transform/regex-extract.md) derive a
