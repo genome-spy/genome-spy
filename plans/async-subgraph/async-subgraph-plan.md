@@ -1,125 +1,209 @@
 # Asynchronous subgraphs in GenomeSpy
 
 High-level proposal for
-[#782](https://github.com/genome-spy/genome-spy/issues/782). The next step is a
-detailed design for one end-to-end experiment.
+[#782](https://github.com/genome-spy/genome-spy/issues/782).
 
-**Can we keep panning and zooming smooth while a worker loads a BAM window and
-runs the entire dataflow that turns it into a pileup?** Use the same
-[NA12878 long-read example](../../examples/core/lazy-data/na12878-ont-pileup.json)
-with and without worker placement. The issue reports a median of 125 ms of
-processing across 12 pans. Reproduce the baseline on the test machine. Judge
-success by how promptly the display follows input, including the frame that
-presents new data.
+**Let the host run a connected part of the columnar dataflow asynchronously
+without changing what the operators compute.** A boundary can surround one
+expensive transform, a branch, or a pipeline spanning several views. Ordinary
+operators stay synchronous. Placement is optional and the same specification
+must also work entirely on the main thread.
 
-## First experiment
+The first backend is one persistent worker. Prove that the boundary composes
+with synchronous work and survives live view edits. Then use the long-read BAM
+pileup to find out whether it keeps interaction smooth under load.
 
-Place one connected part of the columnar graph in one persistent worker. It
-spans several views and has multiple outputs. Loading each track separately
-would duplicate the shared input and lose reuse across branches.
+## Three placements to prove
+
+The host can keep working while each enclosed group runs. Its outputs can feed
+ordinary downstream operators.
 
 ```text
-Main     gestures, live scales, ticks, labels, layout, zoom message
-            ↓ requested interval, assembly, scoped input changes
-Worker   indexed BAM reads → decode and pack columns → shared read filters
-            ├─ CIGAR expansion → depth and insertion support
-            ├─ mismatches → base-quality filter → stacked support
-            └─ lane assignment → read blocks, indels, soft clips, mismatches
-            ↓ output tables and their window coverage
-Main     accept together → update domains and geometry → draw and pick
+Within a pipeline
+  collect → [ filter by brush → aggregate ] → format count → text
+
+On one branch
+  shared input ─┬─→ points and brush
+                └─→ bin ─┬─→ full histogram
+                         └─→ [ filter by brush → aggregate ] → selected bars
+
+Across views
+  ┌─────────────────────── one worker ────────────────────────┐
+  │ BAM → decode → shared filters ┬─→ depth and support       ├─→ coverage
+  │                               └─→ lanes, blocks and bases ├─→ reads
+  └───────────────────────────────────────────────────────────┘
 ```
 
-Install the graph once. Keep file handles, intermediate columns and operator
-caches in the worker. Start by returning final tables to main-thread collectors
-and their [readouts](../../packages/core/src/data/columnarReadout.js) so
-existing consumers can read accepted data synchronously. Measure the remaining
-cost of preparing geometry and uploading it.
+1. In the
+   [selection predicate example](../../examples/docs/grammar/transform/filter/selection-predicate-filter.json),
+   first move only `aggregate`, then include the filter. Keep the final formula
+   local. Compare sending filtered row indices on each gesture with sending the
+   input once per revision and updating only the brush.
+2. In
+   [marginal histograms](../../examples/core/vertical-tracks/marginal-histograms.json),
+   delay the selected counts. Points, brushing and the full distribution must
+   remain usable. Confirm that shared input stays readable and the two histogram
+   instances resolve the correct fields and scoped parameters.
+3. In the
+   [NA12878 pileup](../../examples/core/lazy-data/na12878-ont-pileup.json),
+   install one graph for both tracks. Keep the shared input and intermediate
+   results in the worker. The independent zoom message and guides stay local.
 
-Keep [`Graph.settle()`](../../packages/core/src/data/columnar/graph.js)
-synchronous in each context. The graph owns dependency readiness and acceptance.
-The host owns dispatch, cancellation, transport and worker lifetime. While a
-replacement is pending, draw the last accepted geometry against the current
-scales where coverage permits. Expose pending status to downstream computations.
-Axes and labels must follow the gesture in the same frame.
+The small examples test semantics. Use a larger input to measure when
+computation justifies the cost of crossing the boundary.
 
-## Questions for the detailed plan
+## Execution contract to investigate
 
-1. **How do we describe the partition?** Trace
-   [ColumnarViewBinding](../../packages/core/src/data/columnarViewBinding.js)
-   from the resolved data-parent tree to collectors. Identify the smallest
-   serializable description that can instantiate the existing operators in
-   either context. Include generated locus conversions, identifiers and sorts,
-   side relations and scoped parameter identities. The soft-clip lookup needs
-   chromosome sizes from
-   [axisGenome](../../packages/core/src/data/sources/lazy/axisGenomeSource.js).
-   The independent `zoom-message` and generated guides stay local.
-   [VegaFusion](https://vegafusion.io/about/how_it_works.html) is a precedent
-   for listing the data and signals crossing a partition.
-2. **Where does the source split?** Separate live scale observation and
-   [window scheduling](../../packages/core/src/data/sources/lazy/intervalUrlSource.js)
-   from
-   [BAM access and packing](../../packages/core/src/data/sources/lazy/bamSource.js).
-   Trace field pruning, progress, abort, coverage and handle disposal. Check
-   what happens to the existing
-   [BGZF pool](../../packages/core/src/data/sources/lazy/bgzfRead.js) inside a
-   worker. Offloading decompression alone leaves the expensive transforms on the
-   main thread.
-3. **Which changes require work?** Trace one pan, one zoom threshold and one
-   filter change through
-   [reactive scheduling](../../packages/core/docs/architecture/reactivity.md).
-   Send `minIndelLength` only when its value changes. Changing base quality
-   should reuse extracted mismatches. Animating lane height should stay local.
-   Decide how to coalesce rapid requests while the worker is busy.
-4. **Which results can the host accept?** Apply input changes before checking
-   results and errors against the current instance, invocation and dependency
-   revisions. `Graph.settle()` reports changes since the worker's previous
-   settlement. If the host discarded that result, how can the next reply supply
-   all changes since the host's last accepted publication? Compare sending
-   complete outputs with tracking accepted revisions per output.
-5. **What stays visible while work is pending?** A pending readout loses its
-   snapshot and picking access. Investigate how to retain the displayed revision
-   for drawing and picking while
-   [readiness](../../packages/core/src/view/dataReadiness.js) reflects the
-   outstanding work. Swap related outputs, lane extent, geometry and picking IDs
-   together at a frame boundary. Check how to keep IDs distinct across contexts
-   given the
-   [allocator's module-local counter](../../packages/core/src/data/columnar/kernels/identifierAllocator.js).
-6. **What crosses the boundary?** Measure bytes and copying for real output
-   columns, especially repeated read sequences.
-   [Lazy strings](../../packages/core/src/data/columnar/lazyStringColumn.js) can
-   carry decoder functions. Compare materializing required fields with
-   transferring owned buffers and reconstructing readers. Preserve logical row
-   order, missing fields, facets and file metadata. Never detach retained
-   storage.
-7. **How does a host opt in?** Try an embedding override selecting a pipeline
-   and a host-supplied worker factory. Keep the synchronous import free of the
-   worker entry. Investigate separate registrations, unavailable operators and
-   startup errors.
-   [JBrowse's embedding experience](https://github.com/GMOD/jbrowse-components/blob/v5.0.0-rc.2/packages/product-core/src/pluginInput.ts#L40-L62)
-   motivates testing packed consumers in development and production alongside
-   [#827](https://github.com/genome-spy/genome-spy/issues/827).
+- **Describe the cut.** Derive a serializable plan during
+  [dataflow binding](../../packages/core/src/data/columnarViewBinding.js).
+  Follow data parents, named relations and dependencies across views. List
+  primary and side inputs, scoped values, required host services and outputs,
+  including generated transforms. Keep placement separate from operator
+  registration. Identify which cuts require extra round trips or create cycles.
+  Investigate how an embedding override can select a span inside a transform
+  list as well as a pipeline rooted at a view.
+- **Keep settlement synchronous.** Each context runs ordinary
+  [`Graph.settle()`](../../packages/core/src/data/columnar/graph.js) passes. On
+  invalidation, affected outputs become pending and independent branches can
+  publish. After settlement the host dispatches ready work and owns
+  cancellation, transport and cleanup. Coalesce obsolete viewport requests while
+  preserving
+  [debounce and replay semantics](../../packages/core/docs/architecture/reactivity.md).
+  Keep `whenPropagated()` local to synchronous propagation. Investigate how a
+  caller waits for particular asynchronous outputs.
+- **Accept current results.** In a later settlement apply input changes first.
+  Accept results and errors only for the live instance, invocation and
+  dependency revisions. Unrelated changes leave work eligible. Preserve the
+  [publication rules](https://github.com/genome-spy/genome-spy/blob/b9334ffdd5ae2fafa619c566c2398cf63d4cbbd6/plans/columnar-restart/engine-design.md#future-asynchronous-subgraphs)
+  for empty tables, failures and value outputs. `Graph.settle()` reports changes
+  since its previous pass. The host may have discarded that pass's results.
+  Compare complete replies with changes relative to the host's last accepted
+  revision per output.
+- **Separate display from readiness.** Keep gestures, live scales, ticks, labels
+  and layout on the main thread in the same frame. A pending
+  [readout](../../packages/core/src/data/columnarReadout.js) loses snapshot and
+  picking access. Investigate retaining the displayed revision for drawing and
+  picking within its coverage while dependent computations
+  [wait for fresh data](../../packages/core/src/view/dataReadiness.js). Publish
+  related domains, geometry and picking IDs together. Check ID uniqueness across
+  contexts given the
+  [allocator's module-local counter](../../packages/core/src/data/columnar/kernels/identifierAllocator.js).
+
+## Mutating a live hierarchy
+
+Preserve the [view API](../../packages/core/src/types/embedApi.d.ts) for mutable
+containers. The
+[mutation queue](../../packages/core/src/view/viewMutationApi.js) orders edits,
+but results can arrive during an edit. Track changes to an affected graph's
+structure separately from input revisions. Give each live instance an identity
+that survives reordering and cannot be reused by a replacement with the same
+name.
+
+- **Insert or reveal a consumer.** Attach to the producer's accepted input or
+  pending load without restarting it. If the consumer needs an intermediate
+  result inside the worker, decide whether to expose a new output or extend the
+  worker graph. Check when `insert()` can resolve and which failures must
+  trigger
+  [insertion rollback](../../packages/core/src/view/containerMutationHelper.js).
+- **Remove a branch.** Keep `Graph.assertCanDispose()` effective across the
+  boundary, including side inputs and published values. Invalidate removed
+  endpoints before accepting late results or errors. Release subscriptions,
+  cached data and source handles after their last owner leaves. Preserve
+  siblings and shared work.
+- **Move or batch edits.** A same-parent reorder should preserve execution state
+  when dependencies are unchanged. Respect ordered `views.transaction()` calls,
+  including awaited insertions. Investigate when worker edits can be batched
+  without making an operation wait for its own transaction to finish.
+
+An unrelated edit must leave a pending result eligible. Compare replacing just
+the affected partition with applying ordered additions and removals to its
+running graph. Replacement simplifies coordination but can lose caches and
+reopen sources. Measure both costs on an insertion into a busy branch. Specify
+how to reject an unsupported edit before disturbing the live graph. Avoid
+imposing a global restriction on mutation.
+
+## Worker and packaging questions
+
+Start with a host-supplied worker factory and locally registered operators. Keep
+the worker entry out of the default import graph. Resolve live views, closures
+and services in their owning context. Report unsupported dependencies at the
+authored operation. Check packed consumers in development and production
+alongside [#827](https://github.com/genome-spy/genome-spy/issues/827).
+
+Return columnar tables to downstream operators or main-thread collectors.
+Preserve logical row order, missing fields, facets and file metadata. Transfer
+only owned buffers. Shared inputs and held snapshots must remain readable.
+Compare materializing required fields with reconstructing readers for
+[lazy strings](../../packages/core/src/data/columnar/lazyStringColumn.js) that
+capture decoder functions. Measure copied bytes as well as transfer time.
+
+## Designs worth comparing
+
+- [Pekko Streams](https://pekko.apache.org/docs/pekko/current/stream/stream-flows-and-basics.html#operator-fusion)
+  groups synchronous operators between explicit async boundaries.
+  [VegaFusion](https://vegafusion.io/about/how_it_works.html) identifies the
+  datasets and signals that cross a partition. Investigate both for placement.
+- [MapLibre](https://github.com/maplibre/maplibre-gl-js/blob/main/src/source/worker.ts#L191-L232)
+  updates worker-side layers separately from source disposal.
+  [GStreamer](https://gstreamer.freedesktop.org/documentation/application-development/advanced/pipeline-manipulation.html)
+  coordinates edits with in-flight data. Where can GenomeSpy discard an obsolete
+  snapshot instead of draining a stream?
+- [Differential Dataflow](https://timelydataflow.github.io/differential-dataflow/chapter_5/chapter_5_3.html)
+  shares maintained data across new queries. Compare its reuse model with
+  [Incremental](https://blog.janestreet.com/introducing-incremental/) and
+  [Observable](https://github.com/observablehq/runtime/blob/main/README.md) for
+  changing dependencies and observer lifetimes.
+- [React Suspense](https://react.dev/reference/react/Suspense) illustrates
+  coordinated display updates while fresh results are pending.
+  [JBrowse](https://github.com/GMOD/jbrowse-components/blob/v5.0.0-rc.2/packages/product-core/src/pluginInput.ts#L40-L62)
+  documents the bundler costs of enabling workers by default.
 
 ## Proposed milestones
 
-1. **Prove publication semantics.** Exercise the graph and binding with a
-   controllable runner sharing input with a synchronous branch. Cover late
-   results and errors, simultaneous and unrelated updates, debounce admission,
-   disposal and recovery to an empty result. Supersede a completed window before
-   the host accepts it by changing only base quality. Verify that the next
-   publication includes the new window's depth and lanes alongside the updated
-   mismatches. Record the
-   [publication rules](https://github.com/genome-spy/genome-spy/blob/b9334ffdd5ae2fafa619c566c2398cf63d4cbbd6/plans/columnar-restart/engine-design.md#future-asynchronous-subgraphs)
-   in Core's dataflow notes. Tentative commit
+1. **Exercise both small placements with a controllable runner.** Check
+   synchronous siblings, downstream formulas, out-of-order results and errors,
+   simultaneous and unrelated updates, delayed replay and recovery to an empty
+   result. Record the contract in Core's dataflow notes. Tentative commit
    `feat(core): accept asynchronous subgraph publications`.
-2. **Run the pileup in a real worker.** Connect the host, BAM source and
-   multi-view graph to the existing renderers. Verify that the same tables drive
-   WebGL and WebGPU without renderer-specific logic in the graph. Document how
-   to select each placement and reproduce the comparison below. No spec
-   migration is required. Tentative commit
+2. **Exercise edits while a result is pending.** Extend the
+   [mutation tests](../../packages/core/src/view/viewMutationApi.acid.test.js)
+   with shared input, failed insertion, removal and reinsertion under the same
+   name. Deliver the old reply last. Check source load counts, collector
+   identity and cleanup. Document readiness and disposal for API callers.
+   Tentative commit `feat(core): support live edits to asynchronous subgraphs`.
+3. **Run both placements and the edit cases in a real worker.** Verify output
+   parity, ownership of retained buffers and reuse across brush updates.
+   Document host setup and confirm a synchronous consumer needs no worker
+   configuration or spec migration. Tentative commit
+   `feat(core): execute selected columnar operators in a worker`.
+4. **Run one worker across the pileup views.** Separate scale observation and
+   [window scheduling](../../packages/core/src/data/sources/lazy/intervalUrlSource.js)
+   from
+   [BAM access and packing](../../packages/core/src/data/sources/lazy/bamSource.js).
+   Trace field pruning, progress, abort, handle reuse and the existing
+   [BGZF pool](../../packages/core/src/data/sources/lazy/bgzfRead.js). Supply
+   chromosome sizes for the soft-clip
+   [lookup](../../packages/core/src/data/sources/lazy/axisGenomeSource.js).
+   Document the comparison below. Tentative commit
    `feat(core): run the BAM pileup dataflow in a worker`.
 
-## How we decide whether it works
+## Integration and performance criteria
 
+**First prove composability.** Run the same specs with and without placement.
+Insert a synchronous consumer of an asynchronous result during a brush gesture,
+then remove and recreate it while an update is pending. Move the brush again and
+deliver the superseded result last. The new consumer must keep the latest count
+and the untouched branch must continue updating. Changing placement must require
+no changes to the transform implementations.
+
+**Then measure the pileup.** Reproduce the baseline on the test machine. Issue
+#782 reports a median of 125 ms of processing over 12 pans. Compare the same
+long-read spec with synchronous and worker placement.
+
+- **Check reuse and missed updates.** Send `minIndelLength` only when it
+  changes. Keep lane-height animation local. Change base quality after the
+  worker finishes a new window but before the host accepts it. Reuse extracted
+  mismatches and verify that the host also receives the new depth and lanes.
 - **Prove placement.** Capture a browser trace showing BAM access, decoding,
   column packing and both summary and read pipelines executing off the main
   thread. Check for accidental synchronous fallback and duplicate work.
@@ -148,5 +232,6 @@ Axes and labels must follow the gesture in the same frame.
 
 If receiving tables still stalls interaction, investigate worker-resident
 collectors, renderer-provided buffer builders and revision-aware asynchronous
-picking next. Defer public placement syntax, multiple workers, a stable
-interchange format and grouped FUSE until the BAM experiment informs them.
+picking next. Keep renderer implementations separate from Core's graph. Defer
+public grammar, multiple workers and a stable interchange format. Use grouped
+FUSE later to test reuse of cached hierarchies across independent sample groups.
