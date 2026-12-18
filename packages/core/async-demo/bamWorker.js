@@ -1,19 +1,18 @@
 /* global performance */
-import { openWindow } from "./bamReader.js";
+import { createReader } from "./bamReader.js";
 import { buffers } from "./bamGraph.js";
 
-/** @type {Awaited<ReturnType<typeof openWindow>>} */
+/** @type {ReturnType<typeof createReader>} */
 let compute;
 
-/** @param {MessageEvent<{url?:string,minMapq:number}>} event */
+/** @param {MessageEvent<{url:string,query:import("./bamReader.js").Query}>} event */
 globalThis.onmessage = async ({ data }) => {
     try {
-        if (data.url)
-            compute = await openWindow(
-                data.url,
-                new globalThis.AbortController().signal
-            );
-        const result = compute(data.minMapq);
+        compute ??= createReader(
+            data.url,
+            new globalThis.AbortController().signal
+        );
+        const result = await compute(data.query);
         const transfer = buffers(result);
         globalThis.postMessage(
             { result, sent: performance.timeOrigin + performance.now() },

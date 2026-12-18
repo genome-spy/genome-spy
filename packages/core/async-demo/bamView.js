@@ -4,7 +4,7 @@ import { locus } from "./bamGraph.js";
 
 /** @param {number} start @param {number} end */
 export const domain = (start, end) =>
-    [start, end].map((pos) => ({ chrom: locus.chrom, pos }));
+    [start, end - 1].map((pos) => ({ chrom: locus.chrom, pos }));
 export const extent = domain(locus.start, locus.end);
 export const detail = domain(32586400, 32586800);
 
@@ -21,7 +21,7 @@ export function bamSpec() {
         assembly: "hg38",
         padding: 10,
         datasets: { depth: [], reads: [] },
-        scales: { x: { domain: detail, zoom: { extent } } },
+        scales: { x: { domain: detail, zoom: true } },
         resolve: { axis: { x: "shared" } },
         spacing: 6,
         vconcat: [
@@ -85,16 +85,8 @@ export function bindOutputs(root) {
         borrowColumns(depth);
         borrowColumns(reads);
         root.paramRuntime.runInTransaction(() => {
-            datasets.setColumns("depth", withChrom(depth));
-            datasets.setColumns("reads", withChrom(reads));
+            datasets.setColumns("depth", depth);
+            datasets.setColumns("reads", reads);
         });
-    };
-}
-
-/** @param {import("../src/types/embedApi.js").ColumnarDataset} table */
-function withChrom({ length, columns }) {
-    return {
-        length,
-        columns: { ...columns, chrom: new Array(length).fill(locus.chrom) },
     };
 }

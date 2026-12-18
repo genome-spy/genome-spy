@@ -1,6 +1,6 @@
 /* global document, Worker, URL, location, performance */
 import { GenomeSpy, icon, favIcon } from "../src/index.js";
-import { formatRange } from "../src/genome/locusFormat.js";
+import { createScheduler } from "./bamWindow.js";
 import { bamSpec, bindOutputs, detail, extent } from "./bamView.js";
 import { buffers } from "./bamGraph.js";
 import pileup from "../../../examples/core/lazy-data/na12878-ont-pileup.json" with { type: "json" };
@@ -15,7 +15,7 @@ const local = new URL(
     "/private/long-reads/na12878-ont-hla-32450001-32750000.bam",
     location.href
 );
-el("interval").textContent = formatRange(extent[0], extent[1]);
+
 el("icon").setAttribute("src", icon);
 document.querySelector('link[rel="icon"]').setAttribute("href", favIcon);
 
@@ -48,13 +48,19 @@ function timing(id, ms) {
 
 const demo = new BamDemo(el("plot"), bamSpec(), { onError: report });
 
-/** Each session owns the source, execution location and all outstanding work.
- * @param {ReturnType<typeof bindOutputs>} publish
+/** @param {import("../src/view/view.js").default} root
+ * @param {import("../src/scales/scaleResolution.js").default} scale
  */
-function start(publish) {
+function start(root, scale) {
+    const publish = bindOutputs(root);
+    const genome = root.context.genomeStore.getGenome("hg38");
     const controller = new globalThis.AbortController();
     const { signal } = controller;
-    const url = source.value === "local" ? local.href : pileup.data.lazy.url;
+    const isLocal = source.value === "local";
+    const url = isLocal ? local.href : pileup.data.lazy.url;
+    const limits = isLocal
+        ? [32450000, 32750000].map((pos) => genome.toContinuous("chr6", pos))
+        : [0, genome.totalSize];
     const placement = mode.selectedOptions[0].text;
     const dataset = source.selectedOptions[0].text;
     const worker =
@@ -63,15 +69,18 @@ function start(publish) {
                   type: "module",
               })
             : undefined;
-    /** @type {Awaited<ReturnType<typeof import("./bamReader.js").openWindow>>} */
+    /** @type {ReturnType<typeof import("./bamReader.js").createReader>} */
     let compute;
-    let active = false;
     let jobs = 0;
     let started = 0;
+    let delivery = 0;
+    let cleared = false;
+    const delay = /** @type {HTMLInputElement} */ (el("delay"));
 
     function stop() {
         controller.abort();
         worker?.terminate();
+        scale.removeEventListener("domain", refresh);
         demo.submitted = undefined;
     }
     /** @param {unknown} error */
@@ -80,57 +89,7 @@ function start(publish) {
         stop();
         report(error);
     }
-
-    /** @param {WindowResult} result @param {number} [sent] */
-    function install(result, sent) {
-        if (signal.aborted) return;
-        const before = performance.now();
-        publish(result.tables);
-        const installed = performance.now();
-        demo.submitted = (drawMs) => {
-            const end = performance.now();
-            el("shown").textContent = "MAPQ ≥ " + result.minMapq;
-            el("counts").textContent =
-                `${placement} · ${dataset} · ${result.source.records}` +
-                " records · " +
-                result.tables.reads.length.toLocaleString() +
-                " aligned blocks · " +
-                result.tables.depth.length.toLocaleString() +
-                " depth intervals";
-            el("jobs").textContent = String(jobs);
-            timing("load", result.source.loadMs);
-            timing("pack", result.source.packMs);
-            timing("compute", result.computeMs);
-            timing("export", result.exportMs);
-            if (worker)
-                timing("deliver", performance.timeOrigin + before - sent);
-            else el("deliver").textContent = "—";
-            timing("install", installed - before);
-            timing("draw", drawMs);
-            timing("total", end - started);
-            el("bytes").textContent =
-                (
-                    buffers(result).reduce((sum, b) => sum + b.byteLength, 0) /
-                    1024
-                ).toFixed(0) + " KiB";
-            active = false;
-            if (quality.valueAsNumber !== result.minMapq) request();
-            else {
-                el("status").textContent = "Current";
-                el("status").removeAttribute("data-busy");
-            }
-        };
-    }
-
     if (worker) {
-        worker.onmessage = ({ data }) => {
-            if (data.error) return fail(data.error);
-            try {
-                install(data.result, data.sent);
-            } catch (error) {
-                fail(error);
-            }
-        };
         worker.onerror = (e) => {
             e.preventDefault();
             fail(new Error(e.message));
@@ -139,55 +98,164 @@ function start(publish) {
             fail(new Error("Cannot read the BAM result."));
     }
 
-    /** @param {number} minMapq */
-    async function run(minMapq) {
+    /** @param {import("./bamWindow.js").Request} request */
+    async function run(request) {
+        started = performance.now();
+        jobs++;
+        el("jobs").textContent = String(jobs);
+        const { start, end } = request.region;
+        const intervals = genome
+            .toDiscreteChromosomeIntervals(
+                genome.toChromosomalInterval([start, end])
+            )
+            .map(({ chrom, startPos, endPos }) => ({
+                chrom,
+                start: startPos,
+                end: endPos,
+            }));
+        const query = { ...request, intervals };
+        /** @type {WindowResult} */
+        let result;
         if (worker) {
-            worker.postMessage({ url: jobs === 1 ? url : undefined, minMapq });
+            result = await new Promise((resolve, reject) => {
+                worker.onmessage = ({ data }) => {
+                    if (data.error) reject(data.error);
+                    else {
+                        delivery =
+                            performance.timeOrigin +
+                            performance.now() -
+                            data.sent;
+                        resolve(data.result);
+                    }
+                };
+                worker.postMessage({ url, query });
+            });
         } else {
             if (!compute) {
-                const { openWindow } = await import("./bamReader.js");
-                if (signal.aborted) return;
-                compute = await openWindow(url, signal);
+                const { createReader } = await import("./bamReader.js");
+                signal.throwIfAborted();
+                compute = createReader(url, signal);
             }
-            if (!signal.aborted) install(compute(minMapq));
+            result = await compute(query);
+        }
+        if (delay.valueAsNumber)
+            await new Promise((resolve) =>
+                globalThis.setTimeout(resolve, delay.valueAsNumber)
+            );
+        return result;
+    }
+
+    /** @param {import("./bamWindow.js").Request} request @param {WindowResult} result @returns {Promise<void>} */
+    function install({ region }, result) {
+        const before = performance.now();
+        cleared = false;
+        publish(result.tables);
+        const installed = performance.now();
+        return new Promise((resolve) => {
+            demo.submitted = (drawMs) => {
+                if (cleared) return resolve(undefined);
+                const end = performance.now();
+                el("shown").textContent = "MAPQ ≥ " + result.minMapq;
+                el("interval").textContent = genome.formatInterval([
+                    region.start,
+                    region.end,
+                ]);
+                el("counts").textContent =
+                    `${placement} · ${dataset} · ${result.source.records} records · ${result.tables.reads.length.toLocaleString()} blocks · ${result.tables.depth.length.toLocaleString()} depth intervals`;
+                timing("load", result.source.loadMs);
+                timing("pack", result.source.packMs);
+                timing("compute", result.computeMs);
+                timing("export", result.exportMs);
+                if (worker) timing("deliver", delivery);
+                else el("deliver").textContent = "—";
+                timing("install", installed - before);
+                timing("draw", drawMs);
+                timing("total", end - started);
+                el("bytes").textContent =
+                    (
+                        buffers(result).reduce(
+                            (sum, b) => sum + b.byteLength,
+                            0
+                        ) / 1024
+                    ).toFixed(0) + " KiB";
+                resolve(undefined);
+            };
+        });
+    }
+
+    const update = createScheduler({
+        run,
+        install,
+        signal,
+        fail,
+        clear() {
+            cleared = true;
+            const empty = { length: 0, columns: {} };
+            publish({ depth: empty, reads: empty });
+            el("shown").textContent = "";
+            el("interval").textContent = "—";
+            el("counts").textContent = "No window displayed";
+            for (const dd of Array.from(document.querySelectorAll("dd")))
+                dd.textContent = "—";
+            el("bytes").textContent = "—";
+        },
+        status(busy) {
+            el("status").textContent = busy ? "Updating…" : "Current";
+            el("status").toggleAttribute("data-busy", busy);
+        },
+    });
+    function refresh() {
+        const domain = scale.getDomain();
+        const size = 10000;
+        update(domain, size, limits, quality.valueAsNumber);
+        const wide = domain[1] - domain[0] > size;
+        if (wide || domain[0] >= limits[1] || domain[1] <= limits[0]) {
+            el("status").textContent = wide
+                ? "Zoom to 10 kb or closer"
+                : "Outside local slice";
+            el("status").removeAttribute("data-busy");
         }
     }
-
-    function request() {
-        if (active || signal.aborted) return;
-        active = true;
-        started = performance.now();
-        el("status").textContent = jobs ? "Filtering…" : "Loading BAM…";
-        el("status").toggleAttribute("data-busy", true);
-        jobs++;
-        void run(quality.valueAsNumber).catch(fail);
-    }
-
     quality.oninput = () => {
         el("requested").textContent = quality.value;
-        request();
+        refresh();
     };
     el("error").textContent = "";
-    request();
+    scale.addEventListener("domain", refresh);
+    refresh();
     return stop;
 }
 
 if (await demo.launch()) {
     const root = demo.viewRoot;
-    const publish = bindOutputs(root);
     const scale = root
         .getDescendants()
         .find((v) => v.name === "depth")
         .getScaleResolution("x");
     el("full").onclick = () => scale.zoomTo(extent);
     el("detail").onclick = () => scale.zoomTo(detail);
+    /** @param {number} step */
+    function pan(step) {
+        const [start, end] = scale.getDomain();
+        return scale.zoomTo([start + step, end + step - 1]);
+    }
+    el("previous").onclick = () => pan(-10000);
+    el("next").onclick = () => pan(10000);
+    el("wide").onclick = () =>
+        scale.zoomTo(
+            [32500000, 32649999].map((x) =>
+                root.context.genomeStore
+                    .getGenome("hg38")
+                    .toContinuous("chr6", x)
+            )
+        );
     source.value = new URL(location.href).searchParams.has("local")
         ? "local"
         : "public";
-    let dispose = start(publish);
+    let dispose = start(root, scale);
     function restart() {
         dispose();
-        dispose = start(publish);
+        dispose = start(root, scale);
     }
     el("reload").onclick = mode.onchange = source.onchange = restart;
     root.registerDisposer(() => dispose());

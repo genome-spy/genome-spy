@@ -11,6 +11,7 @@ import { physicalIndex, rowCount } from "../src/data/columnar/block.js";
 import { bindField } from "../src/data/columnar/fields.js";
 import { compileExpression } from "../src/paramRuntime/expressionCompiler.js";
 
+/** @typedef {{chrom:string,start:number,end:number}} Interval */
 export const locus = { chrom: "chr6", start: 32581500, end: 32591500 };
 
 /** @typedef {import("../src/data/columnar/block.js").Block} Block */
@@ -21,15 +22,16 @@ export const locus = { chrom: "chr6", start: 32581500, end: 32591500 };
  * assignment and the depth sweep, preserving their true CIGAR boundaries.
  * @param {Snapshot} snapshot
  * @param {string[]} numeric
+ * @param {Interval[]} intervals
  * @param {string[]} [labels]
  */
-function compact(snapshot, numeric, labels = []) {
+function compact(snapshot, numeric, intervals, labels = []) {
     const length = snapshot.rowCount;
     /** @type {Record<string, Uint32Array | unknown[]>} */
     const columns = {};
     for (const key of ["start", "end", ...numeric])
         columns[key] = new Uint32Array(length);
-    for (const key of labels) columns[key] = new Array(length);
+    for (const key of ["chrom", ...labels]) columns[key] = new Array(length);
 
     for (const [field, values] of Object.entries(columns)) {
         const name =
@@ -44,24 +46,27 @@ function compact(snapshot, numeric, labels = []) {
                 const n = rowCount(block);
                 if (!n) continue;
                 const read = bindField(block, [name]);
-                for (let i = 0; i < n; i++) {
-                    const value = read(physicalIndex(block, i));
-                    values[offset++] =
-                        field === "start"
-                            ? Math.max(value, locus.start)
-                            : field === "end"
-                              ? Math.min(value, locus.end)
-                              : value;
-                }
+                for (let i = 0; i < n; i++)
+                    values[offset++] = read(physicalIndex(block, i));
             }
+    }
+    const bounds = new Map(intervals.map((r) => [r.chrom, r]));
+    const { chrom } = columns;
+    const start = /** @type {Uint32Array} */ (columns.start);
+    const end = /** @type {Uint32Array} */ (columns.end);
+    for (let i = 0; i < length; i++) {
+        const range = bounds.get(/** @type {string} */ (chrom[i]));
+        if (start[i] < range.start) start[i] = range.start;
+        if (end[i] > range.end) end[i] = range.end;
     }
     return { length, columns };
 }
 
 /** One source publication per graph. Quality is the only changing input.
  * @param {Block} block
+ * @param {Interval[]} [intervals]
  */
-export function createBamGraph(block) {
+export function createBamGraph(block, intervals = [locus]) {
     const graph = new Graph();
     const source = graph.source("alignments");
     const quality = graph.parameter("minMapq", 0);
@@ -77,7 +82,7 @@ export function createBamGraph(block) {
     );
     const sorted = graph.transform(
         filtered,
-        createCollect({ sort: { field: "start" } })
+        createCollect({ sort: { field: ["chrom", "start"] } })
     );
     const lanes = graph.transform(
         sorted,
@@ -85,24 +90,32 @@ export function createBamGraph(block) {
     );
     const expanded = graph.transform(
         lanes,
-        createFlattenCigar({ copyFields: ["lane", "name", "strand", "mapq"] })
+        createFlattenCigar({
+            copyFields: ["chrom", "lane", "name", "strand", "mapq"],
+        })
     );
+    const overlaps = intervals
+        .map(
+            ({ chrom, start, end }) =>
+                `(datum.chrom == ${JSON.stringify(chrom)} && datum.cigarStart < ${end} && datum.cigarEnd > ${start})`
+        )
+        .join(" || ");
     const aligned = graph.transform(
         expanded,
         createFilter(
             {
-                expr: `datum.cigarType == 'aligned' && datum.cigarStart < ${locus.end} && datum.cigarEnd > ${locus.start}`,
+                expr: `datum.cigarType == 'aligned' && (${overlaps})`,
             },
             compileExpression
         )
     );
     const ordered = graph.transform(
         aligned,
-        createCollect({ sort: { field: "cigarStart" } })
+        createCollect({ sort: { field: ["chrom", "cigarStart"] } })
     );
     const sweep = graph.transform(
         ordered,
-        createCoverage({ start: "cigarStart", end: "cigarEnd" })
+        createCoverage({ chrom: "chrom", start: "cigarStart", end: "cigarEnd" })
     );
 
     const reads = graph.collect(aligned, "blocks");
@@ -135,8 +148,12 @@ export function createBamGraph(block) {
         initial = false;
         const settled = performance.now();
         const tables = {
-            depth: compact(read(depth), ["coverage"]),
-            reads: compact(read(reads), ["lane"], ["strand", "mapq", "name"]),
+            depth: compact(read(depth), ["coverage"], intervals),
+            reads: compact(read(reads), ["lane"], intervals, [
+                "strand",
+                "mapq",
+                "name",
+            ]),
         };
         return {
             minMapq,

@@ -288,3 +288,32 @@ does not replace 2e for an expensive middle branch. Keep the two cases distinct
 for now. Try viewport replacement with these two outputs before adding all the
 pileup layers. Measure scheduling and presentation on hardware WebGL before
 deciding whether to move geometry construction.
+
+## Checkpoint 3b.1. Replace the viewport window
+
+2026-12-19 · [BAM viewport](http://127.0.0.1:5182/bam.html?local)
+
+**Try it.** Set Delay reply to 400 ms. Step 10 kb right, reverse and
+change MAPQ. The displayed window stays labelled until the replacement
+is drawn. The 150 kb button exceeds the loading limit. Return with 400 bp.
+
+**Boundary.** The host quantizes the live domain on a 10 kb grid, clamps
+to available data and splits the interval at chromosome boundaries. A view
+crossing a grid edge may need two tiles. A session owns one indexed reader
+and caches the most recently computed window and graph. The host tracks
+the displayed pair separately. It coalesces demand, allowing an active job
+to finish and discarding obsolete windows. Source or mode replacement
+retires the session. A slow obsolete fetch can still delay the next one.
+
+**Evidence.** A delayed reversal in Chromium settled on the initial 215
+records with 28,748 blocks and 7,811 depth intervals at MAPQ 45. The next
+window gave 17,426 and 5,556 in both placements. Reversing the filter back
+to its displayed value no longer publishes a stale intermediate result.
+Zooming out during a delay cleared both tracks. Testing exactly 10 kb
+caught an inclusive public zoom endpoint that had requested 10,001 bases.
+The corrected preset crossed two grid tiles and returned 295 records.
+Review also caught the need to clear on an initially out-of-bounds session.
+
+**Decision.** Reuse the same host scheduler for the full spec. Keep cache
+ownership independent of what was last displayed. A request always identifies
+its target even when it appears to be a filter-only change.

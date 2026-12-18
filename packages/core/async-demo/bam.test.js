@@ -2,12 +2,14 @@ import { expect, test, onTestFinished } from "vitest";
 import { packRows } from "../src/data/columnar/fromRows.js";
 import { createHeadlessEngine } from "../src/genomeSpy/headlessBootstrap.js";
 import { buffers, createBamGraph, locus } from "./bamGraph.js";
+import { chooseRegion, createScheduler } from "./bamWindow.js";
 import { bamSpec, bindOutputs } from "./bamView.js";
 
 function fixture() {
     const { start, end } = locus;
     const block = packRows([
         {
+            chrom: locus.chrom,
             start: start - 3,
             end: start + 7,
             cigar: "5M2D3M",
@@ -17,6 +19,7 @@ function fixture() {
             isSecondary: false,
         },
         {
+            chrom: locus.chrom,
             start: start + 1,
             end: start + 5,
             cigar: "4M",
@@ -26,6 +29,7 @@ function fixture() {
             isSecondary: false,
         },
         {
+            chrom: locus.chrom,
             start: end - 2,
             end: end + 10,
             cigar: "12M",
@@ -102,4 +106,55 @@ test("observers see one complete depth and alignment publication, including empt
         [6, 4],
         [0, 0],
     ]);
+});
+
+test("grid windows cover chromosome boundaries and respect the slice and zoom limit", () => {
+    const r = chooseRegion([96, 102], 10, [95, 130], []);
+    expect(r).toEqual({ start: 95, end: 110, size: 10 });
+    expect(chooseRegion([102, 106], 10, [95, 130], [r])).toBe(r);
+    expect(chooseRegion([90, 94], 10, [95, 130], [r])).toBeUndefined();
+    expect(chooseRegion([95, 106], 10, [95, 130], [r])).toBeUndefined();
+});
+test("a reversal ignores a stale failure and recomputes quality on the displayed interval", async () => {
+    /** @type {number[][]} */
+    const calls = [];
+    /** @type {number[]} */
+    const shown = [];
+    const pending = Promise.withResolvers();
+    const update = createScheduler({
+        run: async ({ region, minMapq }) => {
+            calls.push([region.start, minMapq]);
+            if (region.start === 20) await pending.promise;
+            return minMapq;
+        },
+        install: async (_, q) => {
+            shown.push(q);
+        },
+        clear: () => shown.push(-1),
+        status: () => {},
+        fail: () => shown.push(-2),
+        signal: new globalThis.AbortController().signal,
+    });
+    const limits = [0, 100];
+    update([1, 4], 10, limits, 0);
+    await new Promise((resolve) => globalThis.setTimeout(resolve, 0));
+    update([21, 24], 10, limits, 0);
+    update([1, 4], 10, limits, 10);
+    update([1, 4], 10, limits, 20);
+    pending.reject(Error("obsolete"));
+    await new Promise((resolve) => globalThis.setTimeout(resolve, 0));
+    expect(calls).toEqual([
+        [0, 0],
+        [20, 0],
+        [0, 20],
+    ]);
+    expect(shown).toEqual([0, 20]);
+    // Returning to the displayed filter makes in-flight work redundant.
+    update([1, 4], 10, limits, 30);
+    update([1, 4], 10, limits, 20);
+    await new Promise((resolve) => globalThis.setTimeout(resolve, 0));
+    expect(calls.at(-1)).toEqual([0, 30]);
+    expect(shown).toEqual([0, 20]);
+    update([0, 50], 10, limits, 20);
+    expect(shown).toEqual([0, 20, -1]);
 });

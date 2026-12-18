@@ -402,6 +402,31 @@ Tentative commit `chore(core): explore a worker-owned fixed BAM window`.
 
 ## Checkpoint 3b. Pan through the long-read pileup
 
+### 3b.1. Replace the loaded window
+
+First keep the two 3a exports. Use the x scale's linear domain and Core genome
+interval conversion on the host. Quantize like IntervalUrlSource, with a
+10 kb grid for this step. Keep navigation live during delayed loads. One
+session owns the indexed file, one active job and only the latest demand.
+Discard a completed job outside the requested window. Within one window allow
+progressive quality updates. Preserve the last complete pair while pending,
+identify displayed coverage and clear it beyond the loading limit. Abort on
+replacement and dispose listeners. Test reversal, zoom limits, empty data,
+late errors and simultaneous quality changes. Record the browser run in the
+journal. Tentative commit `chore(core): follow the viewport in the BAM worker lab`.
+
+### 3b.2. Use the pileup spec
+
+Reuse that session. Derive a fixed recipe from the example's authored
+transforms, retaining native operators and their dependency graph. Include
+the genome side table for the lookup. Send the effective data controls and
+project only columns needed by the original layers, including tooltips.
+Use one publication for all exports. Keep automatic coordinate conversion,
+picking IDs, layout and axes on the host. Compare with the original spec.
+Measure the cost of this separation before considering a generic compiler.
+Both steps stay in the lab and use existing contracts. No change to public
+syntax, synchronous graph execution or other lazy sources is planned.
+
 Open the [NA12878 pileup](../../examples/core/lazy-data/na12878-ont-pileup.json)
 with the same execution switch. Move
 [BAM acquisition](worker.md#move-bam-acquisition-through-the-same-boundary) and
@@ -485,7 +510,7 @@ worker-resident collectors, renderer-provided buffer builders and asynchronous
 picking before committing to a transport API. Keep renderer implementations
 separate from Core's graph.
 
-Tentative commit `feat(core): run the BAM pileup dataflow in a worker`.
+Tentative commit `chore(core): exercise the long-read pileup in the worker lab`.
 
 ## Checkpoint 4. Try the packaged embed
 

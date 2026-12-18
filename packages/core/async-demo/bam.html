@@ -3,7 +3,7 @@
     <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title>Fixed BAM window · GenomeSpy</title>
+        <title>BAM viewport · GenomeSpy</title>
         <link rel="icon" href="data:," />
         <link rel="stylesheet" href="./style.css" />
     </head>
@@ -14,11 +14,11 @@
                 ><span>Dataflow lab</span>
                 <a href="./histograms.html">← Linked histograms</a>
             </header>
-            <h1>Fixed BAM window</h1>
+            <h1>BAM viewport</h1>
             <p>
-                NA12878 · Oxford Nanopore · GRCh38 ·
-                <span id="interval"></span>. Pan or zoom inside this 10 kb
-                window. Hover over a read block for details.
+                NA12878 · Oxford Nanopore · GRCh38. Pan or zoom to load reads.
+                The local slice covers chr6:32,450,001–32,750,000. Hover over a
+                block for details.
             </p>
             <section class="histograms">
                 <form>
@@ -36,8 +36,8 @@
                             <option value="local">Local HLA slice</option>
                         </select></label
                     >
-                    <label
-                        >Minimum mapping quality
+                    <label style="flex: 1; min-width: 170px"
+                        >Minimum MAPQ
                         <output id="requested">0</output>
                         <input
                             id="quality"
@@ -47,18 +47,37 @@
                             step="1"
                             value="0"
                     /></label>
+                    <label style="flex: 0; min-width: 110px"
+                        >Delay reply (ms)<input
+                            id="delay"
+                            type="number"
+                            min="0"
+                            max="3000"
+                            step="100"
+                            value="0"
+                            style="
+                                display: block;
+                                width: 85px;
+                                height: 39px;
+                                margin-top: 6px;
+                            "
+                    /></label>
                 </form>
                 <div id="plot"></div>
                 <div class="presets">
-                    <button id="full">Full window</button>
+                    <button id="previous">← 10 kb</button
+                    ><button id="next">10 kb →</button
+                    ><button id="full">10 kb</button>
                     <button id="detail">400 bp</button>
-                    <button id="reload">Reload</button>
+                    <button id="wide">150 kb</button
+                    ><button id="reload">Reload</button>
                     <span id="shown"></span>
                     <strong id="status" role="status">Starting…</strong>
                 </div>
                 <div id="error" role="alert"></div>
             </section>
             <div class="foot">
+                <div>Displayed window <strong id="interval">—</strong></div>
                 <h2 id="counts">Waiting for alignments</h2>
                 <p>
                     Teal blocks align to the forward strand, orange to the
@@ -101,11 +120,11 @@
                 </dl>
                 <p>
                     Jobs <strong id="jobs">—</strong> · Typed buffers
-                    <strong id="bytes">—</strong> (excludes read names, strand
-                    and quality). Delivery includes queueing. Read and pack run
-                    once per load. Other times show the latest update through
-                    draw submission, including frame scheduling in the total.
-                    The public index is about 54 MB.
+                    <strong id="bytes">—</strong> (excludes chromosomes, read
+                    names, strand and quality). Delivery includes queueing. Read
+                    and pack run once per window. Other times show the latest
+                    update through draw submission, including frame scheduling
+                    in the total. The public index is about 54 MB.
                 </p>
             </div>
         </main>
