@@ -70,7 +70,39 @@ class MyPreprocessor(Preprocessor):
         self.example_gallery_pattern = re.compile(r'^EXAMPLE_GALLERY(?:\s+(.+))?$')
         self.snippet_pattern = re.compile(r'^SNIPPET\s+(.+)$')
 
+    def unwrapExamples(self, lines: list[str]) -> list[str]:
+        """Join wrapped paths and options before extracting page metadata."""
+        result: list[str] = []
+        index = 0
+        while index < len(lines):
+            line = lines[index]
+            index += 1
+            if line.rstrip() == 'EXAMPLE' and index < len(lines):
+                path = lines[index].strip()
+                if path.startswith(('examples/', '"examples/', "'examples/")):
+                    line = 'EXAMPLE ' + path
+                    index += 1
+
+            if self.example_pattern.match(line):
+                while index < len(lines):
+                    next_index = index
+                    if not lines[index].strip():
+                        next_index += 1
+                    if next_index == len(lines):
+                        break
+                    options = lines[next_index].split()
+                    if not options or not all(
+                        token == 'spechidden' or token.startswith(('height=', 'runtime='))
+                        for token in options
+                    ):
+                        break
+                    line += ' ' + lines[next_index].strip()
+                    index = next_index + 1
+            result.append(line)
+        return result
+
     def run(self, lines):
+        lines = self.unwrapExamples(lines)
         self.setOpenGraphDescription(lines)
 
         new_lines = []
@@ -99,12 +131,20 @@ class MyPreprocessor(Preprocessor):
             elif example_match:
                 new_lines.extend(self.getExample(example_match.group(1)))
             elif example_gallery_match:
-                item_lines = []
+                item_lines: list[str] = []
                 index += 1
                 while index < len(lines) and lines[index].strip() == '':
                     index += 1
-                while index < len(lines) and lines[index].lstrip().startswith('- '):
-                    item_lines.append(lines[index])
+                while index < len(lines):
+                    line = lines[index]
+                    text = line.strip()
+                    if text.startswith('- '):
+                        item_lines.append(text)
+                    elif item_lines and text and line.startswith((' ', '\t')):
+                        # Prettier may wrap a link label or move the filename to the next line.
+                        item_lines[-1] += ' ' + text
+                    else:
+                        break
                     index += 1
                 new_lines.extend(
                     render_example_gallery(

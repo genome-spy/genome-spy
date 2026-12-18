@@ -40,8 +40,9 @@ test("indexes all embedding pages once, with titles and published routes", () =>
             '# Home\nEXAMPLE "examples/docs/shared.json" height=200 spechidden\nEXAMPLE examples/docs/shared.json',
         "docs/grammar/index.md":
             "---\ntitle: SEO title\n---\n# Grammar #\nEXAMPLE 'examples/docs/shared.json'",
+        // Prettier can put a long path on its own line.
         "docs/grammar/details.md":
-            '---\ntitle: "Details"\n---\nEXAMPLE examples/docs/shared.json',
+            '---\ntitle: "Details"\n---\nEXAMPLE\nexamples/docs/shared.json\nheight=200',
         "docs/grammar/fenced.md": [
             "````markdown",
             "# Code heading",

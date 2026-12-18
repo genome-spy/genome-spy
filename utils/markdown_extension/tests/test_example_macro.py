@@ -31,9 +31,11 @@ class ExampleMacroTest(unittest.TestCase):
             app_example_path.parent.mkdir(parents=True)
             app_example_path.write_text('{"mark": "point"}', encoding='utf8')
 
-            lines = preprocessor.getExample(
-                'examples/app/track.json runtime=app height=200 spechidden'
-            )
+            lines = preprocessor.run([
+                'EXAMPLE examples/app/track.json',
+                'runtime=app height=200',
+                'spechidden',
+            ])
 
         html = '\n'.join(lines)
         self.assertIn('runtime="app"', html)
@@ -71,6 +73,21 @@ class ExampleMacroTest(unittest.TestCase):
             )
 
         self.assertIn('height="auto"', lines[0])
+
+    def test_wrapped_example_preserves_the_following_paragraph(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            preprocessor = self.create_preprocessor(Path(tmpdir))
+            example = 'EXAMPLE examples/docs/demo/track.json'
+            prose = ['', 'See the example above.']
+            expected = preprocessor.run([example + ' height=200', *prose])
+
+            for wrapped in (
+                [example, 'height=200'],
+                [example, '', 'height=200'],
+                ['EXAMPLE', 'examples/docs/demo/track.json', 'height=200'],
+            ):
+                with self.subTest(wrapped=wrapped):
+                    self.assertEqual(preprocessor.run([*wrapped, *prose]), expected)
 
     def test_curated_example_links_to_python_gallery(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:

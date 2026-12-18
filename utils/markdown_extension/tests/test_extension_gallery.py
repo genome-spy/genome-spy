@@ -207,7 +207,7 @@ class ExampleGalleryPreprocessorTest(unittest.TestCase):
             lines,
         )
 
-    def test_gallery_accepts_blank_line_after_macro(self):
+    def test_gallery_accepts_single_line_and_wrapped_items(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             repo_root = Path(tmpdir)
             example_dir = repo_root / "examples" / "docs" / "demo"
@@ -224,15 +224,20 @@ class ExampleGalleryPreprocessorTest(unittest.TestCase):
                     "EXAMPLE_GALLERY examples/docs/demo",
                     "",
                     "- [Demo Track](demo.md) track.json",
+                    "- [Wrapped Filename](wrapped.md)",
+                    "  track.json",
+                    "- [Long Track",
+                    "  Title](long.md) track.json",
                     "",
                     "## Next Section",
                 ]
             )
 
         html = "\n".join(lines)
-        self.assertIn('class="example-gallery"', html)
-        self.assertIn('href="demo/"', html)
-        self.assertIn("## Next Section", html)
+        self.assertEqual(html.count('class="example-gallery-card"'), 3)
+        self.assertIn('href="wrapped/"', html)
+        self.assertIn('>Long Track Title</span>', html)
+        self.assertEqual(lines[-2:], ["", "## Next Section"])
 
 
 if __name__ == "__main__":

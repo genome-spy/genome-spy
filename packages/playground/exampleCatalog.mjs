@@ -75,7 +75,13 @@ function addDocumentationReferences(entries, docsDir, siteDir) {
         const body = frontmatter
             ? markdown.slice(frontmatter[0].length)
             : markdown;
-        const lines = getUnfencedLines(body);
+        // Prettier can wrap a long example path immediately after EXAMPLE.
+        const lines = getUnfencedLines(
+            body.replace(
+                /^EXAMPLE[ \t]*\r?\n[ \t]*(?=["']?examples\/)/gm,
+                "EXAMPLE "
+            )
+        );
         const heading = lines.find((line) => /^#\s+/.test(line));
         const title = heading
             ? heading.replace(/^#\s+|\s+#+\s*$/g, "").trim()
