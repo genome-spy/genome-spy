@@ -28,7 +28,7 @@ class DocumentationTypesTest(unittest.TestCase):
         )
         self.assertEqual(links["Axis"], "/grammar/axis/#properties")
         self.assertEqual(
-            links["BigWigData"], "/grammar/data/lazy/#parameters_1"
+            links["BigWigData"], "/grammar/data/lazy/bigwig/#parameters"
         )
 
     def test_type_index_contains_all_core_types_and_links_documented_types(self):

@@ -15,8 +15,25 @@ nav = [
         { "Grammar" = "grammar/index.md" },
         { "Data Input" = [
             { "Data Input" = "grammar/data/index.md" },
-            "grammar/data/eager.md",
-            "grammar/data/lazy.md",
+            { "Eager Data Sources" = [
+                "grammar/data/eager/index.md",
+                "grammar/data/eager/loading-and-parsing.md",
+                "grammar/data/eager/genomic-formats.md",
+                "grammar/data/eager/arrow-and-parquet.md",
+            ] },
+            { "Lazy Data Sources" = [
+                "grammar/data/lazy/index.md",
+                "grammar/data/lazy/sequence.md",
+                "grammar/data/lazy/bigwig.md",
+                "grammar/data/lazy/figwig.md",
+                "grammar/data/lazy/bigbed.md",
+                "grammar/data/lazy/tabix-tsv.md",
+                "grammar/data/lazy/vcf.md",
+                "grammar/data/lazy/gff3.md",
+                "grammar/data/lazy/read-alignments.md",
+                "grammar/data/lazy/hi-c.md",
+                "grammar/data/lazy/axis-and-scale.md",
+            ] },
             "grammar/data/multi-url.md",
         ] },
         { "Transform" = [
@@ -163,12 +180,27 @@ preprocess = "scripts/prepare-llms-markdown.py"
 "Write a specification" = [
     { "grammar/index.md" = "Visualization grammar and schema-assisted editing." },
     "grammar/data/index.md",
-    "grammar/data/eager.md",
-    "grammar/data/lazy.md",
     "grammar/genomic-coordinates.md",
     "grammar/composition/index.md",
     "grammar/scale.md",
     "sample-collections/metadata-sources.md",
+]
+"Data sources" = [
+    "grammar/data/eager/index.md",
+    "grammar/data/eager/loading-and-parsing.md",
+    "grammar/data/eager/genomic-formats.md",
+    "grammar/data/eager/arrow-and-parquet.md",
+    "grammar/data/lazy/index.md",
+    "grammar/data/lazy/sequence.md",
+    "grammar/data/lazy/bigwig.md",
+    "grammar/data/lazy/figwig.md",
+    "grammar/data/lazy/bigbed.md",
+    "grammar/data/lazy/tabix-tsv.md",
+    "grammar/data/lazy/vcf.md",
+    "grammar/data/lazy/gff3.md",
+    "grammar/data/lazy/read-alignments.md",
+    "grammar/data/lazy/hi-c.md",
+    "grammar/data/lazy/axis-and-scale.md",
 ]
 "Embed and diagnose" = [
     "api/embedding.md",

@@ -3,6 +3,21 @@
 {{ super() }}
 <meta name="base_url" content="{{ base_url }}" />
 
+{% if page.meta and page.meta.fragment_redirects %}
+<script>
+  // Only the browser receives the fragment of a bookmarked URL.
+  const fragmentRedirects = {{ page.meta.fragment_redirects | tojson }};
+  function redirectMovedSection() {
+    const id = location.hash.slice(1);
+    if (Object.hasOwn(fragmentRedirects, id)) {
+      location.replace(fragmentRedirects[id]);
+    }
+  }
+  redirectMovedSection();
+  window.addEventListener("hashchange", redirectMovedSection);
+</script>
+{% endif %}
+
 {% if page.meta and page.meta.title %}
   {% set og_title = page.meta.title %}
 {% elif page.title %}

@@ -196,16 +196,15 @@ export interface UrlTemplate {
     values: Scalar[] | ExprRef;
 
     /**
-     * Field name used as the template placeholder and as the datum field
-     * attached to loaded rows.
+     * Name of the placeholder in the URL and of the row field when the
+     * source supports attaching values.
      */
     field: FieldName;
 
     /**
-     * Whether to attach the template value to each loaded datum using `field`
-     * as the datum field name. Disable this when the expanded URL identifies
-     * only a file partition and the loaded data already contains the relevant
-     * identifiers.
+     * Add the template value to each row under `field`. Disable this when the
+     * URL selects a partition and the rows already contain the identifiers.
+     * BAM, indexed FASTA and 2bit use the value only to resolve URLs.
      *
      * __Default value:__ `true`
      */
@@ -218,10 +217,9 @@ export interface UrlTemplate {
     maxValues?: number;
 
     /**
-     * Behavior when loading an expanded URL fails. The default `"error"`
-     * fails the data source. Use `"skip"` when some expanded URLs are expected
-     * to be unavailable, for example when data files for some patients have
-     * not been generated yet.
+     * With `"skip"`, an eager source skips failed downloads and a lazy source
+     * skips files it cannot open. Errors while parsing downloaded data or
+     * reading a later genomic window can still fail the request.
      *
      * __Default value:__ `"error"`
      */
@@ -448,22 +446,19 @@ export interface DebouncedData {
     debounce?: number | ExprRef;
 
     /**
-     * Debounce time for scale-domain driven data updates, in milliseconds.
-     *
-     * __Default value:__ `200`
+     * This legacy property has no effect. Set `debounce` to control the
+     * delay and `debounceMode` to choose when it applies.
      */
     debounceDomainChange?: number | ExprRef;
 
     /**
-     * The debounce mode for data updates. If set to `"domain"`, domain change
-     * events (panning and zooming) will be debounced. If set to `"window"`,
-     * the data fetches initiated by the changes to the visible window (or tile)
-     * will be debounced.  If your data is small, the `"window"` is better as
-     * it will start fetching data while the user is still panning around,
-     * resulting in a shorter perceived latency.
+     * In `"domain"` mode, each pan or zoom restarts the delay before the
+     * reader checks which data to fetch. In `"window"` mode, the reader
+     * checks immediately and delays requests for new windows. This can
+     * start a fetch while you are still panning within a window.
      *
-     * __Default value:__ `"window"`
-     *
+     * __Default value:__ `"domain"` for BAM and Tabix readers (TSV, VCF
+     * and GFF3), `"window"` for other readers with this option.
      */
     debounceMode?: "domain" | "window";
 }
@@ -584,8 +579,8 @@ export interface IndexedFastaData extends DebouncedData {
     indexUrl?: IndexUrlSourceRef;
 
     /**
-     * Size of each chunk when fetching the fasta file. Data is only fetched
-     * when the length of the visible domain smaller than the window size.
+     * Window size in bases. Fetch data when the visible span is at most
+     * this size.
      *
      * __Default value:__ `7000`
      */
@@ -765,8 +760,8 @@ export interface BigBedData extends DebouncedData {
     url: MultiUrlSourceRef;
 
     /**
-     * Size of each chunk when fetching the BigBed file. Data is only fetched
-     * when the length of the visible domain smaller than the window size.
+     * Window size in bases. Fetch data when the visible span is at most
+     * this size.
      *
      * __Default value:__ `1000000`
      */
@@ -820,10 +815,10 @@ export interface BamData extends DebouncedData {
     indexUrl?: IndexUrlSourceRef;
 
     /**
-     * Size of each chunk when fetching the BAM file. Data is only fetched
-     * when the length of the visible domain smaller than the window size.
+     * Window size in bases. Fetch data when the visible span is at most
+     * this size.
      *
-     * __Default value:__ `10000`
+     * __Default value:__ `20000`
      */
     windowSize?: number | ExprRef;
 
@@ -860,8 +855,9 @@ export interface TabixData extends DebouncedData {
     indexUrl?: IndexUrlSourceRef;
 
     /**
-     * Add a `chr` (boolean) or custom (string) prefix to the chromosome names
-     * in the Tabix file.
+     * Prefix chromosome names in the Tabix index with `"chr"` (`true`) or a
+     * custom string for region lookup. Returned records keep the names
+     * from the file.
      *
      * __Default value:__ `false`
      */
@@ -898,12 +894,9 @@ export interface TabixTsvData extends TabixData {
     columns?: string[];
 
     /**
-     * Optional type parsing for TSV fields. When omitted, field types are
-     * inferred automatically. Set to `null` to disable spec-based type
-     * inference and rely on data inference, or provide a field-to-type map to
-     * override selected columns.
-     *
-     * __Default value:__ `"auto"`
+     * Map field names to types for parsing TSV values. Omit this option or
+     * set it to `null` for automatic type inference. The first column holds
+     * the chromosome name and is always returned as a string.
      */
     parse?: Parse | null;
 }

@@ -59,5 +59,5 @@ This example combines:
 - Conditional color, opacity, and draw order to emphasize selected links.
 - [Index scales](../../grammar/scale.md#index-scale) for base-resolution tracks.
 - A multiscale contribution track that changes from bars to a Dynseq logo.
-- Eager [Parquet](../../grammar/data/eager.md#parquet) sources for compact,
+- Eager [Parquet](../../grammar/data/eager/arrow-and-parquet.md#parquet) sources for compact,
   typed browser-side data loading.

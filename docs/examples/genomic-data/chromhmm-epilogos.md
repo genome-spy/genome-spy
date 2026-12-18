@@ -55,7 +55,7 @@ frequent. States absent at that position contribute zero.
 
 ## GenomeSpy Features
 
-- [Lazy BigBed data](../../grammar/data/lazy.md#bigbed) loads the genomic window
+- [Lazy BigBed data](../../grammar/data/lazy/bigbed.md) loads the genomic window
   for both panels using HTTP byte ranges.
 - A [band scale](../../grammar/scale.md#band-and-point-scales) gives each
   biosample one row. The row order and tissue gaps come from the BigBed sample

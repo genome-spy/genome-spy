@@ -41,7 +41,7 @@ over the three-base spans.
 
 This example combines several GenomeSpy capabilities in one track:
 
-- [Lazy data sources](../../grammar/data/lazy.md) load reference sequence only
+- [Lazy data sources](../../grammar/data/lazy/sequence.md#indexed-fasta) load reference sequence only
   for the visible region.
 - [`flattenSequence`](../../grammar/transform/flatten-sequence.md) and
   [`formula`](../../grammar/transform/formula.md) turn sequence chunks into

@@ -65,7 +65,7 @@ EXAMPLE_GALLERY examples/docs/examples/generic
 ## More examples
 
 For more examples of visualizing genomic data, see
-[Lazy data sources](../grammar/data/lazy.md).
+[Lazy data sources](../grammar/data/lazy/index.md).
 
 ## Observable notebooks
 

@@ -36,7 +36,7 @@ stays independent.
 
 This example combines several GenomeSpy capabilities in one spec:
 
-- [Lazy data sources](../../grammar/data/lazy.md) load the coverage track from a
+- [Lazy data sources](../../grammar/data/lazy/index.md) load the coverage track from a
   BigWig file.
 - [Parameters](../../grammar/parameters.md) bind the minimum uniquely mapped
   reads threshold to a slider.

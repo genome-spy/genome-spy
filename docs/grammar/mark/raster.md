@@ -88,7 +88,7 @@ EXAMPLE examples/docs/grammar/mark/raster/sequence-strips.json height=135
 ### Rectangular contact map
 
 As you pan and zoom, the map loads tiles at the appropriate resolution through
-the [HiGlass data source](../data/lazy.md#higlass). The `column` and `row`
+the [HiGlass data source](../data/lazy/hi-c.md#higlass). The `column` and `row`
 dimensions map to `x` and `y` on two locus scales. The logarithmic color scale
 adapts to cells in the current viewport.
 
@@ -112,7 +112,7 @@ Bind the column dimension to `x` and the row dimension to `y`, then set
 Annotations can [share the projection](../projection.md#layered-views)
 using their own matrix coordinates.
 
-The [HiGlass data source](../data/lazy.md#triangle-track) loads tiles for the
+The [HiGlass data source](../data/lazy/hi-c.md#triangle-track) loads tiles for the
 visible part of the track.
 
 EXAMPLE examples/docs/grammar/data/lazy/higlass-triangle-track.json height=210 spechidden

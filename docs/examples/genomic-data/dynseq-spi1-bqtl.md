@@ -36,7 +36,7 @@ view focuses on the variant and motif. You can pan or zoom out across the full
 
 This example combines:
 
-- [Lazy data sources](../../grammar/data/lazy.md) for indexed FASTA and BigWig.
+- [Lazy data sources](../../grammar/data/lazy/index.md) for indexed FASTA and BigWig.
 - [`coordinateLookup`](../../grammar/transform/coordinate-lookup.md) to match
   base positions to BigWig score positions.
 - [`flattenSequence`](../../grammar/transform/flatten-sequence.md) to expand
