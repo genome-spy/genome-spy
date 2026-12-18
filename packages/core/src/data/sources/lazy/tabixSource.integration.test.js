@@ -151,6 +151,7 @@ it("replays a facet-local window across lazy files and replacement intervals", a
         data: {
             lazy: {
                 type: "tabix",
+                metadataParam: "stats",
                 // Query aliases serve the fixture as distinct physical files.
                 url: {
                     template: "intervals.tsv.gz?part={part}",
@@ -191,6 +192,11 @@ it("replays a facet-local window across lazy files and replacement intervals", a
 
     await source.requestInterval([100, 101]);
     expect(source.resultError).toBeUndefined();
+    expect(source.paramRuntime.getValue("stats")).toEqual({
+        rowCount: 2,
+        fileCount: 2,
+        windowSpan: 1,
+    });
     expect(rows()).toMatchObject([
         { part: 1, rank: 1 },
         { part: 2, rank: 2 },
@@ -198,6 +204,10 @@ it("replays a facet-local window across lazy files and replacement intervals", a
 
     await source.requestInterval([200, 201]);
     expect(rows()).toEqual([]);
+    expect(source.paramRuntime.getValue("stats")).toMatchObject({
+        rowCount: 0,
+        fileCount: 2,
+    });
     expect(source.isDataReadyForDomain({ x: [200, 201] })).toBe(true);
 
     await source.requestInterval([100, 101]);

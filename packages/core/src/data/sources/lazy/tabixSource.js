@@ -5,6 +5,8 @@ import {
 } from "../urlDescriptor.js";
 import IntervalUrlSource from "./intervalUrlSource.js";
 
+/** @typedef {Extract<import("../../../spec/data.js").LazyDataParams, {type: "tabix" | "gff3" | "vcf"}>} TabixParams */
+
 /**
  * @template T
  * @template P
@@ -22,11 +24,11 @@ export default class TabixSource extends IntervalUrlSource {
      */
 
     /**
-     * @param {import("../../../spec/data.js").TabixData} params
+     * @param {TabixParams} params
      * @param {import("../../../view/view.js").default} view
      */
     constructor(params, view) {
-        /** @type {import("../../../spec/data.js").TabixData} */
+        /** @type {TabixParams} */
         const paramsWithDefaults = {
             channel: "x",
             windowSize: 3_000_000,
@@ -164,6 +166,15 @@ export default class TabixSource extends IntervalUrlSource {
      * @param {TabixHandle[]} handles
      */
     publishInterval(featureChunksByHandle, interval, handles) {
+        const metadata =
+            !("metadataParam" in this.params) ||
+            this.params.metadataParam === undefined
+                ? undefined
+                : {
+                      rowCount: 0,
+                      fileCount: handles.length,
+                      windowSpan: interval[1] - interval[0],
+                  };
         this.reset();
         const fieldNames = this.declaredFieldNames;
         for (const [handleIndex, handle] of handles.entries()) {
@@ -171,6 +182,7 @@ export default class TabixSource extends IntervalUrlSource {
                 const [chunkHandle, data] = featureChunks[handleIndex];
                 if (chunkHandle !== handle)
                     throw new Error("Tabix feature chunks are out of order.");
+                if (metadata) metadata.rowCount += data.length;
                 return data;
             });
             this.publishFileRows(
@@ -187,7 +199,7 @@ export default class TabixSource extends IntervalUrlSource {
                 chunks
             );
         }
-        this.complete();
+        this.complete({ metadata });
     }
 
     /**

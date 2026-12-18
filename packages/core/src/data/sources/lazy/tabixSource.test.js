@@ -288,6 +288,7 @@ describe("TabixSource", () => {
         ];
         const source = new TabixTsvSource(
             {
+                type: "tabix",
                 url: ["variants/ovarian.vcf.gz", "variants/breast.vcf.gz"],
             },
             /** @type {any} */ (view)

@@ -831,6 +831,13 @@ export interface TabixTsvData extends TabixData {
     type: "tabix";
 
     /**
+     * Name a read-only parameter reporting the last published window's
+     * `rowCount` before transforms, `fileCount` (loaded files) and
+     * `windowSpan` in bp including prefetch.
+     */
+    metadataParam?: string;
+
+    /**
      * Ordered list of field names for headerless tabix TSV input.
      * If omitted, the source tries to read a commented header line from the
      * tabix file header or the first row of a plain TSV header.

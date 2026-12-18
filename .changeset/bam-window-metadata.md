@@ -8,5 +8,5 @@ Use `metadataParam` on a BAM source to adapt a view to the number of reads,
 bases and CIGAR operations in the loaded window.
 
 The read-only parameter also reports the window span in base pairs. Filters can
-use these statistics to skip expensive work on dense regions. BigBed sources can
-publish row and file counts with the loaded span.
+use these statistics to skip expensive work on dense regions. BigBed and Tabix
+TSV sources can publish row and file counts with the loaded span.
