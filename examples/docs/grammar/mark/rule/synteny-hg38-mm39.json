@@ -1,0 +1,56 @@
+{
+  "description": [
+    "Human-mouse synteny example",
+    "Each line represents a syntenic block. A downward slope indicates that the mouse interval is reversed relative to the human interval.",
+    "Ensembl Compara release 116, GRCh38 and GRCm39 (Dyer et al., 2025, https://doi.org/10.1093/nar/gkae1071). Dataset recipe at https://github.com/genome-spy/genomespy-dataset-recipes/tree/826d32eac6ccb06e4978d54cf70bd65aedb90c63/recipes/ensembl-human-mouse-synteny/"
+  ],
+
+  "title": "Human-mouse synteny",
+
+  "view": { "stroke": "lightgray" },
+
+  "data": {
+    "url": "https://data.genomespy.app/datasets/ensembl-human-mouse-synteny/v1/synteny-hg38-mm39.bedpe",
+    "format": { "type": "bedpe" }
+  },
+  "transform": [
+    {
+      "type": "formula",
+      "expr": "datum.strand1 == datum.strand2 ? datum.start2 : datum.end2",
+      "as": "mouseFrom"
+    },
+    {
+      "type": "formula",
+      "expr": "datum.strand1 == datum.strand2 ? datum.end2 : datum.start2",
+      "as": "mouseTo"
+    }
+  ],
+
+  "mark": {
+    "type": "rule",
+    "strokeCap": "round",
+    "size": 2
+  },
+
+  "encoding": {
+    "x": {
+      "chrom": "chrom1",
+      "pos": "start1",
+      "type": "locus",
+      "scale": { "type": "locus", "assembly": "hg38" },
+      "axis": { "chromGrid": true, "chromGridColor": "#bbb" },
+      "title": "Human (hg38)"
+    },
+    "x2": { "chrom": "chrom1", "pos": "end1" },
+    "y": {
+      "chrom": "chrom2",
+      "pos": "mouseFrom",
+      "type": "locus",
+      "scale": { "type": "locus", "assembly": "mm39" },
+      "axis": { "chromGrid": true, "chromGridColor": "#bbb" },
+      "title": "Mouse (mm39)"
+    },
+    "y2": { "chrom": "chrom2", "pos": "mouseTo" },
+    "color": { "field": "chrom2", "type": "nominal", "legend": null }
+  }
+}

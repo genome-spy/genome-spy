@@ -1,6 +1,31 @@
 import { test, expect } from "@playwright/test";
 
-const syntenyPath = "docs/grammar/mark/rule/synteny-hg38-mm10.json";
+const syntenyPath = "docs/grammar/mark/rule/synteny-hg38-mm39.json";
+
+test.beforeEach(async ({ page }) => {
+    // Keep documentation tests independent of the hosted Ensembl dataset.
+    await page.route(
+        "https://data.genomespy.app/**/synteny-hg38-mm39.bedpe",
+        (route) =>
+            route.fulfill({
+                contentType: "text/tab-separated-values",
+                body: "chr1\t1000\t20000000\tchr2\t2000\t18000000\t1\t.\t+\t-\n",
+            })
+    );
+});
+
+test("resolves relative data URLs from the published example root", async ({
+    page,
+}) => {
+    const data = page.waitForResponse(
+        "**/docs/example-specs/data/events.bedpe"
+    );
+    await page.goto(
+        "/?spec=/docs/example-specs/docs/grammar/data/eager/bedpe.json"
+    );
+    expect((await data).ok()).toBe(true);
+    await expect(page.locator("base-url-notice")).toHaveCount(0);
+});
 
 test("keeps documentation references through editing, reload, and example selection", async ({
     page,
@@ -25,9 +50,7 @@ test("keeps documentation references through editing, reload, and example select
         "target",
         "_blank"
     );
-    await expect(page.locator("base-url-notice")).toHaveCount(0);
 
-    // Exercise the actual data URL resolution after removing the base URL UI.
     await expect
         .poll(() =>
             page.evaluate(async () => {

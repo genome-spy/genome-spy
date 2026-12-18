@@ -1,20 +1,34 @@
 {
   "description": [
-    "Human–mouse synteny ribbons",
-    "Three blocks connect human chromosome 16q to mouse chromosome 8. The orange block runs in opposite directions. Zoom either chromosome to follow its end of each ribbon.",
-    "Synteny blocks from the Synteny Portal (http://bioinfo.konkuk.ac.kr/synteny_portal/). Cytobands from the UCSC cytoBand tables for hg38 and mm10, restricted to the displayed regions."
+    "Human–Mouse Synteny Ribbons",
+    "Three ribbons connect human chromosome 16q to mouse chromosome 8. The orange ribbon twists because its two intervals have opposite orientations. Zoom either track to follow its end of each ribbon.",
+    "Synteny blocks from Ensembl Compara release 102, GRCh38 and GRCm38 (Dyer et al., 2025, https://doi.org/10.1093/nar/gkae1071). Cytobands from the UCSC cytoBand tables for hg38 and mm10.",
+    "Dataset recipe at https://github.com/genome-spy/genomespy-dataset-recipes/tree/9038c822c8aab914c6bf416d481c23441bff7f96/recipes/ensembl-human-mouse-synteny/"
   ],
 
-  "data": { "url": "data/synteny-hg38-mm10.tsv" },
+  "data": {
+    "url": "https://data.genomespy.app/datasets/ensembl-human-mouse-synteny/v2/synteny-hg38-mm10.bedpe",
+    "format": { "type": "bedpe" }
+  },
   "transform": [
     {
       "type": "filter",
-      "expr": "datum.hg38_chrom == 'chr16' && datum.mm10_chrom == 'chr8'"
+      "expr": "datum.chrom1 == 'chr16' && datum.chrom2 == 'chr8'"
     },
     {
       "type": "formula",
-      "expr": "datum.mm10_start < datum.mm10_end ? 'Forward' : 'Reverse'",
+      "expr": "datum.strand1 == datum.strand2 ? 'Forward' : 'Reverse'",
       "as": "orientation"
+    },
+    {
+      "type": "formula",
+      "expr": "datum.orientation == 'Forward' ? datum.start2 : datum.end2",
+      "as": "mouseFrom"
+    },
+    {
+      "type": "formula",
+      "expr": "datum.orientation == 'Forward' ? datum.end2 : datum.start2",
+      "as": "mouseTo"
     }
   ],
 
@@ -47,15 +61,21 @@
     {
       "name": "human",
       "spacing": 0,
+      "params": [
+        {
+          "name": "region",
+          "value": [
+            { "chrom": "chr16", "pos": 46000000 },
+            { "chrom": "chr16", "pos": 90300000 }
+          ]
+        }
+      ],
       "resolve": { "axis": { "x": "shared" }, "scale": { "color": "shared" } },
       "scales": {
         "x": {
           "type": "locus",
           "assembly": "hg38",
-          "domain": [
-            { "chrom": "chr16", "pos": 46000000 },
-            { "chrom": "chr16", "pos": 90300000 }
-          ],
+          "domain": { "expr": "region" },
           "zoom": { "extent": "data" }
         }
       },
@@ -70,12 +90,8 @@
           "height": 8,
           "mark": "rect",
           "encoding": {
-            "x": {
-              "chrom": "hg38_chrom",
-              "pos": "hg38_start",
-              "type": "locus"
-            },
-            "x2": { "chrom": "hg38_chrom", "pos": "hg38_end" }
+            "x": { "chrom": "chrom1", "pos": "start1", "type": "locus" },
+            "x2": { "chrom": "chrom1", "pos": "end1" }
           }
         }
       ]
@@ -87,32 +103,38 @@
       "mark": { "type": "ribbon", "opacity": 0.45 },
       "encoding": {
         "x": {
-          "chrom": "hg38_chrom",
-          "pos": "hg38_start",
+          "chrom": "chrom1",
+          "pos": "start1",
           "scale": { "neighbor": "above" }
         },
-        "xEnd": { "chrom": "hg38_chrom", "pos": "hg38_end" },
+        "xEnd": { "chrom": "chrom1", "pos": "end1" },
         "x2": {
-          "chrom": "mm10_chrom",
-          "pos": "mm10_start",
+          "chrom": "chrom2",
+          "pos": "mouseFrom",
           "scale": { "neighbor": "below" }
         },
-        "x2End": { "chrom": "mm10_chrom", "pos": "mm10_end" }
+        "x2End": { "chrom": "chrom2", "pos": "mouseTo" }
       }
     },
 
     {
       "name": "mouse",
       "spacing": 0,
+      "params": [
+        {
+          "name": "region",
+          "value": [
+            { "chrom": "chr8", "pos": 84500000 },
+            { "chrom": "chr8", "pos": 124500000 }
+          ]
+        }
+      ],
       "resolve": { "axis": { "x": "shared" }, "scale": { "color": "shared" } },
       "scales": {
         "x": {
           "type": "locus",
           "assembly": "mm10",
-          "domain": [
-            { "chrom": "chr8", "pos": 84500000 },
-            { "chrom": "chr8", "pos": 124500000 }
-          ],
+          "domain": { "expr": "region" },
           "zoom": { "extent": "data" }
         }
       },
@@ -122,12 +144,8 @@
           "height": 8,
           "mark": "rect",
           "encoding": {
-            "x": {
-              "chrom": "mm10_chrom",
-              "pos": "mm10_start",
-              "type": "locus"
-            },
-            "x2": { "chrom": "mm10_chrom", "pos": "mm10_end" }
+            "x": { "chrom": "chrom2", "pos": "start2", "type": "locus" },
+            "x2": { "chrom": "chrom2", "pos": "end2" }
           }
         },
 
@@ -143,8 +161,15 @@
     "cytobands": {
       "height": 24,
       "params": [{ "name": "build", "value": "hg38" }],
-      "data": { "url": "data/synteny-cytobands.tsv" },
-      "transform": [{ "type": "filter", "expr": "datum.assembly == build" }],
+      "data": {
+        "url": "https://data.genomespy.app/datasets/ensembl-human-mouse-synteny/v2/cytobands.tsv"
+      },
+      "transform": [
+        {
+          "type": "filter",
+          "expr": "datum.assembly == build && datum.chrom == region[0].chrom && datum.start <= region[1].pos && datum.end > region[0].pos"
+        }
+      ],
       "encoding": {
         "x": { "chrom": "chrom", "pos": "start", "type": "locus" },
         "x2": { "chrom": "chrom", "pos": "end" }

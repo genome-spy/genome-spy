@@ -261,7 +261,16 @@ EXAMPLE examples/docs/genomic-data/genomic-coordinates/segment-features.json hei
 
 ### Synteny between assemblies
 
-When each locus scale specifies its own assembly, rules can connect homologous
-or syntenic segments across species.
+Each locus scale uses its own assembly. Each line pairs a human interval with
+the corresponding mouse interval. These blocks can span gaps and local
+rearrangements, so the lines cannot map individual bases between assemblies.
 
-EXAMPLE examples/docs/grammar/mark/rule/synteny-hg38-mm10.json height=450
+EXAMPLE examples/docs/grammar/mark/rule/synteny-hg38-mm39.json height=450
+
+!!! disclaimer ""
+
+    The 366 blocks on GRCh38 and GRCm39 reference chromosomes come from
+    [Ensembl Compara release 116](https://ftp.ensembl.org/pub/release-116/mysql/ensembl_compara_116/)
+    ([Dyer et al., 2025](https://doi.org/10.1093/nar/gkae1071)). The
+    [dataset recipe](https://github.com/genome-spy/genomespy-dataset-recipes/tree/826d32eac6ccb06e4978d54cf70bd65aedb90c63/recipes/ensembl-human-mouse-synteny/)
+    excluded one mouse scaffold and used zero-based, half-open coordinates.

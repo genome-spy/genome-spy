@@ -9,7 +9,8 @@ EXAMPLE examples/docs/grammar/composition/concat/synteny.json height=200
 The tracks above have independent scales. The ribbon borrows them with
 [`scale.neighbor`](../composition/concat.md#connecting-adjacent-plots). For
 genomic coordinates, use `chrom` and `pos` on each boundary and specify the
-assembly on each track's locus scale.
+assembly on each track's locus scale, as in
+[Human–Mouse Synteny Ribbons](../../examples/genomic-data/ribbon-synteny.md).
 
 ## Channels
 

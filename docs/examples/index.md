@@ -46,6 +46,8 @@ EXAMPLE_GALLERY examples/docs/examples/genomic-data
   chromhmm-epilogos.json
 - [SPI1 Binding-QTL Dynseq Track](genomic-data/dynseq-spi1-bqtl.md)
   dynseq-spi1-bqtl.json
+- [Human–Mouse Synteny Ribbons](genomic-data/ribbon-synteny.md)
+  ribbon-synteny.json
 - [Composing a Genome Browser](genomic-data/genome-browser.md)
   genome-browser.json
 

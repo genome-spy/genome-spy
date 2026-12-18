@@ -225,10 +225,18 @@ EXAMPLE examples/docs/grammar/scale/locus-scale-domain.json height=80
 
 Different positional channels can use locus scales with different assemblies.
 For example, a synteny view can use the `x` axis for human `hg38` coordinates
-and the `y` axis for mouse `mm10` coordinates by setting `scale.assembly` on
+and the `y` axis for mouse `mm39` coordinates by setting `scale.assembly` on
 each channel.
 
-EXAMPLE examples/docs/grammar/mark/rule/synteny-hg38-mm10.json height=460
+EXAMPLE examples/docs/grammar/mark/rule/synteny-hg38-mm39.json height=460
+
+!!! disclaimer ""
+
+    The 366 blocks on GRCh38 and GRCm39 reference chromosomes come from
+    [Ensembl Compara release 116](https://ftp.ensembl.org/pub/release-116/mysql/ensembl_compara_116/)
+    ([Dyer et al., 2025](https://doi.org/10.1093/nar/gkae1071)). The
+    [dataset recipe](https://github.com/genome-spy/genomespy-dataset-recipes/tree/826d32eac6ccb06e4978d54cf70bd65aedb90c63/recipes/ensembl-human-mouse-synteny/)
+    excluded one mouse scaffold and used zero-based, half-open coordinates.
 
 ## Zooming and panning
 
