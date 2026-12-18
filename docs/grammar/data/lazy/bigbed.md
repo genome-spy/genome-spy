@@ -11,6 +11,7 @@ BigBed file with an embedded index. For plain BED text, see
 Each row describes one interval. The file's AutoSQL schema determines field
 names and types. Without it, GenomeSpy uses the standard BED schema.
 Check the schema before reusing a color or label field from another track.
+For one file per sample, see [URL templates](../multi-url.md#url-templates).
 
 ## Parameters
 

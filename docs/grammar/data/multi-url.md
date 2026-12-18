@@ -1,20 +1,24 @@
 # URL Templates and Multiple Files
 
-URL templates are an advanced data input feature. Most embedded GenomeSpy
-visualizations only need a single eager or lazy data source. URL templates are
-intended for complex visual analytics workflows, especially cohort views where
-the current filtering, grouping, or sample hierarchy determines which files are
-relevant.
+Choose how the view finds its files.
 
-Common cases include one file per sample, one file per patient, or one file per
-cohort partition. Instead of loading every possible file, a visualization can
-load a bounded set of resolved URLs and attach the template value to each loaded
-row.
+| When to use it | What to put in `url` |
+| --- | --- |
+| The file list is fixed | An [array of URLs](eager/loading-and-parsing.md#loading-multiple-files) |
+| The list lives in a separate file | An eager [`urlsFromFile` manifest](eager/loading-and-parsing.md#loading-multiple-files) |
+| A sample ID or partition determines the path | A [URL template](#url-templates) |
+
+Eager URL sources, [BigWig](lazy/bigwig.md), [BigBed](lazy/bigbed.md) and
+Tabix readers ([TSV](lazy/tabix-tsv.md), [VCF](lazy/vcf.md) and
+[GFF3](lazy/gff3.md)) can load several files from an array or a template.
+[BAM](lazy/read-alignments.md), [indexed FASTA and 2bit](lazy/sequence.md)
+and [FigWig](lazy/figwig.md) accept a template that resolves to a single file.
 
 ## URL Templates
 
-A URL template expands a list of scalar values into URLs. The same value is
-substituted into the URL and attached as a row field.
+Set `field` to the name inside the braces in `template`. GenomeSpy
+substitutes each entry in `values` into the path and adds the value to the
+loaded rows. This fragment belongs inside a BigWig source.
 
 ```json title="Example: Per-sample URL template"
 {
@@ -30,28 +34,18 @@ This resolves to two files, `signals/S1.bw` and `signals/S2.bw`. Rows loaded
 from the first file receive `"sample": "S1"`, and rows loaded from the second
 file receive `"sample": "S2"`.
 
-The attached field is useful when the loaded file does not already contain the
-facet or sample identity. The attached value must not conflict with a field
-already present in the loaded data.
-
-Duplicate resolved URLs are loaded only once. Use `maxValues` to prevent
-accidental broad loading when a template is driven by interactive state. If the
-number of distinct resolved URLs exceeds `maxValues`, the source loads no data.
-This lets a visualization show a separate annotation, for example asking the
-user to filter to a smaller set of samples.
-
-If some expanded files may be unavailable, set `onLoadError` to `"skip"` to
-load the remaining files and write a warning to the browser console.
-
-The template object accepts the following properties:
+Use this field to group or facet the rows. If the field already exists, its
+value must match the template value. Set `"attach": false` when the path
+identifies a partition and the rows already carry the identifiers you need.
 
 SCHEMA UrlTemplate
 
 ## Reactive Values
 
-The `values` property may use an [expression](../expressions.md) reference. This
-is useful when the set of files is controlled by application state or
-parameters.
+The `values` property accepts an array of strings, numbers or booleans, or
+an [expression](../expressions.md) that returns such an array. When the
+parameter changes, GenomeSpy resolves the file list again. In this example,
+setting `samplesToLoad` to `["S2"]` leaves only the second sample's signal.
 
 ```json title="Example: URL template driven by a parameter"
 {
@@ -82,9 +76,8 @@ parameters.
     for App-specific parameters such as `visibleSamples` and
     `visibleSampleMetadata`.
 
-This mechanism is intended for focused sets of files, such as tens of signal
-tracks. It is not a good way to display hundreds or thousands of BigWigs at
-once.
+For hundreds of tracks, consider a single [FigWig](lazy/figwig.md) file
+to avoid opening an individual BigWig for every sample.
 
 ## Eager Files
 
@@ -109,37 +102,20 @@ row already contains the same value.
 
 ## Lazy BigWig Files
 
-BigWig templates are useful for per-sample signal data, such as ATAC-seq,
-ChIP-seq, CUT&Tag, RNA coverage, methylation signal, or other genomic signal
-tracks.
-
-```json title="Example: Per-sample BigWig signal"
-{
-  "data": {
-    "lazy": {
-      "type": "bigwig",
-      "url": {
-        "template": "coverage/{sample}.bw",
-        "values": { "expr": "samplesToLoad" },
-        "field": "sample"
-      }
-    }
-  }
-}
-```
-
-The BigWig source loads data for the current genomic interval from each resolved
-file and attaches the sample field to the returned rows.
+A [BigWig](lazy/bigwig.md) template requests the current genomic interval
+from each selected file. In the [reactive example](#reactive-values), encode
+`sample` to distinguish rows with the same genomic coordinates.
 
 ### App Example
 
-This App example defines five samples and uses `visibleSamples` to load one
-H3K27ac BigWig per visible row. The initial domain shows a ten-megabase region
-of the mm10 genome. See the [full mouse fetal-development
-example](https://genomespy.app/examples/encode-mouse-fetal-development-mm10/)
-for the complete 24-sample visualization with metadata and annotations.
-The [genomic facet example](../facet.md#genomic-tracks) displays the same five
-tracks using only Core.
+The App loads one H3K27ac BigWig per visible sample in a 10 Mb region of
+the mm10 genome. Right-click a sample label and choose **Filter** followed by
+**Retain** to keep one track. The template uses `visibleSamples` to select
+files and attaches `sampleId` to each row so the signal stays with its label.
+
+See the [full mouse fetal-development example](https://genomespy.app/examples/encode-mouse-fetal-development-mm10/)
+for 24 samples or the [genomic facet example](../facet.md#genomic-tracks)
+for the same five tracks using only Core.
 
 EXAMPLE examples/app/multi-url-bigwig.json runtime=app height=260 spechidden
 
@@ -154,8 +130,9 @@ EXAMPLE examples/app/multi-url-bigwig.json runtime=app height=260 spechidden
 
 ## Indexed Files
 
-Formats such as Tabix-backed TSV, GFF3, and VCF use an index file. Keep
-`indexUrl` as a sibling of `url`.
+For a separate index, put `indexUrl` alongside `url`. Its template reuses
+the data template's `field` and `values`. Here each sample has a compressed
+TSV file in `intervals/` and a Tabix index in `indexes/`.
 
 ```json title="Example: Tabix files with index URL template"
 {
@@ -164,28 +141,31 @@ Formats such as Tabix-backed TSV, GFF3, and VCF use an index file. Keep
       "type": "tabix",
       "url": {
         "template": "intervals/{sample}.tsv.gz",
-        "values": { "expr": "samplesToLoad" },
+        "values": ["S1", "S2"],
         "field": "sample"
       },
       "indexUrl": {
-        "template": "intervals/{sample}.tsv.gz.tbi"
+        "template": "indexes/{sample}.tsv.gz.tbi"
       }
     }
   }
 }
 ```
 
-If `indexUrl` is omitted, sources that have a default index naming convention
-use it. For example, Tabix defaults to the data URL plus `.tbi`.
+For `S1`, the reader pairs `intervals/S1.tsv.gz` with
+`indexes/S1.tsv.gz.tbi`. Omit `indexUrl` when the index lives alongside the
+data file with the default suffix. Tabix appends `.tbi`, BAM appends `.bai`
+and indexed FASTA appends `.fai`.
 
-## Current Limitations
+## Limits and missing files {#current-limitations}
 
-- The expression or `values` property must resolve to an array. Each item in
-  the array must be a scalar value.
-- Object-valued metadata templates, such as one file per patient or cancer type,
-  require additional design.
-- BigWig, BigBed, and Tabix-backed sources support multi-file lazy loading.
-- BAM and indexed FASTA should be treated as single-file sources unless their
-  docs state otherwise.
-- Loading is snapshot-based. Rows are propagated after the active set of files
-  has completed for the current request.
+GenomeSpy loads each distinct URL once. For indexed inputs, the data URL
+and index URL together identify a file pair. If the number of distinct
+inputs exceeds `maxValues`, the source loads **no rows**. For an interactive
+selection, this lets you prompt the user to narrow the selection before
+starting a large download.
+
+A load error normally fails the source. When some files may be unavailable,
+`"onLoadError": "skip"` loads the remaining files and logs a warning to the
+browser console. A skipped file contributes no rows. The active set of
+files is published together once the current request completes.
