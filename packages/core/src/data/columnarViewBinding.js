@@ -135,6 +135,14 @@ export async function initializeColumnarViewData(root, onDataFlowBuilt) {
 export default class ColumnarViewBinding {
     #graph = new Graph();
 
+    /** @internal Development hook to place fresh spans, including inserted views.
+     * @type {((bound: readonly View[])=>void) | undefined}
+     */
+    onViewsBound;
+
+    /** @type {Map<ColumnarReadout, PromiseWithResolvers<void>>} */
+    #initialWorkerWaits = new Map();
+
     /** @type {Map<Handle, {onWorkChange: (change: import("./columnar/graph.js").WorkChange) => void, onError: (error: unknown) => void}>} */
     #deferred = new Map();
 
@@ -281,6 +289,8 @@ export default class ColumnarViewBinding {
         initializeBoundViews(bound);
         this.#refreshDictionaryHints();
         onDataFlowBuilt?.(dataFlow);
+        this.onViewsBound?.(bound);
+        const attaching = !this.#initializing;
         const sources = this.#initializing
             ? this.#sources.values()
             : new Set(
@@ -312,7 +322,39 @@ export default class ColumnarViewBinding {
         this.#requestSettlement();
         this.runtime.flushNow();
         await this.runtime.whenPropagated();
+        if (attaching && this.#deferred.size) {
+            await Promise.all(
+                bound.map((view) => this.#waitForFirstResult(view))
+            );
+        }
         broadcastSubtreeDataReady(root);
+    }
+
+    /**
+     * Wait for a new eager consumer only when its input is already running.
+     * A compatible intermediate publication suffices during continuous input.
+     * @param {View} view
+     */
+    #waitForFirstResult(view) {
+        const owner = this.#views.get(view);
+        const readout = owner?.readout;
+        if (!readout || readout.completed) return;
+        if (readout.failure && this.#deferred.has(readout.failure.origin))
+            return Promise.reject(readout.failure.error);
+        if (
+            !this.#graph.hasPendingDeferredInput(owner.relation) ||
+            this.sourceDependencies(view).some(
+                (source) => "ensureViewportData" in source
+            )
+        )
+            return;
+
+        /** @type {PromiseWithResolvers<void>} */
+        const wait = Promise.withResolvers();
+        this.#initialWorkerWaits.set(readout, wait);
+        return wait.promise.finally(() =>
+            this.#initialWorkerWaits.delete(readout)
+        );
     }
 
     /** @param {Iterable<View>} views */
@@ -938,10 +980,20 @@ export default class ColumnarViewBinding {
         /** @type {Error | undefined} */
         let unhandled;
         for (const handle of result.collectors.keys()) {
+            const readout = this.#readouts.get(handle);
+            const wait =
+                this.#initialWorkerWaits.size &&
+                this.#initialWorkerWaits.get(readout);
             try {
-                this.#readouts.get(handle).notify();
+                readout.notify();
+                if (wait) {
+                    if (readout.failure) wait.reject(readout.failure.error);
+                    else if (readout.completed) wait.resolve();
+                }
             } catch (error) {
-                if (!this.#reportReadoutError(handle, error))
+                // Insertion owns its first publication, including observer failures.
+                if (wait) wait.reject(error);
+                else if (!this.#reportReadoutError(handle, error))
                     unhandled ??= error;
             }
         }
@@ -1147,7 +1199,17 @@ export default class ColumnarViewBinding {
         for (const handle of handles) {
             this.#pendingSources.delete(handle);
             this.#pendingParameters.delete(handle);
-            this.#readouts.get(handle)?.dispose();
+            const readout = this.#readouts.get(handle);
+            if (readout) {
+                this.#initialWorkerWaits
+                    .get(readout)
+                    ?.reject(
+                        new Error(
+                            "Worker-backed view disposed during insertion."
+                        )
+                    );
+                readout.dispose();
+            }
             this.#readouts.delete(handle);
             this.#transformOrigins.delete(handle);
             this.#authoredIdentifiers.delete(handle);

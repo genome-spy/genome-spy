@@ -50,6 +50,14 @@
                     <button id="clear">Clear</button>
                     <strong id="status" role="status">Loading</strong>
                 </div>
+                <div class="presets edits">
+                    <span>Depth layer</span>
+                    <button id="toggle">Remove</button>
+                    <button id="replace">Replace</button>
+                    <button id="labels">Add labels</button>
+                    <button id="move">Send behind</button>
+                    <small id="instance"></small>
+                </div>
                 <div id="error" role="alert"></div>
             </section>
             <div class="foot">
@@ -73,9 +81,10 @@
                     </div>
                 </dl>
                 <p>
-                    Each brush position gets a number. The selection total waits
-                    until both histograms match the live brush. The delay
-                    applies only to the depth worker.
+                    Each number identifies a brush position. The total waits for
+                    the visible histograms to catch up. Replace recreates the
+                    depth layer under the same name. Labels read the worker
+                    result locally.
                 </p>
             </div>
         </main>

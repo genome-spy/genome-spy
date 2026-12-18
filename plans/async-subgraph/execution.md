@@ -118,11 +118,11 @@ has its own graph handle, and each worker receives a clone.
   isolation. Local points and full distributions keep working.
 
 Use paired publication when comparing distributions for a single population.
-Keep unrelated work independent. This demo assumes fixed members and a common
-input lifetime. Before live edits, decide how a removed or suspended member
-releases its peer and how a new member joins. Before arbitrary joins, attach
-freshness to the actual dependency publications and check it at consumption. The
-current strict check lives in the demo. Core has no general join policy.
+Keep unrelated work independent. The live-edit experiment below changes the
+membership of a pair with a common input lifetime. Before arbitrary joins,
+attach freshness to the actual dependency publications and check it at
+consumption. The current strict check lives in the demo. Core has no general
+join policy.
 
 Extend the graph at the point where `#evaluate` would call `#runTransform`. Keep
 a placement record for selected handles alongside the existing node metadata. A
@@ -194,6 +194,25 @@ accepted. Test equal output resumption.
 
 ## 3. Mutate the existing graph
 
+**Checkpoint 2c.** The [live demo](../../packages/core/async-demo/histograms.js)
+uses the existing view mutation API. The depth layer owns the two worker
+operators. Its bar and label children consume the output locally. A view
+disposer stops its worker after the binding retires the output handle. Drop a
+removed member's held reply and release the survivor's reply in a microtask
+after disposal. A replacement runs independently until both readouts match the
+live brush. Subsequent gestures can use paired publication again.
+
+For newly attached eager collectors, wait for a compatible first result on an
+active primary path. Settle that wait after observer notification so an
+exception reaches insertion rollback. Continuous gestures need only produce
+progress for insertion to finish. See the
+[ownership rules](../../packages/core/docs/architecture/views-and-dataflow.md#experimental-worker-spans)
+and [journal](journal.md#checkpoint-2c-edit-a-live-histogram).
+
+The broader cases below remain design work. The prototype uses a dedicated
+worker per span. It does not extend running worker graphs, coordinate suspended
+group members, or track readiness through side inputs and produced values.
+
 Choose ordered additions and removals. The binding already attaches views to
 immutable input edges and caches dependencies for the lifetime of each relation.
 Rebuilding the whole partition would reopen sources and invalidate unrelated
@@ -233,12 +252,12 @@ caches. Do not add a general graph diff or arbitrary rewiring API.
    for transaction end, a layout pass or a future animation frame. Keep current
    root-removal and reparenting restrictions.
 
-Do not turn `whenPropagated()` into a global worker drain. Use endpoint outcome
-subscriptions with immediate state checks and cleanup on every exit. Keep
-[viewport waits](../../packages/core/src/view/dataReadiness.js) separate. A lazy
-source may require its first layout before requesting a window. Preserve
-[dataset API](../../packages/core/src/types/embedApi.d.ts) semantics. `set`,
-`setColumns` and `reset` remain synchronous.
+Do not turn `whenPropagated()` into a global worker drain. Check current
+endpoint state immediately and settle waits after notification, with cleanup on
+every exit. Keep [viewport waits](../../packages/core/src/view/dataReadiness.js)
+separate. A lazy source may require its first layout before requesting a window.
+Preserve [dataset API](../../packages/core/src/types/embedApi.d.ts) semantics.
+`set`, `setColumns` and `reset` remain synchronous.
 
 For `load`, distinguish the decode generation from the committed input revision.
 [Publication](../../packages/core/src/data/dataFlow.js) advances the generation

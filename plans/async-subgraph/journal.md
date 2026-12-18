@@ -64,7 +64,8 @@ workers finish at different times?
 
 ## Checkpoint 2b. Coordinate two histograms
 
-2026-12-18 · [Linked histograms](http://127.0.0.1:5182/histograms.html)
+2026-12-18 · [Linked histograms](http://127.0.0.1:5182/histograms.html) ·
+`556c3ba3a`
 
 **Experiment.** Drag across the penguin scatterplot with a 400 ms delay on the
 depth worker. Each worker receives its own binned input. Both selected
@@ -96,3 +97,40 @@ describe how the demo checks freshness.
 **Next question.** The pair assumes both branches stay present. In 2c, remove a
 layer while a reply is waiting, then recreate it under the same name. The
 surviving layer must keep updating and the replacement must ignore old replies.
+
+## Checkpoint 2c. Edit a live histogram
+
+2026-12-18 · [Linked histograms](http://127.0.0.1:5182/histograms.html)
+
+**Experiment.** Remove, insert, replace and reorder the depth layer with a 400
+ms delay. Add local count labels while its output is in use. The browser checks
+exercised Together, Independently and Synchronous. With workers, the depth
+instance and table counts stayed at one through label insertion and reordering.
+Removing depth left the original length worker running. Inserting and then
+replacing depth brought both depth counters to three. The original brush still
+returned the five depth counts 46, 42, 19, 15 and 4.
+
+**What worked.** The existing mutation queue supports awaited inserts inside a
+transaction. The shared input on the host survives replacement. Each inserted
+span gets a fresh output handle, even under the same view name. A controlled
+test delivered the removed layer's reply after its replacement had published.
+The new result survived. A local child could read the current worker output
+without starting a new computation.
+
+**What needed care.** A paired worker can already be waiting for the layer we
+remove. Release the surviving reply after teardown. Let a replacement publish
+independently until both histograms match the live brush. In Chromium, a
+replacement during a continuous drag left length responsive. Both histograms
+settled at 295 penguins and the next gesture advanced as a pair.
+
+**Decision.** Wait for the first compatible eager result during insertion.
+Waiting for the latest gesture could starve the mutation queue. Review caught
+another risk. A throwing observer could prevent a later readiness callback from
+running. The binding now rejects that wait during notification. Tests cover
+rollback on computation and observer failures, subsequent mutations, pending
+disposal and cleanup of the last source owner.
+
+**Limits and next question.** A new worker still needs its own binned table.
+These tests cover eager primary paths. Before BAM, review which lifecycle rules
+belong in Core, which belong to the runner, and how to keep a long-lived worker
+source when its set of consumers changes.

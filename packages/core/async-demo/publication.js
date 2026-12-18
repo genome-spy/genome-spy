@@ -1,7 +1,7 @@
 /** @typedef {import("../src/data/columnar/graph.js").Completion} Completion */
 
 /**
- * Fixed sibling spans share one brush and input lifetime. Holding both replies
+ * Paired spans share one brush and input lifetime. Holding both replies
  * also keeps the next sampling point aligned during a continuous interaction.
  * @param {symbol[]} outputs
  * @param {(batch:ReadonlyMap<symbol,Completion>)=>void} publish
@@ -19,7 +19,7 @@ export function pairReplies(outputs, publish) {
     }
 
     /** @param {symbol} output @param {Completion} reply */
-    return (output, reply) => {
+    function finish(output, reply) {
         if (stopped) return;
         if ("fatal" in reply) return stop(reply.fatal);
         waiting.set(output, reply);
@@ -49,5 +49,20 @@ export function pairReplies(outputs, publish) {
                 batch.set(handle, { request, outcome: failed.outcome });
         }
         publish(batch);
-    };
+    }
+
+    /** A removed peer cannot complete its half. Release surviving work once
+     * the binding has finished disposing the subtree.
+     * @param {symbol} removed
+     */
+    function remove(removed) {
+        stopped = true;
+        waiting.delete(removed);
+        if (waiting.size) {
+            const batch = waiting;
+            waiting = new Map();
+            globalThis.queueMicrotask(() => publish(batch));
+        }
+    }
+    return { finish, remove };
 }

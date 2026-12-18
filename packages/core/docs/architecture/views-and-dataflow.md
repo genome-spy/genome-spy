@@ -75,8 +75,8 @@ is invalidated when an offset changes.
 
 ## Dataflow graph
 
-The [operator guide](../../src/data/columnar/README.md) explains how to implement,
-bind, and test a columnar transform.
+The [operator guide](../../src/data/columnar/README.md) explains how to
+implement, bind, and test a columnar transform.
 
 - `ColumnarViewBinding` in `src/data/columnarViewBinding.js` binds a configured
   view hierarchy to a single graph. Data inheritance follows the data-parent
@@ -89,9 +89,9 @@ bind, and test a columnar transform.
 - Loaders publish pending, ready, or failed outcomes. A ready publication
   contains ordered files with row chunks or immutable column blocks and, for
   windowed sources, viewport coverage. The binding packs rows when it accepts
-  the publication. Named sources share a declaration. Other loaders can share
-  a source by identity when their data and dependencies are equivalent.
-  Authored URL expressions retain their own parameter scope.
+  the publication. Named sources share a declaration. Other loaders can share a
+  source by identity when their data and dependencies are equivalent. Authored
+  URL expressions retain their own parameter scope.
 - Explicit facet views group their input after outer transforms. Facets delimit
   logical reductions and partition-local state. A file batch denotes a physical
   input partition within a facet and retains its provenance across grouping,
@@ -141,6 +141,25 @@ bind, and test a columnar transform.
   source after its last owner leaves. Mutation preflight rejects removing a
   producer while a surviving endpoint depends on it.
 
+### Experimental worker spans
+
+The development demo uses an internal `ColumnarViewBinding.onViewsBound` hook to
+place freshly bound transforms before their first evaluation. Placement follows
+the owning view and graph handles. A move preserves these identities. Removal
+retires the handles in `disposeViews` before the view disposer closes the
+worker. Reusing the view name creates new handles, so late replies cannot reach
+the replacement. Attaching a local child to a retained output reuses its
+accepted publication.
+
+When attaching views to a running graph, a new eager readout on a deferred
+primary path waits for its first compatible publication if work is already
+running. The binding resolves the wait after readout notifications. A first
+result or observer failure rejects the insertion and triggers normal rollback.
+Disposal also releases the wait. A successful empty result counts as ready. This
+wait does not require the brush to stop, a layout pass or all workers to be
+idle. Initial launch and viewport-dependent readiness retain their own rules.
+The demo coordinates paired replies outside the graph.
+
 ## Scale domain ownership
 
 `DomainRuntime` owns the displayed domain, reset target, initial reference,
@@ -168,18 +187,18 @@ concat viewport.
 after installing all encoders. The binding uses the same accessors for domain
 extraction and invalidation and subscribes once per eligible readout. It
 suppresses inferred-domain feedback and removes subscriptions on rebind or
-disposal. App metadata needs no explicit domain refresh after
-publication. Pure functions in `domainPlanner.js` validate configured sources
-and combine domains; bootstrap and unbound `getDataDomain()` queries use the
-same readers without creating another state owner. `ScaleInstanceManager`
-normalizes candidates on a working scale, maintains categorical index mapping,
-applies properties/ranges through a graph-owned mapping operation, and mirrors
-committed domains. Mapping helpers consume the operation's stable output ref.
-External `scale.domain(value)` calls submit immediate owner updates; they do not
-bypass the commit path. `ScaleInteractionController` retains coordinate
-conversion, zoom mathematics, and validation, submitting navigation to the same
-owner. Reset uses the current configured/default target, separately from the
-initial reference and data extent.
+disposal. App metadata needs no explicit domain refresh after publication. Pure
+functions in `domainPlanner.js` validate configured sources and combine domains;
+bootstrap and unbound `getDataDomain()` queries use the same readers without
+creating another state owner. `ScaleInstanceManager` normalizes candidates on a
+working scale, maintains categorical index mapping, applies properties/ranges
+through a graph-owned mapping operation, and mirrors committed domains. Mapping
+helpers consume the operation's stable output ref. External
+`scale.domain(value)` calls submit immediate owner updates; they do not bypass
+the commit path. `ScaleInteractionController` retains coordinate conversion,
+zoom mathematics, and validation, submitting navigation to the same owner. Reset
+uses the current configured/default target, separately from the initial
+reference and data extent.
 
 Domain events describe effective display changes, including intermediate
 animation frames. Internal zoom-level and axis-tick inputs publish during domain
@@ -249,9 +268,8 @@ sessions across child and gap surfaces.
 
 ## Evolving dataflow concerns
 
-- URL loaders for Arrow IPC, Parquet, CSV, and TSV can publish decoded
-  columns. File and facet provenance must survive decoding and direct
-  rendering.
+- URL loaders for Arrow IPC, Parquet, CSV, and TSV can publish decoded columns.
+  File and facet provenance must survive decoding and direct rendering.
 - `DataSource` owns loader lifecycle and publishes file chunks or column blocks.
   The columnar graph owns downstream computation and replay.
 - Categorical domains, indexers, and encodings are order-sensitive when domains

@@ -9,7 +9,7 @@ expensive transform, a branch, or a pipeline spanning several views. Ordinary
 operators stay synchronous. Placement is optional and the same specification
 must also work entirely on the main thread.
 
-**Pause after checkpoint 2b for a hands-on review.** Each checkpoint ends with a
+**Pause after checkpoint 2c for a hands-on review.** Each checkpoint ends with a
 working browser demo, a launch command and URL, a short exercise and a
 reviewable diff. Walk through the code and the demo together before deciding
 whether to continue, revise the design or stop. Revisit the remaining
@@ -225,10 +225,30 @@ Tentative commit
 
 ## Checkpoint 2c. Edit a live histogram
 
-Add buttons to remove, insert and recreate a selected layer in its mutable
-parent. Replace it under the same name while a delayed request is pending. Move
-the brush again. The new layer must reflect the latest brush and the other
-histogram must keep updating.
+Open [Linked histograms](http://127.0.0.1:5182/histograms.html) on the same Vite
+server. Leave Together selected and increase the depth delay to 1,000 ms.
+
+1. Add labels and move the depth layer behind the full distribution and back.
+   The instance and table counters should stay fixed.
+2. Press Wide, then Remove before depth replies. Length should catch up on its
+   own. Insert depth and check that it uses the current brush.
+3. Press Clear, then Replace and change the brush again. The replacement should
+   get a fresh instance, catch up and resume paired updates. A newly created
+   depth worker receives its own copy of the binned table.
+
+**Approach.** Place new spans when the binding has wired the inserted views and
+before their first settlement. Keep the existing mutation queue and register
+each runner with its owning view. An eager inserted collector waits for its
+first compatible result, so continued gestures can advance during the
+transaction. An existing accepted result is sufficient for a local consumer.
+Test first-result failure through the ordinary insertion rollback.
+
+Make the selected depth bars a child of a mutable layer that owns the worker
+span. Insert local labels under that layer. On removal, release a surviving
+reply after teardown. Let the replacement run independently until both
+histograms show the live brush, then resume paired publication. Keep the demo
+limited to primary input paths and fixed, eager sources. Revisit arbitrary side
+inputs, lazy readiness and worker-side source reuse separately.
 
 **Build and verify.** Extend the
 [mutation suite](../../packages/core/src/view/viewMutationApi.acid.test.js) for

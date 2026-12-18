@@ -131,13 +131,14 @@ export class Graph {
         const start = this.#requireRelation(first);
         const end = this.#requireRelation(last);
         if (
-            this.#revision ||
             start.kind !== "transform" ||
             end.kind !== "transform" ||
+            start.cache ||
+            end.cache ||
             (first !== last && end.primary !== first)
         ) {
             throw new Error(
-                "Expected a fixed span of one or two transforms before settlement."
+                "Expected one or two newly bound transforms before their first evaluation."
             );
         }
 
@@ -175,6 +176,24 @@ export class Graph {
             output: last,
             result: pending,
         };
+    }
+
+    /** Does this primary path have work that can produce an initial snapshot?
+     * @param {Handle} relation
+     */
+    hasPendingDeferredInput(relation) {
+        for (const handle of this.primaryPath(relation)) {
+            const node = this.#requireRelation(handle);
+            if (
+                node.kind === "transform" &&
+                node.boundary &&
+                !("failure" in node.boundary) &&
+                node.boundary.active &&
+                node.boundary.latest
+            )
+                return true;
+        }
+        return false;
     }
 
     /** @param {Handle} input @param {string} name */

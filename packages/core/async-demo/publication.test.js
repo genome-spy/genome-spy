@@ -11,7 +11,7 @@ function request(brush) {
 test("a failed computation rejects both members and the next pair can still advance", () => {
     const [x, y] = [Symbol(), Symbol()];
     const publish = vi.fn();
-    const finish = pairReplies([x, y], publish);
+    const { finish } = pairReplies([x, y], publish);
     const brush = {};
     const failed = /** @type {const} */ ({
         status: "failed",
@@ -43,7 +43,7 @@ test("distinct brush identities stop the pair even when the bounds are equal", (
     const x = Symbol(),
         y = Symbol();
     const publish = vi.fn();
-    const finish = pairReplies([x, y], publish);
+    const { finish } = pairReplies([x, y], publish);
     for (const output of [x, y])
         finish(output, {
             request: request({ x: [1, 2] }),
@@ -54,4 +54,22 @@ test("distinct brush identities stop the pair even when the bounds are equal", (
     const [batch] = publish.mock.calls[0];
     expect(batch.get(x).fatal).toBeInstanceOf(Error);
     expect(batch.get(y).fatal).toBe(batch.get(x).fatal);
+});
+
+test("removing a slow member releases its waiting peer after teardown and retires late replies", async () => {
+    const x = Symbol(),
+        y = Symbol();
+    const publish = vi.fn();
+    const { finish, remove } = pairReplies([x, y], publish);
+    const brush = {};
+    finish(x, {
+        request: request(brush),
+        outcome: { status: "ready", table: [] },
+    });
+    remove(y);
+    expect(publish).not.toHaveBeenCalled();
+    await Promise.resolve();
+    finish(y, { fatal: new Error("retired") });
+    expect(publish).toHaveBeenCalledTimes(1);
+    expect(Array.from(publish.mock.calls[0][0].keys())).toEqual([x]);
 });
