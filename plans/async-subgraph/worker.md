@@ -1,0 +1,174 @@
+# Worker implementation
+
+Companion to the [implementation plan](async-subgraph-plan.md) and
+[execution contract](execution.md). Keep a module worker alive between updates.
+
+**First checkpoint only.** Let the development page create the worker. Install a
+fixed filter and aggregate, clone the input once, and exchange brush updates and
+count results with request IDs. Use the existing factories directly. Terminate
+the worker on disposal. The full command set below describes later experiments.
+Add extension and pruning for live edits, then window commands and packed
+transfers for BAM. Defer the package entry to checkpoint 4.
+
+## Build the same operators in each context
+
+As more operations move to the worker, split
+[columnarOperators](../../packages/core/src/data/columnarOperators.js) along its
+current responsibilities. The host resolves selection shape, facet bindings,
+assembly, spec locations, dictionary hints and parameter references. A shared
+factory constructs an ordinary operator from normalized options and local
+helpers. Use it for synchronous execution too. Do not copy the switch into the
+worker or send a `View`, `ParamRef`, closure or symbol.
+
+1. Start with `aggregate` and interval `filter`. Recreate
+   `makeSelectionTestExpression`, the empty-selection rule and numeric fast
+   path. Supply `compileExpression` to the
+   [column compiler](../../packages/core/src/data/columnar/expressions/compile.js).
+   Bind globals by local name to the resolved dependency IDs. Each new table
+   revision is sent once. A brush update normally carries just its value.
+2. Add the operations reached by the pileup, including generated ones. Normalize
+   `formula`, expression filters, `collect`, `coverage`, `stack`, `window`,
+   `pileup`, `flattenCigar`, `alignmentMismatches`, `lookup`, `flattenSequence`,
+   `identifier` and `linearizeGenomicCoordinate`. Pass the assembly map and the
+   existing-ID preservation flag explicitly. Keep
+   [axisGenome](../../packages/core/src/data/sources/lazy/axisGenomeSource.js)
+   local and ship its chromosome table once as the soft-clip lookup side input.
+3. Validate capabilities before dispatch. Direct scale helpers capture live
+   resolutions. Detect them via
+   [expression analysis](../../packages/core/src/utils/expression.js) and keep
+   those operations local. Initially keep operators with an independent
+   `ready()` predicate on the host as well. This ensures each runnable worker
+   output ends in success or failure. Host-derived scalar inputs such as
+   `minIndelLength` can cross. Leave font metrics, animation hooks, guides and
+   other unsupported services local. Explicit unsupported cuts fail at binding.
+   Do not add a generic service RPC layer or import the FUSE branch.
+
+Keep graph execution inside the existing adapters or a narrowly named worker
+adapter added to the [dependency rules](../../.dependency-cruiser.dataflow.js).
+The engine must remain free of worker globals, views, sources and renderer
+imports. Use the existing source registration mechanism in the host. A worker
+entry registers only its required readers and operator factories.
+
+## Commands and scheduling
+
+Use a private discriminated message union with a protocol version. The binding
+maps per-embed worker and partition instances, node IDs and output invocations
+back to their owners. Each worker installation has its own graph.
+
+| Direction     | Message                                                   | Effect                                                                                                                       |
+| ------------- | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Host → worker | Install or extend                                         | Ordered recipes, input IDs and requested exports. Validate references and capabilities, then acknowledge before first use.   |
+| Host → worker | Run                                                       | Supply changed input revisions, table payloads or resident keys, parameter values and requested output tickets. Settle once. |
+| Worker → host | Result                                                    | Echo instance and tickets with one outcome per requested output, including coverage and explicit error origin.               |
+| Host → worker | Prune                                                     | Remove exports and unowned handles, close last-owned readers and acknowledge cleanup.                                        |
+| Both          | Window request, progress, staged window, release or abort | Use a separate source request ID and abort signal. Keep raw reads local.                                                     |
+
+Use one active CPU invocation per partition and one replaceable set of latest
+inputs. Recompute the changes to send against the last inputs delivered to the
+worker. Never lose an earlier table update when a later brush update coalesces
+with it. Preserve structural command order. An edit that references new handles
+must be acknowledged before use. A synchronous CPU loop cannot be interrupted by
+a queued cancel message. Ignore obsolete results on receipt, including errors,
+and immediately dispatch remaining demand.
+
+Track accepted output versions separately from delivered input versions. Send
+all requested outcomes in one envelope. Keep a worker collector alive for each
+subscribed export so a later host consumer can read the current result even when
+the previous message was rejected. Preserve error name, message, node ID and
+authored [spec location](../../packages/core/src/utils/specError.js). Route
+failures through the existing binding error paths. A worker startup failure,
+message decoding error or fatal crash rejects all pending operations and waiters
+for that instance. Keep synchronous siblings live. No silent fallback or
+automatic restart.
+
+## Transfer complete logical tables
+
+Use GenomeSpy's [native tables](../../packages/core/src/data/columnar/README.md)
+as the internal contract. Build snapshots in the receiving graph. A
+[collector](../../packages/core/src/data/columnar/collector.js) contains methods
+and a graph-local revision. Avoid an Arrow dependency or a row round trip.
+
+- Initially clone small portable tables for the brush tests. Visit nested
+  columns explicitly and reject unsupported values with the input location.
+  Preserve facet keys and metadata, empty facets, file identity, root lists,
+  logical order, repeated indices and holes versus explicit undefined or null.
+  WeakMap density and ordering hints can be lost. Re-certify only proven facts.
+- For large outputs, memoize columns, dictionaries, selections and backing
+  objects across the entire envelope. Use
+  [existing column forms](../../packages/core/src/data/columnar/nestedColumns.js)
+  for dense numeric arrays, repeated labels and sparse or boolean data.
+  Normalize
+  [lazy strings](../../packages/core/src/data/columnar/lazyStringColumn.js) once
+  per shared backing. Keep the row mapping. Repeating an entire sequence for
+  each CIGAR event can multiply memory use by orders of magnitude.
+- Copy borrowed, cached and subarray storage into exact-sized owned views.
+  [Transfer](https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Transferable_objects)
+  each owned buffer once. Never detach `setColumns` input, published tables or
+  held snapshots. Do not assume a filter's view length is its backing size. Use
+  `gatherFields` to compact sparse selections when the shared storage retained
+  across outputs costs more. Compare both paths with the
+  [measured cases](investigation.md#how-expensive-is-the-pileup-boundary).
+- Test logical parity through ordinary field readers, lookup, sorting,
+  aggregates, picking and export. Include separate messages for the same input
+  and identical labels with different dictionaries. Verify stable file identity
+  where downstream operators compare files by reference. Keep live file IDs
+  scoped to the retained input revision.
+
+## Move BAM acquisition through the same boundary
+
+[SingleAxisLazySource](../../packages/core/src/data/sources/lazy/singleAxisLazySource.js)
+and
+[IntervalUrlSource](../../packages/core/src/data/sources/lazy/intervalUrlSource.js)
+already own visibility, domain observation, quantization, debounce, descriptor
+resolution, progress and cancellation. Keep these decisions on the host.
+
+1. Extract reader operations from
+   [BamSource](../../packages/core/src/data/sources/lazy/bamSource.js). Reuse
+   local open, range read and packing functions on both paths. Use the existing
+   handle cache with remote handle IDs. Resolve URLs against the document before
+   dispatch. Preserve explicit BAI, chromosome-prefix mapping, skipped
+   descriptors, requested fields and tags. Send discrete chromosome intervals
+   covering the full requested window so spanning reads survive.
+2. In the worker, use a request-local AbortController. Stage the packed
+   [source publication](../../packages/core/src/data/sources/sourcePublication.js)
+   under an opaque key. Reply with the key, request ID and candidate coverage.
+   Use the key as a versioned input for CPU work. No BAM records or dummy tables
+   cross this boundary. A local consumer of raw input needs an explicit table
+   export. Initially reject placement of a source with `metadataParam`.
+   Supporting metadata-driven expressions requires staging those values with the
+   same window and publishing them only on acceptance.
+3. Keep the candidate request active through computation. Add a remote
+   publication path alongside `#publishLoaded`, which currently writes coverage
+   before synchronous publication. Commit the key, coverage, quantized interval
+   and window size with the current outputs before notifying observers. Complete
+   loading and call `onWindowReady` only then. On abort revoke the candidate
+   immediately, even during CPU work. Gate progress and errors on the request
+   ID. Keep the last accepted input and at most one candidate per source.
+   Release both on URL invalidation or disposal and await reader closure through
+   `whenDisposed()`.
+4. Test **A → B → A**. Accept A, stage B and pan back before B's CPU reply.
+   `getChangedWindow` can skip a new request because A already covers the
+   viewport. Restore A's readiness directly if its dependencies still match,
+   otherwise run its resident table with the latest controls. Ensure changing a
+   filter during B cannot strand A in pending. Deliver a late success and
+   separately a late error for B. Neither can replace A or change its status.
+5. Start with decompression inside the dataflow worker by omitting the optional
+   [BGZF pool](../../packages/core/src/data/sources/lazy/bgzfRead.js) there. The
+   installed library's shared pool is per realm and can spawn nested workers.
+   Keep the existing synchronous baseline unchanged. Record the pool
+   configuration and compare like-for-like decompression when attributing gains.
+
+## Opt-in distribution
+
+Add a separate Core worker bootstrap export. The host owns the local module
+entry and [static worker URL](https://vite.dev/guide/features.html#web-workers).
+Keep that edge out of Core's default and minimal imports. Add an explicit
+[embed example entry](../../packages/embed-examples/vite.config.js). Check the
+[prepack rewrite](../../packages/core/scripts/prepack.mjs) and emitted JS and
+declarations in a clean consumer of the tarball. Test Vite dev and production
+under a nested base, then webpack 5, with and without the factory. Check worker
+boot, split chunks, module resolution and failure reporting. Use ES worker
+output where required. A synchronous consumer should emit no dataflow worker and
+require no worker settings. Coordinate with
+[#827](https://github.com/genome-spy/genome-spy/issues/827) without making App
+packaging a prerequisite.

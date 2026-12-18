@@ -1,6 +1,6 @@
 # Asynchronous subgraphs in GenomeSpy
 
-High-level proposal for
+Implementation proposal for
 [#782](https://github.com/genome-spy/genome-spy/issues/782).
 
 **Let the host run a connected part of the columnar dataflow asynchronously
@@ -9,196 +9,180 @@ expensive transform, a branch, or a pipeline spanning several views. Ordinary
 operators stay synchronous. Placement is optional and the same specification
 must also work entirely on the main thread.
 
-The first backend is one persistent worker. Prove that the boundary composes
-with synchronous work and survives live view edits. Then use the long-read BAM
-pileup to find out whether it keeps interaction smooth under load.
+**Build checkpoint 1, then stop for a hands-on review.** Each checkpoint ends
+with a working browser demo, a launch command and URL, a short exercise and a
+reviewable diff. Walk through the code and the demo together before deciding
+whether to continue, revise the design or stop. Revisit the remaining
+checkpoints after each review.
 
-## Three placements to prove
+| Checkpoint         | Try it                                                  | Decision                                          |
+| ------------------ | ------------------------------------------------------- | ------------------------------------------------- |
+| 1. Selected count  | Drag a brush while a real worker is busy.               | Is the boundary small enough to keep?             |
+| 2. Live histograms | Change placement and replace a layer mid-gesture.       | Can branches share inputs safely?                 |
+| 3. Long reads      | Pan and zoom through BAM loading and publication.       | Does moving the dataflow keep interaction smooth? |
+| 4. Distribution    | Run a standalone embed from a packed release candidate. | What should Core expose and support?              |
 
-The host can keep working while each enclosed group runs. Its outputs can feed
-ordinary downstream operators.
+The [investigation results](investigation.md) describe what the probes already
+established. [Execution and live views](execution.md) and
+[worker implementation](worker.md) record candidate designs and failure cases.
+The checkpoint descriptions below define what to build at each stop. Keep the
+existing synchronous path as the baseline throughout.
+
+## Checkpoint 1. Brush while a worker counts
+
+Use the
+[selection predicate example](../../examples/docs/grammar/transform/filter/selection-predicate-filter.json)
+in a development page served by
+[Core's Vite server](../../packages/core/vite.config.js). Keep controls and
+placement choices in the page. Leave the shared spec unchanged.
 
 ```text
-Within a pipeline
-  collect → [ filter by brush → aggregate ] → format count → text
-
-On one branch
-  shared input ─┬─→ points and brush
-                └─→ bin ─┬─→ full histogram
-                         └─→ [ filter by brush → aggregate ] → selected bars
-
-Across views
-  ┌─────────────────────── one worker ────────────────────────┐
-  │ BAM → decode → shared filters ┬─→ depth and support       ├─→ coverage
-  │                               └─→ lanes, blocks and bases ├─→ reads
-  └───────────────────────────────────────────────────────────┘
+source ─┬─→ points and brush
+        └─→ collect → [ filter by brush → aggregate ] → formula → text
+                         one browser worker
 ```
 
-1. In the
-   [selection predicate example](../../examples/docs/grammar/transform/filter/selection-predicate-filter.json),
-   first move only `aggregate`, then include the filter. Keep the final formula
-   local. Compare sending filtered row indices on each gesture with sending the
-   input once per revision and updating only the brush.
-2. In
-   [marginal histograms](../../examples/core/vertical-tracks/marginal-histograms.json),
-   delay the selected counts. Points, brushing and the full distribution must
-   remain usable. Confirm that shared input stays readable and the two histogram
-   instances resolve the correct fields and scoped parameters.
-3. In the
-   [NA12878 pileup](../../examples/core/lazy-data/na12878-ont-pileup.json),
-   install one graph for both tracks. Keep the shared input and intermediate
-   results in the worker. The independent zoom message and guides stay local.
+### Try it
 
-The small examples test semantics. Use a larger input to measure when
-computation justifies the cost of crossing the boundary.
+1. Switch between synchronous and worker execution. Recreating the embed on mode
+   or input-size changes is fine. Use the original data by default and offer
+   larger deterministic inputs with the same fields.
+2. Drag the brush across the points. Show pending work, completed requests and
+   discarded replies alongside the visualization. Add a 0–500 ms control to
+   delay worker completion. A timer makes late replies easy to see. Set it to
+   zero and increase the row count to exercise real computation.
+3. At 300 ms, change the brush several times before the first reply. The brush
+   must track the pointer. The count may disappear while pending. Once the final
+   reply arrives, the formula must show the latest count. An obsolete success or
+   error must never overwrite it. Repeat in synchronous mode to compare the
+   settled result.
 
-## Execution contract to investigate
+### Smallest implementation worth reviewing
 
-- **Describe the cut.** Derive a serializable plan during
-  [dataflow binding](../../packages/core/src/data/columnarViewBinding.js).
-  Follow data parents, named relations and dependencies across views. List
-  primary and side inputs, scoped values, required host services and outputs,
-  including generated transforms. Keep placement separate from operator
-  registration. Identify which cuts require extra round trips or create cycles.
-  Investigate how an embedding override can select a span inside a transform
-  list as well as a pipeline rooted at a view.
-- **Keep settlement synchronous.** Each context runs ordinary
-  [`Graph.settle()`](../../packages/core/src/data/columnar/graph.js) passes. On
-  invalidation, affected outputs become pending and independent branches can
-  publish. After settlement the host dispatches ready work and owns
-  cancellation, transport and cleanup. Coalesce obsolete viewport requests while
-  preserving
-  [debounce and replay semantics](../../packages/core/docs/architecture/reactivity.md).
-  Keep `whenPropagated()` local to synchronous propagation. Investigate how a
-  caller waits for particular asynchronous outputs.
-- **Accept current results.** In a later settlement apply input changes first.
-  Accept results and errors only for the live instance, invocation and
-  dependency revisions. Unrelated changes leave work eligible. Preserve the
-  [publication rules](https://github.com/genome-spy/genome-spy/blob/b9334ffdd5ae2fafa619c566c2398cf63d4cbbd6/plans/columnar-restart/engine-design.md#future-asynchronous-subgraphs)
-  for empty tables, failures and value outputs. `Graph.settle()` reports changes
-  since its previous pass. The host may have discarded that pass's results.
-  Compare complete replies with changes relative to the host's last accepted
-  revision per output.
-- **Separate display from readiness.** Keep gestures, live scales, ticks, labels
-  and layout on the main thread in the same frame. A pending
-  [readout](../../packages/core/src/data/columnarReadout.js) loses snapshot and
-  picking access. Investigate retaining the displayed revision for drawing and
-  picking within its coverage while dependent computations
-  [wait for fresh data](../../packages/core/src/view/dataReadiness.js). Publish
-  related domains, geometry and picking IDs together. Check ID uniqueness across
-  contexts given the
-  [allocator's module-local counter](../../packages/core/src/data/columnar/kernels/identifierAllocator.js).
+- In [ColumnarViewBinding](../../packages/core/src/data/columnarViewBinding.js)
+  use a private hook to select this fixed pair of operators. Keep both in the
+  logical graph. The development page may hardcode the placement. Keep example
+  names and transform positions out of Core.
+- Add just enough
+  [deferred publication](execution.md#2-synchronous-evaluation-with-deferred-results)
+  for one table, one scoped brush and one result. Have `Graph.settle()` mark the
+  affected output pending and return synchronously. Dispatch after the pass.
+  Feed the completion back through settlement after applying any newer inputs.
+  The existing formula, readout and text mark consume the result normally.
+- Start one persistent module worker from the page. Use the existing filter and
+  aggregate factories in a worker-local graph. Clone the portable table once per
+  revision, then send brush updates and return the small count table. Allow one
+  active request and one replaceable next request. Dispose the worker with the
+  embed. Surface failures in the demo.
+- Defer general placement, graph edits, multiple outputs, retained presentation,
+  packed buffers, BAM, packaging and public interfaces.
 
-## Mutating a live hierarchy
+### Verify and pause
 
-Preserve the [view API](../../packages/core/src/types/embedApi.d.ts) for mutable
-containers. The
-[mutation queue](../../packages/core/src/view/viewMutationApi.js) orders edits,
-but results can arrive during an edit. Track changes to an affected graph's
-structure separately from input revisions. Give each live instance an identity
-that survives reordering and cannot be reused by a replacement with the same
-name.
+Use [graph tests](../../packages/core/src/data/columnar/graph.test.js) to
+control reply order, including a completion arriving with new input. Check
+current failure, recovery, unrelated updates, disposal and a synchronous
+sibling. In the browser verify the original count sequence **3 → 16 → 0 → 3**
+from the
+[probe](investigation.md#can-ordinary-operators-run-in-another-context). Confirm
+actual worker execution, input reuse and a bounded queue. Document how to launch
+the page with `npm run dev -w @genome-spy/core` and repeat the exercise.
 
-- **Insert or reveal a consumer.** Attach to the producer's accepted input or
-  pending load without restarting it. If the consumer needs an intermediate
-  result inside the worker, decide whether to expose a new output or extend the
-  worker graph. Check when `insert()` can resolve and which failures must
-  trigger
-  [insertion rollback](../../packages/core/src/view/containerMutationHelper.js).
-- **Remove a branch.** Keep `Graph.assertCanDispose()` effective across the
-  boundary, including side inputs and published values. Invalidate removed
-  endpoints before accepting late results or errors. Release subscriptions,
-  cached data and source handles after their last owner leaves. Preserve
-  siblings and shared work.
-- **Move or batch edits.** A same-parent reorder should preserve execution state
-  when dependencies are unchanged. Respect ordered `views.transaction()` calls,
-  including awaited insertions. Investigate when worker edits can be batched
-  without making an operation wait for its own transaction to finish.
+**Stop for review**
 
-An unrelated edit must leave a pending result eligible. Compare replacing just
-the affected partition with applying ordered additions and removals to its
-running graph. Replacement simplifies coordination but can lose caches and
-reopen sources. Measure both costs on an insertion into a busy branch. Specify
-how to reject an unsupported edit before disturbing the live graph. Avoid
-imposing a global restriction on mutation.
+Trace one brush change from parameter to text. Inspect how much changed in
+Graph, the binding and the ordinary synchronous path. Can the worker be removed
+cleanly? Does the scheduler need less state? If the demo needs broad changes to
+rendering or public APIs, revisit the cut before expanding it.
 
-## Worker and packaging questions
+Tentative commit
+`chore(core): prototype a worker branch for the selected count`.
 
-Start with a host-supplied worker factory and locally registered operators. Keep
-the worker entry out of the default import graph. Resolve live views, closures
-and services in their owning context. Report unsupported dependencies at the
-authored operation. Check packed consumers in development and production
-alongside [#827](https://github.com/genome-spy/genome-spy/issues/827).
+## Checkpoint 2. Edit a live histogram
 
-Return columnar tables to downstream operators or main-thread collectors.
-Preserve logical row order, missing fields, facets and file metadata. Transfer
-only owned buffers. Shared inputs and held snapshots must remain readable.
-Compare materializing required fields with reconstructing readers for
-[lazy strings](../../packages/core/src/data/columnar/lazyStringColumn.js) that
-capture decoder functions. Measure copied bytes as well as transfer time.
+Extend the page with
+[marginal histograms](../../examples/core/vertical-tracks/marginal-histograms.json).
+Run both selected layers in the worker. Keep points, brushing and full
+distributions local.
 
-## Designs worth comparing
+```text
+shared input ─┬─→ points and brush
+              └─→ bin ─┬─→ full histogram
+                       └─→ [ filter by brush → aggregate ] → selected bars
+```
 
-- [Pekko Streams](https://pekko.apache.org/docs/pekko/current/stream/stream-flows-and-basics.html#operator-fusion)
-  groups synchronous operators between explicit async boundaries.
-  [VegaFusion](https://vegafusion.io/about/how_it_works.html) identifies the
-  datasets and signals that cross a partition. Investigate both for placement.
-- [MapLibre](https://github.com/maplibre/maplibre-gl-js/blob/main/src/source/worker.ts#L191-L232)
-  updates worker-side layers separately from source disposal.
-  [GStreamer](https://gstreamer.freedesktop.org/documentation/application-development/advanced/pipeline-manipulation.html)
-  coordinates edits with in-flight data. Where can GenomeSpy discard an obsolete
-  snapshot instead of draining a stream?
-- [Differential Dataflow](https://timelydataflow.github.io/differential-dataflow/chapter_5/chapter_5_3.html)
-  shares maintained data across new queries. Compare its reuse model with
-  [Incremental](https://blog.janestreet.com/introducing-incremental/) and
-  [Observable](https://github.com/observablehq/runtime/blob/main/README.md) for
-  changing dependencies and observer lifetimes.
-- [React Suspense](https://react.dev/reference/react/Suspense) illustrates
-  coordinated display updates while fresh results are pending.
-  [JBrowse](https://github.com/GMOD/jbrowse-components/blob/v5.0.0-rc.2/packages/product-core/src/pluginInput.ts#L40-L62)
-  documents the bundler costs of enabling workers by default.
+**Try it**
 
-## Proposed milestones
+Add buttons to remove, insert and recreate a selected layer in its mutable layer
+parent. Replace it under the same name while a delayed request is pending. Move
+the brush again. The new layer must reflect the latest brush and the other
+histogram must keep updating. Compare moving just `aggregate` with moving both
+operators. Measure how much data crosses the boundary on each gesture. Reuse the
+same operators in both placements.
 
-1. **Exercise both small placements with a controllable runner.** Check
-   synchronous siblings, downstream formulas, out-of-order results and errors,
-   simultaneous and unrelated updates, delayed replay and recovery to an empty
-   result. Record the contract in Core's dataflow notes. Tentative commit
-   `feat(core): accept asynchronous subgraph publications`.
-2. **Exercise edits while a result is pending.** Extend the
-   [mutation tests](../../packages/core/src/view/viewMutationApi.acid.test.js)
-   with shared input, failed insertion, removal and reinsertion under the same
-   name. Deliver the old reply last. Check source load counts, collector
-   identity and cleanup. Document readiness and disposal for API callers.
-   Tentative commit `feat(core): support live edits to asynchronous subgraphs`.
-3. **Run both placements and the edit cases in a real worker.** Verify output
-   parity, ownership of retained buffers and reuse across brush updates.
-   Document host setup and confirm a synchronous consumer needs no worker
-   configuration or spec migration. Tentative commit
-   `feat(core): execute selected columnar operators in a worker`.
-4. **Run one worker across the pileup views.** Separate scale observation and
-   [window scheduling](../../packages/core/src/data/sources/lazy/intervalUrlSource.js)
-   from
-   [BAM access and packing](../../packages/core/src/data/sources/lazy/bamSource.js).
-   Trace field pruning, progress, abort, handle reuse and the existing
-   [BGZF pool](../../packages/core/src/data/sources/lazy/bgzfRead.js). Supply
-   chromosome sizes for the soft-clip
-   [lookup](../../packages/core/src/data/sources/lazy/axisGenomeSource.js).
-   Document the comparison below. Tentative commit
-   `feat(core): run the BAM pileup dataflow in a worker`.
+**Build and verify**
 
-## Integration and performance criteria
+Extend the
+[binding tests](../../packages/core/src/data/columnarViewBinding.test.js) and
+[mutation suite](../../packages/core/src/view/viewMutationApi.acid.test.js) for
+[ordered additions and removals](execution.md#3-mutate-the-existing-graph). Keep
+installed identities stable on reorder and retire them on removal. Check scoped
+fields, attaching a local consumer to worker output, shared source reuse,
+awaited transactions, rollback and last-owner cleanup. Deliver the removed
+layer's reply last. Verify both bin distributions against the synchronous
+result. Record the observed ownership and readiness rules in Core's dataflow
+notes.
 
-**First prove composability.** Run the same specs with and without placement.
-Insert a synchronous consumer of an asynchronous result during a brush gesture,
-then remove and recreate it while an update is pending. Move the brush again and
-deliver the superseded result last. The new consumer must keep the latest count
-and the untouched branch must continue updating. Changing placement must require
-no changes to the transform implementations.
+**Stop for review**
 
-**Then measure the pileup.** Reproduce the baseline on the test machine. Issue
-#782 reports a median of 125 ms of processing over 12 pans. Compare the same
-long-read spec with synchronous and worker placement.
+Inspect the edits and the lifetime of a shared input. Does the same boundary
+work across view instances? Is any complexity specific to this example? Decide
+which additional edges and mutation cases deserve support before expanding the
+protocol.
+
+Tentative commit `feat(core): support live edits to worker-backed histograms`.
+
+## Checkpoint 3. Pan through the long-read pileup
+
+Open the [NA12878 pileup](../../examples/core/lazy-data/na12878-ont-pileup.json)
+with the same execution switch. Move
+[BAM acquisition](worker.md#move-bam-acquisition-through-the-same-boundary) and
+the connected graph across views into one worker. Keep viewport scheduling, the
+zoom message, scales, guides and rendering on the host.
+
+```text
+┌─────────────────────── one worker ────────────────────────┐
+│ BAM → decode → shared filters ┬─→ depth and support       ├─→ coverage
+│                               └─→ lanes, blocks and bases ├─→ reads
+└───────────────────────────────────────────────────────────┘
+```
+
+**Try it**
+
+Pan into a new window, reverse direction before it arrives, then change base
+quality and zoom through the detail thresholds. Retain the delay control to
+inspect pending frames. Turn it off for performance comparisons.
+
+**Build and verify**
+
+Start with a small region. Check generated coordinate, sort and identity
+operations and the chromosome lookup. Extend
+[BAM tests](../../packages/core/src/data/sources/lazy/bamSource.test.js) for
+cancellation, interval edges, empty loads, failure, URL replacement and cleanup.
+Test overlapping updates and discarded multi-output replies. Introduce
+[owned buffers](worker.md#transfer-complete-logical-tables) and
+[retained presentation](execution.md#4-present-a-coherent-revision) where the
+workload needs them. Compare compact and shared representations. Verify held
+snapshots, stable memory,
+[readiness](../../packages/core/src/view/dataReadiness.test.js),
+[picking identity](../../packages/core/src/view/recordIdentity.test.js) and
+export during a delayed update. Document the trace procedure and results.
+
+### Measure the pileup
+
+Reproduce the baseline on the test machine. Issue #782 reports a median of 125
+ms of processing over 12 pans. Compare the same long-read spec with synchronous
+and worker placement.
 
 - **Check reuse and missed updates.** Send `minIndelLength` only when it
   changes. Keep lane-height animation local. Change base quality after the
@@ -215,23 +199,66 @@ long-read spec with synchronous and worker placement.
   filtering with the fixed-window
   [HG002 example](../../examples/docs/examples/genomic-data/bam-read-alignments.json).
 - **Check pending frames.** Delay a result in both WebGL and WebGPU. Pan within
-  existing coverage and hover a read. Verify that ticks and labels track the
-  gesture, the tooltip matches the displayed read, and downstream computations
-  wait for fresh data. Check again when the new frame appears.
+  existing coverage, stop and hover a read before releasing the result. Verify
+  that ticks and labels track the gesture, the tooltip matches the displayed
+  read, and downstream computations wait for fresh data. Check again when the
+  new frame appears.
 - **Prove responsiveness.** Replay identical interactions on the same device and
   renderer. Test the default 200 ms BAM debounce and repeat at zero. Cross a
   loading boundary and continue panning inside the requested window. Require a
   trace showing that gestures overlap processing and publication. Separate cold
   loads from cached pans. Compare frame intervals (p95 and worst), missed
   frames, main-thread long tasks, memory and time to the first usable
-  replacement frame. Include transfer, buffer filling and upload. Set the frame
-  budget from the display refresh rate and compare against a pan over already
-  loaded data. Success requires fewer stalls during interaction and coherent
-  frames through publication. A faster worker with the same dropped frames would
-  fail this test.
+  replacement frame. Include transfer, buffer filling and upload. Use a pan over
+  already loaded data as a control. For a provisional target, let T be the
+  median idle `requestAnimationFrame` interval. Replay the same 12 pans at least
+  three times per placement after warm-up. Require fewer intervals above 2T than
+  the synchronous run, p95 at most 2T, and no new main-thread task of 50 ms or
+  more attributable to a worker reply. Report time to first usable data
+  separately so skipping updates cannot count as success. If the loaded-data
+  control already fails the frame target, isolate rendering cost before
+  attributing the result to dataflow.
 
-If receiving tables still stalls interaction, investigate worker-resident
-collectors, renderer-provided buffer builders and revision-aware asynchronous
-picking next. Keep renderer implementations separate from Core's graph. Defer
-public grammar, multiple workers and a stable interchange format. Use grouped
-FUSE later to test reuse of cached hierarchies across independent sample groups.
+**Stop for review**
+
+Inspect the trace together. Identify whether the next bottleneck is transfer,
+buffer filling, upload or rendering. If interaction still stalls, evaluate
+worker-resident collectors, renderer-provided buffer builders and asynchronous
+picking before committing to a transport API. Keep renderer implementations
+separate from Core's graph.
+
+Tentative commit `feat(core): run the BAM pileup dataflow in a worker`.
+
+## Checkpoint 4. Try the packaged embed
+
+Use the evidence from the three demos to decide which placements, host services
+and lifecycle guarantees to support. Replace the private development hook with
+an [experimental host option](execution.md#1-bind-a-logical-graph-once) only if
+justified. Keep the synchronous default and existing specs working.
+
+**Try it**
+
+Run the selected count in a clean consumer of the packed Core tarball with and
+without a worker factory. Follow the
+[distribution checks](worker.md#opt-in-distribution) for Vite and webpack. Check
+startup failures, unsupported operations and diagnostic locations. Confirm the
+default build emits no dataflow worker.
+
+**Build and verify**
+
+For the supported operations, cover side inputs, published values, delayed
+replay, URL error attribution, named data and visibility waits. Verify coherent
+reads in App and both renderers. Run focused Vitest suites with
+`--reporter=agent`, `npm run check:dataflow`, Core type and browser checks,
+minimal bundle and packed-consumer checks. Update architecture notes, embedding
+documentation and release notes for shipped behavior. Check that operator APIs,
+bookmarks and saved specs remain independent of placement.
+
+**Stop for review**
+
+Decide whether to ship, narrow the supported surface or keep the experiment on
+the branch. Treat public grammar, multiple workers and a stable interchange
+format as separate decisions. Grouped FUSE remains a candidate for testing
+independent per-group computation.
+
+Tentative commit `feat(core): expose opt-in worker execution to embedders`.
