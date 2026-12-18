@@ -4,11 +4,62 @@ import { snapshot } from "../collector.js";
 import { packRows } from "../fromRows.js";
 import { dictionaryColumn } from "../dictionaryColumn.js";
 import { materializeRows } from "../block.js";
+import { lazyStringColumn } from "../lazyStringColumn.js";
+import { listColumn, readCell } from "../nestedColumns.js";
 import { Graph } from "../graph.js";
 import { createCategoricalCoverage } from "./categoricalCoverage.js";
 import { createCollect } from "./collect.js";
 import { createFilter } from "./filter.js";
 import { createFormula } from "./formula.js";
+import { createPileup } from "./pileup.js";
+
+test("sorting interleaved reads leaves sequences and packed qualities deferred", () => {
+    const file = {};
+    let reads = 0;
+    const blocks = [0, 1].map((offset) => ({
+        file,
+        length: 64,
+        columns: {
+            pos: Float32Array.from({ length: 64 }, (_, i) => 2 * i + offset),
+            seq: lazyStringColumn(64, {
+                read(i) {
+                    reads++;
+                    return String(127 - 2 * i - offset).padStart(3, "0");
+                },
+                decodeAll() {
+                    throw Error("Unexpected bulk decoding");
+                },
+            }),
+            qual: listColumn(
+                Uint32Array.from({ length: 65 }, (_, i) => i),
+                Uint8Array.from({ length: 64 }, (_, i) => 2 * i + offset)
+            ),
+        },
+    }));
+    const sorted = createCollect({ sort: { field: "pos" } }).run(
+        [{ key: null, blocks }],
+        {},
+        {}
+    );
+    const [result] = createPileup({ start: "pos", end: "pos", spacing: 0 }).run(
+        sorted,
+        {},
+        {}
+    );
+    expect(result.blocks).toHaveLength(1);
+    const { columns } = result.blocks[0];
+    expect(columns.pos).toBeInstanceOf(Float32Array);
+    expect(reads).toBe(0);
+    expect(readCell(columns.qual, 57)).toEqual([57]);
+    // A second sort must cache keys instead of decoding on every comparison.
+    const [bySequence] = createCollect({
+        sort: { field: "seq", numeric: false },
+    }).run(sorted, {}, {});
+    expect(reads).toBeLessThanOrEqual(128);
+    expect(
+        Array.from(materializeRows(bySequence.blocks), (r) => r.pos)
+    ).toEqual(Array.from({ length: 128 }, (_, i) => 127 - i));
+});
 
 test.each([false, true])(
     "bounds the output block count when sorted batches interleave (plain first %s)",
@@ -465,7 +516,7 @@ test("coalesces sorted selections within each physical block", () => {
         {},
         {}
     );
-    expect(mixed.blocks).toHaveLength(2);
+    expect(mixed.blocks).toHaveLength(1);
     expect(Array.from(materializeRows(mixed.blocks), (row) => row.x)).toEqual([
         0, 1, 2, 3,
     ]);

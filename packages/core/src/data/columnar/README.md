@@ -80,6 +80,12 @@ enforces for Core and App.
   only when the output still satisfies them. Write a new guarantee when the
   operator establishes one that a downstream operator can use.
 
+Use `orderedOutput` in [blockRows.js](blockRows.js) when publishing rows in a
+new order. It retains a selection over shared storage and combines compatible
+rows within one file. Mixed blocks can have indexed fields that refer to
+different source columns by slot and row. Read them through the field or cell
+helpers so lazy strings and packed lists stay in their original buffers.
+
 ### Working with dictionary columns
 
 A [dictionary column](dictionaryColumn.js) stores one integer code per physical

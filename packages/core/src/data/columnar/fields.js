@@ -6,6 +6,7 @@ import { decodedStringValues, isLazyStringColumn } from "./lazyStringColumn.js";
 import {
     bindCellReader,
     hasCell,
+    isIndexed,
     isList,
     isStruct,
     readCell,
@@ -111,6 +112,7 @@ export function getDenseFlatColumn(block, name) {
             : undefined;
     }
     return column &&
+        !isIndexed(column) &&
         !isList(column) &&
         !isStruct(column) &&
         !isDictionaryColumn(column) &&
@@ -162,7 +164,11 @@ function resolveField(block, path, wrapError) {
         return bindCellReader(column);
 
     const ordinary =
-        column && !specialized && !isList(column) && !isStruct(column);
+        column &&
+        !specialized &&
+        !isIndexed(column) &&
+        !isList(column) &&
+        !isStruct(column);
     const dense = ordinary && isDenseColumn(column, block.length);
     if (ordinary && !nested.length) {
         if (dense) return (row) => column[row];
@@ -200,15 +206,10 @@ export function firstMissingCell(block, column) {
     if (isDenseColumn(column, block.length)) return;
     if (block.selection && denseColumns.get(column) === block.selection) return;
 
-    const presence =
-        isList(column) || isStruct(column) ? column.presence : column;
-    const checkOwn = presence && !isDictionaryColumn(column);
     const count = rowCount(block);
     for (let i = 0; i < count; i++) {
         const row = physicalIndex(block, i);
-        if (checkOwn ? !Object.hasOwn(presence, row) : row >= column.length) {
-            return row;
-        }
+        if (!hasCell(column, row)) return row;
     }
     if (!block.selection && count === column.length) markDenseColumn(column);
 }

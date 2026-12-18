@@ -183,3 +183,33 @@ export function gatherDictionaryColumn({ codes, dictionary, validity }, order) {
     }
     return dictionaryColumn(output, dictionary, valid);
 }
+
+/**
+ * Compare only the codes we copy. Grouping can call this once per small
+ * group, so scanning whole dictionaries here could be quadratic.
+ * @param {DictionaryColumn[]} sources
+ * @param {Uint32Array} slots
+ * @param {Uint32Array} rows
+ */
+export function combineDictionaries(sources, slots, rows) {
+    const { dictionary } = sources[0];
+    const codes = allocateDictionaryCodes(rows.length, dictionary.length);
+    /** @type {Uint8Array | undefined} */
+    let validity;
+    for (let i = 0; i < rows.length; i++) {
+        const row = rows[i];
+        const source = sources[slots[i]];
+        if (source.validity && !isValidCode(source.validity, row)) {
+            validity = invalidateCode(validity, rows.length, i);
+        } else {
+            const code = source.codes[row];
+            if (
+                source.dictionary !== dictionary &&
+                !Object.is(source.dictionary[code], dictionary[code])
+            )
+                return;
+            codes[i] = code;
+        }
+    }
+    return dictionaryColumn(codes, dictionary, validity);
+}

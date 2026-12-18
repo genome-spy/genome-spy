@@ -11,11 +11,44 @@ import {
     structColumn,
 } from "../nestedColumns.js";
 import { readRows as rows } from "../tests/fixtures.js";
+import { createCollect } from "./collect.js";
 import { createFlatten } from "./flatten.js";
 import { createProject } from "./project.js";
 
 test("rejects mismatched field and output names", () => {
     expect(() => createFlatten({ fields: ["a", "b"], as: ["x"] })).toThrow();
+});
+
+test("flatten after sorting skips absent lists and preserves repeated parents", () => {
+    const file = {};
+    const presence = new Array(2);
+    presence[0] = true;
+    const blocks = [0, 1].map((offset) => ({
+        file,
+        length: 2,
+        columns: {
+            x: [offset, offset + 2],
+            items: listColumn(Uint32Array.of(0, 2, 2), [offset, offset + 2], {
+                presence,
+            }),
+            labels: listColumn(Uint32Array.of(0, 2, 2), new Array(2)),
+        },
+    }));
+    const sorted = createCollect({ sort: { field: "x" } }).run(
+        [{ key: null, blocks }],
+        {},
+        {}
+    );
+    const result = createFlatten({
+        fields: ["items", "labels"],
+        as: ["item", "label"],
+    }).run(sorted, {}, {});
+    expect(rows(result)).toStrictEqual([
+        { x: 0, items: [0, 2], labels: new Array(2), item: 0 },
+        { x: 0, items: [0, 2], labels: new Array(2), item: 2 },
+        { x: 1, items: [1, 3], labels: new Array(2), item: 1 },
+        { x: 1, items: [1, 3], labels: new Array(2), item: 3 },
+    ]);
 });
 
 test("expands packed lists and ordinary arrays in selected parent order with null padding", () => {

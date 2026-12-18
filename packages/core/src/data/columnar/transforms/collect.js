@@ -1,10 +1,6 @@
 import { accessor, compare } from "vega-util";
-import { physicalIndex, rowCount, sharesRowStorage } from "../block.js";
-import {
-    bindSharedField,
-    hasDictionaryColumns,
-    selectOrderedRows,
-} from "../blockRows.js";
+import { physicalIndex, rowCount } from "../block.js";
+import { bindSharedField, orderedOutput } from "../blockRows.js";
 import {
     fieldPath,
     getColumn,
@@ -21,6 +17,7 @@ import {
     isLazyStringColumn,
     materializeStringBacking,
 } from "../lazyStringColumn.js";
+import { isIndexed } from "../nestedColumns.js";
 import { hasNumericOrder } from "../ordering.js";
 import { radixSortIntoLookupArray } from "../../../utils/radixSort.js";
 
@@ -71,9 +68,6 @@ function indexRows(blocks, includeOrdinals = true) {
 
     const blockAt = new Uint32Array(length);
     const indexAt = new Uint32Array(length);
-    const first = blocks[0];
-    const shared = blocks.every((block) => sharesRowStorage(first, block));
-    const hasDictionaryCandidate = !shared && blocks.some(hasDictionaryColumns);
     let offset = 0;
     for (let blockIndex = 0; blockIndex < blocks.length; blockIndex++) {
         const block = blocks[blockIndex];
@@ -94,12 +88,12 @@ function indexRows(blocks, includeOrdinals = true) {
         },
         /** @param {ArrayLike<number>} ordered */
         select(ordered) {
-            return selectOrderedRows(
-                ordered,
-                shared ? () => first : (row) => blocks[blockAt[row]],
-                (row) => indexAt[row],
-                hasDictionaryCandidate
-            );
+            const output = orderedOutput(ordered.length);
+            for (let i = 0; i < ordered.length; i++) {
+                const row = ordered[i];
+                output.add(blocks[blockAt[row]], indexAt[row]);
+            }
+            return output.finish();
         },
     };
 }
@@ -278,9 +272,15 @@ function bindSortField(path, bulk) {
     const bind = bindSharedField(path);
     return (/** @type {Block} */ block) => {
         const column = getColumn(block, path[0]);
-        if (!isLazyStringColumn(column)) return bind(block);
+        if (!isLazyStringColumn(column) && !isIndexed(column))
+            return bind(block);
 
-        if (bulk && !column.selection && rowCount(block) === block.length) {
+        if (
+            bulk &&
+            isLazyStringColumn(column) &&
+            !column.selection &&
+            rowCount(block) === block.length
+        ) {
             const values = materializeStringBacking(column);
             return (/** @type {number} */ row) => values[row];
         }
