@@ -725,6 +725,24 @@ export interface BamData extends DebouncedData {
     type: "bam";
 
     /**
+     * Name a read-only parameter in the view declaring this BAM source.
+     * For example, with `"metadataParam": "bam"`, a filter before
+     * `alignmentMismatches` can use `bam.totalBases < 2000000`.
+     *
+     * The last published window supplies `readCount` (alignment records),
+     * `totalBases` (stored sequence lengths including soft clips),
+     * `cigarOpCount` (CIGAR operations) and `windowSpan` (bp including
+     * prefetch). Counts include whole reads before any transforms.
+     * All fields start at zero. An empty window still reports its span.
+     * Loading, cancellation and failed requests preserve the previous value.
+     *
+     * Use immediate expressions for workload limits. Transitions and debounce
+     * retain their usual timing. Avoid feeding this parameter back into the
+     * source's own loading settings. Only supported on the view's main data.
+     */
+    metadataParam?: string;
+
+    /**
      * Which channel's scale domain to monitor.
      *
      * __Default value:__ `"x"`
