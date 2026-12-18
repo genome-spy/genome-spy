@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
-import { createCigarWalker, parseCigar } from "./cigarUtils.js";
+import { createCigarWalker } from "./cigarUtils.js";
 
 /**
  * @param {string} cigar
@@ -14,45 +14,16 @@ function collectOperations(cigar, start, walk = createCigarWalker()) {
 }
 
 describe("CIGAR utilities", () => {
-    test("parses CIGAR operations", () => {
-        expect(parseCigar("10M")).toEqual([{ op: "M", length: 10 }]);
-        expect(parseCigar("5S10M2I4M3D6M1S")).toEqual([
-            { op: "S", length: 5 },
-            { op: "M", length: 10 },
-            { op: "I", length: 2 },
-            { op: "M", length: 4 },
-            { op: "D", length: 3 },
-            { op: "M", length: 6 },
-            { op: "S", length: 1 },
-        ]);
-        expect(parseCigar("8M100N12M")).toEqual([
-            { op: "M", length: 8 },
-            { op: "N", length: 100 },
-            { op: "M", length: 12 },
-        ]);
-        expect(parseCigar("3H5S10M2P4M")).toEqual([
-            { op: "H", length: 3 },
-            { op: "S", length: 5 },
-            { op: "M", length: 10 },
-            { op: "P", length: 2 },
-            { op: "M", length: 4 },
-        ]);
-        expect(parseCigar("4=1X5=")).toEqual([
-            { op: "=", length: 4 },
-            { op: "X", length: 1 },
-            { op: "=", length: 5 },
-        ]);
-    });
-
     test("parses unavailable CIGAR as no operations", () => {
-        expect(parseCigar("*")).toEqual([]);
         expect(collectOperations("*", 100)).toEqual([]);
     });
 
-    test.each(["", "M10", "10Q", "10M2", "2MI", "1M0D2M"])(
+    test.each(["", "M10", "10Q", "10M2", "10M0", "2MI", "1M0D2M"])(
         "rejects malformed CIGAR string %j",
         (cigar) => {
-            expect(() => parseCigar(cigar)).toThrow(/Malformed CIGAR/);
+            expect(() => collectOperations(cigar, 100)).toThrow(
+                /Malformed CIGAR/
+            );
         }
     );
 
@@ -85,15 +56,12 @@ describe("CIGAR utilities", () => {
         ]);
     });
 
-    test("reuses a CIGAR with independent coordinates for each read", () => {
+    test("resets coordinates for each read, including hard-clipped matches", () => {
         const walk = createCigarWalker();
-        expect(collectOperations("2M1I", 10, walk)).toEqual([
-            ["M", 10, 12, 2, 0, 2, "aligned"],
-            ["I", 12, 12, 1, 2, 3, "insertion"],
-        ]);
-        expect(collectOperations("2M1I", 40, walk)).toEqual([
+        collectOperations("1H2M", 10, walk);
+        expect(collectOperations("1H2M", 40, walk)).toEqual([
+            ["H", 40, 40, 1, 0, 0, "hardClip"],
             ["M", 40, 42, 2, 0, 2, "aligned"],
-            ["I", 42, 42, 1, 2, 3, "insertion"],
         ]);
         expect(collectOperations("1D", 10, walk)).toEqual([
             ["D", 10, 11, 1, 0, 0, "deletion"],

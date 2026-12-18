@@ -1,10 +1,6 @@
 /**
  * @typedef {"M" | "I" | "D" | "N" | "S" | "H" | "P" | "=" | "X"} CigarOp
  *
- * @typedef {object} CigarOperation
- * @prop {CigarOp} op
- * @prop {number} length
- *
  * @typedef {"aligned" | "insertion" | "deletion" | "skip" | "softClip" | "hardClip" | "padding"} CigarType
  *
  * @callback EmitCigarOperation
@@ -62,52 +58,39 @@ const operationSemantics = {
     X: { consumesQuery: true, consumesReference: true, cigarType: "aligned" },
 };
 
-/**
- * Parses a SAM CIGAR string into operation-length pairs.
- *
- * @param {string} cigar
- * @returns {CigarOperation[]}
- */
-export function parseCigar(cigar) {
-    if (typeof cigar !== "string" || cigar.length == 0) {
-        throw new Error(`Malformed CIGAR string: ${JSON.stringify(cigar)}`);
-    }
-    if (cigar === "*") {
-        return [];
-    }
-
-    /** @type {CigarOperation[]} */
-    const operations = [];
-    let start = 0;
-    for (let i = 0; i < cigar.length; i++) {
-        const code = cigar.charCodeAt(i);
-        if (code >= 48 && code <= 57) continue;
-
-        const op = /** @type {CigarOp} */ (cigar[i]);
-        const length = Number(cigar.slice(start, i));
-        if (length <= 0 || !Object.hasOwn(operationSemantics, op)) {
-            throw new Error(`Malformed CIGAR string: ${cigar}`);
-        }
-        operations.push({ op, length });
-        start = i + 1;
-    }
-
-    if (start !== cigar.length) {
-        throw new Error(`Malformed CIGAR string: ${cigar}`);
-    }
-
-    return operations;
+/** @type {(CigarOperationSemantics & {op: CigarOp})[]} */
+const operations = [];
+for (const op of /** @type {CigarOp[]} */ (Object.keys(operationSemantics))) {
+    operations[op.charCodeAt(0)] = { op, ...operationSemantics[op] };
 }
 
 /**
- * Emits operation coordinates from a 0-based reference start. Each walker
- * retains the last parsed CIGAR for reuse within its input block.
+ * Check the entire string before emitting even the first operation.
+ * @param {string} cigar
+ */
+function isValidCigar(cigar) {
+    if (!operations[cigar.charCodeAt(cigar.length - 1)]) return false;
+
+    let positive = false;
+    for (let i = 0; i < cigar.length; i++) {
+        const code = cigar.charCodeAt(i);
+        if (code >= 48 && code <= 57) {
+            positive ||= code !== 48;
+        } else {
+            if (!positive || !operations[code]) return false;
+            positive = false;
+        }
+    }
+    return true;
+}
+
+/**
+ * Stream coordinates from a 0-based reference start without allocating an
+ * object per operation. Short reads often repeat a single match such as 150M.
  */
 export function createCigarWalker() {
-    let previousCigar = "*";
-
-    /** @type {CigarOperation[]} */
-    let operations = [];
+    let matchCigar = "*";
+    let matchLength = 0;
 
     /**
      * @param {string} cigar
@@ -118,24 +101,42 @@ export function createCigarWalker() {
         if (!Number.isFinite(start)) {
             throw new Error(`Invalid CIGAR start coordinate: ${start}`);
         }
-        if (cigar !== previousCigar) {
-            operations = parseCigar(cigar);
-            previousCigar = cigar;
+        if (cigar === "*") return;
+        if (cigar === matchCigar) {
+            const length = matchLength;
+            emit("M", start, start + length, length, 0, length, "aligned");
+            return;
+        }
+        if (typeof cigar !== "string" || !isValidCigar(cigar)) {
+            throw new Error(`Malformed CIGAR string: ${JSON.stringify(cigar)}`);
         }
 
         let refPos = start;
         let readPos = 0;
+        let length = 0;
+        let first = true;
+        for (let i = 0; i < cigar.length; i++) {
+            const code = cigar.charCodeAt(i);
+            if (code >= 48 && code <= 57) {
+                length = length * 10 + (code - 48);
+                continue;
+            }
 
-        for (const { op, length } of operations) {
-            const { consumesReference, consumesQuery, cigarType } =
-                operationSemantics[op];
+            const { op, consumesReference, consumesQuery, cigarType } =
+                operations[code];
+            if (first && op === "M" && i === cigar.length - 1) {
+                matchCigar = cigar;
+                matchLength = length;
+            }
+            first = false;
+
             const cigarStart = refPos;
             const readStart = readPos;
-
             if (consumesReference) refPos += length;
             if (consumesQuery) readPos += length;
 
             emit(op, cigarStart, refPos, length, readStart, readPos, cigarType);
+            length = 0;
         }
     };
 }
