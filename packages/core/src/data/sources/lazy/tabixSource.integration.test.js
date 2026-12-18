@@ -166,6 +166,15 @@ it("replays a facet-local window across lazy files and replacement intervals", a
             },
         },
         transform: [
+            {
+                type: "coordinateLookup",
+                from: {
+                    data: { lazy: { type: "tabix", url: "intervals.tsv.gz" } },
+                },
+                key: "start",
+                values: ["value"],
+                as: ["label"],
+            },
             { type: "collect", groupby: ["value"] },
             { type: "window", ops: ["row_number"], as: ["rank"] },
         ],
@@ -183,24 +192,27 @@ it("replays a facet-local window across lazy files and replacement intervals", a
         },
     });
     onTestFinished(() => view.disposeSubtree());
-    const source = context.dataFlow.dataSources.find(
-        (source) => source instanceof TabixTsvSource
-    );
-    const readout = view
+    const unit = view
         .getDescendants()
-        .find((child) => child.name === "intervals")
-        .getDataReadout();
+        .find((child) => child.name === "intervals");
+    const source = /** @type {TabixTsvSource} */ (unit.getDataSource());
+    const side = context.dataFlow.dataSources
+        .filter((input) => input instanceof TabixTsvSource)
+        .find((input) => input !== source);
+    const readout = unit.getDataReadout();
     const rows = () => Array.from(readout.getData());
 
     await source.requestInterval([100, 101]);
     expect(source.resultError).toBeUndefined();
+    // A wider lookup window shares the view but cannot overwrite its statistics.
+    await side.requestInterval([100, 202]);
     expect(source.paramRuntime.getValue("stats")).toEqual({
         rowCount: 2,
         fileCount: 2,
         windowSpan: 1,
     });
     expect(rows()).toMatchObject([
-        { part: 1, rank: 1 },
+        { part: 1, rank: 1, label: "alpha" },
         { part: 2, rank: 2 },
     ]);
 

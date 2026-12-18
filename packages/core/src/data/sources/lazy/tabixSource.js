@@ -227,7 +227,7 @@ export default class TabixSource extends IntervalUrlSource {
                 chunks
             );
         }
-        this.complete({ metadata });
+        this.completeWindow(metadata);
     }
 
     /**

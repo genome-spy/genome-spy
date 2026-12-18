@@ -130,8 +130,11 @@ test("keeps the columnar publication pending until the HiGlass window arrives", 
             undefined,
             AbortSignal.timeout(1500)
         );
-        const observed = vi.fn(() => readout.getItemCount());
-        const stop = readout.observe(() => observed());
+        /** @type {number[]} */
+        const observed = [];
+        const stop = readout.observe(() =>
+            observed.push(readout.getItemCount())
+        );
         const ids = await requestedTiles.promise;
         expect(readout.completed).toBe(false);
         const dense = Buffer.from(
@@ -159,9 +162,7 @@ test("keeps the columnar publication pending until the HiGlass window arrives", 
             tileCount: 16,
             cellCount: 64,
         });
-        expect(observed.mock.results.map((result) => result.value)).toEqual([
-            16,
-        ]);
+        expect(observed).toEqual([16]);
         const [tile] =
             /** @type {Iterable<import("../../rasterTile.js").RasterTile & {binSize: number}>} */ (
                 readout.getData()

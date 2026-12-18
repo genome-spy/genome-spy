@@ -114,3 +114,17 @@ migration is required. Verify with the existing source and binding suites.
 Run focused tests, Core type and schema checks, dataflow boundaries and release
 checks. Review the combined change independently, especially cancellation,
 atomicity, side inputs, and cost for opted-out sources.
+
+## Verification
+
+All six milestones are complete, with separate commits for TSV, GFF3 and VCF.
+The combined source and binding suites passed, including a wider coordinate
+lookup sharing the primary view, an immediate derived filter over mirrored
+HiGlass tiles, and cached Hi-C windows after a failed normalization change. Core
+type, schema, dataflow and release checks passed. The generated schema exposes
+the option on all nine supported formats including BAM.
+
+Independent review identified a compatibility issue for custom loaders. The
+positional `DataSource.complete(false, error)` contract is preserved. Lazy
+sources use `completeWindow` to supply optional metadata to the same
+transaction. The BigWig reduction level remains deferred as planned.

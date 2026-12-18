@@ -230,7 +230,7 @@ test("custom sources publish successful completion without feature-specific conf
     expect(initial).toEqual([2]);
 
     source.reset();
-    source.complete({ successful: false });
+    source.complete(false);
     expect(view.paramRuntime.getValue("positions")).toBe(initial);
 });
 

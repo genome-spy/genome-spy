@@ -200,19 +200,26 @@ export default class DataSource {
     }
 
     /**
-     * Publish the staged files or the loader failure.
-     * @param {object} [options]
-     * @param {boolean} [options.successful]
-     * @param {unknown} [options.error]
-     * @param {boolean} [options.encodeCategories] Whether Core may encode hinted string columns.
-     * @param {import("./sourceMetadata.js").SourceMetadata} [options.metadata]
+     * @protected
+     * @param {import("./sourceMetadata.js").SourceMetadata} [metadata]
      */
-    complete({
+    completeWindow(metadata) {
+        this.complete(true, undefined, undefined, metadata);
+    }
+
+    /**
+     * Publish the staged files or the loader failure.
+     * @param {boolean} [successful]
+     * @param {unknown} [error]
+     * @param {boolean} [encodeCategories] Whether Core may encode hinted string columns.
+     * @param {import("./sourceMetadata.js").SourceMetadata} [metadata]
+     */
+    complete(
         successful = true,
         error,
         encodeCategories = this.supportsDictionaryEncoding,
-        metadata,
-    } = {}) {
+        metadata
+    ) {
         this.completed = true;
         this.resultError = error;
         if (!this.#submit) return;

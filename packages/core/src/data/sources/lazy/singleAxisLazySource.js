@@ -156,7 +156,7 @@ export default class SingleAxisLazySource extends DataSource {
     async load() {
         // Dummy initialization cycle. TODO: Figure out why this is needed.
         this.reset();
-        this.complete({ successful: false });
+        this.complete(false);
     }
 
     /**
@@ -166,7 +166,7 @@ export default class SingleAxisLazySource extends DataSource {
     invalidateData() {
         this._lastLoadedDomain = undefined;
         this.reset();
-        this.complete({ successful: false });
+        this.complete(false);
     }
 
     /**
@@ -202,7 +202,7 @@ export default class SingleAxisLazySource extends DataSource {
             this.acceptColumnBlock(file, data);
         }
 
-        this.complete({ metadata });
+        this.completeWindow(metadata);
     }
 
     /**

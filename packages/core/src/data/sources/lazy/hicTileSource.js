@@ -302,7 +302,7 @@ export default class HicTileSource extends DataSource {
                 }
             }
             this.#publishedKey = window.key;
-            this.complete({ metadata });
+            this.completeWindow(metadata);
             this.setLoadingStatus("complete");
         } catch (error) {
             if (
