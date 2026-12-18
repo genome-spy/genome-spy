@@ -165,41 +165,25 @@ export function bindDictionaryField({ codes, dictionary, validity }) {
         : (/** @type {number} */ row) => dictionary[codes[row]];
 }
 
-/** @param {DictionaryColumn} column @param {ArrayLike<number>} order */
-export function gatherDictionaryColumn({ codes, dictionary, validity }, order) {
-    const Codes = /** @type {new (length: number) => DictionaryCodes} */ (
-        codes.constructor
-    );
-    const output = new Codes(order.length);
-    /** @type {Uint8Array | undefined} */
-    let valid;
-    for (let i = 0; i < order.length; i++) {
-        const row = order[i];
-        if (row < 0 || (validity && !isValidCode(validity, row))) {
-            valid = invalidateCode(valid, order.length, i);
-        } else {
-            output[i] = codes[row];
-        }
-    }
-    return dictionaryColumn(output, dictionary, valid);
-}
-
 /**
  * Compare only the codes we copy. Grouping can call this once per small
  * group, so scanning whole dictionaries here could be quadratic.
  * @param {DictionaryColumn[]} sources
- * @param {Uint32Array} slots
- * @param {Uint32Array} rows
+ * @param {ArrayLike<number>} rows
+ * @param {Uint32Array} [slots] Omitted when gathering one source.
  */
-export function combineDictionaries(sources, slots, rows) {
+export function gatherDictionaryColumn(sources, rows, slots) {
     const { dictionary } = sources[0];
     const codes = allocateDictionaryCodes(rows.length, dictionary.length);
     /** @type {Uint8Array | undefined} */
     let validity;
     for (let i = 0; i < rows.length; i++) {
         const row = rows[i];
-        const source = sources[slots[i]];
-        if (source.validity && !isValidCode(source.validity, row)) {
+        const source = sources[slots ? slots[i] : 0];
+        if (
+            row < 0 ||
+            (source.validity && !isValidCode(source.validity, row))
+        ) {
             validity = invalidateCode(validity, rows.length, i);
         } else {
             const code = source.codes[row];

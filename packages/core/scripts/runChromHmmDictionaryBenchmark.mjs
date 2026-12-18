@@ -7,7 +7,11 @@ import { join } from "node:path";
 import { BigBed } from "@gmod/bbi";
 import BED from "@gmod/bed";
 import { LocalFile } from "generic-filehandle2";
-import { materializeRows, rowCount } from "../src/data/columnar/block.js";
+import {
+    mapBlocks,
+    materializeRows,
+    rowCount,
+} from "../src/data/columnar/block.js";
 import { dictionaryColumn } from "../src/data/columnar/dictionaryColumn.js";
 import { getContiguousGroups } from "../src/data/columnar/ordering.js";
 import { createAggregate } from "../src/data/columnar/transforms/aggregate.js";
@@ -148,13 +152,7 @@ const share = createMergeFacets({ field: "start" });
 const merge = {
     run(table, parameters) {
         return share.run(
-            table.map((f) => ({
-                ...f,
-                blocks: f.blocks.map((b) => ({
-                    ...b,
-                    columns: { ...b.columns },
-                })),
-            })),
+            mapBlocks(table, (b) => ({ ...b, columns: { ...b.columns } })),
             parameters
         );
     },

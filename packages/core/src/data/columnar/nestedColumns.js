@@ -1,6 +1,5 @@
 import {
     bindDictionaryField,
-    combineDictionaries,
     gatherDictionaryColumn,
     isDictionaryColumn,
     isValidCode,
@@ -61,13 +60,7 @@ export function composeColumns(
         slots[i] = indices.get(column);
         rows[i] = row;
     }
-    return {
-        kind: "indexed",
-        length: rows.length,
-        sources: Array.from(indices.keys()),
-        slots,
-        rows,
-    };
+    return indexedColumn(Array.from(indices.keys()), slots, rows);
 }
 
 /**
@@ -82,7 +75,7 @@ export function combineColumns(sources, slots, rows) {
     const first = sources[0];
     const length = rows.length;
     if (sources.every(isDictionaryColumn)) {
-        const encoded = combineDictionaries(sources, slots, rows);
+        const encoded = gatherDictionaryColumn(sources, rows, slots);
         if (encoded) return encoded;
     }
     if (
@@ -106,14 +99,13 @@ export function combineColumns(sources, slots, rows) {
         }
         return values;
     }
+    return indexedColumn(sources, slots, rows);
+}
+
+/** @param {Column[]} sources @param {Uint32Array} slots @param {Uint32Array} rows @returns {Indexed} */
+function indexedColumn(sources, slots, rows) {
     if (sources.some(isIndexed)) return composeColumns(sources, slots, rows);
-    return /** @type {Indexed} */ ({
-        kind: "indexed",
-        length,
-        sources,
-        slots,
-        rows,
-    });
+    return { kind: "indexed", length: rows.length, sources, slots, rows };
 }
 
 /**
@@ -177,6 +169,22 @@ export function isList(column) {
 /** @param {Column} column @returns {column is Struct} */
 export function isStruct(column) {
     return /** @type {Struct | undefined} */ (column)?.kind === "struct";
+}
+
+/** @param {Column} column @param {string} name @returns {Column | undefined} */
+export function structField(column, name) {
+    if (isIndexed(column)) {
+        const fields = column.sources.map((source) =>
+            structField(source, name)
+        );
+        if (fields.every((field) => field !== undefined))
+            return indexedColumn(fields, column.slots, column.rows);
+    } else if (
+        isStruct(column) &&
+        !column.presence &&
+        Object.hasOwn(column.fields, name)
+    )
+        return column.fields[name];
 }
 
 /**
@@ -320,7 +328,7 @@ export function gatherColumn(column, order, missingAsUndefined = false) {
         return composeColumns([column], undefined, order, missingAsUndefined);
     if (isLazyStringColumn(column)) return gatherLazyStrings(column, order);
     if (isDictionaryColumn(column))
-        return gatherDictionaryColumn(column, order);
+        return gatherDictionaryColumn([column], order);
     if (isList(column) || isStruct(column)) {
         /** @type {(true | null | undefined)[] | undefined} */
         let presence;

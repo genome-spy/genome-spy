@@ -10,6 +10,7 @@ import {
     isList,
     isStruct,
     readCell,
+    structField,
 } from "./nestedColumns.js";
 
 /** @typedef {import("./block.js").Block} Block */
@@ -248,13 +249,8 @@ export function requireColumn(block, path) {
 export function findColumnPath(block, path) {
     let column = getColumn(block, path[0]);
     for (let i = 1; i < path.length; i++) {
-        if (
-            !isStruct(column) ||
-            column.presence ||
-            !Object.hasOwn(column.fields, path[i])
-        )
-            return;
-        column = column.fields[path[i]];
+        column = structField(column, path[i]);
+        if (!column) return;
     }
     // A missing nested property can inherit from Object.prototype.
     if (

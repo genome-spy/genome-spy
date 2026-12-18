@@ -31,7 +31,9 @@ test("flatten after sorting skips absent lists and preserves repeated parents", 
             items: listColumn(Uint32Array.of(0, 2, 2), [offset, offset + 2], {
                 presence,
             }),
-            labels: listColumn(Uint32Array.of(0, 2, 2), new Array(2)),
+            meta: structColumn(2, {
+                labels: listColumn(Uint32Array.of(0, 2, 2), new Array(2)),
+            }),
         },
     }));
     const sorted = createCollect({ sort: { field: "x" } }).run(
@@ -40,14 +42,14 @@ test("flatten after sorting skips absent lists and preserves repeated parents", 
         {}
     );
     const result = createFlatten({
-        fields: ["items", "labels"],
+        fields: ["items", "meta.labels"],
         as: ["item", "label"],
     }).run(sorted, {}, {});
     expect(rows(result)).toStrictEqual([
-        { x: 0, items: [0, 2], labels: new Array(2), item: 0 },
-        { x: 0, items: [0, 2], labels: new Array(2), item: 2 },
-        { x: 1, items: [1, 3], labels: new Array(2), item: 1 },
-        { x: 1, items: [1, 3], labels: new Array(2), item: 3 },
+        { x: 0, items: [0, 2], meta: { labels: new Array(2) }, item: 0 },
+        { x: 0, items: [0, 2], meta: { labels: new Array(2) }, item: 2 },
+        { x: 1, items: [1, 3], meta: { labels: new Array(2) }, item: 1 },
+        { x: 1, items: [1, 3], meta: { labels: new Array(2) }, item: 3 },
     ]);
 });
 

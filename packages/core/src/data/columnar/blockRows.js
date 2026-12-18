@@ -73,6 +73,23 @@ export function bindBlockRowField(path) {
     return (/** @type {BlockRow} */ { block, index }) => bind(block)(index);
 }
 
+/** @param {Block} first @param {Block} next */
+function canCombine(first, next) {
+    if (
+        first.file === undefined ||
+        first.file !== next.file ||
+        first.root ||
+        next.root
+    )
+        return false;
+    const names = Object.keys(first.columns);
+    const other = Object.keys(next.columns);
+    return (
+        names.length === other.length &&
+        names.every((name, i) => name === other[i])
+    );
+}
+
 /**
  * Publish physical rows in the order supplied by a sort, sample or merge.
  * Selections over shared storage only need row indices. When sources mix,
@@ -88,7 +105,7 @@ export function orderedOutput(length) {
     const output = [];
     /** @type {Block[]} */
     const sources = [];
-    /** @type {Map<Columns, number>} */
+    /** @type {Map<Block, number>} */
     const indices = new Map();
     let start = 0;
     let end = 0;
@@ -122,41 +139,23 @@ export function orderedOutput(length) {
     }
 
     /** @param {Block} block */
-    function sourceIndex(block) {
+    function register(block) {
         const first = sources[0];
-        if (!first) return sources.push(block) - 1;
-        if (sharesRowStorage(first, block)) return 0;
-
-        if (
-            first.file !== undefined &&
-            first.file === block.file &&
-            !first.root &&
-            !block.root
-        ) {
-            const known = indices.get(block.columns);
-            if (known !== undefined) return known;
-            const names = Object.keys(first.columns);
-            const other = Object.keys(block.columns);
-            if (
-                names.length === other.length &&
-                names.every((name, i) => name === other[i])
-            ) {
-                // The first source already has slot zero in a fresh buffer.
-                slots ??= new Uint32Array(length);
-                const slot = sources.push(block) - 1;
-                indices.set(block.columns, slot);
-                return slot;
-            }
+        if (first) {
+            if (sharesRowStorage(first, block)) return 0;
+            if (canCombine(first, block)) slots ??= new Uint32Array(length);
+            else publish();
         }
-        publish();
+        const slot = sources.length;
         sources.push(block);
-        return 0;
+        indices.set(block, slot);
+        return slot;
     }
 
     return {
         /** @param {Block} block @param {number} row */
         add(block, row) {
-            const slot = sourceIndex(block);
+            const slot = indices.get(block) ?? register(block);
             if (slots) slots[end] = slot;
             rows[end++] = row;
         },

@@ -34,3 +34,21 @@ and memory retained by small selections. Keep the new representation local to
 column helpers. Verify that selectors compose, file boundaries still survive,
 and numeric sorting leaves unrelated strings untouched. Test different source
 layouts and monitor allocation costs before widening scope.
+
+## Results
+
+Both milestones are complete. Review exposed two places where a second operation
+could undo the benefits of the shared selection. Check dictionary compatibility
+only at copied codes, and follow packed children directly through indexed
+records. Flatten preserves absent parents and sparse children.
+
+On the local seven-batch UMAP input, the median time for two numeric sorts of
+815,777 rows fell from 938 ms to 100 ms over five warmed runs. Retained heap
+plus ArrayBuffers fell from 319 to 107 MiB. A subsequent group by cell type took
+2.9 ms versus 2.3 ms. CPU sampling guided the consolidation of dictionary
+gathers and the change to check compatibility when registering a new block.
+
+The tiled BAM replay matched five layers across three windows. Sorting 60,243
+deletions with packed qualities emitted one block and read no sequences. Keep
+single-window publication in BAM. It remained faster in the headless replay.
+Eager Arrow consolidation and tile caching remain out of scope.

@@ -76,37 +76,28 @@ function expansion(block, path) {
     const order = [];
     /** @type {number[]} */
     const slots = [];
-    /** @type {import("../nestedColumns.js").List | undefined} */
-    let list;
-    let slot = 0;
-    let parent = 0;
-    let size = 0;
-    /** @type {ArrayLike<unknown>} */
-    let array;
-
     return {
-        /** @param {number} row */
-        select(row) {
-            slot = indexed ? indexed.slots[row] : 0;
-            parent = indexed ? indexed.rows[row] : row;
+        /** @param {number} row @param {number} [limit] */
+        expand(row, limit) {
+            const slot = indexed ? indexed.slots[row] : 0;
             const source = indexed ? indexed.sources[slot] : column;
-            list = isList(source) ? source : undefined;
-            if (list) size = listSize(list, parent);
-            else {
-                array = read(row);
-                size = array?.length ?? 0;
-            }
-            return size;
-        },
-        /** @param {number} child */
-        append(child) {
-            if (indexed) slots.push(slot);
-            if (list) {
-                order.push(child < size ? listIndex(list, parent, child) : -1);
+            if (isList(source)) {
+                const parent = indexed ? indexed.rows[row] : row;
+                const size = listSize(source, parent);
+                limit ??= size;
+                for (let i = 0; i < limit; i++)
+                    order.push(i < size ? listIndex(source, parent, i) : -1);
             } else {
-                if (indexed) order.push(values.length);
-                values.push(child < size ? array[child] : null);
+                const array = read(row);
+                const size = array?.length ?? 0;
+                limit ??= size;
+                for (let i = 0; i < limit; i++) {
+                    if (indexed) order.push(values.length);
+                    values.push(i < size ? array[i] : null);
+                }
             }
+            if (indexed) for (let i = 0; i < limit; i++) slots.push(slot);
+            return limit;
         },
         finish() {
             if (indexed) {
@@ -156,13 +147,12 @@ export function createFlatten(
                 const childIndices = index ? [] : undefined;
                 for (let i = 0, count = rowCount(block); i < count; i++) {
                     const row = physicalIndex(block, i);
-                    const size = inputs[0].select(row);
+                    const size = inputs[0].expand(row);
                     for (let field = 1; field < inputs.length; field++)
-                        inputs[field].select(row);
+                        inputs[field].expand(row, size);
                     for (let child = 0; child < size; child++) {
                         parentRows.push(row);
                         childIndices?.push(child);
-                        for (const input of inputs) input.append(child);
                     }
                 }
                 const additions = Object.fromEntries(
