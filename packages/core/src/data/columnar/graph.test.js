@@ -313,3 +313,39 @@ test("disposal retires a pending branch and preserves the shared input", () => {
     ).toBe(0);
     expect(graph.read(sibling).status).toBe("ready");
 });
+
+test("a reply received during suspension is consumed when demand resumes", () => {
+    const { graph, result, request, value, brush } = deferredBranch();
+    const suspendedEndpoints = new Set([result]);
+    graph.settle({
+        suspendedEndpoints,
+        completion: { request, outcome: input(10) },
+    });
+    const changed = graph.settle({
+        suspendedEndpoints,
+        parameters: new Map([[brush, 2]]),
+    });
+    expect(changed.work).toBeUndefined();
+    const resumed = graph.settle();
+    expect(value()).toBe(10);
+    expect(resumed.work.start.parameter.value).toBe(2);
+});
+
+test("a stopped runner fails its branch without stranding the queue or blocking siblings", () => {
+    const { graph, result, request, brush, source, sibling } = deferredBranch();
+    graph.settle({ parameters: new Map([[brush, 2]]) });
+    const fatal = new Error("worker stopped");
+    expect(graph.settle({ completion: { fatal } }).work).toEqual({
+        pending: 0,
+    });
+    const after = graph.settle({
+        sources: new Map([[source, input(3)]]),
+        completion: { request, outcome: input(10) },
+    });
+    expect(after.work).toBeUndefined();
+    expect(after.collectors.get(sibling).status).toBe("ready");
+    expect(graph.read(result)).toMatchObject({
+        status: "failed",
+        error: fatal,
+    });
+});

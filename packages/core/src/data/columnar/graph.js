@@ -20,15 +20,16 @@ import { snapshot } from "./collector.js";
 /** @typedef {Readonly<{status: "ready", snapshot: Snapshot}> | Failure | typeof pending} CollectorState */
 /** @typedef {Readonly<{publication: PublishedValue} & ({status: "ready"} | Failure | typeof pending)>} ValueState */
 /** @typedef {Readonly<{input: Publication, parameter: ParameterValue}>} DeferredRequest */
-/** @typedef {{request: DeferredRequest, outcome: Exclude<SourceUpdate, typeof pending>}} Completion */
-/** @typedef {{primary: Handle, parameter: Handle, output: Handle, active?: DeferredRequest, latest?: DeferredRequest, result: Result}} Boundary */
+/** @typedef {Exclude<SourceUpdate, typeof pending>} Outcome */
+/** @typedef {{request: DeferredRequest, outcome: Outcome} | {fatal: unknown}} Completion */
+/** @typedef {{primary: Handle, parameter: Handle, output: Handle, active?: DeferredRequest, latest?: DeferredRequest, reply?: Outcome, result: Result} | {output: Handle, failure: Failure}} Boundary */
 /** @typedef {{start?: DeferredRequest, pending: number}} WorkChange */
 /** @typedef {Readonly<{work?: WorkChange, collectors: ReadonlyMap<Handle, CollectorState>, values: ReadonlyMap<Handle, ValueState>, replays: ReadonlyMap<Handle, number | null>}>} Settlement */
 /** @typedef {{kind: "source", result: Result}} Source */
 /** @typedef {{value: unknown}} ParameterValue */
 /** @typedef {{revision: number, parameters: ParameterValue[]}} PendingReplay */
 /** @typedef {{kind: "transform", primary: Handle, operator: Operator, parameters: [string, Handle][], sides: [string, Handle][], deferred?: {pending?: PendingReplay}, cache?: {dependencies: unknown[], result: Result}}} Transform */
-/** @typedef {{completion?: Completion, work?: WorkChange, results: Map<Handle, Result>, revision: number, replayRequests?: ReadonlyMap<Handle, number>, suspendedEndpoints?: ReadonlySet<Handle>, replays: Map<Handle, number | null>}} Evaluation */
+/** @typedef {{work?: WorkChange, results: Map<Handle, Result>, revision: number, replayRequests?: ReadonlyMap<Handle, number>, suspendedEndpoints?: ReadonlySet<Handle>, replays: Map<Handle, number | null>}} Evaluation */
 
 const pending = Object.freeze(/** @type {const} */ ({ status: "pending" }));
 
@@ -208,7 +209,12 @@ export class Graph {
     *debugNodes() {
         for (const [handle, node] of this.#relations) {
             const result =
-                node.kind === "source" ? node.result : node.cache?.result;
+                node.kind === "source"
+                    ? node.result
+                    : this.#boundary?.output === handle &&
+                        "result" in this.#boundary
+                      ? this.#boundary.result
+                      : node.cache?.result;
             yield {
                 handle,
                 identity: node,
@@ -320,13 +326,32 @@ export class Graph {
         const results = new Map();
         /** @type {Evaluation} */
         const evaluation = {
-            completion,
             results,
             revision,
             replayRequests,
             suspendedEndpoints,
             replays: new Map(),
         };
+
+        // Match replies independently of demand. A suspended collector may
+        // not pull this relation until a later pass.
+        const boundary = this.#boundary;
+        if (completion && boundary && !("failure" in boundary)) {
+            if ("fatal" in completion) {
+                this.#boundary = {
+                    output: boundary.output,
+                    failure: failed(
+                        boundary.output,
+                        completion.fatal,
+                        revision
+                    ),
+                };
+                evaluation.work = { pending: 0 };
+            } else if (completion.request === boundary.active) {
+                boundary.reply = completion.outcome;
+            }
+        }
+
         /** @type {Map<Handle, CollectorState>} */
         const changed = new Map();
         for (const [handle, endpoint] of this.#collectors) {
@@ -461,10 +486,12 @@ export class Graph {
      * @returns {Result}
      */
     #evaluateDeferred(boundary, evaluation) {
+        if ("failure" in boundary) return boundary.failure;
+
         const input = this.#evaluate(boundary.primary, evaluation);
         const parameter = this.#parameters.get(boundary.parameter);
-        const { active, latest } = boundary;
-        const { completion, revision } = evaluation;
+        const { active, latest, reply } = boundary;
+        const { revision } = evaluation;
 
         if (input.status !== "ready") {
             boundary.latest = undefined;
@@ -475,26 +502,24 @@ export class Graph {
                 boundary.result = pending;
         }
 
-        // Match the actual dispatch, even if a newer brush arrived in this pass.
-        const finished = active && completion?.request === active;
-        if (finished) {
+        if (reply) {
             boundary.active = undefined;
-            const { outcome } = completion;
-            if (active.input === input && outcome.status === "ready") {
-                boundary.result = { ...outcome, revision };
+            boundary.reply = undefined;
+            if (active.input === input && reply.status === "ready") {
+                boundary.result = { ...reply, revision };
             } else if (
                 active === boundary.latest &&
-                outcome.status === "failed"
+                reply.status === "failed"
             ) {
                 boundary.result = failed(
                     boundary.output,
-                    outcome.error,
+                    reply.error,
                     revision
                 );
             }
         }
 
-        if (finished || latest !== boundary.latest) {
+        if (reply || latest !== boundary.latest) {
             const next = boundary.latest;
             if (boundary.active) {
                 evaluation.work = { pending: next ? 2 : 1 };

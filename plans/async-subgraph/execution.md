@@ -86,7 +86,10 @@ not infer execution from layout ancestry or serialize callbacks into JSON.
 published result separately. Parameter changes can coalesce. A successful
 completion for the same table advances local descendants while the next request
 runs. No readout changes are needed for this isolated branch. A new table, even
-with identical rows, breaks continuity.
+with identical rows, breaks continuity in this prototype. The next cut needs to
+distinguish a derived selection from a new source revision. Track source
+identity and selection revision separately. Verify that the inputs really differ
+only in selection before allowing progressive publication.
 
 **Before composing branches**, test a consumer that depends on both a worker
 result and the live brush. Avoid evaluating a join as if the two inputs came
@@ -130,6 +133,11 @@ through `#publicationLoads` for later domain failures. Verify the source
 generation before reporting a processing error. Test a delayed failure on one
 URL-fed branch while its sibling succeeds, then replace the URL and deliver the
 old error. It must leave the new load untouched.
+
+A completion can arrive while no collector observes its output. Keep at most one
+matching reply until demand resumes and recheck the inputs then. Retire that
+reply with its output. A fatal transport failure retires the active and waiting
+work together. Keep the affected branch failed until disposal.
 
 **Publication groups.** Within a partition, group runnable outputs affected by
 the same changed input. Merge overlapping groups. A new BAM window changes

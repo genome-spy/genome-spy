@@ -135,8 +135,8 @@ export async function initializeColumnarViewData(root, onDataFlowBuilt) {
 export default class ColumnarViewBinding {
     #graph = new Graph();
 
-    /** @type {((change: import("./columnar/graph.js").WorkChange) => void) | undefined} */
-    #onWorkChange;
+    /** @type {{output: Handle, onWorkChange: (change: import("./columnar/graph.js").WorkChange) => void, onError: (error: unknown) => void} | undefined} */
+    #deferred;
 
     /** @type {import("./columnar/graph.js").Completion | undefined} */
     #completion;
@@ -200,10 +200,11 @@ export default class ColumnarViewBinding {
      * @param {Handle} first
      * @param {Handle} last
      * @param {(change: import("./columnar/graph.js").WorkChange) => void} onWorkChange
+     * @param {(error: unknown) => void} onError
      */
-    defer(first, last, onWorkChange) {
+    defer(first, last, onWorkChange, onError) {
         this.#graph.defer(first, last);
-        this.#onWorkChange = onWorkChange;
+        this.#deferred = { output: last, onWorkChange, onError };
         return (
             /** @type {import("./columnar/graph.js").Completion} */ completion
         ) => {
@@ -878,8 +879,6 @@ export default class ColumnarViewBinding {
                 ? this.#initializingEndpoints
                 : undefined,
         });
-        if (result.work) this.#onWorkChange(result.work);
-
         /** @type {Set<Handle> | undefined} */
         let loads;
         for (const [handle, update] of sources) {
@@ -931,6 +930,16 @@ export default class ColumnarViewBinding {
                     unhandled ??= error;
             }
         }
+        if (result.work) {
+            try {
+                this.#deferred.onWorkChange(result.work);
+            } catch (fatal) {
+                // A failed send must not abort publication of synchronous siblings.
+                this.#completion = { fatal };
+                this.#requestSettlement();
+            }
+        }
+
         for (const outcomes of [result.collectors, result.values]) {
             for (const state of outcomes.values()) {
                 if (state.status !== "failed") continue;
@@ -940,6 +949,10 @@ export default class ColumnarViewBinding {
                     state.error,
                     this.#transformOrigins.get(state.origin)?.location
                 );
+                if (state.origin === this.#deferred?.output) {
+                    this.#deferred.onError(error);
+                    continue;
+                }
                 const load =
                     loads && this.#processingSource(state.origin, loads);
                 if (load)
@@ -1099,6 +1112,8 @@ export default class ColumnarViewBinding {
         if (!removed.size) return;
         const handles = this.#handlesForDisposal(removed);
         this.#graph.dispose(handles);
+        if (this.#deferred && handles.has(this.#deferred.output))
+            this.#deferred = undefined;
         for (const view of removed) {
             const owner = this.#views.get(view);
             if (!owner) continue;

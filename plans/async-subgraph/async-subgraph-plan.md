@@ -146,6 +146,13 @@ histogram must keep updating. Compare moving just `aggregate` with moving both
 operators. Measure how much data crosses the boundary on each gesture. Reuse the
 same operators in both placements.
 
+**First check the input identity rule from 1b.** Moving only the aggregate
+leaves the filter on the host. Each brush then creates a new primary table.
+Applying the current replacement rule unchanged would blank the histogram and
+starve publication again. Track which source publication a selection came from
+separately from its row indices. Allow progress for compatible selections of the
+same source. A source swap must still reject earlier work.
+
 **Build and verify**
 
 Extend the
@@ -155,9 +162,11 @@ Extend the
 installed identities stable on reorder and retire them on removal. Check scoped
 fields, attaching a local consumer to worker output, shared source reuse,
 awaited transactions, rollback and last-owner cleanup. Deliver the removed
-layer's reply last. Verify both bin distributions against the synchronous
-result. Record the observed ownership and readiness rules in Core's dataflow
-notes.
+layer's reply last. Suspend and resume its only consumer during a reply. Drag
+continuously with both placements, then replace the source while a request is
+active. Check for intermediate bars and compare both final distributions against
+the synchronous result. Record the observed ownership and readiness rules in
+Core's dataflow notes.
 
 **Stop for review**
 

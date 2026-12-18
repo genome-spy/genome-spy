@@ -48,16 +48,14 @@ function startWorker(binding) {
     const complete = binding.defer(
         filter.handle,
         aggregate.handle,
-        onWorkChange
+        onWorkChange,
+        report
     );
-    const worker = new Worker(new URL("./countWorker.js", import.meta.url), {
-        type: "module",
-    });
+    /** @type {Worker} */
+    let worker;
 
     /** @type {Request | undefined} */
     let active;
-    /** @type {Error | undefined} */
-    let failure;
     let sentRevision = -1;
     let sent = 0;
     let completed = 0;
@@ -65,18 +63,23 @@ function startWorker(binding) {
 
     /** @param {import("../src/data/columnar/graph.js").WorkChange} change */
     function onWorkChange({ start, pending }) {
-        if (failure) throw failure;
         if (start) {
             active = start;
             const { input, parameter } = start;
             const sendTable = input.revision !== sentRevision;
-            worker.postMessage({
-                filter: sent === 0 ? filter.params : undefined,
-                aggregate: sent === 0 ? aggregate.params : undefined,
-                table: sendTable ? input.table : undefined,
-                brush: parameter.value,
-                delay: delay.valueAsNumber,
-            });
+            try {
+                worker ??= createWorker();
+                worker.postMessage({
+                    filter: sent === 0 ? filter.params : undefined,
+                    aggregate: sent === 0 ? aggregate.params : undefined,
+                    table: sendTable ? input.table : undefined,
+                    brush: parameter.value,
+                    delay: delay.valueAsNumber,
+                });
+            } catch (error) {
+                dispose();
+                throw error;
+            }
             sentRevision = input.revision;
             if (sendTable) sent++;
         }
@@ -86,46 +89,71 @@ function startWorker(binding) {
         el("status").textContent = pending ? "Counting…" : "Ready";
     }
 
-    worker.onmessage = ({ data }) => {
-        const request = active;
-        active = undefined;
-        el("time").textContent = data.ms.toFixed(2) + " ms";
-        try {
-            // Settlement may dispatch the next computation before returning.
-            complete({ request, outcome: data.outcome });
-            if (data.outcome.status === "ready") {
-                el("completed").textContent = String(++completed);
-                if (active)
-                    el("intermediate").textContent = String(++intermediate);
-                el("error").textContent = "";
+    function createWorker() {
+        const instance = new Worker(
+            new URL("./countWorker.js", import.meta.url),
+            { type: "module" }
+        );
+        instance.onmessage = ({ data }) => {
+            const request = active;
+            active = undefined;
+            el("time").textContent = data.ms.toFixed(2) + " ms";
+            try {
+                // Settlement may dispatch the next computation before returning.
+                if (data.outcome.status === "ready")
+                    el("error").textContent = "";
+                complete({ request, outcome: data.outcome });
+                if (data.outcome.status === "ready") {
+                    el("completed").textContent = String(++completed);
+                    if (active)
+                        el("intermediate").textContent = String(++intermediate);
+                }
+            } catch (error) {
+                report(error);
             }
-        } catch (error) {
-            report(error);
-        }
-    };
-    worker.onerror = (event) => {
+        };
+        instance.onerror = (event) => {
+            event.preventDefault();
+            stop(new Error(event.message || "The count worker stopped."));
+        };
+        instance.onmessageerror = () =>
+            stop(new Error("Cannot read the count worker response."));
+        return instance;
+    }
+
+    function dispose() {
+        active = undefined;
+        if (!worker) return;
+        worker.onmessage = null;
+        worker.onerror = null;
+        worker.onmessageerror = null;
         worker.terminate();
-        failure = new Error(event.message || "The count worker stopped.");
-        el("pending").textContent = "0";
-        report(failure);
-    };
-    return worker;
+    }
+
+    /** @param {unknown} fatal */
+    function stop(fatal) {
+        dispose();
+        complete({ fatal });
+    }
+    return dispose;
 }
 
 class CountDemo extends GenomeSpy {
-    /** @type {Worker} */
-    worker;
+    /** @type {() => void} */
+    disposeWorker;
 
     /** @param {import("../src/genomeSpy.js").BroadcastEventType} type @param {unknown} payload */
     broadcast(type, payload) {
         if (type === "dataFlowBuilt" && mode.checked) {
-            this.worker = startWorker(this.viewRoot.context.columnarBinding);
+            this.disposeWorker = startWorker(
+                this.viewRoot.context.columnarBinding
+            );
         }
         super.broadcast(type, payload);
     }
 
     destroy() {
-        this.worker?.terminate();
+        this.disposeWorker?.();
         super.destroy();
     }
 }
