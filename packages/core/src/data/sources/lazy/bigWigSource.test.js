@@ -132,6 +132,7 @@ function createViewStub(initialVisibleSamples = ["A", "B"]) {
             axisLength = value;
         },
         view: {
+            setSourceMetadata: vi.fn(),
             paramRuntime,
             getBaseUrl: () => "",
             getScaleResolution: () => scaleResolution,
@@ -166,6 +167,7 @@ describe("BigWigSource", () => {
         const source = new BigWigSource(
             {
                 type: "bigwig",
+                metadataParam: "stats",
                 debounceMode: "domain",
                 url: {
                     template: "signals/{sample}.bw",
@@ -185,6 +187,12 @@ describe("BigWigSource", () => {
         expect(Array.from(collector.getData())).toEqual([]);
         expect(readiness.at(-1)).toBe(true);
         expect(source.getLoadedDomain()).toEqual([200, 300]);
+        expect(view.setSourceMetadata).toHaveBeenCalledWith({
+            rowCount: 0,
+            fileCount: 0,
+            summaryFileCount: 0,
+            windowSpan: 100,
+        });
     });
     beforeEach(() => {
         featuresByUrl.clear();
@@ -316,12 +324,22 @@ describe("BigWigSource", () => {
         ]);
         featuresByUrl.set("signals/B.bw", [{ start: -1, end: 2, score: 4 }]);
         const source = new BigWigSource(
-            { type: "bigwig", url: ["signals/A.bw", "signals/B.bw"] },
+            {
+                type: "bigwig",
+                metadataParam: "stats",
+                url: ["signals/A.bw", "signals/B.bw"],
+            },
             /** @type {any} */ (view)
         );
         const rows = captureRows(source);
         await source.requestInterval([0, 100]);
 
+        expect(view.setSourceMetadata).toHaveBeenCalledWith({
+            rowCount: 2,
+            fileCount: 2,
+            summaryFileCount: 1,
+            windowSpan: 1000,
+        });
         expect(rows()).toEqual([
             {
                 chrom: "chr1",
@@ -341,12 +359,15 @@ describe("BigWigSource", () => {
             { start: -1, end: 2, score: 4 },
         ]);
         const source = new BigWigSource(
-            { type: "bigwig", url: "signals/A.bw" },
+            { type: "bigwig", metadataParam: "stats", url: "signals/A.bw" },
             /** @type {any} */ (view)
         );
         const rows = captureRows(source);
         await source.requestInterval([0, 100]);
 
+        expect(view.setSourceMetadata).toHaveBeenCalledWith(
+            expect.objectContaining({ fileCount: 1, summaryFileCount: 0 })
+        );
         expect(rows().map(({ start, end }) => [start, end])).toEqual([
             [2 ** 31, 2 ** 31 + 1],
             [-1, 2],

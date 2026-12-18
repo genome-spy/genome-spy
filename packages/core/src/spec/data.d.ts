@@ -607,6 +607,15 @@ export interface BigWigData extends DebouncedData {
     type: "bigwig";
 
     /**
+     * Name a read-only parameter reporting `rowCount` before transforms,
+     * `fileCount`, `summaryFileCount` and `windowSpan` in bp including
+     * prefetch for the last published window. Each loaded file can use a
+     * different resolution. A positive `summaryFileCount` means at least
+     * one reader selected precomputed summaries.
+     */
+    metadataParam?: string;
+
+    /**
      * Which channel's scale domain to monitor.
      *
      * __Default value:__ `"x"`

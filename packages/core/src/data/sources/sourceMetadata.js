@@ -21,6 +21,13 @@ function initialMetadata(type) {
     switch (type) {
         case "bam":
             return bamMetadata([], 0);
+        case "bigwig":
+            return {
+                rowCount: 0,
+                fileCount: 0,
+                summaryFileCount: 0,
+                windowSpan: 0,
+            };
         case "figwig":
             return {
                 rowCount: 0,

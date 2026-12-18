@@ -14,4 +14,4 @@ also reports the number of feature lines before nesting. VCF reports the number
 of samples per file.
 
 Figwig reports the bin size, track count and whether the resolution uses
-summaries.
+summaries. BigWig reports how many files used summaries.
