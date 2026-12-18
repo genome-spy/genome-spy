@@ -1,19 +1,33 @@
 import { rowCount } from "../block.js";
 import { isDictionaryColumn } from "../dictionaryColumn.js";
-import { getColumn } from "../fields.js";
+import { commonPrimitiveRunWidth, getColumn } from "../fields.js";
 
 /** @typedef {import("../block.js").Block} Block */
 /** @typedef {import("../dictionaryColumn.js").Dictionary} Dictionary */
-/** @typedef {{codes: import("../dictionaryColumn.js").DictionaryCodes, dictionary?: Dictionary}} CodeColumn */
+/** @typedef {import("../dictionaryColumn.js").DictionaryCodes} DictionaryCodes */
+/** @typedef {{codes: DictionaryCodes[], dictionary?: Dictionary}} CodeColumn */
 
 const maxBins = 65_536;
 
-/** @param {Block} block @param {string} key @returns {CodeColumn | undefined} */
-function getCountCodes(block, key) {
-    const column = getColumn(block, key);
-    if (column?.length !== block.length) return;
-    if (column instanceof Uint8Array) return { codes: column };
-    if (isDictionaryColumn(column) && !column.validity) return column;
+/** @param {readonly Block[]} blocks @param {string} key @returns {CodeColumn | undefined} */
+function getCountCodes(blocks, key) {
+    /** @type {DictionaryCodes[]} */
+    const codes = [];
+    /** @type {Dictionary | undefined} */
+    let dictionary;
+
+    for (const block of blocks) {
+        const column = getColumn(block, key);
+        if (column?.length !== block.length) return;
+        if (isDictionaryColumn(column) && !column.validity) {
+            if (!codes.length) dictionary = column.dictionary;
+            if (column.dictionary !== dictionary) return;
+            codes.push(column.codes);
+        } else if (!dictionary && column instanceof Uint8Array) {
+            codes.push(column);
+        } else return;
+    }
+    return { codes, dictionary };
 }
 
 /**
@@ -25,25 +39,27 @@ function readKey(dictionary, code) {
     return value === 0 ? 0 : value;
 }
 
-/**
- * @param {CodeColumn} column
- * @param {Uint32Array | undefined} selection
- * @param {Dictionary} [secondDictionary] An equally sized dictionary sharing the codes.
- */
-function countCodes({ codes, dictionary }, selection, secondDictionary) {
-    const size = dictionary?.length ?? 256;
-    if (size > maxBins) return;
-    const counts = new Uint32Array(size);
+/** @param {readonly Block[]} blocks @param {CodeColumn} key @param {Dictionary} [secondDictionary] */
+function countCodes(blocks, key, secondDictionary) {
+    const { dictionary } = key;
+    const counts = new Uint32Array(dictionary?.length ?? 256);
     /** @type {number[]} */
     const used = [];
-    for (let i = 0, count = selection?.length ?? codes.length; i < count; i++) {
-        const code = codes[selection ? selection[i] : i];
-        const previous = counts[code]++;
-        if (previous) continue;
-        // An out-of-range increment yields NaN. Let the caller fall back.
-        if (previous !== 0) return;
-        used.push(code);
+
+    for (let batch = 0; batch < blocks.length; batch++) {
+        const { selection } = blocks[batch];
+        const codes = key.codes[batch];
+        const length = selection?.length ?? codes.length;
+        for (let i = 0; i < length; i++) {
+            const code = codes[selection ? selection[i] : i];
+            const previous = counts[code]++;
+            if (previous) continue;
+            // An out-of-range increment yields NaN. Let the caller fall back.
+            if (previous !== 0) return;
+            used.push(code);
+        }
     }
+
     if (!dictionary) return [used, used.map((code) => counts[code])];
     if (secondDictionary) {
         return [
@@ -65,12 +81,12 @@ function countCodes({ codes, dictionary }, selection, secondDictionary) {
 
 /**
  * Record each pair once in nested first-use order.
+ * @param {readonly Block[]} blocks
  * @param {CodeColumn} outer
  * @param {CodeColumn} inner
- * @param {Uint32Array | undefined} selection
  * @param {number} count
  */
-function countPairs(outer, inner, selection, count) {
+function countPairs(blocks, outer, inner, count) {
     const outerWidth = outer.dictionary?.length ?? 256;
     const innerWidth = inner.dictionary?.length ?? 256;
     const size = outerWidth * innerWidth;
@@ -84,16 +100,22 @@ function countPairs(outer, inner, selection, count) {
     const counts = new Uint32Array(size);
     /** @type {Map<number, number[]>} */
     const groups = new Map();
-    for (let i = 0; i < count; i++) {
-        const row = selection ? selection[i] : i;
-        const a = outer.codes[row];
-        const b = inner.codes[row];
-        if (!(a >= 0 && a < outerWidth && b >= 0 && b < innerWidth)) return;
-        if (counts[a * innerWidth + b]++) continue;
+    for (let batch = 0; batch < blocks.length; batch++) {
+        const { selection } = blocks[batch];
+        const first = outer.codes[batch];
+        const second = inner.codes[batch];
+        const length = selection?.length ?? first.length;
+        for (let i = 0; i < length; i++) {
+            const row = selection ? selection[i] : i;
+            const a = first[row];
+            const b = second[row];
+            if (!(a >= 0 && a < outerWidth && b >= 0 && b < innerWidth)) return;
+            if (counts[a * innerWidth + b]++) continue;
 
-        let children = groups.get(a);
-        if (!children) groups.set(a, (children = []));
-        children.push(b);
+            let children = groups.get(a);
+            if (!children) groups.set(a, (children = []));
+            children.push(b);
+        }
     }
 
     /** @type {unknown[][]} */
@@ -109,30 +131,38 @@ function countPairs(outer, inner, selection, count) {
 }
 
 /**
- * Count one or two flat keys with bounded histograms in logical row order.
- * @param {Block} block
- * @param {string} firstKey
- * @param {string} [secondKey]
+ * Count one or two flat keys with one bounded histogram per facet.
+ * Require dictionary identity before comparing codes across blocks.
+ * Mixed vocabularies and nullable codes use Aggregate's general grouping.
+ * @param {readonly Block[]} blocks
+ * @param {readonly (readonly string[])[]} keys One or two flat field paths.
  * @returns {unknown[][] | undefined}
  */
-export function countCompactKeys(block, firstKey, secondKey) {
-    const count = rowCount(block);
-    if (count > 0xffffffff) return;
-
-    const first = getCountCodes(block, firstKey);
+export function countCompactKeys(blocks, keys) {
+    const first = getCountCodes(blocks, keys[0][0]);
     if (!first) return;
-    if (secondKey === undefined) return countCodes(first, block.selection);
+    const second = keys[1] && getCountCodes(blocks, keys[1][0]);
+    if (keys[1] && !second) return;
 
-    const second = getCountCodes(block, secondKey);
-    if (!second) return;
-    if (
-        first.codes === second.codes &&
-        first.dictionary &&
-        second.dictionary?.length === first.dictionary.length &&
-        new Set(first.dictionary).size === first.dictionary.length
-    ) {
-        // A unique outer key makes code order the nested group's first-use order.
-        return countCodes(first, block.selection, second.dictionary);
+    let count = 0;
+    for (const block of blocks) {
+        if (commonPrimitiveRunWidth(block, keys) > 1) return;
+        count += rowCount(block);
+        if (count > 0xffffffff) return;
     }
-    return countPairs(first, second, block.selection, count);
+
+    // A small selection should not need a scan of a large vocabulary.
+    const { dictionary } = first;
+    if (dictionary && dictionary.length > Math.min(count, maxBins)) return;
+    if (!second) return countCodes(blocks, first);
+
+    // Identical codes in every block let one tally serve both keys.
+    if (
+        dictionary &&
+        second.dictionary?.length === dictionary.length &&
+        first.codes.every((codes, i) => codes === second.codes[i]) &&
+        new Set(dictionary).size === dictionary.length
+    )
+        return countCodes(blocks, first, second.dictionary);
+    return countPairs(blocks, first, second, count);
 }

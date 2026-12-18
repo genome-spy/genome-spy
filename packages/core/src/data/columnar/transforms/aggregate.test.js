@@ -199,21 +199,20 @@ test("counts numeric byte keys in first-use order, including repeated rows", () 
 });
 
 test("counts dictionary aliases and null labels in selected first-use order", () => {
-    const block = {
-        length: 6,
-        selection: Uint32Array.of(3, 0, 1, 2, 3, 4, 2),
+    const labels = ["a", "b", "b", null, "unused"];
+    const first = {
+        length: 4,
+        selection: Uint32Array.of(3, 0, 1, 2, 3),
         columns: {
-            sample: dictionaryColumn(Int16Array.of(0, 3, 1, 2, 0, 4), [
-                "a",
-                "b",
-                "b",
-                null,
-                "unused",
-            ]),
+            sample: dictionaryColumn(Int16Array.of(0, 3, 1, 2), labels),
         },
     };
+    const second = {
+        length: 2,
+        columns: { sample: dictionaryColumn(Uint8Array.of(0, 1), labels) },
+    };
     const [result] = createAggregate({ groupby: ["sample"] }).run(
-        [{ key: null, blocks: [block] }],
+        [{ key: null, blocks: [first, second] }],
         {},
         {}
     );
@@ -255,6 +254,48 @@ test.each([
     }
 );
 
+test("counts pairs across selected batches and respects replacement dictionaries", () => {
+    const samples = ["a", "b"];
+    const impacts = ["low", "high"];
+    const codes = Uint8Array.of(0, 1);
+    // Only the first block shares the two keys' codes. The four possible
+    // pairs fit the histogram budget only when both blocks contribute.
+    const first = {
+        length: 2,
+        selection: Uint32Array.of(1, 0, 1),
+        columns: {
+            sample: dictionaryColumn(codes, samples),
+            impact: dictionaryColumn(codes, impacts),
+        },
+    };
+    /** @param {string[]} labels */
+    const second = (labels) => ({
+        length: 2,
+        columns: {
+            sample: dictionaryColumn(Uint16Array.of(0, 1), samples),
+            impact: dictionaryColumn(Uint8Array.of(1, 0), labels),
+        },
+    });
+    const blocks = [first, second(impacts)];
+    expect(countCompactKeys(blocks, [["sample"], ["impact"]])).toEqual([
+        ["b", "b", "a", "a"],
+        ["high", "low", "low", "high"],
+        [2, 1, 1, 1],
+    ]);
+
+    // Reversing the second dictionary changes which pairs coincide.
+    const aggregate = createAggregate({ groupby: ["sample", "impact"] });
+    const [result] = aggregate.run(
+        [{ key: null, blocks: [first, second(["high", "low"])] }],
+        {},
+        {}
+    );
+    expect(Array.from(materializeRows(result.blocks))).toEqual([
+        { sample: "b", impact: "high", count: 3 },
+        { sample: "a", impact: "low", count: 2 },
+    ]);
+});
+
 test("counts shared numeric codes without allocating a table of code pairs", () => {
     const codes = Uint8Array.of(0, 1, 2, 0);
     const block = {
@@ -266,7 +307,7 @@ test("counts shared numeric codes without allocating a table of code pairs", () 
         },
     };
     // Three levels fit a one-dimensional tally on four rows, but nine pairs do not.
-    expect(countCompactKeys(block, "lo", "hi")).toEqual([
+    expect(countCompactKeys([block], [["lo"], ["hi"]])).toEqual([
         [null, 0.1, 0],
         [null, 0.2, 0.1],
         [2, 1, 1],
