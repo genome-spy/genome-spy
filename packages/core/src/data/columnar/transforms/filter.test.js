@@ -1,7 +1,7 @@
 import { expect, test, vi } from "vitest";
 import { compileExpression } from "../../../paramRuntime/expressionCompiler.js";
 import { intervalSelection } from "../../../selection/index.js";
-import { makeSelectionTestExpression } from "../../../selection/selection.js";
+import { selectionFilterOptions } from "../../../selection/selection.js";
 import { createCategoryFilter, createFilter } from "./filter.js";
 import { packRows } from "../fromRows.js";
 import { snapshot } from "../collector.js";
@@ -23,7 +23,7 @@ test("keeps the edges of a rectangular brush and excludes NaN coordinates", () =
         fields: { x: "x", y: "y" },
     };
     const filter = createFilter(
-        { interval, expr: makeSelectionTestExpression(interval, brush) },
+        selectionFilterOptions(interval, brush),
         compileExpression
     );
 
@@ -33,6 +33,26 @@ test("keeps the edges of a rectangular brush and excludes NaN coordinates", () =
         {}
     );
     expect(result.blocks[0].selection).toEqual(Uint32Array.of(0, 2, 5));
+});
+
+test("typed interval endpoints use overlap, even when the start lies outside the brush", () => {
+    // Typed coordinates would otherwise qualify for the scalar fast path.
+    const block = {
+        length: 2,
+        columns: { start: Float32Array.of(0, 10), end: Float32Array.of(5, 15) },
+    };
+    const brush = intervalSelection({ x: [4, 8] });
+    const options = selectionFilterOptions(
+        { type: "filter", param: "brush", fields: { x: "start", x2: "end" } },
+        brush
+    );
+    const filter = createFilter(options, compileExpression);
+    const [result] = filter.run(
+        [{ key: null, blocks: [block] }],
+        { brush },
+        {}
+    );
+    expect(result.blocks[0].selection).toEqual(Uint32Array.of(0));
 });
 
 test("filters a selection in logical order using GenomeSpy helpers", () => {

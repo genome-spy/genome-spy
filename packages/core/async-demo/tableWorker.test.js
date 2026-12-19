@@ -127,6 +127,51 @@ test("a retained worker graph returns both original histograms from one input ac
     expect(sent.filter((job) => job.table)).toHaveLength(1);
 });
 
+test("a retained filter with empty false stops selecting rows when the brush clears", async () => {
+    const { view, reply } = await setup(
+        {
+            data: { values: [{ x: 1 }, { x: 6 }] },
+            params: [
+                {
+                    name: "brush",
+                    select: { type: "interval", encodings: ["x"] },
+                },
+            ],
+            transform: [
+                {
+                    type: "filter",
+                    param: "brush",
+                    fields: { x: "x" },
+                    empty: false,
+                },
+            ],
+            mark: "point",
+            encoding: {
+                x: {
+                    field: "x",
+                    type: "quantitative",
+                    scale: { domain: [0, 10] },
+                },
+            },
+        },
+        (binding) => {
+            const filter = endpoint(binding, binding.root, "filter");
+            return { first: filter, last: filter };
+        }
+    );
+    const readout = view.getDataReadout();
+    reply();
+    expect(readout.getItemCount()).toBe(0);
+    view.paramRuntime.setValue("brush", intervalSelection({ x: [4, 8] }));
+    view.paramRuntime.flushNow();
+    reply();
+    expect(readout.getItemCount()).toBe(1);
+    view.paramRuntime.setValue("brush", intervalSelection({ x: null }));
+    view.paramRuntime.flushNow();
+    reply();
+    expect(readout.getItemCount()).toBe(0);
+});
+
 test("a price replacement invalidates both summaries without resending orders", async () => {
     const spec = () => salesSpec(960, 50, false);
     const sync = await createHeadlessEngine(spec());

@@ -77,25 +77,28 @@ source acquisition and compact projected results.
 
 ## Build the same operators in each context
 
-As more operations move to the worker, split
-[columnarOperators](../../packages/core/src/data/columnarOperators.js) along its
-current responsibilities. The host resolves selection shape, facet bindings,
-assembly, spec locations, dictionary hints and parameter references. A shared
-factory constructs an ordinary operator from normalized options and local
-helpers. Use it for synchronous execution too. Do not copy the switch into the
-worker or send a `View`, `ParamRef`, closure or symbol.
+**Checkpoint 3e.5.** Core and both worker entries already call the same
+native operator factories. The host resolves scoped parameters, diagnostics,
+facet bindings, dictionary hints and scale dependencies. Each worker entry
+explicitly imports the constructors it can use. The table worker omits
+alignment transforms, collect, stack and window. In a trial build,
+admitting both sets increased the gzipped table worker by 9,309 bytes.
 
-1. Start with `aggregate` and interval `filter`. Recreate
-   `makeSelectionTestExpression`, the empty-selection rule and numeric fast
-   path. Supply `compileExpression` to the
-   [column compiler](../../packages/core/src/data/columnar/expressions/compile.js).
-   Bind globals by local name to the resolved dependency IDs. Each new table
+Core and the table worker use
+[`selectionFilterOptions`](../../packages/core/src/selection/selection.js)
+to construct the predicate, share the empty selection rule and decide when
+the numeric interval fast path applies. The worker takes the interval shape
+from the first capture. Current bounds always come from the parameter slot.
+The host also supports point and category selections. Keep the table worker
+restricted to interval selections until another use case requires more.
+
+**Future placements.**
+
+1. Keep parameter slots tied to resolved graph dependencies. A new table
    revision is sent once. A brush update normally carries just its value.
-2. Add the operations reached by the pileup, including generated ones. Normalize
-   `formula`, expression filters, `collect`, `coverage`, `stack`, `window`,
-   `pileup`, `flattenCigar`, `alignmentMismatches`, `lookup`, `flattenSequence`,
-   `identifier` and `linearizeGenomicCoordinate`. Pass the assembly map and the
-   existing-ID preservation flag explicitly. Keep
+2. Generated coordinates and picking still run locally after the authored
+   pileup transforms. Moving them would require passing the assembly map
+   and existing-ID preservation flag explicitly. Keep
    [axisGenome](../../packages/core/src/data/sources/lazy/axisGenomeSource.js)
    local and ship its chromosome table once as the soft-clip lookup side input.
 3. Validate capabilities before dispatch. Direct scale helpers capture live

@@ -9,7 +9,7 @@ expensive transform, a branch, or a pipeline spanning several views. Ordinary
 operators stay synchronous. Placement is optional and the same specification
 must also work entirely on the main thread.
 
-**Pause after checkpoint 3e.4 for a hands-on review.** Each checkpoint ends with a
+**Pause after checkpoint 3e.5 for a hands-on review.** Each checkpoint ends with a
 working browser demo, a launch command and URL, a short exercise and a
 reviewable diff. Walk through the code and the demo together before deciding
 whether to continue, revise the design or stop. Revisit the remaining
@@ -41,6 +41,7 @@ hands-on feedback.
 | 3e.2. Core        | Brush, edit and pan after retiring the old BAM lab.      | Can scheduling live outside synchronous traversal?         |
 | 3e.3. Reuse       | Filter sales and replace a price list mid-computation.  | Can a new workload use the worker without an adapter?      |
 | 3e.4. Outcomes    | Break a lookup in one branch and repair its side table. | Does moving the worker boundary preserve sibling results?  |
+| 3e.5. Operators   | Compare brushing, pricing and pileup with Core.         | Can workers reuse construction without importing views?    |
 | 4. Distribution   | Run a standalone embed from a packed release candidate. | What should Core expose and support?                        |
 
 The [investigation results](investigation.md) describe what the probes already
@@ -851,6 +852,34 @@ Next investigate sharing operator construction without importing host services
 or BAM into the table worker. Defer publication optimizations and automatic
 placement. Tentative commit
 `chore(core): preserve independent worker outcomes`.
+
+## Checkpoint 3e.5. Share operator construction
+
+**Try it.** Compare [editable histograms](http://127.0.0.1:5182/histograms.html),
+[the sales fork](http://127.0.0.1:5182/sales.html?fork) and the
+[resident pileup](http://127.0.0.1:5182/region.html?local&resident) with
+their synchronous controls. Exercise empty and active selections, a broken
+lookup, replacement inputs and changing quality thresholds.
+
+- Share selection predicate construction, the empty selection rule and
+  eligibility for the numeric fast path. Keep category diagnostics and
+  parameter resolution in Core. The table worker continues to accept
+  interval selections only. Exercise `empty: false`, clearing the brush
+  and overlapping ranges.
+- The other cases already call the same native constructors. Keep each
+  entry's supported set explicit. A trial union brought ten extra transform
+  modules into the table worker. Avoid a registry, dispatch chain or new
+  capability system. Keep generated coordinates, picking, source acquisition,
+  facet bindings, scale helpers, transport and the grammar unchanged.
+- Compare worker module contents and compressed sizes before and after.
+  Check the six table transform modules stay isolated from BAM, views,
+  sources and renderers. Run focused Core and demo tests, type, dependency
+  and browser checks. Record the results and costs in the journal and
+  update the worker notes.
+
+**Stop for review.** Can we delete the demos and retain a natural Core
+binding? Review any new dispatch or bundle costs before extending support.
+Tentative commit `refactor(core): share selection filter construction with the table worker`.
 
 ## Checkpoint 4. Try the packaged embed
 

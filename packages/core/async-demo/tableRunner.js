@@ -7,9 +7,8 @@ import {
     createAggregate,
 } from "../src/data/columnar/index.js";
 import {
-    makeSelectionTestExpression,
-    isSelectionActive,
     isIntervalSelection,
+    selectionFilterOptions,
 } from "../src/selection/selection.js";
 import { compileExpression } from "../src/paramRuntime/expressionCompiler.js";
 import { buildRunner, tableResult } from "./region.js";
@@ -43,25 +42,8 @@ function buildTableRunner(recipe, initial) {
                         initial[slots[spec.param]]
                     );
                 if (!isIntervalSelection(selection)) break;
-                const fields = spec.fields ?? {};
-                const scalar = Object.keys(selection.intervals).every(
-                    (axis) =>
-                        (axis === "x" || axis === "y") &&
-                        fields[axis] != null &&
-                        fields[`${axis}2`] == null
-                );
                 return createFilter(
-                    {
-                        expr: makeSelectionTestExpression(spec, selection),
-                        interval: scalar ? spec : undefined,
-                        acceptsAllRows: (values) =>
-                            (spec.empty ?? true) &&
-                            !isSelectionActive(
-                                /** @type {typeof selection} */ (
-                                    values[spec.param]
-                                )
-                            ),
-                    },
+                    selectionFilterOptions(spec, selection),
                     compileExpression
                 );
             }

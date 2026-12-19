@@ -1128,3 +1128,49 @@ A broken transport retires the region. Explicitly paired histogram workers
 still share failure by choice. Unchanged exports can still republish.
 Investigate sharing operator construction next, keeping host services and
 BAM dependencies out of the table worker.
+
+## Checkpoint 3e.5. Share selection filter construction
+
+**Finding.** Core and the workers already use the same factories for
+aggregate, lookup and other ordinary operations. The two worker switches
+also constrain what goes into each bundle. Independent review identified
+one substantive duplication. The table worker had its own implementation
+of the interval filter's empty selection and numeric fast path rules.
+
+**Change.** Core and the table worker now use
+[`selectionFilterOptions`](../../packages/core/src/selection/selection.js).
+The selection shape determines the predicate once. Bounds and active state
+come from the current parameter value. The host still resolves scoped
+references and handles category diagnostics. The table worker accepts
+interval selections only. Removing the lab would leave a selection helper
+used by Core, with no worker dispatch or state. Runtime code across the
+three affected modules shrank by nine lines.
+
+**Cost.** In-memory Vite builds of the worker entries used ES modules,
+minification and the esnext target. The trial gave the original table worker
+access to the pileup operator list as well. It included ten more transform
+modules even without importing a BAM reader.
+
+| Table worker | Minified bytes | Gzip bytes | Transform modules |
+| --- | ---: | ---: | ---: |
+| Before | 150,603 | 54,175 | 6 |
+| Trial with both operator lists | 177,858 | 63,484 | 16 |
+| Shared selection logic | 150,648 | 54,198 | 6 |
+
+The final table worker contained no BAM, source, view or renderer modules.
+The pileup worker stayed at 138,256 bytes gzipped.
+
+**Evidence.** A worker test covers activating and clearing a brush with
+`empty: false`. Review found that ordinary arrays bypass the scalar fast
+path. A separate typed-column test now checks that a range starting outside
+the brush still matches by overlap. All 215 focused tests passed along with
+Core and lab types, lint on changed JavaScript, dependency and release checks.
+Chrome matched the synchronous counts and histograms in all brush placements,
+including empty results and recovery. The sales fork retained its independent
+count through duplicate prices. Resident and synchronous BAM had identical
+counts for depth, insertions and reads before and after the MAPQ change.
+
+**Decision.** Leave each entry's imports explicit. Revisit shared construction
+when a new case duplicates binding logic. The next open question is how a
+consumer can select and bundle a worker without depending on private graph
+handles. Test a minimal packaged consumer before committing to a public API.

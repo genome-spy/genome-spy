@@ -44,9 +44,7 @@ import SingleAxisLazySource from "./sources/lazy/singleAxisLazySource.js";
 import { isSelfLookup } from "./transforms/auxiliaryData.js";
 import {
     isCategorySelection,
-    isIntervalSelection,
-    isSelectionActive,
-    makeSelectionTestExpression,
+    selectionFilterOptions,
 } from "../selection/selection.js";
 import { getScoredLabelChannel } from "./columnar/kernels/scoredLabelSelection.js";
 import { locatedFieldPath } from "./columnar/fields.js";
@@ -200,11 +198,12 @@ function createOperator(
         case "filter": {
             if ("expr" in spec)
                 return createFilter(spec, compile, facetBindings);
-            const { param, empty = true, fields = {} } = spec;
+            const { param } = spec;
             const selection = view.paramRuntime.findValue(param);
             if (!selection)
                 throw new Error(`Selection parameter "${param}" not found.`);
             if (isCategorySelection(selection)) {
+                const { empty = true, fields = {} } = spec;
                 const { component } = selection;
                 const field = fields[component];
                 if (Object.keys(fields).length !== 1 || !field) {
@@ -224,27 +223,8 @@ function createOperator(
                     empty
                 );
             }
-            const scalarInterval =
-                isIntervalSelection(selection) &&
-                Object.keys(selection.intervals).every(
-                    (axis) =>
-                        (axis === "x" || axis === "y") &&
-                        fields[axis] != null &&
-                        fields[`${axis}2`] == null
-                );
             return createFilter(
-                {
-                    expr: makeSelectionTestExpression(spec, selection),
-                    interval: scalarInterval ? spec : undefined,
-                    acceptsAllRows: empty
-                        ? (values) =>
-                              !isSelectionActive(
-                                  /** @type {typeof selection} */ (
-                                      values[param]
-                                  )
-                              )
-                        : undefined,
-                },
+                selectionFilterOptions(spec, selection),
                 compile
             );
         }
