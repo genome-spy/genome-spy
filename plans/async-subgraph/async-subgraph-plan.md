@@ -1,5 +1,36 @@
 # Asynchronous subgraphs in GenomeSpy
 
+## Final disposition for PR #880
+
+This plan closed at checkpoint 17. See the [summary](README.md) for conclusions,
+the [journal](journal.md) for evidence and the
+[worker guide](../../docs/api/worker-execution.md) for the supported contract.
+The checkpoint instructions below record the original experiments. This
+disposition also covers the companion execution, worker and source plans.
+
+- **Completed, checkpoints 1–9.** Tested progress during brushing, shared
+  summaries, live edits, joins, failure isolation and long-read navigation.
+  Kept explicit view placement, fixed worker regions, the synchronous graph,
+  current versus displayable results and on-demand exports. Retired the
+  private placement APIs and demo-specific transports to the lab.
+- **Completed, checkpoints 10–17.** Moved four interval readers into the same
+  worker as their transforms. Kept window acceptance and picking IDs on the
+  host. Verified the package and bundler paths, isolated scheduling, packed
+  large replies and enabled opt-in execution in Playground and the dev hosts.
+  The eager CSV experiment demonstrated the unresolved ownership cost of
+  shared sources. Eager loading stays local.
+- **Discarded for this integration.** Per-operator placement, automatic
+  partitioning, worker pools, cross-worker display barriers, live edits to
+  installed worker internals, worker ID reservations, remote final collectors,
+  GPU buffer construction, general asynchronous operators, alternative wire
+  formats and a FUSE integration are outside the experimental contract.
+  No additional formats or performance targets are required by this plan.
+- **Tracked separately.** Further column storage work belongs to
+  [#879](https://github.com/genome-spy/genome-spy/issues/879). Selection
+  restoration and repeated visibility failures also reproduced on master.
+  [#881](https://github.com/genome-spy/genome-spy/issues/881) and
+  [#882](https://github.com/genome-spy/genome-spy/issues/882) record those cases.
+
 **Lab archive.** The demo paths and run instructions through checkpoint 8
 refer to `codex/async-subgraph-lab` at `59d0632d0`. Use that checkout to
 run the experiments. The integration branch retains the view grammar and

@@ -2749,3 +2749,19 @@ A production Playground build served under a nested path fetched the BAM
 index and ranges and released the dataflow worker after an edit. The editor
 language service stayed alive. A Playwright test checks a formula's resulting
 scale domain and worker disposal when replacing the preview.
+
+## Final review before retirement
+
+Headless checks against the tree of master at `164562a18` and the integration
+branch at `6d2f180b3` reproduced both remaining lifecycle issues with local
+execution. The integration branch also reproduced them with simulated worker
+transport. Undo and saved-state restoration kept the key but resolved it
+before the filter exposed its row ([#881](https://github.com/genome-spy/genome-spy/issues/881)).
+A second show after a duplicate-key failure resolved with unreadable data
+([#882](https://github.com/genome-spy/genome-spy/issues/882)). The branch
+restores the original visibility on first failure. Correcting the input
+restored readable data in all three cases.
+
+The [final disposition](async-subgraph-plan.md#final-disposition-for-pr-880)
+closes the experiment. Keep these notes in PR history and use the
+[worker guide](../../docs/api/worker-execution.md) for current behavior.
