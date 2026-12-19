@@ -1062,3 +1062,30 @@ Keep the [table contract](worker.md#placing-a-table-region-in-the-lab)
 small. The main open performance question is whether unchanged exports can
 stay installed when a new batch arrives. The answer must account for
 discarded replies before reusing prior results.
+
+## Review after 3e.3. Lessons from the first columnar experiment
+
+The closing notes on `codex/columnar-dataflow-poc` are in
+`plans/columnar-restart/{architecture-review,experiment-lessons}.md` at
+`e79ea68e3`. The prototype demonstrated fast replay and broad rendering
+parity. At `82a287a81` nine planner files already totalled 4,083 lines.
+Routing by source, transform sequence and view shape led to separate rules
+for caching, replay and failure. Some blocks still depended on live rows.
+Sharing fast kernels left those differences intact.
+
+The most useful regression was a CSV fork. Moving an aggregate across the
+fork changed whether the first child survived a formula error in the second.
+We reproduced the same class of problem at `21d4e7a27` with a shared publish
+followed by a count and a price lookup. With duplicate prices, synchronous
+execution and deferring just the lookup preserved the count and identified
+the lookup. Deferring the entire fork failed both outputs and attributed
+the error to the aggregate. All three recovered on valid prices.
+
+**Decision.** Check placement against the same executable graph, including
+failure and recovery. Install a reply together while retaining each output’s
+own result and the original failing step. Then investigate the separate
+operator switches in `columnarOperators.js`, `tableRunner.js` and
+`pileupOperator.js`. Keep placement explicit. Avoid graph shape heuristics
+and fallback execution paths. Revisit skipping unchanged exports only after
+these checks pass. An independent count currently republishes on price
+changes, even when its value is unchanged.

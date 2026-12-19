@@ -9,7 +9,7 @@ expensive transform, a branch, or a pipeline spanning several views. Ordinary
 operators stay synchronous. Placement is optional and the same specification
 must also work entirely on the main thread.
 
-**Pause after checkpoint 3e.3 for a hands-on review.** Each checkpoint ends with a
+**Pause after checkpoint 3e.4 for a hands-on review.** Each checkpoint ends with a
 working browser demo, a launch command and URL, a short exercise and a
 reviewable diff. Walk through the code and the demo together before deciding
 whether to continue, revise the design or stop. Revisit the remaining
@@ -40,6 +40,7 @@ hands-on feedback.
 | 3e.1. Convergence | Edit the histograms using the same runner as the pileup. | Can an unrelated workload use the same bound graph recipe? |
 | 3e.2. Core        | Brush, edit and pan after retiring the old BAM lab.      | Can scheduling live outside synchronous traversal?         |
 | 3e.3. Reuse       | Filter sales and replace a price list mid-computation.  | Can a new workload use the worker without an adapter?      |
+| 3e.4. Outcomes    | Break a lookup in one branch and repair its side table. | Does moving the worker boundary preserve sibling results?  |
 | 4. Distribution   | Run a standalone embed from a packed release candidate. | What should Core expose and support?                        |
 
 The [investigation results](investigation.md) describe what the probes already
@@ -819,6 +820,31 @@ selection-index transfers for the two partial count placements.
 **Stop for review.** Decide whether another workload would need additional
 infrastructure. Tentative commit
 `chore(core): share a table worker across sales and brush demos`.
+
+## Checkpoint 3e.4. Preserve independent outcomes across placement
+
+Use the [columnar retrospective](journal.md#review-after-3e3-lessons-from-the-first-columnar-experiment)
+to test the [publication contract](execution.md). Compare one graph run
+in a focused test synchronously, with only a lookup deferred and with the
+entire fork deferred.
+Introduce duplicate keys and then repair them. The independent count should
+remain readable and the error should identify the lookup in all three cases.
+
+- Return an outcome for each export in the same reply. Map a failing step
+  back to its bound transform. Install all outcomes in one settlement.
+- Check a shared sales failure reaches both descendants and reports once.
+  A superseded parameter may still yield useful progress, but its errors
+  must stay hidden. Replacing a side table invalidates the entire old reply.
+  Check recovery and the compact pileup transport. Keep invocation
+  failures such as a dead worker distinct from operator failures.
+- Keep host input readiness and explicit pair coordination unchanged.
+  Exercise the sales, brushing and resident pileup demos.
+
+**Stop for review.** Inspect the cost to synchronous execution and the lab.
+Next investigate sharing operator construction without importing host services
+or BAM into the table worker. Defer publication optimizations and automatic
+placement. Tentative commit
+`chore(core): preserve independent worker outcomes`.
 
 ## Checkpoint 4. Try the packaged embed
 
