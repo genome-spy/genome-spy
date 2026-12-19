@@ -129,3 +129,45 @@ browser ES, source bundlers, no new UMD requirement, full tests and release
 checks. Revisit shared sources, unsupported transforms and cancellation
 granularity explicitly. Revert the placement adapter if needed while
 retaining the independent readers and existing table workers.
+
+## Checkpoint 14. Check generality before a merge
+
+### 14a. Add BigBed to the existing window readers
+
+Move opening, range reads and both BED parsers into a view-independent
+reader. Keep descriptor ownership, the genome, status, cancellation,
+metadata and publication in BigBedSource and IntervalUrlSource. Preserve
+the fast single-file columns and the fallback's chromosome and file
+order, descriptor fields and sparse values. Check real BED array fields
+before selecting the scalar fast path. Use the existing packer for
+row results and keep the explicit row consumer path testable. Reuse
+the existing reader slots and acceptance handshake. No new graph,
+scheduler or renderer behavior. Compare local and worker results for
+a single file and multiple files, including a summary that leaves the
+input in the worker. Exercise a real BigBed locally in Chrome. Update
+embedding guidance, execution JSDoc and the existing feature note.
+
+`feat(core): read BigBed windows in a view worker`
+
+### 14b. Probe an eager CSV source
+
+Try a real fetch, parse and aggregate with a built-in CSV reader in
+a dedicated worker. Compare local rows and summary, failed loads and
+replacement. Reuse the column parser and the retained worker graph.
+Inspect what crosses the boundary, especially file identity and the
+absence of a loaded domain. Eager URLs can share a source by identifier,
+unlike the private interval readers. Preserve existing sharing, parameter
+scope, progress and attribution. Do not silently duplicate a shared
+fetch or route arbitrary registered readers to another runtime.
+
+This is a feasibility decision. Keep a narrow probe outside production
+if fitting eager loads would require fake windows, changes to sharing
+or a second implementation of URL semantics. Record the evidence,
+what can be reused and what remains missing. If production integration
+is small, test the real placement through the spec and document exactly
+which inputs qualify. The plan review identified file identity, optional
+coverage and shared URL ownership as the decisive checks.
+Verify the packed worker and run the relevant
+repository checks before reassessing the experimental merge.
+
+`chore(core): record the eager source worker experiment`

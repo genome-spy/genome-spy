@@ -8,7 +8,10 @@ import {
     onTestFinished,
     vi,
 } from "vitest";
-import { readoutForSource } from "../../columnar/tests/sourceFixtures.js";
+import {
+    readoutForSource,
+    workerFixture,
+} from "../../columnar/tests/sourceFixtures.js";
 import { isDictionaryColumn } from "../../columnar/dictionaryColumn.js";
 import ColumnarReadout from "../../columnarReadout.js";
 import { createHeadlessEngine } from "../../../genomeSpy/headlessBootstrap.js";
@@ -38,41 +41,6 @@ vi.mock("generic-filehandle2", () => ({
     },
 }));
 
-vi.mock("@gmod/bed", async (importOriginal) => {
-    const { default: ActualBed } = /** @type {typeof import("@gmod/bed")} */ (
-        await importOriginal()
-    );
-    return {
-        default: class Bed {
-            /** @type {import("@gmod/bed").default | undefined} */
-            #bed;
-
-            /** @param {{autoSql?: string}} options */
-            constructor(options) {
-                this.#bed = options.autoSql
-                    ? new ActualBed(options)
-                    : undefined;
-            }
-
-            get autoSql() {
-                return this.#bed?.autoSql;
-            }
-
-            /** @param {string} line */
-            parseLine(line) {
-                if (this.#bed) return this.#bed.parseLine(line);
-                const [chrom, start, end, name] = line.split("\t");
-                return {
-                    chrom,
-                    chromStart: Number(start),
-                    chromEnd: Number(end),
-                    name,
-                };
-            }
-        },
-    };
-});
-
 vi.mock("@gmod/bbi", () => ({
     BigBed: class BigBed {
         /** @param {{ filehandle: { url: string } }} options */
@@ -84,7 +52,18 @@ vi.mock("@gmod/bbi", () => ({
             if (failingHeaderUrls.has(this.url)) {
                 throw new Error("Missing BigBed");
             }
-            return { autoSql: autoSqlByUrl.get(this.url) };
+            return {
+                autoSql:
+                    autoSqlByUrl.get(this.url) ??
+                    `table feature
+                "Features"
+                (
+                    string chrom; "Chromosome"
+                    uint chromStart; "Start"
+                    uint chromEnd; "End"
+                    string name; "Name"
+                )`,
+            };
         }
 
         /**
@@ -428,6 +407,123 @@ describe("BigBedSource", () => {
             windowSpan: 10,
             loadedDomain: [20, 30],
         });
+    });
+
+    it.each(/** @type {const} */ (["main", "worker"]))(
+        "preserves region and file order with heterogeneous BigBed schemas on %s",
+        async (execution) => {
+            const url = "https://example.org/spec/features/B.bb";
+            autoSqlByUrl.set(
+                url,
+                `table peaks
+              "Peaks"
+              (
+                  string chrom; "Chromosome"
+                  uint chromStart; "Start"
+                  uint chromEnd; "End"
+                  uint n; "Count"
+                  int[n] scores; "Scores"
+              )`
+            );
+            featuresByUrl.set(url, [{ start: 3, end: 4, rest: "2\t42,7," }]);
+            const { factory, sent } = workerFixture();
+            const { view } = await createHeadlessEngine(
+                {
+                    execution,
+                    data: {
+                        lazy: {
+                            type: "bigbed",
+                            metadataParam: "stats",
+                            url: {
+                                template:
+                                    "https://example.org/spec/features/{sample}.bb",
+                                values: ["A", "B"],
+                                field: "sample",
+                            },
+                        },
+                    },
+                    mark: "point",
+                    encoding: {
+                        x: {
+                            type: "locus",
+                            chrom: "chrom",
+                            pos: "chromStart",
+                            scale: {
+                                assembly: {
+                                    contigs: [
+                                        { name: "chr1", size: 100 },
+                                        { name: "chr2", size: 100 },
+                                    ],
+                                },
+                            },
+                        },
+                    },
+                },
+                { contextOptions: { dataflowWorkerFactory: factory } }
+            );
+            onTestFinished(() => view.disposeSubtree());
+            const source = /** @type {BigBedSource} */ (view.getDataSource());
+            await source.requestInterval([90, 110]);
+            const readout = view.getDataReadout();
+            await vi.waitFor(() =>
+                expect(readout.isPublicationReady()).toBe(true)
+            );
+            const rows = Array.from(readout.getData());
+            expect(rows.map(({ chrom, sample }) => [chrom, sample])).toEqual([
+                ["chr1", "A"],
+                ["chr1", "B"],
+                ["chr2", "A"],
+                ["chr2", "B"],
+            ]);
+            expect(rows[0].name).toBe("feature A");
+            expect(rows[0]).not.toHaveProperty("scores");
+            expect(rows[1].scores).toEqual([42, 7]);
+            expect(source.paramRuntime.getValue("stats")).toMatchObject({
+                fileCount: 2,
+                rowCount: 4,
+                loadedDomain: [90, 110],
+            });
+            if (execution === "worker") {
+                expect(factory).toHaveBeenCalledOnce();
+                expect(sent.filter((m) => m.type === "read")).toHaveLength(1);
+            }
+        }
+    );
+
+    it("aggregates native BigBed columns without sending the raw features to the host", async () => {
+        const url = "https://example.org/spec/features/A.bb";
+        const { factory, sent, replies } = workerFixture();
+        const { view } = await createHeadlessEngine(
+            {
+                execution: "worker",
+                assembly: "hg38",
+                data: { lazy: { type: "bigbed", url } },
+                transform: [
+                    { type: "aggregate", groupby: ["chrom", "chromStart"] },
+                ],
+                mark: "point",
+                encoding: {
+                    x: {
+                        type: "locus",
+                        chrom: "chrom",
+                        pos: "chromStart",
+                        scale: { domain: [0, 100] },
+                    },
+                },
+            },
+            { contextOptions: { dataflowWorkerFactory: factory } }
+        );
+        onTestFinished(() => view.disposeSubtree());
+        const source = /** @type {BigBedSource} */ (view.getDataSource());
+        await source.requestInterval([0, 100]);
+        const readout = view.getDataReadout();
+        await vi.waitFor(() => expect(readout.isPublicationReady()).toBe(true));
+        expect(Array.from(readout.getData())).toMatchObject([
+            { chrom: "chr1", chromStart: 1, count: 1 },
+        ]);
+        expect(sent.some((m) => m.table)).toBe(false);
+        const [{ table }] = replies.find((m) => m.outcome).outcome;
+        expect(table[0].blocks[0].columns.name).toBeUndefined();
     });
 
     it("loads multiple descriptors and tags parsed rows", async () => {

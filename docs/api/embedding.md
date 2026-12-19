@@ -104,11 +104,12 @@ const api = await embed(container, spec, {
 });
 ```
 
-A view that declares a BAM, BigWig or FigWig source can use `"execution": "worker"`
-without a transform. The worker opens the files and reads the requested
-window. A BAM worker also decompresses the alignments. A BigWig URL array
-or template uses the same worker for all files. Each file can use a different
-zoom level. A FigWig reader caches bins across windows.
+A view that declares a BAM, BigBed, BigWig or FigWig source can use
+`"execution": "worker"` without a transform. The worker opens the files and
+reads the requested window. A BAM worker also decompresses the alignments.
+BigBed and BigWig URL arrays and templates use one worker per source.
+Each BigWig file can use a different zoom level. A FigWig reader caches
+bins across windows.
 
 The main thread chooses the window and receives its metadata. Transforms
 in the same worker can use the packed columns directly. For example, an

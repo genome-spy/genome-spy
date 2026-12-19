@@ -2472,3 +2472,35 @@ during a lookup 404. Only the dependent lookup was unreadable.
 The three integration blockers are addressed. Repeated visibility after
 a failed computation, App selection restoration across filter changes,
 and large worker replies remain separate follow-ups.
+
+## Checkpoint 14a. Add BigBed without changing worker scheduling
+
+BigBed used the same placement, reader channel, resident input and
+acceptance as the other three interval formats. Only the format union
+and lazy reader switch needed entries outside the source implementation.
+Moved the coordinate writer beside its sole caller so the worker does
+not need IntervalUrlSource. The source and reader total 456 lines,
+compared with 454 in the old source, and the move removed 14 lines from
+IntervalUrlSource. No new graph, scheduler or message behavior.
+
+The single-file fast path still writes typed coordinates and numeric
+fields directly. Mixed schemas and multiple files use the existing row
+packer, preserving missing fields, region order and descriptor order.
+The review found that scalar writers could misread AutoSQL integer
+arrays even on the local row path. Routed arrays through the BED parser
+and removed the parser mock. The two-file test covers sparse fields,
+array values, metadata and order on both sides. A summary test checks
+that raw feature columns stay in the worker. As with other resident
+windows, host dictionary hints do not run on the raw input.
+
+Chrome used WebGL and the packed ES bundle with a localhost range
+server reading the existing 3.4 GB ENCODE BigBed in place. For chr17
+7,664,000–7,706,000 with a 50 kb window grid, both placements made ten
+range requests and returned 4,390 features with minimum start 7,650,037
+and maximum end 7,749,984 in the loaded window. The worker ran the
+aggregate. This checks parity, not throughput.
+
+Passed 201 lazy source and worker tests, Core TypeScript, focused lint,
+dataflow import checks, the package build, schema and release checks.
+The experimental feature note now includes BigBed. A separate Core
+patch note covers the array correction. The release group remains minor.

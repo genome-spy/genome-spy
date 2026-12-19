@@ -151,13 +151,15 @@ first transform, branch leaves and intermediate outputs needed by other
 regions, generated transforms or collectors. Guides, generated operations
 and final collectors remain local.
 
-BAM, BigWig and FigWig owners can place a reader alone or share the same
+BAM, BigBed, BigWig and FigWig owners can place a reader alone or share the same
 worker with their transforms. IntervalUrlSource retains descriptor
 identity and window acceptance. The [reader](../../src/data/sources/lazy/windowReader.js)
 retains open files and returns header facts with an ID per handle.
 BigWig chooses a common window from the per-file zoom levels and requests
 the handles in descriptor order. The worker packs features by region and
-then by file. FigWig retains a per-source bin cache.
+then by file. BigBed uses the same ordering. Its reader parses simple
+single-file schemas directly into columns and packs rows for multi-file
+or complex schemas. FigWig retains a per-source bin cache.
 
 The [BAM reader](../../src/data/sources/lazy/bamWindow.js) reports the
 reference prefix to the host, which plans the chromosome queries, fields

@@ -5,11 +5,11 @@
 
 <!-- category: feature -->
 
-Views can now run BAM, BigWig and FigWig reads and supported table transforms in
-a worker with the experimental `"execution": "worker"` property.
+Views can now run BAM, BigBed, BigWig and FigWig reads and supported table
+transforms in a worker with the experimental `"execution": "worker"` property.
 
-All three formats can load in a worker without transforms. A multi-file BigWig
-source uses one worker for all its files. BAM tracks can compute pileups,
+All four formats can load in a worker without transforms. Multi-file BigBed
+and BigWig sources use one worker per source. BAM tracks can compute pileups,
 coverage and mismatches in the same worker that reads the alignments. A view
 showing only a summary receives just the result. Raw windows and branch results,
 including tables named by `publish`, stay in the worker until an external reader

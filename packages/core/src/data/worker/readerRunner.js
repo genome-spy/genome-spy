@@ -18,6 +18,10 @@ async function loadReader(format) {
             return (
                 await import("../sources/lazy/figWigWindow.js")
             ).createFigWigReader();
+        case "bigbed":
+            return (
+                await import("../sources/lazy/bigBedWindow.js")
+            ).createBigBedReader();
         case "bigwig":
             return (
                 await import("../sources/lazy/bigWigWindow.js")

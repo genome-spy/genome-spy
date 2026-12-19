@@ -1,6 +1,6 @@
 /** @typedef {import("../urlDescriptor.js").UrlDescriptor} Descriptor */
 /** @typedef {{signal:AbortSignal,isCurrent?:()=>boolean} & Partial<import("./intervalUrlSource.js").WindowProgress>} WindowContext */
-/** @typedef {"bam" | "bigwig" | "figwig"} ReaderType */
+/** @typedef {"bam" | "bigbed" | "bigwig" | "figwig"} ReaderType */
 
 /**
  * Each source owns one session. Opening a file returns its header facts
