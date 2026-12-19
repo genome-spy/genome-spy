@@ -1720,3 +1720,91 @@ demo type checks, changed-file lint, both renderer checks, dependency
 rules and minimal bundle check passed. The Chrome probe again saw zero
 repeat publications of the unchanged table for both column types over
 100 updates each. Late subscription and resident BAM filtering also passed.
+
+## Deletion review after checkpoint 7
+
+Reviewed `72ff101c6` against `master` (`99448d166`). Keep fixed table
+regions experimental. The most useful simplification is to let readers
+determine which eligible outputs start computing. Then separate the lab
+from the integration branch. Keep the BAM and histogram experiments
+runnable at their existing revision.
+
+### An unused branch can still ship its entire table
+
+In Chrome 159 I used 5,000 rows, a common filter `datum.x >= minX`, a
+`branch` computing a formula and a main count. I changed `minX` from 0
+to 1. Every count changed correctly from 5,000 to 4,999. These are the
+physical block lengths in each worker reply. A filtered block can retain
+all 5,000 backing rows.
+
+| Side branch | Initial reply | After cutoff change |
+| --- | --- | --- |
+| Ends in unread `publish` | 1 | 1 |
+| Ends in an unused formula | 5,000 and 1 | 5,000 and 1 |
+| Unread `publish` followed by an unused formula | 5,000 and 1 | 5,000 and 1 |
+| Published table with a local reader | 1 and 5,000 | 1 and 5,000 |
+
+[The planner](../../packages/core/src/data/columnar/deferredRegion.js)
+makes leaves eligible, then starts all ordinary outputs. Only named
+outputs wait for a reader. Revision reuse cannot help when the filter
+changes the unused leaf's inputs.
+
+**First cut to try.** Keep eligible slots and fixed membership so late
+consumers can still attach. Start view placements with no active slots.
+Use the existing `Graph.attachDeferredInputs` walk for ordinary and named
+outputs alike. Keep subscriptions append-only and preserve the original
+slot mapping of running jobs. This deletes the special initial activation
+rule. It does not require automatic partitioning, pruning the recipe or
+tracking reader counts. Verify the four cases above, a late reader during
+an active job, both inputs of a local lookup and a nested worker. Direct
+graph tests and manual placements currently assume eager outputs.
+
+### What can leave the integration branch
+
+1. **Rescue tests first.** The 34 files under `packages/core/async-demo`
+   total 5,319 lines, including a 1,035-line
+   [worker suite](../../packages/core/async-demo/tableWorker.test.js).
+   Move the spec-driven cases and their controlled worker next to
+   `src/data/worker`. Keep cloning in both directions. Use that worker
+   through `dataflowWorkerFactory` for the insertion and rollback tests in
+   `viewMutationApi.acid.test.js`. They currently inject `onViewsBound`
+   after normal placement and bypass reader activation. Convert graph and
+   binding tests for shared behavior to member sets. Preserve the fork
+   failure, recovery, stale reply and unchanged publication cases.
+2. **Remove manual placement together with its callers.** Drop
+   `ExperimentalSpan`, `traceSpan`, `onViewsBound`, the histogram reply
+   callback and private source ownership. Without selection inputs,
+   `DeferredRequest.base` is just `input`. Remove the second dependency,
+   its guards and input packing. Retain the compact single-filter **reply**
+   and batch settlement across outputs. The shared BAM source class and
+   worker reader exports can go with the resident experiment. Keep the
+   independent interval retry fix (`c79755b12`) and its regression test.
+3. **Shrink the shipped surface.** Only probes consume worker timing and
+   transfer byte counts. Remove those fields with the probes. Derive the
+   single-filter reply mode once from the installed recipe. The browser
+   bundle alone calls `createDataflowWorker` in this repository. Consider
+   keeping it private before release. Preserve the automatic ES default,
+   source factory option and worker module entry. UMD needs no default.
+
+### Cost that remains
+
+The production-line counter found 1,331 additions and 137 deletions across
+Core and App source JavaScript including 23 added App test-helper lines.
+Excluding those helpers gives **+1,171 net**. Tests, declarations, demos,
+build scripts and comments are excluded. Of that net growth, 730 lines
+are in the new worker, browser, deferred region, work and result modules.
+The existing graph and binding account for 405 together. Checkpoint 7
+including the trim accounts for 17 net non-comment lines.
+
+Removing worker support entirely would also touch the grammar, packaging,
+URL attribution, mutation rollback, readiness and App selection restoration.
+Preserve the distinction between a displayable snapshot and current data.
+WebGPU and domains need the former. Strict reads and App actions need the
+latter, including when a reply advances readiness without new rows. Keep
+the single scheduler and the host's accepted revisions. A second execution
+engine would duplicate the failure and freshness rules.
+
+The 32 × 4 synchronous traversal probe on Node 26.8.1 gave median cache
+hits of 9.00 µs on master and 9.06 µs here. Parameter invalidation took
+22.66 and 23.08 µs respectively. This measures graph traversal only.
+The shared lifecycle code is the larger review burden.
