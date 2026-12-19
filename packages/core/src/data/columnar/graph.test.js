@@ -201,7 +201,8 @@ function deferredBranch() {
         { parameters: { brush } }
     );
     const last = graph.transform(first, remote);
-    graph.defer({ first, last });
+    graph.defer({ members: new Set([first, last]) });
+    graph.attachDeferredInputs(last);
     const sibling = graph.collect(source, "sibling");
     const local = graph.transform(last, {
         name: "local",
@@ -332,68 +333,6 @@ test("rejects value publication over delayed data in either binding order", () =
     );
 });
 
-test("a local filter can advance the display only for the same backing data", () => {
-    const graph = new Graph();
-    const source = graph.source("rows");
-    const brush = graph.parameter("brush", true);
-    const filter = graph.transform(
-        source,
-        {
-            name: "filter",
-            parameters: ["brush"],
-            run: (table, { brush }) =>
-                brush
-                    ? table
-                    : [
-                          {
-                              key: null,
-                              blocks: [
-                                  {
-                                      ...table[0].blocks[0],
-                                      selection: new Uint32Array(0),
-                                  },
-                              ],
-                          },
-                      ],
-        },
-        { parameters: { brush } }
-    );
-    const count = graph.transform(filter, {
-        name: "aggregate",
-        run() {
-            throw new Error("Unexpected host evaluation");
-        },
-    });
-    graph.defer({ first: count, last: count, selectedInput: true });
-    const result = graph.collect(count, "count");
-    const rows = new Map([[source, input(1)]]);
-    const request = graph.settle({ sources: rows }).work.get(count).start;
-    const next = graph
-        .settle({
-            parameters: new Map([[brush, false]]),
-            completions: reply(count, request, input(1)),
-        })
-        .work.get(count).start;
-    const displayed = graph.read(result);
-    expect(displayed.status).toBe("ready");
-    expect(next.base).toBe(request.base);
-    expect(next.input.table[0].blocks[0].selection).toHaveLength(0);
-
-    // Re-publishing identical rows must still invalidate the selection in flight.
-    const replacement = graph
-        .settle({
-            sources: rows,
-            completions: reply(count, next, input(0)),
-        })
-        .work.get(count).start;
-    expect(graph.read(result)).toBe(displayed);
-    graph.settle({ completions: reply(count, replacement, input(0)) });
-    const settled = graph.read(result);
-    expect(
-        settled.status === "ready" && settled.snapshot.readRow(0).value
-    ).toBe(0);
-});
-
 test("a retained count is visible but cannot join with replacement rows", () => {
     const { graph, output, source, local, request, value } = deferredBranch();
     const join = graph.transform(
@@ -501,32 +440,6 @@ test("a stopped runner fails its branch without stranding the queue or blocking 
     });
 });
 
-test("a private deferred source cannot leak to existing or newly attached consumers", () => {
-    const graph = new Graph();
-    const source = graph.source("window");
-    const other = graph.source("other");
-    /** @type {import("./graph.js").Operator} */
-    const op = { name: "identity", run: (table) => table };
-    const output = graph.transform(source, op);
-    const lookup = () =>
-        graph.transform(other, op, { sides: { lookup: source } });
-    const existing = lookup();
-    const place = () =>
-        graph.defer({ first: output, last: output, exclusiveSource: true });
-    expect(place).toThrow(/private deferred source/);
-    graph.dispose([existing]);
-    place();
-    expect(lookup).toThrow(/private deferred source/);
-    expect(() => graph.collect(source, "raw")).toThrow(
-        /private deferred source/
-    );
-    const collector = graph.collect(output, "public");
-    expect(() => graph.dispose([collector, output])).toThrow(
-        /while .*window.* uses/
-    );
-    graph.dispose([collector, output, source]);
-});
-
 test("a deferred batch captures scoped parameters and rejects obsolete lookup results", () => {
     const graph = new Graph();
     const source = graph.source("rows");
@@ -546,7 +459,9 @@ test("a deferred batch captures scoped parameters and rejects obsolete lookup re
         parameters: { limit: right },
         sides: { lookup },
     });
-    graph.defer({ first: shared, last: [a, b] });
+    graph.defer({ members: new Set([shared, a, b]) });
+    graph.attachDeferredInputs(a);
+    graph.attachDeferredInputs(b);
     // Only the other export reads the lookup, but the batch needs both inputs.
     const result = graph.collect(a, "left");
     expect([...graph.sourceDependencies(result)]).toEqual([source, lookup]);
@@ -592,7 +507,9 @@ test("a shared request keeps both exports current across suspension, replacement
     );
     const a = graph.transform(shared, remote);
     const b = graph.transform(shared, remote);
-    graph.defer({ first: shared, last: [a, b] });
+    graph.defer({ members: new Set([shared, a, b]) });
+    graph.attachDeferredInputs(a);
+    graph.attachDeferredInputs(b);
     const right = graph.collect(b, "right");
     const first = graph.settle({ sources: new Map([[source, input(0)]]) }).work;
     expect([...first.keys()]).toEqual([a]);
@@ -678,7 +595,6 @@ test("rejects unexported branches and overlapping ownership before changing the 
     const first = graph.transform(source, operator);
     const a = graph.transform(first, operator);
     const b = graph.transform(first, operator);
-    expect(() => graph.defer({ first, last: a })).toThrow(/unexported/);
     expect(() => graph.defer({ members: new Set([a, b]) })).toThrow(
         /one first/
     );
@@ -694,29 +610,7 @@ test("rejects unexported branches and overlapping ownership before changing the 
     const next = graph.transform(source, operator);
     const end = graph.transform(next, operator);
     graph.defer({ members: new Set([next]) });
-    expect(() => graph.defer({ first: next, last: end })).toThrow(/unplaced/);
+    expect(() => graph.defer({ members: new Set([next, end]) })).toThrow(
+        /unplaced/
+    );
 });
-
-test.each([true, false])(
-    "selection storage must remain accessible across placements (upstream first: %s)",
-    (upstreamFirst) => {
-        const graph = new Graph();
-        const op = {
-            name: "identity",
-            run: (/** @type {import("./block.js").Table} */ t) => t,
-        };
-        const bin = graph.transform(graph.source("rows"), op);
-        const filter = graph.transform(bin, op);
-        const count = graph.transform(filter, op);
-        const upstream = () => graph.defer({ first: bin, last: filter });
-        const downstream = () =>
-            graph.defer({ first: count, last: count, selectedInput: true });
-        if (upstreamFirst) {
-            upstream();
-            expect(downstream).toThrow(/unexported/);
-        } else {
-            downstream();
-            expect(upstream).toThrow(/unexported/);
-        }
-    }
-);

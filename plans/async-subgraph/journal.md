@@ -1825,3 +1825,22 @@ policy checks passed.
 
 This checkpoint is the fork point for `codex/async-subgraph-lab`.
 Use that branch for earlier demo paths, figures and run instructions.
+
+## Checkpoint 9a. Keep integration coverage outside the lab
+
+The [worker tests](../../packages/core/src/data/worker/tableWorker.test.js)
+run the table processor with cloned messages. They include shared brush
+publication, locus freshness, late readers, nested workers, URL attribution
+and the sales fork. The intermediate sales placement now runs the revenue
+branch in its own worker, a placement expressible in the grammar. The
+private single-lookup span comparison remains on the lab branch.
+
+The mutation tests inject a worker factory and hold real replies. This
+covers first publication, reorder, local insertion, disposal, rollback
+and a late reply after replacement. Graph tests use member sets. Removed
+cases specific to private input storage and paired worker completion.
+
+All 75 tests across the five affected suites passed, along with Core
+type checking and changed-file lint. The separate lab worktree served
+the count and resident BAM demos on port 5182. In Chrome, changing the
+quality filter reduced visible reads from 40,910 to 39,567.

@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 
-import { packRows } from "../data/columnar/fromRows.js";
+import { createTableProcessor } from "../data/worker/tableRunner.js";
 import DataSource from "../data/sources/dataSource.js";
 import { loadDataSourceOnce } from "../data/flowInit.js";
 import { registerLazyDataSource } from "../data/sources/lazy/lazyDataSourceRegistry.js";
@@ -30,31 +30,39 @@ async function workerLayerHarness() {
             },
         ],
     });
-    const binding = context.columnarBinding;
     const stop = vi.fn();
     const errors = vi.fn();
-    /** @type {{output:symbol, request:import("../data/columnar/graph.js").DeferredRequest}[]} */
+    context.reportError = errors;
+    /** @type {((error?:Error)=>void)[]} */
     const jobs = [];
-    binding.onViewsBound = (bound) => {
-        const layer = bound.find((v) => v.name === "count");
-        if (!layer) return;
-        const [filter, aggregate] = binding
-            .debugNodes()
-            .filter((n) => n.view === layer && n.kind === "transform")
-            .toArray();
-        const output = aggregate.handle;
-        binding.defer(
-            { first: filter.handle, last: output },
-            ({ start }) => {
-                if (start) jobs.push({ output, request: start });
-            },
-            errors
+    context.dataflowWorkerFactory = () => {
+        const compute = createTableProcessor();
+        return /** @type {Worker} */ (
+            /** @type {unknown} */ ({
+                terminate: stop,
+                /** @this {Worker} @param {Parameters<typeof compute>[0]} message */
+                postMessage(message) {
+                    const result = compute(globalThis.structuredClone(message));
+                    const data = globalThis.structuredClone(result, {
+                        transfer: result.transfer,
+                    });
+                    jobs.push((error) =>
+                        this.onmessage?.(
+                            new MessageEvent("message", {
+                                data: error
+                                    ? { outcome: { status: "failed", error } }
+                                    : data,
+                            })
+                        )
+                    );
+                },
+            })
         );
-        layer.registerDisposer(stop);
     };
     /** @type {import("../spec/view.js").LayerSpec} */
     const spec = {
         name: "count",
+        execution: "worker",
         transform: [
             { type: "filter", expr: "datum.x <= limit" },
             { type: "aggregate" },
@@ -67,36 +75,18 @@ async function workerLayerHarness() {
             },
         ],
     };
-    /** @param {number} index @param {number | Error} result */
-    function finish(index, result) {
-        const { output, request } = jobs[index];
-        /** @type {import("../data/columnar/graph.js").Outcome} */
-        const outcome =
-            result instanceof Error
-                ? { status: "failed", error: result }
-                : {
-                      status: "ready",
-                      table: [
-                          {
-                              key: null,
-                              blocks: [packRows([{ count: result }])],
-                          },
-                      ],
-                  };
-        binding.completeDeferred(new Map([[output, { request, outcome }]]));
-    }
-    return { view, context, api, spec, stop, errors, jobs, finish };
+    return { view, context, api, spec, stop, errors, jobs };
 }
 
 test("worker layers survive reorder and serve a new local child without resending the source", async () => {
-    const { view, api, spec, stop, jobs, finish } = await workerLayerHarness();
+    const { view, api, spec, stop, jobs } = await workerLayerHarness();
     const source = view.getDataSource();
     await api.transaction(async (views) => {
         const inserted = views.insert(views.root(), spec);
         await waitUntil(() => jobs.length === 1);
         view.paramRuntime.setValue("limit", 2);
         view.paramRuntime.flushNow();
-        finish(0, 1);
+        jobs[0]();
         const first = await inserted;
         expect(getCollectorData(getRequiredView(view, "value"))).toMatchObject([
             { count: 1 },
@@ -104,6 +94,7 @@ test("worker layers survive reorder and serve a new local child without resendin
         await views.move(first, { index: 0 });
         const label = await views.insert(first, {
             name: "local",
+            execution: "main",
             transform: [
                 { type: "formula", expr: "datum.count * 2", as: "twice" },
             ],
@@ -119,16 +110,17 @@ test("worker layers survive reorder and serve a new local child without resendin
         await views.remove(first);
         expect(stop).toHaveBeenCalledTimes(1);
 
+        // The retired worker still has a reply with count 2.
+        view.paramRuntime.setValue("limit", 1);
+        view.paramRuntime.flushNow();
         const replacement = views.insert(views.root(), spec);
         await waitUntil(() => jobs.length === 3);
-        expect(jobs[2].request.base).toBe(jobs[0].request.base);
-        expect(jobs[2].request.parameters[0].value).toBe(2);
-        finish(2, 2);
+        jobs[2]();
         const second = await replacement;
         expect(second.id).not.toBe(first.id);
-        finish(1, 99);
+        jobs[1]();
         expect(getCollectorData(getRequiredView(view, "value"))).toMatchObject([
-            { count: 2 },
+            { count: 1 },
         ]);
         expect(source.disposed).toBe(false);
     });
@@ -138,14 +130,14 @@ test("worker layers survive reorder and serve a new local child without resendin
 });
 
 test("insertion waits for the worker and rolls back a failed first publication", async () => {
-    const { view, context, api, spec, stop, errors, jobs, finish } =
+    const { view, context, api, spec, stop, errors, jobs } =
         await workerLayerHarness();
     const baseline = countReadouts(context);
     const failed = expect(api.insert(api.root(), spec)).rejects.toThrow(
         "first reply failed"
     );
     await waitUntil(() => jobs.length === 1);
-    finish(0, new Error("first reply failed"));
+    jobs[0](new Error("first reply failed"));
     await failed;
     expect(countReadouts(context)).toBe(baseline);
     expect(
@@ -161,8 +153,7 @@ test("insertion waits for the worker and rolls back a failed first publication",
 });
 
 test("insertion rolls back when only the lookup side waits on a failed worker", async () => {
-    const { view, context, api, spec, stop, jobs, finish } =
-        await workerLayerHarness();
+    const { view, context, api, spec, stop, jobs } = await workerLayerHarness();
     const baseline = countReadouts(context);
     // No primary consumer of the worker result can hold the transaction open.
     spec.transform.push({ type: "publish", dataset: "counts" });
@@ -188,7 +179,7 @@ test("insertion rolls back when only the lookup side waits on a failed worker", 
         "lookup failed"
     );
     await waitUntil(() => jobs.length === 1);
-    finish(0, new Error("lookup failed"));
+    jobs[0](new Error("lookup failed"));
     await insertion;
     expect(countReadouts(context)).toBe(baseline);
     expect(stop).toHaveBeenCalledTimes(1);
@@ -196,7 +187,7 @@ test("insertion rolls back when only the lookup side waits on a failed worker", 
 });
 
 test("a throwing first observer rolls back the insert and releases the mutation queue", async () => {
-    const { view, api, spec, jobs, finish } = await workerLayerHarness();
+    const { view, api, spec, jobs } = await workerLayerHarness();
     const insertion = expect(api.insert(api.root(), spec)).rejects.toThrow(
         "bad label"
     );
@@ -206,7 +197,7 @@ test("a throwing first observer rolls back the insert and releases the mutation 
         .observe(() => {
             throw new Error("bad label");
         });
-    finish(0, 1);
+    jobs[0]();
     await insertion;
     const local = await api.insert(api.root(), { name: "next", mark: "point" });
     expect(local.isAlive()).toBe(true);

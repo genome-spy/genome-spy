@@ -1,31 +1,26 @@
-/* global Response, console, setTimeout */
 import { expect, onTestFinished, test, vi } from "vitest";
 import {
     createHeadlessEngine,
     createHeadlessViewContext,
-} from "../src/genomeSpy/headlessBootstrap.js";
-import UrlSource from "../src/data/sources/urlSource.js";
-import { awaitSubtreeLazyReady } from "../src/view/dataReadiness.js";
-import { intervalSelection } from "../src/selection/index.js";
+} from "../../genomeSpy/headlessBootstrap.js";
+import UrlSource from "../sources/urlSource.js";
+import {
+    awaitSubtreeLazyReady,
+    isSubtreeReady,
+} from "../../view/dataReadiness.js";
+import { intervalSelection } from "../../selection/index.js";
 import {
     createViewMutationApi,
     createTopLevelDatasetApi,
-} from "../src/view/viewMutationApi.js";
-import { createTableProcessor } from "../src/data/worker/tableRunner.js";
-import { endpoint, placeTableWorker } from "./spanWorker.js";
-import { salesSpec, priceList } from "./sales.js";
-import { histogramRegion, shareSelection } from "./retainedHistograms.js";
-import original from "../../../examples/core/vertical-tracks/marginal-histograms.json" with { type: "json" };
+} from "../../view/viewMutationApi.js";
+import { createTableProcessor } from "./tableRunner.js";
 
-/**
- * Let eager views launch, then hold replies after the real worker computation.
- * Private spans can be controlled from the start. Clone in both directions
- * so retaining or replacing a table cannot rely on shared host references.
- * @param {import("../src/spec/root.js").RootSpec} spec
- * @param {(binding:import("./region.js").Binding)=>import("./region.js").Span} [region]
+/** Let eager views launch, then hold replies after the real computation.
+ * Clone in both directions so the graph cannot rely on shared host references.
+ * @param {import("../../spec/root.js").RootSpec} spec
  */
-async function setup(spec, region) {
-    /** @type {import("../src/data/worker/tableRunner.js").TableInput[]} */
+async function setup(spec) {
+    /** @type {import("./tableRunner.js").TableInput[]} */
     const sent = [];
     /** @type {number[]} */
     const tableCounts = [];
@@ -40,7 +35,7 @@ async function setup(spec, region) {
         /** @type {(event:{data:unknown})=>void} */
         onmessage;
 
-        /** @param {import("../src/data/worker/tableRunner.js").TableInput} message @param {ArrayBuffer[]} transfer */
+        /** @param {import("./tableRunner.js").TableInput} message @param {ArrayBuffer[]} transfer */
         postMessage(message, transfer) {
             const job = globalThis.structuredClone(message, { transfer });
             sent.push(job);
@@ -56,7 +51,7 @@ async function setup(spec, region) {
                 results.filter((result) => "table" in result).length
             );
             const deliver = () => this.onmessage({ data });
-            if (launching && !region) setTimeout(deliver, 0);
+            if (launching) setTimeout(deliver, 0);
             else replies.push(deliver);
         }
     }
@@ -67,17 +62,7 @@ async function setup(spec, region) {
         dataflowWorkerFactory: workerFactory,
         reportError: report,
     });
-    const { view } = await createHeadlessEngine(spec, {
-        context,
-        onDataFlowBuilt() {
-            const binding = context.columnarBinding;
-            if (region)
-                placeTableWorker(binding, region(binding), {
-                    workerFactory,
-                    report,
-                });
-        },
-    });
+    const { view } = await createHeadlessEngine(spec, { context });
     launching = false;
     onTestFinished(() => view.disposeSubtree());
     function reply() {
@@ -101,59 +86,58 @@ async function setup(spec, region) {
     };
 }
 
-/** @param {import("../src/view/view.js").default} root */
-function distributions(root) {
-    return root
-        .getDescendants()
-        .filter((v) => v.name === "selected")
-        .map((view) =>
-            Array.from(
-                view.getDataReadout().getData(),
-                ({ start, end, count }) => [start, end, count]
+test("a brush updates both histogram collectors before either observer runs", async () => {
+    const { view, readout, reply, sent } = await setup({
+        execution: "worker",
+        data: {
+            values: [
+                { x: 1, y: 1 },
+                { x: 2, y: 3 },
+                { x: 4, y: 4 },
+            ],
+        },
+        params: [
+            { name: "brush", select: { type: "interval", encodings: ["x"] } },
+        ],
+        transform: [
+            { type: "bin", field: "x", step: 2, as: ["x0", "x1"] },
+            { type: "bin", field: "y", step: 2, as: ["y0", "y1"] },
+            { type: "filter", param: "brush", fields: { x: "x" } },
+        ],
+        encoding: {
+            x: { field: "x0", type: "quantitative", scale: { domain: [0, 5] } },
+        },
+        layer: [
+            {
+                name: "top",
+                transform: [{ type: "aggregate", groupby: ["x0"] }],
+                mark: "point",
+            },
+            {
+                name: "left",
+                transform: [{ type: "aggregate", groupby: ["y0"] }],
+                mark: "point",
+            },
+        ],
+    });
+    const layers = [readout("top"), readout("left")];
+    const totals = () =>
+        layers.map((layer) =>
+            Array.from(layer.getData()).reduce(
+                (n, row) => n + Number(row.count),
+                0
             )
         );
-}
-
-test("a retained worker graph returns both original histograms from one input across brush changes", async () => {
-    // Include a selection ending exactly on a bin edge below the full maximum.
-    const values = [
-        [34, 14],
-        [38, 16],
-        [39, 17.1],
-        [39.5, 18.3],
-        [40, 18],
-        [51, 17.4],
-        [56, 22],
-    ].map(([length, depth]) => ({
-        "Beak Length (mm)": length,
-        "Beak Depth (mm)": depth,
-    }));
-    const spec = /** @type {import("../src/spec/root.js").RootSpec} */ (
-        /** @type {unknown} */ ({ ...original, data: { values } })
-    );
-    const sync = await createHeadlessEngine(spec);
-    onTestFinished(() => sync.view.disposeSubtree());
-
-    const placed = globalThis.structuredClone(spec);
-    shareSelection(placed);
-    const { view, reply, sent } = await setup(placed, histogramRegion);
-    for (const x of [undefined, [36, 40.5], [1, 2], null]) {
-        if (x !== undefined)
-            for (const root of [sync.view, view]) {
-                root.paramRuntime.setValue(
-                    "brush",
-                    intervalSelection({
-                        x: /** @type {[number,number]} */ (x),
-                        y: null,
-                    })
-                );
-                root.paramRuntime.flushNow();
-            }
-        reply();
-        const actual = distributions(view);
-        expect(actual).toHaveLength(2);
-        expect(actual).toEqual(distributions(sync.view));
-    }
+    expect(totals()).toEqual([3, 3]);
+    const observe = vi.fn(totals);
+    for (const layer of layers) layer.observe(observe);
+    view.paramRuntime.setValue("brush", intervalSelection({ x: [0, 2.5] }));
+    view.paramRuntime.flushNow();
+    reply();
+    expect(observe.mock.results.map((result) => result.value)).toEqual([
+        [2, 2],
+        [2, 2],
+    ]);
     expect(sent.filter((job) => job.table)).toHaveLength(1);
 });
 
@@ -249,8 +233,75 @@ test("unchanged brush and numeric branches settle without republishing their tab
     expect(tableCounts).toEqual([2, 1, 1]);
 });
 
+/** @param {boolean} sale */
+function priceList(sale) {
+    return (sale ? [6, 12, 19, 10, 15, 32] : [8, 17, 26, 12, 22, 44]).map(
+        (price, sku) => ({ sku, price })
+    );
+}
+
+/** @param {"sync" | "lookup" | "fork" | "shared"} placement
+ * @returns {import("../../spec/root.js").RootSpec}
+ */
+function salesSpec(placement) {
+    const shared = placement === "shared";
+    /** @type {import("../../spec/transform.js").TransformParams[]} */
+    const pricing = [
+        {
+            type: "lookup",
+            from: { name: "prices" },
+            key: "sku",
+            values: ["price"],
+        },
+        { type: "formula", expr: "datum.quantity * datum.price", as: "amount" },
+    ];
+    // Six products, each ordered in quantities one through five.
+    return {
+        data: {
+            values: Array.from({ length: 30 }, (_, i) => ({
+                sku: i % 6,
+                quantity: 1 + Math.floor(i / 6),
+            })),
+        },
+        datasets: { prices: priceList(false) },
+        params: [{ name: "minimum", value: shared ? 50 : 1 }],
+        execution: placement === "fork" ? "worker" : "main",
+        transform: shared
+            ? [...pricing, { type: "filter", expr: "datum.amount >= minimum" }]
+            : [{ type: "filter", expr: "datum.quantity >= minimum" }],
+        layer: [
+            {
+                name: "sales",
+                execution: placement === "lookup" ? "worker" : undefined,
+                transform: [
+                    ...(shared ? [] : pricing),
+                    {
+                        type: "aggregate",
+                        groupby: ["sku"],
+                        fields: ["amount"],
+                        ops: ["sum"],
+                        as: ["revenue"],
+                    },
+                ],
+                mark: "point",
+            },
+            {
+                name: "orders",
+                transform: [{ type: "aggregate" }],
+                mark: "point",
+            },
+        ],
+    };
+}
+
+/** @param {import("../columnarViewBinding.js").default} binding */
+function lookupOrigin(binding) {
+    return binding.debugNodes().find((node) => node.operator?.name === "lookup")
+        .handle;
+}
+
 test("a price replacement invalidates both summaries without resending orders", async () => {
-    const spec = () => salesSpec(960, 50, false);
+    const spec = () => salesSpec("shared");
     const sync = await createHeadlessEngine(spec());
     onTestFinished(() => sync.view.disposeSubtree());
     const { view, sent, reply, report, terminate, binding } = await setup({
@@ -260,15 +311,15 @@ test("a price replacement invalidates both summaries without resending orders", 
 
     /** @param {typeof view} root */
     function summaries(root) {
-        const [sales, orders] = ["sales", "ordersByDay"].map((name) =>
+        const [sales, orders] = ["sales", "orders"].map((name) =>
             root
                 .getDescendants()
                 .find((v) => v.name === name)
                 .getDataReadout()
         );
         return [
-            Array.from(sales.getData(), (row) => [row.department, row.revenue]),
-            Array.from(orders.getData(), (row) => [row.day, row.count]),
+            Array.from(sales.getData(), (row) => [row.sku, row.revenue]),
+            Array.from(orders.getData(), (row) => row.count),
         ];
     }
     const before = summaries(view);
@@ -304,10 +355,10 @@ test("a price replacement invalidates both summaries without resending orders", 
     const prices = priceList(false);
     datasets.set("prices", [...prices, prices[0]]);
     reply();
-    const origin = endpoint(binding, view, "lookup");
+    const origin = lookupOrigin(binding);
     for (const child of view
         .getDescendants()
-        .filter((v) => v.name === "sales" || v.name === "ordersByDay"))
+        .filter((v) => v.name === "sales" || v.name === "orders"))
         expect(binding.readout(child).failure.origin).toBe(origin);
     expect(report).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({
@@ -353,35 +404,16 @@ test("inline lookup rows cross only as captured tables, including two distinct s
             expect(operation).not.toHaveProperty("from");
 });
 
-/** @param {string} placement */
+/** @param {"sync" | "lookup" | "fork"} placement */
 async function setupFork(placement) {
-    /** @param {import("./region.js").Binding} binding */
-    function branches(binding) {
-        const [sales, orders] = ["sales", "ordersByDay"].map((name) =>
-            binding.root.getDescendants().find((v) => v.name === name)
-        );
-        return { sales, orders, lookup: endpoint(binding, sales, "lookup") };
-    }
-    /** @param {import("./region.js").Binding} binding */
-    function place(binding) {
-        const { lookup } = branches(binding);
-        return { first: lookup, last: lookup };
-    }
-    // One complete cycle of six products in five quantities, all on Monday.
-    const { view, binding, report, reply } = await setup(
-        {
-            ...salesSpec(30, 1, false, true),
-            execution: placement === "fork" ? "worker" : "main",
-        },
-        placement === "lookup" ? place : undefined
+    const { view, binding, report, reply } = await setup(salesSpec(placement));
+    const lookup = lookupOrigin(binding);
+    const [count, revenue] = ["orders", "sales"].map((name) =>
+        binding.readout(view.getDescendants().find((v) => v.name === name))
     );
-    const { sales, orders, lookup } = branches(binding);
-    const count = binding.readout(orders);
-    const revenue = binding.readout(sales);
     const datasets = createTopLevelDatasetApi({ viewRoot: view });
     const prices = priceList(false);
     const breakPrices = () => datasets.set("prices", [...prices, prices[0]]);
-    if (placement === "lookup") reply();
     return {
         view,
         breakPrices,
@@ -394,7 +426,7 @@ async function setupFork(placement) {
     };
 }
 
-test.each(["sync", "lookup", "fork"])(
+test.each(/** @type {const} */ (["sync", "lookup", "fork"]))(
     "%s preserves an independent count when prices fail and recover",
     async (placement) => {
         const { breakPrices, count, revenue, datasets, lookup, report, reply } =
@@ -454,7 +486,7 @@ test("a superseded mixed reply can advance the count, but replacing prices disca
     expect(report).not.toHaveBeenCalled();
 });
 
-/** @param {import("../src/data/dataReadout.js").DataReadout} readout */
+/** @param {import("../dataReadout.js").DataReadout} readout */
 function firstRow(readout) {
     return Array.from(readout.getData())[0];
 }
@@ -749,7 +781,7 @@ test("showing a hidden transform cannot silently extend an installed worker on r
     }
 });
 
-/** @type {import("../src/spec/transform.js").LookupParams} */
+/** @type {import("../../spec/transform.js").LookupParams} */
 const selfLookup = {
     type: "lookup",
     from: { source: "input" },
@@ -758,7 +790,7 @@ const selfLookup = {
     as: ["other"],
 };
 
-/** @param {string} url @returns {import("../src/spec/transform.js").LookupParams} */
+/** @param {string} url @returns {import("../../spec/transform.js").LookupParams} */
 function pricesFrom(url) {
     return { type: "lookup", from: { url }, key: "id", values: ["cost"] };
 }
@@ -1057,4 +1089,96 @@ test("a nested lookup keeps its URL attribution while waiting for the parent", a
     ).toMatchObject({ status: "error", errorPhase: "processing" });
     expect(logged).toHaveBeenCalledOnce();
     expect(report).not.toHaveBeenCalled();
+});
+
+test("a delayed transform advances locus marks but holds back the lookup", async () => {
+    const reads = [5, 15, 60].map((mapq, id) => ({
+        id,
+        mapq,
+        chrom: "chr6",
+        pos: 100 + id,
+    }));
+
+    const { view, binding, reply } = await setup({
+        execution: "worker",
+        assembly: "hg38",
+        params: [{ name: "q", value: 0 }],
+        data: { values: reads },
+        transform: [
+            { type: "filter", expr: "datum.mapq >= q" },
+            { type: "publish", dataset: "delayed" },
+        ],
+        vconcat: [
+            {
+                name: "points",
+                data: { name: "delayed" },
+                mark: "point",
+                encoding: {
+                    x: { type: "locus", chrom: "chrom", pos: "pos" },
+                },
+            },
+            {
+                name: "join",
+                data: { values: [{ id: 1 }] },
+                transform: [
+                    { type: "formula", expr: "q", as: "live" },
+                    {
+                        type: "lookup",
+                        from: { name: "delayed" },
+                        key: "id",
+                        fields: "id",
+                        values: ["mapq"],
+                        as: ["matched"],
+                    },
+                ],
+                mark: "text",
+                encoding: { text: { field: "matched" } },
+            },
+        ],
+    });
+    const runtime = view.paramRuntime;
+    const pointsView = view.getDescendants().find((v) => v.name === "points");
+    const points = binding.readout(pointsView);
+    const join = binding.readout(
+        view.getDescendants().find((v) => v.name === "join")
+    );
+    const handle = createViewMutationApi({ viewRoot: view }).get({
+        scope: [],
+        view: "points",
+    });
+    const read = () => handle.data.read({ scope: "all", limit: 10 }).rows;
+    expect(read()).toHaveLength(3);
+    expect(join.snapshot.readRow(0).matched).toBe(15);
+    const initial = points.snapshot;
+    const displayed = vi.fn(() => points.getItemCount());
+    points.observe(displayed);
+    const outcome = vi.fn(() => points.isPublicationReady());
+    points.observeOutcome(outcome);
+    /** @type {unknown[]} */
+    const joined = [];
+    join.observe(() => joined.push(join.snapshot.readRow(0)));
+    runtime.setValue("q", 10);
+    runtime.setValue("q", 20);
+    expect(points.snapshot).toBe(initial);
+    expect(isSubtreeReady(pointsView, {})).toBe(false);
+    expect(read).toThrow(/not ready/);
+    expect(displayed).not.toHaveBeenCalled();
+    expect(outcome).toHaveReturnedWith(false);
+
+    reply();
+    expect(points.getItemCount()).toBe(2);
+    expect(points.isPublicationReady()).toBe(false);
+    expect(join.completed).toBe(false);
+    expect(joined).toEqual([]);
+
+    reply();
+    expect(read()).toHaveLength(1);
+    expect(isSubtreeReady(pointsView, {})).toBe(true);
+    expect(joined).toMatchObject([{ live: 20, matched: null }]);
+    runtime.setValue("q", 61);
+    reply();
+    expect(read()).toEqual([]);
+    expect(displayed.mock.results.map((result) => result.value)).toEqual([
+        2, 1, 0,
+    ]);
 });
