@@ -297,7 +297,7 @@ export default class ColumnarViewBinding {
      * @param {(dataFlow: import("./dataFlow.js").default) => void} [onDataFlowBuilt]
      */
     async initializeViews(root, views, onDataFlowBuilt) {
-        const bound = this.#bindViews(views);
+        const { bound, rewrites } = this.#bindViews(views);
         const { dataFlow, textMetrics } = root.context;
         const placingWorkers = bound.some(
             (view) => this.#views.get(view).worker
@@ -332,6 +332,9 @@ export default class ColumnarViewBinding {
                         this.#graph.attachDeferredInputs(relation);
             }
         }
+        // Placement can reject this batch. Keep authored locus encodings
+        // intact until the transforms they reference will survive a retry.
+        for (const rewrite of rewrites) rewrite();
         initializeBoundViews(bound);
         this.#refreshDictionaryHints();
         onDataFlowBuilt?.(dataFlow);
@@ -423,14 +426,16 @@ export default class ColumnarViewBinding {
         const first = this.#views.size;
         try {
             for (const view of views) this.#bind(view);
-            for (const rewrite of this.#encodingRewrites) rewrite();
-            return Array.from(this.#views.keys().drop(first));
+            return {
+                bound: Array.from(this.#views.keys().drop(first)),
+                rewrites: this.#encodingRewrites,
+            };
         } catch (error) {
             this.disposeViews(this.#views.keys().drop(first));
             throw error;
         } finally {
             this.#claimedOutputs.clear();
-            this.#encodingRewrites.length = 0;
+            this.#encodingRewrites = [];
         }
     }
 

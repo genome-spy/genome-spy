@@ -3,6 +3,7 @@ import {
     createHeadlessEngine,
     createHeadlessViewContext,
 } from "../../genomeSpy/headlessBootstrap.js";
+import { getEncoderAccessors } from "../../encoder/encoder.js";
 import UrlSource from "../sources/urlSource.js";
 import {
     awaitSubtreeLazyReady,
@@ -799,6 +800,49 @@ test("a running worker can expose two names to a new lookup without losing progr
     );
     expect(firstRow(readout("count")).count).toBe(3);
     expect(tableCounts).toEqual([1, 1, 3]);
+});
+
+test("rejecting worker placement preserves a local sibling's locus encoding on retry", async () => {
+    const { view, readout } = await setup({
+        assembly: "hg38",
+        data: { values: [{ chrom: "chr1", pos: 9 }] },
+        vconcat: [
+            {
+                name: "tracks",
+                visible: false,
+                layer: [
+                    {
+                        name: "local",
+                        mark: "point",
+                        encoding: {
+                            x: { type: "locus", chrom: "chrom", pos: "pos" },
+                        },
+                    },
+                    {
+                        name: "unsupported",
+                        execution: "worker",
+                        transform: [{ type: "identifier" }],
+                        mark: "point",
+                    },
+                ],
+            },
+        ],
+    });
+    const api = createViewMutationApi({ viewRoot: view });
+    const tracks = api.get({ scope: [], view: "tracks" }).visibility;
+    await expect(tracks.setOverride(true)).rejects.toThrow(
+        /Unsupported worker transform/
+    );
+    await api
+        .get({ scope: [], view: "unsupported" })
+        .visibility.setOverride(false);
+    await tracks.setOverride(true);
+
+    const local = /** @type {import("../../view/unitView.js").default} */ (
+        view.getDescendants().find((v) => v.name === "local")
+    );
+    const [x] = getEncoderAccessors(local.mark.encoders.x);
+    expect(x(firstRow(readout("local")))).toBe(9);
 });
 
 test("showing a hidden transform cannot silently extend an installed worker on retry", async () => {

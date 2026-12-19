@@ -2413,3 +2413,15 @@ and releases it on disposal.
 Verified the 404, pending reload, recovery and independent snapshot in
 the headless engine. The two focused suites passed 44 tests. Core
 TypeScript and lint on the changed files passed.
+
+## Checkpoint 13b. Keep locus rewrites with the binding batch
+
+The regression test showed a hidden layer with a local locus point and
+an unsupported worker identifier. After rejection, hiding the worker and
+retrying exposed a missing generated field in the local point's accessor.
+The binding now collects the rewrites during the synchronous walk and
+applies them after successful placement, before initializing marks.
+Concurrent batches keep separate arrays across the lazy import.
+
+The accessor now returns coordinate 9. The focused worker, binding and
+mutation suites passed 99 tests. Core TypeScript and focused lint passed.
