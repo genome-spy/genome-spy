@@ -9,7 +9,7 @@ expensive transform, a branch, or a pipeline spanning several views. Ordinary
 operators stay synchronous. Placement is optional and the same specification
 must also work entirely on the main thread.
 
-**Pause after checkpoint 3d.2 for a hands-on review.** Each checkpoint ends with a
+**Pause after checkpoint 3d.3 for a hands-on review.** Each checkpoint ends with a
 working browser demo, a launch command and URL, a short exercise and a
 reviewable diff. Walk through the code and the demo together before deciding
 whether to continue, revise the design or stop. Revisit the remaining
@@ -34,6 +34,7 @@ hands-on feedback.
 | 3d.1. Bound span  | Delay the native CIGAR summaries together.             | Can an unchanged spec use a resolved graph region?          |
 | 3d.1b. Display    | Change MAPQ while watching the summaries.              | Can the reads advance while the old summaries stay visible? |
 | 3d.2. Transport   | Run the bound summary region in a module worker.        | Can the same graph run remotely at a reasonable copy cost?   |
+| 3d.3. Acquisition | Pan with BAM acquisition and summaries in workers.     | Can native lazy sources keep control of the viewport?       |
 | 4. Distribution   | Run a standalone embed from a packed release candidate. | What should Core expose and support?                        |
 
 The [investigation results](investigation.md) describe what the probes already
@@ -631,6 +632,41 @@ to decide whether the transport cost or operator binding changes the direction
 before trying worker-owned loading.
 
 Tentative commit `chore(core): run the bound pileup summaries in a worker`.
+
+## Checkpoint 3d.3. Move native BAM acquisition to a worker
+
+Try [the native pileup](http://127.0.0.1:5182/region.html?local&reader)
+with the source and summaries in separate workers. Compare with 3d.2 and
+synchronous Core. Keep the spec unchanged. Use the existing lazy source
+registry in the private lab. No worker imports in the normal Core path.
+
+- Keep [IntervalUrlSource](../../packages/core/src/data/sources/lazy/intervalUrlSource.js)
+  responsible for the domain, debounce, descriptor cache, abort signal,
+  coverage, loading status and publication. Share BAM defaults, header and
+  chromosome mapping, discrete range reads and packing with
+  [BamSource](../../packages/core/src/data/sources/lazy/bamSource.js).
+  Keep worker transport and disposal in the lab. Resolve relative URLs
+  before dispatch. Support explicit indexes, requested fields and tags.
+- Give one source worker its file handles and cancellable range reads.
+  Omit the nested decompression pool. Forward progress and ignore late
+  replies. Verify disposal during open and read. Restrict this trial to
+  columnar consumers without a metadata parameter.
+- Exercise the explicit local consumer case from [the worker plan](worker.md#move-bam-acquisition-through-the-same-boundary).
+  The read tracks need a real native BAM block. Export it once per accepted
+  window, making lazy string backings cloneable. Keep the root filter and
+  read tracks on the host. The 3d.2 region still receives its small projection.
+  This tests independent placement without adding remote source keys,
+  coordination between workers or a second window scheduler.
+- Compare WebGL and WebGPU with the synchronous control. Check load,
+  zoom, rapid filter changes, reversal with a late reply, error, empty
+  data and teardown. Check normal BAM sources and neighboring lazy sources.
+  Record handoff cost and what remains on the host in the journal.
+
+**Stop for review.** Use the [profile and measurements](journal.md#checkpoint-3d3-move-native-bam-acquisition-to-a-worker)
+to decide whether to colocate the graph with its source and which outputs
+actually need to cross the boundary.
+
+Tentative commit `chore(core): load native pileup windows in a worker`.
 
 ## Checkpoint 4. Try the packaged embed
 

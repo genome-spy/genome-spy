@@ -1,6 +1,7 @@
 /* global document, location, URL, setTimeout, structuredClone */
 import { GenomeSpy, icon, favIcon } from "../src/index.js";
 import { isSubtreeLazyReady } from "../src/view/dataReadiness.js";
+import { registerWorkerBam } from "./workerBamSource.js";
 import { placeSummaries } from "./regionClient.js";
 import { cigarRegion, delayRegion } from "./region.js";
 import pileup from "../../../examples/core/lazy-data/na12878-ont-pileup.json" with { type: "json" };
@@ -19,7 +20,9 @@ mode.value = url.searchParams.has("sync")
     ? "sync"
     : url.searchParams.has("delayed")
       ? "delayed"
-      : "worker";
+      : url.searchParams.has("reader")
+        ? "reader"
+        : "worker";
 delay.disabled = mode.value === "sync";
 delay.oninput = () => {
     el("ms").textContent = delay.value + " ms";
@@ -27,6 +30,7 @@ delay.oninput = () => {
 source.onchange = mode.onchange = () => {
     for (const [key, enabled] of Object.entries({
         local: source.value === "local",
+        reader: mode.value === "reader",
         sync: mode.value === "sync",
         delayed: mode.value === "delayed",
     })) {
@@ -48,7 +52,7 @@ class RegionDemo extends GenomeSpy {
     broadcast(type, payload) {
         if (type === "dataFlowBuilt") {
             const binding = this.viewRoot.context.columnarBinding;
-            if (mode.value === "worker") {
+            if (mode.value === "worker" || mode.value === "reader") {
                 placeSummaries(
                     binding,
                     () => delay.valueAsNumber,
@@ -97,7 +101,11 @@ const demo = new RegionDemo(
         inputBindingContainer: el("bindings"),
     }
 );
-if (await demo.launch()) {
+const unregister = mode.value === "reader" && registerWorkerBam();
+const launched = await demo.launch().finally(() => {
+    if (unregister) unregister();
+});
+if (launched) {
     const root = demo.viewRoot;
     const tracks = ["depth", "insertion-summary", "read-backbone"].map((name) =>
         root.getDescendants().find((v) => v.name === name)

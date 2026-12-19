@@ -624,3 +624,83 @@ capability checks. BAM loading, the root filter, read packing, locus projection
 and renderer preparation still run on the host. For 3d.3, investigate whether
 a worker can own the source and more of the graph while retaining native
 viewport demand, cancellation, readiness and disposal.
+
+## Checkpoint 3d.3. Move native BAM acquisition to a worker
+
+2026-12-19 · [WebGL](http://127.0.0.1:5182/region.html?local&reader) ·
+[WebGPU](http://127.0.0.1:5182/region.html?local&reader&webgpu) ·
+[Summary worker only](http://127.0.0.1:5182/region.html?local) ·
+[Synchronous control](http://127.0.0.1:5182/region.html?local&sync)
+
+**Try it.** Start the lab with the [checkpoint 1 command](async-subgraph-plan.md#checkpoint-1-brush-while-a-worker-counts).
+Select BAM + summaries, set Summary delay to zero and step 10 kb at a time.
+Compare with Worker summaries. Use the delay to see independent publication.
+
+**What moved.** The [lab source](../../packages/core/async-demo/workerBamSource.js)
+registers for the BAM declaration during launch. The native source and lab
+share [BAM settings, schema, reading and packing](../../packages/core/src/data/sources/lazy/bamSource.js).
+The [reader worker](../../packages/core/async-demo/readerWorker.js) owns
+file handles, range I/O, decompression and packing. It decompresses locally.
+The regular source still uses its shared BGZF pool. The host retains the
+native descriptor cache, domain observation, debounce, quantization,
+cancellation, loading state, accepted coverage and publication. There is
+no second viewport scheduler.
+
+A request ID from a successful open identifies the handle for later reads.
+Panning can abort a read while leaving the open intact. Disposing the source
+rejects pending requests and terminates the worker even during header loading.
+The trial requires columnar consumers and excludes a metadata parameter.
+
+**Why raw columns cross.** The root filter and individual read tracks still
+run on the host. A window returns a real native BAM block. The worker decodes
+the lazy name and sequence backings before cloning because the decoders are
+functions. The host sends the small CIGAR projection to the separate 3d.2
+worker after filtering. Changing MAPQ and the insertion cutoff reuses the
+accepted BAM window. This exercises the local consumer case. A placement
+with no local read consumers should avoid this round trip.
+
+**Checks.** With the local HLA slice, Chrome in WebGL and WebGPU produced
+the same serialized source columns, ordered depth intervals and insertion
+counts as synchronous Core at MAPQ 0 and 55. Rapid filtering and panning
+away and back converged. Zooming to 2.2 kb and back gave 21,428 → 712 →
+21,428 insertion sites. An empty selection cleared all counts. A missing
+index reported a loading error. Destroying the embed during a read closed
+both workers. The headless tests also exercise a stalled header, explicit
+index resolution, field projection and a late error after cancellation.
+
+Holding a completed worker reply for 1200 ms made a reversal deterministic.
+The host opened once, loaded A, requested B, then aborted B. It returned to
+Current without requesting A again. B's late success left the original
+depth and read revisions unchanged.
+
+**Cost.** The initial 215 reads contained 2,184,569 quality bytes alone.
+In Chrome at 1080 × 875, the observed handoff to the host was 3.8–5.6 ms
+for that window across both renderers, including the return trip after
+a pan. The neighboring 105-read window took about 2.2 ms. These samples
+measure from immediately before posting to first access to the block.
+They include scheduling and exclude prior packing, decoding of lazy strings
+and subsequent publication.
+
+In a separate WebGL check with zero debounce and delay, warm up one step
+out and back. Step 10 kb right six times and left six times. Sample animation
+frames through two frames after Current and wait 30 ms between steps.
+The following times are milliseconds from one run per placement.
+
+| Placement | Median longest frame gap per step | Worst gap | Median time to observe Current |
+| --- | ---: | ---: | ---: |
+| Summary worker only | 106 | 144 | 114 |
+| Reader and summary workers | 93 | 124 | 110 |
+
+The small difference cannot be attributed to thread placement alone because
+the decompression pool differs. Both placements still stall during pans.
+A separate main-thread CPU profile of the same two-worker exercise had 698
+samples under Graph and 237 under renderer paths. CIGAR expansion, mismatch
+processing and aggregation were prominent. The summary worker covers only
+one of the paths that expand reads.
+
+**Decision.** Preserve native source scheduling. Next investigate keeping
+the packed window with the read and mismatch branches in the same worker.
+First identify what those branches need from host parameters and side tables
+and which columns need to come back for marks and picking. Compare with
+the [earlier worker-owned pileup](#checkpoint-3b2-run-the-long-read-pileup)
+before adding new graph or renderer interfaces.

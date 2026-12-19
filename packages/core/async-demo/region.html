@@ -25,6 +25,7 @@
                     <label
                         >Execution
                         <select id="mode">
+                            <option value="reader">BAM + summaries</option>
                             <option value="worker">Worker summaries</option>
                             <option value="delayed">Delayed main thread</option>
                             <option value="sync">Synchronous</option>
@@ -83,9 +84,11 @@
                 </dl>
                 <p id="timings"></p>
                 <p>
-                    Execution applies to CIGAR expansion and both summaries. BAM
-                    loading, read tracks and rendering stay on the main thread.
-                    The local slice covers chr6:32,450,001–32,750,000.
+                    In BAM + summaries mode, one worker loads and packs reads
+                    and another computes both summaries. Read tracks and
+                    rendering stay on the main thread. Timings cover the
+                    summaries only. The local slice covers
+                    chr6:32,450,001–32,750,000.
                 </p>
             </div>
         </main>
