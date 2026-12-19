@@ -1,8 +1,19 @@
-import { failed, pending } from "./graphResult.js";
+import { displayable, failed, pending } from "./graphResult.js";
 
-/** @typedef {import("./graph.js").DeferredRequest} Request */
 /** @typedef {import("./graph.js").Result} Result */
-/** @typedef {import("./graph.js").WorkChange} WorkChange */
+/** @typedef {import("./graph.js").Publication} Publication */
+/** @typedef {import("./graph.js").Resident} Resident */
+/** @typedef {import("./graph.js").ParameterValue} ParameterValue */
+/** @typedef {import("./block.js").Table} Table */
+/** @typedef {Readonly<{input: Publication | Resident, outputIndices:readonly number[], parameters: readonly ParameterValue[], sides: readonly Result[]}>} Request */
+/** @typedef {{status:"failed", step:number, error:unknown}} StepFailure */
+/** @typedef {{status:"ready", table:Table, workerRevision?:number} | {status:"unchanged", workerRevision:number} | StepFailure | {status:"side", side:number} | typeof pending} ExportResult */
+/** @typedef {readonly ExportResult[] | {error:unknown}} Outcome */
+/** @typedef {{request: Request, outcome: Outcome} | {fatal: unknown}} Completion */
+/** @typedef {readonly (number | undefined)[]} AcceptedRevisions */
+/** @typedef {{start: Request, accepted: AcceptedRevisions}} Dispatch */
+/** An entry dispatches a job or marks the region idle. Queued demand stays internal.
+ * @typedef {Dispatch | null} WorkChange */
 
 /**
  * One invocation can run while newer demand replaces the waiting request.
@@ -15,7 +26,7 @@ export default class DeferredWork {
     /** @type {Request | undefined} */
     #latest;
 
-    /** @type {import("./graph.js").Outcome | undefined} */
+    /** @type {Outcome | undefined} */
     #reply;
 
     /** @type {(Result & {workerRevision?:number})[]} */
@@ -27,18 +38,17 @@ export default class DeferredWork {
     stopped = false;
 
     /**
-     * @param {ReturnType<typeof import("./deferredRegion.js").planRegion>} plan
-     * @param {import("./graph.js").Source} [source] Direct input when this region owns the source.
+     * @param {{primary:symbol, source?:import("./graph.js").Source, parameters:symbol[], sides:symbol[], outputs:symbol[], steps:symbol[]}} plan
      */
-    constructor(plan, source) {
+    constructor(plan) {
         this.primary = plan.primary;
-        this.source = source;
+        this.source = plan.source;
         this.parameters = plan.parameters;
         this.sides = plan.sides;
         this.outputs = plan.outputs;
         // The first eligible slot identifies the region even while inactive.
         this.output = plan.outputs[0];
-        this.steps = plan.steps.map((step) => step.handle);
+        this.steps = plan.steps;
         this.#results = this.outputs.map(() => pending);
     }
 
@@ -62,9 +72,26 @@ export default class DeferredWork {
     }
 
     /**
+     * @param {import("./graph.js").Evaluation} evaluation
+     * @param {boolean} provisional
+     */
+    publish(evaluation, provisional) {
+        // A single pull settles all exports, including temporarily unobserved ones.
+        for (const [index, handle] of this.outputs.entries()) {
+            const result = this.#results[index];
+            evaluation.results.set(
+                handle,
+                provisional ? displayable(result) : result
+            );
+            if ((this.pendingInput || provisional) && result.status === "ready")
+                (evaluation.progress ??= new Set()).add(handle);
+        }
+    }
+
+    /**
      * Hold replies until a consumer pulls the inputs, even across suspension.
      * A transport failure ends the region independently of demand.
-     * @param {import("./graph.js").Completion} completion
+     * @param {Completion} completion
      * @param {number} revision
      * @returns {WorkChange | undefined}
      */
@@ -81,9 +108,9 @@ export default class DeferredWork {
     }
 
     /**
-     * @param {Result | import("./graph.js").Resident} input
+     * @param {Result | Resident} input
      * @param {Result[]} sides
-     * @param {ReadonlyMap<symbol, import("./graph.js").ParameterValue>} parameters
+     * @param {ReadonlyMap<symbol, ParameterValue>} parameters
      * @param {number} revision
      * @returns {WorkChange | undefined}
      */
@@ -136,7 +163,7 @@ export default class DeferredWork {
      * Parameter changes allow progress. Replacement data
      * invalidates a reply. Only the current request can publish a failure.
      * @param {Request} request
-     * @param {import("./graph.js").Outcome} reply
+     * @param {Outcome} reply
      * @param {number} revision
      */
     #accept(request, reply, revision) {

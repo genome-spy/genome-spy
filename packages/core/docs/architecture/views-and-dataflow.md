@@ -146,10 +146,17 @@ implement, bind, and test a columnar transform.
 Experimental view-level `execution` follows the primary data parent or the
 producer of a named table. Each explicit worker starts a fixed region.
 `ColumnarViewBinding` loads [placement](../../src/data/worker/placement.js)
-for marked batches before initializing consumers. The graph identifies the
-first transform, branch leaves and intermediate outputs needed by other
-regions, generated transforms or collectors. Guides, generated operations
-and final collectors remain local.
+for marked batches before initializing consumers. This import brings in
+the region planner and `DeferredWork`. The ES bundle can skip both for a
+local visualization. The graph running inside the worker also uses the
+synchronous engine without loading the host scheduler.
+
+`WorkerBindings` keeps the dispatch and error callbacks and tracks URL
+loads across settlements. It passes the planner to `Graph.defer` when
+installing a region. Graph owns dependency traversal, validation and
+publication. The view binding keeps the completion queue with its other
+pending inputs and resolves initialization waits after observers run.
+Guides, generated operations and final collectors remain local.
 
 BAM, BigBed, BigWig and FigWig owners can place a reader alone or share the same
 worker with their transforms. IntervalUrlSource retains descriptor
@@ -259,7 +266,7 @@ graph propagates a missing input only to its consumers. A failed side returns
 its slot so the host can restore the original error and source handle.
 A missing primary input or a transport failure affects the whole region.
 
-The binding carries URL load signals across a running region and into the
+`WorkerBindings` carries URL load signals across a running region and into the
 next dispatch or published snapshot. A reload aborts the old signal.
 Scheduling follows all side inputs of a region. View readiness and error
 attribution follow the original inputs of each branch, so a sibling's URL
@@ -270,8 +277,8 @@ slots and discover eligible exports in one ordered scan at installation.
 Operators bind local parameter and side input names to slots, so views can
 reuse names independently. New local branches may consume exports. Hidden
 intermediate tables and partial removal of the region are unsupported.
-Placement refreshes cached source dependencies when an export acquires
-a sibling's lookup inputs.
+A local view added later activates the exports it needs through the same
+dependency walk, even when the new batch places no workers.
 
 ## Scale domain ownership
 

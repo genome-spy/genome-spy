@@ -89,7 +89,7 @@ function buildTableRunner(recipe, initial) {
  * @property {(import("../columnar/graph.js").SourceUpdate | undefined)[]} sides
  * @property {ReadonlyMap<number, unknown>} parameterUpdates Changed slots since the last dispatch.
  * @property {readonly number[]} outputIndices Active slots in collector order.
- * @property {import("../columnar/graph.js").AcceptedRevisions} accepted Revisions held by the host in fixed slot order.
+ * @property {import("../columnar/deferredWork.js").AcceptedRevisions} accepted Revisions held by the host in fixed slot order.
  */
 
 /** One retained graph and its input columns per worker. */
@@ -111,7 +111,7 @@ export function createTableProcessor() {
             request.sides,
             outputIndices
         );
-        /** @type {import("../columnar/graph.js").ExportResult[]} */
+        /** @type {import("../columnar/deferredWork.js").ExportResult[]} */
         const results = exports.map((result, i) => {
             if (result.status !== "ready") return result;
             const { revision: workerRevision, facets: table } = result.snapshot;

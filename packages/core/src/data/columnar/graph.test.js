@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { packRows } from "./fromRows.js";
+import { createRegion } from "./deferredRegion.js";
 import { Graph } from "./graph.js";
 import { createValues } from "./transforms/values.js";
 
@@ -127,9 +128,9 @@ test("replays a derived side relation and disposes a branch with shared input", 
     );
     const dependent = graph.collect(relation, "dependent");
     const independent = graph.collect(primary, "independent");
-    expect(() => graph.defer({ members: new Set([relation]) })).toThrow(
-        /direct sources/
-    );
+    expect(() =>
+        graph.defer({ members: new Set([relation]) }, createRegion)
+    ).toThrow(/direct sources/);
     expect(() => graph.dispose([derived])).toThrow(/while.*uses it/i);
 
     graph.settle({ sources: new Map([[primary, input(1)]]) });
@@ -176,9 +177,9 @@ test("replays a derived side relation and disposes a branch with shared input", 
 
 /**
  * @param {symbol} output
- * @param {import("./graph.js").DeferredRequest} request
- * @param {import("./graph.js").Outcome} outcome
- * @returns {Map<symbol, import("./graph.js").Completion>}
+ * @param {import("./deferredWork.js").Request} request
+ * @param {import("./deferredWork.js").Outcome} outcome
+ * @returns {Map<symbol, import("./deferredWork.js").Completion>}
  */
 function reply(output, request, outcome) {
     return new Map([[output, { request, outcome }]]);
@@ -201,7 +202,7 @@ function deferredBranch() {
         { parameters: { brush } }
     );
     const last = graph.transform(first, remote);
-    graph.defer({ members: new Set([first, last]) });
+    graph.defer({ members: new Set([first, last]) }, createRegion);
     graph.attachDeferredInputs(last);
     const sibling = graph.collect(source, "sibling");
     const local = graph.transform(last, {
@@ -328,9 +329,9 @@ test("rejects value publication over delayed data in either binding order", () =
         { sides: { side } }
     );
     graph.transform(join, values);
-    expect(() => graph.defer({ members: new Set([side]) })).toThrow(
-        /publish values/
-    );
+    expect(() =>
+        graph.defer({ members: new Set([side]) }, createRegion)
+    ).toThrow(/publish values/);
 });
 
 test("a retained count is visible but cannot join with replacement rows", () => {
@@ -457,7 +458,7 @@ test("a deferred batch captures scoped parameters and rejects obsolete lookup re
         parameters: { limit: right },
         sides: { lookup },
     });
-    graph.defer({ members: new Set([shared, a, b]) });
+    graph.defer({ members: new Set([shared, a, b]) }, createRegion);
     graph.attachDeferredInputs(a);
     graph.attachDeferredInputs(b);
     // Only the other export reads the lookup, but the batch needs both inputs.
@@ -477,7 +478,7 @@ test("a deferred batch captures scoped parameters and rejects obsolete lookup re
     const old = graph
         .settle({ sources: new Map([[lookup, input(2)]]) })
         .work.get(a).start;
-    /** @type {import("./graph.js").Outcome} */
+    /** @type {import("./deferredWork.js").Outcome} */
     const batch = [input(1), input(2)];
     const next = graph
         .settle({
@@ -513,13 +514,13 @@ test("a shared request keeps both exports current across suspension, replacement
     );
     const a = graph.transform(shared, remote);
     const b = graph.transform(shared, remote);
-    graph.defer({ members: new Set([shared, a, b]) });
+    graph.defer({ members: new Set([shared, a, b]) }, createRegion);
     graph.attachDeferredInputs(a);
     graph.attachDeferredInputs(b);
     const right = graph.collect(b, "right");
     const first = graph.settle({ sources: new Map([[source, input(0)]]) }).work;
     expect([...first.keys()]).toEqual([a]);
-    /** @param {number} n @returns {import("./graph.js").Outcome} */
+    /** @param {number} n @returns {import("./deferredWork.js").Outcome} */
     const pair = (n) => [input(n), input(n * 2)];
     graph.settle({ completions: reply(a, first.get(a).start, pair(1)) });
     const left = graph.collect(a, "left");
@@ -598,13 +599,13 @@ test("rejects unexported branches and overlapping ownership before changing the 
     const first = graph.transform(source, operator);
     const a = graph.transform(first, operator);
     const b = graph.transform(first, operator);
-    expect(() => graph.defer({ members: new Set([a, b]) })).toThrow(
-        /one first/
-    );
-    graph.defer({ members: new Set([first, a, b]) });
-    expect(() => graph.defer({ members: new Set([first]) })).toThrow(
-        /unplaced/
-    );
+    expect(() =>
+        graph.defer({ members: new Set([a, b]) }, createRegion)
+    ).toThrow(/one first/);
+    graph.defer({ members: new Set([first, a, b]) }, createRegion);
+    expect(() =>
+        graph.defer({ members: new Set([first]) }, createRegion)
+    ).toThrow(/unplaced/);
     expect(() => graph.collect(first, "tap")).toThrow(/unexported/);
     expect(() =>
         graph.transform(source, operator, { sides: { lookup: first } })
@@ -612,8 +613,8 @@ test("rejects unexported branches and overlapping ownership before changing the 
     expect(() => graph.dispose([b])).toThrow(/Cannot dispose/);
     const next = graph.transform(source, operator);
     const end = graph.transform(next, operator);
-    graph.defer({ members: new Set([next]) });
-    expect(() => graph.defer({ members: new Set([next, end]) })).toThrow(
-        /unplaced/
-    );
+    graph.defer({ members: new Set([next]) }, createRegion);
+    expect(() =>
+        graph.defer({ members: new Set([next, end]) }, createRegion)
+    ).toThrow(/unplaced/);
 });

@@ -1,7 +1,9 @@
 import { isIntervalSelection } from "../../selection/selection.js";
 import { annotateSpecError } from "../../utils/specError.js";
 import IntervalUrlSource from "../sources/lazy/intervalUrlSource.js";
-import { placeWorker } from "./tableClient.js";
+import { createRegion } from "../columnar/deferredRegion.js";
+import UrlSource from "../sources/urlSource.js";
+import { createTableClient } from "./tableClient.js";
 
 /** @typedef {import("../../view/view.js").default} View */
 /** @typedef {import("../columnarViewBinding.js").BoundView} BoundView */
@@ -50,17 +52,12 @@ function checkTransform(view, spec) {
 }
 
 /**
- * Place just the newly bound batch. A worker's installed recipe is fixed.
- * Newly attached consumers can read an exported relation or start another
- * worker, but cannot append steps to a running worker.
- * @param {import("../columnarViewBinding.js").default} binding
+ * Discover all fixed regions before installing any of them.
  * @param {Graph} graph
  * @param {BoundView[]} bound
  * @param {import("./region.js").Origins} origins
  */
-export function placeViewWorkers(binding, graph, bound, origins) {
-    const { dataflowWorkerFactory: workerFactory, reportError } =
-        binding.root.context;
+function collectRegions(graph, bound, origins) {
     /** @type {Map<View, {members:Set<symbol>, publications:Set<symbol>, source?:DataSourceWithReader, sourceHandle?: symbol}>} */
     const regions = new Map();
     for (const { view, worker, dataSource, sources } of bound) {
@@ -114,29 +111,126 @@ export function placeViewWorkers(binding, graph, bound, origins) {
         }
     }
 
-    for (const [owner, region] of regions) {
-        try {
-            if (!workerFactory)
-                throw new Error(
-                    "Provide dataflowWorkerFactory or use the prebuilt ES browser bundle."
-                );
-            placeWorker(binding, region, origins, {
-                owner,
-                workerFactory,
-                report:
+    return regions;
+}
+
+/** Per-binding state allocated on the first worker placement. */
+export class WorkerBindings {
+    /** @type {Map<symbol, {dispatch: (job: import("../columnar/deferredWork.js").Dispatch) => void, onError: (error: unknown) => void}>} */
+    callbacks = new Map();
+
+    /** URL inputs per region. A signal is present until the load is consumed.
+     * @type {Map<symbol, Map<symbol, AbortSignal | undefined>>} */
+    #loads = new Map();
+
+    /**
+     * @param {Graph} graph
+     * @param {(handle:symbol) => import("../sources/dataSource.js").default | undefined} sourceForHandle
+     * @param {(output:symbol, reply:import("../columnar/deferredWork.js").Completion) => void} complete
+     */
+    constructor(graph, sourceForHandle, complete) {
+        this.graph = graph;
+        this.sourceForHandle = sourceForHandle;
+        this.complete = complete;
+    }
+
+    /**
+     * Place just the newly bound batch. A worker's installed recipe is fixed.
+     * Newly attached consumers can read an exported relation or start another
+     * worker, but cannot append steps to a running worker.
+     * @param {View["context"]} context
+     * @param {BoundView[]} bound
+     * @param {import("./region.js").Origins} origins
+     */
+    place(context, bound, origins) {
+        const { graph } = this;
+        const { dataflowWorkerFactory: workerFactory, reportError } = context;
+        const regions = collectRegions(graph, bound, origins);
+        for (const [owner, region] of regions) {
+            try {
+                if (!workerFactory)
+                    throw new Error(
+                        "Provide dataflowWorkerFactory or use the prebuilt ES browser bundle."
+                    );
+                const plan = graph.defer(region, createRegion);
+                const report =
                     reportError ??
                     ((error) => {
                         throw error;
-                    }),
-            });
-        } catch (error) {
-            throw annotateSpecError(
-                new Error(
-                    `Cannot place worker at ${owner.getPathString()}. ${error.message}`,
-                    { cause: error }
-                ),
-                owner.paramRuntime.getSpecLocation(owner.spec, ["execution"])
-            );
+                    });
+                const dispatch = createTableClient(plan, origins, {
+                    source: region.source,
+                    complete: (reply) => this.complete(plan.output, reply),
+                    owner,
+                    workerFactory,
+                    report,
+                });
+
+                // A failure can originate at any step, even an unexported one.
+                const callbacks = { dispatch, onError: report };
+                if (region.sourceHandle)
+                    this.callbacks.set(region.sourceHandle, callbacks);
+                for (const handle of region.members)
+                    this.callbacks.set(handle, callbacks);
+
+                /** @type {Map<symbol, AbortSignal | undefined>} */
+                const urls = new Map();
+                for (const handle of graph.sourceDependencies(plan.output))
+                    if (this.sourceForHandle(handle) instanceof UrlSource)
+                        urls.set(handle, undefined);
+                if (urls.size) this.#loads.set(plan.output, urls);
+            } catch (error) {
+                throw annotateSpecError(
+                    new Error(
+                        `Cannot place worker at ${owner.getPathString()}. ${error.message}`,
+                        { cause: error }
+                    ),
+                    owner.paramRuntime.getSpecLocation(owner.spec, [
+                        "execution",
+                    ])
+                );
+            }
         }
+    }
+
+    /** @param {Iterable<symbol>} handles */
+    dispose(handles) {
+        for (const handle of handles) {
+            this.callbacks.delete(handle);
+            this.#loads.delete(handle);
+        }
+    }
+
+    /**
+     * @param {Map<symbol, AbortSignal> | undefined} loads
+     * @param {import("../columnar/graph.js").Settlement["work"]} work
+     * @param {ReadonlyMap<symbol, import("../columnar/deferredWork.js").Completion> | undefined} completions
+     */
+    settlementLoads(loads, work, completions) {
+        if (!this.#loads.size) return loads;
+
+        if (loads) {
+            for (const [handle, signal] of loads) {
+                // Capture on arrival. A nested worker may not dispatch until a
+                // provisional primary input settles several updates later.
+                for (const inputs of this.#loads.values())
+                    if (inputs.has(handle)) inputs.set(handle, signal);
+            }
+        }
+        if (!work) return loads;
+
+        for (const [output, job] of work) {
+            if (job) continue;
+            const inputs = this.#loads.get(output);
+            if (!inputs) continue;
+            const reply = completions?.get(output);
+            for (const [handle, signal] of inputs) {
+                if (!signal) continue;
+                inputs.set(handle, undefined);
+                if (!signal.aborted && !(reply && "fatal" in reply))
+                    (loads ??= new Map()).set(handle, signal);
+            }
+        }
+        return loads;
     }
 }

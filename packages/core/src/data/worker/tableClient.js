@@ -3,9 +3,8 @@ import { workerRecipe } from "./region.js";
 import { prepareTable } from "./prepareTable.js";
 import { applySelection } from "./selection.js";
 
-/** @typedef {import("../columnar/graph.js").DeferredRequest} Request */
-/** @typedef {import("../columnar/graph.js").Completion} Completion */
-/** @typedef {import("../columnarViewBinding.js").default} Binding */
+/** @typedef {import("../columnar/deferredWork.js").Request} Request */
+/** @typedef {import("../columnar/deferredWork.js").Completion} Completion */
 /** @typedef {import("../../view/view.js").default} View */
 
 /** Send a failed slot without cloning host handles or the error itself.
@@ -22,20 +21,16 @@ function prepareSide(side) {
 
 /**
  * Place one fixed region. Core owns the active request and latest demand.
- * @param {Binding} binding
- * @param {Parameters<Binding["defer"]>[0] & {source?:import("./placement.js").DataSourceWithReader}} region
+ * @param {ReturnType<import("../columnar/graph.js").Graph["defer"]>} plan
  * @param {import("./region.js").Origins} origins
- * @param {{workerFactory:()=>Worker, report:(error:unknown)=>void, owner:View}} options
+ * @param {{source?:import("./placement.js").DataSourceWithReader, workerFactory:()=>Worker, complete:(reply:Completion)=>void, report:(error:unknown)=>void, owner:View}} options
  */
-export function placeWorker(
-    binding,
-    region,
+export function createTableClient(
+    plan,
     origins,
-    { workerFactory, report, owner }
+    { source, workerFactory, complete, report, owner }
 ) {
-    const plan = binding.defer(region, run, report);
     const recipe = workerRecipe(plan, origins);
-    const { source } = region;
     const reader =
         source &&
         createReaderClient(source.windowReader, (message) =>
@@ -51,16 +46,18 @@ export function placeWorker(
 
     owner.registerDisposer(() => dispose(new Error("Worker view disposed.")));
 
+    return run;
+
     /** @param {Completion} reply */
     function finish(reply) {
         try {
-            binding.completeDeferred(plan.output, reply);
+            complete(reply);
         } catch (error) {
             report(error);
         }
     }
 
-    /** @param {import("../columnar/graph.js").Dispatch} job */
+    /** @param {import("../columnar/deferredWork.js").Dispatch} job */
     function run({ start, accepted }) {
         const { input, parameters, sides } = start;
         const changed = input !== sent?.input;

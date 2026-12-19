@@ -1,16 +1,19 @@
+import DeferredWork from "./deferredWork.js";
+
 /** @typedef {import("./graph.js").Transform} Transform */
 
 /** @typedef {ReadonlyMap<symbol, import("./graph.js").Source | Transform>} Relations */
 /** @typedef {{members:ReadonlySet<symbol>, publications?:ReadonlySet<symbol>, sourceHandle?:symbol}} Region */
 
 /**
- * Relations follow their inputs. Assign slots and discover consumers in
- * that order, before changing any ownership in the graph.
+ * The host supplies this planner only when it installs a region. Validate
+ * the complete plan before Graph assigns ownership to any relation.
  * @param {Relations} relations
  * @param {ReadonlyMap<symbol, {input: symbol}>} collectors
  * @param {Region} region
+ * @param {import("./graph.js").Source} [source]
  */
-export function planRegion(relations, collectors, region) {
+export function createRegion(relations, collectors, region, source) {
     const { members, publications, sourceHandle } = region;
     const leaves = new Set(members);
     // A named relation can acquire external readers even when another
@@ -77,13 +80,21 @@ export function planRegion(relations, collectors, region) {
     }
     // A leaf may acquire its first reader after placement.
     const outputs = Array.from(leaves.union(exposed));
-    return {
+    const boundary = new DeferredWork({
         primary,
         outputs,
+        source,
         parameters: Array.from(parameters.keys()),
         sides: Array.from(sides.keys()),
+        steps: steps.map((step) => step.handle),
+    });
+    return {
+        boundary,
+        output: boundary.output,
         steps,
-        exports: outputs.map((handle) => slots.get(handle)),
+        outputs: outputs.map((handle) => slots.get(handle)),
+        parameterCount: parameters.size,
+        sideCount: sides.size,
     };
 }
 

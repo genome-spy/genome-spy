@@ -2632,3 +2632,53 @@ architecture note and journal with the remaining removal steps.
 No grammar, public API, transport or source changes.
 
 `refactor(core): load deferred execution with worker placement`
+
+## Checkpoint 15 result. Load the scheduler with placement
+
+Kept one synchronous graph and one publication pass. Placement now
+supplies the region planner at installation. The planner builds a
+candidate with its slots. Graph checks value dependencies before
+assigning ownership. DeferredWork owns the reply types and publishes
+its slots together. The table client takes a recipe plan and a completion
+callback and no longer needs the view binding.
+
+The plan review called out late local lookups that activate two existing
+exports. WorkerBindings therefore lives across batches. Disposal removes
+only the affected handles. It tracks callbacks and URL attribution. Keep
+the completion queue with other pending inputs so failed sends can request
+settlement without flushing recursively. Keep the first-publication wait
+by readout notification for observer failures and insertion rollback.
+The binding reuses the already resolved source or producer for placement
+and coordinate lookups. Local-only bindings allocate none of the three
+worker maps.
+
+### Cost and verification
+
+- Graph shrank by 21 production lines and ColumnarViewBinding by 35.
+  Against master the pair now contributes 312 net lines, down from 368.
+  Outside the dedicated modules the branch adds 469. The isolation costs
+  25 net lines overall, bringing Core and App runtime JS to +1,501 by
+  the baseline counting policy.
+- In Chrome the packed ES bundle loaded the planner and scheduler only
+  in the placement chunk. The main-thread BigBed case fetched 1,233,836
+  bytes of uncompressed JavaScript, down 4,283. The worker entry shrank
+  by 3,603 bytes. UMD still inlines the dynamic import. Both placements
+  in both builds read ten ranges and agreed on 4,390 features with
+  bounds 7,650,037 and 7,749,984.
+- A repeat of the traversal probe was within 1% of master for both cache
+  hits and parameter invalidation. The full suite passed (6,265 tests),
+  along with Core and App type checks, lint, dependency rules, Core build,
+  package and release checks.
+
+### Removal decision
+
+Keep this split. It removes an actual import from two execution paths.
+Stop short of abstracting traversal, settlement or the binding lifecycle.
+To withdraw worker support, first retire the experimental execution
+property, factory, package entry and browser wiring. Remove placement,
+clients and deferred modules along with graph installation, region
+traversal, resident inputs, completions and progress. Simplify the binding
+and readout waits, including App consumers of strict readiness. Preserve
+ordinary debounced replays, the shared source readers and independent
+source fixes. Deleting the worker directory alone would still leave
+incorrect publication and lifecycle assumptions in shared code.

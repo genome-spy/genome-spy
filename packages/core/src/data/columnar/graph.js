@@ -1,6 +1,4 @@
-import { pending, failed } from "./graphResult.js";
-import DeferredWork from "./deferredWork.js";
-import { planRegion } from "./deferredRegion.js";
+import { pending, failed, displayable } from "./graphResult.js";
 import { snapshot } from "./collector.js";
 
 /** @typedef {import("./block.js").Table} Table */
@@ -24,30 +22,15 @@ import { snapshot } from "./collector.js";
 /** @typedef {{status: "ready", table: Table} | Resident | {status: "failed", error: unknown} | typeof pending} SourceUpdate */
 /** @typedef {Readonly<{status: "ready", snapshot: Snapshot}> | Failure | typeof pending} CollectorState */
 /** @typedef {Readonly<{publication: PublishedValue} & ({status: "ready"} | Failure | typeof pending)>} ValueState */
-/** @typedef {Readonly<{input: Publication | Resident, outputIndices:readonly number[], parameters: readonly ParameterValue[], sides: readonly Result[]}>} DeferredRequest */
-/** @typedef {{status:"failed", step:number, error:unknown}} StepFailure */
-/** @typedef {{status:"ready", table:Table, workerRevision?:number} | {status:"unchanged", workerRevision:number} | StepFailure | {status:"side", side:number} | typeof pending} ExportResult */
-/** @typedef {readonly ExportResult[] | {error:unknown}} Outcome */
-/** @typedef {{request: DeferredRequest, outcome: Outcome} | {fatal: unknown}} Completion */
-/** @typedef {readonly (number | undefined)[]} AcceptedRevisions */
-/** @typedef {{start: DeferredRequest, accepted: AcceptedRevisions}} Dispatch */
-/** An entry dispatches a job or marks the region idle. Queued demand stays internal.
- * @typedef {Dispatch | null} WorkChange */
+/** @typedef {import("./deferredWork.js").default} DeferredWork */
+/** @typedef {import("./deferredWork.js").Completion} Completion */
+/** @typedef {import("./deferredWork.js").WorkChange} WorkChange */
 /** @typedef {Readonly<{progress?: ReadonlyMap<Handle, boolean>, work?: ReadonlyMap<Handle, WorkChange>, collectors: ReadonlyMap<Handle, CollectorState>, values: ReadonlyMap<Handle, ValueState>, replays: ReadonlyMap<Handle, number | null>}>} Settlement */
 /** @typedef {{kind: "source", result: Result | Resident, boundary?: DeferredWork}} Source */
 /** @typedef {{value: unknown}} ParameterValue */
 /** @typedef {{revision: number, parameters: ParameterValue[]}} PendingReplay */
 /** @typedef {{kind: "transform", primary: Handle, boundary?: DeferredWork, operator: Operator, parameters: [string, Handle][], sides: [string, Handle][], deferred?: {pending?: PendingReplay}, cache?: {dependencies: unknown[], result: Result}}} Transform */
 /** @typedef {{progress?: Set<Handle>, work?: Map<Handle, WorkChange>, results: Map<Handle, Result>, revision: number, replayRequests?: ReadonlyMap<Handle, number>, suspendedEndpoints?: ReadonlySet<Handle>, replays: Map<Handle, number | null>}} Evaluation */
-
-/**
- * Only a successful snapshot may survive while the current input is
- * unsettled. Apply the same rule to nested work and local projections.
- * @param {Result | undefined} result
- */
-function displayable(result) {
-    return result?.status === "ready" ? result : pending;
-}
 
 /**
  * A synchronous graph of owned relations. The host supplies accepted sources,
@@ -142,36 +125,32 @@ export class Graph {
     /**
      * Assign a fixed request identity independently of active readers.
      * @param {import("./deferredRegion.js").Region} region
+     * @param {typeof import("./deferredRegion.js").createRegion} createRegion
      */
-    defer(region) {
-        const plan = planRegion(this.#relations, this.#collectors, region);
-        const { parameters, sides, steps } = plan;
-        if (parameters.some((p) => !this.#parameters.has(p)))
-            throw new Error("Expected an external parameter.");
-        for (const output of this.#outputs.keys())
-            this.#checkValueInput(
-                output,
-                region.sourceHandle ?? steps[0].handle
-            );
-
+    defer(region, createRegion) {
         const source =
             region.sourceHandle && this.#requireSource(region.sourceHandle);
         if (source?.boundary)
             throw new Error("Expected an unplaced worker source.");
-        const boundary = new DeferredWork(plan, source);
+        const { boundary, ...plan } = createRegion(
+            this.#relations,
+            this.#collectors,
+            region,
+            source
+        );
+        if (boundary.parameters.some((p) => !this.#parameters.has(p)))
+            throw new Error("Expected an external parameter.");
+        for (const output of this.#outputs.keys())
+            this.#checkValueInput(
+                output,
+                region.sourceHandle ?? boundary.steps[0]
+            );
+
         this.#usesDeferredWork = true;
-        if (source) source.boundary = boundary;
-        for (const { handle } of steps) {
-            const node = /** @type {Transform} */ (this.#relations.get(handle));
-            node.boundary = boundary;
-        }
-        return {
-            output: boundary.output,
-            steps,
-            outputs: plan.exports,
-            parameterCount: parameters.length,
-            sideCount: sides.length,
-        };
+        if (boundary.source) boundary.source.boundary = boundary;
+        for (const handle of boundary.steps)
+            this.#relations.get(handle).boundary = boundary;
+        return plan;
     }
 
     /** @param {Handle} handle */
@@ -604,19 +583,7 @@ export class Graph {
                 (evaluation.work ??= new Map()).set(boundary.output, change);
         }
 
-        // A single pull settles all exports, including temporarily unobserved ones.
-        for (const [index, handle] of boundary.outputs.entries()) {
-            const result = boundary.read(index);
-            evaluation.results.set(
-                handle,
-                provisional ? displayable(result) : result
-            );
-            if (
-                (boundary.pendingInput || provisional) &&
-                result.status === "ready"
-            )
-                (evaluation.progress ??= new Set()).add(handle);
-        }
+        boundary.publish(evaluation, provisional);
     }
 
     /** @param {Handle} handle @param {Evaluation} evaluation */
