@@ -41,7 +41,7 @@ export function createSpanWorker(span, finish) {
     /** @param {Request} start @param {number} delay */
     function run(start, delay) {
         active = start;
-        const { input, base, parameter } = start;
+        const { input, base, parameters } = start;
         const sendTable = base.revision !== sentRevision;
         try {
             worker ??= createWorker();
@@ -54,7 +54,7 @@ export function createSpanWorker(span, finish) {
                     span: sent === 0 ? span : undefined,
                     table: sendTable ? base.table : undefined,
                     selections: packed?.selections,
-                    brush: parameter?.value,
+                    brush: parameters[0]?.value,
                     delay,
                 },
                 packed?.transfer ?? []

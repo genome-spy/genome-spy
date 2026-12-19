@@ -85,7 +85,7 @@ test.each(["source", "transform"])(
                         (error) => {
                             throw error;
                         }
-                    );
+                    ).output;
                 },
             }
         );
@@ -127,7 +127,7 @@ test.each(["source", "transform"])(
                 outputs.publish({ delayed }, q === runtime.getValue("q"));
             } else {
                 const request = jobs.shift();
-                expect(request.parameter.value).toBe(q);
+                expect(request.parameters[0].value).toBe(q);
                 /** @type {import("../src/data/columnar/block.js").Table} */
                 const table = [{ key: null, blocks: [block] }];
                 const outcome = /** @type {const} */ ({

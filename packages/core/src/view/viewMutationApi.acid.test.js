@@ -122,7 +122,7 @@ test("worker layers survive reorder and serve a new local child without resendin
         const replacement = views.insert(views.root(), spec);
         await waitUntil(() => jobs.length === 3);
         expect(jobs[2].request.base).toBe(jobs[0].request.base);
-        expect(jobs[2].request.parameter.value).toBe(2);
+        expect(jobs[2].request.parameters[0].value).toBe(2);
         finish(2, 2);
         const second = await replacement;
         expect(second.id).not.toBe(first.id);

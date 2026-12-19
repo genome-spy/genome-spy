@@ -27,9 +27,9 @@ export function pairReplies(outputs, publish) {
 
         // Each transform has its own parameter handle. The scoped value on
         // the host is shared, unlike the cloned values inside the workers.
-        const brush = reply.request.parameter.value;
+        const brush = reply.request.parameters[0].value;
         for (const item of waiting.values()) {
-            if (item.request.parameter.value !== brush)
+            if (item.request.parameters[0].value !== brush)
                 return stop(
                     new Error(
                         "Cannot publish results for different brushes together."

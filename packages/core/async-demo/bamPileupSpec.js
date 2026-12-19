@@ -90,6 +90,24 @@ export const controls = [
     "showReadMismatches",
 ];
 
+/** Compute the authored tooltip expression before projecting the read sequence away.
+ * @param {Track} track
+ */
+export function preparePileupPreview(track) {
+    if (track.name === "insertions") {
+        const tip = track.encoding.tooltip.find((item) => item.expr);
+        track.transform.push({
+            type: "formula",
+            expr: tip.expr,
+            as: "preview",
+        });
+        delete tip.expr;
+        tip.field = "preview";
+    }
+    for (const child of track.layer ?? track.vconcat ?? [])
+        preparePileupPreview(child);
+}
+
 /** Split only this example. Retain the authored transform ancestry while
  * replacing its outputs with named datasets at their original consumers.
  */
@@ -102,12 +120,6 @@ function splitPileup() {
         if (track.name === "zoom-message") return;
         const steps = track.transform ?? [];
         delete track.transform;
-        if (track.name === "insertions") {
-            const tip = track.encoding.tooltip.find((item) => item.expr);
-            steps.push({ type: "formula", expr: tip.expr, as: "preview" });
-            delete tip.expr;
-            tip.field = "preview";
-        }
         if (steps.length) {
             const name = track.name ?? "source";
             branches.push({ name, parent, steps });
@@ -117,7 +129,9 @@ function splitPileup() {
         for (const child of track.layer ?? track.vconcat ?? [])
             visit(child, parent);
     }
-    visit(/** @type {Track} */ (/** @type {unknown} */ (spec)), "bam");
+    const root = /** @type {Track} */ (/** @type {unknown} */ (spec));
+    preparePileupPreview(root);
+    visit(root, "bam");
     const { data, ...host } = spec;
     const minMapq = host.params.find((p) => p.name === "minMapq");
     delete minMapq.bind;

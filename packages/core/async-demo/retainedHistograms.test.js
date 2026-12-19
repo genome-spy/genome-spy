@@ -62,7 +62,7 @@ test("a retained worker graph returns both original histograms from one input ac
                         compute ??= createCountGraph(
                             span,
                             /** @type {import("./countGraph.js").Brush} */ (
-                                start.parameter.value
+                                start.parameters[0].value
                             )
                         );
                         jobs.push(start);
@@ -71,7 +71,7 @@ test("a retained worker graph returns both original histograms from one input ac
                 (error) => {
                     throw error;
                 }
-            );
+            ).output;
         },
     });
     onTestFinished(() => view.disposeSubtree());
@@ -96,7 +96,7 @@ test("a retained worker graph returns both original histograms from one input ac
                 ? globalThis.structuredClone(base.table)
                 : undefined,
             /** @type {import("./countGraph.js").Brush} */ (
-                request.parameter.value
+                request.parameters[0].value
             )
         );
         context.columnarBinding.completeDeferred(

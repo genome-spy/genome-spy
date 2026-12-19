@@ -159,7 +159,7 @@ function connect(root) {
                     layer.readout.dataRevision !== previous.get(output)
                 ) {
                     layer.shown = /** @type {Brush} */ (
-                        item.request.parameter.value
+                        item.request.parameters[0].value
                     );
                     if (shared) sharedBrush = layer.shown;
                 }
@@ -254,7 +254,7 @@ function connect(root) {
                 renderInstance();
             },
             report
-        );
+        ).output;
         root.registerDisposer(runner.dispose);
     }
 

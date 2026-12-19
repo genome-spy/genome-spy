@@ -182,6 +182,15 @@ the region are unsupported. The histogram demo owns worker setup, the transform
 recipe and teardown at the common ancestor. Its editable layers own only local
 consumers.
 
+The private pileup demo reconstructs a bound region in a worker. Graph
+assigns slots to parameter and direct source handles. Each operator maps its
+local names to those slots, so two views can use the same name independently.
+All exports wait for all captured sources, even when only one branch needs a
+lookup. Replacing a source invalidates replies in flight. Changing a parameter
+allows intermediate results while the latest request waits. The demo chooses
+the span, rebuilds supported operators from their specs and projects columns
+for the marks. Core still owns source demand, publication and picking.
+
 ## Scale domain ownership
 
 `DomainRuntime` owns the displayed domain, reset target, initial reference,

@@ -5,7 +5,7 @@ import { pairReplies } from "./publication.js";
 function request(brush) {
     /** @type {import("../src/data/columnar/graph.js").Publication} */
     const base = { status: "ready", table: [], revision: 1 };
-    return { base, input: base, parameter: { value: brush } };
+    return { base, input: base, parameters: [{ value: brush }], sides: [] };
 }
 
 test("a failed computation rejects both members and the next pair can still advance", () => {

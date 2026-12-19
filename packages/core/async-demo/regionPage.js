@@ -2,7 +2,8 @@
 import { GenomeSpy, icon, favIcon } from "../src/index.js";
 import { isSubtreeLazyReady } from "../src/view/dataReadiness.js";
 import { registerWorkerBam } from "./workerBamSource.js";
-import { placeSummaries } from "./regionClient.js";
+import { preparePileupPreview } from "./bamPileupSpec.js";
+import { placeRegion } from "./regionClient.js";
 import { cigarRegion, delayRegion } from "./region.js";
 import pileup from "../../../examples/core/lazy-data/na12878-ont-pileup.json" with { type: "json" };
 
@@ -16,13 +17,11 @@ const local = url.searchParams.has("local");
 el("icon").setAttribute("src", icon);
 document.querySelector('link[rel="icon"]').setAttribute("href", favIcon);
 source.value = local ? "local" : "public";
-mode.value = url.searchParams.has("sync")
-    ? "sync"
-    : url.searchParams.has("delayed")
-      ? "delayed"
-      : url.searchParams.has("reader")
-        ? "reader"
-        : "worker";
+mode.value =
+    ["sync", "delayed", "full", "reader"].find((key) =>
+        url.searchParams.has(key)
+    ) ?? "worker";
+const full = mode.value === "full";
 delay.disabled = mode.value === "sync";
 delay.oninput = () => {
     el("ms").textContent = delay.value + " ms";
@@ -30,6 +29,7 @@ delay.oninput = () => {
 source.onchange = mode.onchange = () => {
     for (const [key, enabled] of Object.entries({
         local: source.value === "local",
+        full: mode.value === "full",
         reader: mode.value === "reader",
         sync: mode.value === "sync",
         delayed: mode.value === "delayed",
@@ -52,18 +52,19 @@ class RegionDemo extends GenomeSpy {
     broadcast(type, payload) {
         if (type === "dataFlowBuilt") {
             const binding = this.viewRoot.context.columnarBinding;
-            if (mode.value === "worker" || mode.value === "reader") {
-                placeSummaries(
+            if (full || mode.value === "worker" || mode.value === "reader") {
+                placeRegion(
                     binding,
                     () => delay.valueAsNumber,
                     report,
                     (sentTable, postMs, computeMs) => {
                         const input = sentTable
                             ? "Input columns"
-                            : "Cutoff only";
+                            : "Parameters only";
                         el("timings").textContent =
                             `${input} · Host send ${postMs.toFixed(2)} ms · Worker compute ${computeMs.toFixed(1)} ms`;
-                    }
+                    },
+                    full
                 );
             } else if (mode.value === "delayed")
                 delayRegion(
@@ -81,6 +82,15 @@ class RegionDemo extends GenomeSpy {
 }
 
 const spec = structuredClone(pileup);
+if (full) {
+    preparePileupPreview(
+        /** @type {import("./bamPileupSpec.js").Track} */ (
+            /** @type {unknown} */ (spec)
+        )
+    );
+    el("intro").textContent =
+        "The entire pileup updates together. Pan or change mapping quality to see the last complete result while the worker runs.";
+}
 if (local) {
     spec.data.lazy.url = new URL(
         "/private/long-reads/na12878-ont-hla-32450001-32750000.bam",
@@ -101,7 +111,7 @@ const demo = new RegionDemo(
         inputBindingContainer: el("bindings"),
     }
 );
-const unregister = mode.value === "reader" && registerWorkerBam();
+const unregister = (full || mode.value === "reader") && registerWorkerBam();
 const launched = await demo.launch().finally(() => {
     if (unregister) unregister();
 });
@@ -144,6 +154,8 @@ if (launched) {
         if (right - left > root.paramRuntime.findValue("windowSize"))
             status.textContent = "Zoom in to load";
         else if (ready) status.textContent = "Current";
+        else if (full && bam.isDataReady())
+            status.textContent = "Computing pileup…";
         else if (bam.isDataReady() && isSubtreeLazyReady(tracks[2], undefined))
             status.textContent = "Computing summaries…";
         else status.textContent = "Loading BAM…";

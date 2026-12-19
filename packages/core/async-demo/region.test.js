@@ -10,7 +10,13 @@ import {
     isSubtreeLazyReady,
 } from "../src/view/dataReadiness.js";
 import { buildRunner, cigarRegion, delayRegion } from "./region.js";
-import { placeSummaries } from "./regionClient.js";
+import { placeRegion } from "./regionClient.js";
+import {
+    isLazyStringColumn,
+    materializeStringBacking,
+} from "../src/data/columnar/lazyStringColumn.js";
+import { preparePileupPreview } from "./bamPileupSpec.js";
+import { packRegion } from "./pileupColumns.js";
 import { createPileupOperator } from "./pileupOperator.js";
 import pileup from "../../../examples/core/lazy-data/na12878-ont-pileup.json" with { type: "json" };
 
@@ -50,7 +56,7 @@ vi.mock("@gmod/bam", () => ({
     },
 }));
 
-/** @param {"sync" | "delayed" | "worker"} [mode] */
+/** @param {"sync" | "delayed" | "worker" | "full"} [mode] */
 async function setup(mode = "delayed") {
     /** @type {PromiseWithResolvers<void>[]} */
     const jobs = [];
@@ -69,12 +75,18 @@ async function setup(mode = "delayed") {
     const spec = /** @type {import("../src/spec/root.js").RootSpec} */ (
         /** @type {unknown} */ (globalThis.structuredClone(pileup))
     );
+    if (mode === "full")
+        preparePileupPreview(
+            /** @type {import("./bamPileupSpec.js").Track} */ (
+                /** @type {unknown} */ (spec)
+            )
+        );
     const { view } = await createHeadlessEngine(spec, {
         context,
         onDataFlowBuilt() {
             const binding = context.columnarBinding;
-            if (mode === "worker")
-                placeSummaries(binding, () => 0, report, vi.fn());
+            if (mode === "worker" || mode === "full")
+                placeRegion(binding, () => 0, report, vi.fn(), mode === "full");
             else if (mode === "delayed")
                 delayRegion(binding, cigarRegion(binding), wait, report);
         },
@@ -122,65 +134,80 @@ async function setup(mode = "delayed") {
     };
 }
 
-test("the portable region reuses input for a cutoff and replaces the selection on MAPQ changes", async () => {
-    // Exercise both structured clone boundaries with a controlled reply time.
-    /** @type {() => void} */
-    let reply;
+test.each(/** @type {const} */ (["worker", "full"]))(
+    "%s reuses input for a cutoff and applies the latest MAPQ",
+    async (mode) => {
+        // Exercise both structured clone boundaries with a controlled reply time.
+        /** @type {() => void} */
+        let reply;
 
-    let installations = 0;
-    let inputs = 0;
+        let installations = 0;
+        let inputs = 0;
 
-    /** @type {ReturnType<typeof buildRunner>} */
-    let compute;
-    vi.stubGlobal(
-        "Worker",
-        class {
-            /** @type {(event: {data:unknown})=>void} */
-            onmessage;
-            terminate() {}
+        /** @type {ReturnType<typeof buildRunner>} */
+        let compute;
+        /** @type {string[][] | undefined} */
+        let fields;
+        vi.stubGlobal(
+            "Worker",
+            class {
+                /** @type {(event: {data:unknown})=>void} */
+                onmessage;
+                terminate() {}
 
-            /** @param {import("./regionClient.js").Job} job */
-            postMessage(job) {
-                const { recipe, table, value } =
-                    globalThis.structuredClone(job);
-                if (recipe) {
-                    installations++;
-                    compute = buildRunner(recipe, createPileupOperator);
-                }
-                if (table) inputs++;
-                const tables = globalThis.structuredClone(
-                    compute(table, value)
-                );
-                reply = () =>
-                    this.onmessage({
-                        data: { outcome: { status: "batch", tables } },
+                /** @param {import("./regionClient.js").Job} job */
+                postMessage(job) {
+                    // Match the reader worker's cloneable strings for full placement.
+                    if (job.table && mode === "full")
+                        for (const column of Object.values(
+                            job.table[0].blocks[0].columns
+                        ))
+                            if (isLazyStringColumn(column))
+                                materializeStringBacking(column);
+                    const { recipe, table, values, sides } =
+                        globalThis.structuredClone(job);
+                    if (recipe) {
+                        installations++;
+                        fields = job.fields;
+                        compute = buildRunner(recipe, createPileupOperator);
+                    }
+                    if (table) inputs++;
+                    const snapshots = compute(table, values, sides);
+                    const { message, transfer } = packRegion(snapshots, fields);
+                    const data = globalThis.structuredClone(message, {
+                        transfer,
                     });
+                    reply = () => this.onmessage({ data });
+                }
             }
-        }
-    );
-    onTestFinished(() => {
-        vi.unstubAllGlobals();
-    });
+        );
+        onTestFinished(() => {
+            vi.unstubAllGlobals();
+        });
 
-    const sync = await setup("sync");
-    const placed = await setup("worker");
-    for (const { source, scale } of [sync, placed])
-        await source.requestInterval(scale.getDomain());
-    reply();
-    expect(placed.rows()).toEqual(sync.rows());
+        const sync = await setup("sync");
+        const placed = await setup(mode);
+        for (const { source, scale } of [sync, placed])
+            await source.requestInterval(scale.getDomain());
+        reply();
+        expect(placed.rows()).toEqual(sync.rows());
 
-    placed.view.paramRuntime.setValue("width", 100);
-    reply();
-    expect(placed.events.getItemCount()).toBe(1);
-    expect(inputs).toBe(1);
+        placed.view.paramRuntime.setValue("width", 100);
+        reply();
+        expect(placed.events.getItemCount()).toBe(1);
+        expect(inputs).toBe(1);
 
-    placed.view.paramRuntime.setValue("minMapq", 55);
-    expect(placed.events.getItemCount()).toBe(1);
-    reply();
-    expect(placed.rows()).toEqual([[], []]);
-    expect(placed.events.isPublicationReady()).toBe(true);
-    expect(installations).toBe(1);
-});
+        placed.view.paramRuntime.setValue("minMapq", 55);
+        expect(placed.events.getItemCount()).toBe(1);
+        reply();
+        expect(placed.rows()).toEqual([[], []]);
+        expect(placed.events.isPublicationReady()).toBe(true);
+        expect(installations).toBe(1);
+        // Only the narrower region needs a new host selection on MAPQ changes.
+        expect(inputs).toBe(mode === "full" ? 1 : 2);
+        expect(placed.blocks.getItemCount()).toBe(0);
+    }
+);
 
 test("native lazy readiness waits for the CIGAR batch while the read layer updates independently", async () => {
     const sync = await setup("sync");

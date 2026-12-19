@@ -7,85 +7,53 @@ import { Graph } from "../src/data/columnar/graph.js";
 /** @typedef {import("../src/data/columnar/graph.js").Operator} Operator */
 /** @typedef {import("../src/data/columnar/block.js").Table} Table */
 /** @typedef {import("../src/spec/transform.js").TransformParams} Spec */
-/** @template T @typedef {{steps:{parent:number, operation:T}[], outputs:number[]}} Region */
+/** @typedef {ReturnType<Binding["defer"]>} Plan */
+/** @template T @typedef {{steps:{parent:number, operation:T, parameters:Record<string,number>, sides:Record<string,number>}[], outputs:number[], parameterCount:number, sideCount:number}} Region */
 
 /**
- * Number the input zero and the steps in dependency order. A shared prefix
- * gets one slot even when the exports belong to different views.
- * @template T
- * @param {Binding} binding
- * @param {Span} span
- * @param {(operator:Operator, spec:unknown)=>T} describe
- * @returns {Region<T>}
- */
-function traceRegion(binding, { first, last }, describe) {
-    const nodes = new Map(
-        binding
-            .debugNodes()
-            .filter((n) => n.kind === "transform")
-            .map((n) => [n.handle, n])
-    );
-    const slots = new Map([[nodes.get(first).parent, 0]]);
-    /** @type {Region<T>["steps"]} */
-    const steps = [];
-    /** @param {symbol} handle @returns {number} */
-    function visit(handle) {
-        if (slots.has(handle)) return slots.get(handle);
-        const { parent, operator, params } = nodes.get(handle);
-        const slot = steps.push({
-            parent: visit(parent),
-            operation: describe(operator, params),
-        });
-        slots.set(handle, slot);
-        return slot;
-    }
-    const outputs = last.map(visit);
-    return { steps, outputs };
-}
-
-/** Only authored operations from this fixture can run without view services.
- * @param {Binding} binding
- * @param {Span} span
+ * Only the fixture's authored operators can be rebuilt without view services.
+ * @param {Plan} plan
  * @returns {Region<Spec>}
  */
-export function cigarRecipe(binding, span) {
-    return traceRegion(binding, span, (operator, params) => {
-        const spec = /** @type {Spec} */ (params);
-        if (
-            spec?.type !== operator.name ||
-            ![
-                "flattenCigar",
-                "filter",
-                "collect",
-                "coverage",
-                "aggregate",
-            ].includes(spec.type) ||
-            (spec.type === "filter" && !("expr" in spec)) ||
-            operator.parameters?.some((name) => name !== "minIndelLength")
-        )
-            throw Error("Unsupported summary operation " + operator.name);
-        return spec;
-    });
+export function workerRecipe({ steps, outputs, parameterCount, sideCount }) {
+    return {
+        steps: steps.map(({ operator, spec, ...step }) => {
+            if (!spec || spec.type !== operator.name)
+                throw Error("Unsupported worker operation " + operator.name);
+            return { ...step, operation: spec };
+        }),
+        outputs,
+        parameterCount,
+        sideCount,
+    };
 }
 
-/**
- * The host validates the fixed paths and single parameter in binding.defer.
- * @template T
+/** @template T
  * @param {Region<T>} region
  * @param {(operation:T)=>Operator} create
  */
-export function buildRunner({ steps, outputs }, create) {
+export function buildRunner(
+    { steps, outputs, parameterCount, sideCount },
+    create
+) {
     const graph = new Graph();
     const source = graph.source("input");
-    const parameter = graph.parameter("captured", undefined);
+    const parameters = Array.from({ length: parameterCount }, () =>
+        graph.parameter("captured", undefined)
+    );
+    const sides = Array.from({ length: sideCount }, () => graph.source("side"));
     const relations = [source];
-    for (const { parent, operation } of steps) {
-        const operator = create(operation);
+    /** @param {Record<string,number>} slots @param {symbol[]} handles */
+    function bind(slots, handles) {
+        return Object.fromEntries(
+            Object.entries(slots).map(([name, i]) => [name, handles[i]])
+        );
+    }
+    for (const step of steps) {
         relations.push(
-            graph.transform(relations[parent], operator, {
-                parameters: Object.fromEntries(
-                    (operator.parameters ?? []).map((name) => [name, parameter])
-                ),
+            graph.transform(relations[step.parent], create(step.operation), {
+                parameters: bind(step.parameters, parameters),
+                sides: bind(step.sides, sides),
             })
         );
     }
@@ -93,18 +61,26 @@ export function buildRunner({ steps, outputs }, create) {
         graph.collect(relations[slot], "export")
     );
 
-    /** @param {Table | undefined} table @param {unknown} value */
-    return (table, value) => {
+    /** @param {Table | undefined} table @param {unknown[]} values @param {(Table | undefined)[]} sideTables */
+    return (table, values, sideTables) => {
+        /** @type {Map<symbol,import("../src/data/columnar/graph.js").SourceUpdate>} */
+        const sources = new Map();
+        if (table) sources.set(source, { status: "ready", table });
+        sideTables.forEach((side, i) => {
+            if (side) sources.set(sides[i], { status: "ready", table: side });
+        });
         graph.settle({
-            sources: table && new Map([[source, { status: "ready", table }]]),
-            parameters: new Map([[parameter, value]]),
+            sources,
+            parameters: new Map(
+                parameters.map((handle, i) => [handle, values[i]])
+            ),
         });
         return collectors.map((handle) => {
             const result = graph.read(handle);
             if (result.status === "failed") throw result.error;
             if (result.status !== "ready")
                 throw new Error("Missing deferred output");
-            return result.snapshot.facets;
+            return result.snapshot;
         });
     };
 }
@@ -115,33 +91,50 @@ export function buildRunner({ steps, outputs }, create) {
  * @param {(error: unknown) => void} report
  */
 export function delayRegion(binding, span, wait, report) {
-    const output = binding.defer(
+    const plan = binding.defer(
         span,
         ({ start }) => {
             if (start) void run(start).catch(report);
         },
         report
     );
-    const plan = traceRegion(binding, span, (operator) => operator);
-    const compute = buildRunner(plan, (operator) => operator);
+    const compute = buildRunner(
+        {
+            ...plan,
+            steps: plan.steps.map(({ operator, ...step }) => ({
+                ...step,
+                operation: operator,
+            })),
+        },
+        (operator) => operator
+    );
     let revision = -1;
 
     /** @param {Request} request */
     async function run(request) {
-        const { input, parameter } = request;
+        const { input, parameters, sides } = request;
         /** @type {import("../src/data/columnar/graph.js").Outcome} */
         let outcome;
         try {
             await wait();
             if (binding.root.isDisposed) return;
             const table = input.revision === revision ? undefined : input.table;
-            const tables = compute(table, parameter?.value);
+            const snapshots = compute(
+                table,
+                parameters.map((p) => p.value),
+                sides.map((s) => s.table)
+            );
             revision = input.revision;
-            outcome = { status: "batch", tables };
+            outcome = {
+                status: "batch",
+                tables: snapshots.map((s) => s.facets),
+            };
         } catch (error) {
             outcome = { status: "failed", error };
         }
-        binding.completeDeferred(new Map([[output, { request, outcome }]]));
+        binding.completeDeferred(
+            new Map([[plan.output, { request, outcome }]])
+        );
     }
 }
 
@@ -169,5 +162,37 @@ export function cigarRegion(binding) {
             select("depth", "coverage"),
             select("insertion-summary", "aggregate"),
         ],
+    };
+}
+
+/** Resolve exports before the generated locus and picking operators.
+ * @param {Binding} binding @param {string[]} names @returns {Span}
+ */
+export function pileupRegion(binding, names) {
+    const nodes = Array.from(binding.debugNodes());
+    const bam = nodes.find(
+        (n) =>
+            n.kind === "source" &&
+            n.params &&
+            typeof n.params === "object" &&
+            "type" in n.params &&
+            n.params.type === "bam"
+    );
+    const first = nodes.find(
+        (n) => n.parent === bam.handle && n.operator?.name === "filter"
+    );
+    return {
+        first: first.handle,
+        last: names.map((name) => {
+            const node = nodes.findLast(
+                (n) =>
+                    n.view?.name === name &&
+                    n.kind === "transform" &&
+                    n.params &&
+                    n.operator.name !== "linearizeGenomicCoordinate"
+            );
+            if (!node) throw Error("Missing pileup output " + name);
+            return node.handle;
+        }),
     };
 }

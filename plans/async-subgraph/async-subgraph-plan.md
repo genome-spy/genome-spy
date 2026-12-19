@@ -9,7 +9,7 @@ expensive transform, a branch, or a pipeline spanning several views. Ordinary
 operators stay synchronous. Placement is optional and the same specification
 must also work entirely on the main thread.
 
-**Pause after checkpoint 3d.3 for a hands-on review.** Each checkpoint ends with a
+**Pause after checkpoint 3d.4a for a hands-on review.** Each checkpoint ends with a
 working browser demo, a launch command and URL, a short exercise and a
 reviewable diff. Walk through the code and the demo together before deciding
 whether to continue, revise the design or stop. Revisit the remaining
@@ -35,6 +35,8 @@ hands-on feedback.
 | 3d.1b. Display    | Change MAPQ while watching the summaries.              | Can the reads advance while the old summaries stay visible? |
 | 3d.2. Transport   | Run the bound summary region in a module worker.        | Can the same graph run remotely at a reasonable copy cost?   |
 | 3d.3. Acquisition | Pan with BAM acquisition and summaries in workers.     | Can native lazy sources keep control of the viewport?       |
+| 3d.4a. Full graph | Run every authored BAM transform in one worker.        | Do captured inputs and native lookup preserve the outputs?   |
+| 3d.4b. Residency  | Keep packed BAM with the graph.                          | Can we avoid the raw handoff while preserving native demand? |
 | 4. Distribution   | Run a standalone embed from a packed release candidate. | What should Core expose and support?                        |
 
 The [investigation results](investigation.md) describe what the probes already
@@ -667,6 +669,44 @@ to decide whether to colocate the graph with its source and which outputs
 actually need to cross the boundary.
 
 Tentative commit `chore(core): load native pileup windows in a worker`.
+
+## Checkpoint 3d.4a. Run all authored pileup transforms in one worker
+
+Compare [the full graph](http://127.0.0.1:5182/region.html?local&full)
+with synchronous Core. Keep the 3d.3 acquisition path as a separate worker
+for now. Keep the normal grammar, source lifecycle and synchronous execution.
+
+- Extend [deferred regions](../../packages/core/src/data/columnar/deferredRegion.js)
+  to capture multiple external parameters by handle and direct source side
+  inputs. Wait for current inputs. A replaced primary or side publication
+  disqualifies late replies. Keep one active and one latest invocation.
+  Reject transformed side inputs, value producers and hidden consumers.
+- Resolve the fixed span from the root filter to the ten authored outputs.
+  Rebuild all 50 operations in the worker from bound paths and local slots.
+  Supply the native chromosome lookup table. Keep generated locus conversion,
+  axes, picking and rendering local. Check same-named inputs in different scopes.
+- Reuse the earlier lab's projection and transfer of owned buffers. Cloning
+  ten complete native tables cost 242–269 ms in a four-reply Chrome probe.
+  Preserve explicit tooltip fields and calculate the insertion preview in
+  the worker. Limit projection to this single-file, single-facet fixture.
+  Avoid changing the general collector or renderer contract.
+- Verify all exports against synchronous execution, including a nonempty
+  lookup, filtering, empty data, rapid changes, disposal and failures. Check
+  WebGL, WebGPU, existing smaller regions and synchronous consumers. Record
+  interaction, transport and remaining costs in the journal.
+
+**Stop for review.** Confirm the binding and worker recipe before changing
+source storage. Tentative commit `chore(core): run the bound pileup graph in a worker`.
+
+## Checkpoint 3d.4b. Keep the packed window in the graph worker
+
+Use the [source ownership experiment](worker.md#move-bam-acquisition-through-the-same-boundary)
+to remove the raw block round trip for a fully remote graph. Keep native
+viewport demand and an accepted window usable through cancellation. Preserve
+3d.3 for local raw consumers. Verify A → B → A, cleanup, replacement,
+projection, picking and parity with 3d.4a before deciding on a wider API.
+Record evidence and limitations. Tentative commit
+`chore(core): retain packed BAM input with its worker graph`.
 
 ## Checkpoint 4. Try the packaged embed
 

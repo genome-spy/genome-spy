@@ -1,60 +1,8 @@
 /* global performance */
 import * as op from "../src/data/columnar/index.js";
-import { bindField } from "../src/data/columnar/fields.js";
+import { project } from "./pileupColumns.js";
 import { createPileupOperator } from "./pileupOperator.js";
 import { controls, projections, recipe } from "./bamPileupSpec.js";
-
-// These fields are nonnegative integers. Dictionary-code the other columns,
-// including nullable quality and tag fields, to preserve null and undefined.
-const integers = new Set([
-    "start",
-    "end",
-    "coverage",
-    "cigarStart",
-    "cigarEnd",
-    "cigarLength",
-    "_lane",
-    "count",
-    "mismatchStart",
-    "mismatchEnd",
-    "mismatchCount0",
-    "mismatchCount1",
-    "_blockStart",
-    "_span",
-    "_mapqOrZero",
-    "_clipBaseStart",
-    "_clipBaseEnd",
-    "_baseQualityForOpacity",
-]);
-
-/** @param {import("../src/data/columnar/collector.js").Snapshot} snapshot @param {string[]} fields */
-function project(snapshot, fields) {
-    const length = snapshot.rowCount;
-    /** @type {Record<string,Uint32Array>} */
-    const columns = {};
-    /** @type {Record<string,unknown[]>} */
-    const labels = {};
-    for (const field of fields) {
-        const values = (columns[field] = new Uint32Array(length));
-        const codes = integers.has(field) ? undefined : new Map();
-        let offset = 0;
-        for (const { blocks } of snapshot.facets)
-            for (const block of blocks) {
-                const n = op.rowCount(block);
-                if (!n) continue;
-                const read = bindField(block, [field]);
-                for (let i = 0; i < n; i++) {
-                    const v = read(op.physicalIndex(block, i));
-                    if (codes) {
-                        if (!codes.has(v)) codes.set(v, codes.size);
-                        values[offset++] = codes.get(v);
-                    } else values[offset++] = v;
-                }
-            }
-        if (codes) labels[field] = Array.from(codes.keys());
-    }
-    return { length, columns, labels };
-}
 
 /** @param {import("../src/data/columnar/block.js").Block} block
  * @param {{name:string,size:number}[]} chromosomes

@@ -1,5 +1,6 @@
 import { createViewMutationApi } from "../src/view/viewMutationApi.js";
 import { borrowColumns } from "../src/data/columnar/fromColumns.js";
+import { unpack } from "./pileupColumns.js";
 import { locus } from "./bamGraph.js";
 
 /** @param {number} start @param {number} end */
@@ -76,19 +77,7 @@ export function bamSpec() {
     };
 }
 
-/** @typedef {{length:number,columns:Record<string,Uint32Array|unknown[]>,labels?:Record<string,unknown[]>}} ExportTable */
-
-/** @param {ExportTable} table */
-function unpack({ length, columns, labels }) {
-    if (!labels) return { length, columns };
-    const decoded = { ...columns };
-    for (const [name, values] of Object.entries(labels)) {
-        const codes = /** @type {Uint32Array} */ (columns[name]);
-        const column = (decoded[name] = new Array(length));
-        for (let i = 0; i < codes.length; i++) column[i] = values[codes[i]];
-    }
-    return { length, columns: decoded };
-}
+/** @typedef {import("./pileupColumns.js").ExportTable} ExportTable */
 
 /**
  * Coalesce derived parameters and viewport changes, then invalidate before

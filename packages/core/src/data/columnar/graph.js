@@ -20,10 +20,10 @@ import { snapshot } from "./collector.js";
 /** @typedef {{status: "ready", table: Table} | {status: "failed", error: unknown} | typeof pending} SourceUpdate */
 /** @typedef {Readonly<{status: "ready", snapshot: Snapshot}> | Failure | typeof pending} CollectorState */
 /** @typedef {Readonly<{publication: PublishedValue} & ({status: "ready"} | Failure | typeof pending)>} ValueState */
-/** @typedef {Readonly<{input: Publication, base: Publication, parameter?: ParameterValue}>} DeferredRequest */
+/** @typedef {Readonly<{input: Publication, base: Publication, parameters: readonly ParameterValue[], sides: readonly Publication[]}>} DeferredRequest */
 /** @typedef {Exclude<SourceUpdate, typeof pending> | {status:"batch", tables: readonly Table[]}} Outcome */
 /** @typedef {{request: DeferredRequest, outcome: Outcome} | {fatal: unknown}} Completion */
-/** @typedef {{primary: Handle, base: Handle, parameter?: Handle, output: Handle, outputs: readonly Handle[], active?: DeferredRequest, latest?: DeferredRequest, reply?: Outcome, result: Publication[] | Failure | typeof pending, stopped?: boolean}} Boundary */
+/** @typedef {{primary: Handle, base: Handle, parameters: Handle[], sides: Handle[], output: Handle, outputs: readonly Handle[], active?: DeferredRequest, latest?: DeferredRequest, reply?: Outcome, result: Publication[] | Failure | typeof pending, stopped?: boolean}} Boundary */
 /** @typedef {{start?: DeferredRequest, pending: number}} WorkChange */
 /** @typedef {Readonly<{progress?: ReadonlyMap<Handle, boolean>, work?: ReadonlyMap<Handle, WorkChange>, collectors: ReadonlyMap<Handle, CollectorState>, values: ReadonlyMap<Handle, ValueState>, replays: ReadonlyMap<Handle, number | null>}>} Settlement */
 /** @typedef {{kind: "source", result: Result, progress?: boolean}} Source */
@@ -138,13 +138,9 @@ export class Graph {
      */
     defer(first, last, selectedInput = false) {
         const outputs = typeof last === "symbol" ? [last] : Array.from(last);
-        const { members, primary, parameter } = planRegion(
-            this.#relations,
-            this.#collectors,
-            first,
-            outputs
-        );
-        if (parameter && !this.#parameters.has(parameter))
+        const { members, primary, parameters, sides, steps, exports } =
+            planRegion(this.#relations, this.#collectors, first, outputs);
+        if (parameters.some((p) => !this.#parameters.has(p)))
             throw new Error("Expected an external parameter.");
         let base = primary;
         if (selectedInput) {
@@ -161,14 +157,21 @@ export class Graph {
         const boundary = {
             primary,
             base,
-            parameter,
+            parameters,
+            sides,
             output,
             outputs,
             result: pending,
         };
         this.#usesDeferredWork = true;
         for (const node of members.values()) node.boundary = boundary;
-        return output;
+        return {
+            output,
+            steps,
+            outputs: exports,
+            parameterCount: parameters.length,
+            sideCount: sides.length,
+        };
     }
 
     /**
@@ -358,9 +361,15 @@ export class Graph {
             const node = this.#requireRelation(handle);
             yield handle;
             if (node.kind === "transform") {
-                for (const [, input] of node.sides) pending.push(input);
-                for (const [, input] of node.parameters) pending.push(input);
-                pending.push(node.primary);
+                if (node.boundary) {
+                    // Every output waits for the entire invocation.
+                    pending.push(...node.boundary.sides, node.boundary.primary);
+                } else {
+                    for (const [, input] of node.sides) pending.push(input);
+                    for (const [, input] of node.parameters)
+                        pending.push(input);
+                    pending.push(node.primary);
+                }
             }
         }
     }
@@ -606,7 +615,7 @@ export class Graph {
     }
 
     /**
-     * Sample the latest parameter whenever the worker becomes free. A completed
+     * Sample the latest inputs whenever the worker becomes free. A completed
      * table can advance the branch across changes to parameters or the row
      * selection. A new input publication invalidates outstanding replies,
      * but the last installed result remains visible as progress.
@@ -631,15 +640,38 @@ export class Graph {
     #advance(boundary, evaluation) {
         const input = this.#current(boundary.primary, evaluation);
         const base = this.#current(boundary.base, evaluation);
-        const parameter = this.#parameters.get(boundary.parameter);
+        const sides = boundary.sides.map((handle) =>
+            this.#current(handle, evaluation)
+        );
         const { active, latest, reply } = boundary;
         const { revision } = evaluation;
 
-        if (input.status !== "ready" || base.status !== "ready") {
+        if (
+            input.status !== "ready" ||
+            base.status !== "ready" ||
+            !sides.every((side) => side.status === "ready")
+        ) {
             boundary.latest = undefined;
-            boundary.result = input.status === "failed" ? input : pending;
-        } else if (latest?.input !== input || latest.parameter !== parameter) {
-            boundary.latest = { input, base, parameter };
+            boundary.result =
+                [input, base, ...sides].find(
+                    (item) => item.status === "failed"
+                ) ?? pending;
+        } else if (
+            latest?.input !== input ||
+            sides.some((side, i) => side !== latest.sides[i]) ||
+            boundary.parameters.some(
+                (handle, i) =>
+                    this.#parameters.get(handle) !== latest.parameters[i]
+            )
+        ) {
+            boundary.latest = {
+                input,
+                base,
+                sides,
+                parameters: boundary.parameters.map((handle) =>
+                    this.#parameters.get(handle)
+                ),
+            };
             if (!Array.isArray(boundary.result)) boundary.result = pending;
         }
 
@@ -648,6 +680,9 @@ export class Graph {
             boundary.reply = undefined;
             if (
                 active.base === boundary.latest?.base &&
+                active.sides.every(
+                    (side, i) => side === boundary.latest.sides[i]
+                ) &&
                 reply.status !== "failed"
             ) {
                 const tables =

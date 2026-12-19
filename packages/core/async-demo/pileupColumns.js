@@ -1,0 +1,92 @@
+import { physicalIndex, rowCount } from "../src/data/columnar/block.js";
+import { bindField } from "../src/data/columnar/fields.js";
+
+// These fields are nonnegative integers. Dictionary-code the other columns,
+// including nullable quality and tag fields, to preserve null and undefined.
+const integers = new Set([
+    "start",
+    "end",
+    "coverage",
+    "cigarStart",
+    "cigarEnd",
+    "cigarLength",
+    "_lane",
+    "count",
+    "mismatchStart",
+    "mismatchEnd",
+    "mismatchCount0",
+    "mismatchCount1",
+    "_blockStart",
+    "_span",
+    "_mapqOrZero",
+    "_clipBaseStart",
+    "_clipBaseEnd",
+    "_baseQualityForOpacity",
+]);
+
+/** @param {import("../src/data/columnar/collector.js").Snapshot} snapshot @param {string[]} fields */
+export function project(snapshot, fields) {
+    const length = snapshot.rowCount;
+    /** @type {Record<string,Uint32Array<ArrayBuffer>>} */
+    const columns = {};
+    /** @type {Record<string,unknown[]>} */
+    const labels = {};
+    for (const field of fields) {
+        const values = (columns[field] = new Uint32Array(length));
+        const codes = integers.has(field) ? undefined : new Map();
+        let offset = 0;
+        for (const { blocks } of snapshot.facets)
+            for (const block of blocks) {
+                const n = rowCount(block);
+                if (!n) continue;
+                const read = bindField(block, [field]);
+                for (let i = 0; i < n; i++) {
+                    const v = read(physicalIndex(block, i));
+                    if (codes) {
+                        if (!codes.has(v)) codes.set(v, codes.size);
+                        values[offset++] = codes.get(v);
+                    } else values[offset++] = v;
+                }
+            }
+        if (codes) labels[field] = Array.from(codes.keys());
+    }
+    return { length, columns, labels };
+}
+
+/** @typedef {{length:number,columns:Record<string,Uint32Array|unknown[]>,labels?:Record<string,unknown[]>}} ExportTable */
+
+/** @param {ExportTable} table */
+export function unpack({ length, columns, labels }) {
+    if (!labels) return { length, columns };
+    const decoded = { ...columns };
+    for (const [name, values] of Object.entries(labels)) {
+        const codes = /** @type {Uint32Array} */ (columns[name]);
+        const column = (decoded[name] = new Array(length));
+        for (let i = 0; i < codes.length; i++) column[i] = values[codes[i]];
+    }
+    return { length, columns: decoded };
+}
+
+/** Only transfer newly projected columns. The worker graph retains its inputs and results.
+ * @param {import("../src/data/columnar/collector.js").Snapshot[]} snapshots
+ * @param {string[][] | undefined} fields
+ */
+export function packRegion(snapshots, fields) {
+    /** @type {ArrayBuffer[]} */
+    const transfer = [];
+    if (!fields) {
+        const tables = snapshots.map((s) => s.facets);
+        return { message: { outcome: { status: "batch", tables } }, transfer };
+    }
+
+    const packed = snapshots.map((snapshot, i) => {
+        const table = snapshot.facets;
+        if (table.length !== 1 || table[0].blocks.length > 1)
+            throw Error("Expected one pileup facet and file.");
+        const result = project(snapshot, fields[i]);
+        for (const column of Object.values(result.columns))
+            transfer.push(column.buffer);
+        return result;
+    });
+    return { message: { packed }, transfer };
+}

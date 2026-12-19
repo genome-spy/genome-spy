@@ -218,9 +218,16 @@ export default class ColumnarViewBinding {
                     "Expected a selection filter before the worker span."
                 );
         }
-        const output = this.#graph.defer(first, last, selectedInput);
-        this.#deferred.set(output, { onWorkChange, onError });
-        return output;
+        const plan = this.#graph.defer(first, last, selectedInput);
+        this.#deferred.set(plan.output, { onWorkChange, onError });
+        return {
+            ...plan,
+            steps: plan.steps.map(({ handle, ...step }) => ({
+                ...step,
+                operator: this.#graph.getOperator(handle),
+                spec: this.#transformOrigins.get(handle)?.spec,
+            })),
+        };
     }
 
     /**

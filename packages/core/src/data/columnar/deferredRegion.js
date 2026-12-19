@@ -14,8 +14,6 @@ export function planRegion(relations, collectors, first, outputs) {
 
     /** @type {Map<symbol, Transform>} */
     const members = new Map();
-    /** @type {symbol | undefined} */
-    let parameter;
     for (const output of outputs) {
         let handle = output;
         while (!members.has(handle)) {
@@ -24,18 +22,13 @@ export function planRegion(relations, collectors, first, outputs) {
                 throw new Error(
                     "Expected a connected region of new, unplaced transforms."
                 );
-            if (
-                node.sides.length ||
-                node.deferred ||
-                node.operator.output ||
-                node.operator.ready
-            )
-                throw new Error("Expected ordinary single-input transforms.");
-            for (const [, input] of node.parameters) {
-                if (parameter)
-                    throw new Error("Expected at most one external parameter.");
-                parameter = input;
-            }
+            if (node.deferred || node.operator.output || node.operator.ready)
+                throw new Error("Expected ordinary deferred transforms.");
+            for (const [, input] of node.sides)
+                if (relations.get(input).kind !== "source")
+                    throw new Error(
+                        "Deferred side inputs must be direct sources."
+                    );
             members.set(handle, node);
             if (handle === first) break;
             handle = node.primary;
@@ -55,5 +48,44 @@ export function planRegion(relations, collectors, first, outputs) {
         for (const [, input] of node.sides) check(input);
     }
     for (const { input } of collectors.values()) check(input);
-    return { members, primary: members.get(first).primary, parameter };
+    // Relations are inserted after their inputs. Assign portable slots once,
+    // preserving handle identity even across views with identical local names.
+    const primary = members.get(first).primary;
+    const slots = new Map([[primary, 0]]);
+    /** @type {Map<symbol, number>} */
+    const parameters = new Map();
+    /** @type {Map<symbol, number>} */
+    const sides = new Map();
+
+    const steps = [];
+    for (const [handle, node] of relations) {
+        if (node.kind !== "transform" || !members.has(handle)) continue;
+        slots.set(
+            handle,
+            steps.push({
+                handle,
+                parent: slots.get(node.primary),
+                parameters: bindSlots(node.parameters, parameters),
+                sides: bindSlots(node.sides, sides),
+            })
+        );
+    }
+    return {
+        members,
+        primary,
+        parameters: Array.from(parameters.keys()),
+        sides: Array.from(sides.keys()),
+        steps,
+        exports: outputs.map((handle) => slots.get(handle)),
+    };
+}
+
+/** @param {[string,symbol][]} bindings @param {Map<symbol,number>} slots */
+function bindSlots(bindings, slots) {
+    return Object.fromEntries(
+        bindings.map(([name, handle]) => {
+            if (!slots.has(handle)) slots.set(handle, slots.size);
+            return [name, slots.get(handle)];
+        })
+    );
 }

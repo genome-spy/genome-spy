@@ -704,3 +704,68 @@ First identify what those branches need from host parameters and side tables
 and which columns need to come back for marks and picking. Compare with
 the [earlier worker-owned pileup](#checkpoint-3b2-run-the-long-read-pileup)
 before adding new graph or renderer interfaces.
+
+## Checkpoint 3d.4a. Run the entire bound pileup in a worker
+
+2026-12-19 · [WebGL](http://127.0.0.1:5182/region.html?local&full) ·
+[WebGPU](http://127.0.0.1:5182/region.html?local&full&webgpu) ·
+[Previous placement](http://127.0.0.1:5182/region.html?local&reader) ·
+[Synchronous control](http://127.0.0.1:5182/region.html?local&sync)
+
+**Try it.** Start the lab with the [checkpoint 1 command](async-subgraph-plan.md#checkpoint-1-brush-while-a-worker-counts).
+Select Full graph. With the default 600 ms reply delay, switch MAPQ between
+0 and 55. All three counters turn amber and keep the previous values until
+the whole pileup advances. Set the delay to zero for normal navigation.
+Pan by 10 kb, reverse, then zoom and change the soft clip display.
+
+**Placement.** The BAM reader still sends packed reads to the host. For each
+accepted window the host forwards the block to a separate graph worker.
+The worker reconstructs the 50 authored BAM transforms from the native
+binding and adds one formula for the insertion tooltip preview. The graph
+retains its input and chromosome lookup across parameter changes. Ten
+outputs come back together. Generated locus conversion, picking, axes,
+buffer generation and rendering stay local.
+
+The new graph machinery is independent of BAM. Each captured handle gets
+one slot, so identical parameter names in different scopes stay distinct.
+Every output waits for the lookup even though only soft clips need it.
+Replacing the lookup invalidates outstanding work just like replacing the
+primary source. Side inputs must be direct sources for this experiment.
+
+**Transport.** Cloning ten unprojected tables took 242–269 ms in a preliminary
+Chrome probe. Reuse the 3b projection and transfer only freshly allocated
+integer and dictionary index buffers. The initial result had 13,637,424
+bytes in these buffers, excluding dictionary labels and metadata. The
+projection is specific to one facet and file. Explicit tooltips keep their
+fields. Implicit tooltips show only projected columns. The host still needs
+the input facet and file identity to reconstruct the returned tables.
+
+**Checks.** In Chrome WebGL and WebGPU, the ordered projected values of all
+ten outputs matched synchronous Core on the local HLA slice. Compare the
+initial state, MAPQ 55 with minimum base quality 20 and soft clips enabled
+(251,914 bases), zoom, pan and an empty filter. Include the preview derived
+from each insertion sequence. With a 1200 ms delay the previous counts stayed
+visible until publication. Rapid MAPQ changes and A → B → A converged.
+A blocked worker surfaced a startup failure. A failed computation cleared
+the batch and the next filter recovered. Disposing during work closed both
+workers. Headless checks cover scoped inputs, lookup replacement and input
+reuse in both placements.
+
+**Cost.** Repeat the 3d.3 WebGL pan exercise with the same window, zero delay
+and zero debounce. Times are milliseconds. Each row represents one run.
+
+| Placement | Median longest frame gap per step | Worst gap | Median time to observe Current |
+| --- | ---: | ---: | ---: |
+| Reader and summary workers (3d.3) | 93 | 124 | 110 |
+| Reader and full graph workers | 47 | 58 | 144 |
+
+The main thread stalled less during these steps, but fresh data arrived
+later. Worker computation including projection took 74–126 ms per step.
+The frame gaps still exceed a 60 Hz frame budget.
+
+**Decision.** Pause for hands-on review. The binding can describe this
+branching graph without a second transcription of its topology. The lab
+still selects the span, operators and output fields. Before adding a public
+API, try keeping BAM with the graph worker in 3d.4b. Preserve the accepted
+window across cancellation and carry file identity and coverage separately
+so publication no longer depends on a raw host copy.

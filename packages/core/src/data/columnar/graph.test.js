@@ -127,6 +127,7 @@ test("replays a derived side relation and disposes a branch with shared input", 
     );
     const dependent = graph.collect(relation, "dependent");
     const independent = graph.collect(primary, "independent");
+    expect(() => graph.defer(relation, relation)).toThrow(/direct sources/);
     expect(() => graph.dispose([derived])).toThrow(/while.*uses it/i);
 
     graph.settle({ sources: new Map([[primary, input(1)]]) });
@@ -246,7 +247,7 @@ test("continuous brush changes publish progress and run only the latest waiting 
             completions: reply(output, request, input(10)),
         })
         .work.get(output).start;
-    expect(next.parameter.value).toBe(4);
+    expect(next.parameters[0].value).toBe(4);
     expect(value()).toBe(10);
     const displayed = graph.read(result);
     move(5);
@@ -257,7 +258,7 @@ test("continuous brush changes publish progress and run only the latest waiting 
             completions: reply(output, next, input(40)),
         })
         .work.get(output).start;
-    expect(last.parameter.value).toBe(5);
+    expect(last.parameters[0].value).toBe(5);
     expect(value()).toBe(40);
     const done = graph.settle({
         completions: reply(output, last, input(50)),
@@ -272,7 +273,7 @@ test("continuous brush changes publish progress and run only the latest waiting 
     expect(
         graph.settle({ parameters: new Map([[other, 1]]) }).work
     ).toBeUndefined();
-    expect(move(6).work.get(output).start.parameter.value).toBe(6);
+    expect(move(6).work.get(output).start.parameters[0].value).toBe(6);
     expect(value()).toBe(50);
 });
 
@@ -476,7 +477,7 @@ test("a reply received during suspension is consumed when demand resumes", () =>
     expect(changed.work).toBeUndefined();
     const resumed = graph.settle();
     expect(value()).toBe(10);
-    expect(resumed.work.get(output).start.parameter.value).toBe(2);
+    expect(resumed.work.get(output).start.parameters[0].value).toBe(2);
 });
 
 test("a stopped runner fails its branch without stranding the queue or blocking siblings", () => {
@@ -501,6 +502,53 @@ test("a stopped runner fails its branch without stranding the queue or blocking 
         status: "failed",
         error: fatal,
     });
+});
+
+test("a deferred batch captures scoped parameters and rejects obsolete lookup results", () => {
+    const graph = new Graph();
+    const source = graph.source("rows");
+    const lookup = graph.source("lookup");
+    const left = graph.parameter("limit", 1);
+    const right = graph.parameter("limit", 2);
+    const remote = {
+        name: "remote",
+        run() {
+            throw new Error("Host execution");
+        },
+    };
+    const shared = graph.transform(source, remote);
+    const filter = { ...remote, parameters: ["limit"] };
+    const a = graph.transform(shared, filter, { parameters: { limit: left } });
+    const b = graph.transform(shared, filter, {
+        parameters: { limit: right },
+        sides: { lookup },
+    });
+    graph.defer(shared, [a, b]);
+    // Only the other export reads the lookup, but the batch needs both inputs.
+    const result = graph.collect(a, "left");
+    expect([...graph.sourceDependencies(result)]).toEqual([source, lookup]);
+    expect(
+        graph.settle({ sources: new Map([[source, input(1)]]) }).work?.size ?? 0
+    ).toBe(0);
+    const old = graph
+        .settle({ sources: new Map([[lookup, input(2)]]) })
+        .work.get(a).start;
+    /** @type {import("./graph.js").Outcome} */
+    const batch = { status: "batch", tables: [input(1).table, input(2).table] };
+    const next = graph
+        .settle({
+            sources: new Map([[lookup, input(3)]]),
+            parameters: new Map([[right, 4]]),
+            completions: reply(a, old, batch),
+        })
+        .work.get(a).start;
+
+    expect(graph.read(result).status).toBe("pending");
+    expect(old.parameters.map((p) => p.value)).toEqual([1, 2]);
+    expect(next.parameters.map((p) => p.value)).toEqual([1, 4]);
+    expect(next.sides[0].table).toEqual(input(3).table);
+    graph.settle({ completions: reply(a, next, batch) });
+    expect(graph.read(result).status).toBe("ready");
 });
 
 // The first export identifies the worker even when only the other one is read.

@@ -478,7 +478,9 @@ test("installs both marginal histograms before notifying observers and samples t
     const [top, left] = layers;
     const [x, y] = active.keys();
     expect(active.size).toBe(2);
-    expect(active.get(x).parameter.value).toBe(active.get(y).parameter.value);
+    expect(active.get(x).parameters[0].value).toBe(
+        active.get(y).parameters[0].value
+    );
     const before = active.get(x);
     const observations = vi.fn(() => layers.map((l) => l.dataRevision));
     top.observe(observations);
@@ -525,10 +527,12 @@ test("installs both marginal histograms before notifying observers and samples t
         [top.dataRevision, top.dataRevision],
         [top.dataRevision, top.dataRevision],
     ]);
-    expect(active.get(x).parameter.value).toBe(
+    expect(active.get(x).parameters[0].value).toBe(
         view.paramRuntime.getValue("brush")
     );
-    expect(active.get(y).parameter.value).toBe(active.get(x).parameter.value);
+    expect(active.get(y).parameters[0].value).toBe(
+        active.get(x).parameters[0].value
+    );
     expect(active.get(x).base).toBe(before.base);
 
     // A failure in an independent branch leaves its sibling and source live.
