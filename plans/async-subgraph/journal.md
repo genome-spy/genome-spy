@@ -1704,3 +1704,19 @@ The four production files grew by 57 lines, including protocol type
 documentation. Removing this optimization would touch deferred reply
 handling, graph types and the table client and runner. Independent review
 found no blockers. Keep the existing scheduler and collector ownership.
+
+### Trim after checkpoint 7
+
+The retained graph now owns the worker's parameter values. The client
+sends a map of changed slots and the runner consumes slot/value entries
+directly. The lab passes entries from its dense arrays. This removes a
+second parameter cache and avoids replaying stable parameters at every
+settlement. The host still tracks sent inputs separately from accepted
+outputs so a discarded reply cannot suppress a later export.
+
+The trim removed 19 lines net, bringing checkpoint 7 to 38 added physical
+lines net across five production files. The 469 focused tests, Core and
+demo type checks, changed-file lint, both renderer checks, dependency
+rules and minimal bundle check passed. The Chrome probe again saw zero
+repeat publications of the unchanged table for both column types over
+100 updates each. Late subscription and resident BAM filtering also passed.

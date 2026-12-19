@@ -26,7 +26,7 @@ globalThis.onmessage = ({ data: request }) => {
     const start = globalThis.performance.now();
     let replyData;
     try {
-        const results = compute(table, data.values, data.sides);
+        const results = compute(table, data.values.entries(), data.sides);
         replyData = packRegion(results, fields);
     } catch (error) {
         replyData = {

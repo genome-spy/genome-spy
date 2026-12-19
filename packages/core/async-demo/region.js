@@ -40,7 +40,7 @@ export function delayRegion(binding, span, wait, report) {
             const table = input.revision === revision ? undefined : input.table;
             const results = compute(
                 table,
-                parameters.map((p) => p.value),
+                parameters.map((p) => p.value).entries(),
                 sides.map((s) => s.table)
             );
             revision = input.revision;

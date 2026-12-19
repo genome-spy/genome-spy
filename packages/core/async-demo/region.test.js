@@ -231,7 +231,7 @@ function controlWorker(mode, create = createPileupOperator) {
                     compute = buildRunner(recipe, create);
                 }
                 if (table) inputs++;
-                const results = compute(table, values, sides);
+                const results = compute(table, values.entries(), sides);
                 const { message, transfer } = packRegion(results, fields);
                 const data = globalThis.structuredClone(message, {
                     transfer,

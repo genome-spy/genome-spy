@@ -18,7 +18,7 @@ import { applySelection, packSelection } from "./selection.js";
 /** The table worker entry chooses the available operators. Reconstruct them
  * with the same columnar factories as the host, without a view or scales.
  * @param {ReturnType<typeof import("./region.js").workerRecipe>} recipe
- * @param {unknown[]} initial
+ * @param {ReadonlyMap<number, unknown>} initial
  */
 function buildTableRunner(recipe, initial) {
     return buildRunner(recipe, (spec, slots, facetBindings) => {
@@ -42,7 +42,7 @@ function buildTableRunner(recipe, initial) {
                 // read the live value from this filter's own parameter slot.
                 const selection =
                     /** @type {import("../../types/selectionTypes.js").Selection} */ (
-                        initial[slots[spec.param]]
+                        initial.get(slots[spec.param])
                     );
                 if (!isIntervalSelection(selection)) break;
                 return createFilter(
@@ -62,7 +62,7 @@ function buildTableRunner(recipe, initial) {
  * @property {Table} [table]
  * @property {(Table | undefined)[]} sides
  * @property {import("./selection.js").Selections} [selections]
- * @property {[number, unknown][]} parameterUpdates Changed slots since the last dispatch.
+ * @property {ReadonlyMap<number, unknown>} parameterUpdates Changed slots since the last dispatch.
  * @property {readonly number[]} [outputIndices] Active slots in collector order.
  * @property {import("../columnar/graph.js").AcceptedRevisions} accepted Revisions held by the host in fixed slot order.
  * @property {boolean} returnSelection
@@ -76,33 +76,27 @@ export function createTableProcessor() {
     /** @type {Table} */
     let base;
 
-    /** @type {unknown[]} */
-    const values = [];
-
     /** @param {TableInput} request */
-    function run({
-        table,
-        sides,
-        selections,
-        accepted,
-        returnSelection,
-        outputIndices,
-    }) {
+    function run(request) {
+        const { table, selections, outputIndices } = request;
         if (table) base = table;
         const input = selections ? applySelection(base, selections) : table;
-        /** @type {import("../columnar/graph.js").ExportResult[]} */
-        const results = compute(input, values, sides, outputIndices).map(
-            (result, i) => {
-                if (result.status === "failed") return result;
-                const { revision: workerRevision, facets: table } =
-                    result.snapshot;
-                return accepted[outputIndices?.[i] ?? i] === workerRevision
-                    ? { status: "unchanged", workerRevision }
-                    : { status: "ready", table, workerRevision };
-            }
+        const exports = compute(
+            input,
+            request.parameterUpdates,
+            request.sides,
+            outputIndices
         );
+        /** @type {import("../columnar/graph.js").ExportResult[]} */
+        const results = exports.map((result, i) => {
+            if (result.status === "failed") return result;
+            const { revision: workerRevision, facets: table } = result.snapshot;
+            return request.accepted[outputIndices?.[i] ?? i] === workerRevision
+                ? { status: "unchanged", workerRevision }
+                : { status: "ready", table, workerRevision };
+        });
         const [result] = results;
-        if (returnSelection && result.status === "ready") {
+        if (request.returnSelection && result.status === "ready") {
             const { selections, transfer, bytes } = packSelection(
                 base,
                 result.table
@@ -123,13 +117,10 @@ export function createTableProcessor() {
 
     /** @param {TableInput} data */
     return (data) => {
-        // Apply even if the host discards the previous reply. Input delivery
-        // and output acceptance have independent lifetimes.
-        for (const [i, value] of data.parameterUpdates) values[i] = value;
-
         // Installation failures are fatal. An ordinary execution error can
         // recover when parameters or input tables change on the next job.
-        if (data.recipe) compute = buildTableRunner(data.recipe, values);
+        if (data.recipe)
+            compute = buildTableRunner(data.recipe, data.parameterUpdates);
         try {
             return run(data);
         } catch (error) {

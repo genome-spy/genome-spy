@@ -20,13 +20,7 @@ export function placeTableWorker(
     region,
     { workerFactory, report, owner = binding.root, publish }
 ) {
-    const plan = binding.defer(
-        region,
-        (change) => {
-            if (change.start) run(change.start, change.accepted);
-        },
-        report
-    );
+    const plan = binding.defer(region, run, report);
     const recipe = workerRecipe(plan);
     const returnSelection =
         recipe.steps.length === 1 &&
@@ -55,8 +49,9 @@ export function placeTableWorker(
         }
     }
 
-    /** @param {Request} start @param {import("../columnar/graph.js").AcceptedRevisions} accepted */
-    function run(start, accepted) {
+    /** @param {import("../columnar/graph.js").WorkChange} change */
+    function run({ start, accepted }) {
+        if (!start) return;
         active = start;
         const { input, base, parameters, sides } = start;
         const sendTable = base.revision !== sentRevision;
@@ -66,11 +61,11 @@ export function placeTableWorker(
                 ? packSelection(base.table, input.table)
                 : undefined;
             // Cloning a stable selection would invalidate its branch in the worker.
-            /** @type {[number, unknown][]} */
-            const parameterUpdates = [];
+            /** @type {Map<number, unknown>} */
+            const parameterUpdates = new Map();
             for (const [i, parameter] of parameters.entries())
                 if (parameter !== sentParameters[i])
-                    parameterUpdates.push([i, parameter.value]);
+                    parameterUpdates.set(i, parameter.value);
 
             /** @type {import("./tableRunner.js").TableInput} */
             const message = {

@@ -167,21 +167,18 @@ export default class DeferredWork {
             return;
         }
 
+        const { outputIndices } = request;
         const results = reply.status === "batch" ? reply.results : [reply];
         if (
-            results.length !==
-                (request.outputIndices?.length ?? this.outputs.length) ||
+            results.length !== (outputIndices?.length ?? this.outputs.length) ||
             results.some((result, i) => {
-                if (result.status === "unchanged") {
-                    const previous =
-                        this.#results[request.outputIndices?.[i] ?? i];
-                    return (
-                        previous.workerRevision === undefined ||
-                        previous.workerRevision !== result.workerRevision
-                    );
-                }
+                if (result.status === "failed")
+                    return !this.steps[result.step - 1];
+                if (result.status !== "unchanged") return false;
+                const previous = this.#results[outputIndices?.[i] ?? i];
                 return (
-                    result.status === "failed" && !this.steps[result.step - 1]
+                    previous.workerRevision === undefined ||
+                    previous.workerRevision !== result.workerRevision
                 );
             })
         ) {
@@ -197,7 +194,7 @@ export default class DeferredWork {
         }
 
         for (const [i, result] of results.entries()) {
-            const index = request.outputIndices?.[i] ?? i;
+            const index = outputIndices?.[i] ?? i;
             // An older request may still advance its successful outputs.
             if (result.status === "ready")
                 this.#results[index] = { ...result, revision };

@@ -75,7 +75,7 @@ export function buildRunner(
     /** @type {symbol[]} */
     const collectors = [];
 
-    /** @param {Table | undefined} table @param {unknown[]} values
+    /** @param {Table | undefined} table @param {Iterable<[number, unknown]>} values
      * @param {(Table | undefined)[]} sideTables @param {readonly number[]} [indices] */
     return (table, values, sideTables, indices) => {
         // Subscriptions are append-only for the lifetime of this runner.
@@ -91,12 +91,10 @@ export function buildRunner(
         sideTables.forEach((side, i) => {
             if (side) sources.set(sides[i], { status: "ready", table: side });
         });
-        graph.settle({
-            sources,
-            parameters: new Map(
-                parameters.map((handle, i) => [handle, values[i]])
-            ),
-        });
+        /** @type {Map<symbol, unknown>} */
+        const updates = new Map();
+        for (const [i, value] of values) updates.set(parameters[i], value);
+        graph.settle({ sources, parameters: updates });
         return collectors.map((handle) => {
             const result = graph.read(handle);
             if (result.status === "failed") {
