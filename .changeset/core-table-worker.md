@@ -1,6 +1,7 @@
 ---
 "@genome-spy/core": minor
 "@genome-spy/app": minor
+"@genome-spy/playground": minor
 ---
 
 <!-- category: feature -->
@@ -17,7 +18,8 @@ needs them. When a branch changes, the worker can skip sending unchanged results
 from other branches. For large filtered results, workers can send just the
 selected rows and transfer packed columns to reduce pauses during zooming.
 
-The Core ES browser bundle includes a worker. Embedders using GenomeSpy App or
-bundling Core from source can supply `dataflowWorkerFactory` and import
+Playground, the Core and App development servers and the Core ES browser bundle
+include worker support. Embedders using GenomeSpy App or bundling Core from
+source can supply `dataflowWorkerFactory` and import
 `@genome-spy/core/worker` from their worker entry. Sample actions wait for
 current results, and restored selections can appear when their worker finishes.

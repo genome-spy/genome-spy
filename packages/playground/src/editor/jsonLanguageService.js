@@ -16,7 +16,6 @@ import { StateEffect, Transaction } from "@codemirror/state";
 import { hoverTooltip } from "@codemirror/view";
 import { micromark } from "micromark";
 
-// @ts-ignore
 import JsonLanguageServiceWorker from "./jsonLanguageServiceWorker.js?worker";
 
 export const refreshJsonDiagnostics = StateEffect.define();

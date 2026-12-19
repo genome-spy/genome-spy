@@ -1,4 +1,5 @@
 import { embed } from "./index.js";
+import DataflowWorker from "./worker.js?worker";
 
 // This is for development purposes. Use "npm start" to launch.
 
@@ -9,7 +10,10 @@ const renderer =
         searchParams.get("renderer") ?? undefined
     );
 if (specUrl) {
-    embed(document.body, specUrl, { renderer });
+    embed(document.body, specUrl, {
+        renderer,
+        dataflowWorkerFactory: () => new DataflowWorker(),
+    });
 } else {
     document.body.innerHTML = `
         <p style="color: firebrick">No 'spec' url parameter defined!</p>

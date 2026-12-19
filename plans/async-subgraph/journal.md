@@ -2733,3 +2733,19 @@ had a 132 ms gap on return to 136 bp. Packing dense results takes
 additional worker time and temporary memory. Keep the thresholds
 experimental. [Issue #879](https://github.com/genome-spy/genome-spy/issues/879)
 tracks the upstream opportunity to preserve typed columns through expansion.
+
+## Checkpoint 17. Playground and development servers
+
+Playground and the Core and App development pages, including both screenshot
+harnesses, pass a Vite worker factory to embed. Placement stays opt-in. The
+library entries still leave deployment to embedders. Playground builds ES
+module workers so that the dataflow worker can import readers on demand.
+
+In Chrome, the ordinary point example started no dataflow worker in any of
+the three hosts. Both BAM examples made range requests in the worker when
+given `"execution": "worker"`. The local demo middleware supplied specs and
+BAM URLs only. Both screenshot harnesses reached ready with the short reads.
+A production Playground build served under a nested path fetched the BAM
+index and ranges and released the dataflow worker after an edit. The editor
+language service stayed alive. A Playwright test checks a formula's resulting
+scale domain and worker disposal when replacing the preview.

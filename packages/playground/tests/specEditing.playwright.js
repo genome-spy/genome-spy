@@ -1,5 +1,15 @@
 import { test, expect } from "@playwright/test";
 
+/** @param {import("@playwright/test").Page} page */
+function colorDomain(page) {
+    return page.evaluate(async () => {
+        const { getCurrentEmbedResult } = await import("/index.js");
+        return getCurrentEmbedResult()
+            ?.getScaleResolutionByName("point-color")
+            ?.getDomain();
+    });
+}
+
 test("reports invalid spec edits and renders the corrected spec", async ({
     page,
 }) => {
@@ -17,13 +27,6 @@ test("reports invalid spec edits and renders the corrected spec", async ({
     const canvas = preview.locator("canvas");
     const loading = preview.locator(".loading-indicators");
     const loadError = loading.locator(".error");
-    const colorDomain = () =>
-        page.evaluate(async () => {
-            const { getCurrentEmbedResult } = await import("/index.js");
-            return getCurrentEmbedResult()
-                ?.getScaleResolutionByName("point-color")
-                ?.getDomain();
-        });
 
     await expect(editor).toContainText("Basic point plot of sine values");
     await expect(canvas).toBeVisible();
@@ -50,7 +53,7 @@ test("reports invalid spec edits and renders the corrected spec", async ({
     spec.encoding.color.field = "x";
     await edit();
     // The resolved domain distinguishes a new preview from a stale canvas.
-    await expect.poll(colorDomain).toEqual([0, 2 * Math.PI]);
+    await expect.poll(() => colorDomain(page)).toEqual([0, 2 * Math.PI]);
     await expect(diagnostic).toHaveCount(0);
     await expect(loading).toBeHidden();
 
@@ -62,10 +65,38 @@ test("reports invalid spec edits and renders the corrected spec", async ({
     spec.data.url = "data/sincos.csv";
     spec.encoding.color.field = "cos";
     await edit();
-    await expect.poll(colorDomain).toEqual([-1, 1]);
+    await expect.poll(() => colorDomain(page)).toEqual([-1, 1]);
     await expect(diagnostic).toHaveCount(0);
     await expect(loading).toBeHidden();
     await expect(canvas).toBeVisible();
     await expect(preview.getByRole("alert")).toBeHidden();
     expect(pageErrors).toEqual([]);
+});
+
+test("runs a worker transform and releases it when the preview changes", async ({
+    page,
+}) => {
+    await page.goto("/?spec=/examples/core/first.json");
+    await expect(page.locator("#genome-spy-container canvas")).toBeVisible();
+
+    const editor = page.locator("code-editor .cm-content");
+    const original = await editor.innerText();
+    const spec = JSON.parse(original);
+    spec.execution = "worker";
+    spec.transform = [{ type: "formula", expr: "datum.cos * 2", as: "double" }];
+    spec.encoding.color = {
+        field: "double",
+        type: "quantitative",
+        scale: { name: "point-color" },
+    };
+
+    // The editor already has its own language service worker.
+    const started = page.waitForEvent("worker");
+    await editor.fill(JSON.stringify(spec, null, 2));
+    const worker = await started;
+    await expect.poll(() => colorDomain(page)).toEqual([-2, 2]);
+
+    const closed = worker.waitForEvent("close");
+    await editor.fill(original);
+    await closed;
 });

@@ -12,6 +12,7 @@ import {
 } from "@fortawesome/free-solid-svg-icons";
 import favIcon from "@genome-spy/core/img/genomespy-favicon.svg";
 import { embed } from "@genome-spy/core";
+import DataflowWorker from "@genome-spy/core/worker?worker";
 import "@genome-spy/core/rendering/webgpu/register.js";
 import { createInspectorPanel } from "@genome-spy/inspector";
 import { debounce } from "@genome-spy/core/utils/debounce.js";
@@ -615,6 +616,7 @@ async function updateVisualization(force) {
 
         try {
             embedResult = await embed(container, parsedSpec, {
+                dataflowWorkerFactory: () => new DataflowWorker(),
                 inputBindingContainer: inputBindingsPaneRef.value,
                 powerPreference: "high-performance",
                 renderer: selectedRenderer,
