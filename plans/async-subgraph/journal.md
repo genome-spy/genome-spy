@@ -2425,3 +2425,14 @@ Concurrent batches keep separate arrays across the lazy import.
 
 The accessor now returns coordinate 9. The focused worker, binding and
 mutation suites passed 99 tests. Core TypeScript and focused lint passed.
+
+## Checkpoint 13c. Cancel the caller waiting for first show
+
+Held a hidden sample track's first worker reply. Aborting the first
+action left it waiting for the initialization batch. Reused the App's
+abort-aware promise helper around that wait. Cancellation now rejects
+before the held reply arrives. A subsequent action succeeds with the
+original reply and sees the track's row.
+
+The four focused suites passed 34 tests. App source, test and public
+TypeScript checks and focused lint passed.

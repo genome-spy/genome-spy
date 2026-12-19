@@ -9,7 +9,8 @@ import {
 } from "../testUtils/appTestUtils.js";
 
 describe("SampleView ensureViewAttributeAvailability", () => {
-    it.each([false, true])("reveals a track (worker %s)", async (worker) => {
+    /** @param {boolean} worker @param {(deliver:()=>void)=>void} [schedule] */
+    async function hiddenTrack(worker, schedule) {
         const { view } = await createSampleViewForTest({
             spec: {
                 scales: {
@@ -37,7 +38,7 @@ describe("SampleView ensureViewAttributeAvailability", () => {
             initializeFlow: false,
         });
         onTestFinished(() => view.disposeSubtree());
-        if (worker) installWorker(view.context);
+        if (worker) installWorker(view.context, schedule);
         const root = view.getLayoutAncestors().at(-1);
         finalizeViewConfiguration(root);
         await initializeColumnarViewData(root);
@@ -51,6 +52,11 @@ describe("SampleView ensureViewAttributeAvailability", () => {
             interval: [1, 4],
             aggregation: { op: "count" },
         };
+        return { view, detail, attribute };
+    }
+
+    it.each([false, true])("reveals a track (worker %s)", async (worker) => {
+        const { view, detail, attribute } = await hiddenTrack(worker);
         await view.ensureViewAttributeAvailability(attribute);
 
         expect(detail.getScaleResolution("x").getDomain()).toEqual([1, 4]);
@@ -62,6 +68,27 @@ describe("SampleView ensureViewAttributeAvailability", () => {
                 domainAtActionTime: [0, 100],
             })
         ).rejects.toThrow(/detail.*hidden/);
+    });
+
+    it("cancels the first caller without cancelling shared track initialization", async () => {
+        /** @type {PromiseWithResolvers<()=>void>} */
+        const reply = Promise.withResolvers();
+        const { view, detail, attribute } = await hiddenTrack(
+            true,
+            reply.resolve
+        );
+        const controller = new AbortController();
+        const first = view.ensureViewAttributeAvailability(attribute, {
+            signal: controller.signal,
+        });
+        const deliver = await reply.promise;
+        controller.abort();
+        await expect(first).rejects.toThrow(/aborted/);
+
+        const next = view.ensureViewAttributeAvailability(attribute);
+        deliver();
+        await next;
+        expect(detail.getDataReadout().getItemCount()).toBe(1);
     });
 
     it("awaits zoom and subtree readiness before resolving", async () => {

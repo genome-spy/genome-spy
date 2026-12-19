@@ -81,7 +81,7 @@ import {
     getUnavailablePointQueryViews,
     resolveIntervalSelection,
 } from "./contextMenuBuilder.js";
-import { ReadyWaiterSet } from "../utils/readyGate.js";
+import { awaitWithAbort, ReadyWaiterSet } from "../utils/readyGate.js";
 import { resolveIntervalReference } from "./intervalReferenceResolver.js";
 import {
     getParamSelector,
@@ -495,7 +495,14 @@ export default class SampleView extends ContainerView {
         // The visibility refresh starts in a microtask. First show may
         // still be importing worker placement before the readout is wired.
         await Promise.resolve();
-        await getPendingInitialization(view);
+        const pending = getPendingInitialization(view);
+        if (pending) {
+            await awaitWithAbort(
+                pending,
+                "Track initialization wait was aborted.",
+                context.signal
+            );
+        }
 
         // Assumes the main sample subtree shares the x-scale resolution; if
         // that changes, switch to per-view readiness requests.

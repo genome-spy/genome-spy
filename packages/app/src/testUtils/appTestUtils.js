@@ -206,8 +206,14 @@ export async function createSampleViewForTest(options) {
     return { view, context, store };
 }
 
-/** @param {import("@genome-spy/core/types/viewContext.js").default} context */
-export function installWorker(context) {
+/**
+ * @param {import("@genome-spy/core/types/viewContext.js").default} context
+ * @param {(deliver: () => void) => void} [schedule]
+ */
+export function installWorker(
+    context,
+    schedule = (deliver) => setTimeout(deliver, 0)
+) {
     context.dataflowWorkerFactory = () => {
         const compute = createTableProcessor();
         return /** @type {Worker} */ (
@@ -215,17 +221,13 @@ export function installWorker(context) {
                 terminate() {},
                 /** @this {Worker} @param {Parameters<typeof compute>[0]} job */
                 postMessage(job) {
-                    // A message arrives in a later task, after the App has
-                    // finished applying synchronous visibility and param changes.
                     const data = compute(structuredClone(job));
-                    setTimeout(
-                        () =>
-                            this.onmessage(
-                                new MessageEvent("message", {
-                                    data: structuredClone(data),
-                                })
-                            ),
-                        0
+                    schedule(() =>
+                        this.onmessage(
+                            new MessageEvent("message", {
+                                data: structuredClone(data),
+                            })
+                        )
                     );
                 },
             })
