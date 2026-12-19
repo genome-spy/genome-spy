@@ -20,6 +20,7 @@ export function bamSpec() {
     return {
         assembly: "hg38",
         padding: 10,
+        params: [{ name: "minMapq", value: 0 }],
         datasets: { depth: [], reads: [] },
         scales: { x: { domain: detail, zoom: true } },
         resolve: { axis: { x: "shared" } },
@@ -89,11 +90,35 @@ function unpack({ length, columns, labels }) {
     return { length, columns: decoded };
 }
 
+/**
+ * Coalesce derived parameters and viewport changes, then invalidate before
+ * the graph's rank-zero settlement can join live inputs to the previous table.
+ * @param {import("../src/paramRuntime/viewParamRuntime.js").default} runtime
+ * @param {import("../src/scales/scaleResolution.js").default} scale
+ * @param {string[]} inputs
+ * @param {() => void} refresh
+ */
+export function watchDemand(runtime, scale, inputs, refresh) {
+    const schedule = () => runtime.requestUpdate(refresh, -1);
+    const unsubscribes = inputs.map((name) =>
+        runtime.getParamRef(name).subscribe(schedule)
+    );
+    scale.addEventListener("domain", schedule);
+    return () => {
+        for (const unsubscribe of unsubscribes) unsubscribe();
+        scale.removeEventListener("domain", schedule);
+        runtime.cancelUpdate(refresh);
+    };
+}
+
 /** @param {import("../src/view/view.js").default} root @param {string[]} [names] */
 export function bindOutputs(root, names = ["depth", "reads"]) {
     const { datasets } = createViewMutationApi({ viewRoot: root }).root();
-    /** @param {Record<string,ExportTable>} tables */
-    return (tables) => {
+    const { setPending, fail } =
+        root.context.columnarBinding.trackNamedData(names);
+
+    /** @param {Record<string,ExportTable>} tables @param {boolean} [current] */
+    function publish(tables, current = true) {
         // Check every column set before the first irreversible write.
         const batch = names.map((name) => {
             const table = tables[name];
@@ -101,7 +126,9 @@ export function bindOutputs(root, names = ["depth", "reads"]) {
             return { name, data: unpack(table) };
         });
         root.paramRuntime.runInTransaction(() => {
+            setPending(!current);
             for (const { name, data } of batch) datasets.setColumns(name, data);
         });
-    };
+    }
+    return { publish, setPending, fail };
 }

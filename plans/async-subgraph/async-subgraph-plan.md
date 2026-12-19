@@ -512,6 +512,35 @@ separate from Core's graph.
 
 Tentative commit `chore(core): exercise the long-read pileup in the worker lab`.
 
+## Checkpoint 3c. Separate display from freshness
+
+While a replacement runs, keep drawing a coherent result and let intermediate
+replies advance it. A lookup with a live threshold must wait for current input.
+
+- Reuse the progress tracking in [Graph](../../packages/core/src/data/columnar/graph.js)
+  for both a deferred transform and the BAM lab's named tables. The lab owns
+  demand and window coverage. Mark its bound sources in the same transaction
+  as a demand change or table replacement, including reversals with no new rows.
+  Only fixed unary transforms may propagate progress. Treat the assembly used
+  by generated locus projections as fixed metadata. Keep side and live inputs
+  strict. A pending lookup has no display. Reject downstream scalar publishers
+  on opt-in and on later attachment, even across a side input. Pending scalar
+  publishers otherwise supply their previous values to live consumers.
+- Try a smaller split than [the original proposal](execution.md#4-present-a-coherent-revision).
+  Keep `completed` for the installed display snapshot and use
+  `isPublicationReady()` for strict reads and readiness. Verify domain inputs,
+  picking and WebGPU use the display. Notify outcome waiters on freshness
+  changes without repacking unchanged data. Keep lazy waits scoped to lazy data.
+- Exercise a genomic mark and a dependent lookup through both paths with
+  delayed and superseded updates. Check observer order, revisions, final empty
+  data and failures. Test the delayed pileup in WebGL and WebGPU, including
+  returning to a displayed window. Record findings in the journal before
+  deciding whether the split suffices for callers beyond the lab.
+
+Keep this private. No spec changes, prefetching, extra caches or packaged API.
+
+Tentative commit `chore(core): track freshness separately from async display updates`.
+
 ## Checkpoint 4. Try the packaged embed
 
 Use the evidence from the three demos to decide which placements, host services

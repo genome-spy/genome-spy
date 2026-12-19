@@ -276,15 +276,15 @@ A must still appear. Also test a successful B and owner removal.
 
 ## 4. Present a coherent revision
 
-Keep graph readiness strict. In
-[ColumnarReadout](../../packages/core/src/data/columnarReadout.js) distinguish a
-replacement pending behind an async boundary from destructive invalidation.
-Carry this distinction through pending descendants. Retain the accepted
-snapshot, coverage, domain contributions and picking index only for the former.
-Expose a display accessor for the retained revision. Keep `completed` and
-`isPublicationReady()` strict for reads, search, data transforms, readiness and
-App restoration. A current failure, explicit clear or disposal releases retained
-data. Successful empty replaces it.
+[Checkpoint 3c](journal.md#checkpoint-3c-separate-display-from-freshness)
+uses one installed snapshot. In
+[ColumnarReadout](../../packages/core/src/data/columnarReadout.js),
+`completed` means the snapshot is displayable. Use `isPublicationReady()` for
+strict reads, search and readiness. A replacement can retain the accepted
+snapshot, domain contributions and picking index through fixed projections.
+The graph holds back consumers with live inputs. A current failure, explicit
+clear or disposal releases retained data. Successful empty replaces it.
+Audit App restoration and outcome subscriptions before enabling this in App.
 
 Install the whole group before notifying observers. Wake outcome waiters on
 state changes. Invalidate mark/domain caches and advance the binding's
@@ -295,7 +295,7 @@ replacement without treating them as freshly resolved. Audit
 coverage separately. Current gestures always drive axis ticks and labels.
 Indicate loading outside covered data.
 
-Use the display accessor in Core's
+Use the displayed snapshot in Core's
 [WebGL resources](../../packages/core/src/rendering/webgl/rendererResources.js),
 [WebGPU packing](../../packages/core/src/rendering/webgpu/webGpuMarkData.js),
 immediate draw path and

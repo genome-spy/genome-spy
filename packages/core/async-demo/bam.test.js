@@ -83,13 +83,11 @@ test("CIGAR gaps and spanning reads give exact depth after transfer and re-filte
 test("observers see one complete depth and alignment publication, including empty results", async () => {
     const { view } = await createHeadlessEngine(bamSpec());
     onTestFinished(() => view.disposeSubtree());
-    const publish = bindOutputs(view);
+    const { publish, setPending, fail } = bindOutputs(view);
     const run = fixture();
+    const binding = view.context.columnarBinding;
     const [depth, reads] = ["depth", "reads"].map((name) =>
-        view
-            .getDescendants()
-            .find((v) => v.name === name)
-            .getDataReadout()
+        binding.readout(view.getDescendants().find((v) => v.name === name))
     );
     /** @type {number[][]} */
     const observed = [];
@@ -98,9 +96,33 @@ test("observers see one complete depth and alignment publication, including empt
     );
     publish(run(0).tables);
     expect(observed).toEqual([[6, 4]]);
+
+    // Pan back before the worker replies. Wake waiters without a new display.
+    const initial = binding.publicationRevision;
+    /** @type {boolean[][]} */
+    const outcomes = [];
+    depth.observeOutcome(() =>
+        outcomes.push([depth.isPublicationReady(), reads.isPublicationReady()])
+    );
+    for (const pending of [true, false]) {
+        setPending(pending);
+        view.paramRuntime.flushNow();
+    }
+    expect(outcomes).toEqual([
+        [false, false],
+        [true, true],
+    ]);
+    expect(binding.publicationRevision).toBe(initial);
+
     const broken = run(40).tables;
     broken.reads.length++;
     expect(() => publish(broken)).toThrow();
+
+    setPending(true);
+    const error = Error("Missing BAM index");
+    fail(error);
+    expect(depth.failure.error).toBe(error);
+    expect(reads.completed).toBe(false);
     publish(run(60).tables);
     expect(observed).toEqual([
         [6, 4],

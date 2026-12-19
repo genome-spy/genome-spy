@@ -238,6 +238,38 @@ export default class ColumnarViewBinding {
         this.runtime.flushNow();
     }
 
+    /**
+     * @internal Development hook for externally computed root datasets.
+     * Settle with the parameter change or table replacement that caused it.
+     * @param {readonly string[]} names
+     */
+    trackNamedData(names) {
+        const sources = names.map((name) => {
+            const binding = this.root.namedDataScope.resolve(name);
+            const source = this.#sources.get(binding);
+            if (!source)
+                throw new Error(`Expected a bound named source "${name}".`);
+            return source;
+        });
+        const update = this.#graph.trackSources(
+            sources.map(({ handle }) => handle)
+        );
+        return {
+            /** @param {boolean} pending */
+            setPending: (pending) => {
+                if (update(pending)) this.#requestSettlement();
+            },
+            /** @param {unknown} error */
+            fail: (error) => {
+                this.runtime.runInTransaction(() => {
+                    for (const { source } of sources)
+                        source.complete(false, error);
+                });
+                this.runtime.flushNow();
+            },
+        };
+    }
+
     *debugNodes() {
         /** @type {Map<Handle, View>} */
         const owners = new Map();
@@ -496,19 +528,16 @@ export default class ColumnarViewBinding {
                         spec.channel,
                         resolution
                     );
-                    const assembly = this.#own(
-                        owner,
-                        this.#graph.parameter(
-                            "assembly",
-                            linearizationAssembly(genome)
-                        )
-                    );
+                    // The assembly is fixed for this binding. A live parameter
+                    // would prevent projecting a still-visible async result.
                     relation = this.#own(
                         owner,
                         this.#graph.transform(
                             relation,
-                            createLinearizeGenomicCoordinate(spec),
-                            { parameters: { assembly } }
+                            createLinearizeGenomicCoordinate(
+                                spec,
+                                linearizationAssembly(genome)
+                            )
                         )
                     );
                     this.#transformOrigins.set(relation, {
@@ -946,6 +975,10 @@ export default class ColumnarViewBinding {
             )
                 (loads ??= new Set()).add(handle);
         }
+        if (result.progress) {
+            for (const [handle, progress] of result.progress)
+                this.#readouts.get(handle).provisional = progress;
+        }
         if (result.collectors.size) this.#publicationRevision++;
         for (const [handle, state] of result.collectors) {
             const readout = this.#readouts.get(handle);
@@ -996,6 +1029,16 @@ export default class ColumnarViewBinding {
                 if (wait) wait.reject(error);
                 else if (!this.#reportReadoutError(handle, error))
                     unhandled ??= error;
+            }
+        }
+        if (result.progress) {
+            for (const handle of result.progress.keys()) {
+                if (result.collectors.has(handle)) continue;
+                try {
+                    this.#readouts.get(handle).notifyOutcome();
+                } catch (error) {
+                    unhandled ??= error;
+                }
             }
         }
         if (result.work) {

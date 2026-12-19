@@ -405,3 +405,65 @@ a downstream consumer cannot distinguish displayed from fresh through the
 named datasets alone. Resolve that contract before exposing placement to
 arbitrary consumers. Projection and host preparation still deserve measurement
 on dense views. No public grammar or renderer API follows from this trial.
+
+## Checkpoint 3c. Separate display from freshness
+
+2026-12-19 · [WebGL](http://127.0.0.1:5182/bam.html?local&pileup) ·
+[WebGPU](http://127.0.0.1:5182/bam.html?local&pileup&webgpu) ·
+[Genomic lookup test](../../packages/core/async-demo/freshness.test.js)
+
+**What failed.** A generated locus transform treated fixed chromosome offsets
+as a live parameter. An intermediate deferred result disappeared on its way
+to the mark. The named dataset path kept the mark but let a lookup see old
+rows with a new threshold. In a headless probe, even one microtask of delay
+before invalidation was enough to let the mixed result escape.
+
+**Decision.** Use the graph's existing progress tracking for both paths. The
+BAM lab resolves demand after derived parameters settle and before the
+binding settles the graph. The producer marks the whole group provisional or
+current in the same transaction as installation. A retained revision can
+become current again without new rows. Only outcome observers need that
+notification. No extra snapshot, worker message or per-row flag is needed.
+
+A complete display snapshot supports mark preparation, scale domains, picking
+and export. Strict reads use `isPublicationReady()`. Fixed projections,
+including generated locus conversion, can advance during replacement. A
+lookup or transform with live inputs has no output until its inputs are
+current. Downstream scalar publishers remain unsupported because consumers
+could reuse their previous scalar. A terminal source failure clears the
+display and reports the error through the readouts.
+
+**Evidence.** With MAPQ values 5, 15 and 60, both the deferred filter and
+named source showed 3 → 3 → 2 → 1 rows as requests for 10 and 20 overlapped.
+The lookup observer saw only the final threshold 20 and a missing match for
+the read at 15. A successful empty result replaced all rows. Reversing a
+pending window woke waiters without changing the display revision or
+notifying mark observers.
+
+In Chrome, set Delay reply to 1200 ms and change Minimum MAPQ from 0 to 10
+and then 55 before the first reply. Both renderers gave these counts for
+the local pileup's read backbone.
+
+| Displayed MAPQ | Requested MAPQ | Blocks | Strict read ready |
+| ---: | ---: | ---: | :--- |
+| 0 | 0 | 60,443 | Yes |
+| 0 | 55 | 60,443 | No |
+| 10 | 55 | 58,494 | No |
+| 55 | 55 | 53,619 | Yes |
+
+The initial and pending raster exports matched byte for byte within each
+renderer. Panning 10 kb right and back during the delay kept the original
+revision, even after the late reply. A stationary tooltip stayed visible
+during filtering, disappeared when no reads matched and returned after
+clearing the filter. A simulated missing BAM index produced a failed readout
+and Reload recovered. Changing MAPQ through the runtime updated the slider.
+
+**Limits.** Freshness describes the requested result within the source's
+bounds. A fresh local slice can still cover only part of the viewport. The
+lab labels that condition separately. The source group is fixed and its
+producer owns demand, cancellation and reload. The hook does not manage
+arbitrary replacement of the named sources. Before exposing this in App,
+audit bookmark restoration in
+[paramProvenanceBridge](../../packages/app/src/state/paramProvenanceBridge.js)
+and selection expansion for display-only reads and retries on outcome changes.
+Keep prefetching a separate source optimization.

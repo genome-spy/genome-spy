@@ -121,6 +121,8 @@ function splitPileup() {
     const { data, ...host } = spec;
     const minMapq = host.params.find((p) => p.name === "minMapq");
     delete minMapq.bind;
+    // The live zoom level can change before the matching summary arrives.
+    host.vconcat[0].title.text = "Depth and variant support";
     const datasets = Object.fromEntries(
         Array.from(projections.keys(), (name) => [
             name,

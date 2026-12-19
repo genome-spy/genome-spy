@@ -63,7 +63,7 @@ export function isSubtreeReady(subtreeRoot, readinessRequest, viewFilter) {
 
     for (const view of unitViews) {
         if (
-            !view.getDataReadout()?.completed ||
+            !view.getDataReadout()?.isPublicationReady() ||
             !areDataDependenciesReady(
                 iterateViewDataDependencies(view),
                 readinessRequest
@@ -124,7 +124,7 @@ function* iterateLazyBranches(subtreeRoot, viewFilter) {
  */
 function isLazyBranchReady({ readout, nodes }, readinessRequest) {
     return (
-        readout.completed &&
+        readout.isPublicationReady() &&
         nodes.every((node) => node.isDataReady()) &&
         nodes.every(
             (node) =>

@@ -71,7 +71,7 @@ test("the transferred pileup matches the authored read and summary layers", asyn
     const compute = createPileupGraph(packRows(rows), [
         { name: "chr6", size: 170805979 },
     ]);
-    const publish = bindOutputs(host.view, Array.from(projections.keys()));
+    const { publish } = bindOutputs(host.view, Array.from(projections.keys()));
 
     /** @param {typeof host} engine @param {string} name */
     function data(engine, name) {

@@ -25,8 +25,8 @@ import { snapshot } from "./collector.js";
 /** @typedef {{request: DeferredRequest, outcome: Outcome} | {fatal: unknown}} Completion */
 /** @typedef {{primary: Handle, base: Handle, parameter?: Handle, output: Handle, outputs: readonly Handle[], active?: DeferredRequest, latest?: DeferredRequest, reply?: Outcome, result: Publication[] | Failure | typeof pending, stopped?: boolean}} Boundary */
 /** @typedef {{start?: DeferredRequest, pending: number}} WorkChange */
-/** @typedef {Readonly<{work?: ReadonlyMap<Handle, WorkChange>, collectors: ReadonlyMap<Handle, CollectorState>, values: ReadonlyMap<Handle, ValueState>, replays: ReadonlyMap<Handle, number | null>}>} Settlement */
-/** @typedef {{kind: "source", result: Result}} Source */
+/** @typedef {Readonly<{progress?: ReadonlyMap<Handle, boolean>, work?: ReadonlyMap<Handle, WorkChange>, collectors: ReadonlyMap<Handle, CollectorState>, values: ReadonlyMap<Handle, ValueState>, replays: ReadonlyMap<Handle, number | null>}>} Settlement */
+/** @typedef {{kind: "source", result: Result, progress?: boolean}} Source */
 /** @typedef {{value: unknown}} ParameterValue */
 /** @typedef {{revision: number, parameters: ParameterValue[]}} PendingReplay */
 /** @typedef {{kind: "transform", primary: Handle, boundary?: Boundary, operator: Operator, parameters: [string, Handle][], sides: [string, Handle][], deferred?: {pending?: PendingReplay}, cache?: {dependencies: unknown[], result: Result}}} Transform */
@@ -53,7 +53,7 @@ export class Graph {
     /** @type {Map<Handle, {result: Result, state: ValueState}>} */
     #outputs = new Map();
 
-    /** @type {Map<Handle, {input: Handle, result: Result, state: CollectorState}>} */
+    /** @type {Map<Handle, {input: Handle, result: Result, state: CollectorState, progress?: boolean}>} */
     #collectors = new Map();
 
     #revision = 0;
@@ -171,6 +171,34 @@ export class Graph {
         return output;
     }
 
+    /**
+     * The external producer owns demand. Keep its last table available to
+     * projections while waiting. Opt-in lasts for the source's lifetime.
+     * @param {readonly Handle[]} handles
+     */
+    trackSources(handles) {
+        const sources = handles.map((handle) => {
+            const source = this.#requireSource(handle);
+            if (source.progress === undefined) {
+                for (const output of this.#outputs.keys())
+                    this.#checkValueInput(output, handle);
+            }
+            return source;
+        });
+        this.#usesDeferredWork = true;
+        for (const source of sources) source.progress ??= false;
+
+        /** @param {boolean} progress */
+        return (progress) => {
+            let changed = false;
+            for (const source of sources) {
+                changed ||= source.progress !== progress;
+                source.progress = progress;
+            }
+            return changed;
+        };
+    }
+
     /** @param {Handle} handle */
     #requireInput(handle) {
         const node = this.#requireRelation(handle);
@@ -193,7 +221,9 @@ export class Graph {
             const node = this.#relations.get(handle);
             if (
                 handle === candidate ||
-                (node.kind === "transform" && node.boundary)
+                (node.kind === "transform"
+                    ? node.boundary
+                    : node.progress !== undefined)
             )
                 throw new Error(
                     "Cannot publish values downstream of asynchronous work."
@@ -431,9 +461,19 @@ export class Graph {
 
         /** @type {Map<Handle, CollectorState>} */
         const changed = new Map();
+        /** @type {Map<Handle, boolean> | undefined} */
+        let progress;
         for (const [handle, endpoint] of this.#collectors) {
             if (suspendedEndpoints?.has(handle)) continue;
             const result = this.#evaluate(endpoint.input, evaluation);
+            // Returning to the displayed window can change readiness alone.
+            if (evaluation.progress || endpoint.progress) {
+                const provisional =
+                    result.status === "ready" &&
+                    !!evaluation.progress?.has(endpoint.input);
+                if (provisional !== !!endpoint.progress)
+                    (progress ??= new Map()).set(handle, provisional);
+            }
             if (result === endpoint.result) continue;
 
             changed.set(
@@ -466,6 +506,10 @@ export class Graph {
                 continue;
             values.set(handle, Object.freeze(next));
         }
+        if (progress) {
+            for (const [handle, provisional] of progress)
+                this.#collectors.get(handle).progress = provisional;
+        }
         for (const [handle, state] of changed) {
             const endpoint = this.#collectors.get(handle);
             endpoint.result = results.get(endpoint.input);
@@ -477,6 +521,7 @@ export class Graph {
             if (values.has(handle)) endpoint.state = values.get(handle);
         }
         return {
+            progress,
             collectors: changed,
             values,
             replays: evaluation.replays,
@@ -549,6 +594,8 @@ export class Graph {
             this.#evaluateDeferred(node.boundary, evaluation);
             return results.get(handle);
         }
+        if (node.kind === "source" && node.progress)
+            (evaluation.progress ??= new Set()).add(handle);
         const result =
             node.kind === "source"
                 ? node.result

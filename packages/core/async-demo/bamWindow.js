@@ -37,7 +37,7 @@ export function sameRegion(a, b) {
  * @template T
  * @param {{
  * run:(request:Request)=>Promise<T>,
- * install:(request:Request,result:T)=>Promise<void>,
+ * install:(request:Request,result:T,current:boolean)=>Promise<void>,
  * clear:()=>void,
  * status:(busy:boolean)=>void,
  * fail:(error:unknown)=>void,
@@ -93,7 +93,7 @@ export function createScheduler({ run, install, clear, status, fail, signal }) {
                 sameRegion(request.region, wanted.region)
             ) {
                 shown = request;
-                await install(request, result);
+                await install(request, result, matches(request));
             }
         } catch (error) {
             if (!signal.aborted && (request === shown || matches(request))) {

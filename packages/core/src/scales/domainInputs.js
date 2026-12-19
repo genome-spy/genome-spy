@@ -169,9 +169,7 @@ export default function createDomainInputs({
                 }
                 if (!member.view.mark.encoders?.[member.channel]) return false;
                 if (accessors.get(member).every((a) => a.constant)) return true;
-                return (
-                    member.view.getDataReadout()?.isPublicationReady() ?? false
-                );
+                return member.view.getDataReadout()?.completed ?? false;
             });
 
         /** @param {import("../utils/domainArray.js").DomainArray | undefined} data */

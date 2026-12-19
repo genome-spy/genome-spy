@@ -325,6 +325,13 @@ test("rejects value publication over delayed data in either binding order", () =
     );
     graph.transform(join, values);
     expect(() => graph.defer(side, side)).toThrow(/publish values/);
+    expect(() => graph.trackSources([data])).toThrow(/publish values/);
+
+    const named = graph.source("named");
+    const setPending = graph.trackSources([named]);
+    setPending(true);
+    setPending(false);
+    expect(() => graph.transform(named, values)).toThrow(/publish values/);
 });
 
 test("a local filter can publish progress until its backing data changes", () => {

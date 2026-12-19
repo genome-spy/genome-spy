@@ -2,7 +2,13 @@
 import { GenomeSpy, icon, favIcon } from "../src/index.js";
 import { recipe, controls, projections } from "./bamPileupSpec.js";
 import { createScheduler } from "./bamWindow.js";
-import { bamSpec, bindOutputs, detail, extent } from "./bamView.js";
+import {
+    bamSpec,
+    bindOutputs,
+    detail,
+    extent,
+    watchDemand,
+} from "./bamView.js";
 import { buffers } from "./bamGraph.js";
 import pileup from "../../../examples/core/lazy-data/na12878-ont-pileup.json" with { type: "json" };
 
@@ -24,6 +30,8 @@ class BamDemo extends GenomeSpy {
     /** @type {(ms:number)=>void} */
     submitted;
 
+    refreshHover = false;
+
     /** @param {number} [timestamp] */
     renderAll(timestamp) {
         const start = performance.now();
@@ -31,6 +39,12 @@ class BamDemo extends GenomeSpy {
         const done = this.submitted;
         this.submitted = undefined;
         done?.(performance.now() - start);
+        if (this.refreshHover) {
+            this.refreshHover = false;
+            // Re-pick a stationary pointer against the newly drawn reads.
+            this.viewRoot.context.suspendHoverTracking();
+            this.viewRoot.context.resumeHoverTracking();
+        }
     }
 }
 
@@ -76,17 +90,19 @@ const demo = new BamDemo(el("plot"), full ? recipe.host : bamSpec(), {
  */
 function start(root, scale) {
     const names = full ? Array.from(projections.keys()) : ["depth", "reads"];
-    const publish = bindOutputs(root, names);
+    const outputs = bindOutputs(root, names);
     const runtime = full
         ? root.getDescendants().find((v) => v.name === "read-alignments")
               .paramRuntime
-        : undefined;
+        : root.paramRuntime;
 
-    const unsubscribes = full
-        ? [...controls, "windowSize", "debounce"].map((name) =>
-              runtime.getParamRef(name).subscribe(scheduleRefresh)
-          )
-        : [];
+    const inputs = full ? [...controls, "windowSize", "debounce"] : [];
+    const unwatch = watchDemand(
+        runtime,
+        scale,
+        [...inputs, "minMapq"],
+        refresh
+    );
     const genome = root.context.genomeStore.getGenome("hg38");
     const chromosomes = full
         ? genome.chromosomes.map(({ name, size }) => ({ name, size }))
@@ -116,15 +132,16 @@ function start(root, scale) {
 
     function stop() {
         controller.abort();
-        for (const unsub of unsubscribes) unsub();
+        unwatch();
         worker?.terminate();
-        scale.removeEventListener("domain", scheduleRefresh);
         demo.submitted = undefined;
     }
     /** @param {unknown} error */
     function fail(error) {
         if (signal.aborted) return;
         stop();
+        outputs.fail(error);
+        resetDisplay();
         report(error);
     }
     if (worker) {
@@ -190,31 +207,32 @@ function start(root, scale) {
         return result;
     }
 
-    /** @param {import("./bamWindow.js").Request} request @param {WindowResult} result @returns {Promise<void>} */
-    function install({ region, params }, result) {
+    /** @param {import("./bamWindow.js").Request} request @param {WindowResult} result @param {boolean} current @returns {Promise<void>} */
+    function install({ region, params }, result, current) {
         const before = performance.now();
         cleared = false;
-        publish(result.tables);
+        outputs.publish(result.tables, current);
+        demo.refreshHover = true;
         const installed = performance.now();
+        el("shown").textContent =
+            "MAPQ ≥ " +
+            result.minMapq +
+            (full
+                ? ` · Base Q ≥ ${params.minBaseQuality} · Indels ≥ ${params.minIndelLength} bp`
+                : "");
+        el("interval").textContent = genome.formatInterval([
+            region.start,
+            region.end,
+        ]);
+        let rows = 0;
+        for (const table of Object.values(result.tables)) rows += table.length;
+        el("counts").textContent =
+            `${placement} · ${dataset} · ${result.source.records} records · ${names.length} tables · ${rows.toLocaleString()} rows`;
+
         return new Promise((resolve) => {
             demo.submitted = (drawMs) => {
                 if (cleared) return resolve(undefined);
                 const end = performance.now();
-                el("shown").textContent =
-                    "MAPQ ≥ " +
-                    result.minMapq +
-                    (full
-                        ? ` · Base Q ≥ ${params.minBaseQuality} · Indels ≥ ${params.minIndelLength} bp`
-                        : "");
-                el("interval").textContent = genome.formatInterval([
-                    region.start,
-                    region.end,
-                ]);
-                let rows = 0;
-                for (const table of Object.values(result.tables))
-                    rows += table.length;
-                el("counts").textContent =
-                    `${placement} · ${dataset} · ${result.source.records} records · ${names.length} tables · ${rows.toLocaleString()} rows`;
                 timing("load", result.source.loadMs);
                 timing("pack", result.source.packMs);
                 timing("compute", result.computeMs);
@@ -236,23 +254,31 @@ function start(root, scale) {
         });
     }
 
+    function resetDisplay() {
+        cleared = true;
+        demo.refreshHover = true;
+        el("shown").textContent = "";
+        el("interval").textContent = "—";
+        el("counts").textContent = "No window displayed";
+        for (const dd of Array.from(document.querySelectorAll("dd")))
+            dd.textContent = "—";
+        el("bytes").textContent = "—";
+    }
+
     const update = createScheduler({
         run,
         install,
         signal,
         fail,
         clear() {
-            cleared = true;
             const empty = { length: 0, columns: {} };
-            publish(Object.fromEntries(names.map((name) => [name, empty])));
-            el("shown").textContent = "";
-            el("interval").textContent = "—";
-            el("counts").textContent = "No window displayed";
-            for (const dd of Array.from(document.querySelectorAll("dd")))
-                dd.textContent = "—";
-            el("bytes").textContent = "—";
+            outputs.publish(
+                Object.fromEntries(names.map((name) => [name, empty]))
+            );
+            resetDisplay();
         },
         status(busy) {
+            outputs.setPending(busy);
             const [left, right] = scale.getDomain();
             const partial = isLocal && (left < limits[0] || right > limits[1]);
             const status = el("status");
@@ -265,16 +291,6 @@ function start(root, scale) {
             status.toggleAttribute("data-busy", busy || partial);
         },
     });
-    // Scale changes can invalidate several derived params in the same transaction.
-    let queued = false;
-    function scheduleRefresh() {
-        if (queued) return;
-        queued = true;
-        globalThis.queueMicrotask(() => {
-            queued = false;
-            if (!signal.aborted) refresh();
-        });
-    }
     function refresh() {
         const domain = scale.getDomain();
         const size = full ? runtime.findValue("windowSize") : 10000;
@@ -283,11 +299,15 @@ function start(root, scale) {
                   controls.map((name) => [name, runtime.findValue(name)])
               )
             : {};
+        const minMapq = runtime.findValue("minMapq");
+        if (quality.valueAsNumber !== minMapq) quality.valueAsNumber = minMapq;
+        if (el("requested").textContent !== quality.value)
+            el("requested").textContent = quality.value;
         update(
             domain,
             size,
             limits,
-            quality.valueAsNumber,
+            minMapq,
             params,
             full ? runtime.findValue("debounce") : 0
         );
@@ -300,11 +320,9 @@ function start(root, scale) {
         }
     }
     quality.oninput = () => {
-        el("requested").textContent = quality.value;
-        refresh();
+        root.paramRuntime.setValue("minMapq", quality.valueAsNumber);
     };
     el("error").textContent = "";
-    scale.addEventListener("domain", scheduleRefresh);
     refresh();
     return stop;
 }

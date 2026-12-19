@@ -12,11 +12,11 @@ export type FacetRows = Iterable<Datum> & { readonly length: number };
 
 /** Reads a view's published data without access to execution nodes. @internal */
 export interface DataReadout {
-    /** Whether this endpoint has completed its current publication. */
+    /** Whether a complete snapshot is available for display, including async progress. */
     readonly completed: boolean;
     /** Identifies the published data. A revision of -1 invalidates the previous publication. */
     readonly dataRevision: number;
-    /** Whether this publication and its required inputs are ready. */
+    /** Whether the displayed publication is current for all required inputs. */
     isPublicationReady(): boolean;
     observe(listener: () => void): () => void;
 

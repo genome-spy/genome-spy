@@ -61,6 +61,9 @@ export default class ColumnarReadout {
         this.locateKeyField = locateKeyField;
     }
 
+    /** The installed snapshot is displayable while its replacement runs. */
+    provisional = false;
+
     get completed() {
         return this.#state.status === "ready";
     }
@@ -96,6 +99,10 @@ export default class ColumnarReadout {
         if (this.completed) {
             for (const listener of this.#observers) listener();
         }
+        this.notifyOutcome();
+    }
+
+    notifyOutcome() {
         for (const listener of this.#outcomeObservers) listener();
     }
 
@@ -107,7 +114,7 @@ export default class ColumnarReadout {
     }
 
     isPublicationReady() {
-        return this.completed;
+        return this.completed && !this.provisional;
     }
 
     /** @type {DataReadout["observe"]} */
