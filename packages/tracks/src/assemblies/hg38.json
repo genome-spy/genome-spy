@@ -106,6 +106,7 @@
   "cytobands": "https://data.genomespy.app/genomes/hg38/cytoBand.txt.gz",
   "genes": {
     "format": "refseq",
-    "url": "https://data.genomespy.app/genomes/hg38/refSeqGenes-hg38-release232.tsv.gz"
+    "url": "https://data.genomespy.app/genomes/hg38/refSeqGenes-hg38-release232.tsv.gz",
+    "sha256": "cae440420a7b587c1534d650c2c47a45331f0142ffa7beebdf422b9e239e29ef"
   }
 }
