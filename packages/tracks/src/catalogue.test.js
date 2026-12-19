@@ -2,10 +2,31 @@ import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import { test } from "vitest";
 import catalogue from "@genome-spy/tracks" with { type: "json" };
+import ensembl from "@genome-spy/tracks/annotations/ensembl-genes.json" with { type: "json" };
 import { exampleSpec } from "./example.mjs";
 import intervalProfiles from "./interval-profiles.json" with { type: "json" };
 import { intervalView } from "./intervalView.mjs";
 import vcfSources from "./vcf-sources.json" with { type: "json" };
+
+test("Ensembl gene and transcript tooltips work with Core's default handler", () => {
+    const labels = [];
+    for (const row of ensembl.vconcat) {
+        for (const group of row.layer ?? []) {
+            for (const view of group.layer ?? []) {
+                if (!view.encoding?.tooltip) continue;
+                assert.ok(view.encoding.tooltip.length);
+                assert.equal(view.mark.tooltip, undefined);
+                labels.push(view.name);
+            }
+        }
+    }
+    assert.deepEqual(labels, [
+        "plant-gene-bodies",
+        "plant-gene-labels",
+        "plant-transcript-bodies",
+        "plant-transcript-labels",
+    ]);
+});
 
 test("the standalone example resolves its catalogue entry and versioned template", async () => {
     const [bands, genes, ...tracks] = exampleSpec.vconcat;

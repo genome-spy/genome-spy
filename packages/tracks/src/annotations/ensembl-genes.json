@@ -135,10 +135,7 @@
               "mark": {
                 "type": "rule",
                 "minLength": 0.5,
-                "size": 1,
-                "tooltip": {
-                  "handler": "plantGene"
-                }
+                "size": 1
               },
               "name": "plant-gene-bodies",
               "configurableVisibility": true
@@ -245,9 +242,6 @@
               "mark": {
                 "type": "text",
                 "size": 11,
-                "tooltip": {
-                  "handler": "plantGene"
-                },
                 "yOffset": 16
               },
               "name": "plant-gene-labels",
@@ -434,10 +428,7 @@
               "mark": {
                 "type": "rule",
                 "minLength": 0.5,
-                "size": 1,
-                "tooltip": {
-                  "handler": "plantGene"
-                }
+                "size": 1
               },
               "name": "plant-transcript-bodies",
               "configurableVisibility": true
@@ -544,9 +535,6 @@
               "mark": {
                 "type": "text",
                 "size": 11,
-                "tooltip": {
-                  "handler": "plantGene"
-                },
                 "yOffset": 16
               },
               "name": "plant-transcript-labels",
