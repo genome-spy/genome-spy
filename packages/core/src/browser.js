@@ -5,8 +5,9 @@ import { createEmbed } from "./embedFactory.js";
 
 export * from "./index.js";
 
-// Both public entry points use the built-in worker unless the embedder
-// supplies a different deployment. Source and UMD entries have no default.
+// Following JBrowse 2's experience with bundlers, leave worker creation to
+// the host for source and UMD entries. Only this prebuilt ES bundle supplies
+// a default factory for both APIs. See docs/architecture/views-and-dataflow.md.
 export class GenomeSpy extends Core {
     /** @param {ConstructorParameters<typeof Core>} args */
     constructor(...args) {

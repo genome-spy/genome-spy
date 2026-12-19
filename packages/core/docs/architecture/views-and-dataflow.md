@@ -145,6 +145,11 @@ implement, bind, and test a columnar transform.
 
 Experimental view-level `execution` follows the primary data parent or the
 producer of a named table. Each explicit worker starts a fixed region.
+[Apache Pekko Streams’ operator fusion](https://pekko.apache.org/docs/pekko/current/stream/stream-flows-and-basics.html#operator-fusion)
+inspired the choice to put asynchronous boundaries around groups of
+synchronous operators. GenomeSpy sends one request for the whole region,
+so intermediate results can stay in the worker.
+
 `ColumnarViewBinding` loads [placement](../../src/data/worker/placement.js)
 for marked batches before initializing consumers. This import brings in
 the region planner and `DeferredWork`. The ES bundle can skip both for a
@@ -199,12 +204,18 @@ nested worker. A source without authored transforms takes the same path.
 A lone filter over resident columns returns a self-contained table because
 the host lacks the backing columns for a selection. Other loaders stay local.
 
-The [table client](../../src/data/worker/tableClient.js) creates one worker
-on first dispatch using the embedder's factory or the ES bundle default.
-The view that explicitly requested it owns disposal. Moves preserve the
-handles. New local or worker consumers can attach to existing exports
-or a table named by `publish` within the region. Extending an installed
-region or removing only part of one fails.
+[JBrowse 2’s experience with Vite and Next.js](https://github.com/GMOD/jbrowse-components/blob/v5.0.0-rc.2/packages/product-core/src/pluginInput.ts#L40-L62)
+informed how GenomeSpy creates workers. Applications bundling Core from
+source supply `dataflowWorkerFactory` so their bundler can resolve the worker
+entry. The [prebuilt ES bundle](../../src/browser.js) supplies its own
+factory because GenomeSpy controls the worker asset's location.
+
+The [table client](../../src/data/worker/tableClient.js) calls the factory
+on first dispatch to create one worker. The view that requested the worker
+owns its disposal. Moves preserve the handles. New local or worker
+consumers can attach to existing exports or a table named by `publish`
+within the region. Extending an installed region or removing only part
+of one fails.
 
 For view-level placement, `subtreeDataReady` waits for the first compatible
 publication from running eager workers. This lets App discover sample IDs
