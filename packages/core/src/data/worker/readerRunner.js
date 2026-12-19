@@ -10,6 +10,10 @@ import { downloadProgressInterval } from "../sources/downloadProgress.js";
 /** @param {ReaderType} format @returns {Promise<Reader>} */
 async function loadReader(format) {
     switch (format) {
+        case "bam":
+            return (
+                await import("../sources/lazy/bamWindow.js")
+            ).createBamReader(false);
         case "figwig":
             return (
                 await import("../sources/lazy/figWigWindow.js")

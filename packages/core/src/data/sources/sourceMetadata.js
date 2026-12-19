@@ -1,7 +1,7 @@
 import { annotateSpecError } from "../../utils/specError.js";
 
 /**
- * @param {import("./lazy/bamSource.js").ReadChunk[]} chunks
+ * @param {import("./lazy/bamWindow.js").ReadChunk[]} chunks
  */
 export function bamMetadata(chunks) {
     const stats = { readCount: 0, totalBases: 0, cigarOpCount: 0 };

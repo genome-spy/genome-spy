@@ -13,11 +13,15 @@ import ViewParamRuntime from "../../../paramRuntime/viewParamRuntime.js";
 import { resolveScopedEmbedParam } from "../../../paramRuntime/embedParamApi.js";
 import { isLazyStringColumn } from "../../columnar/lazyStringColumn.js";
 import { isList } from "../../columnar/nestedColumns.js";
-import { readoutForSource } from "../../columnar/tests/sourceFixtures.js";
+import {
+    readoutForSource,
+    workerFixture,
+} from "../../columnar/tests/sourceFixtures.js";
 import BamSource, { createBamReadDatum, createTagFields } from "./bamSource.js";
 
 /** @type {{ chrom: string, start: number, end: number }[]} */
 const requestedIntervals = [];
+let referenceName = "chr1";
 /** @type {{ bam: string, bai: string }[]} */
 const openedFiles = [];
 /** @type {import("@gmod/bam").BamRecord[]} */
@@ -36,7 +40,7 @@ vi.mock("generic-filehandle2", () => ({
 
 vi.mock("@gmod/bam", () => ({
     BamFile: class BamFile {
-        indexToChr = [{ refName: "chr1" }];
+        indexToChr = [{ refName: referenceName }];
 
         /** @param {{ bamFilehandle: { url: string }, baiFilehandle: { url: string } }} options */
         constructor(options) {
@@ -185,6 +189,7 @@ function createViewStub(initialWindowSize = 300) {
 
 describe("BamSource", () => {
     beforeEach(() => {
+        referenceName = "chr1";
         requestedIntervals.length = 0;
         openedFiles.length = 0;
         records = [];
@@ -832,6 +837,88 @@ describe("BamSource", () => {
             expect(reads.toSorted()).toEqual(decoded.toSorted());
         }
     );
+
+    test("runs BAM projection and CIGAR expansion in the reader worker", async () => {
+        const decoded = useBamRecord();
+        referenceName = "1";
+        const { factory, sent, replies } = workerFixture();
+        const { view } = await createHeadlessEngine(
+            {
+                assembly: "hg38",
+                execution: "worker",
+                data: {
+                    lazy: {
+                        ...metadataSource,
+                        indexUrl: "indexes/reads.bai",
+                        tags: ["HP", "XX"],
+                    },
+                },
+                params: [{ name: "minimum", value: 0 }],
+                transform: [
+                    {
+                        type: "project",
+                        fields: [
+                            "chrom",
+                            "start",
+                            "end",
+                            "name",
+                            "seq",
+                            "cigar",
+                            "tag_HP",
+                        ],
+                    },
+                    { type: "filter", expr: "bam.readCount > minimum" },
+                    { type: "identifier" },
+                    { type: "pileup", start: "start", end: "end" },
+                    { type: "flattenCigar" },
+                ],
+                mark: "point",
+                encoding: {
+                    x: {
+                        type: "locus",
+                        chrom: "chrom",
+                        pos: "cigarStart",
+                        scale: { domain: [90, 150] },
+                    },
+                },
+            },
+            { contextOptions: { dataflowWorkerFactory: factory } }
+        );
+        onTestFinished(() => view.disposeSubtree());
+        const source = /** @type {BamSource} */ (view.getDataSource());
+        const readout = view.getDataReadout();
+        await source.requestInterval([90, 150]);
+        await vi.waitFor(() => expect(readout.isPublicationReady()).toBe(true));
+        expect(openedFiles).toEqual([
+            {
+                bam: "https://site.test/charts/reads.bam",
+                bai: "https://site.test/charts/indexes/reads.bai",
+            },
+        ]);
+        expect(decoded.toSorted()).toEqual(["cigar", "name", "seq", "tag_HP"]);
+        expect(requestedIntervals[0].chrom).toBe("1");
+        const rows = Array.from(readout.getData());
+        expect(rows).toHaveLength(3);
+        expect(rows[0].__uniqueId).toBeGreaterThan(0);
+        expect(rows.at(-1)).toMatchObject({
+            __uniqueId: rows[0].__uniqueId,
+            chrom: "chr1",
+            name: "read1",
+            seq: "TC",
+            tag_HP: 1,
+            lane: 0,
+            cigarStart: 101,
+        });
+        expect(replies.find((m) => m.window).window).toEqual({
+            stats: { readCount: 1, totalBases: 2, cigarOpCount: 3 },
+        });
+        expect(sent.some((m) => m.table)).toBe(false);
+
+        view.paramRuntime.setValue("minimum", 1);
+        view.paramRuntime.flushNow();
+        await vi.waitFor(() => expect(readout.getItemCount()).toBe(0));
+        expect(requestedIntervals).toHaveLength(1);
+    });
 
     test("keeps shared BAM rows ready when a new view requests quality", async () => {
         useBamRecord();

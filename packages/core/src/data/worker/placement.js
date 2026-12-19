@@ -19,11 +19,20 @@ function checkTransform(view, spec) {
             for (const step of spec.transform) checkTransform(view, step);
             return;
         case "aggregate":
+        case "alignmentMismatches":
         case "bin":
         case "collect":
-        case "lookup":
+        case "coverage":
+        case "flattenCigar":
+        case "flattenSequence":
         case "formula":
+        case "identifier":
+        case "lookup":
+        case "pileup":
+        case "project":
         case "publish":
+        case "stack":
+        case "window":
             return;
         case "filter":
             if (

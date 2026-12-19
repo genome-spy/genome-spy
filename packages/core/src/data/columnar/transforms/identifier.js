@@ -11,10 +11,11 @@ import IdentifierAllocator, {
 
 /**
  * @param {boolean} [preserveExisting] The bound ancestry contains an authored identifier.
+ * @param {ConstructorParameters<typeof IdentifierAllocator>[0]} [range] Reserved by the host for a worker.
  * @returns {import("../graph.js").Operator}
  */
-export function createIdentifier(preserveExisting = false) {
-    const allocator = new IdentifierAllocator();
+export function createIdentifier(preserveExisting = false, range) {
+    const allocator = new IdentifierAllocator(range);
     return {
         name: "identifier",
         run(table) {

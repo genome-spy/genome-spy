@@ -1,5 +1,6 @@
 import { createReaderClient } from "./readerClient.js";
 import { workerRecipe } from "./region.js";
+import { prepareTable } from "./prepareTable.js";
 import { applySelection } from "./selection.js";
 
 /** @typedef {import("../columnar/graph.js").DeferredRequest} Request */
@@ -68,14 +69,16 @@ export function placeWorker(binding, region, { workerFactory, report, owner }) {
                 recipe: !sentInput ? recipe : undefined,
                 table:
                     changed && input.status === "ready"
-                        ? input.table
+                        ? prepareTable(input.table)
                         : undefined,
                 windowId:
                     changed && input.status === "resident"
                         ? input.id
                         : undefined,
                 sides: sides.map((side, i) =>
-                    side.revision === sideRevisions[i] ? undefined : side.table
+                    side.revision === sideRevisions[i]
+                        ? undefined
+                        : prepareTable(side.table)
                 ),
                 outputIndices: start.outputIndices,
                 parameterUpdates,

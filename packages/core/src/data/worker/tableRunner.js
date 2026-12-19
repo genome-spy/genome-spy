@@ -1,11 +1,20 @@
 import {
-    createFilter,
-    createCollect,
-    createBin,
-    createLookup,
-    createFormula,
-    createPublish,
     createAggregate,
+    createAlignmentMismatches,
+    createBin,
+    createCollect,
+    createCoverage,
+    createFilter,
+    createFlattenCigar,
+    createFlattenSequence,
+    createFormula,
+    createIdentifier,
+    createLookup,
+    createPileup,
+    createProject,
+    createPublish,
+    createStack,
+    createWindow,
 } from "../columnar/index.js";
 import {
     isIntervalSelection,
@@ -13,6 +22,7 @@ import {
 } from "../../selection/selection.js";
 import { compileExpression } from "../../paramRuntime/expressionCompiler.js";
 import { buildRunner } from "./region.js";
+import { prepareTable } from "./prepareTable.js";
 import { packSelection } from "./selection.js";
 
 /** The table worker entry chooses the available operators. Reconstruct them
@@ -23,18 +33,36 @@ import { packSelection } from "./selection.js";
 function buildTableRunner(recipe, initial) {
     return buildRunner(recipe, (spec, slots, facetBindings) => {
         switch (spec.type) {
-            case "collect":
-                return createCollect(spec);
-            case "bin":
-                return createBin(spec, compileExpression);
-            case "lookup":
-                return createLookup(spec, { self: spec.self });
-            case "formula":
-                return createFormula(spec, compileExpression, facetBindings);
-            case "publish":
-                return createPublish(spec);
             case "aggregate":
                 return createAggregate(spec);
+            case "alignmentMismatches":
+                return createAlignmentMismatches(spec);
+            case "bin":
+                return createBin(spec, compileExpression);
+            case "collect":
+                return createCollect(spec);
+            case "coverage":
+                return createCoverage(spec);
+            case "flattenCigar":
+                return createFlattenCigar(spec);
+            case "flattenSequence":
+                return createFlattenSequence(spec);
+            case "formula":
+                return createFormula(spec, compileExpression, facetBindings);
+            case "identifier":
+                return createIdentifier(false, spec.range);
+            case "lookup":
+                return createLookup(spec, { self: spec.self });
+            case "pileup":
+                return createPileup(spec);
+            case "project":
+                return createProject(spec);
+            case "publish":
+                return createPublish(spec);
+            case "stack":
+                return createStack(spec);
+            case "window":
+                return createWindow(spec);
             case "filter": {
                 if ("expr" in spec)
                     return createFilter(spec, compileExpression, facetBindings);
@@ -92,7 +120,11 @@ export function createTableProcessor() {
             const { revision: workerRevision, facets: table } = result.snapshot;
             return request.accepted[outputIndices[i]] === workerRevision
                 ? { status: "unchanged", workerRevision }
-                : { status: "ready", table, workerRevision };
+                : {
+                      status: "ready",
+                      table: prepareTable(table),
+                      workerRevision,
+                  };
         });
         const [result] = results;
         if (returnSelection && result.status === "ready") {

@@ -1,3 +1,4 @@
+import { reserveIdentifierBlocks } from "../columnar/kernels/identifierAllocator.js";
 import { Graph } from "../columnar/graph.js";
 import { isSelfLookup } from "../transforms/auxiliaryData.js";
 
@@ -7,7 +8,8 @@ import { isSelfLookup } from "../transforms/auxiliaryData.js";
 /** @typedef {import("../columnar/block.js").Table} Table */
 /** @typedef {import("../../spec/transform.js").TransformParams} Spec */
 /** @typedef {Extract<Spec, {type:"lookup"}>} Lookup */
-/** @typedef {Exclude<Spec, Lookup> | (Omit<Lookup,"from"> & {self:boolean})} WorkerSpec */
+/** @typedef {Extract<Spec, {type:"identifier"}>} Identifier */
+/** @typedef {Exclude<Spec, Lookup | Identifier> | (Omit<Lookup,"from"> & {self:boolean}) | (Identifier & {range:ReturnType<typeof reserveIdentifierBlocks>})} WorkerSpec */
 /** @typedef {ReturnType<Binding["defer"]>} Plan */
 /** @typedef {Readonly<Record<string,string>>} FacetBindings */
 /** @typedef {{steps:{parent:number, operation:WorkerSpec, facetBindings?:FacetBindings, parameters:Record<string,number>, sides:Record<string,number>}[], outputs:number[], parameterCount:number, sideCount:number}} Region */
@@ -29,6 +31,11 @@ export function workerRecipe({ steps, outputs, parameterCount, sideCount }) {
                 const operation = { ...spec, self: isSelfLookup(spec) };
                 delete operation.from;
                 return { ...step, operation };
+            }
+            if (spec.type === "identifier") {
+                // One million rows before expansion, reused on each run.
+                const range = reserveIdentifierBlocks(100);
+                return { ...step, operation: { ...spec, range } };
             }
             return { ...step, operation: spec };
         }),

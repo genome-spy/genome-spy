@@ -62,6 +62,9 @@ export function createReaderClient({ type }, send) {
                 descriptor: {
                     ...descriptor,
                     url: resolveUrl(undefined, descriptor.url),
+                    ...(descriptor.indexUrl && {
+                        indexUrl: resolveUrl(undefined, descriptor.indexUrl),
+                    }),
                 },
             });
         },

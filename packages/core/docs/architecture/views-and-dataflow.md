@@ -151,13 +151,26 @@ first transform, branch leaves and intermediate outputs needed by other
 regions, generated transforms or collectors. Guides, generated operations
 and final collectors remain local.
 
-BigWig and FigWig owners can place a reader alone or share the same
+BAM, BigWig and FigWig owners can place a reader alone or share the same
 worker with their transforms. IntervalUrlSource retains descriptor
 identity and window acceptance. The [reader](../../src/data/sources/lazy/windowReader.js)
 retains open files and returns header facts with an ID per handle.
 BigWig chooses a common window from the per-file zoom levels and requests
 the handles in descriptor order. The worker packs features by region and
 then by file. FigWig retains a per-source bin cache.
+
+The [BAM reader](../../src/data/sources/lazy/bamWindow.js) reports the
+reference prefix to the host, which plans the chromosome queries, fields
+and tags. The main-thread reader uses the shared BGZF pool. The worker
+decompresses in its own thread. Both pack the same columns. Before posting
+a table in either direction, Core materializes any lazy string backings
+reachable from that table. Gathered strings keep their row mappings.
+
+An authored worker `identifier` needs picking IDs that remain distinct
+across workers and local layers after expansion. The host reserves 100
+blocks per operation when building the recipe. A worker reuses those
+blocks on every run and fails on overflow. As with ordinary picking IDs,
+reservations live for the lifetime of the host module.
 
 The [worker processor](../../src/data/worker/workerProcessor.js) keeps the
 newly packed block separate from the graph input. It reports the row count

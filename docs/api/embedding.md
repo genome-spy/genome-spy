@@ -104,11 +104,11 @@ const api = await embed(container, spec, {
 });
 ```
 
-A view that declares a BigWig or FigWig source can use `"execution": "worker"`
-without a transform. One worker opens the files and computes the signal
-for the requested window. A BigWig URL array or template uses the same
-worker for all files. Each file can use a different zoom level. A FigWig
-reader caches bins across windows.
+A view that declares a BAM, BigWig or FigWig source can use `"execution": "worker"`
+without a transform. The worker opens the files and reads the requested
+window. A BAM worker also decompresses the alignments. A BigWig URL array
+or template uses the same worker for all files. Each file can use a different
+zoom level. A FigWig reader caches bins across windows.
 
 The main thread chooses the window and receives its metadata. Transforms
 in the same worker can use the packed columns directly. For example, an
@@ -117,9 +117,14 @@ in the worker. A local layer or a second worker that needs the raw
 intervals activates a separate export of those columns.
 
 Other sources load locally. To run transforms in a worker, give them a
-common first transform on the requesting view. Supported
-operations include `collect`, `bin`, `aggregate`, `formula`, expression and
-interval filters, direct-source or self lookups, and table publication.
+common first transform on the requesting view. Supported operations include
+`aggregate`, `bin`, `collect`, `formula`, `project`, `stack`, `window`, expression
+and interval filters, direct-source or self lookups, and table publication.
+Alignment tracks can use `pileup`, `coverage`, `flattenCigar`, `flattenSequence`
+and `alignmentMismatches`. Each explicit `identifier` in a worker reserves
+IDs for up to one million input rows per run. Place it before expanding
+alignments so that all blocks of one read share an ID.
+
 Use cloneable data and expressions that do not depend on live scales.
 Axes, picking and rendering stay local. Core reports unsupported
 placement or a missing worker factory.
@@ -130,7 +135,9 @@ when a local view or another worker needs it. The subscription lasts
 until the worker is disposed, even after the last reader is removed.
 When one branch changes, the worker can reuse an unchanged sibling's
 previous result on the main thread. A recomputed table still crosses
-the boundary and can contain entire columns even after filtering.
+the boundary and can contain entire columns even after filtering. Use
+`project` to drop unneeded BAM read names or sequences before export.
+Sending either column requires decoding its entire backing array.
 
 In GenomeSpy App, keep sample merging on the main thread. You can place
 a worker on a child layer inside an `aggregateSamples` summary. Its formulas

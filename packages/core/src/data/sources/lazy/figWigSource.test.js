@@ -3,8 +3,10 @@ import { materializeRow } from "../../columnar/block.js";
 import ViewParamRuntime from "../../../paramRuntime/viewParamRuntime.js";
 import { bindMetadata } from "../sourceMetadata.js";
 import FigWigSource from "./figWigSource.js";
-import { useWorker } from "../../columnar/tests/sourceFixtures.js";
-import { createWorkerProcessor } from "../../worker/workerProcessor.js";
+import {
+    useWorker,
+    workerFixture,
+} from "../../columnar/tests/sourceFixtures.js";
 import { createViewMutationApi } from "../../../view/viewMutationApi.js";
 import { createHeadlessEngine } from "../../../genomeSpy/headlessBootstrap.js";
 import { initializeVisibleViewData } from "../../../genomeSpy/viewDataInit.js";
@@ -113,40 +115,6 @@ vi.mock("@genome-spy/figwig", () => ({
         }
     },
 }));
-
-// Exercise the dedicated worker entry with structured cloning in both directions.
-/** @param {(reply:any,deliver:()=>void)=>void} [dispatch] */
-function workerFixture(dispatch = (_, deliver) => queueMicrotask(deliver)) {
-    vi.stubGlobal("document", { baseURI: "https://site.test/charts/" });
-    const terminate = vi.fn();
-    /** @type {any[]} */
-    const sent = [];
-    /** @type {any[]} */
-    const replies = [];
-    class TestWorker {
-        terminate = terminate;
-
-        /** @type {(event:{data:unknown})=>void} */
-        onmessage;
-
-        receive = createWorkerProcessor((message, transfer) => {
-            const data = structuredClone(message, { transfer });
-            replies.push(data);
-            dispatch(data, () => this.onmessage?.({ data }));
-        });
-
-        /** @param {import("../../worker/workerProcessor.js").WorkerInput} message */
-        postMessage(message) {
-            const job = structuredClone(message);
-            sent.push(job);
-            this.receive(job);
-        }
-    }
-    const factory = vi.fn(
-        () => /** @type {Worker} */ (/** @type {unknown} */ (new TestWorker()))
-    );
-    return { factory, sent, replies, terminate };
-}
 
 function createFixture() {
     let domain = [0, 100];

@@ -2100,3 +2100,58 @@ the ES build, minimal bundle verification and release policy. Reverting
 this checkpoint restores 10c.2's host round trip with both readers
 intact. The next test is whether BAM can use the same acceptance and
 export path without more scheduler changes.
+
+## Checkpoint 10e. BAM shares the resident window path
+
+The same reader session, acceptance, graph and export logic handled BAM
+without scheduler changes. The host resolves the BAM and index URLs,
+maps reference prefixes and requests fields and tags. The reader imports
+the decoder at open time. Local reads use the existing shared BGZF pool.
+A worker decompresses on its own thread. Chrome showed one worker for
+the entire alignment track and four pool workers for the local version.
+Packing now happens during the read, so packing errors can surface as
+read failures before publication.
+
+Two boundaries needed attention.
+
+- Read names and sequences can carry decoder functions. Before sending a
+  table in either direction, materialize just the lazy backings reachable
+  from that table, including gathered strings. A selected column can still
+  require the whole backing. Projecting it away before export matters.
+- Each realm starts its own picking ID counter. A read expanded into
+  multiple CIGAR blocks can retain its authored identifier all the way
+  to picking. Reserve a disjoint range on the host for each worker
+  identifier and reuse it across runs. The experimental limit is one
+  million rows per operation per run, before expansion when placed ahead
+  of flattenCigar. Reservations consume the host's signed ID space for
+  the module lifetime. Reconsider this for many short-lived placements.
+  Two successive embeds with overlapping local and worker marks produced
+  six distinct IDs. Exhaustion and reuse also have regression coverage.
+
+Chrome with the ES bundle and WebGL ran both existing pileups with local
+BAM slices. The HG002 window had 10,117 reads and 12,570 CIGAR operations.
+The NA12878 HLA window had 215 reads and 190,880 operations. The two
+recipes had 35 and 50 steps respectively. Metadata, sampled rows and
+viewport readouts where supported matched local execution across 13 and
+14 unit views, normalizing generated ID labels but preserving equality.
+Changing mapping and base quality reused the window. Moving 10 kb loaded
+a new one. Neither dispatch uploaded a raw table. The temporary demo and
+data stay outside the repository.
+
+In one headless Chrome run, changing minimum mapping quality on 36
+successive animation frames on the long-read track produced 4 frame gaps
+over 50 ms with a worker and 36 locally. Both peaked at 167 ms. The worker
+ran five updates after initial load and took another 508 ms after the
+input loop to observe current readouts. The local run was already current.
+Elapsed frame time including settlement was 1.38 s versus 5.13 s. This
+exercise measures coalescing as well as computation. It does not isolate
+cloning, host collectors, buffer preparation or drawing. Profile those
+costs before making an integration decision.
+
+Net growth was 162 physical production JavaScript lines. Enabling the
+alignment and table operators grew the ES worker entry by about 7.3 kB
+gzipped. The BAM reader and decoder are lazy. All 6,259 tests passed,
+as did changed JavaScript lint, workspace type checks, dependency rules,
+minimal bundle verification, the ES build, schema generation and release
+policy. Reverting this checkpoint leaves the two signal readers and
+resident graph intact.

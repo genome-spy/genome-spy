@@ -623,12 +623,12 @@ test("invalid worker requests fail before dispatch", async () => {
             {
                 data,
                 execution: "worker",
-                transform: [{ type: "identifier" }],
+                transform: [{ type: "sample" }],
                 mark: "point",
             },
             { contextOptions: { dataflowWorkerFactory } }
         )
-    ).rejects.toThrow(/Unsupported worker transform "identifier"/);
+    ).rejects.toThrow(/Unsupported worker transform "sample"/);
     expect(dataflowWorkerFactory).not.toHaveBeenCalled();
 });
 
