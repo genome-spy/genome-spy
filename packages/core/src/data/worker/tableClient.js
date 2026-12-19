@@ -1,3 +1,4 @@
+import { createReaderClient } from "./readerClient.js";
 import { workerRecipe } from "./region.js";
 import { applySelection } from "./selection.js";
 
@@ -9,16 +10,21 @@ import { applySelection } from "./selection.js";
 /**
  * Place one fixed region. Core owns the active request and latest demand.
  * @param {Binding} binding
- * @param {Parameters<Binding["defer"]>[0]} region
+ * @param {Parameters<Binding["defer"]>[0] & {source?:import("./placement.js").DataSourceWithReader}} region
  * @param {{workerFactory:()=>Worker, report:(error:unknown)=>void, owner:View}} options
  */
-export function placeTableWorker(
-    binding,
-    region,
-    { workerFactory, report, owner }
-) {
-    const plan = binding.defer(region, run, report);
-    const recipe = workerRecipe(plan);
+export function placeWorker(binding, region, { workerFactory, report, owner }) {
+    const plan = region.members.size
+        ? binding.defer(region, run, report)
+        : undefined;
+    const recipe = plan && workerRecipe(plan);
+    const { source } = region;
+    const reader =
+        source &&
+        createReaderClient((message) =>
+            (worker ??= createWorker()).postMessage(message)
+        );
+    if (source) source.windowReader = reader.instance;
 
     /** @type {number[]} */
     const sideRevisions = [];
@@ -32,7 +38,7 @@ export function placeTableWorker(
     /** @type {Request | undefined} */
     let active;
     let sentRevision = -1;
-    owner.registerDisposer(dispose);
+    owner.registerDisposer(() => dispose(new Error("Worker view disposed.")));
 
     /** @param {Completion} reply */
     function finish(reply) {
@@ -70,7 +76,7 @@ export function placeTableWorker(
             };
             worker.postMessage(message);
         } catch (error) {
-            dispose();
+            dispose(error);
             // The binding settles a failed dispatch with the other endpoints.
             throw error;
         }
@@ -84,6 +90,10 @@ export function placeTableWorker(
     function createWorker() {
         const instance = workerFactory();
         instance.onmessage = ({ data }) => {
+            if ("reader" in data) {
+                reader.receive(data);
+                return;
+            }
             const request = active;
             let outcome = data.outcome;
             try {
@@ -115,7 +125,9 @@ export function placeTableWorker(
         return instance;
     }
 
-    function dispose() {
+    /** @param {unknown} error */
+    function dispose(error) {
+        reader?.stop(error);
         active = undefined;
         if (!worker) return;
         worker.onmessage = null;
@@ -127,7 +139,7 @@ export function placeTableWorker(
 
     /** @param {unknown} fatal */
     function stop(fatal) {
-        dispose();
-        finish({ fatal });
+        dispose(fatal);
+        if (plan) finish({ fatal });
     }
 }

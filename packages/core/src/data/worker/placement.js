@@ -1,11 +1,13 @@
 import { isIntervalSelection } from "../../selection/selection.js";
 import { annotateSpecError } from "../../utils/specError.js";
-import { placeTableWorker } from "./tableClient.js";
+import IntervalUrlSource from "../sources/lazy/intervalUrlSource.js";
+import { placeWorker } from "./tableClient.js";
 
 /** @typedef {import("../../view/view.js").default} View */
 /** @typedef {import("../columnarViewBinding.js").BoundView} BoundView */
 /** @typedef {import("../columnar/graph.js").Graph} Graph */
 /** @typedef {import("./region.js").Spec} Spec */
+/** @typedef {import("../sources/dataSource.js").default & {windowReader:import("./readerRunner.js").Reader}} DataSourceWithReader */
 
 /** Validate the worker's operator subset before any requests can start.
  * @param {View} view
@@ -51,20 +53,33 @@ function checkTransform(view, spec) {
 export function placeViewWorkers(binding, graph, bound, origins) {
     const { dataflowWorkerFactory: workerFactory, reportError } =
         binding.root.context;
-    /** @type {Map<View, {members:Set<symbol>, publications:Set<symbol>}>} */
+    /** @type {Map<View, {members:Set<symbol>, publications:Set<symbol>, source?:DataSourceWithReader}>} */
     const regions = new Map();
-    for (const { view, worker } of bound) {
-        if (worker === view)
-            regions.set(view, { members: new Set(), publications: new Set() });
+    for (const { view, worker, dataSource } of bound) {
+        if (worker !== view) continue;
+        // Discover the capability without importing optional source registrations.
+        const source =
+            dataSource instanceof IntervalUrlSource &&
+            "windowReader" in dataSource
+                ? /** @type {DataSourceWithReader} */ (dataSource)
+                : undefined;
+        if (source && (source.view !== view || source.shareKey != null))
+            throw new Error("A worker reader requires an unshared source.");
+        if (!source && !view.spec.transform?.length)
+            throw new Error(
+                "Worker view " +
+                    view.getPathString() +
+                    " needs an authored transform or a worker-capable source."
+            );
+        regions.set(view, {
+            members: new Set(),
+            publications: new Set(),
+            source,
+        });
     }
     for (const { view, worker, handles } of bound) {
         if (!worker) continue;
         const transforms = view.spec.transform ?? [];
-        if (worker === view && !transforms.length) {
-            throw new Error(
-                `Worker view ${view.getPathString()} needs an authored transform. Source loading stays local.`
-            );
-        }
         if (!transforms.length) continue;
         const region = regions.get(worker);
         if (!region)
@@ -93,7 +108,7 @@ export function placeViewWorkers(binding, graph, bound, origins) {
                 throw new Error(
                     "Provide dataflowWorkerFactory or use the prebuilt ES browser bundle."
                 );
-            placeTableWorker(binding, region, {
+            placeWorker(binding, region, {
                 owner,
                 workerFactory,
                 report:

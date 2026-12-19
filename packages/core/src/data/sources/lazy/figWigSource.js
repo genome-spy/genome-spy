@@ -1,17 +1,9 @@
 import { withoutExprRef } from "../../../paramRuntime/paramUtils.js";
-import FigWigBinCache from "./figWigBinCache.js";
-import { readFigWigWindow } from "./figWigWindow.js";
+import { createFigWigReader } from "./figWigWindow.js";
 import IntervalUrlSource from "./intervalUrlSource.js";
 import { registerBuiltInLazyDataSource } from "./lazyDataSourceRegistry.js";
 
-/**
- * @typedef {object} FigWigHandle
- * @prop {import("@genome-spy/figwig").FigWig} reader
- * @prop {Map<string, number>} chromosomeLengths
- * @prop {number} tileSize
- * @prop {import("../urlDescriptor.js").UrlDescriptor["fields"]} fields
- */
-
+/** @typedef {import("./figWigWindow.js").FigWigHandle} FigWigHandle */
 /** @typedef {import("../../columnar/block.js").Block} Block */
 /** @typedef {import("./intervalUrlSource.js").WindowProgress} WindowProgress */
 /** @typedef {{ tileSize: number, binSize: number, useSummaries: boolean, blockSize: number }} FigWigResolution */
@@ -26,7 +18,8 @@ export default class FigWigSource extends IntervalUrlSource {
     /** @type {FigWigWindow | undefined} */
     #published;
 
-    #bins = new FigWigBinCache();
+    /** Replaced during worker placement, before the first handle opens. */
+    windowReader = createFigWigReader();
 
     /**
      * @param {import("../../../spec/data.js").FigWigData} params
@@ -55,29 +48,10 @@ export default class FigWigSource extends IntervalUrlSource {
 
         this.setupUrlLoading({
             singleUrl: true,
-            loadModules: loadFigWigModules,
-            createHandle: async (descriptor, { FigWig, RemoteFile }) => {
-                const reader = new FigWig({
-                    filehandle: new RemoteFile(descriptor.url),
-                });
-                try {
-                    const header = await reader.getHeader();
-                    return {
-                        reader,
-                        tileSize: header.tileSize,
-                        chromosomeLengths: new Map(
-                            header.chromosomes.map((c) => [c.name, c.length])
-                        ),
-                        fields: descriptor.fields,
-                    };
-                } catch (error) {
-                    await reader.close();
-                    throw error;
-                }
-            },
-            disposeHandle: (handle) => handle.reader.close(),
+            loadModules: async () => this.windowReader,
+            createHandle: (descriptor, reader) => reader.open(descriptor),
+            disposeHandle: ({ id }) => this.windowReader.close?.(id),
         });
-        this.registerDisposer(() => this.#bins.clear());
     }
 
     get label() {
@@ -87,11 +61,6 @@ export default class FigWigSource extends IntervalUrlSource {
     /** @param {number[]} domain */
     onDomainChanged(domain) {
         this.queueDomain(domain);
-    }
-
-    reloadUrlDescriptors() {
-        this.#bins.clear();
-        super.reloadUrlDescriptors();
     }
 
     /** @param {number[]} domain */
@@ -164,12 +133,10 @@ export default class FigWigSource extends IntervalUrlSource {
             cache: binSize <= span / 8,
         };
         const request = this.#planWindow(interval, window);
-        const result = await readFigWigWindow(
-            handle.reader,
-            this.#bins,
-            request,
-            { signal, progress }
-        );
+        const result = await this.windowReader.read([handle.id], request, {
+            signal,
+            ...progress,
+        });
         return { interval, data: { ...result, window } };
     }
 
@@ -305,12 +272,10 @@ export default class FigWigSource extends IntervalUrlSource {
         request.prefetchOrder = Array.from(regions.keys()).sort(
             (a, b) => distances[a] - distances[b]
         );
-        const result = await readFigWigWindow(
-            handle.reader,
-            this.#bins,
-            request,
-            { signal, isCurrent }
-        );
+        const result = await this.windowReader.read([handle.id], request, {
+            signal,
+            isCurrent,
+        });
         // A foreground request or layout change can win while the reader packs the margin.
         if (result && isCurrent())
             this.publishInterval({ ...result, window }, interval);
@@ -369,11 +334,3 @@ function isFigWigSource(params) {
 }
 
 registerBuiltInLazyDataSource(isFigWigSource, FigWigSource);
-
-async function loadFigWigModules() {
-    const [{ FigWig }, { RemoteFile }] = await Promise.all([
-        import("@genome-spy/figwig"),
-        import("generic-filehandle2"),
-    ]);
-    return { FigWig, RemoteFile };
-}

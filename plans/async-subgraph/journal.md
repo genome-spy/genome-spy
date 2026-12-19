@@ -1973,3 +1973,46 @@ block. Tabix preserves file boundaries, fields and order. The worker
 transport should make neither decision. Defer distributing files across
 workers. Validate the design with BigWig after the FigWig demo, before
 keeping raw inputs in a worker graph.
+
+## Checkpoint 10c.1. A FigWig reader in the view worker
+
+An explicit worker on a FigWig owner now runs file opening, fetching,
+track selection, binning, caching and packing. The existing source plans
+windows, checks foreground and prefetch replies and publishes the same
+columns and metadata. One lazy worker serves the reader and any table
+transforms. A source-only view needs no deferred graph region. Other
+source types and the synchronous graph need no new scheduling logic.
+
+Reader messages use independent call IDs. Open returns a handle ID and
+header facts. Each read names the handles in order and has its own abort
+signal in the worker. The host resolves relative paths against the page
+before opening a file. Navigation can abandon a reply without closing
+the file. Disposal rejects outstanding calls, including a pending open,
+and terminates the worker. Only local readers need explicit file closure.
+The worker can finish speculative I/O during a debounced viewport change
+before it receives cancellation. The host checks relevance again before
+publishing the wider window.
+
+Chrome ran a temporary heatmap against the same local 256-track file
+using the production ES bundle and WebGL, plus a separate WebGPU check
+in the Vite development build. The first 1,200 rows matched local reads
+at both 16,384 bp summary and 64 bp raw resolution. The raw display
+expanded to 491,520 bins with prefetch. A delayed request canceled on
+return to the previous viewport. A bad track name produced an error
+and a valid selection recovered on the same open handle. Forwarding each
+range produced 162 progress messages through the expansion to all tracks.
+Throttling before posting reduced that run to four. A filter and reader
+shared one worker. The demo and data remain outside the repository.
+
+This adds 213 physical production lines net. The reader client and runner
+account for 162. Removing them would leave local FigWig reads intact and
+would require reverting the placement and entry wiring, with no change to
+graph evaluation. All 238 focused tests passed along with Core types,
+lint on changed JavaScript, dependency rules, ES and schema builds,
+minimal bundle verification and release policy checks.
+
+Review before 10c.2. The reader transport still names FigWig types and
+the worker opens only that format. Exercise ordered multi-file reads with
+BigWig before settling the contract. Raw columns still go through the
+host even with transforms in the same worker. Leave that cost visible
+until 10d can bind a computation to the accepted resident window.

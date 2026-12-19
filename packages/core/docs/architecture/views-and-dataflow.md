@@ -141,15 +141,23 @@ implement, bind, and test a columnar transform.
   source after its last owner leaves. Mutation preflight rejects removing a
   producer while a surviving endpoint depends on it.
 
-### Experimental asynchronous transforms
+### Experimental worker execution
 
 Experimental view-level `execution` follows the primary data parent or the
 producer of a named table. Each explicit worker starts a fixed region.
 `ColumnarViewBinding` loads [placement](../../src/data/worker/placement.js)
 for marked batches before initializing consumers. The graph identifies the
 first transform, branch leaves and intermediate outputs needed by other
-regions, generated transforms or collectors. Loaders, guides, generated
-operations and final collectors remain local.
+regions, generated transforms or collectors. Guides, generated operations
+and final collectors remain local.
+
+A FigWig owner can place its reader alone or share the same worker with
+its transforms. IntervalUrlSource retains descriptor identity and window
+acceptance. The reader keeps open files and a per-source bin cache.
+Window requests use ordered handle IDs. Aborting a request leaves file
+opens intact. Disposal terminates the dedicated worker and rejects its
+outstanding calls. A packed window currently follows the usual local
+publication path before any table dispatch. Other loaders remain local.
 
 The [table client](../../src/data/worker/tableClient.js) creates one worker
 on first dispatch using the embedder's factory or the ES bundle default.

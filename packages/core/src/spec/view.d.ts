@@ -351,10 +351,10 @@ export interface ViewSpecBase extends ResolveSpec {
     transform?: TransformParams[];
 
     /**
-     * Experimental placement of authored table transforms. `"worker"` starts a
-     * dedicated worker region. `"main"` resumes local processing. Omission
-     * follows the primary data input. Independent sources start locally.
-     * Loading, generated transforms and rendering stay on the main thread.
+     * Experimental placement of FigWig reads and authored table transforms.
+     * `"worker"` starts a dedicated region. `"main"` resumes local processing.
+     * Omission follows the primary data input. Independent sources start
+     * locally. Other loaders, generated transforms and rendering stay local.
      */
     execution?: "main" | "worker";
 

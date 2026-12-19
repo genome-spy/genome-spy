@@ -104,11 +104,18 @@ const api = await embed(container, spec, {
 });
 ```
 
-Each worker needs a common first transform on the requesting view. Supported
+A view that declares a FigWig source can use `"execution": "worker"`
+without a transform. The worker opens the file, caches bins and computes
+the signal for the requested window. The main thread chooses the window
+and receives the packed columns. If the view also declares transforms,
+the main thread currently sends those columns back to the same worker.
+
+Other sources load locally. To run transforms in a worker, give them a
+common first transform on the requesting view. Supported
 operations include `collect`, `bin`, `aggregate`, `formula`, expression and
 interval filters, direct-source or self lookups, and table publication.
 Use cloneable data and expressions that do not depend on live scales.
-Loading, axes, picking and rendering stay local. Core reports unsupported
+Axes, picking and rendering stay local. Core reports unsupported
 placement or a missing worker factory.
 
 Prefer workers that return small summaries. GenomeSpy starts copying

@@ -220,7 +220,7 @@ For newly attached eager collectors, wait for a compatible first result on an
 active primary path. Settle that wait after observer notification so an
 exception reaches insertion rollback. Continuous gestures need only produce
 progress for insertion to finish. See the
-[ownership rules](../../packages/core/docs/architecture/views-and-dataflow.md#experimental-asynchronous-transforms)
+[ownership rules](../../packages/core/docs/architecture/views-and-dataflow.md#experimental-worker-execution)
 and [journal](journal.md#checkpoint-2c-edit-a-live-histogram).
 
 The broader cases below remain design work. The prototype uses a dedicated
