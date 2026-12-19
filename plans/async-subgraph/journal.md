@@ -890,3 +890,55 @@ An in-memory Vite build of source entries produced a 137,587-byte gzipped
 region worker and a 51,845-byte count worker. The former imports BAM even
 for summary work. Keep worker dependencies selectable and verify a packed
 consumer separately. No public API or distribution decision yet.
+
+## Checkpoint 3e.1. Converge on one bound graph runner
+
+2026-12-19 · [Editable histograms](http://127.0.0.1:5182/histograms.html) ·
+[Selected count](http://127.0.0.1:5182/) ·
+[Resident BAM](http://127.0.0.1:5182/region.html?local&resident)
+
+**Try it.** Start the lab with the [checkpoint 1 command](async-subgraph-plan.md#checkpoint-1-brush-while-a-worker-counts).
+Choose One shared worker, raise the delay and change the brush. Replace
+the depth layer during a pending job. Remove it, change the brush and
+insert it again. The layer rejoins the retained result with one table
+upload. Compare the distributions with Synchronous.
+
+**What converged.** The hand-built count graph is gone. The brush and
+native BAM demos use the same [workerRecipe and buildRunner](../../packages/core/async-demo/region.js)
+for graph topology, scoped parameter slots, operator installation,
+settlement and ordered exports. The histogram chooses only the first
+shared bin and the two reductions. The actual recipe captured two bins,
+the brush filter, a named publish and two aggregates across views.
+No Core or grammar change was needed.
+
+One important detail surfaced. An operator's diagnostic name can include
+the published dataset. Use the authored transform type and let the worker
+factory check support. The [brush factory](../../packages/core/async-demo/brushRunner.js)
+uses the initial selection in the filter's bound slot to compile the
+expression. Subsequent requests change values without reinstalling it.
+
+**Checks.** In Chrome the shared, independent and paired workers matched
+both synchronous histograms bin for bin. Initial, wide, empty and cleared
+brushes selected 126, 307, 0 and 342 rows. The three count placements
+matched 3, 16, 0 and 17. Rapid changes converged. A shared-worker run
+including label insertion, reordering, replacement, removal and reinsertion
+finished with ten jobs, one worker and one table upload. The resident
+pileup smoke check reproduced the three counts at MAPQ 0 and 55.
+All 23 lab tests passed.
+
+The seven touched runtime files shrank from 1,192 to 1,147 lines. A Vite
+source-entry build of the brush adapter produced a 145,556-byte worker
+(51,999 bytes gzipped, up 154 bytes from the review probe). The emitted
+worker included the common runner and no BAM or renderer modules. This
+was an in-memory source build. Packed distribution remains untested.
+
+**Decision.** Share graph reconstruction and execution. Keep the two
+transports separate for now. Brushing can transfer just the indices of
+rows selected from retained columns. The BAM session also handles opens,
+cancellation, accepted windows and projected columns. Combining the
+protocols would make the simple case depend on the source lifecycle.
+Selection compilation and the pileup operator list still depend on the
+fixtures. The [review findings](#review-after-3d4b) remain open.
+Before expanding the API, investigate whether the deferred scheduling
+state can move out of Graph without changing synchronous traversal or
+publication semantics.

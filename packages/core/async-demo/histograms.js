@@ -182,7 +182,7 @@ function connect(root) {
         if (view.paramRuntime.getParamRef("brush") !== brush)
             throw new Error("Expected a shared brush.");
         const span = shared ? undefined : findSpan(binding, view);
-        const last = shared ? Symbol(id) : span.aggregate.handle;
+        const last = shared ? Symbol(id) : span.last;
         const readout = binding.readout(
             view.getDescendants().find((v) => v.name === "selected")
         );
@@ -193,16 +193,28 @@ function connect(root) {
             if (pair) pair.finish(last, reply);
             else publish(new Map([[last, reply]]));
         }
+        let sent = 0;
+        /** @param {import("../src/data/columnar/graph.js").WorkChange} change */
+        function onWork({ start }) {
+            if (!start) return;
+            try {
+                const count = runner.run(
+                    start,
+                    id === "depth" ? delay.valueAsNumber : 0
+                );
+                if (id === "depth" && count !== sent) {
+                    uploads += count - sent;
+                    sent = count;
+                    renderInstance();
+                }
+            } catch (fatal) {
+                queueMicrotask(() => finish({ fatal }));
+            }
+        }
         const runner =
             shared || mode === "main"
                 ? undefined
-                : createSpanWorker(
-                      {
-                          filter: span.filter.params,
-                          aggregate: span.aggregate.params,
-                      },
-                      finish
-                  );
+                : createSpanWorker(binding.defer(span, onWork, report), finish);
         const stop =
             mode === "main" ? readout.observe(refresh) : runner?.dispose;
         layers.set(last, { id, readout, stop, shown: sharedBrush });
@@ -216,37 +228,11 @@ function connect(root) {
                 queueMicrotask(refresh);
             }
         });
-        if (!runner) return;
-        let sent = 0;
-        binding.defer(
-            { first: span.filter.handle, last },
-            ({ start }) => {
-                if (!start) return;
-                try {
-                    const count = runner.run(
-                        start,
-                        id === "depth" ? delay.valueAsNumber : 0
-                    );
-                    if (id === "depth" && count !== sent) {
-                        uploads += count - sent;
-                        sent = count;
-                        renderInstance();
-                    }
-                } catch (fatal) {
-                    queueMicrotask(() => finish({ fatal }));
-                }
-            },
-            report
-        );
     }
 
     if (shared) {
-        const { first, last, span } = histogramRegion(binding);
-        const runner = createSpanWorker(span, (reply) =>
-            publish(new Map([[sharedOutput, reply]]))
-        );
-        sharedOutput = binding.defer(
-            { first, last },
+        const plan = binding.defer(
+            histogramRegion(binding),
             ({ start }) => {
                 if (!start) return;
                 uploads = runner.run(start, delay.valueAsNumber);
@@ -254,7 +240,11 @@ function connect(root) {
                 renderInstance();
             },
             report
-        ).output;
+        );
+        sharedOutput = plan.output;
+        const runner = createSpanWorker(plan, (reply) =>
+            publish(new Map([[plan.output, reply]]))
+        );
         root.registerDisposer(runner.dispose);
     }
 

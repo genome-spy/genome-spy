@@ -1,29 +1,23 @@
-import { createCountGraph } from "./countGraph.js";
+import { buildBrushRunner } from "./brushRunner.js";
 import { applySelection, packSelection } from "./selection.js";
 
-/** @typedef {import("./countGraph.js").Span} Span */
-/** @typedef {import("./countGraph.js").Table} Table */
-/** @typedef {import("./countGraph.js").Brush} Brush */
-/** @typedef {{span?: Span, table?: Table, selections?: import("./selection.js").Selections, brush?: Brush, delay:number}} CountInput */
+/** @typedef {import("../src/data/columnar/block.js").Table} Table */
+/** @typedef {{recipe?: ReturnType<typeof import("./region.js").workerRecipe>, table?: Table, selections?: import("./selection.js").Selections, values:unknown[], returnSelection:boolean, delay:number}} CountInput */
 
-/** @type {ReturnType<typeof createCountGraph>} */
+/** @type {ReturnType<typeof buildBrushRunner>} */
 let compute;
 
 /** @type {Table} */
 let base;
-let returnsSelection = false;
 
 /** @param {CountInput} request */
-function run({ span, table, selections, brush }) {
-    if (span) {
-        compute = createCountGraph(span, brush);
-        returnsSelection = !span.aggregate && !span.histograms;
-    }
+function run({ recipe, table, selections, values, returnSelection }) {
+    if (recipe) compute = buildBrushRunner(recipe, values);
     if (table) base = table;
     const input = selections ? applySelection(base, selections) : table;
-    const tables = compute(input, brush);
+    const tables = compute(input, values, []).map((s) => s.facets);
     const [result] = tables;
-    if (returnsSelection) {
+    if (returnSelection) {
         const { selections, transfer, bytes } = packSelection(base, result);
         return {
             outcome: { status: "selection", selections },

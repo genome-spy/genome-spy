@@ -4,7 +4,8 @@ import {
     createHeadlessViewContext,
 } from "../src/genomeSpy/headlessBootstrap.js";
 import { intervalSelection } from "../src/selection/index.js";
-import { createCountGraph } from "./countGraph.js";
+import { buildBrushRunner } from "./brushRunner.js";
+import { workerRecipe } from "./region.js";
 import { histogramRegion, shareSelection } from "./retainedHistograms.js";
 import original from "../../../examples/core/vertical-tracks/marginal-histograms.json" with { type: "json" };
 
@@ -46,32 +47,23 @@ test("a retained worker graph returns both original histograms from one input ac
     const context = createHeadlessViewContext();
     /** @type {import("../src/data/columnar/graph.js").DeferredRequest[]} */
     const jobs = [];
-    /** @type {ReturnType<typeof createCountGraph>} */
+    /** @type {ReturnType<typeof buildBrushRunner>} */
     let compute;
-    /** @type {symbol} */
-    let output;
+    /** @type {import("./region.js").Plan} */
+    let plan;
     const { view } = await createHeadlessEngine(placed, {
         context,
         onDataFlowBuilt() {
             const binding = context.columnarBinding;
-            const { first, last, span } = histogramRegion(binding);
-            output = binding.defer(
-                { first, last },
+            plan = binding.defer(
+                histogramRegion(binding),
                 ({ start }) => {
-                    if (start) {
-                        compute ??= createCountGraph(
-                            span,
-                            /** @type {import("./countGraph.js").Brush} */ (
-                                start.parameters[0].value
-                            )
-                        );
-                        jobs.push(start);
-                    }
+                    if (start) jobs.push(start);
                 },
                 (error) => {
                     throw error;
                 }
-            ).output;
+            );
         },
     });
     onTestFinished(() => view.disposeSubtree());
@@ -91,18 +83,24 @@ test("a retained worker graph returns both original histograms from one input ac
         expect(jobs).toHaveLength(1);
         const request = jobs.shift();
         expect(request.base).toBe(base);
+        const parameters = globalThis.structuredClone(
+            request.parameters.map((p) => p.value)
+        );
+        compute ??= buildBrushRunner(
+            globalThis.structuredClone(workerRecipe(plan)),
+            parameters
+        );
         const tables = compute(
             x === undefined
                 ? globalThis.structuredClone(base.table)
                 : undefined,
-            /** @type {import("./countGraph.js").Brush} */ (
-                request.parameters[0].value
-            )
-        );
+            parameters,
+            []
+        ).map((s) => s.facets);
         context.columnarBinding.completeDeferred(
             new Map([
                 [
-                    output,
+                    plan.output,
                     {
                         request,
                         outcome: {

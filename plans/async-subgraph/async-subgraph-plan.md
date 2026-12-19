@@ -9,7 +9,7 @@ expensive transform, a branch, or a pipeline spanning several views. Ordinary
 operators stay synchronous. Placement is optional and the same specification
 must also work entirely on the main thread.
 
-**Pause after checkpoint 3d.4b for a hands-on review.** Each checkpoint ends with a
+**Pause after checkpoint 3e.1 for a hands-on review.** Each checkpoint ends with a
 working browser demo, a launch command and URL, a short exercise and a
 reviewable diff. Walk through the code and the demo together before deciding
 whether to continue, revise the design or stop. Revisit the remaining
@@ -37,6 +37,7 @@ hands-on feedback.
 | 3d.3. Acquisition | Pan with BAM acquisition and summaries in workers.     | Can native lazy sources keep control of the viewport?       |
 | 3d.4a. Full graph | Run every authored BAM transform in one worker.        | Do captured inputs and native lookup preserve the outputs?   |
 | 3d.4b. Residency  | Keep packed BAM with the graph.                          | Can we avoid the raw handoff while preserving native demand? |
+| 3e.1. Convergence | Edit the histograms using the same runner as the pileup. | Can an unrelated workload use the same bound graph recipe? |
 | 4. Distribution   | Run a standalone embed from a packed release candidate. | What should Core expose and support?                        |
 
 The [investigation results](investigation.md) describe what the probes already
@@ -725,6 +726,35 @@ against [two workers](http://127.0.0.1:5182/region.html?local&full).
 
 **Stop for review.** Record evidence and limitations. Tentative commit
 `chore(core): retain packed BAM input with its worker graph`.
+
+## Checkpoint 3e.1. Reuse the bound graph runner for brushing
+
+Following the [review](journal.md#review-after-3d4b), try the
+[editable histograms](http://127.0.0.1:5182/histograms.html) and the
+[selected count](http://127.0.0.1:5182/). Compare them with their
+synchronous controls. Keep the resident pileup as the other consumer.
+
+- Keep placement and publication policy in each demo. Derive the worker
+  recipe from ColumnarViewBinding.defer in all count placements. Use
+  [the same runner](../../packages/core/async-demo/region.js) as the
+  pileup to bind inputs, reconstruct operators, settle and read outputs.
+  Remove the manually rebuilt count graph. Resolve the histogram span
+  by its endpoints without transcribing intermediate operations.
+- Keep a small worker entry for the brush operators. Preserve the existing
+  transfer of selected row indices for partial placements and full native
+  aggregate tables for local consumers. Avoid importing BAM or the renderer
+  into the count worker. Check that the retained graph survives layer edits
+  and that only one copy of the input is sent per worker.
+- Keep Core, the grammar and public distribution unchanged. Check boundaries
+  around publish, scoped filters, empty results and rapid brushing. Compare
+  the two histograms with synchronous Core, exercise local edits and smoke
+  test the resident pileup. Inspect a Vite worker build and record remaining
+  transport differences and unresolved review issues in the journal.
+
+**Stop for review.** Decide whether sharing more transport logic pays for
+itself. Resolve the outstanding lifecycle and correctness questions before
+a public API. Tentative commit
+`chore(core): run brush demos through the bound region runner`.
 
 ## Checkpoint 4. Try the packaged embed
 

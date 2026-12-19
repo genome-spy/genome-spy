@@ -1,4 +1,5 @@
 /* global Worker, URL */
+import { workerRecipe } from "./region.js";
 import { applySelection, packSelection } from "./selection.js";
 
 /** @typedef {import("../src/data/columnar/graph.js").DeferredRequest} Request */
@@ -22,15 +23,20 @@ export function findSpan(binding, view) {
         .toArray();
     if (!filter || !aggregate)
         throw new Error("Missing filter and aggregate in " + view.name);
-    return { filter, aggregate };
+    return { first: filter.handle, last: aggregate.handle };
 }
 
 /**
  * Each worker owns a fixed span and accepts one request at a time.
- * @param {{filter?: unknown,aggregate?:unknown, histograms?:unknown}} span
+ * @param {import("./region.js").Plan} plan
  * @param {(reply:Completion, stats?:Stats)=>void} finish
+ * @param {"input" | "output"} [selection] Where to transfer only row indices.
  */
-export function createSpanWorker(span, finish) {
+export function createSpanWorker(plan, finish, selection) {
+    const recipe = workerRecipe(plan);
+    if (recipe.sideCount)
+        throw Error("Brush workers cannot receive side tables.");
+
     /** @type {Worker} */
     let worker;
     /** @type {Request | undefined} */
@@ -45,20 +51,21 @@ export function createSpanWorker(span, finish) {
         const sendTable = base.revision !== sentRevision;
         try {
             worker ??= createWorker();
-            const packed = !span.filter
-                ? packSelection(base.table, input.table)
-                : undefined;
+            const packed =
+                selection === "input"
+                    ? packSelection(base.table, input.table)
+                    : undefined;
             sentBytes = packed?.bytes ?? 0;
-            worker.postMessage(
-                {
-                    span: sent === 0 ? span : undefined,
-                    table: sendTable ? base.table : undefined,
-                    selections: packed?.selections,
-                    brush: parameters[0]?.value,
-                    delay,
-                },
-                packed?.transfer ?? []
-            );
+            /** @type {import("./countWorker.js").CountInput} */
+            const message = {
+                recipe: sent === 0 ? recipe : undefined,
+                table: sendTable ? base.table : undefined,
+                selections: packed?.selections,
+                values: parameters.map((p) => p.value),
+                returnSelection: selection === "output",
+                delay,
+            };
+            worker.postMessage(message, packed?.transfer ?? []);
         } catch (error) {
             dispose();
             throw error;

@@ -29,6 +29,16 @@ The full command set below describes later experiments. Add extension and
 pruning for live edits, then window commands and packed transfers for BAM. Defer
 the package entry to checkpoint 4.
 
+**Checkpoint 3e.1.** The count, editable histograms and native pileup use
+[one recipe and runner](../../packages/core/async-demo/region.js). The host
+chooses endpoints and Core resolves the paths and input slots. Each worker
+entry supplies its supported operator factory. The brush entry uses the
+first captured interval to compile the selection predicate. Later requests
+reuse the graph and supply current values. Selection indices, projected
+pileup columns and resident window references stay in their respective
+transport adapters. The [journal](journal.md#checkpoint-3e1-converge-on-one-bound-graph-runner)
+records the comparison.
+
 ## Build the same operators in each context
 
 As more operations move to the worker, split

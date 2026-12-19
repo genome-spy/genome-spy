@@ -33,39 +33,16 @@ function startWorker(binding) {
     const view = binding
         .debugNodes()
         .find((node) => node.view?.name === "count").view;
-    const { filter, aggregate } = findSpan(binding, view);
+    const span = findSpan(binding, view);
     const localFilter = placement.value === "aggregate";
     const localAggregate = placement.value === "filter";
-    const span = {
-        filter: localFilter ? undefined : filter.params,
-        aggregate: localAggregate ? undefined : aggregate.params,
-    };
-    const last = localAggregate ? filter.handle : aggregate.handle;
+    const last = localAggregate ? span.first : span.last;
     let completed = 0;
     let intermediate = 0;
     let pending = 0;
-    const runner = createSpanWorker(span, (reply, stats) => {
-        if (stats) {
-            el("time").textContent = stats.ms.toFixed(2) + " ms";
-            el("out").textContent = stats.sentBytes.toLocaleString() + " B";
-            el("in").textContent = stats.receivedBytes.toLocaleString() + " B";
-        }
-        const ready = "outcome" in reply && reply.outcome.status === "ready";
-        if (ready) el("error").textContent = "";
-        try {
-            binding.completeDeferred(new Map([[last, reply]]));
-            if (ready) {
-                el("completed").textContent = String(++completed);
-                if (pending)
-                    el("intermediate").textContent = String(++intermediate);
-            }
-        } catch (error) {
-            report(error);
-        }
-    });
-    binding.defer(
+    const plan = binding.defer(
         {
-            first: localFilter ? aggregate.handle : filter.handle,
+            first: localFilter ? span.last : span.first,
             last,
             selectedInput: localFilter,
         },
@@ -80,6 +57,31 @@ function startWorker(binding) {
             el("status").textContent = pending ? "Counting…" : "Ready";
         },
         report
+    );
+    const runner = createSpanWorker(
+        plan,
+        (reply, stats) => {
+            if (stats) {
+                el("time").textContent = stats.ms.toFixed(2) + " ms";
+                el("out").textContent = stats.sentBytes.toLocaleString() + " B";
+                el("in").textContent =
+                    stats.receivedBytes.toLocaleString() + " B";
+            }
+            const ready =
+                "outcome" in reply && reply.outcome.status === "ready";
+            if (ready) el("error").textContent = "";
+            try {
+                binding.completeDeferred(new Map([[last, reply]]));
+                if (ready) {
+                    el("completed").textContent = String(++completed);
+                    if (pending)
+                        el("intermediate").textContent = String(++intermediate);
+                }
+            } catch (error) {
+                report(error);
+            }
+        },
+        localFilter ? "input" : localAggregate ? "output" : undefined
     );
     return runner.dispose;
 }

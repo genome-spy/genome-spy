@@ -1,8 +1,5 @@
 /* global structuredClone */
 /** @typedef {import("../src/data/columnarViewBinding.js").default} Binding */
-/** @typedef {import("../src/spec/transform.js").BinParams} Bin */
-/** @typedef {import("../src/spec/transform.js").AggregateParams} Aggregate */
-/** @typedef {import("../src/spec/transform.js").SelectionFilterParams} Filter */
 
 /**
  * Specialize the two imported tracks. Their persistent parents own the
@@ -55,7 +52,7 @@ export function shareSelection(spec) {
     );
 }
 
-/** Read the fixed demo recipe from the resolved graph across view boundaries.
+/** Choose the span from the first shared bin to both reductions. The binding traces the paths.
  * @param {Binding} binding
  */
 export function histogramRegion(binding) {
@@ -67,34 +64,21 @@ export function histogramRegion(binding) {
             "dataset" in params &&
             params.dataset === "brushed"
     );
-    /** @param {symbol} handle */
-    const parent = (handle) => nodes.find((n) => n.handle === handle);
-    const filter = parent(published.parent);
-    const depth = parent(filter.parent);
-    const length = parent(depth.parent);
+    if (!published) throw Error("Missing brushed dataset.");
+    const byHandle = new Map(nodes.map((n) => [n.handle, n]));
+    let first;
+    for (
+        let node = published;
+        node?.view === published.view;
+        node = byHandle.get(node.parent)
+    )
+        if (node.operator?.name === "bin") first = node;
     const outputs = nodes.filter((n) => n.parent === published.handle);
     if (
+        !first ||
         outputs.length !== 2 ||
-        !outputs.every(
-            ({ params }) =>
-                params &&
-                typeof params === "object" &&
-                "type" in params &&
-                params.type === "aggregate"
-        )
+        outputs.some((n) => n.operator?.name !== "aggregate")
     )
-        throw new Error("Expected two histogram aggregates.");
-    return {
-        first: length.handle,
-        last: outputs.map((n) => n.handle),
-        span: {
-            filter: /** @type {Filter} */ (filter.params),
-            histograms: {
-                bins: /** @type {Bin[]} */ ([length.params, depth.params]),
-                aggregates: outputs.map(
-                    (n) => /** @type {Aggregate} */ (n.params)
-                ),
-            },
-        },
-    };
+        throw new Error("Expected shared bins and two histogram aggregates.");
+    return { first: first.handle, last: outputs.map((n) => n.handle) };
 }

@@ -11,14 +11,16 @@ import { Graph } from "../src/data/columnar/graph.js";
 /** @template T @typedef {{steps:{parent:number, operation:T, parameters:Record<string,number>, sides:Record<string,number>}[], outputs:number[], parameterCount:number, sideCount:number}} Region */
 
 /**
- * Only the fixture's authored operators can be rebuilt without view services.
+ * Use authored specs for reconstruction. Diagnostic operator names can include
+ * extra context such as the dataset in a publish step. Each worker factory
+ * decides which specs it can rebuild without host services.
  * @param {Plan} plan
  * @returns {Region<Spec>}
  */
 export function workerRecipe({ steps, outputs, parameterCount, sideCount }) {
     return {
         steps: steps.map(({ operator, spec, ...step }) => {
-            if (!spec || spec.type !== operator.name)
+            if (!spec)
                 throw Error("Unsupported worker operation " + operator.name);
             return { ...step, operation: spec };
         }),
@@ -30,7 +32,7 @@ export function workerRecipe({ steps, outputs, parameterCount, sideCount }) {
 
 /** @template T
  * @param {Region<T>} region
- * @param {(operation:T)=>Operator} create
+ * @param {(operation:T, slots:Record<string,number>)=>Operator} create
  */
 export function buildRunner(
     { steps, outputs, parameterCount, sideCount },
@@ -51,10 +53,14 @@ export function buildRunner(
     }
     for (const step of steps) {
         relations.push(
-            graph.transform(relations[step.parent], create(step.operation), {
-                parameters: bind(step.parameters, parameters),
-                sides: bind(step.sides, sides),
-            })
+            graph.transform(
+                relations[step.parent],
+                create(step.operation, step.parameters),
+                {
+                    parameters: bind(step.parameters, parameters),
+                    sides: bind(step.sides, sides),
+                }
+            )
         );
     }
     const collectors = outputs.map((slot) =>
