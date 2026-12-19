@@ -23,7 +23,7 @@ export function placeTableWorker(
     const plan = binding.defer(
         region,
         (change) => {
-            if (change.start) run(change.start);
+            if (change.start) run(change.start, change.accepted);
         },
         report
     );
@@ -33,6 +33,9 @@ export function placeTableWorker(
         recipe.steps[0].operation.type === "filter";
     /** @type {number[]} */
     const sideRevisions = [];
+
+    /** @type {Request["parameters"]} */
+    let sentParameters = [];
 
     /** @type {Worker | undefined} */
     let worker;
@@ -52,8 +55,8 @@ export function placeTableWorker(
         }
     }
 
-    /** @param {Request} start */
-    function run(start) {
+    /** @param {Request} start @param {import("../columnar/graph.js").AcceptedRevisions} accepted */
+    function run(start, accepted) {
         active = start;
         const { input, base, parameters, sides } = start;
         const sendTable = base.revision !== sentRevision;
@@ -62,6 +65,13 @@ export function placeTableWorker(
             const packed = plan.selectedInput
                 ? packSelection(base.table, input.table)
                 : undefined;
+            // Cloning a stable selection would invalidate its branch in the worker.
+            /** @type {[number, unknown][]} */
+            const parameterUpdates = [];
+            for (const [i, parameter] of parameters.entries())
+                if (parameter !== sentParameters[i])
+                    parameterUpdates.push([i, parameter.value]);
+
             /** @type {import("./tableRunner.js").TableInput} */
             const message = {
                 recipe: sentRevision === -1 ? recipe : undefined,
@@ -71,7 +81,8 @@ export function placeTableWorker(
                 ),
                 outputIndices: start.outputIndices,
                 selections: packed?.selections,
-                values: parameters.map((p) => p.value),
+                parameterUpdates,
+                accepted,
                 returnSelection,
             };
             worker.postMessage(message, packed?.transfer ?? []);
@@ -86,6 +97,7 @@ export function placeTableWorker(
         sides.forEach((side, i) => {
             sideRevisions[i] = side.revision;
         });
+        sentParameters = parameters;
         sentRevision = base.revision;
     }
 

@@ -28,7 +28,7 @@ async function setup(spec, region) {
     /** @type {import("../src/data/worker/tableRunner.js").TableInput[]} */
     const sent = [];
     /** @type {number[]} */
-    const outputCounts = [];
+    const tableCounts = [];
     /** @type {(() => void)[]} */
     const replies = [];
     const terminate = vi.fn();
@@ -48,8 +48,12 @@ async function setup(spec, region) {
             const data = globalThis.structuredClone(result, {
                 transfer: result.transfer,
             });
-            outputCounts.push(
-                "results" in data.outcome ? data.outcome.results.length : 1
+            const results =
+                "results" in data.outcome
+                    ? data.outcome.results
+                    : [data.outcome];
+            tableCounts.push(
+                results.filter((result) => "table" in result).length
             );
             const deliver = () => this.onmessage({ data });
             if (launching && !region) setTimeout(deliver, 0);
@@ -89,7 +93,7 @@ async function setup(spec, region) {
                 .find((v) => v.name === name)
                 .getDataReadout(),
         sent,
-        outputCounts,
+        tableCounts,
         report,
         reply,
         terminate,
@@ -190,6 +194,59 @@ test("a retained filter with empty false stops selecting rows when the brush cle
     view.paramRuntime.flushNow();
     reply();
     expect(readout.getItemCount()).toBe(0);
+});
+
+test("unchanged brush and numeric branches settle without republishing their tables", async () => {
+    const { view, readout, reply, tableCounts } = await setup({
+        data: { values: [{ x: 1 }, { x: 2 }, { x: 3 }] },
+        execution: "worker",
+        params: [
+            { name: "brush", select: { type: "interval", encodings: ["x"] } },
+            { name: "limit", value: 1 },
+        ],
+        transform: [{ type: "filter", expr: "true" }],
+        encoding: {
+            x: { field: "x", type: "quantitative", scale: { domain: [0, 4] } },
+        },
+        layer: [
+            {
+                name: "selected",
+                transform: [
+                    { type: "filter", param: "brush", fields: { x: "x" } },
+                ],
+                mark: "point",
+            },
+            {
+                name: "limited",
+                transform: [{ type: "filter", expr: "datum.x <= limit" }],
+                mark: "point",
+            },
+        ],
+    });
+    const selected = readout("selected");
+    const limited = readout("limited");
+    const initial = limited.dataRevision;
+    view.paramRuntime.setValue("brush", intervalSelection({ x: [0, 1.5] }));
+    view.paramRuntime.flushNow();
+    // Queue another change before the brush reply has been accepted.
+    view.paramRuntime.setValue("limit", 3);
+    view.paramRuntime.flushNow();
+    reply();
+    expect(limited.dataRevision).toBe(initial);
+    expect(selected.getItemCount()).toBe(1);
+    const brushed = selected.dataRevision;
+    const publish = vi.fn();
+    selected.observe(publish);
+
+    expect(selected.isPublicationReady()).toBe(false);
+    const ready = awaitSubtreeLazyReady(view.context, view, undefined);
+    reply();
+    await ready;
+    expect(selected.isPublicationReady()).toBe(true);
+    expect(selected.dataRevision).toBe(brushed);
+    expect(publish).not.toHaveBeenCalled();
+    expect(limited.getItemCount()).toBe(3);
+    expect(tableCounts).toEqual([2, 1, 1]);
 });
 
 test("a price replacement invalidates both summaries without resending orders", async () => {
@@ -342,6 +399,7 @@ test.each(["sync", "lookup", "fork"])(
     async (placement) => {
         const { breakPrices, count, revenue, datasets, lookup, report, reply } =
             await setupFork(placement);
+        const initial = count.snapshot;
         const total = () =>
             revenue
                 .getData()
@@ -360,6 +418,7 @@ test.each(["sync", "lookup", "fork"])(
         datasets.set("prices", priceList(true));
         if (placement !== "sync") reply();
         expect(total()).toBe(1410);
+        expect(count.snapshot).toBe(initial);
         expect(count.snapshot.readRow(0).count).toBe(30);
     }
 );
@@ -387,7 +446,10 @@ test("a superseded mixed reply can advance the count, but replacing prices disca
     expect(observed).toHaveBeenCalledOnce();
     expect(count.snapshot.readRow(0).count).toBe(24);
     reply();
+    // The worker already computed 12 for the discarded reply. The host
+    // still has 24, so the count must cross again even though only prices changed.
     expect(count.snapshot.readRow(0).count).toBe(12);
+    expect(observed).toHaveBeenCalledTimes(2);
     expect(count.provisional).toBe(false);
     expect(report).not.toHaveBeenCalled();
 });
@@ -539,7 +601,7 @@ test("invalid worker requests fail before dispatch", async () => {
 });
 
 test("only a late reader exports a named table, without reloading the worker", async () => {
-    const { view, sent, outputCounts, reply } = await setup({
+    const { view, sent, tableCounts, reply } = await setup({
         data: { values: [{ x: 1 }, { x: 2 }] },
         execution: "worker",
         transform: [
@@ -550,7 +612,7 @@ test("only a late reader exports a named table, without reloading the worker", a
         layer: [{ mark: "point" }],
     });
     // The single initial reply carries the count alone.
-    expect(outputCounts).toEqual([1]);
+    expect(tableCounts).toEqual([1]);
     const api = createViewMutationApi({ viewRoot: view });
     const pending = api.insert(api.root(), {
         data: { name: "selected" },
@@ -577,11 +639,12 @@ test("only a late reader exports a named table, without reloading the worker", a
     expect(local.data.read({ scope: "all", limit: 1 }).rows).toMatchObject([
         { x: 2 },
     ]);
-    expect(sent).toHaveLength(3);
+    // The count is already accepted when the publication becomes active.
+    expect(tableCounts).toEqual([1, 1, 1]);
 });
 
 test("a running worker can expose two names to a new lookup without losing progress", async () => {
-    const { view, sent, reply, readout, outputCounts } = await setup({
+    const { view, sent, reply, readout, tableCounts } = await setup({
         data: { values: [{ id: 1 }, { id: 2 }, { id: 3 }] },
         params: [{ name: "limit", value: 1 }],
         execution: "worker",
@@ -632,7 +695,7 @@ test("a running worker can expose two names to a new lookup without losing progr
         [10, 20, 30]
     );
     expect(firstRow(readout("count")).count).toBe(3);
-    expect(outputCounts).toEqual([1, 1, 3]);
+    expect(tableCounts).toEqual([1, 1, 3]);
 });
 
 test("showing a hidden transform cannot silently extend an installed worker on retry", async () => {

@@ -1004,3 +1004,28 @@ unchanged inputs, attachment during a running job, and removal. Repeat
 the export probe in Chrome, compare counts and check both renderers.
 Update embedding and architecture notes. Commit `perf(core): activate
 named worker exports on demand`.
+
+## Checkpoint 7. Reuse unchanged worker exports
+
+The 6 probe still copied a full sibling on every update. Keep the existing
+request, slot order and one active job. In `columnar/deferredWork.js`, capture
+the worker revisions of successful host results at dispatch, after accepting
+any preceding reply. Pass those revisions to the table worker in stable
+output slots. In `worker/tableRunner.js`, compare each active collector's
+snapshot revision with its own accepted revision. A match can return a
+small marker. Retain the host publication and let normal progress handling
+wake strict readers. Always send new outputs and failures. Avoid relying
+on the last result sent, which may have been discarded on either side of
+a live update.
+
+The table client already retains input revisions. Preserve parameter
+identity in the worker when another parameter changes, including a brush
+object. Keep this input optimization separate from output acceptance.
+Keep standalone selection transfer and private BAM transport unchanged.
+No new public API, equality scans over rows, or persistent host table cache.
+
+Check unchanged sibling notifications, discarded mixed replies, object
+selections, recovery and newly activated names. Compare the Chrome export
+probe with checkpoint 6. Verify both renderers, App and Core, update
+architecture and embedding notes. Commit `perf(core): reuse unchanged
+worker exports across updates`.

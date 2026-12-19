@@ -24,10 +24,11 @@ import { snapshot } from "./collector.js";
 /** @typedef {Readonly<{publication: PublishedValue} & ({status: "ready"} | Failure | typeof pending)>} ValueState */
 /** @typedef {Readonly<{input: Publication, base: Publication, outputIndices?:readonly number[], parameters: readonly ParameterValue[], sides: readonly Publication[]}>} DeferredRequest */
 /** @typedef {{status:"failed", step:number, error:unknown}} StepFailure */
-/** @typedef {{status:"ready", table:Table} | StepFailure} ExportResult */
+/** @typedef {{status:"ready", table:Table, workerRevision?:number} | {status:"unchanged", workerRevision:number} | StepFailure} ExportResult */
 /** @typedef {ExportResult | {status:"failed", error:unknown} | {status:"batch", results: readonly ExportResult[]}} Outcome */
 /** @typedef {{request: DeferredRequest, outcome: Outcome} | {fatal: unknown}} Completion */
-/** @typedef {{start?: DeferredRequest, pending: number}} WorkChange */
+/** @typedef {readonly (number | undefined)[]} AcceptedRevisions */
+/** @typedef {{start?: DeferredRequest, accepted?:AcceptedRevisions, pending: number}} WorkChange */
 /** @typedef {Readonly<{progress?: ReadonlyMap<Handle, boolean>, work?: ReadonlyMap<Handle, WorkChange>, collectors: ReadonlyMap<Handle, CollectorState>, values: ReadonlyMap<Handle, ValueState>, replays: ReadonlyMap<Handle, number | null>}>} Settlement */
 /** @typedef {{kind: "source", result: Result, exclusive?: Handle}} Source */
 /** @typedef {{value: unknown}} ParameterValue */

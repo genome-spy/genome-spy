@@ -18,7 +18,7 @@ export default class DeferredWork {
     /** @type {import("./graph.js").Outcome | undefined} */
     #reply;
 
-    /** @type {Result[]} */
+    /** @type {(Result & {workerRevision?:number})[]} */
     #results;
 
     /** Immutable request order. Undefined selects every output in recipe order.
@@ -135,7 +135,16 @@ export default class DeferredWork {
         const start = !this.#active && next !== active ? next : undefined;
         if (start) this.#active = start;
         const waiting = next && next !== this.#active;
-        return { start, pending: this.#active ? (waiting ? 2 : 1) : 0 };
+
+        // The next demand can predate this reply. Acknowledge only what
+        // survived acceptance, in fixed output order, at actual dispatch.
+        return {
+            start,
+            accepted: start
+                ? this.#results.map((result) => result.workerRevision)
+                : undefined,
+            pending: this.#active ? (waiting ? 2 : 1) : 0,
+        };
     }
 
     /**
@@ -162,9 +171,19 @@ export default class DeferredWork {
         if (
             results.length !==
                 (request.outputIndices?.length ?? this.outputs.length) ||
-            results.some(
-                (r) => r.status === "failed" && !this.steps[r.step - 1]
-            )
+            results.some((result, i) => {
+                if (result.status === "unchanged") {
+                    const previous =
+                        this.#results[request.outputIndices?.[i] ?? i];
+                    return (
+                        previous.workerRevision === undefined ||
+                        previous.workerRevision !== result.workerRevision
+                    );
+                }
+                return (
+                    result.status === "failed" && !this.steps[result.step - 1]
+                );
+            })
         ) {
             if (request === next)
                 this.#results.fill(
@@ -182,7 +201,7 @@ export default class DeferredWork {
             // An older request may still advance its successful outputs.
             if (result.status === "ready")
                 this.#results[index] = { ...result, revision };
-            else if (request === next)
+            else if (result.status === "failed" && request === next)
                 this.#results[index] = failed(
                     this.steps[result.step - 1],
                     result.error,

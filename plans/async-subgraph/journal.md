@@ -1659,3 +1659,48 @@ The 468 focused tests passed, including live insertion during computation.
 Worker facet rendering, picking and refresh passed in WebGL and WebGPU.
 Core and demo types, changed-file lint, dependency rules, minimal bundle
 and release checks passed.
+
+## Checkpoint 7. Reuse unchanged worker results
+
+Each dispatch carries the worker revisions still held in the host's fixed
+output slots. The worker sends an unchanged marker when the corresponding
+collector has the same revision. The host checks it and retains the result
+object, snapshot and local revision. Readiness can still advance. No extra
+host table cache or comparison of row contents is needed.
+
+An input change counts when its message is sent. An output counts only
+when the host accepts it. The table client sends changed parameter slots
+to preserve a stable selection's identity across unrelated updates. The
+host derives its acknowledgements after processing the preceding reply,
+even when the next request was already waiting. An obsolete price lookup
+illustrates why this matters. Its count changed from 24 to 12, but the
+host discarded the batch. The next price update had to send 12 again.
+
+**Repeat of the [export probe](../../packages/core/async-demo/exportCosts.js).**
+Same Chrome version, 200,000 rows, ten warm-ups and 100 serial updates,
+in mean milliseconds per update excluding rendering.
+
+| Output | Array at 6 | Array at 7 | Float64 at 6 | Float64 at 7 |
+| --- | ---: | ---: | ---: | ---: |
+| Count | 0.185 | 0.196 | 0.284 | 0.262 |
+| Count with unused publication | 0.184 | 0.215 | 0.267 | 0.264 |
+| Count with unchanged sibling | 8.879 | 0.188 | 1.045 | 0.266 |
+
+The unchanged sibling notified its collector zero times, down from 100.
+Its Float64 buffer previously added 1,600,000 bytes to each reply. A
+recomputed table can still carry whole backing columns even if its rows
+compare equal. Local parameterized transforms and lookups may still
+recompute after provisional inputs settle.
+
+The public embed probe returned a new named table and reused the count
+on first show. Changing the cutoff then sent both tables. In Chrome the
+sales demo settled on the same totals in all four placements without
+blanking. Count, edited histograms and resident BAM also passed. All
+469 focused tests, WebGL and WebGPU worker checks, type checks for Core,
+the demo and App, changed-file lint, dependency rules, minimal bundle and
+release checks passed.
+
+The four production files grew by 57 lines, including protocol type
+documentation. Removing this optimization would touch deferred reply
+handling, graph types and the table client and runner. Independent review
+found no blockers. Keep the existing scheduler and collector ownership.

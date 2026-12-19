@@ -202,8 +202,21 @@ lasts until disposal. A reply is mapped using the slots requested when
 its job began, so an older job can advance existing readers while the new
 reader waits. A suspended region can hold a reply until demand resumes.
 
-Each export carries a table or the error and recipe slot of its failing
-transform. The host resolves the slot to the original graph handle. A failed
+On dispatch, the host sends the worker revision of each table it still
+holds, in fixed slot order. The worker compares each active collector's
+snapshot revision with the corresponding slot. A match returns an
+`unchanged` marker. The host checks the revision and keeps the existing
+publication. Strict readers receive readiness changes without another
+data notification. Local transforms with parameters or side inputs can
+still recompute after their provisional input settles.
+
+Output reuse follows host acceptance. The worker resends a table if the
+host discarded its earlier reply. Input updates follow successful sends.
+The client sends changed parameter slots so an unrelated update preserves
+the identity of an interval selection in the worker.
+
+Failures carry the error and recipe slot of the failing transform.
+The host resolves the slot to the original graph handle. A failed
 lookup affects its descendants and leaves independent results readable. A
 superseded parameter request may update successful exports while its errors
 stay hidden. Missing inputs and transport failures still affect the entire

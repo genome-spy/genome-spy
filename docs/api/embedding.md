@@ -113,10 +113,11 @@ placement or a missing worker factory.
 
 Prefer workers that return small summaries. A `publish` transform names a
 table inside the worker. GenomeSpy starts copying that table back only
-when a local view or another worker needs it. The worker keeps sending
-the table on subsequent updates, even after the last reader is removed.
-A filtered table can still contain entire backing columns, and a change
-in one branch can resend the other branches' results.
+when a local view or another worker needs it. The subscription lasts
+until the worker is disposed, even after the last reader is removed.
+When one branch changes, the worker can reuse an unchanged sibling's
+previous result on the main thread. A recomputed table still crosses
+the boundary and can contain entire columns even after filtering.
 
 In GenomeSpy App, keep sample merging on the main thread. You can place
 a worker on a child layer inside an `aggregateSamples` summary. Its formulas

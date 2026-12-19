@@ -12,7 +12,7 @@ import {
     selectionFilterOptions,
 } from "../../selection/selection.js";
 import { compileExpression } from "../../paramRuntime/expressionCompiler.js";
-import { buildRunner, tableResult } from "./region.js";
+import { buildRunner } from "./region.js";
 import { applySelection, packSelection } from "./selection.js";
 
 /** The table worker entry chooses the available operators. Reconstruct them
@@ -56,7 +56,17 @@ function buildTableRunner(recipe, initial) {
 }
 
 /** @typedef {import("../columnar/block.js").Table} Table */
-/** @typedef {{recipe?: ReturnType<typeof import("./region.js").workerRecipe>, table?: Table, outputIndices?:readonly number[], sides: (Table | undefined)[], selections?: import("./selection.js").Selections, values:unknown[], returnSelection:boolean}} TableInput */
+/**
+ * @typedef {object} TableInput
+ * @property {ReturnType<typeof import("./region.js").workerRecipe>} [recipe]
+ * @property {Table} [table]
+ * @property {(Table | undefined)[]} sides
+ * @property {import("./selection.js").Selections} [selections]
+ * @property {[number, unknown][]} parameterUpdates Changed slots since the last dispatch.
+ * @property {readonly number[]} [outputIndices] Active slots in collector order.
+ * @property {import("../columnar/graph.js").AcceptedRevisions} accepted Revisions held by the host in fixed slot order.
+ * @property {boolean} returnSelection
+ */
 
 /** One retained graph and its input columns per worker. */
 export function createTableProcessor() {
@@ -66,19 +76,30 @@ export function createTableProcessor() {
     /** @type {Table} */
     let base;
 
+    /** @type {unknown[]} */
+    const values = [];
+
     /** @param {TableInput} request */
     function run({
         table,
         sides,
         selections,
-        values,
+        accepted,
         returnSelection,
         outputIndices,
     }) {
         if (table) base = table;
         const input = selections ? applySelection(base, selections) : table;
+        /** @type {import("../columnar/graph.js").ExportResult[]} */
         const results = compute(input, values, sides, outputIndices).map(
-            tableResult
+            (result, i) => {
+                if (result.status === "failed") return result;
+                const { revision: workerRevision, facets: table } =
+                    result.snapshot;
+                return accepted[outputIndices?.[i] ?? i] === workerRevision
+                    ? { status: "unchanged", workerRevision }
+                    : { status: "ready", table, workerRevision };
+            }
         );
         const [result] = results;
         if (returnSelection && result.status === "ready") {
@@ -102,9 +123,13 @@ export function createTableProcessor() {
 
     /** @param {TableInput} data */
     return (data) => {
+        // Apply even if the host discards the previous reply. Input delivery
+        // and output acceptance have independent lifetimes.
+        for (const [i, value] of data.parameterUpdates) values[i] = value;
+
         // Installation failures are fatal. An ordinary execution error can
         // recover when parameters or input tables change on the next job.
-        if (data.recipe) compute = buildTableRunner(data.recipe, data.values);
+        if (data.recipe) compute = buildTableRunner(data.recipe, values);
         try {
             return run(data);
         } catch (error) {
