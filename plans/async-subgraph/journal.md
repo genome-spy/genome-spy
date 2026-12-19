@@ -2155,3 +2155,34 @@ as did changed JavaScript lint, workspace type checks, dependency rules,
 minimal bundle verification, the ES build, schema generation and release
 policy. Reverting this checkpoint leaves the two signal readers and
 resident graph intact.
+
+### 10e review. Picking identity and alignment numbering
+
+The fixed ID reservation in 10e must be removed before integration. It
+caps each worker identifier at one million rows and consumes a permanent
+range even for a short-lived view with a handful of rows. Increasing the
+reservation would exhaust the host's ID space sooner.
+
+Preserve inherited picking IDs. An explicit `identifier` before a branch
+or expansion lets several graphical primitives represent one composite
+mark. Carrying `__uniqueId` into the derived rows lets a point selection
+refer to the whole object. Generating a fresh ID for every primitive at
+the end of the pipeline would lose that behavior.
+
+The two BAM examples use ID comparisons to detect alignment boundaries
+after CIGAR expansion. Even alignments with identical read names need to
+remain distinct. A temporary row number within the input window suffices
+for this computation. Try `window` with `row_number` before `flattenCigar`,
+carry an ordinary `_alignmentId` through the expansion and use it in the
+neighbor comparisons. Check block boundaries, arrowheads and tooltips
+in both examples. This substitution alone gives no shared picking
+identity to the resulting primitives.
+
+Keep automatic picking IDs on the host. For now, reject explicit
+`identifier` inside a worker region. A host transform upstream of the
+worker can still supply shared IDs if the intervening transforms retain
+the column. Creating composite marks entirely from worker-resident data
+remains open. Revisit allocation when a concrete use case needs it.
+
+These are follow-up decisions. The 10e implementation and measurements
+above still use fixed reservations.
