@@ -191,8 +191,10 @@ test("a resident BAM read stays private and cancellable until source acceptance"
     expect(residentTable(0)[0].blocks[0].length).toBe(0);
 });
 
-/** @param {"worker" | "full"} mode */
-function controlWorker(mode) {
+/** @param {"worker" | "full"} mode
+ * @param {typeof createPileupOperator} [create]
+ */
+function controlWorker(mode, create = createPileupOperator) {
     // Exercise both structured clone boundaries with a controlled reply time.
     /** @type {() => Promise<void>} */
     let reply;
@@ -225,11 +227,11 @@ function controlWorker(mode) {
                 if (recipe) {
                     installations++;
                     fields = job.fields;
-                    compute = buildRunner(recipe, createPileupOperator);
+                    compute = buildRunner(recipe, create);
                 }
                 if (table) inputs++;
-                const snapshots = compute(table, values, sides);
-                const { message, transfer } = packRegion(snapshots, fields);
+                const results = compute(table, values, sides);
+                const { message, transfer } = packRegion(results, fields);
                 const data = globalThis.structuredClone(message, {
                     transfer,
                 });
@@ -531,4 +533,27 @@ test("the transferred pileup matches the authored read and summary layers", asyn
     await worker.reply();
     for (const name of projections.keys())
         expect(data(host, name), name).toHaveLength(0);
+});
+
+test("a failed depth projection leaves other packed pileup outputs readable", async () => {
+    const worker = controlWorker("full", (spec) => {
+        const operator = createPileupOperator(spec);
+        if (spec.type !== "coverage") return operator;
+        return {
+            ...operator,
+            run() {
+                throw Error("Coverage failed");
+            },
+        };
+    });
+    const { source, scale, coverage, events, blocks, report } =
+        await setup("full");
+    await source.requestInterval(scale.getDomain());
+    await worker.reply();
+    expect(coverage.failure.error).toMatchObject({
+        message: expect.stringMatching(/Coverage failed/),
+    });
+    expect(report).toHaveBeenCalledOnce();
+    expect(events.getItemCount()).toBe(2);
+    expect(blocks.getItemCount()).toBe(1);
 });

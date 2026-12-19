@@ -823,12 +823,18 @@ infrastructure. Tentative commit
 
 ## Checkpoint 3e.4. Preserve independent outcomes across placement
 
+**Try it.** Start the same demo server as checkpoint 1. In
+[independent orders](http://127.0.0.1:5182/sales.html?fork) choose
+**Duplicate SKU** and change the minimum quantity. Only revenue needs a
+price. Choose **Sale** to recover. Repeat with the
+[shared lookup](http://127.0.0.1:5182/sales.html), where both charts
+depend on the price.
+
 Use the [columnar retrospective](journal.md#review-after-3e3-lessons-from-the-first-columnar-experiment)
-to test the [publication contract](execution.md). Compare one graph run
-in a focused test synchronously, with only a lookup deferred and with the
-entire fork deferred.
-Introduce duplicate keys and then repair them. The independent count should
-remain readable and the error should identify the lookup in all three cases.
+to test the [publication contract](execution.md). Compare one graph in a
+focused test synchronously, with only a lookup deferred and with the entire
+fork deferred. The independent count should remain readable and the error
+should identify the lookup in all three cases.
 
 - Return an outcome for each export in the same reply. Map a failing step
   back to its bound transform. Install all outcomes in one settlement.

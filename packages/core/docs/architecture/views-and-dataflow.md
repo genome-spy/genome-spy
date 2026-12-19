@@ -178,6 +178,14 @@ shared request. Graph pulls current inputs once for all exports. One
 `DeferredWork` per region owns the active request, latest demand, reply and
 last displayable batch. It can receive a completion even while demand is
 suspended. Graph installs all exports together when demand resumes.
+
+Each export carries a table or the error and recipe slot of its failing
+transform. The host resolves the slot to the original graph handle. A failed
+lookup affects its descendants and leaves independent results readable. A
+superseded parameter request may update successful exports while its errors
+stay hidden. Missing inputs and transport failures still affect the entire
+region. Paired histogram workers explicitly share failure as a host policy.
+
 `deferredRegion.js` validates the fixed primary paths at installation. New local
 branches may consume exports. Hidden intermediate tables and partial removal of
 the region are unsupported. Placement refreshes cached source dependencies

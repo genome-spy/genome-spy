@@ -1,4 +1,4 @@
-/* global document */
+/* global document, URLSearchParams, location */
 import { GenomeSpy, icon, favIcon } from "../src/index.js";
 import { createTopLevelDatasetApi } from "../src/view/viewMutationApi.js";
 import { salesSpec, priceList, salesRegion } from "./sales.js";
@@ -13,6 +13,16 @@ const prices = /** @type {HTMLSelectElement} */ (el("prices"));
 const delay = /** @type {HTMLInputElement} */ (el("delay"));
 const minimum = /** @type {HTMLInputElement} */ (el("minimum"));
 const status = el("status");
+const byQuantity = new URLSearchParams(location.search).has("fork");
+if (byQuantity) {
+    el("description").textContent =
+        "Filter 200,000 orders by quantity. Choose Duplicate SKU to break the revenue lookup, then change the minimum. The order count should still update. Choose Regular to recover.";
+    el("label").textContent = "Minimum quantity";
+    Object.assign(minimum, { min: "1", max: "6", step: "1", value: "2" });
+    el("amount").textContent = minimum.value;
+    el("high").textContent = "4 items";
+    el("empty").textContent = "6 items";
+}
 
 /** @param {unknown} reason */
 function report(reason) {
@@ -26,7 +36,7 @@ class SalesDemo extends GenomeSpy {
     broadcast(type, payload) {
         if (type === "dataFlowBuilt" && mode.value === "worker") {
             const binding = this.viewRoot.context.columnarBinding;
-            placeTableWorker(binding, salesRegion(binding), {
+            placeTableWorker(binding, salesRegion(binding, byQuantity), {
                 report,
                 delay: () => (delay.checked ? 500 : 0),
                 onWork(_, orders, lists) {
@@ -51,10 +61,12 @@ async function show() {
     for (const id of ["total", "orders", "primary", "side"])
         el(id).textContent = "—";
     status.textContent = "Loading";
+    if (prices.value === "broken") prices.value = "regular";
     const spec = salesSpec(
         200000,
         minimum.valueAsNumber,
-        prices.value === "sale"
+        prices.value === "sale",
+        byQuantity
     );
     demo = new SalesDemo(el("plot"), spec, { onError: report });
     const launched = await demo.launch();
@@ -70,42 +82,60 @@ async function show() {
     function refresh() {
         const ready = sales.isPublicationReady() && orders.isPublicationReady();
         status.toggleAttribute("data-busy", !ready);
-        if (sales.failure || orders.failure) {
-            el("total").textContent = el("orders").textContent = "—";
-            return;
-        }
         if (ready) el("error").textContent = "";
-        status.textContent = ready ? "Current" : "Updating…";
-        if (!sales.completed || !orders.completed) return;
-        const revenue = sales
-            .getData()
-            .reduce((sum, row) => sum + Number(row.revenue), 0);
-        const count = orders
-            .getData()
-            .reduce((sum, row) => sum + Number(row.count), 0);
-        el("total").textContent = "$" + revenue.toLocaleString("en-US");
-        el("orders").textContent = count.toLocaleString("en-US");
+        status.textContent =
+            sales.failure || orders.failure
+                ? "Failed"
+                : ready
+                  ? "Current"
+                  : "Updating…";
+        el("total").textContent = sales.completed
+            ? "$" +
+              sales
+                  .getData()
+                  .reduce((sum, row) => sum + Number(row.revenue), 0)
+                  .toLocaleString("en-US")
+            : "—";
+        el("orders").textContent = orders.completed
+            ? orders
+                  .getData()
+                  .reduce((sum, row) => sum + Number(row.count), 0)
+                  .toLocaleString("en-US")
+            : "—";
     }
     root.registerDisposer(sales.observeOutcome(refresh));
+    root.registerDisposer(orders.observeOutcome(refresh));
     refresh();
 }
 
 function filter() {
-    el("amount").textContent = "$" + minimum.value;
-    demo.getParam("minimum").setValue(minimum.valueAsNumber);
+    el("amount").textContent = byQuantity ? minimum.value : "$" + minimum.value;
+    try {
+        demo.getParam("minimum").setValue(minimum.valueAsNumber);
+    } catch (error) {
+        report(error);
+    }
 }
-for (const [id, value] of Object.entries({ all: 0, high: 100, empty: 225 })) {
+for (const [id, value] of Object.entries({
+    all: Number(minimum.min),
+    high: byQuantity ? 4 : 100,
+    empty: Number(minimum.max),
+})) {
     el(id).onclick = () => {
         minimum.valueAsNumber = value;
         filter();
     };
 }
 minimum.oninput = filter;
-prices.onchange = () =>
-    createTopLevelDatasetApi(demo).set(
-        "prices",
-        priceList(prices.value === "sale")
-    );
+prices.onchange = () => {
+    const rows = priceList(prices.value === "sale");
+    if (prices.value === "broken") rows.push(rows[0]);
+    try {
+        createTopLevelDatasetApi(demo).set("prices", rows);
+    } catch (error) {
+        report(error);
+    }
+};
 mode.onchange = () => {
     void show().catch(report);
 };

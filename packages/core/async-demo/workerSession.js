@@ -2,7 +2,7 @@
 /** @typedef {import("../src/data/columnar/block.js").Block} Block */
 /** @typedef {import("../src/data/sources/lazy/intervalUrlSource.js").WindowProgress} Progress */
 /** @typedef {import("./regionClient.js").Job} Job */
-/** @typedef {{ms:number, packed?:import("./pileupColumns.js").ExportTable[], outcome?:import("../src/data/columnar/graph.js").Outcome}} Result */
+/** @typedef {{ms:number, packed?:import("./pileupColumns.js").PackedResult[], outcome?:import("../src/data/columnar/graph.js").Outcome}} Result */
 /** @typedef {{type:"open", url:string, indexUrl?:string, genomeHasChr:boolean} | {type:"read", resident:boolean, key:number, intervals:import("../src/genome/genome.js").DiscreteChromosomeInterval[], tags:[string,string][], fields?:readonly string[]} | {type:"compute", job: Job}} Command */
 /** @typedef {{id:number} & (Command | {type:"abort"} | {type:"accept"})} Request */
 /** @typedef {{id:number} & ({type:"progress", bytes:number, total?:number} | {type:"done", block?:Block, result?:Result} | {type:"failed", error:unknown})} Reply */

@@ -223,7 +223,11 @@ export default class ColumnarViewBinding {
         if (plan.sideCount)
             for (const owner of this.#views.values())
                 owner.sourceDependencies = undefined;
-        this.#deferred.set(plan.output, { onWorkChange, onError });
+        // Work is dispatched by the first export. An error can originate
+        // at any transform, including a shared, unexported ancestor.
+        const callbacks = { onWorkChange, onError };
+        for (const { handle } of plan.steps)
+            this.#deferred.set(handle, callbacks);
         return {
             ...plan,
             source: options.exclusiveSource

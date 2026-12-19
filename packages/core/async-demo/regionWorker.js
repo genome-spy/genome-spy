@@ -26,8 +26,8 @@ globalThis.onmessage = ({ data: request }) => {
     const start = globalThis.performance.now();
     let replyData;
     try {
-        const snapshots = compute(table, data.values, data.sides);
-        replyData = packRegion(snapshots, fields);
+        const results = compute(table, data.values, data.sides);
+        replyData = packRegion(results, fields);
     } catch (error) {
         replyData = {
             message: { outcome: { status: "failed", error } },

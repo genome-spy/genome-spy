@@ -1,5 +1,6 @@
 import { physicalIndex, rowCount } from "../src/data/columnar/block.js";
 import { bindField } from "../src/data/columnar/fields.js";
+import { tableResult } from "./region.js";
 
 // These fields are nonnegative integers. Dictionary-code the other columns,
 // including nullable quality and tag fields, to preserve null and undefined.
@@ -55,6 +56,8 @@ function project(snapshot, fields) {
 
 /** @typedef {{length:number,columns:Record<string,Uint32Array>,labels:Record<string,unknown[]>}} ExportTable */
 
+/** @typedef {ExportTable | import("../src/data/columnar/graph.js").StepFailure} PackedResult */
+
 /** @param {ExportTable} table */
 export function unpack({ length, columns, labels }) {
     /** @type {Record<string,Uint32Array|unknown[]>} */
@@ -68,18 +71,24 @@ export function unpack({ length, columns, labels }) {
 }
 
 /** Only transfer newly projected columns. The worker graph retains its inputs and results.
- * @param {import("../src/data/columnar/collector.js").Snapshot[]} snapshots
+ * @param {import("./region.js").Export[]} results
  * @param {string[][] | undefined} fields
  */
-export function packRegion(snapshots, fields) {
+export function packRegion(results, fields) {
     /** @type {ArrayBuffer[]} */
     const transfer = [];
     if (!fields) {
-        const tables = snapshots.map((s) => s.facets);
-        return { message: { outcome: { status: "batch", tables } }, transfer };
+        return {
+            message: {
+                outcome: { status: "batch", results: results.map(tableResult) },
+            },
+            transfer,
+        };
     }
 
-    const packed = snapshots.map((snapshot, i) => {
+    const packed = results.map((item, i) => {
+        if (item.status === "failed") return item;
+        const { snapshot } = item;
         const table = snapshot.facets;
         if (table.length !== 1 || table[0].blocks.length > 1)
             throw Error("Expected one pileup facet and file.");

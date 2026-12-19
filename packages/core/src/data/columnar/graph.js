@@ -23,7 +23,9 @@ import { snapshot } from "./collector.js";
 /** @typedef {Readonly<{status: "ready", snapshot: Snapshot}> | Failure | typeof pending} CollectorState */
 /** @typedef {Readonly<{publication: PublishedValue} & ({status: "ready"} | Failure | typeof pending)>} ValueState */
 /** @typedef {Readonly<{input: Publication, base: Publication, parameters: readonly ParameterValue[], sides: readonly Publication[]}>} DeferredRequest */
-/** @typedef {Exclude<SourceUpdate, typeof pending> | {status:"batch", tables: readonly Table[]}} Outcome */
+/** @typedef {{status:"failed", step:number, error:unknown}} StepFailure */
+/** @typedef {{status:"ready", table:Table} | StepFailure} ExportResult */
+/** @typedef {ExportResult | {status:"failed", error:unknown} | {status:"batch", results: readonly ExportResult[]}} Outcome */
 /** @typedef {{request: DeferredRequest, outcome: Outcome} | {fatal: unknown}} Completion */
 /** @typedef {{start?: DeferredRequest, pending: number}} WorkChange */
 /** @typedef {Readonly<{progress?: ReadonlyMap<Handle, boolean>, work?: ReadonlyMap<Handle, WorkChange>, collectors: ReadonlyMap<Handle, CollectorState>, values: ReadonlyMap<Handle, ValueState>, replays: ReadonlyMap<Handle, number | null>}>} Settlement */
@@ -163,7 +165,8 @@ export class Graph {
             base,
             parameters,
             sides,
-            outputs
+            outputs,
+            steps.map((step) => step.handle)
         );
         this.#usesDeferredWork = true;
         // A private source can publish a worker reference instead of local rows.
@@ -589,8 +592,9 @@ export class Graph {
 
         // A single pull settles all exports, including temporarily unobserved ones.
         for (const [index, handle] of boundary.outputs.entries()) {
-            evaluation.results.set(handle, boundary.read(index));
-            if (boundary.provisional)
+            const result = boundary.read(index);
+            evaluation.results.set(handle, result);
+            if (boundary.pendingInput && result.status === "ready")
                 (evaluation.progress ??= new Set()).add(handle);
         }
     }

@@ -44,9 +44,15 @@ export function pairReplies(outputs, publish) {
             .find((item) => item.outcome.status === "failed");
         const batch = waiting;
         waiting = new Map();
-        if (failed) {
-            for (const [handle, { request }] of batch)
-                batch.set(handle, { request, outcome: failed.outcome });
+        if (failed?.outcome.status === "failed") {
+            // A step number belongs only to its own recipe.
+            const { error } = failed.outcome;
+            for (const [handle, { request, outcome }] of batch)
+                if (outcome.status !== "failed")
+                    batch.set(handle, {
+                        request,
+                        outcome: { status: "failed", error },
+                    });
         }
         publish(batch);
     }

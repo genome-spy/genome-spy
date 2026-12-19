@@ -17,9 +17,10 @@ export function priceList(sale) {
  * @param {number} size
  * @param {number} minimum
  * @param {boolean} sale
+ * @param {boolean} [byQuantity] Filter before pricing, so only revenue needs prices.
  * @returns {import("../src/spec/root.js").RootSpec}
  */
-export function salesSpec(size, minimum, sale) {
+export function salesSpec(size, minimum, sale, byQuantity = false) {
     // Give weekends more orders while keeping the same product mix.
     const weekdays = [0, 1, 2, 3, 4, 5, 6, 0, 2, 4, 5, 6, 4, 5, 5, 6];
     const cycle = departments.length * 5;
@@ -28,6 +29,20 @@ export function salesSpec(size, minimum, sale) {
         quantity: 1 + (Math.floor(i / departments.length) % 5),
         day: days[weekdays[Math.floor(i / cycle) % weekdays.length]],
     }));
+    /** @type {import("./region.js").Spec[]} */
+    const pricing = [
+        {
+            type: "lookup",
+            from: { name: "prices" },
+            key: "sku",
+            values: ["department", "price"],
+        },
+        {
+            type: "formula",
+            expr: "datum.quantity * datum.price",
+            as: "amount",
+        },
+    ];
     return {
         padding: 18,
         spacing: 36,
@@ -35,25 +50,15 @@ export function salesSpec(size, minimum, sale) {
         datasets: { orders, prices: priceList(sale) },
         data: { name: "orders" },
         params: [{ name: "minimum", value: minimum }],
-        transform: [
-            {
-                type: "lookup",
-                from: { name: "prices" },
-                key: "sku",
-                values: ["department", "price"],
-            },
-            {
-                type: "formula",
-                expr: "datum.quantity * datum.price",
-                as: "amount",
-            },
-            { type: "filter", expr: "datum.amount >= minimum" },
-        ],
+        transform: byQuantity
+            ? [{ type: "filter", expr: "datum.quantity >= minimum" }]
+            : [...pricing, { type: "filter", expr: "datum.amount >= minimum" }],
         hconcat: [
             {
                 name: "sales",
                 title: "Revenue by department",
                 transform: [
+                    ...(byQuantity ? pricing : []),
                     {
                         type: "aggregate",
                         groupby: ["department"],
@@ -102,11 +107,17 @@ export function salesSpec(size, minimum, sale) {
     };
 }
 
-/** @param {import("./region.js").Binding} binding */
-export function salesRegion(binding) {
+/** @param {import("./region.js").Binding} binding
+ * @param {boolean} [byQuantity]
+ */
+export function salesRegion(binding, byQuantity = false) {
     const views = binding.root.getDescendants();
     return {
-        first: endpoint(binding, binding.root, "lookup"),
+        first: endpoint(
+            binding,
+            binding.root,
+            byQuantity ? "filter" : "lookup"
+        ),
         last: ["sales", "ordersByDay"].map((name) =>
             endpoint(
                 binding,

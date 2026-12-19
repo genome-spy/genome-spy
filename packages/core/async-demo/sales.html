@@ -14,10 +14,10 @@
                 <span>Dataflow lab</span><a href="./">← Brush &amp; count</a>
             </header>
             <h1>Art supply sales</h1>
-            <p>
+            <p id="description">
                 Filter 200,000 simulated orders or swap the price list. The
                 charts update together. Try changing prices while the worker is
-                busy.
+                busy. <a href="?fork">Try an independent order count</a>.
             </p>
             <section>
                 <form>
@@ -31,10 +31,12 @@
                         >Price list<select id="prices">
                             <option value="regular">Regular</option>
                             <option value="sale">Sale</option>
+                            <option value="broken">Duplicate SKU</option>
                         </select></label
                     >
                     <label
-                        >Minimum order <output id="amount">$50</output>
+                        ><span id="label">Minimum order</span>
+                        <output id="amount">$50</output>
                         <input
                             id="minimum"
                             type="range"
@@ -81,8 +83,8 @@
                 </dl>
                 <p>
                     Changing the minimum sends a number. Switching price lists
-                    sends six rows. The worker keeps the order table for both
-                    operations.
+                    sends the new list. The worker keeps the order table for
+                    both operations.
                 </p>
             </div>
         </main>

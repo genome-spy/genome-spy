@@ -84,8 +84,17 @@ export function placeTableWorker(
         try {
             if (publish) publish(reply);
             else binding.completeDeferred(new Map([[plan.output, reply]]));
-            if (stats && "outcome" in reply)
-                onResult?.(stats, reply.outcome.status !== "failed");
+            if (stats && "outcome" in reply) {
+                const { outcome } = reply;
+                onResult?.(
+                    stats,
+                    outcome.status === "batch"
+                        ? outcome.results.every(
+                              (result) => result.status === "ready"
+                          )
+                        : outcome.status === "ready"
+                );
+            }
         } catch (error) {
             report(error);
         }

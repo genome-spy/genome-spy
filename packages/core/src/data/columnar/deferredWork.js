@@ -18,8 +18,8 @@ export default class DeferredWork {
     /** @type {import("./graph.js").Outcome | undefined} */
     #reply;
 
-    /** @type {import("./graph.js").Publication[] | import("./graph.js").Failure | typeof pending} */
-    #result = pending;
+    /** @type {Result[]} */
+    #results;
 
     stopped = false;
 
@@ -29,27 +29,26 @@ export default class DeferredWork {
      * @param {symbol[]} parameters
      * @param {symbol[]} sides
      * @param {readonly symbol[]} outputs
+     * @param {symbol[]} steps Handles in recipe order, starting at slot one.
      */
-    constructor(primary, base, parameters, sides, outputs) {
+    constructor(primary, base, parameters, sides, outputs, steps) {
         this.primary = primary;
         this.base = base;
         this.parameters = parameters;
         this.sides = sides;
         this.outputs = outputs;
         this.output = outputs[0];
+        this.steps = steps;
+        this.#results = outputs.map(() => pending);
     }
 
     get pendingInput() {
         return !!(this.#active && this.#latest);
     }
 
-    get provisional() {
-        return !!this.#active && Array.isArray(this.#result);
-    }
-
     /** @param {number} index */
     read(index) {
-        return Array.isArray(this.#result) ? this.#result[index] : this.#result;
+        return this.#results[index];
     }
 
     /**
@@ -64,7 +63,7 @@ export default class DeferredWork {
         if ("fatal" in completion) {
             this.stopped = true;
             this.#active = this.#latest = this.#reply = undefined;
-            this.#result = failed(this.output, completion.fatal, revision);
+            this.#results.fill(failed(this.output, completion.fatal, revision));
             return { pending: 0 };
         }
         if (this.#active === completion.request)
@@ -87,10 +86,11 @@ export default class DeferredWork {
             !sides.every((side) => side.status === "ready")
         ) {
             this.#latest = undefined;
-            this.#result =
+            this.#results.fill(
                 [input, base, ...sides].find(
                     (item) => item.status === "failed"
-                ) ?? pending;
+                ) ?? pending
+            );
         } else if (
             latest?.input !== input ||
             latest.base !== base ||
@@ -107,7 +107,9 @@ export default class DeferredWork {
                     parameters.get(handle)
                 ),
             };
-            if (!Array.isArray(this.#result)) this.#result = pending;
+            // Only successful results can remain visible during a retry.
+            for (const [i, result] of this.#results.entries())
+                if (result.status === "failed") this.#results[i] = pending;
         }
 
         const next = this.#latest;
@@ -138,25 +140,37 @@ export default class DeferredWork {
             request.sides.some((side, i) => side !== next.sides[i])
         )
             return;
-        if (reply.status !== "failed") {
-            const tables =
-                reply.status === "batch" ? reply.tables : [reply.table];
-            if (tables.length === this.outputs.length) {
-                this.#result = tables.map((table) => ({
-                    status: "ready",
-                    table,
-                    revision,
-                }));
-                return;
-            }
+        if (reply.status === "failed" && !("step" in reply)) {
+            if (request === next)
+                this.#results.fill(failed(this.output, reply.error, revision));
+            return;
         }
-        if (request === next)
-            this.#result = failed(
-                this.output,
-                reply.status === "failed"
-                    ? reply.error
-                    : new Error("Incomplete deferred result."),
-                revision
-            );
+
+        const results = reply.status === "batch" ? reply.results : [reply];
+        if (
+            results.length !== this.outputs.length ||
+            results.some(
+                (r) => r.status === "failed" && !this.steps[r.step - 1]
+            )
+        ) {
+            if (request === next)
+                this.#results.fill(
+                    failed(
+                        this.output,
+                        new Error("Invalid deferred result."),
+                        revision
+                    )
+                );
+            return;
+        }
+
+        this.#results = results.map((result, i) => {
+            if (result.status === "ready") return { ...result, revision };
+            // A newer parameter can supersede an error without suppressing
+            // progress in an independent branch of the same invocation.
+            return request === next
+                ? failed(this.steps[result.step - 1], result.error, revision)
+                : this.#results[i];
+        });
     }
 }

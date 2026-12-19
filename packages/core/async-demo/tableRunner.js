@@ -12,7 +12,7 @@ import {
     isIntervalSelection,
 } from "../src/selection/selection.js";
 import { compileExpression } from "../src/paramRuntime/expressionCompiler.js";
-import { buildRunner } from "./region.js";
+import { buildRunner, tableResult } from "./region.js";
 import { applySelection, packSelection } from "./selection.js";
 
 /** The table worker entry chooses the available operators. Reconstruct them
@@ -85,10 +85,13 @@ export function createTableProcessor() {
     function run({ table, sides, selections, values, returnSelection }) {
         if (table) base = table;
         const input = selections ? applySelection(base, selections) : table;
-        const tables = compute(input, values, sides).map((s) => s.facets);
-        const [result] = tables;
-        if (returnSelection) {
-            const { selections, transfer, bytes } = packSelection(base, result);
+        const results = compute(input, values, sides).map(tableResult);
+        const [result] = results;
+        if (returnSelection && result.status === "ready") {
+            const { selections, transfer, bytes } = packSelection(
+                base,
+                result.table
+            );
             return {
                 outcome: { status: "selection", selections },
                 transfer,
@@ -97,9 +100,7 @@ export function createTableProcessor() {
         }
         return {
             outcome:
-                tables.length === 1
-                    ? { status: "ready", table: result }
-                    : { status: "batch", tables },
+                results.length === 1 ? result : { status: "batch", results },
             transfer: /** @type {ArrayBuffer[]} */ ([]),
             bytes: 0,
         };

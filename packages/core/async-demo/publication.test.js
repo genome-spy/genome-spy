@@ -15,6 +15,7 @@ test("a failed computation rejects both members and the next pair can still adva
     const brush = {};
     const failed = /** @type {const} */ ({
         status: "failed",
+        step: 2,
         error: new Error("depth failed"),
     });
     const ready =
@@ -34,7 +35,7 @@ test("a failed computation rejects both members and the next pair can still adva
             batch.get(y).outcome,
         ])
     ).toEqual([
-        [failed, failed],
+        [{ status: "failed", error: failed.error }, failed],
         [ready, ready],
     ]);
 });

@@ -93,12 +93,29 @@ export function buildRunner(
         });
         return collectors.map((handle) => {
             const result = graph.read(handle);
-            if (result.status === "failed") throw result.error;
+            if (result.status === "failed") {
+                // Slots survive structured cloning. Graph handles do not.
+                const step = relations.indexOf(result.origin);
+                if (step < 1) throw result.error;
+                return {
+                    status: /** @type {const} */ ("failed"),
+                    step,
+                    error: result.error,
+                };
+            }
             if (result.status !== "ready")
                 throw new Error("Missing deferred output");
-            return result.snapshot;
+            return result;
         });
     };
+}
+
+/** @typedef {ReturnType<ReturnType<typeof buildRunner>>[number]} Export */
+/** @param {Export} result @returns {import("../src/data/columnar/graph.js").ExportResult} */
+export function tableResult(result) {
+    return result.status === "ready"
+        ? { status: "ready", table: result.snapshot.facets }
+        : result;
 }
 
 /** @param {Binding} binding
@@ -135,7 +152,7 @@ export function delayRegion(binding, span, wait, report) {
             await wait();
             if (binding.root.isDisposed) return;
             const table = input.revision === revision ? undefined : input.table;
-            const snapshots = compute(
+            const results = compute(
                 table,
                 parameters.map((p) => p.value),
                 sides.map((s) => s.table)
@@ -143,7 +160,7 @@ export function delayRegion(binding, span, wait, report) {
             revision = input.revision;
             outcome = {
                 status: "batch",
-                tables: snapshots.map((s) => s.facets),
+                results: results.map(tableResult),
             };
         } catch (error) {
             outcome = { status: "failed", error };

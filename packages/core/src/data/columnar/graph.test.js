@@ -552,7 +552,7 @@ test("a deferred batch captures scoped parameters and rejects obsolete lookup re
         .settle({ sources: new Map([[lookup, input(2)]]) })
         .work.get(a).start;
     /** @type {import("./graph.js").Outcome} */
-    const batch = { status: "batch", tables: [input(1).table, input(2).table] };
+    const batch = { status: "batch", results: [input(1), input(2)] };
     const next = graph
         .settle({
             sources: new Map([[lookup, input(3)]]),
@@ -594,7 +594,7 @@ test("a shared request keeps both exports current across suspension, replacement
     /** @param {number} n @returns {import("./graph.js").Outcome} */
     const pair = (n) => ({
         status: "batch",
-        tables: [input(n).table, input(n * 2).table],
+        results: [input(n), input(n * 2)],
     });
     graph.settle({ completions: reply(a, first.get(a).start, pair(1)) });
     const left = graph.collect(a, "left");

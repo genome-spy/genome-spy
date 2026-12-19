@@ -111,7 +111,7 @@ export function placeRegion(binding, delay, report, measure, mode = "summary") {
         const outcome = result.packed
             ? {
                   status: /** @type {const} */ ("batch"),
-                  tables: restoreTables(result.packed, input.table),
+                  results: restoreResults(result.packed, input.table),
               }
             : result.outcome;
         return { request, outcome, changed, postMs, computeMs: result.ms };
@@ -133,15 +133,14 @@ export function placeRegion(binding, delay, report, measure, mode = "summary") {
 }
 
 /** The lab has a single file and facet. Carry their host identity through projection.
- * @param {import("./pileupColumns.js").ExportTable[]} packed @param {Table} input
- * @returns {Table[]}
+ * @param {import("./pileupColumns.js").PackedResult[]} packed @param {Table} input
+ * @returns {import("../src/data/columnar/graph.js").ExportResult[]}
  */
-function restoreTables(packed, input) {
+function restoreResults(packed, input) {
     const [facet] = input;
-    return packed.map((table) => [
-        {
-            ...facet,
-            blocks: [{ ...unpack(table), file: facet.blocks[0]?.file }],
-        },
-    ]);
+    return packed.map((table) => {
+        if ("status" in table) return table;
+        const block = { ...unpack(table), file: facet.blocks[0]?.file };
+        return { status: "ready", table: [{ ...facet, blocks: [block] }] };
+    });
 }

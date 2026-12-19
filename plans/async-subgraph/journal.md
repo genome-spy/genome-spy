@@ -1089,3 +1089,42 @@ operator switches in `columnarOperators.js`, `tableRunner.js` and
 and fallback execution paths. Revisit skipping unchanged exports only after
 these checks pass. An independent count currently republishes on price
 changes, even when its value is unchanged.
+
+## Checkpoint 3e.4. One settlement with independent outcomes
+
+**Change.** The [region runner](../../packages/core/async-demo/region.js)
+reads every export from the worker graph. Each carries either a successful
+result or an error with the failing transform’s recipe slot. The host resolves
+the slot to the original graph handle. [DeferredWork](../../packages/core/src/data/columnar/deferredWork.js)
+installs the outcomes together. Several descendants of a failed lookup
+report its error once in a settlement. A superseded parameter request can
+advance a successful sibling without exposing an obsolete error. Changing a
+side table discards the whole in-flight reply.
+
+**Try it.** Start the lab with
+`npm exec -w @genome-spy/core -- vite async-demo --config vite.config.js --port 5182`.
+In the [independent fork](http://127.0.0.1:5182/sales.html?fork), choose
+**All orders**, **Duplicate SKU**, then **4 items**. Chrome showed the count
+changing from 200,000 to 79,994 while revenue was unavailable. Selecting
+**Sale** restored $5,639,508. Synchronous and worker execution agreed. In
+the [shared lookup](http://127.0.0.1:5182/sales.html) both summaries cleared
+on duplicate prices and recovered together.
+
+**Evidence.** A headless test runs the same sales fork synchronously, with
+only the lookup deferred and with the whole fork deferred. All three identify
+the lookup and preserve the count. The original publish probe also passed
+independent review. Another test fails coverage in the compact pileup worker
+and checks that insertions and reads survive. Review caught a telemetry bug
+where a failed batch still counted as successful. The callback now checks
+each export. All 143 focused tests passed, along with Core and lab types,
+lint on changed JavaScript, dependency and release checks. Chrome also
+matched the eight ordinary sales states and the brush placements, including
+layer edits. The resident BAM demo updated after a MAPQ change.
+
+**Cost and limits.** Runtime JavaScript grew by 22 lines in Core and 82 in
+the lab, including the interactive exercise. The synchronous operator path
+is unchanged. Missing or failed host inputs still block the entire region.
+A broken transport retires the region. Explicitly paired histogram workers
+still share failure by choice. Unchanged exports can still republish.
+Investigate sharing operator construction next, keeping host services and
+BAM dependencies out of the table worker.

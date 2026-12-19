@@ -15,7 +15,7 @@ import original from "../../../examples/core/vertical-tracks/marginal-histograms
  * Hold replies after the real worker computation. Clone in both directions
  * so retaining or replacing a table cannot rely on shared host references.
  * @param {import("../src/spec/root.js").RootSpec} spec
- * @param {(binding:import("./region.js").Binding)=>import("./region.js").Span} region
+ * @param {(binding:import("./region.js").Binding)=>import("./region.js").Span} [region]
  */
 async function setup(spec, region) {
     /** @type {import("./tableRunner.js").TableInput[]} */
@@ -53,7 +53,7 @@ async function setup(spec, region) {
         context,
         onDataFlowBuilt() {
             const binding = context.columnarBinding;
-            placeTableWorker(binding, region(binding), { report });
+            if (region) placeTableWorker(binding, region(binding), { report });
         },
     });
     onTestFinished(() => view.disposeSubtree());
@@ -61,7 +61,14 @@ async function setup(spec, region) {
         expect(replies).toHaveLength(1);
         replies.shift()();
     }
-    return { view, sent, report, reply, terminate };
+    return {
+        view,
+        sent,
+        report,
+        reply,
+        terminate,
+        binding: context.columnarBinding,
+    };
 }
 
 /** @param {import("../src/view/view.js").default} root */
@@ -124,7 +131,7 @@ test("a price replacement invalidates both summaries without resending orders", 
     const spec = () => salesSpec(960, 50, false);
     const sync = await createHeadlessEngine(spec());
     onTestFinished(() => sync.view.disposeSubtree());
-    const { view, sent, reply, report, terminate } = await setup(
+    const { view, sent, reply, report, terminate, binding } = await setup(
         spec(),
         salesRegion
     );
@@ -176,7 +183,12 @@ test("a price replacement invalidates both summaries without resending orders", 
     const prices = priceList(false);
     datasets.set("prices", [...prices, prices[0]]);
     reply();
-    expect(report).toHaveBeenCalledWith(
+    const origin = endpoint(binding, view, "lookup");
+    for (const child of view
+        .getDescendants()
+        .filter((v) => v.name === "sales" || v.name === "ordersByDay"))
+        expect(binding.readout(child).failure.origin).toBe(origin);
+    expect(report).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({
             message: expect.stringMatching(/Duplicate lookup key/),
         })
@@ -224,4 +236,98 @@ test("inline lookup rows cross only as captured tables, including two distinct s
     for (const { operation } of sent[0].recipe.steps)
         if (operation.type === "lookup")
             expect(operation).not.toHaveProperty("from");
+});
+
+/** @param {string} placement */
+async function setupFork(placement) {
+    /** @param {import("./region.js").Binding} binding */
+    function branches(binding) {
+        const [sales, orders] = ["sales", "ordersByDay"].map((name) =>
+            binding.root.getDescendants().find((v) => v.name === name)
+        );
+        return { sales, orders, lookup: endpoint(binding, sales, "lookup") };
+    }
+    /** @param {import("./region.js").Binding} binding */
+    function place(binding) {
+        if (placement === "fork") return salesRegion(binding, true);
+        const { lookup } = branches(binding);
+        return { first: lookup, last: lookup };
+    }
+    // One complete cycle of six products in five quantities, all on Monday.
+    const { view, binding, report, reply } = await setup(
+        salesSpec(30, 1, false, true),
+        placement === "sync" ? undefined : place
+    );
+    const { sales, orders, lookup } = branches(binding);
+    const count = binding.readout(orders);
+    const revenue = binding.readout(sales);
+    const datasets = createTopLevelDatasetApi({ viewRoot: view });
+    const prices = priceList(false);
+    const breakPrices = () => datasets.set("prices", [...prices, prices[0]]);
+    if (placement !== "sync") reply();
+    return {
+        view,
+        breakPrices,
+        count,
+        revenue,
+        datasets,
+        lookup,
+        report,
+        reply,
+    };
+}
+
+test.each(["sync", "lookup", "fork"])(
+    "%s preserves an independent count when prices fail and recover",
+    async (placement) => {
+        const { breakPrices, count, revenue, datasets, lookup, report, reply } =
+            await setupFork(placement);
+        const total = () =>
+            revenue
+                .getData()
+                .reduce((sum, row) => sum + Number(row.revenue), 0);
+        expect(total()).toBe(1935);
+        if (placement === "sync") {
+            expect(breakPrices).toThrow(/Duplicate lookup key/);
+        } else {
+            breakPrices();
+            reply();
+            expect(report).toHaveBeenCalledOnce();
+        }
+        expect(count.snapshot.readRow(0).count).toBe(30);
+        expect(revenue.failure.origin).toBe(lookup);
+
+        datasets.set("prices", priceList(true));
+        if (placement !== "sync") reply();
+        expect(total()).toBe(1410);
+        expect(count.snapshot.readRow(0).count).toBe(30);
+    }
+);
+
+test("a superseded mixed reply can advance the count, but replacing prices discards the entire reply", async () => {
+    const { view, breakPrices, count, revenue, datasets, report, reply } =
+        await setupFork("fork");
+    const observed = vi.fn(() => revenue.completed);
+    count.observe(observed);
+    /** @param {number} minimum */
+    function filter(minimum) {
+        view.paramRuntime.setValue("minimum", minimum);
+        view.paramRuntime.flushNow();
+    }
+    filter(2);
+    breakPrices();
+    reply(); // Discard the valid computation for the old prices.
+    filter(4);
+    reply(); // Minimum two succeeded for the count only.
+    expect(observed).toHaveReturnedWith(true);
+    expect(count.snapshot.readRow(0).count).toBe(24);
+    expect(count.provisional).toBe(true);
+    datasets.set("prices", priceList(true));
+    reply(); // Discard both outcomes for the broken price list.
+    expect(observed).toHaveBeenCalledOnce();
+    expect(count.snapshot.readRow(0).count).toBe(24);
+    reply();
+    expect(count.snapshot.readRow(0).count).toBe(12);
+    expect(count.provisional).toBe(false);
+    expect(report).not.toHaveBeenCalled();
 });
