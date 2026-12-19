@@ -1380,3 +1380,82 @@ in both builds.
 Do bookmark callers need an explicit way to await current selections?
 Measure those costs before adding another readiness API. The resident
 BAM path and partial placements remain separate experiments.
+
+## Architectural review after 4c
+
+Three independent reviews of `f71bddc46` against `master` (`99448d166`)
+recommend keeping fixed worker regions and revising the implementation
+before merging. The brush, histogram, sales and pileup experiments reuse
+the columnar engine. Keep synchronous operators, explicit view placement,
+one active request plus the latest demand, and local final collectors.
+The main risk is how many places decide whether a result is current.
+
+### Six open regressions to cover
+
+1. **A superseded error can clear a healthy display.** Put a self-lookup
+   on the main thread after a worker filter. Change the cutoff from 1 to 2
+   and back to 1 before the first update returns. Only cutoff 2 admits a
+   duplicate key. The local lookup publishes that obsolete failure and
+   rejects the readiness wait even though the final result succeeds.
+2. **A second worker can retain a stale failure.** Move that lookup into
+   a downstream worker. Let cutoff 2 fail, then restore 1. A new wait
+   immediately rejects with the old error while the parent is catching up.
+   [Graph](../../packages/core/src/data/columnar/graph.js) skips the child
+   during provisional input, bypassing the usual retry behavior in
+   [DeferredWork](../../packages/core/src/data/columnar/deferredWork.js).
+3. **Failed first show can corrupt subsequent edits.** A hidden local
+   child requests an intermediate table the worker never exported. The
+   rejection is expected. Retrying reports a false cycle and inserting an
+   unrelated mark then fails. [Binding](../../packages/core/src/data/columnarViewBinding.js)
+   registers a partial owner before placement rollback begins. Cleanup
+   must cover the whole binding attempt and preserve existing owners.
+4. **Removal can strand a readiness wait.** Share a remote interval source
+   between two views. Start `awaitVisibleLazyData()` while the worker is
+   busy and remove its view. A fresh call resolves but the original call
+   stays pending. Disposal clears the readout listeners. Recheck the
+   surviving subtree on committed removal.
+5. **Grouped summaries lose facet bindings.** In Chrome, a child of a
+   local `aggregateSamples` layer evaluated `datum.x / sampleCount` as
+   0.5 and 1 locally. Worker installation failed with a missing parameter
+   binding. The [runner](../../packages/core/src/data/worker/tableRunner.js)
+   rebuilds formulas and expression filters without the host's facet map.
+   Preserve resolved bindings, including local parameter shadowing, or
+   reject unsupported expressions before dispatch.
+6. **URL attribution depends on timing.** Reloading duplicate prices while
+   a parent worker is busy reports the child lookup error to the host and
+   leaves the URL marked complete. The same reload with an idle parent
+   correctly reports a processing error on the URL. The binding tracks
+   dispatches and can miss a side input that arrives before dispatch.
+
+### Cost and scope
+
+Production JavaScript grew by 1,097 net non-comment lines across Core and
+App, excluding tests, declarations, tooling and demos. New files accounted
+for 648 lines. Of the 449 added to existing files, 217 were in `graph.js`
+and 198 in `columnarViewBinding.js`.
+
+A Node 26.8.1 probe alternated master and 4c for 30 timed batches after
+eight warm-ups. Each graph had 32 collectors, four pass-through transforms
+per branch, a shared parameter and one row. Median settlement time went
+from 9.16 to 9.20 µs for cache hits and from 22.74 to 22.97 µs for parameter
+changes. This measures synchronous traversal only. Browser frame time,
+startup and memory remain separate questions.
+
+In a filter → publish → aggregate probe, selecting one row and then two
+from a 200,000-row Float64 column cloned the entire 1.6 MB backing column
+on each reply. The unused publication remains available for future local
+readers. The transfer counter reported zero because it excludes structured
+clones. Measure cloning and host publication costs alongside transfers.
+
+### Recommended next steps
+
+- **5a.** Make one rule apply across placements. Intermediate successes
+  may advance the display. Only current results may satisfy strict reads
+  or publish failures. Cover recovery, removal, rollback and URL timing.
+- **5b.** Plan from the known member set once. Isolate the lab-only
+  `selectedInput`, `exclusiveSource` and `onViewsBound` paths.
+- **5c.** Share resolved operator bindings and test grouped summaries.
+- **5d.** Measure export costs, including unchanged branches and unused
+  named tables, before changing transport.
+- **5e.** Review the resulting scope and decide what to ship. Defer
+  worker pools, remote collectors and further grammar controls.
