@@ -5,13 +5,13 @@
 
 <!-- category: feature -->
 
-Views can now run FigWig reads and supported table transforms in a worker with
-the experimental `"execution": "worker"` property.
+Views can now run BigWig and FigWig reads and supported table transforms in a
+worker with the experimental `"execution": "worker"` property.
 
-FigWig views can offload file access and binning even without transforms. Branch
-results, including tables named by `publish`, stay in the worker until an
-external reader needs them. When a branch changes, the worker can skip sending
-unchanged results from other branches.
+Both formats can load in a worker without transforms. A multi-file BigWig source
+uses one worker for all its files. Branch results, including tables named by
+`publish`, stay in the worker until an external reader needs them. When a branch
+changes, the worker can skip sending unchanged results from other branches.
 
 The Core ES browser bundle includes a worker. Embedders using GenomeSpy App or
 bundling Core from source can supply `dataflowWorkerFactory` and import

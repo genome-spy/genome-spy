@@ -3,7 +3,7 @@ import { materializeRow } from "../../columnar/block.js";
 import ViewParamRuntime from "../../../paramRuntime/viewParamRuntime.js";
 import { bindMetadata } from "../sourceMetadata.js";
 import FigWigSource from "./figWigSource.js";
-import { createReaderClient } from "../../worker/readerClient.js";
+import { useWorker } from "../../columnar/tests/sourceFixtures.js";
 import { createReaderProcessor } from "../../worker/readerRunner.js";
 import { createTableProcessor } from "../../worker/tableRunner.js";
 import { createHeadlessEngine } from "../../../genomeSpy/headlessBootstrap.js";
@@ -113,19 +113,6 @@ vi.mock("@genome-spy/figwig", () => ({
         }
     },
 }));
-
-// Exercise the real transport in lifecycle cases with deterministic I/O.
-/** @param {FigWigSource} source */
-function useWorker(source) {
-    const run = createReaderProcessor((reply) =>
-        client.receive(structuredClone(reply))
-    );
-    const client = createReaderClient(
-        (message) => void run(structuredClone(message))
-    );
-    source.windowReader = client.instance;
-    source.registerDisposer(() => client.stop(Error("Disposed")));
-}
 
 function createFixture() {
     let domain = [0, 100];

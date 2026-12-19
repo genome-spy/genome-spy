@@ -1,17 +1,18 @@
 import { resolveUrl } from "../../utils/url.js";
 
-/** @typedef {import("./readerRunner.js").Reader} Reader */
 /** @typedef {import("./readerRunner.js").ReaderMessage} ReaderMessage */
 /** @typedef {import("./readerRunner.js").ReaderReply} ReaderReply */
-/** @typedef {import("../sources/lazy/figWigWindow.js").WindowContext} WindowContext */
+/** @typedef {import("../sources/lazy/windowReader.js").WindowContext} WindowContext */
 
 /**
  * One channel per owner, shared with table execution. Calls can overlap
  * when opening files or switching windows. A canceled reply can already
  * be in the browser queue when the host drops its request.
+ * @template Header,Request,Result
+ * @param {import("../sources/lazy/windowReader.js").WindowReader<Header,Request,Result>} local
  * @param {(message:ReaderMessage)=>void} send
  */
-export function createReaderClient(send) {
+export function createReaderClient({ type }, send) {
     /** @type {Map<number,{resolve:(value:unknown)=>void,reject:(error:unknown)=>void, onProgress?:WindowContext["onProgress"]}>} */
     const pending = new Map();
     let nextId = 0;
@@ -50,12 +51,14 @@ export function createReaderClient(send) {
         }
     }
 
-    /** @type {Reader} */
+    /** @type {import("../sources/lazy/windowReader.js").WindowReader<Header,Request,Result>} */
     const instance = {
+        type,
         open(descriptor) {
             // A worker URL can be on a CDN or relative to a different directory.
             return call({
                 type: "open",
+                format: type,
                 descriptor: {
                     ...descriptor,
                     url: resolveUrl(undefined, descriptor.url),

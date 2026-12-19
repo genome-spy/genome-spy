@@ -1,11 +1,27 @@
 import { downloadProgressInterval } from "../sources/downloadProgress.js";
 
-/** @typedef {import("../sources/lazy/figWigWindow.js").FigWigReader} Reader */
-/** @typedef {import("../sources/lazy/figWigWindow.js").WindowRequest} WindowRequest */
+/** @typedef {import("../sources/lazy/windowReader.js").ReaderType} ReaderType */
+/** @typedef {import("../sources/lazy/windowReader.js").WindowReader<unknown,unknown,unknown>} Reader */
 /** @typedef {import("../sources/urlDescriptor.js").UrlDescriptor} Descriptor */
-/** @typedef {{type:"open", descriptor:Descriptor} | {type:"read", ids:number[], request:WindowRequest, reportProgress:boolean} | {type:"cancel"}} Operation */
+/** @typedef {{type:"open", format:ReaderType, descriptor:Descriptor} | {type:"read", ids:number[], request:unknown, reportProgress:boolean} | {type:"cancel"}} Operation */
 /** @typedef {Operation & {reader:number}} ReaderMessage */
-/** @typedef {{reader:number} & ({progress:[number,number?]} | {error:unknown} | {result:Awaited<ReturnType<Reader["open" | "read"]>>})} ReaderReply */
+/** @typedef {{reader:number} & ({progress:[number,number?]} | {error:unknown} | {result:unknown})} ReaderReply */
+
+/** @param {ReaderType} format @returns {Promise<Reader>} */
+async function loadReader(format) {
+    switch (format) {
+        case "figwig":
+            return (
+                await import("../sources/lazy/figWigWindow.js")
+            ).createFigWigReader();
+        case "bigwig":
+            return (
+                await import("../sources/lazy/bigWigWindow.js")
+            ).createBigWigReader();
+        default:
+            throw Error("Unknown worker reader: " + format);
+    }
+}
 
 /**
  * File opens outlive viewport requests. Accept cancellation while the reader
@@ -13,8 +29,9 @@ import { downloadProgressInterval } from "../sources/downloadProgress.js";
  * @param {(reply:ReaderReply) => void} send
  */
 export function createReaderProcessor(send) {
-    /** @type {Reader} */
-    let reader;
+    // A multi-file source can open all its descriptors concurrently.
+    /** @type {Promise<Reader>} */
+    let session;
 
     /** @type {Map<number,AbortController>} */
     const reads = new Map();
@@ -28,9 +45,8 @@ export function createReaderProcessor(send) {
         }
         try {
             if (message.type === "open") {
-                const { createFigWigReader } =
-                    await import("../sources/lazy/figWigWindow.js");
-                reader ??= createFigWigReader();
+                session ??= loadReader(message.format);
+                const reader = await session;
                 send({
                     reader: id,
                     result: await reader.open(message.descriptor),
@@ -53,6 +69,7 @@ export function createReaderProcessor(send) {
                 }
             }
 
+            const reader = await session;
             const result = await reader.read(message.ids, message.request, {
                 signal,
                 onProgress: message.reportProgress ? report : undefined,

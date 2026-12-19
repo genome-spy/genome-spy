@@ -104,11 +104,15 @@ const api = await embed(container, spec, {
 });
 ```
 
-A view that declares a FigWig source can use `"execution": "worker"`
-without a transform. The worker opens the file, caches bins and computes
-the signal for the requested window. The main thread chooses the window
-and receives the packed columns. If the view also declares transforms,
-the main thread currently sends those columns back to the same worker.
+A view that declares a BigWig or FigWig source can use `"execution": "worker"`
+without a transform. One worker opens the files and computes the signal
+for the requested window. A BigWig URL array or template uses the same
+worker for all files. Each file can use a different zoom level. A FigWig
+reader caches bins across windows.
+
+The main thread chooses the window and receives the packed columns. If
+the view also declares transforms, the main thread currently sends those
+columns back to the same worker.
 
 Other sources load locally. To run transforms in a worker, give them a
 common first transform on the requesting view. Supported

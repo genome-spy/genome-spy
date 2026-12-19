@@ -1,5 +1,6 @@
 import { allocateDictionaryColumn } from "../../columnar/dictionaryColumn.js";
 import { markDenseColumn } from "../../columnar/fields.js";
+import { createWindowReader } from "./windowReader.js";
 import { checkDescriptorField } from "./descriptorField.js";
 import FigWigBinCache, { runFigWigBackgroundTask } from "./figWigBinCache.js";
 
@@ -21,26 +22,17 @@ import FigWigBinCache, { runFigWigBackgroundTask } from "./figWigBinCache.js";
  */
 
 /** @typedef {import("../urlDescriptor.js").UrlDescriptor} Descriptor */
-/** @typedef {{id:number, tileSize:number, chromosomeLengths:Map<string,number>, fields: Descriptor["fields"]}} FigWigHandle */
-/** @typedef {{signal: AbortSignal, isCurrent?: () => boolean} & Partial<import("./intervalUrlSource.js").WindowProgress>} WindowContext */
+/** @typedef {{tileSize:number, chromosomeLengths:Map<string,number>, fields: Descriptor["fields"]}} FigWigHeader */
+/** @typedef {FigWigHeader & {id:number}} FigWigHandle */
+/** @typedef {import("./windowReader.js").WindowContext} WindowContext */
 /** @typedef {{block:Block, trackCount:number}} WindowResult */
-/**
- * One source retains its open files independently of individual reads.
- * A dedicated worker releases its handles on termination.
- * @typedef {object} FigWigReader
- * @prop {(descriptor:Descriptor) => Promise<FigWigHandle>} open
- * @prop {(ids:number[], request:WindowRequest, context:WindowContext) => Promise<WindowResult | undefined>} read
- * @prop {(id:number) => Promise<void>} [close]
- */
 
-/** @returns {FigWigReader} */
+/** @returns {import("./windowReader.js").WindowReader<FigWigHeader,WindowRequest,WindowResult|undefined>} */
 export function createFigWigReader() {
-    /** @type {Map<number,import("@genome-spy/figwig").FigWig>} */
-    const readers = new Map();
     const bins = new FigWigBinCache();
-    let nextId = 0;
-    let active = -1;
-    return {
+    /** @type {import("@genome-spy/figwig").FigWig} */
+    let active;
+    return createWindowReader("figwig", {
         async open({ url, fields }) {
             const [{ FigWig }, { RemoteFile }] = await Promise.all([
                 import("@genome-spy/figwig"),
@@ -49,36 +41,37 @@ export function createFigWigReader() {
             const reader = new FigWig({ filehandle: new RemoteFile(url) });
             try {
                 const header = await reader.getHeader();
-                const id = nextId++;
-                readers.set(id, reader);
                 return {
-                    id,
-                    fields,
-                    tileSize: header.tileSize,
-                    chromosomeLengths: new Map(
-                        header.chromosomes.map((c) => [c.name, c.length])
-                    ),
+                    file: reader,
+                    header: {
+                        fields,
+                        tileSize: header.tileSize,
+                        chromosomeLengths: new Map(
+                            header.chromosomes.map((c) => [c.name, c.length])
+                        ),
+                    },
                 };
             } catch (error) {
                 await reader.close();
                 throw error;
             }
         },
-        read([id], request, context) {
+        read([reader], request, context) {
             // Cache keys are chromosome-relative. Share the budget across files.
-            if (id !== active) {
+            if (reader !== active) {
                 bins.clear();
-                active = id;
+                active = reader;
             }
-            return readFigWigWindow(readers.get(id), bins, request, context);
+            return readFigWigWindow(reader, bins, request, context);
         },
-        async close(id) {
-            const reader = readers.get(id);
-            readers.delete(id);
-            if (id === active) bins.clear();
+        async close(reader) {
+            if (reader === active) {
+                bins.clear();
+                active = undefined;
+            }
             await reader.close();
         },
-    };
+    });
 }
 
 /**

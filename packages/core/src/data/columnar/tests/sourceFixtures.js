@@ -1,3 +1,5 @@
+import { createReaderClient } from "../../worker/readerClient.js";
+import { createReaderProcessor } from "../../worker/readerRunner.js";
 import { toSourceUpdate } from "../../sources/sourcePublication.js";
 import { readRows } from "./fixtures.js";
 import { Graph } from "../graph.js";
@@ -39,4 +41,18 @@ export function readoutForSource(source, options) {
         }
     }, options);
     return readout;
+}
+
+// Exercise the real transport in lifecycle cases with deterministic I/O.
+/** @param {import("../../worker/placement.js").DataSourceWithReader} source */
+export function useWorker(source) {
+    const run = createReaderProcessor((reply) =>
+        client.receive(structuredClone(reply))
+    );
+    const client = createReaderClient(
+        source.windowReader,
+        (message) => void run(structuredClone(message))
+    );
+    source.windowReader = client.instance;
+    source.registerDisposer(() => client.stop(Error("Disposed")));
 }

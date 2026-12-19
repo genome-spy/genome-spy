@@ -2016,3 +2016,39 @@ the worker opens only that format. Exercise ordered multi-file reads with
 BigWig before settling the contract. Raw columns still go through the
 host even with transforms in the same worker. Leave that cost visible
 until 10d can bind a computation to the accepted resident window.
+
+## Checkpoint 10c.2. Multi-file BigWig
+
+A single worker serves one logical source. IntervalUrlSource still owns
+descriptor identity, reuse, skip policy and window acceptance. The host
+chooses a reduction level per file and a common window. The worker reads
+the files concurrently and packs the result in region order, then in
+descriptor order within each region. A later collector may sort by
+genomic position. Canceling a window aborts its reads together and
+leaves the handles available for the next selection.
+
+BigWig and FigWig now share handle storage and the same open, read and
+cancel messages. Only open needs a format tag. Concurrent opens share
+one reader initialization promise. The transport leaves the request
+and result types to the reader, so BigWig's choice to combine files
+does not require a future Tabix reader to combine them. No scheduler
+changes. Net growth was 67 physical production lines, including two
+in the BigWig files. Removing worker support for BigWig would leave
+the same window code available locally.
+
+In Chrome the ES bundle opened 24 local ENCODE H3K27ac files in one
+worker and requested 12 distinct scales at the overview. All 16,817
+overview rows and 165,083 detail rows matched local execution. The
+detail mixed 14 summarized files and 10 raw files. Reversing the file
+order, narrowing to eight and then two files, and restoring all 24
+needed no further opens. The demo and data remain outside the repo.
+
+All 239 focused tests passed, including cancellation during a selection
+change, skipped opens, empty selection, metadata and file labels across
+chromosomes. Core types, changed JavaScript lint, dependency rules, ES
+and schema builds, minimal bundle and release checks passed.
+
+A filter shared the worker and returned the expected 16,817 rows. That
+run also confirmed the remaining round trip through the host. Checkpoint
+10d should keep the accepted raw window in the worker and send it to the
+host only when a consumer needs it.

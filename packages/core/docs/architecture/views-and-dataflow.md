@@ -151,13 +151,18 @@ first transform, branch leaves and intermediate outputs needed by other
 regions, generated transforms or collectors. Guides, generated operations
 and final collectors remain local.
 
-A FigWig owner can place its reader alone or share the same worker with
-its transforms. IntervalUrlSource retains descriptor identity and window
-acceptance. The reader keeps open files and a per-source bin cache.
-Window requests use ordered handle IDs. Aborting a request leaves file
-opens intact. Disposal terminates the dedicated worker and rejects its
-outstanding calls. A packed window currently follows the usual local
-publication path before any table dispatch. Other loaders remain local.
+BigWig and FigWig owners can place a reader alone or share the same
+worker with their transforms. IntervalUrlSource retains descriptor
+identity and window acceptance. The [reader](../../src/data/sources/lazy/windowReader.js)
+retains open files and returns header facts with an ID per handle.
+BigWig chooses a common window from the per-file zoom levels and requests
+the handles in descriptor order. The worker packs features by region and
+then by file. FigWig retains a per-source bin cache.
+
+Aborting a request leaves files open. Disposal terminates the dedicated
+worker and rejects outstanding calls. A packed window currently follows
+the usual local publication path before any table dispatch. Other loaders
+remain local.
 
 The [table client](../../src/data/worker/tableClient.js) creates one worker
 on first dispatch using the embedder's factory or the ES bundle default.

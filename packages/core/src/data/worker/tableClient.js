@@ -21,7 +21,7 @@ export function placeWorker(binding, region, { workerFactory, report, owner }) {
     const { source } = region;
     const reader =
         source &&
-        createReaderClient((message) =>
+        createReaderClient(source.windowReader, (message) =>
             (worker ??= createWorker()).postMessage(message)
         );
     if (source) source.windowReader = reader.instance;
