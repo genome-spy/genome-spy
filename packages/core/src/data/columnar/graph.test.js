@@ -240,8 +240,8 @@ test("continuous brush changes publish progress and run only the latest waiting 
     expect(graph.read(result).status).toBe("pending");
     const move = (/** @type {number} */ x) =>
         graph.settle({ parameters: new Map([[brush, x]]) });
-    expect(move(2).work.get(output)).toEqual({ pending: 2 });
-    expect(move(3).work.get(output)).toEqual({ pending: 2 });
+    expect(move(2).work).toBeUndefined();
+    expect(move(3).work).toBeUndefined();
 
     // Include a gesture in the same pass as the first completion.
     const next = graph
@@ -266,7 +266,7 @@ test("continuous brush changes publish progress and run only the latest waiting 
     const done = graph.settle({
         completions: reply(output, last, input(50)),
     });
-    expect(done.work.get(output)).toEqual({ pending: 0 });
+    expect(done.work.get(output)).toBeNull();
     expect(value()).toBe(50);
 
     // A duplicate late message cannot move the count backwards.
@@ -425,9 +425,7 @@ test("a stopped runner fails its branch without stranding the queue or blocking 
         graph
             .settle({ completions: new Map([[output, { fatal }]]) })
             .work.get(output)
-    ).toEqual({
-        pending: 0,
-    });
+    ).toBeNull();
     const after = graph.settle({
         sources: new Map([[source, input(3)]]),
         completions: reply(output, request, input(10)),

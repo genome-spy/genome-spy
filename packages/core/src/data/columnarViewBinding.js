@@ -138,7 +138,7 @@ export default class ColumnarViewBinding {
     /** @type {Map<ColumnarReadout, PromiseWithResolvers<void> & { attaching: boolean }>} */
     #initialWorkerWaits = new Map();
 
-    /** @type {Map<Handle, {onWorkChange: (change: import("./columnar/graph.js").WorkChange) => void, onError: (error: unknown) => void}>} */
+    /** @type {Map<Handle, {dispatch: (job: import("./columnar/graph.js").Dispatch) => void, onError: (error: unknown) => void}>} */
     #deferred = new Map();
 
     /** @type {Map<Handle, import("./columnar/graph.js").Completion> | undefined} */
@@ -205,10 +205,10 @@ export default class ColumnarViewBinding {
     /**
      * @internal
      * @param {import("./columnar/deferredRegion.js").Region} region
-     * @param {(change: import("./columnar/graph.js").WorkChange) => void} onWorkChange
+     * @param {(job: import("./columnar/graph.js").Dispatch) => void} dispatch
      * @param {(error: unknown) => void} onError
      */
-    defer(region, onWorkChange, onError) {
+    defer(region, dispatch, onError) {
         const plan = this.#graph.defer(region);
         // Each export now depends on the side inputs of its siblings too.
         if (plan.sideCount)
@@ -223,7 +223,7 @@ export default class ColumnarViewBinding {
 
         // Work is dispatched by the first export. An error can originate
         // at any transform, including a shared, unexported ancestor.
-        const callbacks = { onWorkChange, onError };
+        const callbacks = { dispatch, onError };
         for (const { handle } of plan.steps)
             this.#deferred.set(handle, callbacks);
         return {
@@ -1094,9 +1094,10 @@ export default class ColumnarViewBinding {
             }
         }
         if (result.work) {
-            for (const [output, change] of result.work) {
+            for (const [output, job] of result.work) {
+                if (!job) continue;
                 try {
-                    this.#deferred.get(output).onWorkChange(change);
+                    this.#deferred.get(output).dispatch(job);
                 } catch (fatal) {
                     // A failed send must not abort publication of synchronous siblings.
                     (this.#completions ??= new Map()).set(output, { fatal });
@@ -1154,8 +1155,8 @@ export default class ColumnarViewBinding {
         }
         if (!work || !this.#workerLoads.size) return loads;
 
-        for (const [output, change] of work) {
-            if (change.pending) continue;
+        for (const [output, job] of work) {
+            if (job) continue;
             const inputs = this.#workerLoads.get(output);
             if (!inputs) continue;
             const reply = completions?.get(output);

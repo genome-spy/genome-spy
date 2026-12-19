@@ -70,7 +70,7 @@ export default class DeferredWork {
             this.stopped = true;
             this.#active = this.#latest = this.#reply = undefined;
             this.#results.fill(failed(this.output, completion.fatal, revision));
-            return { pending: 0 };
+            return null;
         }
         if (this.#active === completion.request)
             this.#reply = completion.outcome;
@@ -116,25 +116,21 @@ export default class DeferredWork {
         }
 
         const next = this.#latest;
-        if (!this.#reply && latest === next) return;
         const active = this.#active;
         if (this.#reply) {
             this.#accept(active, this.#reply, revision);
             this.#active = this.#reply = undefined;
+        } else if (active || latest === next) {
+            // A running job needs no message when the waiting input changes.
+            return;
         }
 
-        const start = !this.#active && next !== active ? next : undefined;
-        if (start) this.#active = start;
-        const waiting = next && next !== this.#active;
-
-        // The next demand can predate this reply. Acknowledge only what
-        // survived acceptance, in fixed output order, at actual dispatch.
+        if (!next || next === active) return null;
+        this.#active = next;
+        // Queued demand can predate acceptance of the preceding reply.
         return {
-            start,
-            accepted: start
-                ? this.#results.map((result) => result.workerRevision)
-                : undefined,
-            pending: this.#active ? (waiting ? 2 : 1) : 0,
+            start: next,
+            accepted: this.#results.map((result) => result.workerRevision),
         };
     }
 

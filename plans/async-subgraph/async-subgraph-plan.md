@@ -1060,3 +1060,9 @@ filter replies, and shared graph. Leave the independent interval retry fix.
 Verify full unit coverage, types, lint, dependency rules, packaging and
 both renderers. Record size and remaining limitations in the journal.
 Commit `refactor(core): remove experimental worker placement paths`.
+
+## Checkpoint 10. Run interval data sources in workers
+
+See the [source investigation and implementation checkpoints](sources.md).
+Pause after the FigWig execution probe. Source and transform co-location
+and a second reader are now integration requirements. GPU buffers can wait.

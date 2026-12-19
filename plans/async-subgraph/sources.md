@@ -1,0 +1,111 @@
+# Worker-resident interval sources
+
+Continue the [async subgraph plan](async-subgraph-plan.md) after checkpoint
+9b. Keep the feature experimental. Do not merge before a source and its
+downstream transforms can share a worker without bringing the input table
+through the host. GPU buffers and final collectors remain local.
+
+## Decisions to test
+
+The [binding](../../packages/core/src/data/columnarViewBinding.js) creates
+sources before it places transforms. The source owns a view, resolution,
+listeners, parameter expressions and loading state. Keep those on the host.
+[IntervalUrlSource](../../packages/core/src/data/sources/lazy/intervalUrlSource.js)
+already normalizes URLs, handles skipped descriptors, invalidates coverage,
+debounces requests, discards aborted results and disposes pending handles.
+Keep one implementation of those rules. The unit of remote execution is a
+read against a retained reader, with a window described by plain values.
+
+For FigWig, open a reader and keep the bin cache beside it. Return small
+header facts for host planning. Resolve parameters and chromosome spans
+on the host. Run track selection, batched reads, aggregation, clipping and
+packing together. Do not clone reader objects, closures, progress callbacks
+or live signals. A window plan can cross a message channel. Its executor
+gets a local signal and progress hooks. A local call uses the same executor.
+Keep one cache budget per source. Exercise A to B to A URL changes
+with identical coordinates because cached bins do not include a reader key. Preserve exact and
+summary mode, missing values, finite zero, track order and descriptor fields.
+
+The host owns visible coverage and metadata. FigWig can publish a second,
+larger window from background work. Keep checks for cancellation, current
+resolution, active window identity, visibility and domain coverage at
+publication. A failed prefetch does not poison foreground status. A failed
+read is retryable. Reader lifetime extends beyond any individual read.
+
+The [BAM lab](journal.md#checkpoint-9b-separate-the-lab-from-integration)
+demonstrated why accepting a read and using it in a computation are
+separate. A late read must never overwrite a resident input still used
+by a parameter update. Use one ordered channel per region. Bind a job to
+the accepted window identity and retain the prior window until replacement
+is accepted or the source closes. Preserve the existing graph scheduler.
+Do not pass a fake empty table to graph consumers or invent a parallel
+renderer readout. An empty successful window is real data.
+
+## Checkpoints
+
+### 10a. Simplify the existing worker dispatch
+
+Keep the active job and replaceable queued demand private to DeferredWork.
+The binding needs a dispatch or an idle transition for URL attribution.
+Do not announce each replacement of the queued request. Check the brush,
+suspension, transport failure, nested lookup, current URL failures and
+unchanged exports. No public changes.
+`refactor(core): keep queued worker demand inside the scheduler`
+
+### 10b. Prove the FigWig execution boundary before adding a protocol
+
+Extract one view-independent execution path shared with the existing
+FigWig source. Run existing loader tests and a worker probe using actual
+data, comparing columns, summaries, cache reuse, bytes and a downstream
+reduction. Measure repeated requests separately from opening. Check that
+the worker import does not register a source or pull in the view hierarchy.
+Keep large inputs and temporary probes out of the repository. Record the
+evidence and pause to review the boundary before wiring placement.
+`refactor(core): separate FigWig window execution from viewport demand`
+
+### 10c. Place a source through the view grammar
+
+Allow `execution: "worker"` on a view owning a FigWig source, including
+a view with no authored transforms. Preserve existing behavior for other
+sources with worker transforms. Keep axis data local. Reject unsupported
+ownership combinations clearly before I/O. Use the existing worker factory
+and lazy module loading. Start with one owner, one reader session and one
+worker. Bind placement before source activation. Keep synchronous paths
+free of worker message handling. Test current and aborted results, URL
+replacement, failure, progress, prefetch, disposal and a hidden first show.
+Update grammar guidance and the existing changeset. Demonstrate zooming,
+panning and track changes with a real source.
+`feat(core): execute FigWig window reads in a view worker`
+
+### 10d. Keep the raw table with the worker graph
+
+A worker source supplies the retained graph directly. A raw consumer is
+an ordinary eligible export. Activate it only on external demand, using
+the same slots as derived outputs. The runner already assigns the
+input slot zero. Preserve file provenance and loaded domain. A compact
+filter reply needs a local backing table. Return a self-contained result
+when the input is resident. Verify source-only, aggregate-only,
+a late raw reader and a nested worker. Inspect messages in both directions
+and compare to local rows. Exercise A to B to A navigation, changing
+parameters during a read, removal, failure and retry. Preserve host
+coverage, source metadata and strict readout freshness. Document ownership
+and the rollback point. Stop if this needs a second scheduler or a second
+dataflow engine.
+`feat(core): retain source windows alongside worker transforms`
+
+### 10e. Apply the same mechanism to BAM before integration
+
+Reuse the reader lifetime and request channel with BAM's index, chromosome
+mapping, field projection and packing. Compare a local pileup and the
+private long-read case. Check lazy imports and decompression concurrency.
+Avoid importing the lab's private handles or its custom placement API.
+Document supported operators separately from supported sources.
+`feat(core): run BAM window processing in source workers`
+
+For the integration decision compare CPU time on the host, long frames,
+transfer volume, retained memory and time to the current result. Check
+App sample visibility and grouping, restored selections, both renderers,
+browser ES, source bundlers, no new UMD requirement, full tests and release
+checks. Revisit shared sources, unsupported transforms and cancellation
+granularity explicitly. Revert the placement adapter if needed while
+retaining the independent readers and existing table workers.

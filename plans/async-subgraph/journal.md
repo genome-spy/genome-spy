@@ -1881,3 +1881,17 @@ Core build, release checks and a packed TypeScript consumer. In Chrome,
 same-origin and cross-origin ES embeds both uploaded the input once.
 A late reader received rows 0 and 1 while the count was reused. The next
 cutoff returned rows 0, 1 and 2 and a count of 3.
+
+## Checkpoint 10a. Simplify dispatch before adding readers
+
+See the [source plan](sources.md). Replacing a queued request no longer
+allocates a work record or invokes a transport callback. The graph emits
+a dispatch with accepted revisions or an idle transition. The latter
+releases URL load attribution on completion, invalidation and failure.
+The one-running, latest-waiting policy and display progress are unchanged.
+All 137 focused tests passed, with Core types and changed-file lint.
+
+The plan review identified two constraints. Keep the bin cache budget per
+source even though handles are retained by descriptor. A compact filter
+reply depends on host storage, so a filter over a worker-only input needs
+a self-contained result. Test both before integration.

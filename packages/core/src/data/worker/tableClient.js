@@ -43,9 +43,8 @@ export function placeTableWorker(
         }
     }
 
-    /** @param {import("../columnar/graph.js").WorkChange} change */
+    /** @param {import("../columnar/graph.js").Dispatch} job */
     function run({ start, accepted }) {
-        if (!start) return;
         active = start;
         const { input, parameters, sides } = start;
         const sendTable = input.revision !== sentRevision;

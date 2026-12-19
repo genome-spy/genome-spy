@@ -28,7 +28,9 @@ import { snapshot } from "./collector.js";
 /** @typedef {ExportResult | {status:"failed", error:unknown} | {status:"batch", results: readonly ExportResult[]}} Outcome */
 /** @typedef {{request: DeferredRequest, outcome: Outcome} | {fatal: unknown}} Completion */
 /** @typedef {readonly (number | undefined)[]} AcceptedRevisions */
-/** @typedef {{start?: DeferredRequest, accepted?:AcceptedRevisions, pending: number}} WorkChange */
+/** @typedef {{start: DeferredRequest, accepted: AcceptedRevisions}} Dispatch */
+/** An entry dispatches a job or marks the region idle. Queued demand stays internal.
+ * @typedef {Dispatch | null} WorkChange */
 /** @typedef {Readonly<{progress?: ReadonlyMap<Handle, boolean>, work?: ReadonlyMap<Handle, WorkChange>, collectors: ReadonlyMap<Handle, CollectorState>, values: ReadonlyMap<Handle, ValueState>, replays: ReadonlyMap<Handle, number | null>}>} Settlement */
 /** @typedef {{kind: "source", result: Result}} Source */
 /** @typedef {{value: unknown}} ParameterValue */
@@ -422,7 +424,8 @@ export class Graph {
                 )
                     continue;
                 const change = node.boundary.complete(completion, revision);
-                if (change) (evaluation.work ??= new Map()).set(output, change);
+                if (change !== undefined)
+                    (evaluation.work ??= new Map()).set(output, change);
             }
         }
 
@@ -586,7 +589,7 @@ export class Graph {
                 this.#parameters,
                 evaluation.revision
             );
-            if (change)
+            if (change !== undefined)
                 (evaluation.work ??= new Map()).set(boundary.output, change);
         }
 
