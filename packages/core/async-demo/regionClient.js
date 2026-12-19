@@ -2,7 +2,8 @@
 import { createSession } from "./workerSession.js";
 import { WorkerBamSource } from "./workerBamSource.js";
 import { mapBlocks } from "../src/data/columnar/block.js";
-import { workerRecipe, cigarRegion, pileupRegion } from "./region.js";
+import { workerRecipe } from "../src/data/worker/region.js";
+import { cigarRegion, pileupRegion } from "./region.js";
 import { projections } from "./bamPileupSpec.js";
 import { unpack } from "./pileupColumns.js";
 

@@ -1,5 +1,5 @@
 import { handleBam, residentTable } from "./readerWorker.js";
-import { buildRunner } from "./region.js";
+import { buildRunner } from "../src/data/worker/region.js";
 import { createPileupOperator } from "./pileupOperator.js";
 import { packRegion } from "./pileupColumns.js";
 

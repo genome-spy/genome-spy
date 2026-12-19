@@ -78,7 +78,7 @@ npm exec -w @genome-spy/core -- vite async-demo --config vite.config.js --port 5
 
 The [page](../../packages/core/async-demo/main.js) selects the span on
 `dataFlowBuilt`. A
-[module worker](../../packages/core/async-demo/tableWorker.js) owns the filter
+[module worker](../../packages/core/src/worker.js) owns the filter
 and aggregate. The demo has its own Vite root so the page and worker stay
 outside the published Core package.
 
@@ -744,7 +744,7 @@ synchronous controls. Keep the resident pileup as the other consumer.
 
 - Keep placement and publication policy in each demo. Derive the worker
   recipe from ColumnarViewBinding.defer in all count placements. Use
-  [the same runner](../../packages/core/async-demo/region.js) as the
+  [the same runner](../../packages/core/src/data/worker/region.js) as the
   pileup to bind inputs, reconstruct operators, settle and read outputs.
   Remove the manually rebuilt count graph. Resolve the histogram span
   by its endpoints without transcribing intermediate operations.
@@ -809,7 +809,7 @@ selection-index transfers for the two partial count placements.
   to accept a bound recipe, values and changed primary and side tables by slot.
   Install one region per worker. Use ordinary structured clone for cloneable
   tables. Never detach published buffers. Dispose with the owning view.
-- Use the [bound runner](../../packages/core/async-demo/region.js) and native
+- Use the [bound runner](../../packages/core/src/data/worker/region.js) and native
   operators for direct lookup, formula, expression and interval filters, bin,
   publish and aggregate. Keep the supported set explicit. Reject unsupported
   operations. Avoid pulling BAM, views or renderers into the module. Leave

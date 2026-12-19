@@ -205,6 +205,17 @@ try {
     }
 
     const productionBundleSources = readAllOutputSources(productionOutput);
+    const workerEntry =
+        /\/core\/src\/(?:browser|worker|data\/worker\/tableRunner)\.js(?:\?|$)/;
+    const workerSource = minimalBundleSources
+        .concat(productionBundleSources)
+        .find((source) => workerEntry.test(source));
+    if (workerSource) {
+        throw new Error(
+            "Unexpected dataflow worker in a source bundle: " + workerSource
+        );
+    }
+
     for (const { entry, staticSources, bundleSources } of [
         {
             entry: "Production",

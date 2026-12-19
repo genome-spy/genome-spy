@@ -29,7 +29,7 @@ export function salesSpec(size, minimum, sale, byQuantity = false) {
         quantity: 1 + (Math.floor(i / departments.length) % 5),
         day: days[weekdays[Math.floor(i / cycle) % weekdays.length]],
     }));
-    /** @type {import("./region.js").Spec[]} */
+    /** @type {import("../src/data/worker/region.js").Spec[]} */
     const pricing = [
         {
             type: "lookup",

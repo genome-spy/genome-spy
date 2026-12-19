@@ -1,4 +1,5 @@
 /* global document, URLSearchParams, location */
+import { workerFactory } from "./workerFactory.js";
 import { GenomeSpy, icon, favIcon } from "../src/index.js";
 import { createTopLevelDatasetApi } from "../src/view/viewMutationApi.js";
 import { salesSpec, priceList, salesRegion } from "./sales.js";
@@ -37,6 +38,7 @@ class SalesDemo extends GenomeSpy {
         if (type === "dataFlowBuilt" && mode.value === "worker") {
             const binding = this.viewRoot.context.columnarBinding;
             placeTableWorker(binding, salesRegion(binding, byQuantity), {
+                workerFactory,
                 report,
                 delay: () => (delay.checked ? 500 : 0),
                 onWork(_, orders, lists) {

@@ -1,4 +1,5 @@
 /* global document, fetch, structuredClone, queueMicrotask */
+import { workerFactory } from "./workerFactory.js";
 import { GenomeSpy, icon, favIcon, intervalSelection } from "../src/index.js";
 import { endpoint, placeTableWorker } from "./spanWorker.js";
 import { createViewMutationApi } from "../src/view/viewMutationApi.js";
@@ -206,6 +207,7 @@ function connect(root) {
                           owner: view,
                           delay: () =>
                               id === "depth" ? delay.valueAsNumber : 0,
+                          workerFactory,
                           report,
                           publish: finish,
                           onWork(_, count) {
@@ -238,6 +240,7 @@ function connect(root) {
     if (shared) {
         sharedOutput = placeTableWorker(binding, histogramRegion(binding), {
             delay: () => delay.valueAsNumber,
+            workerFactory,
             report,
             onWork({ start }, count) {
                 if (!start) return;

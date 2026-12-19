@@ -911,7 +911,7 @@ insert it again. The layer rejoins the retained result with one table
 upload. Compare the distributions with Synchronous.
 
 **What converged.** The hand-built count graph is gone. The brush and
-native BAM demos use the same [workerRecipe and buildRunner](../../packages/core/async-demo/region.js)
+native BAM demos use the same [workerRecipe and buildRunner](../../packages/core/src/data/worker/region.js)
 for graph topology, scoped parameter slots, operator installation,
 settlement and ordered exports. The histogram chooses only the first
 shared bin and the two reductions. The actual recipe captured two bins,
@@ -920,7 +920,7 @@ No Core or grammar change was needed.
 
 One important detail surfaced. An operator's diagnostic name can include
 the published dataset. Use the authored transform type and let the worker
-factory check support. The [interval filter factory](../../packages/core/async-demo/tableRunner.js)
+factory check support. The [interval filter factory](../../packages/core/src/data/worker/tableRunner.js)
 uses the initial selection in the filter's bound slot to compile the
 expression. Subsequent requests change values without reinstalling it.
 
@@ -1026,7 +1026,7 @@ owns dispatch, completion, disposal and failures. The example uses its
 optional counters and delay. It contains no worker entry, serialization,
 message handling or manual settlement. The previous count worker and
 brush-only factory are gone. The count placements and all histogram modes
-use the same [table worker](../../packages/core/async-demo/tableWorker.js).
+use the same [table worker](../../packages/core/src/worker.js).
 Pairing two independent workers remains a histogram host policy.
 
 **Evidence.** In Chrome all grouped rows matched synchronous Core in eight
@@ -1042,7 +1042,7 @@ first and last jobs.
 A duplicate lookup key failed one computation. Both totals cleared and the
 next valid list restored them using the same installed graph. Independent
 review also caught duplicate transmission of inline lookup rows. The
-[recipe](../../packages/core/async-demo/region.js) now retains only the match
+[recipe](../../packages/core/src/data/worker/region.js) now retains only the match
 options and self-lookup flag. A two-lookup test checks separate slots and
 the absence of source declarations. Both brush demos still matched their
 synchronous controls. Shared layer edits kept one table upload. The
@@ -1092,7 +1092,7 @@ changes, even when its value is unchanged.
 
 ## Checkpoint 3e.4. One settlement with independent outcomes
 
-**Change.** The [region runner](../../packages/core/async-demo/region.js)
+**Change.** The [region runner](../../packages/core/src/data/worker/region.js)
 reads every export from the worker graph. Each carries either a successful
 result or an error with the failing transform’s recipe slot. The host resolves
 the slot to the original graph handle. [DeferredWork](../../packages/core/src/data/columnar/deferredWork.js)
@@ -1182,7 +1182,7 @@ handles. Test a minimal packaged consumer before committing to a public API.
 from 20 onward. We sent the results through a Node `MessageChannel` and
 compared column and buffer identities on receipt.
 
-- The [table worker](../../packages/core/async-demo/tableRunner.js) returned
+- The [table worker](../../packages/core/src/data/worker/tableRunner.js) returned
   both tables in one message. They shared one cloned column and backing
   buffer, with selection vectors `[0, 1, 2]` and `[1, 2, 3]`. The sender
   retained the original. Sending the same reply again created another copy.
@@ -1194,7 +1194,7 @@ compared column and buffer identities on receipt.
 
 **Open question.** Can we reduce repeated transfers while keeping final
 view collectors and synchronous lookup of picked rows on the host? The
-[filter-only demo](../../packages/core/async-demo/selection.js) already
+[filter-only demo](../../packages/core/src/data/worker/selection.js) already
 reuses host columns by returning row indices. Compare that approach with
 compact projections on real workloads before moving final collectors.
 Measure bytes sent, retained memory and processing time. Sparse selections
@@ -1209,3 +1209,50 @@ access to remote-only rows should fail immediately with a clear error so
 callers can distinguish unavailable data from a missing row.
 
 Defer a broader API until another consumer needs it.
+
+## Checkpoint 4a. Distribute the table worker
+
+**Decision.** Separate worker creation from placement. The lab passes a
+factory to the same host adapter for the count, histogram and sales demos.
+The [entry](../../packages/core/src/worker.js), table processor, selection
+transport and bound graph runner now ship in Core. BAM still supplies its
+own worker and operators. The synthetic delay stays in the lab. No view
+grammar or public placement hook changed.
+
+**Packed experiment.** Installed the tarball outside the repository. Ran
+the [consumer check](worker.md#packed-consumer-check) in Chrome under
+nested paths, using the original 17 numeric rows. Every case returned
+3, 16, 0 and 17 for Initial, Wide, No matches and Clear.
+
+| Consumer | Worker result |
+| --- | --- |
+| Direct ES, same origin | One module worker relative to the bundle |
+| Direct ES, second origin | One blob worker importing the remote module |
+| Vite 8.3.5 dev and production | Application-owned worker entry |
+| webpack 5.101.3 production | Application-owned entry with a split dependency chunk |
+| Vite dev and production, webpack production without the factory | No worker started or emitted |
+| UMD | Synchronous, no factory |
+
+**Cost and failures.** The ES worker asset was 151,838 bytes, about 54 kB
+gzipped. Importing the browser module alone fetched no worker. The first
+build incorrectly requested the asset from the site root. A relative Vite
+base fixed both nested and cross-origin cases. Blocking the asset reported
+an error and terminated the worker once. Switching to synchronous execution
+restored the initial count. Normal disposal also terminated each instance
+once. webpack needed the usual SVG and WebP handling and warned about the
+existing renderer's dynamic import in both builds.
+
+**Review and verification.** Guard the side-effect import before assigning
+message handlers on an application page. Generate browser declarations
+from the ES wrapper and omit its Vite-specific source from the archive.
+A separate TypeScript consumer resolved the browser factory and worker
+entry and rejected the factory on the default entry. Core and lab
+type checks, lint on touched files, 216 focused tests, dependency checks,
+minimal bundle verification and release checks passed. The live lab also
+passed rapid brushing, editing histograms during work and changing the
+resident BAM filter.
+
+**Next review.** Keep the package boundary this small. For 4b, resolve
+view placement during binding and give the host the selected factory.
+Keep endpoint selection internal. Revisit the lab adapter's instrumentation
+and paired publication only where a real placement needs them.

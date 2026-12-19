@@ -1,4 +1,4 @@
-/** @typedef {import("../src/data/columnar/block.js").Table} Table */
+/** @typedef {import("../columnar/block.js").Table} Table */
 /** @typedef {(Uint32Array | undefined)[][]} Selections */
 
 /**

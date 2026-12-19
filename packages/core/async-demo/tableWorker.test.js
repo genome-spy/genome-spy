@@ -5,7 +5,7 @@ import {
 } from "../src/genomeSpy/headlessBootstrap.js";
 import { intervalSelection } from "../src/selection/index.js";
 import { createTopLevelDatasetApi } from "../src/view/viewMutationApi.js";
-import { createTableProcessor } from "./tableRunner.js";
+import { createTableProcessor } from "../src/data/worker/tableRunner.js";
 import { endpoint, placeTableWorker } from "./spanWorker.js";
 import { salesSpec, priceList, salesRegion } from "./sales.js";
 import { histogramRegion, shareSelection } from "./retainedHistograms.js";
@@ -18,42 +18,42 @@ import original from "../../../examples/core/vertical-tracks/marginal-histograms
  * @param {(binding:import("./region.js").Binding)=>import("./region.js").Span} [region]
  */
 async function setup(spec, region) {
-    /** @type {import("./tableRunner.js").TableInput[]} */
+    /** @type {import("../src/data/worker/tableRunner.js").TableInput[]} */
     const sent = [];
     /** @type {(() => void)[]} */
     const replies = [];
     const terminate = vi.fn();
-    vi.stubGlobal(
-        "Worker",
-        class {
-            compute = createTableProcessor();
-            terminate = terminate;
+    class TestWorker {
+        compute = createTableProcessor();
+        terminate = terminate;
 
-            /** @type {(event:{data:unknown})=>void} */
-            onmessage;
+        /** @type {(event:{data:unknown})=>void} */
+        onmessage;
 
-            /** @param {import("./tableRunner.js").TableInput} message @param {ArrayBuffer[]} transfer */
-            postMessage(message, transfer) {
-                const job = globalThis.structuredClone(message, { transfer });
-                sent.push(job);
-                const result = this.compute(job);
-                const data = globalThis.structuredClone(result, {
-                    transfer: result.transfer,
-                });
-                replies.push(() => this.onmessage({ data }));
-            }
+        /** @param {import("../src/data/worker/tableRunner.js").TableInput} message @param {ArrayBuffer[]} transfer */
+        postMessage(message, transfer) {
+            const job = globalThis.structuredClone(message, { transfer });
+            sent.push(job);
+            const result = this.compute(job);
+            const data = globalThis.structuredClone(result, {
+                transfer: result.transfer,
+            });
+            replies.push(() => this.onmessage({ data }));
         }
-    );
-    onTestFinished(() => {
-        vi.unstubAllGlobals();
-    });
+    }
+    const workerFactory = () =>
+        /** @type {Worker} */ (/** @type {unknown} */ (new TestWorker()));
     const context = createHeadlessViewContext();
     const report = vi.fn();
     const { view } = await createHeadlessEngine(spec, {
         context,
         onDataFlowBuilt() {
             const binding = context.columnarBinding;
-            if (region) placeTableWorker(binding, region(binding), { report });
+            if (region)
+                placeTableWorker(binding, region(binding), {
+                    workerFactory,
+                    report,
+                });
         },
     });
     onTestFinished(() => view.disposeSubtree());

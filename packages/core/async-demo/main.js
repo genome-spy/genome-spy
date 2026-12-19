@@ -1,4 +1,5 @@
 /* global document, fetch, structuredClone */
+import { workerFactory } from "./workerFactory.js";
 import { GenomeSpy, intervalSelection, icon, favIcon } from "../src/index.js";
 import { endpoint, placeTableWorker } from "./spanWorker.js";
 
@@ -47,6 +48,7 @@ function startWorker(binding) {
         },
         {
             owner: view,
+            workerFactory,
             report,
             delay: () => delay.valueAsNumber,
             onWork(change, uploads) {

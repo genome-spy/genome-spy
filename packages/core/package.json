@@ -14,6 +14,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.js",
+    "./worker": "./src/worker.js",
     "./minimal": "./src/minimal.js",
     "./full": "./src/full.js",
     "./search": "./src/search.js",
@@ -24,6 +25,7 @@
     "./rendering/svg.js": "./src/rendering/registerSvg.js",
     "./rendering/webgl.js": "./src/rendering/registerWebGL.js",
     "./browser": {
+      "types": "./dist/src/browser.d.ts",
       "import": "./dist/bundle/index.es.js",
       "default": "./dist/bundle/index.js"
     },
@@ -48,7 +50,7 @@
     "smoke:examples": "node scripts/captureScreenshots.mjs --all --check",
     "smoke:examples:webgpu": "node scripts/runWebGpuExamples.mjs --all",
     "verify:bundle:minimal": "node scripts/verifyMinimalBundle.mjs",
-    "build": "rm -rf dist && mkdir -p dist && node scripts/build.mjs && vite build && npm run build:schema && npm run build:typings",
+    "build": "rm -rf dist && mkdir -p dist && node scripts/build.mjs && vite build --mode umd && vite build && npm run build:schema && npm run build:typings",
     "test:tsc": "tsc -p tsconfig.json --noEmit",
     "test:browser": "playwright test --config playwright.config.js",
     "build:schema": "mkdir -p dist && node ../../scripts/generateSpecSchema.mjs core > dist/schema.json && ts-json-schema-generator --path 'src/types/transformData.d.ts' --type TransformDataOptions > dist/transform-data-schema.json",

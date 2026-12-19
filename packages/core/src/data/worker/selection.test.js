@@ -1,11 +1,11 @@
 import { expect, test } from "vitest";
-import { materializeRows } from "../src/data/columnar/block.js";
-import { createFilter } from "../src/data/columnar/transforms/filter.js";
-import { compileExpression } from "../src/paramRuntime/expressionCompiler.js";
+import { materializeRows } from "../columnar/block.js";
+import { createFilter } from "../columnar/transforms/filter.js";
+import { compileExpression } from "../../paramRuntime/expressionCompiler.js";
 import { applySelection, packSelection } from "./selection.js";
 
 test("transferring a filter result preserves physical row order and leaves the input reusable", () => {
-    /** @type {import("../src/data/columnar/block.js").Table} */
+    /** @type {import("../columnar/block.js").Table} */
     const base = [
         {
             key: null,

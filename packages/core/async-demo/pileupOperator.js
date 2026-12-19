@@ -3,7 +3,7 @@ import { compileExpression } from "../src/paramRuntime/expressionCompiler.js";
 
 /** Only transforms authored by this fixture. Generated coordinate and
  * picking operators remain in the normal host view binding.
- * @param {import("./region.js").WorkerSpec} spec
+ * @param {import("../src/data/worker/region.js").WorkerSpec} spec
  * @returns {import("../src/data/columnar/graph.js").Operator}
  */
 export function createPileupOperator(spec) {

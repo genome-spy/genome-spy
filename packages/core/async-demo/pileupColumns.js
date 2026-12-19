@@ -1,6 +1,6 @@
 import { physicalIndex, rowCount } from "../src/data/columnar/block.js";
 import { bindField } from "../src/data/columnar/fields.js";
-import { tableResult } from "./region.js";
+import { tableResult } from "../src/data/worker/region.js";
 
 // These fields are nonnegative integers. Dictionary-code the other columns,
 // including nullable quality and tag fields, to preserve null and undefined.
@@ -71,7 +71,7 @@ export function unpack({ length, columns, labels }) {
 }
 
 /** Only transfer newly projected columns. The worker graph retains its inputs and results.
- * @param {import("./region.js").Export[]} results
+ * @param {import("../src/data/worker/region.js").Export[]} results
  * @param {string[][] | undefined} fields
  */
 export function packRegion(results, fields) {

@@ -9,7 +9,8 @@ import {
     awaitSubtreeLazyReady,
     isSubtreeLazyReady,
 } from "../src/view/dataReadiness.js";
-import { buildRunner, cigarRegion, delayRegion } from "./region.js";
+import { buildRunner } from "../src/data/worker/region.js";
+import { cigarRegion, delayRegion } from "./region.js";
 import { handleBam, residentTable } from "./readerWorker.js";
 import { placeRegion } from "./regionClient.js";
 import {

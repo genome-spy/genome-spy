@@ -5,12 +5,12 @@ import {
     createFormula,
     createPublish,
     createAggregate,
-} from "../src/data/columnar/index.js";
+} from "../columnar/index.js";
 import {
     isIntervalSelection,
     selectionFilterOptions,
-} from "../src/selection/selection.js";
-import { compileExpression } from "../src/paramRuntime/expressionCompiler.js";
+} from "../../selection/selection.js";
+import { compileExpression } from "../../paramRuntime/expressionCompiler.js";
 import { buildRunner, tableResult } from "./region.js";
 import { applySelection, packSelection } from "./selection.js";
 
@@ -38,7 +38,7 @@ function buildTableRunner(recipe, initial) {
                 // The first capture supplies the selection shape. Later invocations
                 // read the live value from this filter's own parameter slot.
                 const selection =
-                    /** @type {import("../src/types/selectionTypes.js").Selection} */ (
+                    /** @type {import("../../types/selectionTypes.js").Selection} */ (
                         initial[slots[spec.param]]
                     );
                 if (!isIntervalSelection(selection)) break;
@@ -52,8 +52,8 @@ function buildTableRunner(recipe, initial) {
     });
 }
 
-/** @typedef {import("../src/data/columnar/block.js").Table} Table */
-/** @typedef {{recipe?: ReturnType<typeof import("./region.js").workerRecipe>, table?: Table, sides: (Table | undefined)[], selections?: import("./selection.js").Selections, values:unknown[], returnSelection:boolean, delay:number}} TableInput */
+/** @typedef {import("../columnar/block.js").Table} Table */
+/** @typedef {{recipe?: ReturnType<typeof import("./region.js").workerRecipe>, table?: Table, sides: (Table | undefined)[], selections?: import("./selection.js").Selections, values:unknown[], returnSelection:boolean}} TableInput */
 
 /** One retained graph and its input columns per worker. */
 export function createTableProcessor() {

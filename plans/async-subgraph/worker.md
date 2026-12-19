@@ -11,7 +11,7 @@ and terminates the worker.
 
 Clone the underlying table once per publication. When only one operator runs in
 the worker, the
-[selection transport](../../packages/core/async-demo/selection.js) sends
+[selection transport](../../packages/core/src/data/worker/selection.js) sends
 physical row indices in facet and block order. Each transferred buffer owns a
 copy of the active indices. A missing vector means the entire physical block,
 while a zero-length vector means no rows. Reuse the receiving side's columns.
@@ -30,7 +30,7 @@ pruning for live edits, then window commands and packed transfers for BAM. Defer
 the package entry to checkpoint 4.
 
 **Checkpoint 3e.1.** The count, editable histograms and native pileup use
-[one recipe and runner](../../packages/core/async-demo/region.js). The host
+[one recipe and runner](../../packages/core/src/data/worker/region.js). The host
 chooses endpoints and Core resolves the paths and input slots. Each worker
 entry supplies its supported operator factory. The brush entry uses the
 first captured interval to compile the selection predicate. Later requests
@@ -44,7 +44,7 @@ records the comparison.
 **Checkpoint 3e.3.** For a supported span the common path is
 
 ```js
-placeTableWorker(binding, { first, last }, { report });
+placeTableWorker(binding, { first, last }, { workerFactory, report });
 ```
 
 The [host helper](../../packages/core/async-demo/spanWorker.js) takes existing
@@ -56,7 +56,7 @@ selects the root lookup and the two child aggregates. It requires no custom
 message handler. The histogram experiment also has an optional host callback
 for publishing a pair of independent worker replies together.
 
-The [table worker](../../packages/core/async-demo/tableWorker.js) receives
+The [table worker](../../packages/core/src/worker.js) receives
 the recipe once. Each job supplies current parameter values and any changed
 primary or side tables in their assigned slots. An omitted table means reuse
 the installed one. An empty table is a replacement. The recipe omits the
@@ -66,7 +66,7 @@ reads the primary input. A lone filter can return selection indices, and
 filter. All other results use structured clone. Only copies of selection
 indices are detached.
 
-The [factory](../../packages/core/async-demo/tableRunner.js) selects operators
+The [factory](../../packages/core/src/data/worker/tableRunner.js) selects operators
 at build time. It handles bin, lookup, formula, expression and interval
 filters, publish and aggregate. Operator installation errors stop the
 region. An operator execution error belongs to its request. Use only
@@ -280,3 +280,69 @@ then webpack 5, with and without the factory. Check worker boot, split chunks,
 module resolution, failure reporting and disposal. Keep the lab outside
 published source entries. Coordinate with [#827](https://github.com/genome-spy/genome-spy/issues/827)
 without making App packaging a prerequisite.
+
+## Reproduce checkpoint 4a
+
+The [count demo](../../packages/core/async-demo/main.js) still places the
+region during `dataFlowBuilt`. Its private adapter accepts a zero-argument
+factory. Each call creates a fresh dedicated worker. The adapter owns the
+handlers, retained inputs and termination. Both ends must use the same Core
+build. The message format is internal.
+
+For a source build, the application provides two small files. The first is
+[tableWorker.js](../../packages/core/async-demo/tableWorker.js).
+
+```js
+import "@genome-spy/core/worker";
+```
+
+The other is [workerFactory.js](../../packages/core/async-demo/workerFactory.js).
+Keep the URL expression inside the constructor so the bundler sees it.
+
+```js
+export function workerFactory() {
+    return new Worker(new URL("./tableWorker.js", import.meta.url), {
+        type: "module",
+    });
+}
+```
+
+For direct ES use, serve the entire `dist/bundle` directory and replace
+`workerFactory.js` with this re-export. Load Core from the same module.
+
+```js
+export { createDataflowWorker as workerFactory } from "./bundle/index.es.js";
+```
+
+A same-origin deployment uses the emitted module worker directly. With
+a CDN, the [factory](../../packages/core/src/browser.js) starts a small
+blob module that imports the worker from the bundle origin. The CDN must
+allow cross-origin module requests. A restrictive content security policy
+must allow that script origin and `blob:` workers. Host the files locally
+if that is unacceptable.
+
+### Packed consumer check
+
+1. From the repository root run `npm -w @genome-spy/core run build` and
+   `npm pack -w @genome-spy/core --pack-destination /tmp`. Install the
+   resulting tarball into an empty project outside this repository.
+2. Copy `index.html`, `style.css`, `main.js`, `spanWorker.js` and the two
+   source files above from `packages/core/async-demo`. In the copy, replace
+   `../src/index.js` with `@genome-spy/core` and `../src/data/` with
+   `@genome-spy/core/data/`. Serve the [spec](../../examples/docs/grammar/transform/filter/selection-predicate-filter.json)
+   and [CSV](../../examples/data/sincos.csv) under their original
+   `/examples/` paths or inline the spec and its 17 numeric rows.
+3. Try Vite dev and production with a nested base, then webpack 5 with
+   `main.js` as the entry, automatic public path and `asset/inline` for SVG
+   and WebP. Serve the HTML and CSS alongside webpack's output. Repeat
+   without importing the factory or adapter and select only synchronous
+   placement. Check the emitted chunks for the worker entry.
+4. For direct ES, bundle only the private `spanWorker.js` adapter as an ES
+   library. Use the browser re-export above and import Core in `main.js`
+   from `./bundle/index.es.js`. Repeat with both URLs pointing to a second
+   origin. For UMD, load `bundle/index.js` as a classic script and use
+   `genomeSpyEmbed` in the synchronous copy.
+5. Check the counts for Initial, Wide, No matches and Clear. Switch back to
+   synchronous placement and inspect termination. Block the worker script
+   in the network panel, reload and verify that the failure is visible and
+   switching to synchronous execution still works.

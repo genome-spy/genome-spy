@@ -68,6 +68,8 @@ export default shader;\n`;
 
 const shouldSkip = (file) =>
     /\.test\.js$|\.stories\.js$/.test(file) ||
+    // The ES wrapper uses a Vite-only worker URL. Ship its bundle and types.
+    file == "browser.js" ||
     file == "rendering/webgpu" ||
     file.startsWith("rendering/webgpu/");
 
