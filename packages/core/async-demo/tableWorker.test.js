@@ -800,6 +800,32 @@ test.each(["main", "worker"])(
     }
 );
 
+test("a rejected first worker computation restores the hidden view's visibility", async () => {
+    const { view, sent, reply } = await setup({
+        data: { values: [{ id: 1 }, { id: 1 }] },
+        layer: [
+            { mark: "point" },
+            {
+                name: "later",
+                visible: false,
+                execution: "worker",
+                transform: [selfLookup],
+                mark: "point",
+            },
+        ],
+    });
+    const api = createViewMutationApi({ viewRoot: view });
+    const { visibility } = api.get({ scope: [], view: "later" });
+    const rejected = expect(visibility.setOverride(true)).rejects.toThrow(
+        /Duplicate lookup key/
+    );
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    reply();
+    await rejected;
+    expect(visibility.override).toBeUndefined();
+    expect(visibility.locallyVisible).toBe(false);
+});
+
 test("rejecting an unexported first-show input leaves existing and new views usable", async () => {
     const { view, readout } = await setup({
         data: { values: [{ id: 1 }] },

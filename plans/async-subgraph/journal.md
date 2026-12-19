@@ -1559,3 +1559,59 @@ Prefer small summaries at the boundary. Keep named leaves available to
 future readers for now. If larger results matter, try skipping unchanged
 exports while preserving the previous local snapshot, then compare projection
 or compaction costs. There is no evidence here for a new transport or pool.
+
+## Checkpoint 5e. Integration decision
+
+**Offer fixed table regions as an experimental opt-in.** All three reviewers
+supported this scope after revisiting scheduling, App lifecycle and the
+planner. Keep one running job and the latest queued demand per region.
+Only current results can fail strict reads. Prefer small outputs. A worker
+can reduce computation on the main thread while increasing time spent
+copying data back. The embedding guide now explains that tradeoff and
+the limits on attaching new readers.
+
+Keep manual spans, selection inputs, paired replies and resident BAM in
+the lab. Keep final collectors local. Defer splitting one region across
+workers, remote reads and new transport formats. If repeated exports become
+the bottleneck, compare against the last revision the host accepted and
+include object-valued selections in the measurement.
+
+**What the review changed.** The original cases passed on replay. A new
+case failed when a hidden lookup rejected its first worker computation
+after binding marked the view initialized. Restore the previous override
+on a rejected transition to visible. The test and packed ES embed now
+both observe the duplicate-key rejection and a hidden view. Visibility
+rollback does not reset a failed computation. After a runtime error, a
+later show can still expose that failed readout. Re-embed to start fresh.
+Another shared diagnostic limitation remains. If two URLs load together,
+a failing lookup can mark the first input as failed in either placement.
+
+**Cost of removal.** The graph and binding grew by 532 lines together
+against master. Production JavaScript grew by 1,120 non-comment lines
+across Core and App, excluding tests, test helpers and the demo. The
+planner, worker entry and table client have distinct boundaries.
+Removing the feature would also touch graph evaluation,
+readout freshness, visibility and App waits. Before deleting the lab,
+move its grammar and lifecycle tests next to the worker implementation,
+then remove the private span adapter and insertion callback. Leave the
+synchronous engine in place.
+
+**Verification.**
+
+- Node 26.8.1, same 32 × 4 traversal probe as 4c against master
+  `99448d166`. Median cache hits took 9.33 µs on master and 9.55 µs here.
+  Parameter invalidation took 23.27 and 22.92 µs. Paired median differences
+  were +0.54% and −1.02%. These observations cover traversal only.
+- 6,265 unit tests and 100 browser tests passed. WebGL and WebGPU rendered,
+  picked and refreshed worker facets. The raster brush test sometimes
+  dragged while the canvas was scaling in. Requesting reduced motion in
+  that test fixed the moving coordinates in six repeated WebGPU runs.
+- Core, demo and App type checks, lint, dependency rules, minimal bundle,
+  build, changeset validation and release status passed.
+- Packed ES, cross-origin ES, Vite development and production, and webpack
+  returned counts 3, 16, 0 and 17. Synchronous consumers and UMD created
+  no workers. Blocking the worker script reported failure. Switching to
+  main restored the count. The consumer type check passed. Webpack still
+  warns about renderer resolution and asset size.
+- App restored a saved selection key against new rows after the worker
+  replied. Both worker instances terminated on teardown.

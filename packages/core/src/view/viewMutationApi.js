@@ -505,17 +505,18 @@ export function createViewMutationApi(
                         );
                     }
                     const previous = visibilityStore.getOverride(view);
+                    const wasVisible = view.isVisible();
                     const root = getRootView();
                     try {
                         await applyVisibilityUpdate(root, view, () =>
                             visibilityStore.setOverride(view, value)
                         );
                     } catch (error) {
-                        // A rejected first binding must not leave the view visible
-                        // and retry its invalid placement on every sibling update.
+                        // An eager worker can reject its first result after
+                        // binding has already marked the view initialized.
                         if (
                             !view.isDisposed &&
-                            !view.isDataInitialized() &&
+                            !wasVisible &&
                             view.isVisible()
                         ) {
                             await applyVisibilityUpdate(root, view, () =>

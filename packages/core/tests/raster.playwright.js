@@ -113,7 +113,7 @@ test("webgpu SVG copies each raster run before drawing the next", async ({
                     },
                 });
                 const api = await embed(
-                    document.querySelector("#plot"),
+                    globalThis.document.querySelector("#plot"),
                     {
                         spacing: 0,
                         padding: 0,
@@ -137,7 +137,7 @@ test("webgpu SVG copies each raster run before drawing the next", async ({
                         logicalHeight: 140,
                         rasterization: { pixelRatio: 1.25 },
                     });
-                    const svg = new DOMParser().parseFromString(
+                    const svg = new globalThis.DOMParser().parseFromString(
                         await blob.text(),
                         "image/svg+xml"
                     );
@@ -146,7 +146,9 @@ test("webgpu SVG copies each raster run before drawing the next", async ({
                             svg.querySelectorAll("[data-rasterized] image"),
                             async (image) => {
                                 const png = await (
-                                    await fetch(image.getAttribute("href"))
+                                    await globalThis.fetch(
+                                        image.getAttribute("href")
+                                    )
                                 ).blob();
                                 const [pixel] =
                                     await globalThis.readImagePixels(png, [
@@ -974,6 +976,8 @@ async function checkRasterLogDomain(playwright, baseURL, renderer) {
 /** @param {Playwright} playwright @param {string} baseURL @param {RasterRenderer} renderer */
 async function checkRasterBrush(playwright, baseURL, renderer) {
     await withRasterPage(playwright, baseURL, renderer, async (page, setup) => {
+        // A moving canvas changes the ramp's screen coordinates mid-drag.
+        await page.emulateMedia({ reducedMotion: "reduce" });
         const result = await page.evaluate(
             async ({ src, renderer, register }) => {
                 const { embed } = await import(src + "minimal.js");
