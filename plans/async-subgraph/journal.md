@@ -1479,3 +1479,20 @@ on arrival so a child blocked by its parent retains side-input attribution.
 No per-frame graph traversal is needed. The 454 focused cases passed,
 including all five regressions, along with Core and lab types and lint.
 The grouped expression case belongs to 5c.
+
+## Checkpoint 5b. Plan from bound members
+
+Placement passes the authored handles directly to the graph. One ordered
+scan per region assigns slots, validates the single entry and finds external
+readers, including collectors and selection backing tables. Leaves stay
+exported for future readers. Only the lab traces endpoints and requests
+selection indices or private source ownership. Its internal `onViewsBound`
+callback still handles live histogram insertion before source evaluation.
+
+The five production files total 2,545 lines, down from 2,547. The benefit
+is one membership decision and fewer scans. There is still a full graph
+scan per region. The 454 focused tests passed, including invalid cuts and
+disposal. Chrome matched synchronous counts and histograms in every
+placement during rapid changes. Editing the shared histogram kept one
+worker and one upload. Resident BAM changed from 40,910 to 39,567 reads
+when filtered. Core and demo types and lint passed.

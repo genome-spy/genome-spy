@@ -208,21 +208,21 @@ export default class ColumnarViewBinding {
     }
 
     /**
-     * @internal Development hook for the worker experiment.
-     * @param {{first:Handle, last:Handle | readonly Handle[], selectedInput?: boolean, exclusiveSource?: boolean}} span
+     * @internal
+     * @param {import("./columnar/deferredRegion.js").Region} region
      * @param {(change: import("./columnar/graph.js").WorkChange) => void} onWorkChange
      * @param {(error: unknown) => void} onError
      */
-    defer({ first, last, ...options }, onWorkChange, onError) {
-        if (options.selectedInput) {
-            const [, primary] = this.#graph.primaryPath(first);
+    defer(region, onWorkChange, onError) {
+        if ("first" in region && region.selectedInput) {
+            const [, primary] = this.#graph.primaryPath(region.first);
             const spec = this.#transformOrigins.get(primary)?.spec;
             if (spec?.type !== "filter" || !("param" in spec))
                 throw new Error(
                     "Expected a selection filter before the worker span."
                 );
         }
-        const plan = this.#graph.defer(first, last, options);
+        const plan = this.#graph.defer(region);
         // Each export now depends on the side inputs of its siblings too.
         if (plan.sideCount)
             for (const owner of this.#views.values())
@@ -241,8 +241,8 @@ export default class ColumnarViewBinding {
             this.#deferred.set(handle, callbacks);
         return {
             ...plan,
-            source: options.exclusiveSource
-                ? this.#sourceForHandle(plan.primary)
+            source: plan.privateSource
+                ? this.#sourceForHandle(plan.privateSource)
                 : undefined,
             steps: plan.steps.map(({ handle, ...step }) => ({
                 ...step,

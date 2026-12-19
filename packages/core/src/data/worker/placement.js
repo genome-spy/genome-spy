@@ -91,16 +91,19 @@ export function placeViewWorkers(binding, graph, bound, origins) {
                 throw new Error(
                     "Provide dataflowWorkerFactory or use the prebuilt ES browser bundle."
                 );
-            const span = graph.regionEndpoints(members);
-            placeTableWorker(binding, span, {
-                owner,
-                workerFactory,
-                report:
-                    reportError ??
-                    ((error) => {
-                        throw error;
-                    }),
-            });
+            placeTableWorker(
+                binding,
+                { members },
+                {
+                    owner,
+                    workerFactory,
+                    report:
+                        reportError ??
+                        ((error) => {
+                            throw error;
+                        }),
+                }
+            );
         } catch (error) {
             throw annotateSpecError(
                 new Error(

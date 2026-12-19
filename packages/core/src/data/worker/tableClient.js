@@ -11,17 +11,17 @@ import { applySelection, packSelection } from "./selection.js";
  * Normally a reply goes straight back to the binding. A host coordinating
  * multiple workers may instead publish several completions together.
  * @param {Binding} binding
- * @param {Parameters<Binding["defer"]>[0]} span
+ * @param {Parameters<Binding["defer"]>[0]} region
  * @param {{workerFactory:()=>Worker, report:(error:unknown)=>void, owner?:View,
  * publish?:(reply:Completion)=>void}} options
  */
 export function placeTableWorker(
     binding,
-    span,
+    region,
     { workerFactory, report, owner = binding.root, publish }
 ) {
     const plan = binding.defer(
-        span,
+        region,
         (change) => {
             if (change.start) run(change.start);
         },
@@ -59,7 +59,7 @@ export function placeTableWorker(
         const sendTable = base.revision !== sentRevision;
         try {
             worker ??= createWorker();
-            const packed = span.selectedInput
+            const packed = plan.selectedInput
                 ? packSelection(base.table, input.table)
                 : undefined;
             /** @type {import("./tableRunner.js").TableInput} */

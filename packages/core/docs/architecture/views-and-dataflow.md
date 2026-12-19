@@ -206,7 +206,9 @@ Scheduling follows all side inputs of a region. Error attribution follows
 the original inputs of the failing transform, so a sibling's URL cannot be
 blamed for an unrelated error. Transport failures go to the host.
 
-`deferredRegion.js` validates the fixed primary paths at installation. New local
+`deferredRegion.js` uses the bound members to validate the region, assign
+slots and discover exports in one ordered scan at installation. Only
+experiments that supply endpoints trace the paths between them. New local
 branches may consume exports. Hidden intermediate tables and partial removal of
 the region are unsupported. Placement refreshes cached source dependencies
 when an export acquires a sibling's lookup inputs. The histogram demo owns

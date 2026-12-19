@@ -1,91 +1,129 @@
 /** @typedef {import("./graph.js").Transform} Transform */
 
+/** @typedef {ReadonlyMap<symbol, import("./graph.js").Source | Transform>} Relations */
+/** @typedef {{first:symbol, last:symbol | readonly symbol[], selectedInput?:boolean, exclusiveSource?:boolean}} ExperimentalSpan */
+/** @typedef {{members:ReadonlySet<symbol>} | ExperimentalSpan} Region */
+
 /**
- * Trace the primary paths before installing any placement. Membership stays
- * fixed. Only explicit exports can acquire new consumers after installation.
- * @param {ReadonlyMap<symbol, import("./graph.js").Source | Transform>} relations
- * @param {ReadonlyMap<symbol, {input: symbol}>} collectors
- * @param {symbol} first
- * @param {readonly symbol[]} outputs
- * @param {boolean} exclusiveSource
+ * Only the partial-placement demos specify endpoints. Recover their members
+ * along primary paths and keep the requested export order.
+ * @param {Relations} relations
+ * @param {ExperimentalSpan} span
  */
-export function planRegion(
-    relations,
-    collectors,
-    first,
-    outputs,
-    exclusiveSource
-) {
+function traceSpan(relations, { first, last, selectedInput, exclusiveSource }) {
+    const outputs = typeof last === "symbol" ? [last] : Array.from(last);
     if (!outputs.length || new Set(outputs).size !== outputs.length)
         throw new Error("Expected distinct deferred outputs.");
-
-    /** @type {Map<symbol, Transform>} */
-    const members = new Map();
-    for (const output of outputs) {
-        let handle = output;
+    const members = new Set([first]);
+    for (let handle of outputs) {
         while (!members.has(handle)) {
             const node = relations.get(handle);
-            if (node?.kind !== "transform" || node.cache || node.boundary)
-                throw new Error(
-                    "Expected a connected region of new, unplaced transforms."
-                );
-            if (node.deferred || node.operator.output || node.operator.ready)
-                throw new Error("Expected ordinary deferred transforms.");
-            for (const [, input] of node.sides)
-                if (relations.get(input).kind !== "source")
-                    throw new Error(
-                        "Deferred side inputs must be direct sources."
-                    );
-            members.set(handle, node);
-            if (handle === first) break;
+            if (node?.kind !== "transform")
+                throw new Error("Expected a connected region of transforms.");
+            members.add(handle);
             handle = node.primary;
         }
     }
-
-    const primary = members.get(first).primary;
-    if (exclusiveSource && relations.get(primary).kind !== "source")
+    const root = relations.get(first);
+    if (root?.kind !== "transform")
+        throw new Error("Expected a transform at the start of the span.");
+    const input = relations.get(root.primary);
+    if (exclusiveSource && input.kind !== "source")
         throw Error("Expected a direct source for exclusive placement.");
+    if (selectedInput && input.kind !== "transform")
+        throw Error("Expected an upstream selection transform.");
+    return {
+        members,
+        outputs,
+        privateSource: exclusiveSource ? root.primary : undefined,
+        selectionBase:
+            selectedInput && input.kind === "transform"
+                ? input.primary
+                : undefined,
+    };
+}
 
-    /** @param {symbol} handle */
-    function check(handle) {
-        if (exclusiveSource && handle === primary)
+/**
+ * Relations follow their inputs. Assign slots and discover consumers in
+ * that order, before changing any ownership in the graph.
+ * @param {Relations} relations
+ * @param {ReadonlyMap<symbol, {input: symbol}>} collectors
+ * @param {Region} region
+ */
+export function planRegion(relations, collectors, region) {
+    const span = "first" in region ? traceSpan(relations, region) : undefined;
+    const members = "members" in region ? region.members : span.members;
+    const leaves = new Set(members);
+    /** @type {Set<symbol>} */
+    const exposed = new Set();
+
+    /** @param {symbol} input */
+    function consume(input) {
+        if (input === span?.privateSource)
             throw Error("Cannot consume a private deferred source.");
-        if (members.has(handle) && !outputs.includes(handle))
+        if (!members.has(input)) return;
+        if (span && !span.outputs.includes(input))
             throw new Error("Cannot consume an unexported deferred relation.");
+        exposed.add(input);
     }
-    for (const [handle, node] of relations) {
-        if (node.kind === "source") continue;
-        for (const [, input] of node.sides) check(input);
-        if (members.has(handle)) continue;
-        check(node.primary);
-        // A selected input also reads the table backing its row indices.
-        if (node.boundary) check(node.boundary.base);
-    }
-    for (const { input } of collectors.values()) check(input);
-    // Relations are inserted after their inputs. Assign portable slots once,
-    // preserving handle identity even across views with identical local names.
-    const slots = new Map([[primary, 0]]);
+
+    /** @type {Map<symbol, number>} */
+    const slots = new Map();
     /** @type {Map<symbol, number>} */
     const parameters = new Map();
     /** @type {Map<symbol, number>} */
     const sides = new Map();
-
     const steps = [];
+    /** @type {symbol | undefined} */
+    let primary;
+
     for (const [handle, node] of relations) {
-        if (node.kind !== "transform" || !members.has(handle)) continue;
+        if (node.kind === "source") continue;
+        for (const [, input] of node.sides) consume(input);
+        if (!members.has(handle)) {
+            consume(node.primary);
+            // Row indices also depend on their backing table.
+            if (node.boundary) consume(node.boundary.base);
+            continue;
+        }
+
+        if (node.cache || node.boundary)
+            throw new Error("Expected new, unplaced transforms.");
+        if (node.deferred || node.operator.output || node.operator.ready)
+            throw new Error("Expected ordinary deferred transforms.");
+        for (const [, input] of node.sides)
+            if (relations.get(input).kind !== "source")
+                throw new Error("Deferred side inputs must be direct sources.");
+
+        if (members.has(node.primary)) leaves.delete(node.primary);
+        else {
+            if (primary)
+                throw new Error(
+                    "Worker transforms must share one first transform."
+                );
+            primary = node.primary;
+        }
         slots.set(
             handle,
             steps.push({
                 handle,
-                parent: slots.get(node.primary),
+                parent: slots.get(node.primary) ?? 0,
                 parameters: bindSlots(node.parameters, parameters),
                 sides: bindSlots(node.sides, sides),
             })
         );
     }
+    if (!primary || slots.size !== members.size)
+        throw new Error("Worker execution requires bound transforms.");
+    for (const { input } of collectors.values()) consume(input);
+
+    // Keep leaves available to future readers, including unused publications.
+    const outputs = span?.outputs ?? Array.from(leaves.union(exposed));
     return {
-        members,
         primary,
+        outputs,
+        selectionBase: span?.selectionBase,
+        privateSource: span?.privateSource,
         parameters: Array.from(parameters.keys()),
         sides: Array.from(sides.keys()),
         steps,

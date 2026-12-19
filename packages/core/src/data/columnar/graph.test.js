@@ -127,7 +127,9 @@ test("replays a derived side relation and disposes a branch with shared input", 
     );
     const dependent = graph.collect(relation, "dependent");
     const independent = graph.collect(primary, "independent");
-    expect(() => graph.defer(relation, relation)).toThrow(/direct sources/);
+    expect(() => graph.defer({ members: new Set([relation]) })).toThrow(
+        /direct sources/
+    );
     expect(() => graph.dispose([derived])).toThrow(/while.*uses it/i);
 
     graph.settle({ sources: new Map([[primary, input(1)]]) });
@@ -199,7 +201,7 @@ function deferredBranch() {
         { parameters: { brush } }
     );
     const last = graph.transform(first, remote);
-    graph.defer(first, last);
+    graph.defer({ first, last });
     const sibling = graph.collect(source, "sibling");
     const local = graph.transform(last, {
         name: "local",
@@ -325,7 +327,9 @@ test("rejects value publication over delayed data in either binding order", () =
         { sides: { side } }
     );
     graph.transform(join, values);
-    expect(() => graph.defer(side, side)).toThrow(/publish values/);
+    expect(() => graph.defer({ members: new Set([side]) })).toThrow(
+        /publish values/
+    );
 });
 
 test("a local filter can advance the display only for the same backing data", () => {
@@ -360,7 +364,7 @@ test("a local filter can advance the display only for the same backing data", ()
             throw new Error("Unexpected host evaluation");
         },
     });
-    graph.defer(count, count, { selectedInput: true });
+    graph.defer({ first: count, last: count, selectedInput: true });
     const result = graph.collect(count, "count");
     const rows = new Map([[source, input(1)]]);
     const request = graph.settle({ sources: rows }).work.get(count).start;
@@ -507,7 +511,8 @@ test("a private deferred source cannot leak to existing or newly attached consum
     const lookup = () =>
         graph.transform(other, op, { sides: { lookup: source } });
     const existing = lookup();
-    const place = () => graph.defer(output, output, { exclusiveSource: true });
+    const place = () =>
+        graph.defer({ first: output, last: output, exclusiveSource: true });
     expect(place).toThrow(/private deferred source/);
     graph.dispose([existing]);
     place();
@@ -541,7 +546,7 @@ test("a deferred batch captures scoped parameters and rejects obsolete lookup re
         parameters: { limit: right },
         sides: { lookup },
     });
-    graph.defer(shared, [a, b]);
+    graph.defer({ first: shared, last: [a, b] });
     // Only the other export reads the lookup, but the batch needs both inputs.
     const result = graph.collect(a, "left");
     expect([...graph.sourceDependencies(result)]).toEqual([source, lookup]);
@@ -587,7 +592,7 @@ test("a shared request keeps both exports current across suspension, replacement
     );
     const a = graph.transform(shared, remote);
     const b = graph.transform(shared, remote);
-    graph.defer(shared, [a, b]);
+    graph.defer({ first: shared, last: [a, b] });
     const right = graph.collect(b, "right");
     const first = graph.settle({ sources: new Map([[source, input(0)]]) }).work;
     expect([...first.keys()]).toEqual([a]);
@@ -673,9 +678,14 @@ test("rejects unexported branches and overlapping ownership before changing the 
     const first = graph.transform(source, operator);
     const a = graph.transform(first, operator);
     const b = graph.transform(first, operator);
-    expect(() => graph.defer(first, a)).toThrow(/unexported/);
-    graph.defer(first, [a, b]);
-    expect(() => graph.defer(first, first)).toThrow(/unplaced/);
+    expect(() => graph.defer({ first, last: a })).toThrow(/unexported/);
+    expect(() => graph.defer({ members: new Set([a, b]) })).toThrow(
+        /one first/
+    );
+    graph.defer({ members: new Set([first, a, b]) });
+    expect(() => graph.defer({ members: new Set([first]) })).toThrow(
+        /unplaced/
+    );
     expect(() => graph.collect(first, "tap")).toThrow(/unexported/);
     expect(() =>
         graph.transform(source, operator, { sides: { lookup: first } })
@@ -683,8 +693,8 @@ test("rejects unexported branches and overlapping ownership before changing the 
     expect(() => graph.dispose([b])).toThrow(/Cannot dispose/);
     const next = graph.transform(source, operator);
     const end = graph.transform(next, operator);
-    graph.defer(next, next);
-    expect(() => graph.defer(next, end)).toThrow(/unplaced/);
+    graph.defer({ members: new Set([next]) });
+    expect(() => graph.defer({ first: next, last: end })).toThrow(/unplaced/);
 });
 
 test.each([true, false])(
@@ -698,9 +708,9 @@ test.each([true, false])(
         const bin = graph.transform(graph.source("rows"), op);
         const filter = graph.transform(bin, op);
         const count = graph.transform(filter, op);
-        const upstream = () => graph.defer(bin, filter);
+        const upstream = () => graph.defer({ first: bin, last: filter });
         const downstream = () =>
-            graph.defer(count, count, { selectedInput: true });
+            graph.defer({ first: count, last: count, selectedInput: true });
         if (upstreamFirst) {
             upstream();
             expect(downstream).toThrow(/unexported/);
