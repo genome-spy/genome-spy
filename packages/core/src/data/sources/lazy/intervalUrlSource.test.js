@@ -190,6 +190,31 @@ describe("IntervalUrlSource", () => {
         }
     );
 
+    it("recovers when returning to the last successful window after a read failure", async () => {
+        vi.useFakeTimers();
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        const view = createViewStub();
+        const source = new TestSource("window", createCalls(), view);
+        const first = [0, 10];
+
+        source.onDomainChanged(first);
+        await vi.runAllTimersAsync();
+        expect(source.isDataReadyForDomain({ x: first })).toBe(true);
+
+        vi.spyOn(source, "loadWindow").mockRejectedValueOnce(
+            Error("read failed")
+        );
+        source.onDomainChanged([25, 35]);
+        await vi.runAllTimersAsync();
+        expect(view.loadingStatuses.at(-1)).toBe("error");
+
+        source.onDomainChanged(first);
+        await vi.runAllTimersAsync();
+        expect(view.loadingStatuses.at(-1)).toBe("complete");
+        expect(source.isDataReadyForDomain({ x: first })).toBe(true);
+        source.dispose();
+    });
+
     it("loads the in-bounds portion at either genome edge", async () => {
         vi.useFakeTimers();
         const calls = createCalls();
