@@ -88,7 +88,7 @@ vi.mock("@genome-spy/figwig", () => ({
                             { length: n },
                             (_, i) =>
                                 [
-                                    0,
+                                    this.url === "other.fw" ? 4 : 0,
                                     NaN,
                                     Infinity,
                                     -1,
@@ -506,10 +506,9 @@ describe("FigWigSource", () => {
         expect(statuses).toEqual([{ status: "loading", detail: undefined }]);
     });
 
-    it("reloads at changed viewport resolution and pixelsPerBin, reopening only for URL changes", async () => {
-        const { create, setAxisLength, setPixels, setUrl } = createFixture();
+    it("reuses the reader when viewport resolution and pixelsPerBin change", async () => {
+        const { create, setAxisLength, setPixels } = createFixture();
         const { source } = create({
-            url: { expr: "signalUrl" },
             pixelsPerBin: { expr: "pixels" },
         });
         await source.requestInterval([0, 100]);
@@ -521,17 +520,7 @@ describe("FigWigSource", () => {
         await vi.runAllTimersAsync();
         expect(queries.at(-1).options.binSize).toBe(16);
         expect(readers).toHaveLength(1);
-        setUrl("other.fw");
-        await vi.runAllTimersAsync();
-        expect(readers.map((reader) => reader.url)).toEqual([
-            "signals.fw",
-            "other.fw",
-        ]);
         source.dispose();
-        await source.whenDisposed();
-        expect(
-            readers.every((reader) => reader.close.mock.calls.length === 1)
-        ).toBe(true);
     });
 
     it.each([1, 100, 1024])(
@@ -575,6 +564,32 @@ describe("FigWigSource", () => {
             source.dispose();
         }
     );
+
+    it("keeps retained readers but invalidates bins when switching files and back", async () => {
+        const { create, setUrl } = createFixture();
+        const { source, rows } = create({
+            url: { expr: "signalUrl" },
+            tracks: ["A"],
+            mode: "exact",
+        });
+        await source.requestInterval([0, 100]);
+        expect(rows()[0].score).toBe(0);
+        setUrl("other.fw");
+        await vi.runAllTimersAsync();
+        expect(rows()[0].score).toBe(4);
+        setUrl("signals.fw");
+        await vi.runAllTimersAsync();
+        expect(rows()[0].score).toBe(0);
+        expect(readers.map((reader) => reader.url)).toEqual([
+            "signals.fw",
+            "other.fw",
+        ]);
+        source.dispose();
+        await source.whenDisposed();
+        expect(
+            readers.every((reader) => reader.close.mock.calls.length === 1)
+        ).toBe(true);
+    });
 
     it("downsamples only entering blocks and reuses them when panning back", async () => {
         const { create, setAxisLength } = createFixture();

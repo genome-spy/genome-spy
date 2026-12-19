@@ -5,7 +5,6 @@ import {
     withoutExprRef,
 } from "../../../paramRuntime/paramUtils.js";
 import { debounce } from "../../../utils/debounce.js";
-import { bindCellReader } from "../../columnar/nestedColumns.js";
 import {
     getUrlDescriptorExpressions,
     loadUrlDescriptorOrSkip,
@@ -40,25 +39,6 @@ export function writeCoordinate(column, index, value) {
     }
     column[index] = value;
     return column;
-}
-
-/**
- * An overlapping descriptor field must match every emitted value in its file.
- * @param {import("../../columnar/block.js").Columns} columns
- * @param {string} key
- * @param {import("../../../spec/channel.js").Scalar} value
- * @param {number} first
- * @param {number} end
- */
-export function checkDescriptorField(columns, key, value, first, end) {
-    const read = Object.hasOwn(columns, key) && bindCellReader(columns[key]);
-    for (let i = first; i < end; i++) {
-        if (!read || read(i) !== value) {
-            throw new Error(
-                'Descriptor field "' + key + '" conflicts with loaded datum.'
-            );
-        }
-    }
 }
 
 /**

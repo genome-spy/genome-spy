@@ -1895,3 +1895,57 @@ The plan review identified two constraints. Keep the bin cache budget per
 source even though handles are retained by descriptor. A compact filter
 reply depends on host storage, so a filter over a worker-only input needs
 a self-contained result. Test both before integration.
+
+## Checkpoint 10b. Read FigWig windows independently of views
+
+[FigWigSource](../../packages/core/src/data/sources/lazy/figWigSource.js)
+plans chromosome spans, bin resolution, track names and prefetch order.
+It owns cancellation, coverage and publication. The [window reader](../../packages/core/src/data/sources/lazy/figWigWindow.js)
+selects tracks, reads and caches bins, clips and packs a block. Its request
+contains plain values. Progress, cancellation and speculative work checks
+are local. Recheck the active window after awaiting a wider result.
+A regression test switches A to B to A at the same coordinates and checks
+scores and closure of both readers. The production change adds 39 physical
+lines net. There is still just one execution path, called locally by Core.
+
+A temporary Chrome module worker ran that same reader against a local
+256-track mouse chromatin FigWig over HTTP range requests. The bundle
+included the table runner and no view, renderer or lazy source registry.
+Starting at chr1 position 50,331,648, request 16 blocks of 64 bins per
+track, first at 32 bp exact, then at 16,384 bp using summaries. Local and
+worker results matched for all 262,144 rows in each case, including
+dictionaries, reverse-order prefetch and a separate reversed 12-track
+selection with a descriptor field. The existing aggregate operator in
+the worker returned 256 means, checked against the local operator and
+direct sums. Repeated reads including the subset made no HTTP requests.
+
+Warm medians in milliseconds for 21 requests per case after three warmups
+include packing and, for worker cases, message delivery.
+
+| Output | Exact | Summary |
+| --- | ---: | ---: |
+| Local block | 1.2 | 1.6 |
+| Cloned worker block | 2.8 | 2.3 |
+| Transferred worker block | 1.3 | 1.3 |
+| Worker means only | 6.1 | 5.6 |
+
+A block has 4.5 MiB of numeric buffers plus its dictionaries. With the
+original JS score array, cloning took 14.0 and 14.5 ms end to end in
+a shorter run. Packing directly into Float64Array keeps precision.
+One short exact transfer run took 7.9 ms, almost all inside the worker.
+Prefer cloning for retained raw exports initially. Only transfer buffers
+when no graph or cache needs them again. Avoid exporting the block at
+all for a summary.
+
+Opening the reader and track list took about 5 ms after module startup.
+The first exact read took about 125 ms on either thread. The largest
+gap in a 4 ms main-thread timer dropped from 17.4 to 5.6 ms during that
+read. This is a local scheduling observation. It excludes view updates,
+GPU work and rendering. The probe did not exercise worker placement,
+live cancellation or acceptance of competing reads through the grammar.
+
+All 158 lazy source tests passed, along with Core types, changed-file
+lint, dependency rules and minimal bundle verification. The next review
+point is [10c](sources.md#10c-place-a-source-through-the-view-grammar).
+Keep reader lifetime separate from any single read. Preserve one cache
+budget per source and invalidate it on descriptor changes.

@@ -1,8 +1,7 @@
 import { withoutExprRef } from "../../../paramRuntime/paramUtils.js";
 import { registerBuiltInLazyDataSource } from "./lazyDataSourceRegistry.js";
-import IntervalUrlSource, {
-    checkDescriptorField,
-} from "./intervalUrlSource.js";
+import IntervalUrlSource from "./intervalUrlSource.js";
+import { checkDescriptorField } from "./descriptorField.js";
 import {
     allocateDictionaryCodes,
     allocateDictionaryColumn,
