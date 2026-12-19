@@ -1946,6 +1946,30 @@ live cancellation or acceptance of competing reads through the grammar.
 
 All 158 lazy source tests passed, along with Core types, changed-file
 lint, dependency rules and minimal bundle verification. The next review
-point is [10c](sources.md#10c-place-a-source-through-the-view-grammar).
+point is [10c](sources.md#10c1-place-a-figwig-reader-through-the-view-grammar).
 Keep reader lifetime separate from any single read. Preserve one cache
 budget per source and invalidate it on descriptor changes.
+
+## Reader design before 10c
+
+A source originates demand and may publish twice for the same viewport.
+Its controller needs the live view. A file reader needs neither the view
+nor the graph. Use the same reader locally and remotely, and let the
+existing source decide which window to accept. Leave synchronous axes,
+legends, named data and inline values alone.
+
+FigWig supports integer, float32 and float64 signals. The 256 tracks in
+the probe file declare float32. Tile sums use float32, zoom sums use
+float64 and the reader computes means in float64. Preserve those means
+for transforms, expressions and readout.
+
+One source can refer to many URLs. IntervalUrlSource already normalizes
+and deduplicates descriptors, caches handle promises separately from
+window cancellation, evicts failed opens and applies the skip policy
+when opening files. Keep that behavior. A worker can retain several
+handles, receive their ordered IDs together and perform concurrent I/O.
+BigWig needs header facts per file to plan a common window and packs one
+block. Tabix preserves file boundaries, fields and order. The worker
+transport should make neither decision. Defer distributing files across
+workers. Validate the design with BigWig after the FigWig demo, before
+keeping raw inputs in a worker graph.

@@ -23,8 +23,9 @@ packing together. Do not clone reader objects, closures, progress callbacks
 or live signals. A window plan can cross a message channel. Its executor
 gets a local signal and progress hooks. A local call uses the same executor.
 Keep one cache budget per source. Exercise A to B to A URL changes
-with identical coordinates because cached bins do not include a reader key. Preserve exact and
-summary mode, missing values, finite zero, track order and descriptor fields.
+with identical coordinates because cached bins do not include a reader
+key. Preserve exact and summary mode, missing values, finite zero, track
+order and descriptor fields.
 
 The host owns visible coverage and metadata. FigWig can publish a second,
 larger window from background work. Keep checks for cancellation, current
@@ -63,19 +64,38 @@ Keep large inputs and temporary probes out of the repository. Record the
 evidence and pause to review the boundary before wiring placement.
 `refactor(core): separate FigWig window execution from viewport demand`
 
-### 10c. Place a source through the view grammar
+### 10c.1. Place a FigWig reader through the view grammar
 
 Allow `execution: "worker"` on a view owning a FigWig source, including
 a view with no authored transforms. Preserve existing behavior for other
 sources with worker transforms. Keep axis data local. Reject unsupported
 ownership combinations clearly before I/O. Use the existing worker factory
 and lazy module loading. Start with one owner, one reader session and one
-worker. Bind placement before source activation. Keep synchronous paths
+worker. Open handles separately and pass an ordered list of handle IDs
+with each read. Retain the descriptor cache and skip decisions in the
+controller. Resolve relative URLs against the document before opening.
+For this checkpoint return the packed block to the host even when the
+same worker then runs transforms. This extra round trip is temporary.
+Bind placement before source activation. Keep synchronous paths
 free of worker message handling. Test current and aborted results, URL
 replacement, failure, progress, prefetch, disposal and a hidden first show.
 Update grammar guidance and the existing changeset. Demonstrate zooming,
 panning and track changes with a real source.
 `feat(core): execute FigWig window reads in a view worker`
+
+Pause for a playable demo and architecture review before continuing.
+
+### 10c.2. Validate multiple handles with BigWig
+
+Place a whole logical source in one worker. Have the host plan one
+window from the per-file reduction levels. Read concurrently and pack in
+descriptor order. Check overlapping URL sets, descriptor fields, partial
+open failures with skip enabled, cancellation, different zoom levels,
+metadata and the empty selection. A subsequent Tabix reader must still
+be able to publish distinct files. Keep the existing file semantics.
+Review how much format-specific transport was necessary and simplify
+before adding more readers. Update the supported sources in the docs.
+`feat(core): read multi-file BigWig windows in a worker`
 
 ### 10d. Keep the raw table with the worker graph
 
