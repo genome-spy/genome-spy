@@ -868,8 +868,8 @@ describe("BamSource", () => {
                         ],
                     },
                     { type: "filter", expr: "bam.readCount > minimum" },
-                    { type: "identifier" },
                     { type: "pileup", start: "start", end: "end" },
+                    { type: "window", ops: ["row_number"], as: ["alignment"] },
                     { type: "flattenCigar" },
                 ],
                 mark: "point",
@@ -899,9 +899,14 @@ describe("BamSource", () => {
         expect(requestedIntervals[0].chrom).toBe("1");
         const rows = Array.from(readout.getData());
         expect(rows).toHaveLength(3);
-        expect(rows[0].__uniqueId).toBeGreaterThan(0);
+        // The alignment number survives expansion. Picking still addresses each operation.
+        expect(rows.map((row) => row.alignment)).toEqual([1, 1, 1]);
+        for (const row of rows) {
+            expect(readout.findDatumByUniqueId(row.__uniqueId)?.cigarOp).toBe(
+                row.cigarOp
+            );
+        }
         expect(rows.at(-1)).toMatchObject({
-            __uniqueId: rows[0].__uniqueId,
             chrom: "chr1",
             name: "read1",
             seq: "TC",

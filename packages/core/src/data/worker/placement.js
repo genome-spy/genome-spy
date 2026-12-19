@@ -26,7 +26,6 @@ function checkTransform(view, spec) {
         case "flattenCigar":
         case "flattenSequence":
         case "formula":
-        case "identifier":
         case "lookup":
         case "pileup":
         case "project":

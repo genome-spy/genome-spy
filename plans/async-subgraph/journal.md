@@ -2186,3 +2186,31 @@ remains open. Revisit allocation when a concrete use case needs it.
 
 These are follow-up decisions. The 10e implementation and measurements
 above still use fixed reservations.
+
+## Checkpoint 10f. Keep picking IDs on the host
+
+Removed the fixed reservation and restored the allocator, identifier
+operator and worker recipe to their pre-10e versions. Explicit worker
+`identifier` now fails at placement. The host can still assign an ID
+upstream of the worker. A regression test selected one host read and
+matched its three expanded operations after a round trip through a
+worker. A second read stayed unselected.
+
+Both BAM examples now assign a temporary `_alignmentId` with
+`window` and `row_number` before CIGAR expansion. This preserves
+alignment boundaries and leaves the individual pieces pickable. The
+number can change after filtering. Sharing a picking ID across pieces
+of an alignment that originates entirely inside a worker remains open.
+
+Compared worker output in Chrome and WebGL with both the new local
+specs and the previous local specs. Sampled data and viewport rows
+matched at initial load, after quality filtering and after moving 10 kb,
+excluding temporary IDs and sequence and quality arrays. Initial
+viewport checks covered 263 HG002 blocks and 385 NA12878 blocks,
+including arrowhead decisions. Hovered read names matched the picked
+data and the tooltip formatter's 30-character display. Each worker
+reused its window during filtering and read once more on navigation.
+
+Removed 39 production JavaScript lines. All 72 focused tests passed,
+along with Core type checking, changed JavaScript lint, formatting,
+dataflow dependency rules, the ES build and release policy.

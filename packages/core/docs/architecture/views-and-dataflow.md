@@ -166,11 +166,11 @@ decompresses in its own thread. Both pack the same columns. Before posting
 a table in either direction, Core materializes any lazy string backings
 reachable from that table. Gathered strings keep their row mappings.
 
-An authored worker `identifier` needs picking IDs that remain distinct
-across workers and local layers after expansion. The host reserves 100
-blocks per operation when building the recipe. A worker reuses those
-blocks on every run and fails on overflow. As with ordinary picking IDs,
-reservations live for the lifetime of the host module.
+Picking IDs come from the host allocator. Placement rejects an explicit
+`identifier` inside a worker because independent allocators would issue
+overlapping IDs. A worker can carry an upstream `__uniqueId` through
+expansion. The generated host identifier then preserves that identity
+for picking and point selections across the parts of a composite mark.
 
 The [worker processor](../../src/data/worker/workerProcessor.js) keeps the
 newly packed block separate from the graph input. It reports the row count

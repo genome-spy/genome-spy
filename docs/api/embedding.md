@@ -121,9 +121,13 @@ common first transform on the requesting view. Supported operations include
 `aggregate`, `bin`, `collect`, `formula`, `project`, `stack`, `window`, expression
 and interval filters, direct-source or self lookups, and table publication.
 Alignment tracks can use `pileup`, `coverage`, `flattenCigar`, `flattenSequence`
-and `alignmentMismatches`. Each explicit `identifier` in a worker reserves
-IDs for up to one million input rows per run. Place it before expanding
-alignments so that all blocks of one read share an ID.
+and `alignmentMismatches`.
+
+Keep explicit [`identifier`](../grammar/transform/identifier.md) transforms
+on the main thread. To select all parts of a composite mark together,
+assign IDs before entering the worker and keep `__uniqueId` when expanding
+rows. If you only need to distinguish alignments during computation, use
+`window` with `row_number` before `flattenCigar`.
 
 Use cloneable data and expressions that do not depend on live scales.
 Axes, picking and rendering stay local. Core reports unsupported

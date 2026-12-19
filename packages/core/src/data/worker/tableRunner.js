@@ -8,7 +8,6 @@ import {
     createFlattenCigar,
     createFlattenSequence,
     createFormula,
-    createIdentifier,
     createLookup,
     createPileup,
     createProject,
@@ -49,8 +48,6 @@ function buildTableRunner(recipe, initial) {
                 return createFlattenSequence(spec);
             case "formula":
                 return createFormula(spec, compileExpression, facetBindings);
-            case "identifier":
-                return createIdentifier(false, spec.range);
             case "lookup":
                 return createLookup(spec, { self: spec.self });
             case "pileup":

@@ -8,6 +8,7 @@ import {
     awaitSubtreeLazyReady,
     isSubtreeReady,
 } from "../../view/dataReadiness.js";
+import { getPointSelection } from "../../view/embedTestUtils.js";
 import { intervalSelection } from "../../selection/index.js";
 import {
     createViewMutationApi,
@@ -607,6 +608,51 @@ test("a live view can install and remove a worker but cannot extend its fixed re
     expect(sent).toHaveLength(1);
 });
 
+test("a point selection matches all worker-expanded pieces of the host record", async () => {
+    const { view, readout } = await setup({
+        data: {
+            values: [
+                { name: "A", start: 10, cigar: "2M1D3M" },
+                { name: "B", start: 20, cigar: "4M" },
+            ],
+        },
+        transform: [{ type: "identifier" }],
+        params: [{ name: "selected", select: "point" }],
+        layer: [
+            {
+                name: "reads",
+                mark: "point",
+                encoding: { key: { field: "name" } },
+            },
+            {
+                execution: "worker",
+                transform: [
+                    { type: "flattenCigar", copyFields: ["__uniqueId"] },
+                ],
+                layer: [
+                    {
+                        name: "pieces",
+                        execution: "main",
+                        transform: [
+                            { type: "filter", param: "selected", empty: false },
+                        ],
+                        mark: "point",
+                    },
+                ],
+            },
+        ],
+    });
+    const api = createViewMutationApi({ viewRoot: view });
+    const selection = getPointSelection(api.get({ scope: [], view: "reads" }));
+    selection.setValue([["A"]]);
+    await view.paramRuntime.whenPropagated();
+
+    const pieces = Array.from(readout("pieces").getData());
+    expect(pieces.map((row) => row.cigarOp)).toEqual(["M", "D", "M"]);
+    const id = firstRow(readout("reads")).__uniqueId;
+    expect(pieces.every((row) => row.__uniqueId === id)).toBe(true);
+});
+
 test("invalid worker requests fail before dispatch", async () => {
     const data = { values: [{ x: 1 }] };
     await expect(
@@ -623,12 +669,12 @@ test("invalid worker requests fail before dispatch", async () => {
             {
                 data,
                 execution: "worker",
-                transform: [{ type: "sample" }],
+                transform: [{ type: "identifier" }],
                 mark: "point",
             },
             { contextOptions: { dataflowWorkerFactory } }
         )
-    ).rejects.toThrow(/Unsupported worker transform "sample"/);
+    ).rejects.toThrow(/Unsupported worker transform "identifier"/);
     expect(dataflowWorkerFactory).not.toHaveBeenCalled();
 });
 
