@@ -1,6 +1,7 @@
 /* global document, location, URL, setTimeout, structuredClone */
 import { GenomeSpy, icon, favIcon } from "../src/index.js";
 import { isSubtreeLazyReady } from "../src/view/dataReadiness.js";
+import { placeSummaries } from "./regionClient.js";
 import { cigarRegion, delayRegion } from "./region.js";
 import pileup from "../../../examples/core/lazy-data/na12878-ont-pileup.json" with { type: "json" };
 
@@ -14,7 +15,11 @@ const local = url.searchParams.has("local");
 el("icon").setAttribute("src", icon);
 document.querySelector('link[rel="icon"]').setAttribute("href", favIcon);
 source.value = local ? "local" : "public";
-mode.value = url.searchParams.has("sync") ? "sync" : "async";
+mode.value = url.searchParams.has("sync")
+    ? "sync"
+    : url.searchParams.has("delayed")
+      ? "delayed"
+      : "worker";
 delay.disabled = mode.value === "sync";
 delay.oninput = () => {
     el("ms").textContent = delay.value + " ms";
@@ -23,6 +28,7 @@ source.onchange = mode.onchange = () => {
     for (const [key, enabled] of Object.entries({
         local: source.value === "local",
         sync: mode.value === "sync",
+        delayed: mode.value === "delayed",
     })) {
         if (enabled) url.searchParams.set(key, "");
         else url.searchParams.delete(key);
@@ -40,17 +46,31 @@ function report(reason) {
 class RegionDemo extends GenomeSpy {
     /** @param {import("../src/genomeSpy.js").BroadcastEventType} type @param {unknown} payload */
     broadcast(type, payload) {
-        if (type === "dataFlowBuilt" && mode.value === "async") {
+        if (type === "dataFlowBuilt") {
             const binding = this.viewRoot.context.columnarBinding;
-            delayRegion(
-                binding,
-                cigarRegion(binding),
-                () =>
-                    new Promise((resolve) =>
-                        setTimeout(resolve, delay.valueAsNumber)
-                    ),
-                report
-            );
+            if (mode.value === "worker") {
+                placeSummaries(
+                    binding,
+                    () => delay.valueAsNumber,
+                    report,
+                    (sentTable, postMs, computeMs) => {
+                        const input = sentTable
+                            ? "Input columns"
+                            : "Cutoff only";
+                        el("timings").textContent =
+                            `${input} · Host send ${postMs.toFixed(2)} ms · Worker compute ${computeMs.toFixed(1)} ms`;
+                    }
+                );
+            } else if (mode.value === "delayed")
+                delayRegion(
+                    binding,
+                    cigarRegion(binding),
+                    () =>
+                        new Promise((resolve) =>
+                            setTimeout(resolve, delay.valueAsNumber)
+                        ),
+                    report
+                );
         }
         super.broadcast(type, payload);
     }

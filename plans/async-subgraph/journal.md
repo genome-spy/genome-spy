@@ -470,8 +470,8 @@ Keep prefetching a separate source optimization.
 
 ## Checkpoint 3d.1. Delay a bound branch in the native pileup
 
-2026-12-19 · [WebGL](http://127.0.0.1:5182/region.html?local) ·
-[WebGPU](http://127.0.0.1:5182/region.html?local&webgpu) ·
+2026-12-19 · [WebGL](http://127.0.0.1:5182/region.html?local&delayed) ·
+[WebGPU](http://127.0.0.1:5182/region.html?local&delayed&webgpu) ·
 [Synchronous control](http://127.0.0.1:5182/region.html?local&sync)
 
 **Try it.** Set a 1200 ms delay. Switch between 2.2 kb and Initial window,
@@ -526,8 +526,8 @@ separate. All delayed transforms here still execute on the main thread.
 
 ## Checkpoint 3d.1b. Keep the last display across input replacement
 
-2026-12-19 · [WebGL](http://127.0.0.1:5182/region.html?local) ·
-[WebGPU](http://127.0.0.1:5182/region.html?local&webgpu) ·
+2026-12-19 · [WebGL](http://127.0.0.1:5182/region.html?local&delayed) ·
+[WebGPU](http://127.0.0.1:5182/region.html?local&delayed&webgpu) ·
 [Synchronous control](http://127.0.0.1:5182/region.html?local&sync)
 
 **Decision.** Allow independent regions to display results from different
@@ -558,3 +558,69 @@ both counts, left the reads visible and recovered on the next filter change.
 lack data until the new batch arrives, and the reads and summaries can
 temporarily disagree. The first request still has nothing to display. This
 demo delays work on the main thread. Worker transfer remains open for 3d.2.
+
+## Checkpoint 3d.2. Run the bound region in a module worker
+
+2026-12-19 · [WebGL](http://127.0.0.1:5182/region.html?local) ·
+[WebGPU](http://127.0.0.1:5182/region.html?local&webgpu) ·
+[Delayed main thread](http://127.0.0.1:5182/region.html?local&delayed) ·
+[Synchronous control](http://127.0.0.1:5182/region.html?local&sync)
+
+**Try it.** Start the lab with the [checkpoint 1 command](async-subgraph-plan.md#checkpoint-1-brush-while-a-worker-counts).
+Set Summary delay to zero. Alternate MAPQ ≥ 55 and MAPQ ≥ 0, then switch
+between 2.2 kb and Initial window. The timings below the counts show which
+updates sent input columns. Increase the delay to see the last installed
+summaries remain visible as the reads change.
+
+**What moved.** The [lab](../../packages/core/async-demo/region.js) traces
+the primary paths between the chosen handles. It numbers six steps across
+three views, sharing the CIGAR expansion between two exports. Local execution
+uses bound operators. The [worker](../../packages/core/async-demo/regionWorker.js)
+receives the original transform specs and indices once and rebuilds those
+operators with the same factories used in the worker-owned BAM lab. Both
+paths install the same topology in a retained Graph. Placement, input
+projection and the supported operations are still private to the lab.
+
+The [host](../../packages/core/async-demo/regionClient.js) sends only the
+columns required by the first transform, preserving physical indices, row
+selection and facet structure. At MAPQ 0 and 55 the selection changed from
+200 to 149 of 215 reads. Each new input sent chrom, start and cigar again.
+Changing only the insertion cutoff reused the installed table. Replies
+cloned both complete tables, including unchanged depth on cutoff updates.
+The binding already handled demand, progress and publication. This experiment
+needed no production Core changes.
+
+**Cost.** In one headless Chrome run with WebGL at 1080 × 875 on the local
+slice, I alternated MAPQ between 55 and 0 and zoomed between 2.2 kb and
+400 bp in the same loaded window. The table shows medians in milliseconds
+for ten requests of each kind after startup with no artificial delay.
+
+| Update | Host postMessage | Worker computation | Host first read of event.data | Send to receipt |
+| --- | ---: | ---: | ---: | ---: |
+| MAPQ | 0.05 | 13.65 | 0.85 | 40.50 |
+| Cutoff only | 0.00 | 1.20 | 0.80 | 16.35 |
+
+The post measurement covers the native call alone. The demo also includes
+projection in its host timing. Values near zero are limited by timer resolution.
+The first read samples lazy deserialization. Elapsed time includes scheduling,
+cloning and any wait for the busy main thread, and ends before publication
+and rendering. These figures do not isolate transfer cost or establish a
+frame-rate improvement. The input copy was small here. Sending the depth
+table again on a cutoff change deserves attention if output costs grow.
+
+**Checks.** In Chrome on WebGL and WebGPU, every depth interval and insertion
+count matched synchronous Core at both MAPQ thresholds. Rapid filter changes
+and a 10 kb pan followed by a return converged. With a delayed reply, cutoff
+1 → 5 → 1 showed 21,428 → 712 → 21,428 insertion sites with no input resend.
+A blocked worker left the read tracks responsive. Injecting invalid CIGAR
+data failed both summaries and a new valid input recovered. An empty selection
+cleared both summaries. Destroying the view during a pending job terminated
+the worker. The neighboring delayed lookup also reached a current result.
+
+**Decision.** Keep native table cloning for this cut. The fixed fixture has
+one external scalar and no view-dependent expression helpers or side inputs
+inside the worker. Arbitrary transforms still need explicit construction and
+capability checks. BAM loading, the root filter, read packing, locus projection
+and renderer preparation still run on the host. For 3d.3, investigate whether
+a worker can own the source and more of the graph while retaining native
+viewport demand, cancellation, readiness and disposal.

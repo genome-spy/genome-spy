@@ -9,7 +9,9 @@ import {
     awaitSubtreeLazyReady,
     isSubtreeLazyReady,
 } from "../src/view/dataReadiness.js";
-import { cigarRegion, delayRegion } from "./region.js";
+import { buildRunner, cigarRegion, delayRegion } from "./region.js";
+import { placeSummaries } from "./regionClient.js";
+import { createPileupOperator } from "./pileupOperator.js";
 import pileup from "../../../examples/core/lazy-data/na12878-ont-pileup.json" with { type: "json" };
 
 // Keep the source, loading lifecycle and read packing. Stub only file access.
@@ -48,7 +50,8 @@ vi.mock("@gmod/bam", () => ({
     },
 }));
 
-async function setup(delayed = true) {
+/** @param {"sync" | "delayed" | "worker"} [mode] */
+async function setup(mode = "delayed") {
     /** @type {PromiseWithResolvers<void>[]} */
     const jobs = [];
     const report = vi.fn();
@@ -70,7 +73,9 @@ async function setup(delayed = true) {
         context,
         onDataFlowBuilt() {
             const binding = context.columnarBinding;
-            if (delayed)
+            if (mode === "worker")
+                placeSummaries(binding, () => 0, report, vi.fn());
+            else if (mode === "delayed")
                 delayRegion(binding, cigarRegion(binding), wait, report);
         },
     });
@@ -117,8 +122,68 @@ async function setup(delayed = true) {
     };
 }
 
+test("the portable region reuses input for a cutoff and replaces the selection on MAPQ changes", async () => {
+    // Exercise both structured clone boundaries with a controlled reply time.
+    /** @type {() => void} */
+    let reply;
+
+    let installations = 0;
+    let inputs = 0;
+
+    /** @type {ReturnType<typeof buildRunner>} */
+    let compute;
+    vi.stubGlobal(
+        "Worker",
+        class {
+            /** @type {(event: {data:unknown})=>void} */
+            onmessage;
+            terminate() {}
+
+            /** @param {import("./regionClient.js").Job} job */
+            postMessage(job) {
+                const { recipe, table, value } =
+                    globalThis.structuredClone(job);
+                if (recipe) {
+                    installations++;
+                    compute = buildRunner(recipe, createPileupOperator);
+                }
+                if (table) inputs++;
+                const tables = globalThis.structuredClone(
+                    compute(table, value)
+                );
+                reply = () =>
+                    this.onmessage({
+                        data: { outcome: { status: "batch", tables } },
+                    });
+            }
+        }
+    );
+    onTestFinished(() => {
+        vi.unstubAllGlobals();
+    });
+
+    const sync = await setup("sync");
+    const placed = await setup("worker");
+    for (const { source, scale } of [sync, placed])
+        await source.requestInterval(scale.getDomain());
+    reply();
+    expect(placed.rows()).toEqual(sync.rows());
+
+    placed.view.paramRuntime.setValue("width", 100);
+    reply();
+    expect(placed.events.getItemCount()).toBe(1);
+    expect(inputs).toBe(1);
+
+    placed.view.paramRuntime.setValue("minMapq", 55);
+    expect(placed.events.getItemCount()).toBe(1);
+    reply();
+    expect(placed.rows()).toEqual([[], []]);
+    expect(placed.events.isPublicationReady()).toBe(true);
+    expect(installations).toBe(1);
+});
+
 test("native lazy readiness waits for the CIGAR batch while the read layer updates independently", async () => {
-    const sync = await setup(false);
+    const sync = await setup("sync");
     const placed = await setup();
     const { context, depth, source, scale, coverage, events } = placed;
     const a = scale.getDomain();

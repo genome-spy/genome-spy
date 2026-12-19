@@ -1,46 +1,8 @@
 /* global performance */
 import * as op from "../src/data/columnar/index.js";
 import { bindField } from "../src/data/columnar/fields.js";
-import { compileExpression } from "../src/paramRuntime/expressionCompiler.js";
+import { createPileupOperator } from "./pileupOperator.js";
 import { controls, projections, recipe } from "./bamPileupSpec.js";
-
-/** Only transforms authored by this fixture. Generated coordinate and
- * picking operators remain in the normal host view binding.
- * @param {import("./bamPileupSpec.js").Transform} spec
- * @returns {import("../src/data/columnar/graph.js").Operator}
- */
-function operator(spec) {
-    switch (spec.type) {
-        case "filter":
-            if ("expr" in spec) return op.createFilter(spec, compileExpression);
-            break;
-        case "formula":
-            return op.createFormula(spec, compileExpression);
-        case "identifier":
-            return op.createIdentifier();
-        case "collect":
-            return op.createCollect(spec);
-        case "pileup":
-            return op.createPileup(spec);
-        case "flattenCigar":
-            return op.createFlattenCigar(spec);
-        case "coverage":
-            return op.createCoverage(spec);
-        case "aggregate":
-            return op.createAggregate(spec);
-        case "alignmentMismatches":
-            return op.createAlignmentMismatches(spec);
-        case "window":
-            return op.createWindow(spec);
-        case "stack":
-            return op.createStack(spec);
-        case "lookup":
-            return op.createLookup(spec);
-        case "flattenSequence":
-            return op.createFlattenSequence(spec);
-    }
-    throw Error("Unsupported pileup transform " + spec.type);
-}
 
 // These fields are nonnegative integers. Dictionary-code the other columns,
 // including nullable quality and tag fields, to preserve null and undefined.
@@ -112,7 +74,7 @@ export function createPileupGraph(block, chromosomes) {
     for (const { name, parent, steps } of recipe.branches) {
         let input = relations.get(parent);
         for (const spec of steps)
-            input = graph.transform(input, operator(spec), {
+            input = graph.transform(input, createPileupOperator(spec), {
                 parameters,
                 sides: spec.type === "lookup" ? { lookup } : undefined,
             });

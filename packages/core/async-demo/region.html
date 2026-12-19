@@ -12,7 +12,7 @@
             <header>
                 <img id="icon" alt="" width="34" /><strong>GenomeSpy</strong>
                 <span>Dataflow lab</span
-                ><a id="lab" href="./bam.html?pileup">Worker pileup →</a>
+                ><a id="lab" href="./bam.html?pileup">Worker-owned BAM →</a>
             </header>
             <h1>Native pileup</h1>
             <p>
@@ -25,7 +25,8 @@
                     <label
                         >Execution
                         <select id="mode">
-                            <option value="async">Delayed summaries</option>
+                            <option value="worker">Worker summaries</option>
+                            <option value="delayed">Delayed main thread</option>
                             <option value="sync">Synchronous</option>
                         </select>
                     </label>
@@ -80,10 +81,11 @@
                         <dd id="read-backbone">—</dd>
                     </div>
                 </dl>
+                <p id="timings"></p>
                 <p>
-                    Only CIGAR expansion and the depth and insertion summaries
-                    are delayed. All computation runs on the main thread. The
-                    local slice covers chr6:32,450,001–32,750,000.
+                    Execution applies to CIGAR expansion and both summaries. BAM
+                    loading, read tracks and rendering stay on the main thread.
+                    The local slice covers chr6:32,450,001–32,750,000.
                 </p>
             </div>
         </main>

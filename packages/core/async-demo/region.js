@@ -4,57 +4,102 @@ import { Graph } from "../src/data/columnar/graph.js";
 /** @typedef {import("../src/data/columnar/graph.js").DeferredRequest} Request */
 /** @typedef {{first:symbol, last:symbol[], selectedInput?:boolean}} Span */
 
+/** @typedef {import("../src/data/columnar/graph.js").Operator} Operator */
+/** @typedef {import("../src/data/columnar/block.js").Table} Table */
+/** @typedef {import("../src/spec/transform.js").TransformParams} Spec */
+/** @template T @typedef {{steps:{parent:number, operation:T}[], outputs:number[]}} Region */
+
 /**
- * Reuse the operators Core already bound, including expression semantics,
- * field locations and dictionary hints. Only for the same-thread experiment.
- * The host validates the fixed paths and single parameter in binding.defer.
+ * Number the input zero and the steps in dependency order. A shared prefix
+ * gets one slot even when the exports belong to different views.
+ * @template T
  * @param {Binding} binding
  * @param {Span} span
+ * @param {(operator:Operator, spec:unknown)=>T} describe
+ * @returns {Region<T>}
  */
-function buildRunner(binding, { first, last }) {
+function traceRegion(binding, { first, last }, describe) {
     const nodes = new Map(
         binding
             .debugNodes()
             .filter((n) => n.kind === "transform")
             .map((n) => [n.handle, n])
     );
+    const slots = new Map([[nodes.get(first).parent, 0]]);
+    /** @type {Region<T>["steps"]} */
+    const steps = [];
+    /** @param {symbol} handle @returns {number} */
+    function visit(handle) {
+        if (slots.has(handle)) return slots.get(handle);
+        const { parent, operator, params } = nodes.get(handle);
+        const slot = steps.push({
+            parent: visit(parent),
+            operation: describe(operator, params),
+        });
+        slots.set(handle, slot);
+        return slot;
+    }
+    const outputs = last.map(visit);
+    return { steps, outputs };
+}
+
+/** Only authored operations from this fixture can run without view services.
+ * @param {Binding} binding
+ * @param {Span} span
+ * @returns {Region<Spec>}
+ */
+export function cigarRecipe(binding, span) {
+    return traceRegion(binding, span, (operator, params) => {
+        const spec = /** @type {Spec} */ (params);
+        if (
+            spec?.type !== operator.name ||
+            ![
+                "flattenCigar",
+                "filter",
+                "collect",
+                "coverage",
+                "aggregate",
+            ].includes(spec.type) ||
+            (spec.type === "filter" && !("expr" in spec)) ||
+            operator.parameters?.some((name) => name !== "minIndelLength")
+        )
+            throw Error("Unsupported summary operation " + operator.name);
+        return spec;
+    });
+}
+
+/**
+ * The host validates the fixed paths and single parameter in binding.defer.
+ * @template T
+ * @param {Region<T>} region
+ * @param {(operation:T)=>Operator} create
+ */
+export function buildRunner({ steps, outputs }, create) {
     const graph = new Graph();
     const source = graph.source("input");
     const parameter = graph.parameter("captured", undefined);
-    const relations = new Map([[nodes.get(first).parent, source]]);
-
-    // Multiple exports can share a prefix. Install it once, in dependency order.
-    /** @param {symbol} handle @returns {symbol} */
-    function install(handle) {
-        if (relations.has(handle)) return relations.get(handle);
-        const { parent, operator } = nodes.get(handle);
-        const input = graph.transform(install(parent), operator, {
-            parameters: Object.fromEntries(
-                (operator.parameters ?? []).map((name) => [name, parameter])
-            ),
-        });
-        relations.set(handle, input);
-        return input;
+    const relations = [source];
+    for (const { parent, operation } of steps) {
+        const operator = create(operation);
+        relations.push(
+            graph.transform(relations[parent], operator, {
+                parameters: Object.fromEntries(
+                    (operator.parameters ?? []).map((name) => [name, parameter])
+                ),
+            })
+        );
     }
-    const outputs = last.map((handle) =>
-        graph.collect(install(handle), "export")
+    const collectors = outputs.map((slot) =>
+        graph.collect(relations[slot], "export")
     );
 
-    /** @type {Request["input"] | undefined} */
-    let previous;
-    /** @param {Request} request */
-    return ({ input, parameter: value }) => {
+    /** @param {Table | undefined} table @param {unknown} value */
+    return (table, value) => {
         graph.settle({
-            sources:
-                input === previous
-                    ? undefined
-                    : new Map([
-                          [source, { status: "ready", table: input.table }],
-                      ]),
-            parameters: value && new Map([[parameter, value.value]]),
+            sources: table && new Map([[source, { status: "ready", table }]]),
+            parameters: new Map([[parameter, value]]),
         });
-        previous = input;
-        return outputs.map((handle) => {
+        return collectors.map((handle) => {
             const result = graph.read(handle);
             if (result.status === "failed") throw result.error;
             if (result.status !== "ready")
@@ -77,16 +122,22 @@ export function delayRegion(binding, span, wait, report) {
         },
         report
     );
-    const compute = buildRunner(binding, span);
+    const plan = traceRegion(binding, span, (operator) => operator);
+    const compute = buildRunner(plan, (operator) => operator);
+    let revision = -1;
 
     /** @param {Request} request */
     async function run(request) {
+        const { input, parameter } = request;
         /** @type {import("../src/data/columnar/graph.js").Outcome} */
         let outcome;
         try {
             await wait();
             if (binding.root.isDisposed) return;
-            outcome = { status: "batch", tables: compute(request) };
+            const table = input.revision === revision ? undefined : input.table;
+            const tables = compute(table, parameter?.value);
+            revision = input.revision;
+            outcome = { status: "batch", tables };
         } catch (error) {
             outcome = { status: "failed", error };
         }
