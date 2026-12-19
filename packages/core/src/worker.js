@@ -11,10 +11,8 @@ const compute = createTableProcessor();
 
 /** @param {MessageEvent<import("./data/worker/tableRunner.js").TableInput>} event */
 globalThis.onmessage = ({ data }) => {
-    const start = globalThis.performance.now();
-    const { outcome, transfer, bytes } = compute(data);
-    const ms = globalThis.performance.now() - start;
-    globalThis.postMessage({ outcome, ms, bytes }, { transfer });
+    const { outcome, transfer } = compute(data);
+    globalThis.postMessage({ outcome }, { transfer });
 };
 
 globalThis.onmessageerror = () => {

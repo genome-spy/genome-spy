@@ -10,14 +10,13 @@ import { isSelfLookup } from "../transforms/auxiliaryData.js";
 /** @typedef {Exclude<Spec, Lookup> | (Omit<Lookup,"from"> & {self:boolean})} WorkerSpec */
 /** @typedef {ReturnType<Binding["defer"]>} Plan */
 /** @typedef {Readonly<Record<string,string>>} FacetBindings */
-/** @template T @typedef {{steps:{parent:number, operation:T, facetBindings?:FacetBindings, parameters:Record<string,number>, sides:Record<string,number>}[], outputs:number[], parameterCount:number, sideCount:number}} Region */
+/** @typedef {{steps:{parent:number, operation:WorkerSpec, facetBindings?:FacetBindings, parameters:Record<string,number>, sides:Record<string,number>}[], outputs:number[], parameterCount:number, sideCount:number}} Region */
 
 /**
  * Use authored specs for reconstruction. Diagnostic operator names can include
- * extra context such as the dataset in a publish step. Each worker factory
- * decides which specs it can rebuild without host services.
+ * extra context such as the dataset in a publish step.
  * @param {Plan} plan
- * @returns {Region<WorkerSpec>}
+ * @returns {Region}
  */
 export function workerRecipe({ steps, outputs, parameterCount, sideCount }) {
     return {
@@ -39,9 +38,9 @@ export function workerRecipe({ steps, outputs, parameterCount, sideCount }) {
     };
 }
 
-/** @template T
- * @param {Region<T>} region
- * @param {(operation:T, slots:Record<string,number>, facetBindings?:FacetBindings)=>Operator} create
+/**
+ * @param {Region} region
+ * @param {(operation:WorkerSpec, slots:Record<string,number>, facetBindings?:FacetBindings)=>Operator} create
  */
 export function buildRunner(
     { steps, outputs, parameterCount, sideCount },
@@ -76,13 +75,12 @@ export function buildRunner(
     const collectors = [];
 
     /** @param {Table | undefined} table @param {Iterable<[number, unknown]>} values
-     * @param {(Table | undefined)[]} sideTables @param {readonly number[]} [indices] */
+     * @param {(Table | undefined)[]} sideTables @param {readonly number[]} indices */
     return (table, values, sideTables, indices) => {
         // Subscriptions are append-only for the lifetime of this runner.
         // A newly attached collector can reuse the retained graph's caches.
-        while (collectors.length < (indices?.length ?? outputs.length)) {
-            const i = collectors.length;
-            const slot = outputs[indices?.[i] ?? i];
+        while (collectors.length < indices.length) {
+            const slot = outputs[indices[collectors.length]];
             collectors.push(graph.collect(relations[slot], "export"));
         }
         /** @type {Map<symbol,import("../columnar/graph.js").SourceUpdate>} */
@@ -112,12 +110,4 @@ export function buildRunner(
             return result;
         });
     };
-}
-
-/** @typedef {ReturnType<ReturnType<typeof buildRunner>>[number]} Export */
-/** @param {Export} result @returns {import("../columnar/graph.js").ExportResult} */
-export function tableResult(result) {
-    return result.status === "ready"
-        ? { status: "ready", table: result.snapshot.facets }
-        : result;
 }

@@ -13,11 +13,11 @@ import {
 } from "../../selection/selection.js";
 import { compileExpression } from "../../paramRuntime/expressionCompiler.js";
 import { buildRunner } from "./region.js";
-import { applySelection, packSelection } from "./selection.js";
+import { packSelection } from "./selection.js";
 
 /** The table worker entry chooses the available operators. Reconstruct them
  * with the same columnar factories as the host, without a view or scales.
- * @param {ReturnType<typeof import("./region.js").workerRecipe>} recipe
+ * @param {import("./region.js").Region} recipe
  * @param {ReadonlyMap<number, unknown>} initial
  */
 function buildTableRunner(recipe, initial) {
@@ -58,14 +58,12 @@ function buildTableRunner(recipe, initial) {
 /** @typedef {import("../columnar/block.js").Table} Table */
 /**
  * @typedef {object} TableInput
- * @property {ReturnType<typeof import("./region.js").workerRecipe>} [recipe]
+ * @property {import("./region.js").Region} [recipe]
  * @property {Table} [table]
  * @property {(Table | undefined)[]} sides
- * @property {import("./selection.js").Selections} [selections]
  * @property {ReadonlyMap<number, unknown>} parameterUpdates Changed slots since the last dispatch.
- * @property {readonly number[]} [outputIndices] Active slots in collector order.
+ * @property {readonly number[]} outputIndices Active slots in collector order.
  * @property {import("../columnar/graph.js").AcceptedRevisions} accepted Revisions held by the host in fixed slot order.
- * @property {boolean} returnSelection
  */
 
 /** One retained graph and its input columns per worker. */
@@ -75,14 +73,14 @@ export function createTableProcessor() {
 
     /** @type {Table} */
     let base;
+    let returnSelection = false;
 
     /** @param {TableInput} request */
     function run(request) {
-        const { table, selections, outputIndices } = request;
-        if (table) base = table;
-        const input = selections ? applySelection(base, selections) : table;
+        const { table, outputIndices } = request;
+        if (returnSelection && table) base = table;
         const exports = compute(
-            input,
+            table,
             request.parameterUpdates,
             request.sides,
             outputIndices
@@ -91,27 +89,22 @@ export function createTableProcessor() {
         const results = exports.map((result, i) => {
             if (result.status === "failed") return result;
             const { revision: workerRevision, facets: table } = result.snapshot;
-            return request.accepted[outputIndices?.[i] ?? i] === workerRevision
+            return request.accepted[outputIndices[i]] === workerRevision
                 ? { status: "unchanged", workerRevision }
                 : { status: "ready", table, workerRevision };
         });
         const [result] = results;
-        if (request.returnSelection && result.status === "ready") {
-            const { selections, transfer, bytes } = packSelection(
-                base,
-                result.table
-            );
+        if (returnSelection && result.status === "ready") {
+            const { selections, transfer } = packSelection(base, result.table);
             return {
                 outcome: { status: "selection", selections },
                 transfer,
-                bytes,
             };
         }
         return {
             outcome:
                 results.length === 1 ? result : { status: "batch", results },
             transfer: /** @type {ArrayBuffer[]} */ ([]),
-            bytes: 0,
         };
     }
 
@@ -119,15 +112,18 @@ export function createTableProcessor() {
     return (data) => {
         // Installation failures are fatal. An ordinary execution error can
         // recover when parameters or input tables change on the next job.
-        if (data.recipe)
+        if (data.recipe) {
+            const { steps } = data.recipe;
+            returnSelection =
+                steps.length === 1 && steps[0].operation.type === "filter";
             compute = buildTableRunner(data.recipe, data.parameterUpdates);
+        }
         try {
             return run(data);
         } catch (error) {
             return {
                 outcome: { status: "failed", error },
                 transfer: /** @type {ArrayBuffer[]} */ ([]),
-                bytes: 0,
             };
         }
     };

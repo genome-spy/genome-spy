@@ -1,5 +1,5 @@
 import { workerRecipe } from "./region.js";
-import { applySelection, packSelection } from "./selection.js";
+import { applySelection } from "./selection.js";
 
 /** @typedef {import("../columnar/graph.js").DeferredRequest} Request */
 /** @typedef {import("../columnar/graph.js").Completion} Completion */
@@ -8,23 +8,18 @@ import { applySelection, packSelection } from "./selection.js";
 
 /**
  * Place one fixed region. Core owns the active request and latest demand.
- * Normally a reply goes straight back to the binding. A host coordinating
- * multiple workers may instead publish several completions together.
  * @param {Binding} binding
  * @param {Parameters<Binding["defer"]>[0]} region
- * @param {{workerFactory:()=>Worker, report:(error:unknown)=>void, owner?:View,
- * publish?:(reply:Completion)=>void}} options
+ * @param {{workerFactory:()=>Worker, report:(error:unknown)=>void, owner:View}} options
  */
 export function placeTableWorker(
     binding,
     region,
-    { workerFactory, report, owner = binding.root, publish }
+    { workerFactory, report, owner }
 ) {
     const plan = binding.defer(region, run, report);
     const recipe = workerRecipe(plan);
-    const returnSelection =
-        recipe.steps.length === 1 &&
-        recipe.steps[0].operation.type === "filter";
+
     /** @type {number[]} */
     const sideRevisions = [];
 
@@ -42,8 +37,7 @@ export function placeTableWorker(
     /** @param {Completion} reply */
     function finish(reply) {
         try {
-            if (publish) publish(reply);
-            else binding.completeDeferred(new Map([[plan.output, reply]]));
+            binding.completeDeferred(plan.output, reply);
         } catch (error) {
             report(error);
         }
@@ -53,13 +47,10 @@ export function placeTableWorker(
     function run({ start, accepted }) {
         if (!start) return;
         active = start;
-        const { input, base, parameters, sides } = start;
-        const sendTable = base.revision !== sentRevision;
+        const { input, parameters, sides } = start;
+        const sendTable = input.revision !== sentRevision;
         try {
             worker ??= createWorker();
-            const packed = plan.selectedInput
-                ? packSelection(base.table, input.table)
-                : undefined;
             // Cloning a stable selection would invalidate its branch in the worker.
             /** @type {Map<number, unknown>} */
             const parameterUpdates = new Map();
@@ -70,30 +61,25 @@ export function placeTableWorker(
             /** @type {import("./tableRunner.js").TableInput} */
             const message = {
                 recipe: sentRevision === -1 ? recipe : undefined,
-                table: sendTable ? base.table : undefined,
+                table: sendTable ? input.table : undefined,
                 sides: sides.map((side, i) =>
                     side.revision === sideRevisions[i] ? undefined : side.table
                 ),
                 outputIndices: start.outputIndices,
-                selections: packed?.selections,
                 parameterUpdates,
                 accepted,
-                returnSelection,
             };
-            worker.postMessage(message, packed?.transfer ?? []);
+            worker.postMessage(message);
         } catch (error) {
             dispose();
-            // Paired publication must also hear about a failed send.
-            globalThis.queueMicrotask(() => {
-                if (!owner.isDisposed) finish({ fatal: error });
-            });
-            return;
+            // The binding settles a failed dispatch with the other endpoints.
+            throw error;
         }
         sides.forEach((side, i) => {
             sideRevisions[i] = side.revision;
         });
         sentParameters = parameters;
-        sentRevision = base.revision;
+        sentRevision = input.revision;
     }
 
     function createWorker() {
@@ -107,7 +93,7 @@ export function placeTableWorker(
                     outcome = {
                         status: "ready",
                         table: applySelection(
-                            request.base.table,
+                            request.input.table,
                             outcome.selections
                         ),
                     };
@@ -145,6 +131,4 @@ export function placeTableWorker(
         dispose();
         finish({ fatal });
     }
-
-    return { output: plan.output, dispose };
 }

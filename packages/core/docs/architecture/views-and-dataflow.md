@@ -157,14 +157,11 @@ The view that explicitly requested it owns disposal. Moves preserve the
 handles. New local or worker consumers can attach to existing exports
 or a table named by `publish` within the region. Extending an installed
 region or removing only part of one fails.
-The lab still uses the internal endpoint API for partial pipelines and
-`onViewsBound` for the editable histograms.
 
 For view-level placement, `subtreeDataReady` waits for the first compatible
 publication from running eager workers. This lets App discover sample IDs
 once. Empty results count. An endpoint that already failed need not receive
-another notification. Lazy sources still depend on the viewport, and private
-demo placements retain their own startup sequencing.
+another notification. Lazy sources still depend on the viewport.
 
 A live insertion uses the same wait for a deferred primary or lookup input.
 The binding resolves it after readout notifications. A first result or
@@ -172,7 +169,6 @@ observer failure rejects the insertion and triggers rollback. During initial
 launch, errors are reported separately so healthy siblings stay usable.
 Disposal releases the wait. Continuous brushing can advance the display
 without reaching a final publication.
-The demo coordinates paired replies outside the graph.
 
 The async lookup demo uses the same dispatch and completion hooks with a promise
 on the main thread. During a settlement, Graph marks a deferred result as
@@ -219,7 +215,7 @@ The host resolves the slot to the original graph handle. A failed
 lookup affects its descendants and leaves independent results readable. A
 superseded parameter request may update successful exports while its errors
 stay hidden. Missing inputs and transport failures still affect the entire
-region. Paired histogram workers explicitly share failure as a host policy.
+region.
 
 The binding carries URL load signals across a running region and into the
 next dispatch or published snapshot. A reload aborts the old signal.
@@ -228,30 +224,12 @@ the original inputs of the failing transform, so a sibling's URL cannot be
 blamed for an unrelated error. Transport failures go to the host.
 
 `deferredRegion.js` uses the bound members to validate the region, assign
-slots and discover exports in one ordered scan at installation. Only
-experiments that supply endpoints trace the paths between them. New local
-branches may consume exports. Hidden intermediate tables and partial removal of
-the region are unsupported. Placement refreshes cached source dependencies
-when an export acquires a sibling's lookup inputs. The histogram demo owns
-worker setup, the transform recipe and teardown at the common ancestor. Its
-editable layers own only local consumers.
-
-The private pileup demo reconstructs a bound region in a worker. Graph
-assigns slots to parameter and direct source handles. Each operator maps its
-local names to those slots, so two views can use the same name independently.
-All exports wait for all captured sources, even when only one branch needs a
-lookup. Replacing a source invalidates replies in flight. Changing a parameter
-allows intermediate results while the latest request waits. The demo chooses
-the span, rebuilds supported operators from their specs and projects columns
-for the marks. Core still owns source demand, publication and picking.
-
-For resident BAM, the lab requests exclusive use of a direct source. Graph
-rejects existing or newly attached consumers of the raw input, including side
-lookups. Only the deferred region may interpret the private source's window
-reference. Consumers can still attach to its exported results. The source
-and region must be removed together because they share one worker session.
-The source accepts a loaded window before the region computes its outputs,
-so viewport coverage and readout freshness remain separate checks.
+slots and discover eligible exports in one ordered scan at installation.
+Operators bind local parameter and side input names to slots, so views can
+reuse names independently. New local branches may consume exports. Hidden
+intermediate tables and partial removal of the region are unsupported.
+Placement refreshes cached source dependencies when an export acquires
+a sibling's lookup inputs.
 
 ## Scale domain ownership
 

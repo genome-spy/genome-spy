@@ -1,5 +1,10 @@
 # Async subgraph experiment journal
 
+**Lab archive.** The demo paths and run instructions through checkpoint 8
+refer to `codex/async-subgraph-lab` at `59d0632d0`. Use that checkout to
+run the experiments. The integration branch retains the view grammar and
+the [worker tests](../../packages/core/src/data/worker/tableWorker.test.js).
+
 The [plan](async-subgraph-plan.md) describes the next experiments. This journal
 records what happened and why we changed direction. Use
 `git log --oneline -- plans/async-subgraph/journal.md` to find checkpoint
@@ -1844,3 +1849,35 @@ All 75 tests across the five affected suites passed, along with Core
 type checking and changed-file lint. The separate lab worktree served
 the count and resident BAM demos on port 5182. In Chrome, changing the
 quality filter reduced visible reads from 40,910 to 39,567.
+
+## Checkpoint 9b. Separate the lab from integration
+
+The integration branch now has one placement path. A view requests a
+fixed region. Readouts activate outputs. Each request carries its primary
+input, parameters, side inputs and active slots. Removing the manual
+selection input also removed the separate backing-table dependency.
+A single filter can still reply with just row indices. The worker decides
+that from the installed recipe.
+
+The lab branch retains manual spans, editable paired histograms, exclusive
+BAM storage and the timing probes. Integration keeps the standard BAM
+source and the independent interval retry fix. The ES bundle selects its
+own worker privately. The earlier experimental `createDataflowWorker`
+re-export is gone. Source integrations use `dataflowWorkerFactory` and
+`@genome-spy/core/worker`. Use matching versions of the host and worker.
+
+From the deletion review through this checkpoint, Core production source
+shrank by 168 physical lines net, excluding tests. Across Core source,
+tests and the demo tree, the reduction was 4,570 lines. Compared with
+master, the graph and binding still add 496 physical lines together.
+The remaining cost includes progress display, strict reads, error
+ownership and insertion rollback. Activated outputs still stay active
+until disposal. An unread branch can still contribute side dependencies
+to the region even though it sends no result.
+
+Verification passed for all 6,249 unit tests, WebGL and WebGPU worker
+facets, Core and App types, lint, dependency rules, minimal bundles,
+Core build, release checks and a packed TypeScript consumer. In Chrome,
+same-origin and cross-origin ES embeds both uploaded the input once.
+A late reader received rows 0 and 1 while the count was reused. The next
+cutoff returned rows 0, 1 and 2 and a count of 3.

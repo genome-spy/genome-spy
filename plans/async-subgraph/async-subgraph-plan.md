@@ -1,5 +1,10 @@
 # Asynchronous subgraphs in GenomeSpy
 
+**Lab archive.** The demo paths and run instructions through checkpoint 8
+refer to `codex/async-subgraph-lab` at `59d0632d0`. Use that checkout to
+run the experiments. The integration branch retains the view grammar and
+the [worker tests](../../packages/core/src/data/worker/tableWorker.test.js).
+
 Implementation proposal for
 [#782](https://github.com/genome-spy/genome-spy/issues/782).
 

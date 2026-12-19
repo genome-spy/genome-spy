@@ -22,7 +22,7 @@ import { snapshot } from "./collector.js";
 /** @typedef {{status: "ready", table: Table} | {status: "failed", error: unknown} | typeof pending} SourceUpdate */
 /** @typedef {Readonly<{status: "ready", snapshot: Snapshot}> | Failure | typeof pending} CollectorState */
 /** @typedef {Readonly<{publication: PublishedValue} & ({status: "ready"} | Failure | typeof pending)>} ValueState */
-/** @typedef {Readonly<{input: Publication, base: Publication, outputIndices?:readonly number[], parameters: readonly ParameterValue[], sides: readonly Publication[]}>} DeferredRequest */
+/** @typedef {Readonly<{input: Publication, outputIndices:readonly number[], parameters: readonly ParameterValue[], sides: readonly Publication[]}>} DeferredRequest */
 /** @typedef {{status:"failed", step:number, error:unknown}} StepFailure */
 /** @typedef {{status:"ready", table:Table, workerRevision?:number} | {status:"unchanged", workerRevision:number} | StepFailure} ExportResult */
 /** @typedef {ExportResult | {status:"failed", error:unknown} | {status:"batch", results: readonly ExportResult[]}} Outcome */
@@ -30,7 +30,7 @@ import { snapshot } from "./collector.js";
 /** @typedef {readonly (number | undefined)[]} AcceptedRevisions */
 /** @typedef {{start?: DeferredRequest, accepted?:AcceptedRevisions, pending: number}} WorkChange */
 /** @typedef {Readonly<{progress?: ReadonlyMap<Handle, boolean>, work?: ReadonlyMap<Handle, WorkChange>, collectors: ReadonlyMap<Handle, CollectorState>, values: ReadonlyMap<Handle, ValueState>, replays: ReadonlyMap<Handle, number | null>}>} Settlement */
-/** @typedef {{kind: "source", result: Result, exclusive?: Handle}} Source */
+/** @typedef {{kind: "source", result: Result}} Source */
 /** @typedef {{value: unknown}} ParameterValue */
 /** @typedef {{revision: number, parameters: ParameterValue[]}} PendingReplay */
 /** @typedef {{kind: "transform", primary: Handle, boundary?: DeferredWork, operator: Operator, parameters: [string, Handle][], sides: [string, Handle][], deferred?: {pending?: PendingReplay}, cache?: {dependencies: unknown[], result: Result}}} Transform */
@@ -141,35 +141,21 @@ export class Graph {
      */
     defer(region) {
         const plan = planRegion(this.#relations, this.#collectors, region);
-        const {
-            primary,
-            parameters,
-            sides,
-            steps,
-            selectionBase,
-            privateSource,
-        } = plan;
+        const { parameters, sides, steps } = plan;
         if (parameters.some((p) => !this.#parameters.has(p)))
             throw new Error("Expected an external parameter.");
-        if (selectionBase) this.#requireInput(selectionBase);
         for (const output of this.#outputs.keys())
             this.#checkValueInput(output, steps[0].handle);
 
         const boundary = new DeferredWork(plan);
         this.#usesDeferredWork = true;
-        // A private source can publish a worker reference instead of local rows.
-        if (privateSource)
-            this.#requireSource(privateSource).exclusive = boundary.output;
         for (const { handle } of steps) {
             const node = /** @type {Transform} */ (this.#relations.get(handle));
             node.boundary = boundary;
         }
         return {
             output: boundary.output,
-            primary,
             steps,
-            selectedInput: !!selectionBase,
-            privateSource,
             outputs: plan.exports,
             parameterCount: parameters.length,
             sideCount: sides.length,
@@ -179,8 +165,6 @@ export class Graph {
     /** @param {Handle} handle */
     #requireInput(handle) {
         const node = this.#requireRelation(handle);
-        if (node.kind === "source" && node.exclusive)
-            throw Error("Cannot consume a private deferred source.");
         if (
             node.kind === "transform" &&
             node.boundary &&
@@ -539,11 +523,7 @@ export class Graph {
             }
         }
         for (const [handle, node] of this.#relations) {
-            if (removed.has(handle)) continue;
-            if (node.kind === "source") {
-                if (node.exclusive) check(handle, node.exclusive);
-                continue;
-            }
+            if (node.kind === "source" || removed.has(handle)) continue;
             check(handle, node.primary);
             if (node.boundary)
                 for (const output of node.boundary.outputs)
@@ -600,7 +580,6 @@ export class Graph {
         if (!boundary.stopped && !provisional) {
             const change = boundary.advance(
                 primary,
-                this.#current(boundary.base, evaluation),
                 boundary.sides.map((handle) =>
                     this.#current(handle, evaluation)
                 ),

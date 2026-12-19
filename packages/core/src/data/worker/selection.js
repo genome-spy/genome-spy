@@ -10,7 +10,6 @@
 export function packSelection(base, selected) {
     /** @type {ArrayBuffer[]} */
     const transfer = [];
-    let bytes = 0;
     const selections = selected.map((facet, i) =>
         facet.blocks.map((block, j) => {
             if (block.columns !== base[i].blocks[j].columns)
@@ -20,11 +19,10 @@ export function packSelection(base, selected) {
             if (!block.selection) return undefined;
             const indices = block.selection.slice();
             transfer.push(indices.buffer);
-            bytes += indices.byteLength;
             return indices;
         })
     );
-    return { selections, transfer, bytes };
+    return { selections, transfer };
 }
 
 /** @param {Table} base @param {Selections} selections @returns {Table} */

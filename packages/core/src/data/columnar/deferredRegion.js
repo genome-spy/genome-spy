@@ -1,47 +1,7 @@
 /** @typedef {import("./graph.js").Transform} Transform */
 
 /** @typedef {ReadonlyMap<symbol, import("./graph.js").Source | Transform>} Relations */
-/** @typedef {{first:symbol, last:symbol | readonly symbol[], selectedInput?:boolean, exclusiveSource?:boolean}} ExperimentalSpan */
-/** @typedef {{members:ReadonlySet<symbol>, publications?:ReadonlySet<symbol>} | ExperimentalSpan} Region */
-
-/**
- * Only the partial-placement demos specify endpoints. Recover their members
- * along primary paths and keep the requested export order.
- * @param {Relations} relations
- * @param {ExperimentalSpan} span
- */
-function traceSpan(relations, { first, last, selectedInput, exclusiveSource }) {
-    const outputs = typeof last === "symbol" ? [last] : Array.from(last);
-    if (!outputs.length || new Set(outputs).size !== outputs.length)
-        throw new Error("Expected distinct deferred outputs.");
-    const members = new Set([first]);
-    for (let handle of outputs) {
-        while (!members.has(handle)) {
-            const node = relations.get(handle);
-            if (node?.kind !== "transform")
-                throw new Error("Expected a connected region of transforms.");
-            members.add(handle);
-            handle = node.primary;
-        }
-    }
-    const root = relations.get(first);
-    if (root?.kind !== "transform")
-        throw new Error("Expected a transform at the start of the span.");
-    const input = relations.get(root.primary);
-    if (exclusiveSource && input.kind !== "source")
-        throw Error("Expected a direct source for exclusive placement.");
-    if (selectedInput && input.kind !== "transform")
-        throw Error("Expected an upstream selection transform.");
-    return {
-        members,
-        outputs,
-        privateSource: exclusiveSource ? root.primary : undefined,
-        selectionBase:
-            selectedInput && input.kind === "transform"
-                ? input.primary
-                : undefined,
-    };
-}
+/** @typedef {{members:ReadonlySet<symbol>, publications?:ReadonlySet<symbol>}} Region */
 
 /**
  * Relations follow their inputs. Assign slots and discover consumers in
@@ -51,24 +11,11 @@ function traceSpan(relations, { first, last, selectedInput, exclusiveSource }) {
  * @param {Region} region
  */
 export function planRegion(relations, collectors, region) {
-    const span = "first" in region ? traceSpan(relations, region) : undefined;
-    const members = "members" in region ? region.members : span.members;
+    const { members, publications } = region;
     const leaves = new Set(members);
     // A named relation can acquire external readers even when another
     // transform already uses it inside this region.
-    const exposed = new Set(
-        "members" in region ? region.publications : undefined
-    );
-
-    /** @param {symbol} input */
-    function consume(input) {
-        if (input === span?.privateSource)
-            throw Error("Cannot consume a private deferred source.");
-        if (!members.has(input)) return;
-        if (span && !span.outputs.includes(input))
-            throw new Error("Cannot consume an unexported deferred relation.");
-        exposed.add(input);
-    }
+    const exposed = new Set(publications);
 
     /** @type {Map<symbol, number>} */
     const slots = new Map();
@@ -82,11 +29,10 @@ export function planRegion(relations, collectors, region) {
 
     for (const [handle, node] of relations) {
         if (node.kind === "source") continue;
-        for (const [, input] of node.sides) consume(input);
         if (!members.has(handle)) {
-            consume(node.primary);
-            // Row indices also depend on their backing table.
-            if (node.boundary) consume(node.boundary.base);
+            if (members.has(node.primary)) exposed.add(node.primary);
+            for (const [, input] of node.sides)
+                if (members.has(input)) exposed.add(input);
             continue;
         }
 
@@ -118,16 +64,14 @@ export function planRegion(relations, collectors, region) {
     }
     if (!primary || slots.size !== members.size)
         throw new Error("Worker execution requires bound transforms.");
-    for (const { input } of collectors.values()) consume(input);
+    for (const { input } of collectors.values())
+        if (members.has(input)) exposed.add(input);
 
     // A leaf may acquire its first reader after placement.
-    const outputs = span?.outputs ?? Array.from(leaves.union(exposed));
+    const outputs = Array.from(leaves.union(exposed));
     return {
         primary,
         outputs,
-        outputIndices: span ? undefined : /** @type {number[]} */ ([]),
-        selectionBase: span?.selectionBase,
-        privateSource: span?.privateSource,
         parameters: Array.from(parameters.keys()),
         sides: Array.from(sides.keys()),
         steps,

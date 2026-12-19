@@ -1,5 +1,9 @@
 # Execution and live views
 
+**Historical experiments.** Use `codex/async-subgraph-lab` at `59d0632d0`
+for the demos and private placement APIs below. For current worker setup,
+see [embedding](../../docs/api/embedding.md#experimental-worker-execution).
+
 These are design options for the [checkpoints](async-subgraph-plan.md). The
 section numbers below are local to this note. At the first checkpoint, use a
 fixed placement in the development page and only the single-output settlement

@@ -1,5 +1,9 @@
 # Worker implementation
 
+**Historical experiments.** Use `codex/async-subgraph-lab` at `59d0632d0`
+for the demos and private placement APIs below. For current worker setup,
+see [embedding](../../docs/api/embedding.md#experimental-worker-execution).
+
 Companion to the [implementation plan](async-subgraph-plan.md) and
 [execution contract](execution.md). Keep a module worker alive between updates.
 

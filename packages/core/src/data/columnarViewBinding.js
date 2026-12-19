@@ -135,11 +135,6 @@ export async function initializeColumnarViewData(root, onDataFlowBuilt) {
 export default class ColumnarViewBinding {
     #graph = new Graph();
 
-    /** @internal Development hook to place fresh spans, including inserted views.
-     * @type {((bound: readonly View[])=>void) | undefined}
-     */
-    onViewsBound;
-
     /** @type {Map<ColumnarReadout, PromiseWithResolvers<void> & { attaching: boolean }>} */
     #initialWorkerWaits = new Map();
 
@@ -214,14 +209,6 @@ export default class ColumnarViewBinding {
      * @param {(error: unknown) => void} onError
      */
     defer(region, onWorkChange, onError) {
-        if ("first" in region && region.selectedInput) {
-            const [, primary] = this.#graph.primaryPath(region.first);
-            const spec = this.#transformOrigins.get(primary)?.spec;
-            if (spec?.type !== "filter" || !("param" in spec))
-                throw new Error(
-                    "Expected a selection filter before the worker span."
-                );
-        }
         const plan = this.#graph.defer(region);
         // Each export now depends on the side inputs of its siblings too.
         if (plan.sideCount)
@@ -241,9 +228,6 @@ export default class ColumnarViewBinding {
             this.#deferred.set(handle, callbacks);
         return {
             ...plan,
-            source: plan.privateSource
-                ? this.#sourceForHandle(plan.privateSource)
-                : undefined,
             steps: plan.steps.map(({ handle, ...step }) => {
                 const origin = this.#transformOrigins.get(handle);
                 return {
@@ -257,16 +241,13 @@ export default class ColumnarViewBinding {
     }
 
     /**
-     * Install all replies in one pass so observers see the entire batch.
      * @internal
-     * @param {ReadonlyMap<Handle, import("./columnar/graph.js").Completion>} replies
+     * @param {Handle} output
+     * @param {import("./columnar/graph.js").Completion} reply
      */
-    completeDeferred(replies) {
-        for (const [output, reply] of replies) {
-            if (this.#deferred.has(output))
-                (this.#completions ??= new Map()).set(output, reply);
-        }
-        if (!this.#completions) return;
+    completeDeferred(output, reply) {
+        if (!this.#deferred.has(output)) return;
+        (this.#completions ??= new Map()).set(output, reply);
         this.#requestSettlement();
         this.runtime.flushNow();
     }
@@ -356,7 +337,6 @@ export default class ColumnarViewBinding {
         initializeBoundViews(bound);
         this.#refreshDictionaryHints();
         onDataFlowBuilt?.(dataFlow);
-        this.onViewsBound?.(bound);
         const attaching = !this.#initializing;
         const sources = this.#initializing
             ? this.#sources.values()

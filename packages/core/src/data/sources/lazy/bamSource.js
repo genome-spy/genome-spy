@@ -34,13 +34,14 @@ const recordFields = [
 ];
 const prunableBamFields = new Set(["name", "cigar", "seq", "qual", "md"]);
 
-/**
- * Shared viewport settings and schema for raw BAM publications.
- * @template H, D
- * @extends {IntervalUrlSource<H, D>}
- * @abstract
- */
-export class BamWindowSource extends IntervalUrlSource {
+/** @extends {IntervalUrlSource<BamHandle, ReadChunk[]>} */
+export default class BamSource extends IntervalUrlSource {
+    /**
+     * @typedef {object} BamHandle
+     * @prop {import("@gmod/bam").BamFile} bam
+     * @prop {(chr: string) => string} fixChrPrefix
+     */
+
     /**
      * @param {import("../../../spec/data.js").BamData} params
      * @param {import("../../../view/view.js").default} view
@@ -68,6 +69,14 @@ export class BamWindowSource extends IntervalUrlSource {
         if (!this.params.url) {
             throw new Error("No URL provided for BamSource");
         }
+
+        this.setupUrlLoading({
+            singleUrl: true,
+            loadsIndex: true,
+            loadModules: loadBamModules,
+            createHandle: (descriptor, { BamFile, bgzf }) =>
+                this.#createHandle(descriptor, BamFile, bgzf),
+        });
     }
 
     get label() {
@@ -81,33 +90,13 @@ export class BamWindowSource extends IntervalUrlSource {
             ...this.tagFields.map(([field]) => field),
         ];
     }
-}
-
-/** @typedef {Awaited<ReturnType<typeof openBamReader>>} BamHandle */
-
-/** @extends {BamWindowSource<BamHandle, ReadChunk[]>} */
-export default class BamSource extends BamWindowSource {
-    /**
-     * @param {import("../../../spec/data.js").BamData} params
-     * @param {import("../../../view/view.js").default} view
-     */
-    constructor(params, view) {
-        super(params, view);
-        this.setupUrlLoading({
-            singleUrl: true,
-            loadsIndex: true,
-            loadModules: loadBamModules,
-            createHandle: (descriptor, { BamFile, bgzf }) =>
-                this.#createHandle(descriptor, BamFile, bgzf),
-        });
-    }
 
     /**
      * @param {import("../urlDescriptor.js").UrlDescriptor} descriptor
      * @param {typeof import("@gmod/bam").BamFile} BamFile
      * @param {typeof import("./bgzfRead.js")} bgzf
      */
-    #createHandle(descriptor, BamFile, bgzf) {
+    async #createHandle(descriptor, BamFile, bgzf) {
         const bam = new BamFile({
             bgzfWorkerPool: bgzf.getSharedWorkerPool(),
             bamFilehandle: new bgzf.RemoteFile(descriptor.url),
@@ -116,7 +105,16 @@ export default class BamSource extends BamWindowSource {
             ),
         });
 
-        return openBamReader(bam, this.genome.hasChrPrefix());
+        await bam.getHeader();
+        const g = this.genome.hasChrPrefix();
+        const b = bam.indexToChr?.[0]?.refName.startsWith("chr");
+        const fixChrPrefix =
+            g && !b
+                ? (/** @type {string} */ chr) => chr.replace("chr", "")
+                : !g && b
+                  ? (/** @type {string} */ chr) => "chr" + chr
+                  : (/** @type {string} */ chr) => chr;
+        return { bam, fixChrPrefix };
     }
 
     /**
@@ -127,11 +125,19 @@ export default class BamSource extends BamWindowSource {
      * @returns {Promise<{interval: number[], data: ReadChunk[]}>}
      */
     async loadWindow(interval, handles, signal, progress) {
-        const [read] = handles;
+        const handle = handles[0];
         // Query the whole window so reads crossing its left edge are included.
         const chunks = await this.discretizeAndLoad(
             interval,
-            (d, signal, progress) => read(d, signal, progress?.onProgress),
+            async (d, signal, progress) => ({
+                chrom: d.chrom,
+                records: await handle.bam.getRecordsForRange(
+                    handle.fixChrPrefix(d.chrom),
+                    d.startPos,
+                    d.endPos,
+                    { signal, onProgress: progress?.onProgress }
+                ),
+            }),
             signal,
             progress
         );
@@ -165,35 +171,6 @@ export default class BamSource extends BamWindowSource {
                 : bamMetadata(chunks)
         );
     }
-}
-
-/**
- * @param {import("@gmod/bam").BamFile} bam
- * @param {boolean} genomeHasChr
- */
-export async function openBamReader(bam, genomeHasChr) {
-    await bam.getHeader();
-    const bamHasChr = bam.indexToChr?.[0]?.refName.startsWith("chr");
-
-    /**
-     * @param {import("../../../genome/genome.js").DiscreteChromosomeInterval} interval
-     * @param {AbortSignal} signal
-     * @param {import("./intervalUrlSource.js").WindowProgress["onProgress"]} [onProgress]
-     * @returns {Promise<ReadChunk>}
-     */
-    return async ({ chrom, startPos, endPos }, signal, onProgress) => {
-        const ref =
-            genomeHasChr && !bamHasChr
-                ? chrom.replace("chr", "")
-                : !genomeHasChr && bamHasChr
-                  ? "chr" + chrom
-                  : chrom;
-        const records = await bam.getRecordsForRange(ref, startPos, endPos, {
-            signal,
-            onProgress,
-        });
-        return { chrom, records };
-    };
 }
 
 async function loadBamModules() {
@@ -386,7 +363,7 @@ function packReadQualities(reads) {
  * @param {(field: string) => boolean} [shouldLoadField]
  * @returns {import("../../columnar/block.js").Block}
  */
-export function packBamReads(
+function packBamReads(
     chunks,
     tagFields,
     columnar = false,

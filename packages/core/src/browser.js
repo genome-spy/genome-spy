@@ -21,10 +21,9 @@ export class GenomeSpy extends Core {
 export const embed = createEmbed(GenomeSpy);
 
 /** Create a dedicated table worker alongside this ES browser bundle.
- * @experimental
  * @returns {Worker}
  */
-export function createDataflowWorker() {
+function createDataflowWorker() {
     const url = new URL(workerUrl, import.meta.url);
     const options = /** @type {const} */ ({ type: "module" });
     if (url.origin === location.origin) return new Worker(url, options);

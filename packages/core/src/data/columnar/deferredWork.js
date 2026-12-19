@@ -21,16 +21,14 @@ export default class DeferredWork {
     /** @type {(Result & {workerRevision?:number})[]} */
     #results;
 
-    /** Immutable request order. Undefined selects every output in recipe order.
-     * @type {readonly number[] | undefined} */
-    #outputIndices;
+    /** @type {readonly number[]} */
+    #outputIndices = [];
 
     stopped = false;
 
     /** @param {ReturnType<typeof import("./deferredRegion.js").planRegion>} plan */
     constructor(plan) {
         this.primary = plan.primary;
-        this.base = plan.selectionBase ?? plan.primary;
         this.parameters = plan.parameters;
         this.sides = plan.sides;
         this.outputs = plan.outputs;
@@ -38,13 +36,11 @@ export default class DeferredWork {
         this.output = plan.outputs[0];
         this.steps = plan.steps.map((step) => step.handle);
         this.#results = this.outputs.map(() => pending);
-        this.#outputIndices = plan.outputIndices;
     }
 
     /** Append once. Running jobs keep their original result mapping.
      * @param {symbol} handle */
     activate(handle) {
-        if (!this.#outputIndices) return;
         const index = this.outputs.indexOf(handle);
         if (index < 0)
             throw new Error("Cannot activate an unexported relation.");
@@ -82,28 +78,24 @@ export default class DeferredWork {
 
     /**
      * @param {Result} input
-     * @param {Result} base
      * @param {Result[]} sides
      * @param {ReadonlyMap<symbol, import("./graph.js").ParameterValue>} parameters
      * @param {number} revision
      * @returns {WorkChange | undefined}
      */
-    advance(input, base, sides, parameters, revision) {
+    advance(input, sides, parameters, revision) {
         const latest = this.#latest;
         if (
             input.status !== "ready" ||
-            base.status !== "ready" ||
             !sides.every((side) => side.status === "ready")
         ) {
             this.#latest = undefined;
             this.#results.fill(
-                [input, base, ...sides].find(
-                    (item) => item.status === "failed"
-                ) ?? pending
+                [input, ...sides].find((item) => item.status === "failed") ??
+                    pending
             );
         } else if (
             latest?.input !== input ||
-            latest.base !== base ||
             latest.outputIndices !== this.#outputIndices ||
             sides.some((side, i) => side !== latest.sides[i]) ||
             this.parameters.some(
@@ -112,7 +104,6 @@ export default class DeferredWork {
         ) {
             this.#latest = {
                 input,
-                base,
                 sides,
                 outputIndices: this.#outputIndices,
                 parameters: this.parameters.map((handle) =>
@@ -148,7 +139,7 @@ export default class DeferredWork {
     }
 
     /**
-     * Parameter and selection changes allow progress. Replacement data
+     * Parameter changes allow progress. Replacement data
      * invalidates a reply. Only the current request can publish a failure.
      * @param {Request} request
      * @param {import("./graph.js").Outcome} reply
@@ -157,7 +148,7 @@ export default class DeferredWork {
     #accept(request, reply, revision) {
         const next = this.#latest;
         if (
-            request.base !== next?.base ||
+            request.input !== next?.input ||
             request.sides.some((side, i) => side !== next.sides[i])
         )
             return;
@@ -170,12 +161,12 @@ export default class DeferredWork {
         const { outputIndices } = request;
         const results = reply.status === "batch" ? reply.results : [reply];
         if (
-            results.length !== (outputIndices?.length ?? this.outputs.length) ||
+            results.length !== outputIndices.length ||
             results.some((result, i) => {
                 if (result.status === "failed")
                     return !this.steps[result.step - 1];
                 if (result.status !== "unchanged") return false;
-                const previous = this.#results[outputIndices?.[i] ?? i];
+                const previous = this.#results[outputIndices[i]];
                 return (
                     previous.workerRevision === undefined ||
                     previous.workerRevision !== result.workerRevision
@@ -194,7 +185,7 @@ export default class DeferredWork {
         }
 
         for (const [i, result] of results.entries()) {
-            const index = outputIndices?.[i] ?? i;
+            const index = outputIndices[i];
             // An older request may still advance its successful outputs.
             if (result.status === "ready")
                 this.#results[index] = { ...result, revision };
