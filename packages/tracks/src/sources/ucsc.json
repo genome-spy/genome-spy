@@ -1,0 +1,4 @@
+{
+  "downloads": "https://hgdownload.soe.ucsc.edu",
+  "hg38": "https://api.genome.ucsc.edu/list/tracks?genome=hg38;trackLeavesOnly=1"
+}

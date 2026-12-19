@@ -15,7 +15,10 @@
     "./signal-profiles.json": "./src/signal-profiles.json",
     "./templates/*.json": "./src/templates/*.json",
     "./tooltip.mjs": "./src/tooltip.mjs",
-    "./vcf-sources.json": "./src/vcf-sources.json"
+    "./vcf-sources.json": "./src/vcf-sources.json",
+    "./assemblies/*.json": "./src/assemblies/*.json",
+    "./annotations/*.json": "./src/annotations/*.json",
+    "./sources/*.json": "./src/sources/*.json"
   },
   "files": [
     "src/",

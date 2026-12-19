@@ -8,7 +8,16 @@ import { intervalView } from "./intervalView.mjs";
 import vcfSources from "./vcf-sources.json" with { type: "json" };
 
 test("the standalone example resolves its catalogue entry and versioned template", async () => {
-    assert.equal(exampleSpec.vconcat.length, catalogue.tracks.length);
+    const [bands, genes, ...tracks] = exampleSpec.vconcat;
+    assert.equal(tracks.length, catalogue.tracks.length);
+    assert.match(bands.data.url, /cytoBand/);
+    assert.match(genes.data.url, /refSeqGenes/);
+    const names = exampleSpec.genomes.hg38.contigs.map(({ name }) => name);
+    assert.equal(names.length, 24);
+    for (const layer of [bands, genes]) {
+        assert.equal(layer.params[0].name, "annotationChromosomes");
+        assert.deepEqual(layer.params[0].value, names);
+    }
     for (const track of catalogue.tracks) {
         const view = exampleSpec.vconcat.find(({ name }) => name === track.id);
         assert.ok(view);

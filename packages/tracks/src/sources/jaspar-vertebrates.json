@@ -1,0 +1,10 @@
+{
+  "database": "JASPAR",
+  "release": "2026",
+  "collection": "CORE",
+  "tax_group": "vertebrates",
+  "url": "https://jaspar.elixir.no/download/data/2026/CORE/JASPAR2026_CORE_vertebrates_non-redundant_pfms_jaspar.txt",
+  "sha256": "4005b5449ba07d9b58495f51143186e7e3959efd0ad670770fbddf57bf941e8f",
+  "license": "CC-BY-4.0",
+  "citation_url": "https://jaspar.elixir.no/faq/"
+}

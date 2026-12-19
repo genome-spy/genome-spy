@@ -1,0 +1,218 @@
+{
+  "height": 62,
+  "layer": [
+    {
+      "data": {
+        "name": "jasparHits"
+      },
+      "encoding": {
+        "tooltip": [
+          {
+            "field": "matrixId"
+          },
+          {
+            "field": "label"
+          },
+          {
+            "field": "state"
+          },
+          {
+            "field": "refDNA"
+          },
+          {
+            "field": "altDNA"
+          },
+          {
+            "field": "refScore"
+          },
+          {
+            "field": "altScore"
+          },
+          {
+            "field": "delta"
+          }
+        ],
+        "x": {
+          "chrom": "chrom",
+          "type": "locus",
+          "pos": "pos0"
+        },
+        "x2": {
+          "chrom": "chrom",
+          "pos": "end0"
+        },
+        "color": {
+          "field": "state",
+          "type": "nominal",
+          "scale": {
+            "domain": [
+              "Gained",
+              "Strengthened",
+              "Lost",
+              "Weakened",
+              "Retained"
+            ],
+            "range": ["#278d79", "#278d79", "#b46f83", "#b46f83", "#7d91aa"]
+          },
+          "legend": null
+        },
+        "y": {
+          "field": "y0",
+          "type": "quantitative",
+          "scale": {
+            "domain": [0, 1]
+          },
+          "axis": null
+        },
+        "y2": {
+          "field": "underlineTop"
+        }
+      },
+      "mark": {
+        "type": "rect",
+        "opacity": 0.3
+      },
+      "transform": [
+        {
+          "type": "filter",
+          "expr": "((datum.refRelative >= motifScoreCutoff) || (datum.altRelative >= motifScoreCutoff))"
+        },
+        {
+          "type": "formula",
+          "as": "state",
+          "expr": "if((datum.refRelative < motifScoreCutoff),'Gained',if((datum.altRelative < motifScoreCutoff),'Lost',if((datum.delta >= 0.25),'Strengthened',if((datum.delta <= -0.25),'Weakened','Retained'))))"
+        },
+        {
+          "type": "formula",
+          "as": "underlineTop",
+          "expr": "(datum.y0 + 0.06)"
+        }
+      ]
+    },
+    {
+      "data": {
+        "name": "jasparLogos"
+      },
+      "encoding": {
+        "tooltip": [
+          {
+            "field": "matrixId"
+          },
+          {
+            "field": "label"
+          },
+          {
+            "field": "state"
+          },
+          {
+            "field": "refDNA"
+          },
+          {
+            "field": "altDNA"
+          },
+          {
+            "field": "refScore"
+          },
+          {
+            "field": "altScore"
+          },
+          {
+            "field": "delta"
+          }
+        ],
+        "x": {
+          "chrom": "chrom",
+          "type": "locus",
+          "pos": "pos0"
+        },
+        "x2": {
+          "chrom": "chrom",
+          "pos": "end0"
+        },
+        "color": {
+          "field": "base",
+          "type": "nominal",
+          "scale": {
+            "domain": ["A", "C", "G", "T"],
+            "range": ["#279b73", "#397bb3", "#d49a24", "#c85560"]
+          },
+          "legend": null
+        },
+        "text": {
+          "field": "base"
+        },
+        "y": {
+          "field": "logoBottom",
+          "type": "quantitative",
+          "scale": {
+            "domain": [0, 1]
+          },
+          "axis": null
+        },
+        "y2": {
+          "field": "logoTop"
+        }
+      },
+      "mark": {
+        "type": "text",
+        "fitToBand": true,
+        "font": "Source Sans Pro",
+        "fontWeight": 700,
+        "logoLetters": true,
+        "paddingX": 0,
+        "paddingY": 0,
+        "size": 100,
+        "squeeze": true
+      },
+      "transform": [
+        {
+          "type": "filter",
+          "expr": "((datum.refRelative >= motifScoreCutoff) || (datum.altRelative >= motifScoreCutoff))"
+        },
+        {
+          "type": "formula",
+          "as": "state",
+          "expr": "if((datum.refRelative < motifScoreCutoff),'Gained',if((datum.altRelative < motifScoreCutoff),'Lost',if((datum.delta >= 0.25),'Strengthened',if((datum.delta <= -0.25),'Weakened','Retained'))))"
+        }
+      ]
+    },
+    {
+      "data": {
+        "name": "motifHint"
+      },
+      "encoding": {
+        "text": {
+          "field": "label"
+        }
+      },
+      "mark": {
+        "type": "text",
+        "color": "#647783",
+        "size": 11,
+        "x": 0.5,
+        "y": 0.5
+      }
+    }
+  ],
+  "name": "jaspar-motifs",
+  "params": [
+    {
+      "name": "motifScoreCutoff",
+      "value": 0.8
+    }
+  ],
+  "resolve": {
+    "scale": {
+      "color": "independent"
+    }
+  },
+  "title": {
+    "color": "#6b7280",
+    "dx": 6,
+    "fontSize": 11,
+    "offset": -4,
+    "style": "overlay-title",
+    "text": "JASPAR motifs"
+  },
+  "configurableVisibility": true
+}

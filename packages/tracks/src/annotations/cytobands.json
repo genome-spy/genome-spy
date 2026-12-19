@@ -1,0 +1,151 @@
+{
+  "data": {
+    "format": {
+      "columns": ["chrom", "chromStart", "chromEnd", "name", "gieStain"],
+      "type": "tsv"
+    }
+  },
+  "encoding": {
+    "x": {
+      "chrom": "chrom",
+      "type": "locus",
+      "pos": "chromStart",
+      "axis": {
+        "title": null
+      }
+    },
+    "x2": {
+      "chrom": "chrom",
+      "pos": "chromEnd"
+    }
+  },
+  "height": 24,
+  "layer": [
+    {
+      "encoding": {
+        "color": {
+          "field": "gieStain",
+          "type": "nominal",
+          "scale": {
+            "domain": [
+              "gneg",
+              "gpos25",
+              "gpos50",
+              "gpos75",
+              "gpos100",
+              "acen",
+              "stalk",
+              "gvar"
+            ],
+            "range": [
+              "#f0f0f0",
+              "#e0e0e0",
+              "#d0d0d0",
+              "#c0c0c0",
+              "#a0a0a0",
+              "#cc4444",
+              "#338833",
+              "#000000"
+            ]
+          },
+          "legend": null
+        },
+        "tooltip": [
+          {
+            "field": "chrom",
+            "type": "nominal",
+            "title": "Chromosome"
+          },
+          {
+            "field": "name",
+            "type": "nominal",
+            "title": "Band"
+          }
+        ]
+      },
+      "mark": "rect"
+    },
+    {
+      "encoding": {
+        "color": {
+          "field": "gieStain",
+          "type": "nominal",
+          "scale": {
+            "domain": [
+              "gneg",
+              "gpos25",
+              "gpos50",
+              "gpos75",
+              "gpos100",
+              "acen",
+              "stalk",
+              "gvar"
+            ],
+            "range": [
+              "black",
+              "black",
+              "black",
+              "black",
+              "black",
+              "black",
+              "white",
+              "white"
+            ]
+          },
+          "legend": null
+        },
+        "text": {
+          "field": "name",
+          "type": "nominal"
+        }
+      },
+      "mark": {
+        "type": "text",
+        "align": "center",
+        "baseline": "middle",
+        "paddingX": 4,
+        "size": 10,
+        "tooltip": null
+      }
+    },
+    {
+      "encoding": {
+        "x2": null
+      },
+      "mark": {
+        "type": "rule",
+        "color": "#a0a0a0",
+        "strokeDash": [3, 3],
+        "strokeDashOffset": 2
+      },
+      "transform": [
+        {
+          "type": "filter",
+          "expr": "((datum.chromStart === 0) && (datum.chrom !== 'chr1'))"
+        }
+      ]
+    }
+  ],
+  "name": "ideogram-track",
+  "resolve": {
+    "scale": {
+      "color": "independent"
+    }
+  },
+  "transform": [
+    {
+      "type": "filter",
+      "expr": "(indexof(annotationChromosomes,datum.chrom) >= 0)"
+    }
+  ],
+  "view": {
+    "stroke": "#aeb8bf"
+  },
+  "configurableVisibility": true,
+  "params": [
+    {
+      "name": "annotationChromosomes",
+      "value": []
+    }
+  ]
+}

@@ -25,3 +25,18 @@ independent of the original Python authoring code.
 The assembly-first list and source links draw on
 [JBrowse 2 genome hubs](https://github.com/GMOD/jb2hubs). Run the package checks
 with `npm test -w @genome-spy/tracks`.
+
+## Genome sources
+
+Import `@genome-spy/tracks/assemblies/hg38.json` for the ordered nuclear
+chromosomes, indexed FASTA, UCSC cytobands and NCBI RefSeq release 232.
+The index hash checks the file layout. It cannot verify the bases.
+See [the example](src/example.mjs) for binding URLs and chromosome names
+to the independent views in `annotations/`. The gene views include search.
+
+The annotation views and hg38 definition come from GenomeSpy Sequence
+Designer (7189348), including the GenomeSpy cytoband and gene examples.
+The motif view consumes scored matches and logo rows supplied by the app.
+`sources/jaspar-vertebrates.json` identifies the original JASPAR CORE
+frequency matrices and their licence. UCSC and ENCODE endpoints are separate
+imports. Applications decide when to fetch, scan or save data.

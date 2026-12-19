@@ -1,0 +1,718 @@
+{
+  "data": {
+    "format": {
+      "parse": {
+        "symbol": "string",
+        "chrom": "string",
+        "start": "integer",
+        "length": "integer",
+        "strand": "string",
+        "score": "integer",
+        "exons": "string",
+        "gene_id": "string",
+        "transcript_id": "string",
+        "feature": "string",
+        "description": "string",
+        "ncbi_gene_id": "string",
+        "pubmed_count": "integer"
+      }
+    }
+  },
+  "name": "genomic-context",
+  "resolve": {
+    "scale": {
+      "y": "independent"
+    },
+    "axis": {
+      "x": "shared",
+      "y": "independent"
+    }
+  },
+  "spacing": 0,
+  "title": {
+    "fontSize": 0,
+    "reserve": false,
+    "text": "Genes"
+  },
+  "transform": [
+    {
+      "type": "filter",
+      "expr": "(indexof(annotationChromosomes,datum.chrom) >= 0)"
+    },
+    {
+      "type": "linearizeGenomicCoordinate",
+      "as": "_start",
+      "chrom": "chrom",
+      "pos": "start"
+    },
+    {
+      "type": "formula",
+      "as": "_end",
+      "expr": "(datum._start + datum.length)"
+    },
+    {
+      "type": "formula",
+      "as": "_centroid",
+      "expr": "(datum._start + (datum.length / 2))"
+    },
+    {
+      "type": "formula",
+      "as": "label",
+      "expr": "((datum.symbol + ' / ') + datum.transcript_id)"
+    },
+    {
+      "type": "formula",
+      "as": "publication_evidence",
+      "expr": "if(datum.ncbi_gene_id,datum.pubmed_count,'Unavailable')"
+    }
+  ],
+  "vconcat": [
+    {
+      "encoding": {
+        "color": {
+          "value": "#718e9d"
+        },
+        "y": {
+          "field": "_lane",
+          "type": "nominal",
+          "axis": null,
+          "scale": {
+            "paddingInner": 0.2,
+            "paddingOuter": 0.2,
+            "reverse": true,
+            "type": "band",
+            "zoom": false
+          }
+        }
+      },
+      "height": 136,
+      "layer": [
+        {
+          "domainInert": true,
+          "layer": [
+            {
+              "encoding": {
+                "tooltip": [
+                  {
+                    "field": "symbol",
+                    "type": "nominal",
+                    "title": "Gene name"
+                  },
+                  {
+                    "field": "gene_id",
+                    "type": "nominal",
+                    "title": "TAIR gene"
+                  },
+                  {
+                    "field": "transcript_id",
+                    "type": "nominal",
+                    "title": "Transcript"
+                  },
+                  {
+                    "field": "strand",
+                    "type": "nominal",
+                    "title": "Strand"
+                  },
+                  {
+                    "field": "publication_evidence",
+                    "type": "nominal",
+                    "title": "Gene PubMed links"
+                  },
+                  {
+                    "field": "description",
+                    "type": "nominal",
+                    "title": "Description"
+                  }
+                ],
+                "x": {
+                  "field": "_start",
+                  "type": "locus"
+                },
+                "x2": {
+                  "field": "_end"
+                }
+              },
+              "mark": {
+                "type": "rule",
+                "minLength": 0.5,
+                "size": 1,
+                "tooltip": {
+                  "handler": "plantGene"
+                }
+              },
+              "name": "plant-gene-bodies",
+              "configurableVisibility": true
+            },
+            {
+              "encoding": {
+                "x": {
+                  "field": "exonStart",
+                  "type": "locus"
+                },
+                "x2": {
+                  "field": "exonEnd"
+                },
+                "y": {
+                  "field": "_lane",
+                  "type": "nominal",
+                  "band": 0
+                }
+              },
+              "mark": {
+                "type": "rect",
+                "minWidth": 0.5,
+                "tooltip": null,
+                "y2Offset": 3,
+                "yOffset": -3
+              },
+              "name": "plant-gene-exons",
+              "transform": [
+                {
+                  "type": "project",
+                  "fields": ["_lane", "_start", "exons"]
+                },
+                {
+                  "type": "flattenCompressedExons",
+                  "start": "_start"
+                }
+              ],
+              "configurableVisibility": true
+            }
+          ],
+          "opacity": {
+            "unitsPerPixel": [4000, 1600],
+            "values": [0, 1]
+          },
+          "transform": [
+            {
+              "type": "collect"
+            },
+            {
+              "type": "filter",
+              "expr": "((((domain('x')[1] - domain('x')[0]) < (4000 * width)) && (datum._end > domain('x')[0])) && (datum._start < domain('x')[1]))"
+            }
+          ]
+        },
+        {
+          "domainInert": true,
+          "layer": [
+            {
+              "encoding": {
+                "color": {
+                  "value": "#344c5b"
+                },
+                "text": {
+                  "field": "symbol",
+                  "type": "nominal"
+                },
+                "tooltip": [
+                  {
+                    "field": "symbol",
+                    "type": "nominal",
+                    "title": "Gene name"
+                  },
+                  {
+                    "field": "gene_id",
+                    "type": "nominal",
+                    "title": "TAIR gene"
+                  },
+                  {
+                    "field": "transcript_id",
+                    "type": "nominal",
+                    "title": "Transcript"
+                  },
+                  {
+                    "field": "strand",
+                    "type": "nominal",
+                    "title": "Strand"
+                  },
+                  {
+                    "field": "publication_evidence",
+                    "type": "nominal",
+                    "title": "Gene PubMed links"
+                  },
+                  {
+                    "field": "description",
+                    "type": "nominal",
+                    "title": "Description"
+                  }
+                ],
+                "x": {
+                  "field": "_centroid",
+                  "type": "locus"
+                }
+              },
+              "mark": {
+                "type": "text",
+                "size": 11,
+                "tooltip": {
+                  "handler": "plantGene"
+                },
+                "yOffset": 16
+              },
+              "name": "plant-gene-labels",
+              "configurableVisibility": true
+            },
+            {
+              "encoding": {
+                "dx": {
+                  "expr": "(((datum._textWidth / 2) + 5) * if((datum.strand === '-'),-1,1))",
+                  "type": "quantitative",
+                  "scale": null
+                },
+                "shape": {
+                  "field": "strand",
+                  "type": "nominal",
+                  "legend": null
+                },
+                "x": {
+                  "field": "_centroid",
+                  "type": "locus"
+                }
+              },
+              "mark": {
+                "type": "point",
+                "size": 35,
+                "tooltip": null,
+                "yOffset": 16
+              },
+              "opacity": {
+                "unitsPerPixel": [4000, 1600],
+                "values": [0, 1]
+              }
+            }
+          ],
+          "transform": [
+            {
+              "type": "measureText",
+              "as": "_textWidth",
+              "field": "symbol",
+              "fontSize": 11
+            },
+            {
+              "type": "collect"
+            },
+            {
+              "type": "filterScoredLabels",
+              "pos": "_centroid",
+              "score": "score",
+              "width": "_textWidth",
+              "lane": "_lane",
+              "padding": 14
+            }
+          ]
+        },
+        {
+          "mark": {
+            "type": "point",
+            "opacity": 0,
+            "tooltip": null
+          },
+          "transform": [
+            {
+              "type": "collect"
+            },
+            {
+              "type": "aggregate",
+              "as": ["count"],
+              "groupby": ["_lane"],
+              "ops": ["count"]
+            }
+          ]
+        }
+      ],
+      "name": "plant-gene-models",
+      "scales": {
+        "shape": {
+          "domain": ["-", "+"],
+          "range": ["triangle-left", "triangle-right"]
+        }
+      },
+      "title": {
+        "color": "#6b7280",
+        "dx": 6,
+        "fontSize": 11,
+        "offset": -4,
+        "style": "overlay-title",
+        "text": "Merged genes"
+      },
+      "transform": [
+        {
+          "type": "filter",
+          "expr": "(datum.feature === 'gene')"
+        },
+        {
+          "type": "collect",
+          "sort": {
+            "field": ["_start", "transcript_id"]
+          }
+        },
+        {
+          "type": "pileup",
+          "end": "_end",
+          "start": "_start",
+          "as": "_lane",
+          "preference": "strand",
+          "preferredOrder": ["-", "+"]
+        },
+        {
+          "type": "collect"
+        }
+      ],
+      "configurableVisibility": {
+        "group": "plant-gene-representation"
+      },
+      "visible": true
+    },
+    {
+      "encoding": {
+        "color": {
+          "value": "#718e9d"
+        },
+        "y": {
+          "field": "_lane",
+          "type": "nominal",
+          "axis": null,
+          "scale": {
+            "paddingInner": 0.2,
+            "paddingOuter": 0.6,
+            "reverse": true,
+            "type": "band",
+            "zoom": false
+          }
+        }
+      },
+      "height": {
+        "expr": "max(44,((length(domain('y')) + 1) * 34))"
+      },
+      "layer": [
+        {
+          "domainInert": true,
+          "layer": [
+            {
+              "encoding": {
+                "tooltip": [
+                  {
+                    "field": "symbol",
+                    "type": "nominal",
+                    "title": "Gene name"
+                  },
+                  {
+                    "field": "gene_id",
+                    "type": "nominal",
+                    "title": "TAIR gene"
+                  },
+                  {
+                    "field": "transcript_id",
+                    "type": "nominal",
+                    "title": "Transcript"
+                  },
+                  {
+                    "field": "strand",
+                    "type": "nominal",
+                    "title": "Strand"
+                  },
+                  {
+                    "field": "publication_evidence",
+                    "type": "nominal",
+                    "title": "Gene PubMed links"
+                  },
+                  {
+                    "field": "description",
+                    "type": "nominal",
+                    "title": "Description"
+                  }
+                ],
+                "x": {
+                  "field": "_start",
+                  "type": "locus"
+                },
+                "x2": {
+                  "field": "_end"
+                }
+              },
+              "mark": {
+                "type": "rule",
+                "minLength": 0.5,
+                "size": 1,
+                "tooltip": {
+                  "handler": "plantGene"
+                }
+              },
+              "name": "plant-transcript-bodies",
+              "configurableVisibility": true
+            },
+            {
+              "encoding": {
+                "x": {
+                  "field": "exonStart",
+                  "type": "locus"
+                },
+                "x2": {
+                  "field": "exonEnd"
+                },
+                "y": {
+                  "field": "_lane",
+                  "type": "nominal",
+                  "band": 0
+                }
+              },
+              "mark": {
+                "type": "rect",
+                "minWidth": 0.5,
+                "tooltip": null,
+                "y2Offset": 3,
+                "yOffset": -3
+              },
+              "name": "plant-transcript-exons",
+              "transform": [
+                {
+                  "type": "project",
+                  "fields": ["_lane", "_start", "exons"]
+                },
+                {
+                  "type": "flattenCompressedExons",
+                  "start": "_start"
+                }
+              ],
+              "configurableVisibility": true
+            }
+          ],
+          "opacity": {
+            "unitsPerPixel": [4000, 1600],
+            "values": [0, 1]
+          },
+          "transform": [
+            {
+              "type": "collect"
+            },
+            {
+              "type": "filter",
+              "expr": "((((domain('x')[1] - domain('x')[0]) < (4000 * width)) && (datum._end > domain('x')[0])) && (datum._start < domain('x')[1]))"
+            }
+          ]
+        },
+        {
+          "domainInert": true,
+          "layer": [
+            {
+              "encoding": {
+                "color": {
+                  "value": "#344c5b"
+                },
+                "text": {
+                  "field": "label",
+                  "type": "nominal"
+                },
+                "tooltip": [
+                  {
+                    "field": "symbol",
+                    "type": "nominal",
+                    "title": "Gene name"
+                  },
+                  {
+                    "field": "gene_id",
+                    "type": "nominal",
+                    "title": "TAIR gene"
+                  },
+                  {
+                    "field": "transcript_id",
+                    "type": "nominal",
+                    "title": "Transcript"
+                  },
+                  {
+                    "field": "strand",
+                    "type": "nominal",
+                    "title": "Strand"
+                  },
+                  {
+                    "field": "publication_evidence",
+                    "type": "nominal",
+                    "title": "Gene PubMed links"
+                  },
+                  {
+                    "field": "description",
+                    "type": "nominal",
+                    "title": "Description"
+                  }
+                ],
+                "x": {
+                  "field": "_centroid",
+                  "type": "locus"
+                }
+              },
+              "mark": {
+                "type": "text",
+                "size": 11,
+                "tooltip": {
+                  "handler": "plantGene"
+                },
+                "yOffset": 16
+              },
+              "name": "plant-transcript-labels",
+              "configurableVisibility": true
+            },
+            {
+              "encoding": {
+                "dx": {
+                  "expr": "(((datum._textWidth / 2) + 5) * if((datum.strand === '-'),-1,1))",
+                  "type": "quantitative",
+                  "scale": null
+                },
+                "shape": {
+                  "field": "strand",
+                  "type": "nominal",
+                  "legend": null
+                },
+                "x": {
+                  "field": "_centroid",
+                  "type": "locus"
+                }
+              },
+              "mark": {
+                "type": "point",
+                "size": 35,
+                "tooltip": null,
+                "yOffset": 16
+              },
+              "opacity": {
+                "unitsPerPixel": [4000, 1600],
+                "values": [0, 1]
+              }
+            }
+          ],
+          "transform": [
+            {
+              "type": "measureText",
+              "as": "_textWidth",
+              "field": "label",
+              "fontSize": 11
+            },
+            {
+              "type": "collect"
+            },
+            {
+              "type": "filterScoredLabels",
+              "pos": "_centroid",
+              "score": "score",
+              "width": "_textWidth",
+              "lane": "_lane",
+              "padding": 14
+            }
+          ]
+        },
+        {
+          "mark": {
+            "type": "point",
+            "opacity": 0,
+            "tooltip": null
+          },
+          "transform": [
+            {
+              "type": "collect"
+            },
+            {
+              "type": "filter",
+              "expr": "((datum._end > domain('x')[0]) && (datum._start < domain('x')[1]))"
+            },
+            {
+              "type": "aggregate",
+              "as": ["count"],
+              "groupby": ["_lane"],
+              "ops": ["count"]
+            }
+          ]
+        }
+      ],
+      "name": "plant-transcript-models",
+      "scales": {
+        "shape": {
+          "domain": ["-", "+"],
+          "range": ["triangle-left", "triangle-right"]
+        }
+      },
+      "title": {
+        "color": "#6b7280",
+        "dx": 6,
+        "fontSize": 11,
+        "offset": -4,
+        "style": "overlay-title",
+        "text": "Transcript isoforms"
+      },
+      "transform": [
+        {
+          "type": "filter",
+          "expr": "(datum.feature === 'transcript')"
+        },
+        {
+          "type": "collect",
+          "sort": {
+            "field": ["_start", "transcript_id"]
+          }
+        },
+        {
+          "type": "pileup",
+          "end": "_end",
+          "start": "_start",
+          "as": "_lane",
+          "preference": "strand",
+          "preferredOrder": ["-", "+"]
+        },
+        {
+          "type": "collect"
+        }
+      ],
+      "viewportHeight": 238,
+      "configurableVisibility": {
+        "group": "plant-gene-representation"
+      },
+      "visible": false
+    },
+    {
+      "encoding": {
+        "search": [
+          {
+            "field": "symbol"
+          },
+          {
+            "field": "gene_id"
+          },
+          {
+            "field": "transcript_id"
+          }
+        ],
+        "x": {
+          "field": "_start",
+          "type": "locus"
+        },
+        "x2": {
+          "field": "_end"
+        },
+        "y": {
+          "value": 0.5
+        }
+      },
+      "height": 0,
+      "mark": {
+        "type": "rule",
+        "opacity": 0,
+        "tooltip": null
+      },
+      "name": "plant-gene-search",
+      "transform": [
+        {
+          "type": "filter",
+          "expr": "(datum.feature === 'transcript')"
+        }
+      ],
+      "configurableVisibility": true
+    }
+  ],
+  "configurableVisibility": true,
+  "params": [
+    {
+      "name": "annotationChromosomes",
+      "value": []
+    }
+  ]
+}

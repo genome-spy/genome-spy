@@ -1,0 +1,239 @@
+{
+  "data": {
+    "format": {
+      "parse": {
+        "symbol": "string",
+        "chrom": "string",
+        "start": "integer",
+        "length": "integer",
+        "strand": "string",
+        "score": "integer",
+        "exons": "string"
+      }
+    }
+  },
+  "encoding": {
+    "y": {
+      "field": "_lane",
+      "type": "nominal",
+      "axis": null,
+      "scale": {
+        "domain": [0, 1, 2],
+        "paddingInner": 0.7,
+        "paddingOuter": 0.8,
+        "reverse": true,
+        "type": "band",
+        "zoom": false
+      }
+    }
+  },
+  "height": 108,
+  "layer": [
+    {
+      "encoding": {
+        "color": {
+          "value": "#718e9d"
+        }
+      },
+      "layer": [
+        {
+          "encoding": {
+            "x": {
+              "field": "exonStart",
+              "type": "locus"
+            },
+            "x2": {
+              "field": "exonEnd"
+            }
+          },
+          "mark": {
+            "type": "rect",
+            "minOpacity": 0.2,
+            "minWidth": 0.5,
+            "tooltip": null
+          },
+          "name": "exons",
+          "transform": [
+            {
+              "type": "project",
+              "fields": ["_lane", "_start", "exons"]
+            },
+            {
+              "type": "flattenCompressedExons",
+              "start": "_start"
+            }
+          ],
+          "configurableVisibility": true
+        },
+        {
+          "encoding": {
+            "search": {
+              "field": "symbol"
+            },
+            "x": {
+              "field": "_start",
+              "type": "locus",
+              "axis": {
+                "title": null
+              }
+            },
+            "x2": {
+              "field": "_end"
+            }
+          },
+          "mark": {
+            "type": "rule",
+            "minLength": 0.5,
+            "size": 1,
+            "tooltip": null
+          },
+          "name": "bodies",
+          "title": {
+            "color": "#6b7280",
+            "dx": 6,
+            "fontSize": 11,
+            "offset": -4,
+            "style": "overlay-title",
+            "text": "Gene annotations"
+          },
+          "configurableVisibility": true
+        }
+      ],
+      "name": "transcripts",
+      "opacity": {
+        "unitsPerPixel": [100000, 40000],
+        "values": [0, 1]
+      },
+      "configurableVisibility": true
+    },
+    {
+      "layer": [
+        {
+          "encoding": {
+            "text": {
+              "field": "symbol",
+              "type": "nominal"
+            },
+            "x": {
+              "field": "_centroid",
+              "type": "locus"
+            }
+          },
+          "mark": {
+            "type": "text",
+            "size": 11,
+            "tooltip": {
+              "handler": "refseqgene"
+            },
+            "yOffset": 14
+          },
+          "name": "labels",
+          "configurableVisibility": true
+        },
+        {
+          "encoding": {
+            "color": {
+              "value": "black"
+            },
+            "dx": {
+              "expr": "(((datum._textWidth / 2) + 5) * if((datum.strand === '-'),-1,1))",
+              "type": "quantitative",
+              "scale": null
+            },
+            "shape": {
+              "field": "strand",
+              "type": "nominal",
+              "scale": {
+                "domain": ["-", "+"],
+                "range": ["triangle-left", "triangle-right"]
+              },
+              "legend": null
+            },
+            "x": {
+              "field": "_centroid",
+              "type": "locus"
+            }
+          },
+          "mark": {
+            "type": "point",
+            "size": 50,
+            "tooltip": null,
+            "yOffset": 14
+          },
+          "name": "arrows",
+          "opacity": {
+            "unitsPerPixel": [100000, 40000],
+            "values": [0, 1]
+          },
+          "configurableVisibility": true
+        }
+      ],
+      "name": "symbols",
+      "transform": [
+        {
+          "type": "measureText",
+          "as": "_textWidth",
+          "field": "symbol",
+          "fontSize": 11
+        },
+        {
+          "type": "filterScoredLabels",
+          "pos": "_centroid",
+          "score": "score",
+          "width": "_textWidth",
+          "lane": "_lane",
+          "padding": 5
+        }
+      ],
+      "configurableVisibility": true
+    }
+  ],
+  "name": "genomic-context",
+  "transform": [
+    {
+      "type": "filter",
+      "expr": "(indexof(annotationChromosomes,datum.chrom) >= 0)"
+    },
+    {
+      "type": "linearizeGenomicCoordinate",
+      "as": "_start",
+      "chrom": "chrom",
+      "pos": "start"
+    },
+    {
+      "type": "formula",
+      "as": "_end",
+      "expr": "(datum._start + datum.length)"
+    },
+    {
+      "type": "formula",
+      "as": "_centroid",
+      "expr": "(datum._start + (datum.length / 2))"
+    },
+    {
+      "type": "collect",
+      "sort": {
+        "field": ["_start"]
+      }
+    },
+    {
+      "type": "pileup",
+      "end": "_end",
+      "start": "_start",
+      "as": "_lane",
+      "preference": "strand",
+      "preferredOrder": ["-", "+"]
+    },
+    {
+      "type": "filter",
+      "expr": "(datum._lane < 3)"
+    }
+  ],
+  "configurableVisibility": true,
+  "params": [
+    {
+      "name": "annotationChromosomes",
+      "value": []
+    }
+  ]
+}
