@@ -26,50 +26,58 @@ function report(reason) {
     return true;
 }
 
-/** One in flight, plus the latest gesture. The graph decides which replies publish.
- * @param {import("../src/data/columnarViewBinding.js").default} binding
- */
-function startWorker(binding) {
-    // Resolve the authored span only after the binding has wired the scoped brush.
+// Only the two partial-pipeline experiments still need private endpoints.
+/** @param {import("../src/data/columnarViewBinding.js").default} binding */
+function startPartialWorker(binding) {
     const view = binding.root.getDescendants().find((v) => v.name === "count");
-    const filter = endpoint(binding, view, "filter");
-    const aggregate = endpoint(binding, view, "aggregate");
-    const localFilter = placement.value === "aggregate";
-    const localAggregate = placement.value === "filter";
-    let completed = 0;
-    let intermediate = 0;
-    let pending = 0;
+    const aggregate = placement.value === "aggregate";
+    const step = endpoint(binding, view, aggregate ? "aggregate" : "filter");
     placeTableWorker(
         binding,
-        {
-            first: localFilter ? aggregate : filter,
-            last: localAggregate ? filter : aggregate,
-            selectedInput: localFilter,
-        },
+        { first: step, last: step, selectedInput: aggregate },
         {
             owner: view,
-            workerFactory,
+            workerFactory: createCountWorker,
             report,
-            delay: () => delay.valueAsNumber,
-            onWork(change, uploads) {
-                el("sent").textContent = String(uploads);
-                pending = change.pending;
-                el("pending").textContent = String(pending);
-                el("status").toggleAttribute("data-busy", pending > 0);
-                el("status").textContent = pending ? "Counting…" : "Ready";
-            },
-            onResult(stats, ready) {
-                el("time").textContent = stats.ms.toFixed(2) + " ms";
-                el("out").textContent = stats.sentBytes.toLocaleString() + " B";
-                el("in").textContent =
-                    stats.receivedBytes.toLocaleString() + " B";
-                if (ready) {
-                    el("error").textContent = "";
-                    el("completed").textContent = String(++completed);
-                    if (pending)
-                        el("intermediate").textContent = String(++intermediate);
-                }
-            },
+        }
+    );
+}
+
+function createCountWorker() {
+    let uploads = 0;
+    let completed = 0;
+    let intermediate = 0;
+    let jobs = 0;
+    return workerFactory(
+        () => delay.valueAsNumber,
+        ({ table, selections }) => {
+            jobs++;
+            if (table) el("sent").textContent = String(++uploads);
+            const bytes =
+                selections
+                    ?.flat()
+                    .reduce(
+                        (size, indices) => size + (indices?.byteLength ?? 0),
+                        0
+                    ) ?? 0;
+            el("out").textContent = bytes.toLocaleString() + " B";
+            el("pending").textContent = "1";
+            el("status").toggleAttribute("data-busy", true);
+            el("status").textContent = "Counting…";
+        },
+        ({ ms, bytes, outcome }) => {
+            el("time").textContent = ms.toFixed(2) + " ms";
+            el("in").textContent = bytes.toLocaleString() + " B";
+            completed++;
+            el("completed").textContent = String(completed);
+            if (completed < jobs) {
+                el("intermediate").textContent = String(++intermediate);
+            } else {
+                el("pending").textContent = "0";
+                el("status").toggleAttribute("data-busy", false);
+                if (outcome.status !== "failed")
+                    el("status").textContent = "Ready";
+            }
         }
     );
 }
@@ -77,8 +85,8 @@ function startWorker(binding) {
 class CountDemo extends GenomeSpy {
     /** @param {import("../src/genomeSpy.js").BroadcastEventType} type @param {unknown} payload */
     broadcast(type, payload) {
-        if (type === "dataFlowBuilt" && placement.value !== "main") {
-            startWorker(this.viewRoot.context.columnarBinding);
+        if (type === "dataFlowBuilt") {
+            startPartialWorker(this.viewRoot.context.columnarBinding);
         }
         super.broadcast(type, payload);
     }
@@ -122,7 +130,11 @@ async function show() {
     const spec = structuredClone(original);
     spec.baseUrl = "/examples/";
     spec.padding = 10;
-    spec.vconcat[0].name = "count";
+    const count = spec.vconcat[0];
+    count.name = "count";
+    const partial =
+        placement.value === "filter" || placement.value === "aggregate";
+    if (!partial) count.execution = synchronous ? "main" : "worker";
     const points = spec.vconcat[1];
     points.params[0].value = savedBrush;
     points.encoding.color = {
@@ -146,7 +158,11 @@ async function show() {
         points.mark.opacity = n > 10000 ? 0.25 : 0.6;
     }
 
-    demo = new CountDemo(el("plot"), spec, { onError: report });
+    const Engine = partial ? CountDemo : GenomeSpy;
+    demo = new Engine(el("plot"), spec, {
+        onError: report,
+        dataflowWorkerFactory: createCountWorker,
+    });
     const current = demo;
     if ((await current.launch()) && current === demo) {
         for (const button of document.querySelectorAll("button"))

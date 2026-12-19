@@ -126,6 +126,42 @@ export class Graph {
     }
 
     /**
+     * Export the leaves (including named tables without readers yet) and
+     * intermediate relations that have a consumer outside the region.
+     * @param {ReadonlySet<Handle>} members
+     */
+    regionEndpoints(members) {
+        /** @type {Handle | undefined} */
+        let first;
+        const outputs = new Set(members);
+        for (const handle of members) {
+            const node = this.#requireRelation(handle);
+            if (node.kind !== "transform")
+                throw new Error("Expected a transform.");
+            if (members.has(node.primary)) outputs.delete(node.primary);
+            else if (!first) first = handle;
+            else
+                throw new Error(
+                    "Worker transforms must share one first transform."
+                );
+        }
+        for (const [handle, node] of this.#relations) {
+            if (node.kind !== "transform" || members.has(handle)) continue;
+            if (members.has(node.primary)) outputs.add(node.primary);
+            for (const [, input] of node.sides)
+                if (members.has(input)) outputs.add(input);
+        }
+        for (const { input } of this.#collectors.values()) {
+            if (members.has(input)) outputs.add(input);
+        }
+        if (!first || !outputs.size)
+            throw new Error(
+                "Worker execution requires a transform with a consumer."
+            );
+        return { first, last: Array.from(outputs) };
+    }
+
+    /**
      * Place a fixed set of exports sharing one input and one invocation.
      * The first export identifies the request, even if only a sibling is read.
      * @param {Handle} first
@@ -576,9 +612,15 @@ export class Graph {
 
     /** @param {DeferredWork} boundary @param {Evaluation} evaluation */
     #evaluateDeferred(boundary, evaluation) {
-        if (!boundary.stopped) {
+        const primary = boundary.stopped
+            ? pending
+            : this.#evaluate(boundary.primary, evaluation);
+        // Keep displaying the last downstream result while the upstream worker
+        // is catching up. Speculative input could otherwise publish stale errors.
+        const provisional = evaluation.progress?.has(boundary.primary);
+        if (!boundary.stopped && !provisional) {
             const change = boundary.advance(
-                this.#current(boundary.primary, evaluation),
+                primary,
                 this.#current(boundary.base, evaluation),
                 boundary.sides.map((handle) =>
                     this.#current(handle, evaluation)
@@ -594,7 +636,10 @@ export class Graph {
         for (const [index, handle] of boundary.outputs.entries()) {
             const result = boundary.read(index);
             evaluation.results.set(handle, result);
-            if (boundary.pendingInput && result.status === "ready")
+            if (
+                (boundary.pendingInput || provisional) &&
+                result.status === "ready"
+            )
                 (evaluation.progress ??= new Set()).add(handle);
         }
     }

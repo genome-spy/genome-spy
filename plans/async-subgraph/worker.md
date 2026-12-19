@@ -47,11 +47,11 @@ records the comparison.
 placeTableWorker(binding, { first, last }, { workerFactory, report });
 ```
 
-The [host helper](../../packages/core/async-demo/spanWorker.js) takes existing
+The [host helper](../../packages/core/src/data/worker/tableClient.js) takes existing
 graph handles. `last` can name one output or an ordered list. The binding
 traces the intervening graph and captures scoped parameters and direct side
 sources. The root owns the worker by default. Pass the removable parent as
-`owner` for a shorter-lived region. The [sales placement](../../packages/core/async-demo/sales.js)
+`owner` for a shorter-lived region. The [sales placement](../../packages/core/async-demo/salesPage.js)
 selects the root lookup and the two child aggregates. It requires no custom
 message handler. The histogram experiment also has an optional host callback
 for publishing a pair of independent worker replies together.
@@ -67,7 +67,7 @@ filter. All other results use structured clone. Only copies of selection
 indices are detached.
 
 The [factory](../../packages/core/src/data/worker/tableRunner.js) selects operators
-at build time. It handles bin, lookup, formula, expression and interval
+at build time. It handles collect, bin, lookup, formula, expression and interval
 filters, publish and aggregate. Operator installation errors stop the
 region. An operator execution error belongs to its request. Use only
 cloneable tables and values with this entry. Expressions needing live
@@ -283,7 +283,7 @@ without making App packaging a prerequisite.
 
 ## Reproduce checkpoint 4a
 
-The [count demo](../../packages/core/async-demo/main.js) still places the
+At commit `64f0ed04c`, the [count demo](../../packages/core/async-demo/main.js) places the
 region during `dataFlowBuilt`. Its private adapter accepts a zero-argument
 factory. Each call creates a fresh dedicated worker. The adapter owns the
 handlers, retained inputs and termination. Both ends must use the same Core
@@ -346,3 +346,19 @@ if that is unacceptable.
    synchronous placement and inspect termination. Block the worker script
    in the network panel, reload and verify that the failure is visible and
    switching to synchronous execution still works.
+
+## View placement in checkpoint 4b
+
+The default [count demo](../../packages/core/async-demo/main.js) puts
+`execution: "worker"` on the view that contains collect, filter, aggregate
+and formula. Its partial-pipeline controls still use the internal API.
+The [sales demo](../../packages/core/async-demo/salesPage.js) selects one
+shared worker, a local order summary, a separate worker for that summary
+or entirely local execution.
+
+For the packed check above, use the [embedding example](../../docs/api/embedding.md#experimental-worker-execution)
+with the existing count spec and mark its first child for worker execution.
+Remove the lab instrumentation and the partial-placement controls. The
+application needs no adapter or subclass. Direct ES callers can omit the
+factory. Test both `embed()` and `new GenomeSpy()`. Check a clean Vite dev
+cache when replacing a local tarball with the same package version.

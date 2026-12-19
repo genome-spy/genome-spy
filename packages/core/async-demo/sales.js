@@ -1,5 +1,3 @@
-import { endpoint } from "./spanWorker.js";
-
 const departments = ["Paper", "Ink", "Paint", "Pens", "Brushes", "Tools"];
 const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -18,7 +16,7 @@ export function priceList(sale) {
  * @param {number} minimum
  * @param {boolean} sale
  * @param {boolean} [byQuantity] Filter before pricing, so only revenue needs prices.
- * @returns {import("../src/spec/root.js").RootSpec}
+ * @returns {import("../src/spec/root.js").RootSpec & {hconcat:import("../src/spec/view.js").UnitSpec[]}}
  */
 export function salesSpec(size, minimum, sale, byQuantity = false) {
     // Give weekends more orders while keeping the same product mix.
@@ -104,26 +102,5 @@ export function salesSpec(size, minimum, sale, byQuantity = false) {
                 },
             },
         ],
-    };
-}
-
-/** @param {import("./region.js").Binding} binding
- * @param {boolean} [byQuantity]
- */
-export function salesRegion(binding, byQuantity = false) {
-    const views = binding.root.getDescendants();
-    return {
-        first: endpoint(
-            binding,
-            binding.root,
-            byQuantity ? "filter" : "lookup"
-        ),
-        last: ["sales", "ordersByDay"].map((name) =>
-            endpoint(
-                binding,
-                views.find((v) => v.name === name),
-                "aggregate"
-            )
-        ),
     };
 }

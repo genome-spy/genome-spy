@@ -16,14 +16,19 @@
             <h1>Art supply sales</h1>
             <p id="description">
                 Filter 200,000 simulated orders or swap the price list. The
-                charts update together. Try changing prices while the worker is
-                busy. <a href="?fork">Try an independent order count</a>.
+                shared worker updates both charts together. Try changing prices
+                while it is busy.
+                <a href="?fork">Try an independent order count</a>.
             </p>
             <section>
                 <form>
                     <label
                         >Execution<select id="mode">
-                            <option value="worker">Table worker</option>
+                            <option value="worker">One shared worker</option>
+                            <option value="split">Orders on main thread</option>
+                            <option value="nested">
+                                Orders in second worker
+                            </option>
                             <option value="sync">Synchronous</option>
                         </select></label
                     >
@@ -73,7 +78,7 @@
                         <dd id="orders">—</dd>
                     </div>
                     <div>
-                        <dt>Order tables sent</dt>
+                        <dt>Input tables sent</dt>
                         <dd id="primary">—</dd>
                     </div>
                     <div>
@@ -82,9 +87,9 @@
                     </div>
                 </dl>
                 <p>
-                    Changing the minimum sends a number. Switching price lists
-                    sends the new list. The worker keeps the order table for
-                    both operations.
+                    The shared worker keeps the order table and receives the new
+                    minimum or price list. A second worker receives a filtered
+                    table from the host on every update.
                 </p>
             </div>
         </main>

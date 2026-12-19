@@ -351,6 +351,14 @@ export interface ViewSpecBase extends ResolveSpec {
     transform?: TransformParams[];
 
     /**
+     * Experimental placement of authored table transforms. `"worker"` starts a
+     * dedicated worker region. `"main"` resumes local processing. Omission
+     * follows the primary data input. Independent sources start locally.
+     * Loading, generated transforms and rendering stay on the main thread.
+     */
+    execution?: "main" | "worker";
+
+    /**
      * Specifies how data are [encoded](https://genomespy.app/docs/grammar/mark/#encoding)
      * using the visual channels.
      */

@@ -55,7 +55,7 @@ import {
 /** @typedef {import("../spec/transform.js").TransformParams} Transform */
 /** @typedef {import("./flowOutput.js").default} FlowOutput */
 /** @typedef {{handle: Handle, source: DataSource, owners: Set<View>, initialLoad?: Promise<void>}} SourceBinding */
-/** @typedef {{view: View, handles: Set<Handle>, sources: Set<SourceBinding>, subscriptions: (() => void)[], relation?: Handle, sourceDependencies?: readonly SourceBinding[], linearizedX?: import("../spec/channel.js").Encoding["x"], dataSource?: DataSource, readout?: ColumnarReadout, binding: boolean}} BoundView */
+/** @typedef {{view: View, worker?: View, handles: Set<Handle>, sources: Set<SourceBinding>, subscriptions: (() => void)[], relation?: Handle, sourceDependencies?: readonly SourceBinding[], linearizedX?: import("../spec/channel.js").Encoding["x"], dataSource?: DataSource, readout?: ColumnarReadout, binding: boolean}} BoundView */
 /** @typedef {{delay: number, timer?: ReturnType<typeof setTimeout>}} ReplayTimer */
 
 const dictionaryPassthrough = new Set([
@@ -305,6 +305,28 @@ export default class ColumnarViewBinding {
     async initializeViews(root, views, onDataFlowBuilt) {
         const bound = this.#bindViews(views);
         const { dataFlow, textMetrics } = root.context;
+        if (bound.some((view) => this.#views.get(view).worker)) {
+            // Reserve this batch during the lazy import. A failed first show
+            // must not leave the view initialized with an empty readout.
+            for (const view of bound)
+                view._setDataInitializationState("pending");
+            try {
+                const { placeViewWorkers } =
+                    await import("./worker/placement.js");
+                if (root.isDisposed) return;
+                placeViewWorkers(
+                    this,
+                    this.#graph,
+                    bound.map((view) => this.#views.get(view)),
+                    this.#transformOrigins
+                );
+            } catch (error) {
+                this.disposeViews(bound);
+                for (const view of bound)
+                    view._setDataInitializationState("none");
+                throw error;
+            }
+        }
         initializeBoundViews(bound);
         this.#refreshDictionaryHints();
         onDataFlowBuilt?.(dataFlow);
@@ -481,6 +503,24 @@ export default class ColumnarViewBinding {
         } else if (view.dataParent) {
             relation = this.#bind(view.dataParent);
         }
+        // A named publication has a data producer of its own. An independent
+        // source starts locally even if the layout parent runs in a worker.
+        const execution = view.spec.execution;
+        if (execution === "worker") {
+            owner.worker = view;
+        } else if (execution === undefined) {
+            if (!data) owner.worker = this.#views.get(view.dataParent)?.worker;
+            else if (!owner.dataSource && isNamedData(data)) {
+                const producer = view.namedDataScope.resolve(data.name);
+                if (producer && !(producer instanceof NamedDataBinding))
+                    owner.worker = this.#views.get(
+                        producer.producerView
+                    )?.worker;
+            }
+        } else if (execution !== "main") {
+            throw new Error("Invalid execution on " + view.getPathString());
+        }
+
         if (transform)
             relation = this.#bindTransforms(
                 relation,

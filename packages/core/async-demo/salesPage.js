@@ -2,8 +2,7 @@
 import { workerFactory } from "./workerFactory.js";
 import { GenomeSpy, icon, favIcon } from "../src/index.js";
 import { createTopLevelDatasetApi } from "../src/view/viewMutationApi.js";
-import { salesSpec, priceList, salesRegion } from "./sales.js";
-import { placeTableWorker } from "./spanWorker.js";
+import { salesSpec, priceList } from "./sales.js";
 
 /** @param {string} id */
 const el = (id) => document.getElementById(id);
@@ -32,26 +31,7 @@ function report(reason) {
     return true;
 }
 
-class SalesDemo extends GenomeSpy {
-    /** @param {import("../src/genomeSpy.js").BroadcastEventType} type @param {unknown} payload */
-    broadcast(type, payload) {
-        if (type === "dataFlowBuilt" && mode.value === "worker") {
-            const binding = this.viewRoot.context.columnarBinding;
-            placeTableWorker(binding, salesRegion(binding, byQuantity), {
-                workerFactory,
-                report,
-                delay: () => (delay.checked ? 500 : 0),
-                onWork(_, orders, lists) {
-                    el("primary").textContent = String(orders);
-                    el("side").textContent = String(lists);
-                },
-            });
-        }
-        super.broadcast(type, payload);
-    }
-}
-
-/** @type {SalesDemo} */
+/** @type {GenomeSpy} */
 let demo;
 async function show() {
     const sync = mode.value === "sync";
@@ -70,7 +50,25 @@ async function show() {
         prices.value === "sale",
         byQuantity
     );
-    demo = new SalesDemo(el("plot"), spec, { onError: report });
+    spec.execution = sync ? "main" : "worker";
+    if (mode.value === "split" || mode.value === "nested") {
+        spec.hconcat[1].execution = mode.value === "split" ? "main" : "worker";
+    }
+    let primary = 0;
+    let sides = 0;
+    demo = new GenomeSpy(el("plot"), spec, {
+        onError: report,
+        dataflowWorkerFactory: () =>
+            workerFactory(
+                () => (delay.checked ? 500 : 0),
+                (message) => {
+                    if (message.table) primary++;
+                    sides += message.sides.filter(Boolean).length;
+                    el("primary").textContent = String(primary);
+                    el("side").textContent = String(sides);
+                }
+            ),
+    });
     const launched = await demo.launch();
     for (const control of controls) control.removeAttribute("disabled");
     delay.disabled = sync;

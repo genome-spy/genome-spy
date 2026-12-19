@@ -143,13 +143,21 @@ implement, bind, and test a columnar transform.
 
 ### Experimental asynchronous transforms
 
-The development demo uses an internal `ColumnarViewBinding.onViewsBound` hook to
-place freshly bound transforms before their first evaluation. Placement follows
-the owning view and graph handles. A move preserves these identities. Removal
-retires the handles in `disposeViews` before the view disposer closes the
-worker. Reusing the view name creates new handles, so late replies cannot reach
-the replacement. Attaching a local child to a retained output reuses its
-accepted publication.
+Experimental view-level `execution` follows the primary data parent or the
+producer of a named table. Each explicit worker starts a fixed region.
+`ColumnarViewBinding` loads [placement](../../src/data/worker/placement.js)
+for marked batches before initializing consumers. The graph identifies the
+first transform, branch leaves and intermediate outputs needed by other
+regions, generated transforms or collectors. Loaders, guides, generated
+operations and final collectors remain local.
+
+The [table client](../../src/data/worker/tableClient.js) creates one worker
+on first dispatch using the embedder's factory or the ES bundle default.
+The view that explicitly requested it owns disposal. Moves preserve the
+handles. New local or worker consumers can attach to already exported
+tables. Extending an installed region or removing only part of one fails.
+The lab still uses the internal endpoint API for partial pipelines and
+`onViewsBound` for the editable histograms.
 
 When attaching views to a running graph, a new eager readout on a deferred
 primary or lookup input waits for its first compatible publication if work is
@@ -168,7 +176,8 @@ input can no longer update it. Independent regions can catch up separately.
 Transforms whose only input is that result can propagate progress to collectors,
 including through a named `publish`. A transform combining it with a parameter
 or a side table waits.
-Further asynchronous work also waits. The experiment rejects downstream value
+A downstream worker retains its displayed result while waiting for current
+input. The experiment rejects downstream value
 producers because consumers can read the last value while a producer is pending.
 This check covers deferred work only. Debounced replays retain their existing
 semantics.

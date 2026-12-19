@@ -196,7 +196,6 @@ function connect(root) {
             if (pair) pair.finish(last, reply);
             else publish(new Map([[last, reply]]));
         }
-        let sent = 0;
         const runner =
             shared || mode === "main"
                 ? undefined
@@ -205,18 +204,19 @@ function connect(root) {
                       { first: endpoint(binding, view, "filter"), last },
                       {
                           owner: view,
-                          delay: () =>
-                              id === "depth" ? delay.valueAsNumber : 0,
-                          workerFactory,
+                          workerFactory: () =>
+                              workerFactory(
+                                  () =>
+                                      id === "depth" ? delay.valueAsNumber : 0,
+                                  ({ table }) => {
+                                      if (id === "depth" && table) {
+                                          uploads++;
+                                          renderInstance();
+                                      }
+                                  }
+                              ),
                           report,
                           publish: finish,
-                          onWork(_, count) {
-                              if (id === "depth" && count !== sent) {
-                                  uploads += count - sent;
-                                  sent = count;
-                                  renderInstance();
-                              }
-                          },
                       }
                   );
         if (mode === "main") view.registerDisposer(readout.observe(refresh));
@@ -239,15 +239,16 @@ function connect(root) {
 
     if (shared) {
         sharedOutput = placeTableWorker(binding, histogramRegion(binding), {
-            delay: () => delay.valueAsNumber,
-            workerFactory,
+            workerFactory: () =>
+                workerFactory(
+                    () => delay.valueAsNumber,
+                    ({ table }) => {
+                        if (table) uploads++;
+                        jobs++;
+                        renderInstance();
+                    }
+                ),
             report,
-            onWork({ start }, count) {
-                if (!start) return;
-                uploads = count;
-                jobs++;
-                renderInstance();
-            },
             publish: (reply) => publish(new Map([[sharedOutput, reply]])),
         }).output;
     }

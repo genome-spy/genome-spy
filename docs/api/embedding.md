@@ -60,6 +60,61 @@ Import `svg.js` when using SVG export. You can omit
 any renderer capability the host application does not use; Core reports the
 required import if an unavailable capability is requested.
 
+## Experimental worker execution
+
+A view can move a group of table transforms to a dedicated worker. For
+example, a summary can filter and count rows while the main thread keeps
+the brush responsive.
+
+```json
+{
+  "execution": "worker",
+  "transform": [
+    { "type": "filter", "param": "brush", "fields": { "x": "x", "y": "sin" } },
+    { "type": "aggregate" }
+  ],
+  "mark": "text",
+  "encoding": { "text": { "field": "count" } }
+}
+```
+
+This view inherits its input and an interval selection named `brush`.
+Descendants that use its output inherit the worker. A view with its own
+independent data starts on the main thread. A named table follows its
+producer. Set `"execution": "main"` to process a child locally. Another
+explicit `"worker"` starts a separate worker. The second worker receives
+the intermediate table through the main thread and keeps its last result
+visible while the first worker catches up. Sharing one worker usually
+avoids a large transfer.
+
+The ES browser bundle includes a worker. Serve the whole `dist/bundle`
+directory. Cross-origin hosting requires CORS and a content security policy
+that permits the script origin and `blob:` workers. UMD has no built-in worker.
+
+When bundling Core from source, create a local `tableWorker.js` containing
+`import "@genome-spy/core/worker";`. Pass a factory to `embed` so your
+bundler can resolve the worker relative to your application.
+
+```js
+import { embed } from "@genome-spy/core";
+
+const api = await embed(container, spec, {
+  dataflowWorkerFactory: () =>
+    new Worker(new URL("./tableWorker.js", import.meta.url), { type: "module" }),
+});
+```
+
+Each worker needs a common first transform on the requesting view. Supported
+operations include `collect`, `bin`, `aggregate`, `formula`, expression and
+interval filters, direct-source or self lookups, and table publication.
+Use cloneable data and expressions that do not depend on live scales.
+Loading, axes, picking and rendering stay local. Core reports unsupported
+placement or a missing worker factory.
+
+Worker membership is fixed after initialization. For a transform added later
+by insertion or first shown after being hidden, specify `"main"` or start a
+new worker on an existing output. Remove the worker's transforms together.
+
 ## API object
 
 The `embed` function returns a promise that resolves into an object that

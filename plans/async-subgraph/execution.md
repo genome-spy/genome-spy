@@ -22,7 +22,7 @@ sets. Preserve logical edges in the host
 moves. A disconnected synthetic source would hide inputs from `primaryPath`,
 `sourceDependencies`, dictionary hints, field diagnostics and removal checks.
 
-### Proposed view grammar for 4b
+### View grammar in 4b
 
 Start with one optional property on a view. For example, a count view can
 request a worker while its sibling keeps the points and brush local.
@@ -44,12 +44,12 @@ request a worker while its sibling keeps the points and brush local.
   producer. A lookup side input does not determine the region.
 - An explicit `"worker"` starts a new logical region, including on a child
   of another worker view. `"main"` returns to local execution. The choice
-  covers the view's own source and authored transforms. Guides, picking,
+  covers authored table transforms. Source loading, guides, picking,
   final view collectors and rendering stay local.
 - The embedding runtime owns physical workers. Initially use one worker
   per explicit region and route inter-region results via the host. A
   nested region requires an export of its parent's input to that child.
-  Check this against readout freshness and exclusive source constraints.
+  It keeps the previous result visible until the upstream result is current.
 - Local execution and synchronous completion are separate concepts.
   Future intrinsically asynchronous transforms may run on either thread.
   The current worker runner still requires ordinary synchronous operators.

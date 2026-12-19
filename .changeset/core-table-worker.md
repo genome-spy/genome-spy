@@ -4,8 +4,9 @@
 
 <!-- category: feature -->
 
-Core now includes an experimental worker for table transforms.
+Views can now run supported table transforms in a worker with the
+experimental `"execution": "worker"` property.
 
-The ES browser bundle provides `createDataflowWorker()`. Applications that
-bundle Core from source can import `@genome-spy/core/worker` from their own
-worker entry. Placement is still experimental and requires the lab adapter.
+The ES browser bundle includes a worker. Applications bundling Core from
+source can supply `dataflowWorkerFactory` and import `@genome-spy/core/worker`
+from their worker entry. Loading and rendering stay on the main thread.

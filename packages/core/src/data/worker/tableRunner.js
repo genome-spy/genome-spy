@@ -1,5 +1,6 @@
 import {
     createFilter,
+    createCollect,
     createBin,
     createLookup,
     createFormula,
@@ -22,6 +23,8 @@ import { applySelection, packSelection } from "./selection.js";
 function buildTableRunner(recipe, initial) {
     return buildRunner(recipe, (spec, slots) => {
         switch (spec.type) {
+            case "collect":
+                return createCollect(spec);
             case "bin":
                 return createBin(spec, compileExpression);
             case "lookup":

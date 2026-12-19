@@ -1,6 +1,24 @@
 import workerUrl from "./worker.js?worker&url";
 
+import { GenomeSpy as Core } from "./index.js";
+import { createEmbed } from "./embedFactory.js";
+
 export * from "./index.js";
+
+// Both public entry points use the built-in worker unless the embedder
+// supplies a different deployment. Source and UMD entries have no default.
+export class GenomeSpy extends Core {
+    /** @param {ConstructorParameters<typeof Core>} args */
+    constructor(...args) {
+        const [container, spec, options] = args;
+        super(container, spec, {
+            ...options,
+            dataflowWorkerFactory:
+                options?.dataflowWorkerFactory ?? createDataflowWorker,
+        });
+    }
+}
+export const embed = createEmbed(GenomeSpy);
 
 /** Create a dedicated table worker alongside this ES browser bundle.
  * @experimental

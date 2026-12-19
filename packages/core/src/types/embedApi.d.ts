@@ -135,6 +135,15 @@ export interface EmbedOptions {
     theme?: GenomeSpyConfig;
 
     /**
+     * Creates a fresh dedicated worker for each view requesting worker execution.
+     * Import `@genome-spy/core/worker` in the worker module. The prebuilt ES
+     * browser bundle supplies a default factory. Core terminates the worker
+     * when the region is disposed.
+     * @experimental
+     */
+    dataflowWorkerFactory?: () => Worker;
+
+    /**
      * Optional hook for handling launch and runtime errors. Return true to suppress default UI.
      */
     onError?: (error: unknown, container: HTMLElement) => boolean | void;

@@ -1256,3 +1256,71 @@ resident BAM filter.
 view placement during binding and give the host the selected factory.
 Keep endpoint selection internal. Revisit the lab adapter's instrumentation
 and paired publication only where a real placement needs them.
+
+## Checkpoint 4b. Select worker regions through views
+
+**Try it.** In [Brush & count](http://127.0.0.1:5182/), the default
+placement marks the entire count view. Increase the row count and drag
+continuously. The points remain local and the worker retains the input.
+The two partial placements still demonstrate finer control through the
+private endpoint API.
+
+In [Sales](http://127.0.0.1:5182/sales.html), change the execution menu and
+enable the delay. The shared worker returns two small summaries. Returning
+the orders child to the main thread also exports the filtered orders.
+Starting a second worker sends that table back through the host on every
+accepted update. The second worker has no direct connection to the first.
+Compare with the [independent fork](http://127.0.0.1:5182/sales.html?fork)
+where only revenue depends on prices.
+
+**What changed.** The binding records the requesting view, following
+primary data ancestry and named publications. Independent inputs reset the
+choice. The [placement module](../../packages/core/src/data/worker/placement.js)
+loads only for worker views. Graph finds the common first transform, leaves
+and intermediate outputs used outside the region. The [client](../../packages/core/src/data/worker/tableClient.js)
+sends the same recipe and updates as the earlier lab. Artificial delays,
+message counters, manual placements and paired publication stay in the lab.
+The ES bundle supplies the factory for both public entry points. Source
+consumers pass `dataflowWorkerFactory`. The grammar has no per-transform
+setting. Loading, generated transforms and rendering stay local. The
+resident BAM experiment still uses its specialized path.
+
+**What the review caught.**
+
+- An inherited transform revealed after installation cannot join an
+  existing worker. Validating after marking the view ready left a blank
+  view on the second attempt. Reserve the batch during placement, release
+  it on failure and restore a rejected first-show override. A new explicit
+  worker or local transform can attach to an existing export.
+- Giving a second worker intermediate input could surface a superseded
+  duplicate-key error. Converting that input to pending blanked the second
+  summary. Instead, keep its displayed result and wait for current upstream
+  input before advancing the second worker. This can delay the downstream
+  update until a continuous gesture slows down. Prefer the shared worker
+  for interactive chains.
+- An unused table publication is still a leaf. Exporting it keeps its
+  transform in the installed graph and lets later local readers attach.
+  This can cost a full table transfer. Revisit it if large unused
+  publications are common.
+
+**Evidence.** In Chrome with 200,000 orders and 500 ms delays, rapid
+changes kept the count visible in all four modes. All settled at 200,000
+orders and $12,899,584 for the unfiltered data. The live brush, histogram
+edits and resident BAM checks passed. The packed count returned 3, 16, 0
+and 17 using same-origin ES, cross-origin ES, Vite and webpack, matching
+local execution including UMD. The public ES `embed()` also counted three
+input rows and terminated its worker on finalization.
+Blocking the worker asset reached the error callback. The ES worker
+weighed 160,360 bytes (about 57 kB gzipped) and the lazy placement chunk
+3,867 bytes (about 1.8 kB gzipped).
+
+The generated schema accepted both view modes and rejected an invalid mode
+and a transform-level setting. A packed TypeScript consumer compiled both
+embedding forms. The 348 focused tests, including Core and App visibility
+and lifecycle cases, passed along with Core and lab types, lint, dependency
+rules, minimal bundle verification and release checks.
+
+**Decision for 4c.** Keep the view-level grammar. The only demonstrated
+need for a finer cut is the transport experiment comparing selection
+indices with whole tables. Verify mixed-source readiness, error attribution,
+App integration and both renderers before widening the supported set.

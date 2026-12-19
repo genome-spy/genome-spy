@@ -4,10 +4,13 @@ import {
     createHeadlessViewContext,
 } from "../src/genomeSpy/headlessBootstrap.js";
 import { intervalSelection } from "../src/selection/index.js";
-import { createTopLevelDatasetApi } from "../src/view/viewMutationApi.js";
+import {
+    createViewMutationApi,
+    createTopLevelDatasetApi,
+} from "../src/view/viewMutationApi.js";
 import { createTableProcessor } from "../src/data/worker/tableRunner.js";
 import { endpoint, placeTableWorker } from "./spanWorker.js";
-import { salesSpec, priceList, salesRegion } from "./sales.js";
+import { salesSpec, priceList } from "./sales.js";
 import { histogramRegion, shareSelection } from "./retainedHistograms.js";
 import original from "../../../examples/core/vertical-tracks/marginal-histograms.json" with { type: "json" };
 
@@ -43,8 +46,11 @@ async function setup(spec, region) {
     }
     const workerFactory = () =>
         /** @type {Worker} */ (/** @type {unknown} */ (new TestWorker()));
-    const context = createHeadlessViewContext();
     const report = vi.fn();
+    const context = createHeadlessViewContext({
+        dataflowWorkerFactory: workerFactory,
+        reportError: report,
+    });
     const { view } = await createHeadlessEngine(spec, {
         context,
         onDataFlowBuilt() {
@@ -128,37 +134,32 @@ test("a retained worker graph returns both original histograms from one input ac
 });
 
 test("a retained filter with empty false stops selecting rows when the brush clears", async () => {
-    const { view, reply } = await setup(
-        {
-            data: { values: [{ x: 1 }, { x: 6 }] },
-            params: [
-                {
-                    name: "brush",
-                    select: { type: "interval", encodings: ["x"] },
-                },
-            ],
-            transform: [
-                {
-                    type: "filter",
-                    param: "brush",
-                    fields: { x: "x" },
-                    empty: false,
-                },
-            ],
-            mark: "point",
-            encoding: {
-                x: {
-                    field: "x",
-                    type: "quantitative",
-                    scale: { domain: [0, 10] },
-                },
+    const { view, reply } = await setup({
+        execution: "worker",
+        data: { values: [{ x: 1 }, { x: 6 }] },
+        params: [
+            {
+                name: "brush",
+                select: { type: "interval", encodings: ["x"] },
+            },
+        ],
+        transform: [
+            {
+                type: "filter",
+                param: "brush",
+                fields: { x: "x" },
+                empty: false,
+            },
+        ],
+        mark: "point",
+        encoding: {
+            x: {
+                field: "x",
+                type: "quantitative",
+                scale: { domain: [0, 10] },
             },
         },
-        (binding) => {
-            const filter = endpoint(binding, binding.root, "filter");
-            return { first: filter, last: filter };
-        }
-    );
+    });
     const readout = view.getDataReadout();
     reply();
     expect(readout.getItemCount()).toBe(0);
@@ -176,10 +177,10 @@ test("a price replacement invalidates both summaries without resending orders", 
     const spec = () => salesSpec(960, 50, false);
     const sync = await createHeadlessEngine(spec());
     onTestFinished(() => sync.view.disposeSubtree());
-    const { view, sent, reply, report, terminate, binding } = await setup(
-        spec(),
-        salesRegion
-    );
+    const { view, sent, reply, report, terminate, binding } = await setup({
+        ...spec(),
+        execution: "worker",
+    });
 
     /** @param {typeof view} root */
     function summaries(root) {
@@ -247,32 +248,27 @@ test("a price replacement invalidates both summaries without resending orders", 
 });
 
 test("inline lookup rows cross only as captured tables, including two distinct side slots", async () => {
-    const { view, sent, reply } = await setup(
-        {
-            data: { values: [{ sku: 1 }] },
-            transform: [
-                { type: "formula", expr: "datum.sku", as: "id" },
-                {
-                    type: "lookup",
-                    from: { values: [{ id: 1, cost: 10 }] },
-                    key: "id",
-                    values: ["cost"],
-                },
-                {
-                    type: "lookup",
-                    from: { values: [{ id: 1, tax: 3 }] },
-                    key: "id",
-                    values: ["tax"],
-                },
-                { type: "filter", expr: "datum.cost + datum.tax == 13" },
-            ],
-            mark: "point",
-        },
-        (binding) => ({
-            first: endpoint(binding, binding.root, "formula"),
-            last: [endpoint(binding, binding.root, "filter")],
-        })
-    );
+    const { view, sent, reply } = await setup({
+        execution: "worker",
+        data: { values: [{ sku: 1 }] },
+        transform: [
+            { type: "formula", expr: "datum.sku", as: "id" },
+            {
+                type: "lookup",
+                from: { values: [{ id: 1, cost: 10 }] },
+                key: "id",
+                values: ["cost"],
+            },
+            {
+                type: "lookup",
+                from: { values: [{ id: 1, tax: 3 }] },
+                key: "id",
+                values: ["tax"],
+            },
+            { type: "filter", expr: "datum.cost + datum.tax == 13" },
+        ],
+        mark: "point",
+    });
     reply();
     expect(Array.from(view.getDataReadout().getData())[0]).toMatchObject({
         cost: 10,
@@ -294,14 +290,16 @@ async function setupFork(placement) {
     }
     /** @param {import("./region.js").Binding} binding */
     function place(binding) {
-        if (placement === "fork") return salesRegion(binding, true);
         const { lookup } = branches(binding);
         return { first: lookup, last: lookup };
     }
     // One complete cycle of six products in five quantities, all on Monday.
     const { view, binding, report, reply } = await setup(
-        salesSpec(30, 1, false, true),
-        placement === "sync" ? undefined : place
+        {
+            ...salesSpec(30, 1, false, true),
+            execution: placement === "fork" ? "worker" : "main",
+        },
+        placement === "lookup" ? place : undefined
     );
     const { sales, orders, lookup } = branches(binding);
     const count = binding.readout(orders);
@@ -375,4 +373,211 @@ test("a superseded mixed reply can advance the count, but replacing prices disca
     expect(count.snapshot.readRow(0).count).toBe(12);
     expect(count.provisional).toBe(false);
     expect(report).not.toHaveBeenCalled();
+});
+
+/** @param {import("../src/data/dataReadout.js").DataReadout} readout */
+function firstRow(readout) {
+    return Array.from(readout.getData())[0];
+}
+
+test("nested execution retains the last count and waits for current input", async () => {
+    const { view, sent, reply, terminate } = await setup({
+        data: { values: [{ x: 1 }, { x: 2 }, { x: 3 }] },
+        params: [{ name: "limit", value: 1 }],
+        execution: "worker",
+        transform: [{ type: "filter", expr: "datum.x <= limit" }],
+        layer: [
+            {
+                name: "local",
+                execution: "main",
+                transform: [{ type: "aggregate" }],
+                mark: "point",
+            },
+            {
+                name: "nested",
+                execution: "worker",
+                transform: [{ type: "aggregate" }],
+                mark: "point",
+            },
+            {
+                name: "independent",
+                data: { values: [{}, {}] },
+                transform: [{ type: "aggregate" }],
+                mark: "point",
+            },
+        ],
+    });
+    /** @param {string} name */
+    const readout = (name) =>
+        view
+            .getDescendants()
+            .find((v) => v.name === name)
+            .getDataReadout();
+    expect(firstRow(readout("independent")).count).toBe(2);
+    expect(sent).toHaveLength(1);
+    reply();
+    expect(firstRow(readout("local")).count).toBe(1);
+    expect(sent[1].recipe.steps[0].operation.type).toBe("aggregate");
+    reply();
+    const nested = readout("nested");
+    for (const limit of [2, 3]) {
+        view.paramRuntime.setValue("limit", limit);
+        view.paramRuntime.flushNow();
+        expect(firstRow(nested).count).toBe(1);
+        expect(nested.isPublicationReady()).toBe(false);
+    }
+    // Only the local projection sees the intermediate result. The second
+    // worker must not surface an error or transfer a table for a stale brush.
+    reply();
+    expect(firstRow(readout("local")).count).toBe(2);
+    expect(firstRow(nested).count).toBe(1);
+    expect(nested.isPublicationReady()).toBe(false);
+    reply();
+    reply();
+    expect(sent).toHaveLength(5);
+    expect(firstRow(nested).count).toBe(3);
+    expect(nested.isPublicationReady()).toBe(true);
+    view.disposeSubtree();
+    expect(terminate).toHaveBeenCalledTimes(2);
+});
+
+test("a named publication inherits its producer and can return to main", async () => {
+    const { view, reply, sent } = await setup({
+        data: { values: [{ x: 1 }, { x: 2 }] },
+        execution: "worker",
+        transform: [
+            { type: "filter", expr: "datum.x > 1" },
+            { type: "publish", dataset: "selected" },
+        ],
+        layer: [
+            {
+                data: { name: "selected" },
+                transform: [{ type: "aggregate" }],
+                name: "summary",
+                mark: "point",
+            },
+            { execution: "main", mark: "point" },
+        ],
+    });
+    reply();
+    expect(sent).toHaveLength(1);
+    expect(sent[0].recipe.steps.map((step) => step.operation.type)).toEqual([
+        "filter",
+        "publish",
+        "aggregate",
+    ]);
+    const summary = view.getDescendants().find((v) => v.name === "summary");
+    expect(firstRow(summary.getDataReadout()).count).toBe(1);
+});
+
+test("a live view can install and remove a worker but cannot extend its fixed recipe", async () => {
+    const { view, sent, reply, terminate } = await setup({
+        data: { values: [{ x: 1 }, { x: 2 }] },
+        layer: [{ mark: "point" }],
+    });
+    const api = createViewMutationApi({ viewRoot: view });
+    const inserted = api.insert(api.root(), {
+        name: "worker",
+        execution: "worker",
+        transform: [{ type: "aggregate" }],
+        layer: [{ mark: "point" }],
+    });
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    reply();
+    const worker = await inserted;
+    await expect(
+        api.insert(worker, {
+            name: "child",
+            transform: [{ type: "formula", expr: "datum.count", as: "n" }],
+            mark: "point",
+        })
+    ).rejects.toThrow(/extend an installed worker/);
+    const child = await api.insert(worker, {
+        name: "child",
+        execution: "main",
+        transform: [{ type: "formula", expr: "datum.count", as: "n" }],
+        mark: "point",
+    });
+    const local = view.getDescendants().find((v) => v.name === "child");
+    expect(firstRow(local.getDataReadout()).n).toBe(2);
+    await api.remove(child);
+    await api.remove(worker);
+    expect(terminate).toHaveBeenCalledOnce();
+    expect(sent).toHaveLength(1);
+});
+
+test("invalid worker requests fail before dispatch", async () => {
+    const data = { values: [{ x: 1 }] };
+    await expect(
+        createHeadlessEngine({
+            data,
+            execution: "worker",
+            transform: [{ type: "aggregate" }],
+            mark: "point",
+        })
+    ).rejects.toThrow(/dataflowWorkerFactory/);
+    const dataflowWorkerFactory = vi.fn();
+    await expect(
+        createHeadlessEngine(
+            {
+                data,
+                execution: "worker",
+                transform: [{ type: "identifier" }],
+                mark: "point",
+            },
+            { contextOptions: { dataflowWorkerFactory } }
+        )
+    ).rejects.toThrow(/Unsupported worker transform "identifier"/);
+    expect(dataflowWorkerFactory).not.toHaveBeenCalled();
+});
+
+test("an unused publication can later supply an explicit local consumer", async () => {
+    const { view, reply, sent } = await setup({
+        data: { values: [{ x: 1 }, { x: 2 }] },
+        execution: "worker",
+        transform: [
+            { type: "filter", expr: "datum.x > 1" },
+            { type: "publish", dataset: "selected" },
+            { type: "aggregate" },
+        ],
+        layer: [{ mark: "point" }],
+    });
+    reply();
+    const api = createViewMutationApi({ viewRoot: view });
+    const child = await api.insert(api.root(), {
+        data: { name: "selected" },
+        execution: "main",
+        mark: "point",
+    });
+    expect(child.data.read({ scope: "all", limit: 1 }).rows).toMatchObject([
+        { x: 2 },
+    ]);
+    expect(sent).toHaveLength(1);
+});
+
+test("showing a hidden transform cannot silently extend an installed worker on retry", async () => {
+    const { view, reply } = await setup({
+        data: { values: [{ x: 1 }] },
+        execution: "worker",
+        transform: [{ type: "filter", expr: "datum.x > 0" }],
+        layer: [
+            { mark: "point" },
+            {
+                name: "later",
+                visible: false,
+                transform: [{ type: "aggregate" }],
+                mark: "point",
+            },
+        ],
+    });
+    reply();
+    const api = createViewMutationApi({ viewRoot: view });
+    const later = api.get({ scope: [], view: "later" });
+    for (let attempt = 0; attempt < 2; attempt++) {
+        await expect(later.visibility.setOverride(true)).rejects.toThrow(
+            /extend an installed worker/
+        );
+        expect(later.visibility.override).toBeUndefined();
+        expect(later.visibility.locallyVisible).toBe(false);
+    }
 });
