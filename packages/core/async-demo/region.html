@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Native pileup · GenomeSpy</title>
+        <link rel="icon" href="data:," />
+        <link rel="stylesheet" href="./style.css" />
+    </head>
+    <body>
+        <main>
+            <header>
+                <img id="icon" alt="" width="34" /><strong>GenomeSpy</strong>
+                <span>Dataflow lab</span
+                ><a id="lab" href="./bam.html?pileup">Worker pileup →</a>
+            </header>
+            <h1>Native pileup</h1>
+            <p>
+                Pan or change mapping quality. Watch the read tracks update
+                before the depth and insertion summaries.
+            </p>
+            <section class="histograms">
+                <form>
+                    <label
+                        >Execution
+                        <select id="mode">
+                            <option value="async">Delayed summaries</option>
+                            <option value="sync">Synchronous</option>
+                        </select>
+                    </label>
+                    <label
+                        >BAM source
+                        <select id="source">
+                            <option value="public">NCBI · public BAM</option>
+                            <option value="local">Local HLA slice</option>
+                        </select>
+                    </label>
+                    <label
+                        >Summary delay <output id="ms">600 ms</output>
+                        <input
+                            id="delay"
+                            type="range"
+                            min="0"
+                            max="2000"
+                            step="100"
+                            value="600"
+                        />
+                    </label>
+                </form>
+                <details id="settings">
+                    <summary>Pileup settings</summary>
+                    <div id="bindings"></div>
+                </details>
+                <div id="plot"></div>
+                <div class="presets">
+                    <button id="previous">← 10 kb</button>
+                    <button id="next">10 kb →</button>
+                    <button id="reset">Initial window</button>
+                    <button id="zoom">2.2 kb</button>
+                    <button id="all">MAPQ ≥ 0</button>
+                    <button id="high">MAPQ ≥ 55</button>
+                    <strong id="status" role="status">Loading BAM…</strong>
+                </div>
+                <div id="error" role="alert"></div>
+            </section>
+            <div class="foot">
+                <h2>Displayed rows</h2>
+                <dl>
+                    <div>
+                        <dt>Depth intervals</dt>
+                        <dd id="depth">—</dd>
+                    </div>
+                    <div>
+                        <dt>Insertion sites</dt>
+                        <dd id="insertion-summary">—</dd>
+                    </div>
+                    <div>
+                        <dt>Read blocks</dt>
+                        <dd id="read-backbone">—</dd>
+                    </div>
+                </dl>
+                <p>
+                    Only CIGAR expansion and the depth and insertion summaries
+                    are delayed. All computation runs on the main thread. The
+                    local slice covers chr6:32,450,001–32,750,000.
+                </p>
+            </div>
+        </main>
+        <script type="module" src="./regionPage.js"></script>
+    </body>
+</html>

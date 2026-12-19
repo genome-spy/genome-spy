@@ -308,6 +308,7 @@ export class Graph {
                 identity: node,
                 kind: node.kind,
                 parent: node.kind === "transform" ? node.primary : undefined,
+                operator: node.kind === "transform" ? node.operator : undefined,
                 outputFields:
                     node.kind === "transform"
                         ? node.operator.outputFields

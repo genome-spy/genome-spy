@@ -103,10 +103,10 @@ export function watchDemand(runtime, scale, inputs, refresh) {
     const unsubscribes = inputs.map((name) =>
         runtime.getParamRef(name).subscribe(schedule)
     );
-    scale.addEventListener("domain", schedule);
+    // The domain event runs as an effect, after dependent formulas settle.
+    unsubscribes.push(scale.getDomainRef().subscribe(schedule));
     return () => {
         for (const unsubscribe of unsubscribes) unsubscribe();
-        scale.removeEventListener("domain", schedule);
         runtime.cancelUpdate(refresh);
     };
 }

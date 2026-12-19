@@ -3,7 +3,7 @@ import { packRows } from "../src/data/columnar/fromRows.js";
 import { createHeadlessEngine } from "../src/genomeSpy/headlessBootstrap.js";
 import { buffers, createBamGraph, locus } from "./bamGraph.js";
 import { chooseRegion, createScheduler } from "./bamWindow.js";
-import { bamSpec, bindOutputs } from "./bamView.js";
+import { bamSpec, bindOutputs, watchDemand } from "./bamView.js";
 
 function fixture() {
     const { start, end } = locus;
@@ -200,4 +200,34 @@ test("disabling a pending window debounce starts the latest demand immediately",
     update([4, 6], 10, [0, 100], 20, {}, 0);
     expect(calls).toEqual([20]);
     controller.abort();
+});
+
+test("panning never pairs the new viewport with the previous reads", async () => {
+    const spec = bamSpec();
+    spec.params.push({ name: "left", expr: "domain('x')[0]" });
+    if (!("vconcat" in spec) || !("mark" in spec.vconcat[0]))
+        throw new Error("Expected depth and read tracks");
+    spec.vconcat[0].transform = [{ type: "formula", expr: "left", as: "live" }];
+    const { view } = await createHeadlessEngine(spec);
+    onTestFinished(() => view.disposeSubtree());
+    const depth = view.getDescendants().find((v) => v.name === "depth");
+    const scale = depth.getScaleResolution("x");
+    const readout = view.context.columnarBinding.readout(depth);
+    const outputs = bindOutputs(view);
+    outputs.publish(fixture()(0).tables);
+    expect(readout.isPublicationReady()).toBe(true);
+    const initial = scale.getDomain();
+    onTestFinished(
+        watchDemand(view.paramRuntime, scale, [], () =>
+            outputs.setPending(scale.getDomain()[0] !== initial[0])
+        )
+    );
+    /** @type {boolean[]} */
+    const seen = [];
+    readout.observeOutcome(() => seen.push(readout.isPublicationReady()));
+    await scale.zoomTo(scale.toComplexDomain(initial.map((x) => x + 10000)));
+    expect(seen).toEqual([false]);
+    await scale.zoomTo(scale.toComplexDomain(initial));
+    expect(seen).toEqual([false, true]);
+    expect(readout.snapshot.readRow(0).live).toBe(initial[0]);
 });

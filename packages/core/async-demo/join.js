@@ -1,4 +1,4 @@
-import { createAggregate } from "../src/data/columnar/transforms/aggregate.js";
+import { delayRegion } from "./region.js";
 
 /** @type {import("../src/spec/transform.js").AggregateParams} */
 const count = { type: "aggregate" };
@@ -142,29 +142,10 @@ export function delayCount(binding, wait, report) {
     );
     const key = nodes.find((n) => n.handle === published.parent);
     const output = key.parent;
-    const aggregate = createAggregate(count);
-
-    /** @param {import("../src/data/columnar/graph.js").DeferredRequest} request */
-    async function run(request) {
-        /** @type {import("../src/data/columnar/graph.js").Outcome} */
-        let outcome;
-        try {
-            await wait();
-            outcome = {
-                status: "ready",
-                table: aggregate.run(request.input.table, {}, {}),
-            };
-        } catch (error) {
-            outcome = { status: "failed", error };
-        }
-        binding.completeDeferred(new Map([[output, { request, outcome }]]));
-    }
-
-    binding.defer(
-        { first: output, last: output, selectedInput: true },
-        ({ start }) => {
-            if (start) void run(start).catch(report);
-        },
+    delayRegion(
+        binding,
+        { first: output, last: [output], selectedInput: true },
+        wait,
         report
     );
 }

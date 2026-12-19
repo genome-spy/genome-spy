@@ -1,0 +1,204 @@
+import { expect, onTestFinished, test, vi } from "vitest";
+import {
+    createHeadlessEngine,
+    createHeadlessViewContext,
+} from "../src/genomeSpy/headlessBootstrap.js";
+import BamSource from "../src/data/sources/lazy/bamSource.js";
+import "../src/data/sources/lazy/axisGenomeSource.js";
+import {
+    awaitSubtreeLazyReady,
+    isSubtreeLazyReady,
+} from "../src/view/dataReadiness.js";
+import { cigarRegion, delayRegion } from "./region.js";
+import pileup from "../../../examples/core/lazy-data/na12878-ont-pileup.json" with { type: "json" };
+
+// Keep the source, loading lifecycle and read packing. Stub only file access.
+// The long insertion survives even the coarsest width-dependent cutoff.
+vi.mock("@gmod/bam", () => ({
+    BamFile: class {
+        indexToChr = [{ refName: "chr6" }];
+        async getHeader() {}
+        /** @param {string} chrom @param {number} start */
+        async getRecordsForRange(chrom, start) {
+            return [
+                {
+                    start,
+                    end: start + 6,
+                    CIGAR: "3M2I1M50I2M",
+                    mq: 35,
+                    strand: 1,
+                    flags: 0,
+                    byteArray: new Uint8Array(31),
+                    b0: 0,
+                    read_name_length: 2,
+                    seqStart: 2,
+                    seq_length: 58,
+                    qual: new Uint8Array(58),
+                    /** @returns {undefined} */
+                    getTag: () => undefined,
+                    isPaired: () => false,
+                    isProperlyPaired: () => false,
+                    isDuplicate: () => false,
+                    isFailedQc: () => false,
+                    isSecondary: () => false,
+                    isSupplementary: () => false,
+                },
+            ];
+        }
+    },
+}));
+
+async function setup(delayed = true) {
+    /** @type {PromiseWithResolvers<void>[]} */
+    const jobs = [];
+    const report = vi.fn();
+    function wait() {
+        const job = Promise.withResolvers();
+        jobs.push(job);
+        return job.promise;
+    }
+    async function release() {
+        const job = jobs.shift();
+        job.resolve();
+        await job.promise;
+    }
+    const context = createHeadlessViewContext();
+    const spec = /** @type {import("../src/spec/root.js").RootSpec} */ (
+        /** @type {unknown} */ (globalThis.structuredClone(pileup))
+    );
+    const { view } = await createHeadlessEngine(spec, {
+        context,
+        onDataFlowBuilt() {
+            const binding = context.columnarBinding;
+            if (delayed)
+                delayRegion(binding, cigarRegion(binding), wait, report);
+        },
+    });
+    onTestFinished(() => view.disposeSubtree());
+    // Supply the width normally set by layout. A 2 bp insertion is visible.
+    view.paramRuntime.setValue("width", 1000);
+    const source = context.dataFlow.dataSources.find(
+        (s) => s instanceof BamSource
+    );
+    const [depth, insertions, reads] = [
+        "depth",
+        "insertion-summary",
+        "read-backbone",
+    ].map((name) => view.getDescendants().find((v) => v.name === name));
+    const scale = depth.getScaleResolution("x");
+    const [coverage, events, blocks] = [depth, insertions, reads].map((v) =>
+        context.columnarBinding.readout(v)
+    );
+    return {
+        view,
+        context,
+        jobs,
+        report,
+        release,
+        source,
+        depth,
+        scale,
+        coverage,
+        events,
+        blocks,
+        rows: () => [
+            Array.from(coverage.getData(), (r) => [
+                r.chrom,
+                r.start,
+                r.end,
+                r.coverage,
+            ]),
+            Array.from(events.getData(), (r) => [
+                r.chrom,
+                r.cigarStart,
+                r.count,
+            ]),
+        ],
+    };
+}
+
+test("native lazy readiness waits for the CIGAR batch while the read layer updates independently", async () => {
+    const sync = await setup(false);
+    const placed = await setup();
+    const { context, depth, source, scale, coverage, events } = placed;
+    const a = scale.getDomain();
+    const b = a.map((x) => x + 10000);
+    const ready = () => isSubtreeLazyReady(depth, undefined);
+    expect(ready()).toBe(false);
+    expect(placed.jobs).toHaveLength(0);
+    await sync.source.requestInterval(a);
+    await source.requestInterval(a);
+    expect(placed.blocks.getItemCount()).toBeGreaterThan(0);
+    expect(coverage.completed).toBe(false);
+    expect(ready()).toBe(false);
+    const finished = vi.fn();
+    const settled = awaitSubtreeLazyReady(context, depth, undefined).then(
+        finished
+    );
+    await Promise.resolve();
+    expect(finished).not.toHaveBeenCalled();
+    const seen = vi.fn(() => events.getItemCount());
+    coverage.observe(seen);
+    await placed.release();
+    await settled;
+    expect(placed.rows()).toEqual(sync.rows());
+    expect(seen).toHaveReturnedWith(2);
+
+    // Reversing while the previous window is still installed needs no job.
+    const before = coverage.snapshot;
+    await scale.zoomTo(scale.toComplexDomain(b));
+    expect(ready()).toBe(false);
+    expect(coverage.snapshot).toBe(before);
+    await scale.zoomTo(scale.toComplexDomain(a));
+    expect(ready()).toBe(true);
+    expect(placed.jobs).toHaveLength(0);
+
+    // A replacement base invalidates the previously running summary.
+    await scale.zoomTo(scale.toComplexDomain(b));
+    await source.requestInterval(b);
+    await scale.zoomTo(scale.toComplexDomain(a));
+    await source.requestInterval(a);
+    await placed.release();
+    expect(seen).toHaveBeenCalledTimes(1);
+    expect(events.completed).toBe(false);
+    await placed.release();
+    expect(placed.rows()).toEqual(sync.rows());
+    expect(placed.report).not.toHaveBeenCalled();
+});
+
+test("zoom-dependent parameters use their captured values on a retained input", async () => {
+    const { view, source, scale, events, release } = await setup();
+    await source.requestInterval(scale.getDomain());
+    await release();
+    expect(events.getItemCount()).toBe(2);
+
+    // Advance the narrow layout even though the user has already widened it again.
+    view.paramRuntime.setValue("width", 100);
+    view.paramRuntime.setValue("width", 1000);
+    expect(events.isPublicationReady()).toBe(false);
+    await release();
+    expect(events.getItemCount()).toBe(1);
+    expect(events.isPublicationReady()).toBe(false);
+    await release();
+    expect(events.getItemCount()).toBe(2);
+    expect(events.isPublicationReady()).toBe(true);
+});
+
+test("summary failure leaves the read layer live and a successful empty batch recovers", async () => {
+    const placed = await setup();
+    const { view, source, scale, events, coverage, blocks } = placed;
+    await source.requestInterval(scale.getDomain());
+    const error = Error("Delayed summary failed");
+    const job = placed.jobs.shift();
+    job.reject(error);
+    await expect(job.promise).rejects.toBe(error);
+    expect(events.failure.error).toBe(error);
+    expect(coverage.failure.error).toBe(error);
+    expect(blocks.isPublicationReady()).toBe(true);
+    expect(placed.report).toHaveBeenCalledExactlyOnceWith(error);
+    view.paramRuntime.setValue("minMapq", 55);
+    expect(blocks.getItemCount()).toBe(0);
+    await placed.release();
+    expect(placed.rows()).toEqual([[], []]);
+    expect(isSubtreeLazyReady(placed.depth, undefined)).toBe(true);
+});

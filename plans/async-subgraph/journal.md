@@ -467,3 +467,59 @@ audit bookmark restoration in
 [paramProvenanceBridge](../../packages/app/src/state/paramProvenanceBridge.js)
 and selection expansion for display-only reads and retries on outcome changes.
 Keep prefetching a separate source optimization.
+
+## Checkpoint 3d.1. Delay a bound branch in the native pileup
+
+2026-12-19 · [WebGL](http://127.0.0.1:5182/region.html?local) ·
+[WebGPU](http://127.0.0.1:5182/region.html?local&webgpu) ·
+[Synchronous control](http://127.0.0.1:5182/region.html?local&sync)
+
+**Try it.** Set a 1200 ms delay. Switch between 2.2 kb and Initial window,
+then try MAPQ ≥ 55. Pan 10 kb right and back before a load finishes. Repeat
+after the new reads appear. The row counts show a dash when a summary is
+unavailable and zero for a completed empty result.
+
+**What worked.** The [lab runner](../../packages/core/async-demo/region.js)
+selects three handles from the graph Core already bound. One input feeds
+`flattenCigar`, then two paths lead to depth and insertion support. The
+runner reuses the actual operators in a retained Graph. Shared expansion
+runs once per input and the insertion filter sees the cutoff captured at
+dispatch. The original host graph still owns the edges, demand, disposal,
+readiness and atomic installation. The existing lookup lab now uses the
+same runner. No transform switch, substitute datasets or second viewport
+scheduler were needed. The local demo changes only the BAM URL.
+
+**What the delay revealed.** The source can keep the previous window during
+a fetch. Returning before replacement restored readiness without a new
+summary job. A zoom that changed the insertion cutoff on the same input
+kept both summaries visible. At 1080 × 875 in Chrome, a cutoff of 1 → 5 → 1
+gave 21,428 → 712 → 21,428 insertion sites, even when the last zoom arrived
+before the first reply. Depth stayed at 40,910 intervals, but both readouts
+advanced revisions on each batch.
+
+A new BAM publication or a new root filter result replaces the input. Both
+summaries then disappear until their replacement arrives. The sibling read
+track already shows the new reads. This is a visible cost of the current
+invalidation rule. Decide separately whether to retain an earlier complete
+display across these replacements and how to identify what it describes.
+
+**Verification.** On the local NA12878 slice in WebGL, every ordered depth
+interval and insertion count matched synchronous Core at MAPQ 0 and 55.
+At 55 the host drew 53,619 read blocks while the delayed pair was pending.
+The native lazy wait stayed open for the pair, which published 39,567 depth
+intervals and 20,075 insertion sites together. Rapid filter changes and
+A → B → A with a late result converged. WebGPU also showed the cutoff change
+and tolerated destruction during a pending job. A missing index reported a
+load failure. A simulated summary failure left reads visible and the next
+input recovered. The binding now reports a deferred failure once per origin
+in a settlement. Failure attribution still uses the first export.
+
+The separate 3c named-data lab now watches the domain reference directly.
+A regression test saw an erroneous ready notification before pending with the
+old event listener. The new observer saw only pending, then ready on reversal.
+
+**Decision.** Proceed to a transport experiment only after review. The bound
+operators contain closures and cannot cross a worker boundary directly.
+3d.2 needs portable construction for this small set of operations and a
+measurement of sending the required input columns. Keep worker-owned loading
+separate. All delayed transforms here still execute on the main thread.

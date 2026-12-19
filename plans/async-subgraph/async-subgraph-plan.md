@@ -9,7 +9,7 @@ expensive transform, a branch, or a pipeline spanning several views. Ordinary
 operators stay synchronous. Placement is optional and the same specification
 must also work entirely on the main thread.
 
-**Pause after checkpoint 3a for a hands-on review.** Each checkpoint ends with a
+**Pause after checkpoint 3d.1 for a hands-on review.** Each checkpoint ends with a
 working browser demo, a launch command and URL, a short exercise and a
 reviewable diff. Walk through the code and the demo together before deciding
 whether to continue, revise the design or stop. Revisit the remaining
@@ -30,6 +30,8 @@ hands-on feedback.
 | 2e. One worker    | Edit two histograms sharing one worker graph.           | Can a fixed set of exports replace reply coordination?      |
 | 3a. Fixed BAM     | Filter a retained 10 kb window and inspect reads.       | What does a worker-owned source cost through first draw?    |
 | 3b. Long reads    | Pan and zoom through BAM loading and publication.       | Does moving the dataflow keep interaction smooth?           |
+| 3c. Freshness     | Reverse a pan before new data arrives.                 | Can strict readers wait while marks stay visible?           |
+| 3d.1. Bound span  | Delay the native CIGAR summaries together.             | Can an unchanged spec use a resolved graph region?          |
 | 4. Distribution   | Run a standalone embed from a packed release candidate. | What should Core expose and support?                        |
 
 The [investigation results](investigation.md) describe what the probes already
@@ -540,6 +542,43 @@ replies advance it. A lookup with a live threshold must wait for current input.
 Keep this private. No spec changes, prefetching, extra caches or packaged API.
 
 Tentative commit `chore(core): track freshness separately from async display updates`.
+
+## Checkpoint 3d.1. Delay a bound branch in the native pileup
+
+Start the lab with the checkpoint 1 command. Open the
+[native pileup](http://127.0.0.1:5182/region.html?local) and compare the
+2.2 kb and MAPQ buttons with a one-second delay. See the
+[journal](journal.md#checkpoint-3d1-delay-a-bound-branch-in-the-native-pileup)
+for the observed difference.
+
+Can the same deferred boundary used in the histogram lab run a real branch of
+the original [long-read spec](../../examples/core/lazy-data/na12878-ont-pileup.json)
+with no substitute datasets, transform switch or window scheduler?
+
+- Fix the [3c demand observer](../../packages/core/async-demo/bamView.js) first.
+  A domain event runs after graph settlement. Subscribe to the domain reference
+  and check that panning cannot publish a new viewport with the previous reads.
+- Select the shared CIGAR expansion and the depth and insertion summary exports
+  after [view binding](../../packages/core/src/data/columnarViewBinding.js).
+  Reuse the validated fixed primary paths, captured parameter and already bound
+  operators. Run a private, delayed same-thread graph, including both exports
+  in one completion. Keep the current single-parameter and fixed-lifetime limits.
+  Never execute a second copy of this branch in the host.
+- Keep the actual BAM source, root filter, other layers, locus projection and
+  rendering synchronous with their normal host lifecycle. Preserve source
+  coverage and lazy waits. A local demo may substitute the fixture URL only.
+  Distinguish an in-flight load from a replaced input. Check what remains
+  visible on a new publication before changing the display policy.
+- Compare both results with synchronous Core. Exercise startup, panning,
+  reversal, rapid parameter changes, stale replies, failure, empty results and
+  disposal. Include a live sibling. Try the original spec in Chrome and record
+  the controls, results and limits in the journal. Make no speedup claim.
+
+**Stop for review.** Revisit the boundary if this needs a second binder or
+source scheduler. Leave worker transfer for 3d.2 and source placement for
+3d.3. Keep the lab private and the grammar and synchronous default unchanged.
+
+Tentative commit `chore(core): defer the bound CIGAR summaries in the native pileup`.
 
 ## Checkpoint 4. Try the packaged embed
 

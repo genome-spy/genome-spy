@@ -1053,6 +1053,9 @@ export default class ColumnarViewBinding {
             }
         }
 
+        // One deferred failure can reach several exports and their consumers.
+        /** @type {Set<Handle> | undefined} */
+        let reported;
         for (const outcomes of [result.collectors, result.values]) {
             for (const state of outcomes.values()) {
                 if (state.status !== "failed") continue;
@@ -1064,6 +1067,8 @@ export default class ColumnarViewBinding {
                 );
                 const deferred = this.#deferred.get(state.origin);
                 if (deferred) {
+                    if (reported?.has(state.origin)) continue;
+                    (reported ??= new Set()).add(state.origin);
                     deferred.onError(error);
                     continue;
                 }
