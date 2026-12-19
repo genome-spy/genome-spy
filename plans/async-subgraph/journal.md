@@ -2393,3 +2393,23 @@ say little about the cost of first show, mutation or large replies.
   Checkpoint 11 measured fewer stalls during continuous interaction and
   substantial remaining host work on a full reply. Leave GPU buffer
   creation and collector ownership alone for this integration.
+
+## Checkpoint 13a. Isolate missing worker side inputs
+
+A missing lookup URL used to fail an unrelated output before dispatch.
+Reproduced with a shared filter and two children. Explicit worker placement
+on the lookup would start a second worker and mask the bug, so the test
+inherits placement. The existing worker graph now propagates pending and
+failed side sources. The host resolves a failed slot to its original error.
+Only a missing primary or a broken transport blocks the region as a whole.
+
+Readiness follows the view's own lineage. A running sibling cannot keep
+initialization waiting for a source that has yet to publish. A source
+reset can dispatch a pending update before the replacement arrives.
+The job still covers the region and its successful outputs can retain
+their snapshots. The client remembers one sent request for all deltas
+and releases it on disposal.
+
+Verified the 404, pending reload, recovery and independent snapshot in
+the headless engine. The two focused suites passed 44 tests. Core
+TypeScript and lint on the changed files passed.

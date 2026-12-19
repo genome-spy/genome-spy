@@ -210,10 +210,6 @@ export default class ColumnarViewBinding {
      */
     defer(region, dispatch, onError) {
         const plan = this.#graph.defer(region);
-        // Each export now depends on the side inputs of its siblings too.
-        if (plan.sideCount)
-            for (const owner of this.#views.values())
-                owner.sourceDependencies = undefined;
         /** @type {Map<Handle, AbortSignal | undefined>} */
         const urls = new Map();
         for (const handle of this.#graph.sourceDependencies(plan.output))
@@ -482,10 +478,10 @@ export default class ColumnarViewBinding {
         const owner = this.#views.get(view);
         if (owner?.relation === undefined) return [];
 
-        // Placement invalidates this cache when it adds side dependencies.
+        // Readiness follows this view's own inputs, even in a shared worker.
         if (!owner.sourceDependencies) {
             const handles = new Set(
-                this.#graph.sourceDependencies(owner.relation)
+                this.#graph.sourceDependencies(owner.relation, "lineage")
             );
             owner.sourceDependencies = this.#sources
                 .values()

@@ -463,9 +463,20 @@ test("a deferred batch captures scoped parameters and rejects obsolete lookup re
     // Only the other export reads the lookup, but the batch needs both inputs.
     const result = graph.collect(a, "left");
     expect([...graph.sourceDependencies(result)]).toEqual([source, lookup]);
-    expect(
-        graph.settle({ sources: new Map([[source, input(1)]]) }).work?.size ?? 0
-    ).toBe(0);
+    const joined = graph.collect(b, "joined");
+    const first = graph
+        .settle({ sources: new Map([[source, input(1)]]) })
+        .work.get(a).start;
+    expect(graph.hasPendingInput(a)).toBe(true);
+    expect(graph.hasPendingInput(b)).toBe(false);
+    graph.settle({
+        completions: reply(a, first, {
+            status: "batch",
+            results: [input(1), { status: "pending" }],
+        }),
+    });
+    expect(graph.read(result).status).toBe("ready");
+    expect(graph.read(joined).status).toBe("pending");
     const old = graph
         .settle({ sources: new Map([[lookup, input(2)]]) })
         .work.get(a).start;
@@ -479,12 +490,12 @@ test("a deferred batch captures scoped parameters and rejects obsolete lookup re
         })
         .work.get(a).start;
 
-    expect(graph.read(result).status).toBe("pending");
+    expect(graph.read(joined).status).toBe("pending");
     expect(old.parameters.map((p) => p.value)).toEqual([1, 2]);
     expect(next.parameters.map((p) => p.value)).toEqual([1, 4]);
-    expect(next.sides[0].table).toEqual(input(3).table);
+    expect(next.sides[0]).toMatchObject(input(3));
     graph.settle({ completions: reply(a, next, batch) });
-    expect(graph.read(result).status).toBe("ready");
+    expect(graph.read(joined).status).toBe("ready");
 });
 
 // The first export identifies the worker even when only the other one is read.

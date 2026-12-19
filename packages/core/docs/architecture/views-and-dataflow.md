@@ -209,8 +209,7 @@ launch, errors are reported separately so healthy siblings stay usable.
 Disposal releases the wait. Continuous brushing can advance the display
 without reaching a final publication.
 
-The async lookup demo uses the same dispatch and completion hooks with a promise
-on the main thread. During a settlement, Graph marks a deferred result as
+During a settlement, Graph marks a deferred result as
 progress while a newer request is running. When a ready input replaces another,
 the last installed result stays visible as progress. Replies for the previous
 input can no longer update it. Independent regions can catch up separately.
@@ -253,14 +252,16 @@ Failures carry the error and recipe slot of the failing transform.
 The host resolves the slot to the original graph handle. A failed
 lookup affects its descendants and leaves independent results readable. A
 superseded parameter request may update successful exports while its errors
-stay hidden. Missing inputs and transport failures still affect the entire
-region.
+stay hidden. Side sources send pending, failed or ready updates. The worker
+graph propagates a missing input only to its consumers. A failed side returns
+its slot so the host can restore the original error and source handle.
+A missing primary input or a transport failure affects the whole region.
 
 The binding carries URL load signals across a running region and into the
 next dispatch or published snapshot. A reload aborts the old signal.
-Scheduling follows all side inputs of a region. Error attribution follows
-the original inputs of the failing transform, so a sibling's URL cannot be
-blamed for an unrelated error. Transport failures go to the host.
+Scheduling follows all side inputs of a region. View readiness and error
+attribution follow the original inputs of each branch, so a sibling's URL
+cannot block an independent view or be blamed for an unrelated error. Transport failures go to the host.
 
 `deferredRegion.js` uses the bound members to validate the region, assign
 slots and discover eligible exports in one ordered scan at installation.

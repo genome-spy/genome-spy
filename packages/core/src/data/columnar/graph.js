@@ -24,9 +24,9 @@ import { snapshot } from "./collector.js";
 /** @typedef {{status: "ready", table: Table} | Resident | {status: "failed", error: unknown} | typeof pending} SourceUpdate */
 /** @typedef {Readonly<{status: "ready", snapshot: Snapshot}> | Failure | typeof pending} CollectorState */
 /** @typedef {Readonly<{publication: PublishedValue} & ({status: "ready"} | Failure | typeof pending)>} ValueState */
-/** @typedef {Readonly<{input: Publication | Resident, outputIndices:readonly number[], parameters: readonly ParameterValue[], sides: readonly Publication[]}>} DeferredRequest */
+/** @typedef {Readonly<{input: Publication | Resident, outputIndices:readonly number[], parameters: readonly ParameterValue[], sides: readonly Result[]}>} DeferredRequest */
 /** @typedef {{status:"failed", step:number, error:unknown}} StepFailure */
-/** @typedef {{status:"ready", table:Table, workerRevision?:number} | {status:"unchanged", workerRevision:number} | StepFailure} ExportResult */
+/** @typedef {{status:"ready", table:Table, workerRevision?:number} | {status:"unchanged", workerRevision:number} | StepFailure | {status:"side", side:number} | typeof pending} ExportResult */
 /** @typedef {ExportResult | {status:"failed", error:unknown} | {status:"batch", results: readonly ExportResult[]}} Outcome */
 /** @typedef {{request: DeferredRequest, outcome: Outcome} | {fatal: unknown}} Completion */
 /** @typedef {readonly (number | undefined)[]} AcceptedRevisions */
@@ -216,11 +216,16 @@ export class Graph {
 
     /** @param {Handle} relation */
     hasPendingInput(relation) {
-        for (const handle of this.#dependencies(relation)) {
+        // A running sibling cannot publish this output until its own
+        // missing sources arrive. Do not hold up eager initialization.
+        let running = false;
+        for (const handle of this.#dependencies(relation, "lineage")) {
             const node = this.#relations.get(handle);
-            if (node.boundary?.pendingInput) return true;
+            if (node.kind === "source" && node.result.status === "pending")
+                return false;
+            if (node.boundary?.pendingInput) running = true;
         }
-        return false;
+        return running;
     }
 
     /** @param {Handle} input @param {string} name */

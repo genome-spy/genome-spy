@@ -917,31 +917,57 @@ test("an unrelated URL in the same worker does not own a failed self-lookup", as
     );
 });
 
-test("launch completes when a local lookup fails before its parent worker replies", async () => {
-    vi.stubGlobal(
-        "fetch",
-        async () => new Response("missing", { status: 404 })
-    );
-    onTestFinished(() => {
-        vi.unstubAllGlobals();
-    });
-    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
-    const { readout } = await setup({
-        data: { values: [{ id: 1 }] },
-        execution: "worker",
-        transform: [{ type: "filter", expr: "true" }],
-        layer: [
-            { name: "plain", mark: "point" },
-            {
-                execution: "main",
-                mark: "point",
-                transform: [pricesFrom("missing.json")],
-            },
-        ],
-    });
-    expect(logged).toHaveBeenCalledOnce();
-    expect(readout("plain").getItemCount()).toBe(1);
-});
+test.each(/** @type {const} */ (["main", "worker"]))(
+    "a missing %s lookup source leaves an independent worker output readable",
+    async (execution) => {
+        const fetch = vi
+            .fn()
+            .mockResolvedValueOnce(new Response("missing", { status: 404 }))
+            .mockResolvedValueOnce(Response.json([{ id: 1, cost: 5 }]));
+        vi.stubGlobal("fetch", fetch);
+        onTestFinished(() => {
+            vi.unstubAllGlobals();
+        });
+        const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+        const { view, binding, reply, report } = await setup({
+            data: { values: [{ id: 1 }] },
+            execution: "worker",
+            transform: [{ type: "filter", expr: "true" }],
+            layer: [
+                { name: "plain", mark: "point" },
+                {
+                    name: "joined",
+                    execution: execution === "main" ? "main" : undefined,
+                    mark: "point",
+                    transform: [pricesFrom("missing.json")],
+                },
+            ],
+        });
+        expect(logged).toHaveBeenCalledOnce();
+        const plain = view.getDescendants().find((v) => v.name === "plain");
+        const joined = binding.readout(
+            view.getDescendants().find((v) => v.name === "joined")
+        );
+        expect(isSubtreeReady(plain, undefined)).toBe(true);
+        const snapshot = binding.readout(plain).snapshot;
+        expect(snapshot.rowCount).toBe(1);
+        const prices = view.context.dataFlow.dataSources.find(
+            (s) => s instanceof UrlSource
+        );
+        expect(joined.failure.error).toBe(prices.resultError);
+
+        const load = prices.load();
+        view.paramRuntime.flushNow();
+        if (execution === "worker") reply(); // Source reset, before the fetch completes.
+        expect(isSubtreeReady(plain, undefined)).toBe(true);
+        expect(joined.completed).toBe(false);
+        await load;
+        if (execution === "worker") reply();
+        expect(firstRow(joined).cost).toBe(5);
+        expect(binding.readout(plain).snapshot).toBe(snapshot);
+        expect(report).not.toHaveBeenCalled();
+    }
+);
 
 test("only the final debounced host replay dispatches a new worker count", async () => {
     const { view, sent, reply, readout } = await setup({

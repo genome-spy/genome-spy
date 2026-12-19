@@ -89,15 +89,9 @@ export default class DeferredWork {
      */
     advance(input, sides, parameters, revision) {
         const latest = this.#latest;
-        if (
-            (input.status !== "ready" && input.status !== "resident") ||
-            !sides.every((side) => side.status === "ready")
-        ) {
+        if (input.status !== "ready" && input.status !== "resident") {
             this.#latest = undefined;
-            this.#results.fill(
-                [input, ...sides].find((item) => item.status === "failed") ??
-                    pending
-            );
+            this.#results.fill(input);
         } else if (
             latest?.input !== input ||
             latest.outputIndices !== this.#outputIndices ||
@@ -165,6 +159,8 @@ export default class DeferredWork {
             results.some((result, i) => {
                 if (result.status === "failed")
                     return !this.steps[result.step - 1];
+                if (result.status === "side")
+                    return request.sides[result.side]?.status !== "failed";
                 if (result.status !== "unchanged") return false;
                 const previous = this.#results[outputIndices[i]];
                 return (
@@ -189,7 +185,12 @@ export default class DeferredWork {
             // An older request may still advance its successful outputs.
             if (result.status === "ready")
                 this.#results[index] = { ...result, revision };
-            else if (result.status === "failed" && request === next)
+            else if (request !== next) continue;
+            else if (result.status === "pending")
+                this.#results[index] = pending;
+            else if (result.status === "side")
+                this.#results[index] = request.sides[result.side];
+            else if (result.status === "failed")
                 this.#results[index] = failed(
                     this.steps[result.step - 1],
                     result.error,

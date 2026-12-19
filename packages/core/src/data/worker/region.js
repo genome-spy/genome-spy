@@ -75,8 +75,8 @@ export function buildRunner(
     const collectors = [];
 
     /** @param {Table | undefined} table @param {Iterable<[number, unknown]>} values
-     * @param {(Table | undefined)[]} sideTables @param {readonly number[]} indices */
-    return (table, values, sideTables, indices) => {
+     * @param {(import("../columnar/graph.js").SourceUpdate | undefined)[]} sideUpdates @param {readonly number[]} indices */
+    return (table, values, sideUpdates, indices) => {
         // Subscriptions are append-only for the lifetime of this runner.
         // A newly attached collector can reuse the retained graph's caches.
         while (collectors.length < indices.length) {
@@ -86,8 +86,8 @@ export function buildRunner(
         /** @type {Map<symbol,import("../columnar/graph.js").SourceUpdate>} */
         const sources = new Map();
         if (table) sources.set(source, { status: "ready", table });
-        sideTables.forEach((side, i) => {
-            if (side) sources.set(sides[i], { status: "ready", table: side });
+        sideUpdates.forEach((side, i) => {
+            if (side) sources.set(sides[i], side);
         });
         /** @type {Map<symbol, unknown>} */
         const updates = new Map();
@@ -97,6 +97,9 @@ export function buildRunner(
             const result = graph.read(handle);
             if (result.status === "failed") {
                 // Slots survive structured cloning. Graph handles do not.
+                const side = sides.indexOf(result.origin);
+                if (side >= 0)
+                    return { status: /** @type {const} */ ("side"), side };
                 const step = relations.indexOf(result.origin);
                 if (step < 1) throw result.error;
                 return {
@@ -105,8 +108,6 @@ export function buildRunner(
                     error: result.error,
                 };
             }
-            if (result.status !== "ready")
-                throw new Error("Missing deferred output");
             return result;
         });
     };

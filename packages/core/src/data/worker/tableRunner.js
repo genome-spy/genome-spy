@@ -86,7 +86,7 @@ function buildTableRunner(recipe, initial) {
  * @property {import("./region.js").Region} [recipe]
  * @property {Table} [table]
  * @property {number} [windowId] Accepted reader request supplying a changed input.
- * @property {(Table | undefined)[]} sides
+ * @property {(import("../columnar/graph.js").SourceUpdate | undefined)[]} sides
  * @property {ReadonlyMap<number, unknown>} parameterUpdates Changed slots since the last dispatch.
  * @property {readonly number[]} outputIndices Active slots in collector order.
  * @property {import("../columnar/graph.js").AcceptedRevisions} accepted Revisions held by the host in fixed slot order.
@@ -113,7 +113,7 @@ export function createTableProcessor() {
         );
         /** @type {import("../columnar/graph.js").ExportResult[]} */
         const results = exports.map((result, i) => {
-            if (result.status === "failed") return result;
+            if (result.status !== "ready") return result;
             const { revision: workerRevision, facets: table } = result.snapshot;
             return request.accepted[outputIndices[i]] === workerRevision
                 ? { status: "unchanged", workerRevision }

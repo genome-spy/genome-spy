@@ -25,11 +25,8 @@ export function placeWorker(binding, region, { workerFactory, report, owner }) {
         );
     if (source) source.windowReader = reader.instance;
 
-    /** @type {number[]} */
-    const sideRevisions = [];
-
-    /** @type {Request["parameters"]} */
-    let sentParameters = [];
+    /** @type {Request | undefined} */
+    let sent;
 
     /** @type {Worker | undefined} */
     let worker;
@@ -37,8 +34,6 @@ export function placeWorker(binding, region, { workerFactory, report, owner }) {
     /** @type {Request | undefined} */
     let active;
 
-    /** @type {Request["input"] | undefined} */
-    let sentInput;
     owner.registerDisposer(() => dispose(new Error("Worker view disposed.")));
 
     /** @param {Completion} reply */
@@ -54,19 +49,19 @@ export function placeWorker(binding, region, { workerFactory, report, owner }) {
     function run({ start, accepted }) {
         active = start;
         const { input, parameters, sides } = start;
-        const changed = input !== sentInput;
+        const changed = input !== sent?.input;
         try {
             worker ??= createWorker();
             // Cloning a stable selection would invalidate its branch in the worker.
             /** @type {Map<number, unknown>} */
             const parameterUpdates = new Map();
             for (const [i, parameter] of parameters.entries())
-                if (parameter !== sentParameters[i])
+                if (parameter !== sent?.parameters[i])
                     parameterUpdates.set(i, parameter.value);
 
             /** @type {import("./tableRunner.js").TableInput} */
             const message = {
-                recipe: !sentInput ? recipe : undefined,
+                recipe: !sent ? recipe : undefined,
                 table:
                     changed && input.status === "ready"
                         ? prepareTable(input.table)
@@ -75,10 +70,22 @@ export function placeWorker(binding, region, { workerFactory, report, owner }) {
                     changed && input.status === "resident"
                         ? input.id
                         : undefined,
-                sides: sides.map((side, i) =>
-                    side.revision === sideRevisions[i]
-                        ? undefined
-                        : prepareTable(side.table)
+                sides: sides.map(
+                    /** @returns {import("../columnar/graph.js").SourceUpdate | undefined} */ (
+                        side,
+                        i
+                    ) => {
+                        if (side === sent?.sides[i]) return undefined;
+                        if (side.status === "ready")
+                            return {
+                                status: "ready",
+                                table: prepareTable(side.table),
+                            };
+                        // Keep host handles and potentially non-cloneable errors here.
+                        return side.status === "failed"
+                            ? { status: "failed", error: undefined }
+                            : side;
+                    }
                 ),
                 outputIndices: start.outputIndices,
                 parameterUpdates,
@@ -90,11 +97,7 @@ export function placeWorker(binding, region, { workerFactory, report, owner }) {
             // The binding settles a failed dispatch with the other endpoints.
             throw error;
         }
-        sides.forEach((side, i) => {
-            sideRevisions[i] = side.revision;
-        });
-        sentParameters = parameters;
-        sentInput = input;
+        sent = start;
     }
 
     function createWorker() {
@@ -140,7 +143,7 @@ export function placeWorker(binding, region, { workerFactory, report, owner }) {
     /** @param {unknown} error */
     function dispose(error) {
         reader?.stop(error);
-        active = undefined;
+        active = sent = undefined;
         if (!worker) return;
         worker.onmessage = null;
         worker.onerror = null;
