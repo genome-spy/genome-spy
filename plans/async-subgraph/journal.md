@@ -2454,3 +2454,21 @@ the graph. The 218 focused tests and Core TypeScript passed. All 6,262
 workspace tests passed, along with lint, the dataflow dependency check
 and release checks. The existing experimental feature changeset covers
 the fixes and the fixed release group retains its minor bump.
+
+## Checkpoint 13e. Verify the packed worker
+
+The package build picked up the columnar worker test fixture. Its mock
+inferred a private Vitest type that could not be named in declarations.
+Excluded test directories from source copying and declaration generation.
+Development TypeScript checks still include the fixtures.
+
+Built Core and unpacked the npm tarball. Verified the worker entry and
+declarations were present and the fixture directory was absent. Vite
+built the packed source worker in IIFE and ES formats. Webpack also
+built it. Chrome ran the packed ES bundle with WebGL and a real worker.
+The independent count was 2 in all four placements from checkpoint 12
+during a lookup 404. Only the dependent lookup was unreadable.
+
+The three integration blockers are addressed. Repeated visibility after
+a failed computation, App selection restoration across filter changes,
+and large worker replies remain separate follow-ups.
