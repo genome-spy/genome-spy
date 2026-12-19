@@ -9,7 +9,7 @@ expensive transform, a branch, or a pipeline spanning several views. Ordinary
 operators stay synchronous. Placement is optional and the same specification
 must also work entirely on the main thread.
 
-**Pause after checkpoint 3e.1 for a hands-on review.** Each checkpoint ends with a
+**Pause after checkpoint 3e.2 for a hands-on review.** Each checkpoint ends with a
 working browser demo, a launch command and URL, a short exercise and a
 reviewable diff. Walk through the code and the demo together before deciding
 whether to continue, revise the design or stop. Revisit the remaining
@@ -38,6 +38,7 @@ hands-on feedback.
 | 3d.4a. Full graph | Run every authored BAM transform in one worker.        | Do captured inputs and native lookup preserve the outputs?   |
 | 3d.4b. Residency  | Keep packed BAM with the graph.                          | Can we avoid the raw handoff while preserving native demand? |
 | 3e.1. Convergence | Edit the histograms using the same runner as the pileup. | Can an unrelated workload use the same bound graph recipe? |
+| 3e.2. Core        | Brush, edit and pan after retiring the old BAM lab.      | Can scheduling live outside synchronous traversal?         |
 | 4. Distribution   | Run a standalone embed from a packed release candidate. | What should Core expose and support?                        |
 
 The [investigation results](investigation.md) describe what the probes already
@@ -368,7 +369,8 @@ Tentative commit
 
 ## Checkpoint 3a. Explore one fixed BAM window
 
-Serve [the lab](http://127.0.0.1:5182/bam.html) with the checkpoint 1 command.
+For checkpoints 3a through 3c use the [historical BAM lab](journal.md#historical-bam-lab).
+Serve `bam.html` with the checkpoint 1 command.
 Use the indexed NA12878 HLA slice when available and offer the public BAM from
 the [pileup example](../../examples/core/lazy-data/na12878-ont-pileup.json).
 Read chr6 [32,581,500, 32,591,500) once, including alignments crossing the left
@@ -561,7 +563,7 @@ Can the same deferred boundary used in the histogram lab run a real branch of
 the original [long-read spec](../../examples/core/lazy-data/na12878-ont-pileup.json)
 with no substitute datasets, transform switch or window scheduler?
 
-- Fix the [3c demand observer](../../packages/core/async-demo/bamView.js) first.
+- Fix the 3c demand observer in the [historical lab](journal.md#historical-bam-lab) first.
   A domain event runs after graph settlement. Subscribe to the domain reference
   and check that panning cannot publish a new viewport with the previous reads.
 - Select the shared CIGAR expansion and the depth and insertion summary exports
@@ -755,6 +757,31 @@ synchronous controls. Keep the resident pileup as the other consumer.
 itself. Resolve the outstanding lifecycle and correctness questions before
 a public API. Tentative commit
 `chore(core): run brush demos through the bound region runner`.
+
+## Checkpoint 3e.2. Isolate deferred settlement
+
+Keep the existing brush and native pileup placements playable. Measure
+cached and parameter-driven synchronous settlement before and after the
+change. Compare the size of Graph, its helpers and the binding together.
+
+- Let Graph pull dependencies and install results. Move request identity,
+  coalescing, completion and publication state into one object per region.
+  Preserve the last displayable batch, strict joins, late replies during
+  suspension and atomic exports. Keep ordinary graphs free of worker state.
+- Retire the earlier named-data BAM lab and its special Core hooks. Keep
+  useful parity checks on the native pileup. Link to the historical commit
+  for the old demo. Keep the two worker protocols separate.
+- Refresh dependency caches at placement. Wait for deferred lookup sides
+  during eager branch insertion and require private sources and their
+  regions to leave together. Keep observer failures local to the host.
+  Track the independent lazy interval retry bug separately.
+- Exercise the failure and mutation cases headlessly. Compare the brush
+  placements with synchronous results and smoke test the resident pileup
+  in Chrome. Record remaining limitations in the journal.
+
+**Stop for review.** Reassess the cost to synchronous Core before sharing
+messaging or changing the representation of worker results. Tentative
+commit `chore(core): isolate deferred graph settlement`.
 
 ## Checkpoint 4. Try the packaged embed
 

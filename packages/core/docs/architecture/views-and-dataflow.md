@@ -152,9 +152,9 @@ the replacement. Attaching a local child to a retained output reuses its
 accepted publication.
 
 When attaching views to a running graph, a new eager readout on a deferred
-primary path waits for its first compatible publication if work is already
-running. The binding resolves the wait after readout notifications. A first
-result or observer failure rejects the insertion and triggers normal rollback.
+primary or lookup input waits for its first compatible publication if work is
+already running. The binding resolves the wait after readout notifications.
+A first result or observer failure rejects the insertion and triggers rollback.
 Disposal also releases the wait. A successful empty result counts as ready. This
 wait does not require the brush to stop, a layout pass or all workers to be
 idle. Initial launch and viewport-dependent readiness retain their own rules.
@@ -174,13 +174,16 @@ This check covers deferred work only. Debounced replays retain their existing
 semantics.
 
 A deferred region can have multiple exports. The first export identifies the
-shared request. Reading any export evaluates demand once, and Graph retains a
-complete batch for all consumers, including those that reattach later.
+shared request. Graph pulls current inputs once for all exports. One
+`DeferredWork` per region owns the active request, latest demand, reply and
+last displayable batch. It can receive a completion even while demand is
+suspended. Graph installs all exports together when demand resumes.
 `deferredRegion.js` validates the fixed primary paths at installation. New local
 branches may consume exports. Hidden intermediate tables and partial removal of
-the region are unsupported. The histogram demo owns worker setup, the transform
-recipe and teardown at the common ancestor. Its editable layers own only local
-consumers.
+the region are unsupported. Placement refreshes cached source dependencies
+when an export acquires a sibling's lookup inputs. The histogram demo owns
+worker setup, the transform recipe and teardown at the common ancestor. Its
+editable layers own only local consumers.
 
 The private pileup demo reconstructs a bound region in a worker. Graph
 assigns slots to parameter and direct source handles. Each operator maps its
@@ -195,9 +198,9 @@ For resident BAM, the lab requests exclusive use of a direct source. Graph
 rejects existing or newly attached consumers of the raw input, including side
 lookups. Only the deferred region may interpret the private source's window
 reference. Consumers can still attach to its exported results. The source
-and graph share one worker session. The source accepts a loaded window
-before the region computes its outputs, so viewport coverage and readout
-freshness remain separate checks.
+and region must be removed together because they share one worker session.
+The source accepts a loaded window before the region computes its outputs,
+so viewport coverage and readout freshness remain separate checks.
 
 ## Scale domain ownership
 

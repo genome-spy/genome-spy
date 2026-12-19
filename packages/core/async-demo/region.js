@@ -176,16 +176,8 @@ export function cigarRegion(binding) {
  */
 export function pileupRegion(binding, names) {
     const nodes = Array.from(binding.debugNodes());
-    const bam = nodes.find(
-        (n) =>
-            n.kind === "source" &&
-            n.params &&
-            typeof n.params === "object" &&
-            "type" in n.params &&
-            n.params.type === "bam"
-    );
     const first = nodes.find(
-        (n) => n.parent === bam.handle && n.operator?.name === "filter"
+        (n) => n.view === binding.root && n.operator?.name === "filter"
     );
     return {
         first: first.handle,

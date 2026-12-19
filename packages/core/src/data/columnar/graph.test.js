@@ -326,13 +326,6 @@ test("rejects value publication over delayed data in either binding order", () =
     );
     graph.transform(join, values);
     expect(() => graph.defer(side, side)).toThrow(/publish values/);
-    expect(() => graph.trackSources([data])).toThrow(/publish values/);
-
-    const named = graph.source("named");
-    const setPending = graph.trackSources([named]);
-    setPending(true);
-    setPending(false);
-    expect(() => graph.transform(named, values)).toThrow(/publish values/);
 });
 
 test("a local filter can advance the display only for the same backing data", () => {
@@ -522,7 +515,11 @@ test("a private deferred source cannot leak to existing or newly attached consum
     expect(() => graph.collect(source, "raw")).toThrow(
         /private deferred source/
     );
-    graph.collect(output, "public");
+    const collector = graph.collect(output, "public");
+    expect(() => graph.dispose([collector, output])).toThrow(
+        /while .*window.* uses/
+    );
+    graph.dispose([collector, output, source]);
 });
 
 test("a deferred batch captures scoped parameters and rejects obsolete lookup results", () => {

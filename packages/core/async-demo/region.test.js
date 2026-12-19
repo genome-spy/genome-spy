@@ -16,7 +16,7 @@ import {
     isLazyStringColumn,
     materializeStringBacking,
 } from "../src/data/columnar/lazyStringColumn.js";
-import { preparePileupPreview } from "./bamPileupSpec.js";
+import { preparePileupPreview, projections } from "./bamPileupSpec.js";
 import { packRegion } from "./pileupColumns.js";
 import { createPileupOperator } from "./pileupOperator.js";
 import pileup from "../../../examples/core/lazy-data/na12878-ont-pileup.json" with { type: "json" };
@@ -86,6 +86,14 @@ async function setup(mode = "delayed") {
         context,
         onDataFlowBuilt() {
             const binding = context.columnarBinding;
+            if (mode === "full") {
+                // A readiness check can cache the depth dependencies before placement.
+                const depth = binding.root
+                    .getDescendants()
+                    .find((v) => v.name === "depth");
+                const before = Array.from(binding.sourceDependencies(depth));
+                expect(before).toHaveLength(1);
+            }
             if (mode === "worker" || mode === "full")
                 placeRegion(
                     binding,
@@ -183,82 +191,116 @@ test("a resident BAM read stays private and cancellable until source acceptance"
     expect(residentTable(0)[0].blocks[0].length).toBe(0);
 });
 
+/** @param {"worker" | "full"} mode */
+function controlWorker(mode) {
+    // Exercise both structured clone boundaries with a controlled reply time.
+    /** @type {() => Promise<void>} */
+    let reply;
+
+    let installations = 0;
+    let inputs = 0;
+
+    /** @type {ReturnType<typeof buildRunner>} */
+    let compute;
+    /** @type {string[][] | undefined} */
+    let fields;
+    vi.stubGlobal(
+        "Worker",
+        class {
+            /** @type {(event: {data:unknown})=>void} */
+            onmessage;
+            terminate() {}
+
+            /** @param {Extract<import("./workerSession.js").Request, {type:"compute"}>} request */
+            postMessage({ id, job }) {
+                // Match the reader worker's cloneable strings for full placement.
+                if (job.table && mode === "full")
+                    for (const column of Object.values(
+                        job.table[0].blocks[0].columns
+                    ))
+                        if (isLazyStringColumn(column))
+                            materializeStringBacking(column);
+                const { recipe, table, values, sides } =
+                    globalThis.structuredClone(job);
+                if (recipe) {
+                    installations++;
+                    fields = job.fields;
+                    compute = buildRunner(recipe, createPileupOperator);
+                }
+                if (table) inputs++;
+                const snapshots = compute(table, values, sides);
+                const { message, transfer } = packRegion(snapshots, fields);
+                const data = globalThis.structuredClone(message, {
+                    transfer,
+                });
+                reply = async () => {
+                    this.onmessage({
+                        data: { id, type: "done", result: data },
+                    });
+                    // Let the session decode and publish before the next simulated event.
+                    await new Promise((resolve) =>
+                        globalThis.setTimeout(resolve, 0)
+                    );
+                };
+            }
+        }
+    );
+    onTestFinished(() => {
+        vi.unstubAllGlobals();
+    });
+
+    return {
+        reply: () => reply(),
+        get inputs() {
+            return inputs;
+        },
+        get installations() {
+            return installations;
+        },
+    };
+}
+
 test.each(/** @type {const} */ (["worker", "full"]))(
     "%s reuses input for a cutoff and applies the latest MAPQ",
     async (mode) => {
-        // Exercise both structured clone boundaries with a controlled reply time.
-        /** @type {() => Promise<void>} */
-        let reply;
-
-        let installations = 0;
-        let inputs = 0;
-
-        /** @type {ReturnType<typeof buildRunner>} */
-        let compute;
-        /** @type {string[][] | undefined} */
-        let fields;
-        vi.stubGlobal(
-            "Worker",
-            class {
-                /** @type {(event: {data:unknown})=>void} */
-                onmessage;
-                terminate() {}
-
-                /** @param {Extract<import("./workerSession.js").Request, {type:"compute"}>} request */
-                postMessage({ id, job }) {
-                    // Match the reader worker's cloneable strings for full placement.
-                    if (job.table && mode === "full")
-                        for (const column of Object.values(
-                            job.table[0].blocks[0].columns
-                        ))
-                            if (isLazyStringColumn(column))
-                                materializeStringBacking(column);
-                    const { recipe, table, values, sides } =
-                        globalThis.structuredClone(job);
-                    if (recipe) {
-                        installations++;
-                        fields = job.fields;
-                        compute = buildRunner(recipe, createPileupOperator);
-                    }
-                    if (table) inputs++;
-                    const snapshots = compute(table, values, sides);
-                    const { message, transfer } = packRegion(snapshots, fields);
-                    const data = globalThis.structuredClone(message, {
-                        transfer,
-                    });
-                    reply = async () => {
-                        this.onmessage({
-                            data: { id, type: "done", result: data },
-                        });
-                        await Promise.resolve();
-                    };
-                }
-            }
-        );
-        onTestFinished(() => {
-            vi.unstubAllGlobals();
-        });
-
+        const worker = controlWorker(mode);
+        const { reply } = worker;
         const sync = await setup("sync");
         const placed = await setup(mode);
+        if (mode === "full") {
+            // The soft-clip branch brings its chromosome lookup into the batch.
+            expect(
+                Array.from(
+                    placed.context.columnarBinding.sourceDependencies(
+                        placed.depth
+                    )
+                )
+            ).toHaveLength(2);
+        }
         for (const { source, scale } of [sync, placed])
             await source.requestInterval(scale.getDomain());
         await reply();
         expect(placed.rows()).toEqual(sync.rows());
 
+        const error = Error("host observer");
+        const unsubscribe = placed.events.observe(() => {
+            throw error;
+        });
         placed.view.paramRuntime.setValue("width", 100);
         await reply();
+        unsubscribe();
+        expect(placed.report).toHaveBeenCalledWith(error);
         expect(placed.events.getItemCount()).toBe(1);
-        expect(inputs).toBe(1);
+        expect(worker.inputs).toBe(1);
 
         placed.view.paramRuntime.setValue("minMapq", 55);
         expect(placed.events.getItemCount()).toBe(1);
         await reply();
         expect(placed.rows()).toEqual([[], []]);
         expect(placed.events.isPublicationReady()).toBe(true);
-        expect(installations).toBe(1);
+        expect(worker.installations).toBe(1);
         // Only the narrower region needs a new host selection on MAPQ changes.
-        expect(inputs).toBe(mode === "full" ? 1 : 2);
+        expect(worker.inputs).toBe(mode === "full" ? 1 : 2);
         expect(placed.blocks.getItemCount()).toBe(0);
     }
 );
@@ -362,4 +404,131 @@ test("summary failure leaves the read layer live and a successful empty batch re
     await placed.release();
     expect(placed.rows()).toEqual([[], []]);
     expect(isSubtreeLazyReady(placed.depth, undefined)).toBe(true);
+});
+
+test("the transferred pileup matches the authored read and summary layers", async () => {
+    // Use the same read name twice. Backbone merging needs alignment IDs,
+    // while host picking allocates its own IDs after the transfer.
+    const start = 32586600;
+    const read = {
+        chrom: "chr6",
+        start,
+        end: start + 8,
+        name: "duplicate",
+        mapq: 50,
+        strand: "+",
+        isSecondary: false,
+        isSupplementary: false,
+        tag_HP: 2,
+        tag_PS: 0,
+        tag_NM: 4,
+        cigar: "2S3M2I2M1D2M",
+        seq: "TTAACGGACTT",
+        qual: [30, 30, 30, 10, 30, 30, 30, 30, 30, 30, 30],
+        md: "1C3^A2",
+    };
+    const rows = [
+        read,
+        { ...read, start: start + 8, end: start + 16, strand: "-", tag_HP: 1 },
+    ];
+    const params = {
+        minBaseQuality: 0,
+        minIndelLength: 1,
+        showReadMismatches: true,
+        showMismatchSummary: true,
+    };
+    // Pin width-dependent inputs so the reference has the same semantics
+    // without depending on headless layout dimensions.
+    const spec = globalThis.structuredClone(pileup);
+    for (const p of spec.params)
+        if (Object.hasOwn(params, p.name)) {
+            delete p.expr;
+            p.value = Reflect.get(params, p.name);
+        }
+    const original = await createHeadlessEngine(
+        /** @type {import("../src/spec/root.js").RootSpec} */ (
+            /** @type {unknown} */ (
+                globalThis.structuredClone({ ...spec, data: { values: rows } })
+            )
+        )
+    );
+    onTestFinished(() => original.view.disposeSubtree());
+    const worker = controlWorker("full");
+    const context = createHeadlessViewContext();
+    preparePileupPreview(
+        /** @type {import("./bamPileupSpec.js").Track} */ (
+            /** @type {unknown} */ (spec)
+        )
+    );
+    const host = await createHeadlessEngine(
+        /** @type {import("../src/spec/root.js").RootSpec} */ (
+            /** @type {unknown} */ ({ ...spec, data: { values: rows } })
+        ),
+        {
+            context,
+            onDataFlowBuilt() {
+                placeRegion(
+                    context.columnarBinding,
+                    () => 0,
+                    (error) => {
+                        throw error;
+                    },
+                    vi.fn(),
+                    "full"
+                );
+            },
+        }
+    );
+    onTestFinished(() => host.view.disposeSubtree());
+
+    /** @param {typeof host} engine @param {string} name */
+    function find(engine, name) {
+        return engine.view.getDescendants().find((v) => v.name === name);
+    }
+    // Finish the initial batch before changing the read layer's local parameter.
+    await worker.reply();
+    for (const engine of [original, host]) {
+        find(engine, "read-alignments").paramRuntime.setValue(
+            "showSoftClippedBases",
+            true
+        );
+    }
+
+    /** @param {typeof host} engine @param {string} name */
+    function data(engine, name) {
+        const view = find(engine, name);
+        const unit = view.getDescendants().find((v) => v.getDataReadout());
+        return Array.from(unit.getDataReadout().getData());
+    }
+    for (const threshold of [0, 20]) {
+        for (const engine of [original, host]) {
+            if (threshold)
+                engine.view.paramRuntime.setValue("minBaseQuality", threshold);
+            engine.view.paramRuntime.flushNow();
+        }
+        await worker.reply();
+        for (const [name, fields] of projections) {
+            const reference = data(original, name);
+            const actual = data(host, name);
+            expect(actual.length, name).toBe(reference.length);
+            for (const [i, row] of actual.entries())
+                for (const field of fields) {
+                    const expected =
+                        field === "preview" ? "GG" : reference[i][field];
+                    expect(row[field], name + "." + field).toBe(expected);
+                }
+        }
+        expect(data(host, "mismatches")).toHaveLength(threshold ? 0 : 2);
+        expect(data(host, "soft-clip-cells")).toHaveLength(4);
+        expect(data(host, "deletions")).toHaveLength(2);
+    }
+    host.view.paramRuntime.setValue("minIndelLength", 5);
+    await worker.reply();
+    expect(data(host, "read-backbone")).toHaveLength(2);
+    expect(data(host, "deletions")).toHaveLength(0);
+    expect(data(host, "insertions")).toHaveLength(0);
+    host.view.paramRuntime.setValue("minMapq", 55);
+    await worker.reply();
+    for (const name of projections.keys())
+        expect(data(host, name), name).toHaveLength(0);
 });

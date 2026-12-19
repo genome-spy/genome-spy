@@ -160,6 +160,41 @@ test("insertion waits for the worker and rolls back a failed first publication",
     view.disposeSubtree();
 });
 
+test("insertion rolls back when only the lookup side waits on a failed worker", async () => {
+    const { view, context, api, spec, stop, jobs, finish } =
+        await workerLayerHarness();
+    const baseline = countReadouts(context);
+    // No primary consumer of the worker result can hold the transaction open.
+    spec.transform.push({ type: "publish", dataset: "counts" });
+    spec.layer = [
+        {
+            name: "joined",
+            data: { values: [{ key: 1 }] },
+            transform: [
+                {
+                    type: "lookup",
+                    from: { name: "counts" },
+                    key: "count",
+                    fields: "key",
+                    values: ["count"],
+                    as: ["matched"],
+                },
+            ],
+            mark: "text",
+            encoding: { text: { field: "matched" } },
+        },
+    ];
+    const insertion = expect(api.insert(api.root(), spec)).rejects.toThrow(
+        "lookup failed"
+    );
+    await waitUntil(() => jobs.length === 1);
+    finish(0, new Error("lookup failed"));
+    await insertion;
+    expect(countReadouts(context)).toBe(baseline);
+    expect(stop).toHaveBeenCalledTimes(1);
+    view.disposeSubtree();
+});
+
 test("a throwing first observer rolls back the insert and releases the mutation queue", async () => {
     const { view, api, spec, jobs, finish } = await workerLayerHarness();
     const insertion = expect(api.insert(api.root(), spec)).rejects.toThrow(

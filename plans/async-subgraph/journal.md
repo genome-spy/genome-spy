@@ -229,10 +229,17 @@ BAM window with worker-owned data and two exports. Measure packing, transfer,
 installation and time to the first usable rendered frame before tackling
 viewport churn or generalizing the recipe.
 
+## Historical BAM lab
+
+The named-data demo used for 3a through 3c was retired in 3e.2. To reproduce
+those runs, use commit `4233ac778` with the [checkpoint 1 command](async-subgraph-plan.md#checkpoint-1-brush-while-a-worker-counts)
+and the relative paths below. The [native pileup](http://127.0.0.1:5182/region.html?local&resident)
+is the current demo.
+
 ## Checkpoint 3a. One fixed BAM window
 
-2026-12-18 · [Local slice](http://127.0.0.1:5182/bam.html?local) ·
-[Public BAM](http://127.0.0.1:5182/bam.html)
+2026-12-18 · Local slice `bam.html?local` ·
+Public BAM `bam.html`
 
 **Try it.** Drag minimum mapping quality while panning. Compare One worker
 and Main thread. Toggle Full window and 400 bp. Hover a block to see the read,
@@ -291,7 +298,7 @@ deciding whether to move geometry construction.
 
 ## Checkpoint 3b.1. Replace the viewport window
 
-2026-12-19 · [BAM viewport](http://127.0.0.1:5182/bam.html?local)
+2026-12-19 · BAM viewport `bam.html?local`
 
 **Try it.** Set Delay reply to 400 ms. Step 10 kb right, reverse and
 change MAPQ. The displayed window stays labelled until the replacement
@@ -320,8 +327,8 @@ its target even when it appears to be a filter-only change.
 
 ## Checkpoint 3b.2. Run the long-read pileup
 
-2026-12-19 · [WebGL](http://127.0.0.1:5182/bam.html?local&pileup) ·
-[WebGPU](http://127.0.0.1:5182/bam.html?local&pileup&webgpu)
+2026-12-19 · WebGL `bam.html?local&pileup` ·
+WebGPU `bam.html?local&pileup&webgpu`
 
 **Try it.** Step 10 kb, reverse and change minimum mapping quality. Open
 Pileup settings for base quality, soft clips, read filtering and debounce.
@@ -408,8 +415,8 @@ on dense views. No public grammar or renderer API follows from this trial.
 
 ## Checkpoint 3c. Separate display from freshness
 
-2026-12-19 · [WebGL](http://127.0.0.1:5182/bam.html?local&pileup) ·
-[WebGPU](http://127.0.0.1:5182/bam.html?local&pileup&webgpu) ·
+2026-12-19 · WebGL `bam.html?local&pileup` ·
+WebGPU `bam.html?local&pileup&webgpu` ·
 [Genomic lookup test](../../packages/core/async-demo/freshness.test.js)
 
 **What failed.** A generated locus transform treated fixed chromosome offsets
@@ -942,3 +949,61 @@ fixtures. The [review findings](#review-after-3d4b) remain open.
 Before expanding the API, investigate whether the deferred scheduling
 state can move out of Graph without changing synchronous traversal or
 publication semantics.
+
+## Checkpoint 3e.2. Isolate deferred settlement
+
+2026-12-19 · [Editable histograms](http://127.0.0.1:5182/histograms.html) ·
+[Resident BAM](http://127.0.0.1:5182/region.html?local&resident)
+
+**Try it.** Start the lab with the [checkpoint 1 command](async-subgraph-plan.md#checkpoint-1-brush-while-a-worker-counts).
+Select one shared worker, raise the delay and replace the histogram layer
+while a brush update is pending. Remove it and bring it back. In the pileup,
+change MAPQ and pan away and back. Watch the counts while a request runs.
+
+**What changed.** [Graph](../../packages/core/src/data/columnar/graph.js)
+pulls dependencies, decides where progress can propagate and installs
+exports in one pass. Each placed region has one [DeferredWork](../../packages/core/src/data/columnar/deferredWork.js).
+It owns the running and waiting requests, a reply held across suspension and
+the last displayable batch. Ordinary graphs allocate none of these objects.
+We retired the [historical BAM lab](#historical-bam-lab) and both special
+Core hooks for tracking externally computed named datasets. The native
+pileup test now compares all ten projected exports with synchronous Core
+through the bound runner and structured clone.
+
+**Regressions.** Each of the four cases failed before the fixes. Placement
+now invalidates cached source lists when sibling lookups add dependencies.
+An eager insertion whose only worker input is a lookup side waits and rolls
+back on failure. A private window source and its region must be removed
+together. A throwing host observer reports an error and the worker can still
+process the next MAPQ change.
+
+The separate loader fix in `c79755b12` uses published coverage for window
+reuse. In Chrome, forcing the second resident read to fail kept the original
+counts visible. Returning to the original window issued a third read and
+restored Current. The earlier cache suppressed that read indefinitely.
+
+**Synchronous cost.** A temporary Node 26.8.1 probe compared `4233ac778`
+with this checkpoint in alternating order. Each graph had 32 collectors
+behind four pass-through transforms per branch with one shared parameter.
+The table had one row to emphasize traversal. Median microseconds per
+settlement over 17 timed batches after five warm-ups were as follows.
+
+| Work per settlement | Before | After |
+| --- | ---: | ---: |
+| Cache hits, 2,000 passes per batch | 8.84 | 8.91 |
+| Parameter changed, 1,000 passes per batch | 22.79 | 22.62 |
+
+Both differences are within 1% and comparable to run-to-run variation.
+This measures traversal relative to 3e.1. It cannot establish the total cost
+of the experiment relative to an unmodified Core or predict frame times.
+Graph fell from 880 to 731 lines. Graph, the binding and helpers together
+went from 2,278 to 2,271. Retiring the old demo saved a net 1,037 lines of
+runtime JavaScript in the lab.
+
+**Checks and decision.** All 268 focused tests passed. Chrome matched both
+synchronous histograms and the selected count in all placements. Layer edits
+kept one worker and one table upload. The independent review found no blocker.
+Keep scheduling per region. The remaining work includes reducing redundant
+publication, checking the limits of projected fields and validating App
+bookmark readiness. Compare the two messaging paths before deciding what to
+share. No public placement API or distribution change yet.

@@ -219,6 +219,10 @@ export default class ColumnarViewBinding {
                 );
         }
         const plan = this.#graph.defer(first, last, options);
+        // Each export now depends on the side inputs of its siblings too.
+        if (plan.sideCount)
+            for (const owner of this.#views.values())
+                owner.sourceDependencies = undefined;
         this.#deferred.set(plan.output, { onWorkChange, onError });
         return {
             ...plan,
@@ -246,38 +250,6 @@ export default class ColumnarViewBinding {
         if (!this.#completions) return;
         this.#requestSettlement();
         this.runtime.flushNow();
-    }
-
-    /**
-     * @internal Development hook for externally computed root datasets.
-     * Settle with the parameter change or table replacement that caused it.
-     * @param {readonly string[]} names
-     */
-    trackNamedData(names) {
-        const sources = names.map((name) => {
-            const binding = this.root.namedDataScope.resolve(name);
-            const source = this.#sources.get(binding);
-            if (!source)
-                throw new Error(`Expected a bound named source "${name}".`);
-            return source;
-        });
-        const update = this.#graph.trackSources(
-            sources.map(({ handle }) => handle)
-        );
-        return {
-            /** @param {boolean} pending */
-            setPending: (pending) => {
-                if (update(pending)) this.#requestSettlement();
-            },
-            /** @param {unknown} error */
-            fail: (error) => {
-                this.runtime.runInTransaction(() => {
-                    for (const { source } of sources)
-                        source.complete(false, error);
-                });
-                this.runtime.flushNow();
-            },
-        };
     }
 
     *debugNodes() {
@@ -462,7 +434,7 @@ export default class ColumnarViewBinding {
         const owner = this.#views.get(view);
         if (owner?.relation === undefined) return [];
 
-        // Input edges are fixed for the lifetime of a bound relation.
+        // Placement invalidates this cache when it adds side dependencies.
         if (!owner.sourceDependencies) {
             const handles = new Set(
                 this.#graph.sourceDependencies(owner.relation)

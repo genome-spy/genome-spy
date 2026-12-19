@@ -28,7 +28,9 @@ export function placeRegion(binding, delay, report, measure, mode = "summary") {
     const plan = binding.defer(
         { ...span, exclusiveSource: resident },
         ({ start }) => {
-            if (start) void send(start).catch(stop);
+            // Only transport and decode failures stop the region. A host observer
+            // can throw after the next job has already been dispatched.
+            if (start) void send(start).then(publish, stop).catch(report);
         },
         report
     );
@@ -106,14 +108,21 @@ export function placeRegion(binding, delay, report, measure, mode = "summary") {
         sideRevisions = sides.map((s) => s.revision);
         const { result } = await pending;
         if (binding.root.isDisposed) return;
-        measure(changed, postMs, result.ms);
         const outcome = result.packed
             ? {
                   status: /** @type {const} */ ("batch"),
                   tables: restoreTables(result.packed, input.table),
               }
             : result.outcome;
+        return { request, outcome, changed, postMs, computeMs: result.ms };
+    }
+
+    /** @param {Awaited<ReturnType<typeof send>>} reply */
+    function publish(reply) {
+        if (!reply || binding.root.isDisposed) return;
+        const { request, outcome, changed, postMs, computeMs } = reply;
         binding.completeDeferred(new Map([[output, { request, outcome }]]));
+        measure(changed, postMs, computeMs);
     }
 
     /** @param {unknown} fatal */

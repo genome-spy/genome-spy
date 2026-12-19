@@ -25,7 +25,7 @@ const integers = new Set([
 ]);
 
 /** @param {import("../src/data/columnar/collector.js").Snapshot} snapshot @param {string[]} fields */
-export function project(snapshot, fields) {
+function project(snapshot, fields) {
     const length = snapshot.rowCount;
     /** @type {Record<string,Uint32Array<ArrayBuffer>>} */
     const columns = {};
@@ -53,14 +53,14 @@ export function project(snapshot, fields) {
     return { length, columns, labels };
 }
 
-/** @typedef {{length:number,columns:Record<string,Uint32Array|unknown[]>,labels?:Record<string,unknown[]>}} ExportTable */
+/** @typedef {{length:number,columns:Record<string,Uint32Array>,labels:Record<string,unknown[]>}} ExportTable */
 
 /** @param {ExportTable} table */
 export function unpack({ length, columns, labels }) {
-    if (!labels) return { length, columns };
+    /** @type {Record<string,Uint32Array|unknown[]>} */
     const decoded = { ...columns };
     for (const [name, values] of Object.entries(labels)) {
-        const codes = /** @type {Uint32Array} */ (columns[name]);
+        const codes = columns[name];
         const column = (decoded[name] = new Array(length));
         for (let i = 0; i < codes.length; i++) column[i] = values[codes[i]];
     }

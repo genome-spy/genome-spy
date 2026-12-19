@@ -92,7 +92,6 @@ if (local) {
         "/private/long-reads/na12878-ont-hla-32450001-32750000.bam",
         location.href
     ).href;
-    el("lab").setAttribute("href", "./bam.html?local&pileup");
 }
 const webgpu = url.searchParams.has("webgpu");
 if (webgpu) await import("../src/rendering/webgpu/register.js");
