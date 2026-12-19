@@ -9,7 +9,8 @@ import { isSelfLookup } from "../transforms/auxiliaryData.js";
 /** @typedef {Extract<Spec, {type:"lookup"}>} Lookup */
 /** @typedef {Exclude<Spec, Lookup> | (Omit<Lookup,"from"> & {self:boolean})} WorkerSpec */
 /** @typedef {ReturnType<Binding["defer"]>} Plan */
-/** @template T @typedef {{steps:{parent:number, operation:T, parameters:Record<string,number>, sides:Record<string,number>}[], outputs:number[], parameterCount:number, sideCount:number}} Region */
+/** @typedef {Readonly<Record<string,string>>} FacetBindings */
+/** @template T @typedef {{steps:{parent:number, operation:T, facetBindings?:FacetBindings, parameters:Record<string,number>, sides:Record<string,number>}[], outputs:number[], parameterCount:number, sideCount:number}} Region */
 
 /**
  * Use authored specs for reconstruction. Diagnostic operator names can include
@@ -40,7 +41,7 @@ export function workerRecipe({ steps, outputs, parameterCount, sideCount }) {
 
 /** @template T
  * @param {Region<T>} region
- * @param {(operation:T, slots:Record<string,number>)=>Operator} create
+ * @param {(operation:T, slots:Record<string,number>, facetBindings?:FacetBindings)=>Operator} create
  */
 export function buildRunner(
     { steps, outputs, parameterCount, sideCount },
@@ -63,7 +64,7 @@ export function buildRunner(
         relations.push(
             graph.transform(
                 relations[step.parent],
-                create(step.operation, step.parameters),
+                create(step.operation, step.parameters, step.facetBindings),
                 {
                     parameters: bind(step.parameters, parameters),
                     sides: bind(step.sides, sides),

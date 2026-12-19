@@ -1496,3 +1496,18 @@ disposal. Chrome matched synchronous counts and histograms in every
 placement during rapid changes. Editing the shared histogram kept one
 worker and one upload. Resident BAM changed from 40,910 to 39,567 reads
 when filtered. Core and demo types and lint passed.
+
+## Checkpoint 5c. Keep expression scope across placement
+
+The new App parity case failed on 5b at worker installation. Recompiling
+a filter treated `sampleCount` as a missing parameter. Pass the facet
+bindings resolved at the expression's original view to the same formula
+and filter factories in the worker. Values still come from each facet's
+metadata, so a group change needs no new recipe.
+
+The test covers a hidden summary, two groups, a member without rows, a
+shadowing parameter, dataset replacement and ungrouping. A separate App
+launch in Chrome returned [0.5, 1] both locally and with a real worker.
+The 466 focused tests, Core and lab types, App types and lint passed.
+Sample merging and coverage remain local. The embedding guide describes
+where to place a worker in the summary.

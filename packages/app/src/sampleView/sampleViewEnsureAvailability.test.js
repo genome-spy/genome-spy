@@ -1,10 +1,12 @@
 // @ts-check
-import { createTableProcessor } from "@genome-spy/core/data/worker/tableRunner.js";
 import { createViewAttributeAccessor } from "./attributeAggregation/attributeAccessors.js";
 import { initializeColumnarViewData } from "@genome-spy/core/data/columnarViewBinding.js";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { finalizeViewConfiguration } from "@genome-spy/core/genomeSpy/viewHierarchyConfig.js";
-import { createSampleViewForTest } from "../testUtils/appTestUtils.js";
+import {
+    createSampleViewForTest,
+    installWorker,
+} from "../testUtils/appTestUtils.js";
 
 describe("SampleView ensureViewAttributeAvailability", () => {
     it.each([false, true])("reveals a track (worker %s)", async (worker) => {
@@ -265,28 +267,3 @@ it("discovers samples from the first worker publication and waits for current co
     expect(await processed).toEqual([0, 1]);
     expect(await available).toEqual([0, 1]);
 });
-
-/** @param {import("@genome-spy/core/types/viewContext.js").default} context */
-function installWorker(context) {
-    context.dataflowWorkerFactory = () => {
-        const compute = createTableProcessor();
-        return /** @type {Worker} */ (
-            /** @type {unknown} */ ({
-                terminate() {},
-                /** @this {Worker} @param {Parameters<typeof compute>[0]} job */
-                postMessage(job) {
-                    // A message arrives in a later task, after the App has
-                    // finished applying synchronous visibility and param changes.
-                    const data = compute(job);
-                    setTimeout(
-                        () =>
-                            this.onmessage(
-                                new MessageEvent("message", { data })
-                            ),
-                        0
-                    );
-                },
-            })
-        );
-    };
-}

@@ -111,6 +111,12 @@ Use cloneable data and expressions that do not depend on live scales.
 Loading, axes, picking and rendering stay local. Core reports unsupported
 placement or a missing worker factory.
 
+In GenomeSpy App, keep sample merging on the main thread. You can place
+a worker on a child layer inside an `aggregateSamples` summary. Its formulas
+and expression filters read `sampleCount` for each group, including members
+with no rows in the current window. A local parameter named `sampleCount`
+takes precedence.
+
 For eager data, initialization waits for the first worker result. During
 later updates, a view can keep displaying its previous rows while it computes
 a replacement. During that interval, `view.data.read({ scope: "all", limit: 10 })`

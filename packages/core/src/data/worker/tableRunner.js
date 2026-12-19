@@ -21,7 +21,7 @@ import { applySelection, packSelection } from "./selection.js";
  * @param {unknown[]} initial
  */
 function buildTableRunner(recipe, initial) {
-    return buildRunner(recipe, (spec, slots) => {
+    return buildRunner(recipe, (spec, slots, facetBindings) => {
         switch (spec.type) {
             case "collect":
                 return createCollect(spec);
@@ -30,14 +30,14 @@ function buildTableRunner(recipe, initial) {
             case "lookup":
                 return createLookup(spec, { self: spec.self });
             case "formula":
-                return createFormula(spec, compileExpression);
+                return createFormula(spec, compileExpression, facetBindings);
             case "publish":
                 return createPublish(spec);
             case "aggregate":
                 return createAggregate(spec);
             case "filter": {
                 if ("expr" in spec)
-                    return createFilter(spec, compileExpression);
+                    return createFilter(spec, compileExpression, facetBindings);
                 // The first capture supplies the selection shape. Later invocations
                 // read the live value from this filter's own parameter slot.
                 const selection =

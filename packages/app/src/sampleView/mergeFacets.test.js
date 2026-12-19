@@ -8,7 +8,10 @@ import { QuadVertexBuilder } from "@genome-spy/core/rendering/webgl/gl/dataToVer
 import { formatErrorMessage } from "@genome-spy/core/utils/errorPresentation.js";
 import { getSpecErrorLocation } from "@genome-spy/core/utils/specError.js";
 import UnitView from "@genome-spy/core/view/unitView.js";
-import { createSampleViewForTest } from "../testUtils/appTestUtils.js";
+import {
+    createSampleViewForTest,
+    installWorker,
+} from "../testUtils/appTestUtils.js";
 import { sampleSlice } from "./state/sampleSlice.js";
 import { AUGMENTED_KEY } from "../state/provenanceReducerBuilder.js";
 
@@ -470,67 +473,110 @@ describe("sample facet summaries", () => {
         });
     });
 
-    it("keeps each cohort denominator when a member has no rows in the window", async () => {
-        const spec = createCoverageSummarySpec();
-        spec.spec.name = "segments";
-        spec.datasets = {
-            intervals: [
-                { sample: "A", x: 1, x2: 4, value: 1 },
-                { sample: "B", x: 2, x2: 5, value: 2 },
-            ],
-        };
-        spec.spec.data = { name: "intervals" };
-        spec.samples.identity = {
-            data: {
-                values: [{ sample: "A" }, { sample: "B" }, { sample: "C" }],
-            },
-        };
-        if (!("aggregateSamples" in spec.spec))
-            throw new Error("Expected a summary");
-        const summary = spec.spec.aggregateSamples[0];
-        if (!("layer" in summary))
-            throw new Error("Expected a layered summary");
-        summary.layer.push({
-            name: "local-sample-count",
-            params: [{ name: "sampleCount", value: 10 }],
-            transform: [
-                { type: "formula", expr: "sampleCount", as: "coverage" },
-            ],
-            mark: "point",
-        });
-        const { store, view, showSummary } =
-            await createMergeFacetsScenario(spec);
-        await showSummary();
-        store.dispatch(
-            sampleSlice.actions.groupByNominal({
-                attribute: { type: "SAMPLE_ATTRIBUTE", specifier: "group" },
-                [AUGMENTED_KEY]: { values: { A: "G1", B: "G2", C: "G1" } },
-            })
-        );
-        const readout = view.findDescendantByName("coverage").getDataReadout();
-        /** @param {number} group */
-        const rows = (group) => Array.from(readout.getFacetRows([group]) ?? []);
-        await vi.waitFor(() => {
-            expect(rows(0)).toMatchObject([{ x: 1, x2: 4, coverage: 0.5 }]);
-            expect(rows(1)).toMatchObject([{ x: 2, x2: 5, coverage: 1 }]);
-        });
+    it.each(/** @type {const} */ (["main", "worker"]))(
+        "keeps each cohort denominator through regrouping with missing rows (%s)",
+        async (execution) => {
+            const spec = createCoverageSummarySpec();
+            spec.spec.name = "segments";
+            spec.datasets = {
+                intervals: [
+                    { sample: "A", x: 1, x2: 4, value: 1 },
+                    { sample: "B", x: 2, x2: 5, value: 2 },
+                ],
+            };
+            spec.spec.data = { name: "intervals" };
+            spec.samples.identity = {
+                data: {
+                    values: [{ sample: "A" }, { sample: "B" }, { sample: "C" }],
+                },
+            };
+            if (!("aggregateSamples" in spec.spec))
+                throw new Error("Expected a summary");
+            const summary = spec.spec.aggregateSamples[0];
+            if (!("layer" in summary))
+                throw new Error("Expected a layered summary");
+            // Merge and coverage stay local. Both children receive the same
+            // facets, but only the first resolves sampleCount from the group.
+            const coverage = summary.layer.pop();
+            const normalize = coverage.transform.pop();
+            summary.layer.push({
+                transform: coverage.transform,
+                layer: [
+                    {
+                        name: "coverage",
+                        execution,
+                        transform: [
+                            { type: "filter", expr: "sampleCount > 0" },
+                            normalize,
+                        ],
+                        mark: "rect",
+                    },
+                    {
+                        name: "local-sample-count",
+                        execution,
+                        params: [{ name: "sampleCount", value: 10 }],
+                        transform: [
+                            {
+                                type: "formula",
+                                expr: "sampleCount",
+                                as: "coverage",
+                            },
+                        ],
+                        mark: "point",
+                    },
+                ],
+            });
+            const { store, view, context, showSummary } =
+                await createMergeFacetsScenario(spec);
+            if (execution === "worker") installWorker(context);
+            await showSummary();
+            store.dispatch(
+                sampleSlice.actions.groupByNominal({
+                    attribute: { type: "SAMPLE_ATTRIBUTE", specifier: "group" },
+                    [AUGMENTED_KEY]: { values: { A: "G1", B: "G2", C: "G1" } },
+                })
+            );
+            const readout = view
+                .findDescendantByName("coverage")
+                .getDataReadout();
+            /** @param {number} group */
+            const rows = (group) =>
+                Array.from(readout.getFacetRows([group]) ?? []);
+            await vi.waitFor(() => {
+                expect(rows(0)).toMatchObject([{ x: 1, x2: 4, coverage: 0.5 }]);
+                expect(rows(1)).toMatchObject([{ x: 2, x2: 5, coverage: 1 }]);
+            });
 
-        const local = view
-            .findDescendantByName("local-sample-count")
-            .getDataReadout();
-        expect(Array.from(local.getData(), ({ coverage }) => coverage)).toEqual(
-            [10, 10]
-        );
+            const local = view
+                .findDescendantByName("local-sample-count")
+                .getDataReadout();
+            await vi.waitFor(() =>
+                expect(
+                    Array.from(local.getData(), ({ coverage }) => coverage)
+                ).toEqual([10, 10])
+            );
 
-        updateViewDataset(view, "intervals", [
-            { sample: "A", x: 2, x2: 6, value: 1 },
-            { sample: "C", x: 2, x2: 6, value: 3 },
-            { sample: "B", x: 1, x2: 5, value: 2 },
-        ]);
-        await view.paramRuntime.whenPropagated();
-        expect(rows(0)).toMatchObject([{ x: 2, x2: 6, coverage: 1 }]);
-        expect(rows(1)).toMatchObject([{ x: 1, x2: 5, coverage: 1 }]);
-    });
+            updateViewDataset(view, "intervals", [
+                { sample: "A", x: 2, x2: 6, value: 1 },
+                { sample: "C", x: 2, x2: 6, value: 3 },
+                { sample: "B", x: 1, x2: 5, value: 2 },
+            ]);
+            await view.paramRuntime.whenPropagated();
+            await vi.waitFor(() => {
+                expect(rows(0)).toMatchObject([{ x: 2, x2: 6, coverage: 1 }]);
+                expect(rows(1)).toMatchObject([{ x: 1, x2: 5, coverage: 1 }]);
+            });
+
+            store.dispatch(sampleSlice.actions.ungroup({ level: 1 }));
+            await vi.waitFor(() =>
+                expect(rows(0).map((row) => row.coverage)).toEqual([
+                    1 / 3,
+                    1,
+                    2 / 3,
+                ])
+            );
+        }
+    );
 
     it("recomputes categorical frequencies for the samples in each group", async () => {
         const { store, view, summaryView } = await createMergeFacetsScenario(

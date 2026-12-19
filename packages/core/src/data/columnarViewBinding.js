@@ -170,7 +170,7 @@ export default class ColumnarViewBinding {
     /** URL inputs per region. A signal is present until the load is consumed.
      * @type {Map<Handle, Map<Handle, AbortSignal | undefined>>} */
     #workerLoads = new Map();
-    /** @type {Map<Handle, {location: import("../types/embedApi.js").SpecLocation, spec?: Transform}>} */
+    /** @type {Map<Handle, {location: import("../types/embedApi.js").SpecLocation, spec?: Transform, facetBindings?:Readonly<Record<string,string>>}>} */
     #transformOrigins = new Map();
     /** @type {Map<Handle, Map<string, number>>} Zero keeps an indexed expression input plain. */
     #dictionaryHints = new Map();
@@ -244,11 +244,15 @@ export default class ColumnarViewBinding {
             source: plan.privateSource
                 ? this.#sourceForHandle(plan.privateSource)
                 : undefined,
-            steps: plan.steps.map(({ handle, ...step }) => ({
-                ...step,
-                operator: this.#graph.getOperator(handle),
-                spec: this.#transformOrigins.get(handle)?.spec,
-            })),
+            steps: plan.steps.map(({ handle, ...step }) => {
+                const origin = this.#transformOrigins.get(handle);
+                return {
+                    ...step,
+                    operator: this.#graph.getOperator(handle),
+                    spec: origin?.spec,
+                    facetBindings: origin?.facetBindings,
+                };
+            }),
         };
     }
 
@@ -822,11 +826,16 @@ export default class ColumnarViewBinding {
                         ? (/** @type {string} */ field) =>
                               this.#dictionaryHints.get(output)?.get(field)
                         : undefined;
+                const facetBindings =
+                    spec.type === "formula" ||
+                    (spec.type === "filter" && "expr" in spec)
+                        ? this.#facetBindings(relation, view)
+                        : undefined;
                 const { operator, refs, debounce } = bindColumnarOperator(
                     spec,
                     view,
                     sideSource,
-                    this.#facetBindings(relation, view),
+                    facetBindings,
                     dictionaryHint
                 );
                 const sides = auxiliary && {
@@ -852,7 +861,11 @@ export default class ColumnarViewBinding {
                     })
                 );
                 relation = output;
-                this.#transformOrigins.set(relation, { location, spec });
+                this.#transformOrigins.set(relation, {
+                    location,
+                    spec,
+                    facetBindings,
+                });
                 if (spec.type === "identifier")
                     this.#authoredIdentifiers.add(relation);
                 if (
