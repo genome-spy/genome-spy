@@ -22,40 +22,43 @@ sets. Preserve logical edges in the host
 moves. A disconnected synthetic source would hide inputs from `primaryPath`,
 `sourceDependencies`, dictionary hints, field diagnostics and removal checks.
 
-If the experiments justify a public embedding option, route an **opt-in
-placement policy** through
-[GenomeSpyBase](../../packages/core/src/genomeSpyBase.js) and
-[view context creation](../../packages/core/src/genomeSpy/viewContextFactory.js).
-Use the same injection point in the headless harness. With no policy, keep the
-current binding and synchronous path. Avoid building a second plan for every
-embed.
+### Proposed view grammar for 4b
 
-The following candidate option would select both histogram layers. The first
-three demos can use fixed placements without exposing this interface.
+Start with one optional property on a view. For example, a count view can
+request a worker while its sibling keeps the points and brush local.
 
-```js
-const options = {
-  execution: {
-    createWorker: () =>
-      new Worker(new URL("./flow.js", import.meta.url), {
-        type: "module",
-      }),
-    place: ({ view, kind, index }) =>
-      view.name === "selected" && kind === "transform" && index < 2
-        ? "worker"
-        : "main",
-  },
-};
+```json
+{
+  "execution": "worker",
+  "transform": [
+    { "type": "filter", "param": "brush", "fields": { "x": "x", "y": "sin" } },
+    { "type": "aggregate" }
+  ],
+  "mark": "text",
+  "encoding": { "text": { "field": "count" } }
+}
 ```
 
-Pass a read-only description of the resolved owner (runtime ID, authored name
-and scope), operation kind, authored specification and position within its
-transform list. Give sources and generated operations distinct kinds, with no
-authored index. Resolve once at binding, including on insert. Let the host
-choose a contiguous span and return to main, or choose a source and follow its
-primary data edges across views. Generated guides and independent data start
-locally. Use the upstream context to place generated operators explicitly. Do
-not infer execution from layout ancestry or serialize callbacks into JSON.
+- Omission inherits the context of the primary input. A root or independent
+  source starts on the main thread. Resolve named data using its bound
+  producer. A lookup side input does not determine the region.
+- An explicit `"worker"` starts a new logical region, including on a child
+  of another worker view. `"main"` returns to local execution. The choice
+  covers the view's own source and authored transforms. Guides, picking,
+  final view collectors and rendering stay local.
+- The embedding runtime owns physical workers. Initially use one worker
+  per explicit region and route inter-region results via the host. A
+  nested region requires an export of its parent's input to that child.
+  Check this against readout freshness and exclusive source constraints.
+- Local execution and synchronous completion are separate concepts.
+  Future intrinsically asynchronous transforms may run on either thread.
+  The current worker runner still requires ordinary synchronous operators.
+- Keep the existing handle-level API for precise cuts inside a pipeline.
+  Defer grammar controls on individual transforms or sources, worker IDs,
+  a placement callback and any cost model. Bind placement once, including
+  on insertion. Check generated operations and host services explicitly.
+
+### Graph ownership and possible extensions
 
 - Record a recipe only for placed operations. Assign monotonically increasing
   IDs for relations, parameters, inputs and outputs within the embed. Map graph
@@ -76,7 +79,7 @@ not infer execution from layout ancestry or serialize callbacks into JSON.
   Independent partitions may share one worker. A local consumer of a completed
   output can supply a later partition in another settlement.
 - Avoid an automatic cost model. Explicit placement must either work or report
-  an error. Support one worker context first. Keep message transport out of the
+  an error when worker execution is enabled. Keep transport out of the
   engine as required by the
   [dataflow import rules](../../.dependency-cruiser.dataflow.js).
 

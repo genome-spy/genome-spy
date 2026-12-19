@@ -255,15 +255,28 @@ resolution, progress and cancellation. Keep these decisions on the host.
 
 ## Opt-in distribution
 
-Add a separate Core worker bootstrap export. The host owns the local module
-entry and [static worker URL](https://vite.dev/guide/features.html#web-workers).
-Keep that edge out of Core's default and minimal imports. Add an explicit
-[embed example entry](../../packages/embed-examples/vite.config.js). Check the
-[prepack rewrite](../../packages/core/scripts/prepack.mjs) and emitted JS and
-declarations in a clean consumer of the tarball. Test Vite dev and production
-under a nested base, then webpack 5, with and without the factory. Check worker
-boot, split chunks, module resolution and failure reporting. Use ES worker
-output where required. A synchronous consumer should emit no dataflow worker and
-require no worker settings. Coordinate with
-[#827](https://github.com/genome-spy/genome-spy/issues/827) without making App
-packaging a prerequisite.
+Use one table worker runtime. Separate the decision to place a region from
+how its worker gets created. The runtime owns message handling and termination.
+Each factory call returns a new worker. The count fixture retains the private
+placement decision for 4a.
+
+- **Prebuilt browser ES module.** Supply the worker factory with the bundle.
+  Resolve the prebuilt worker relative to the bundle, including under a nested
+  path. Verify an independent CDN origin. Account for the [worker origin
+  restriction](https://developer.mozilla.org/en-US/docs/Web/API/Worker/Worker)
+  and document CORS and CSP limits. Avoid loading the worker until requested.
+- **Source consumers.** Keep a static worker URL in the application and a
+  single import of `@genome-spy/core/worker` in its worker module. Pass the
+  application factory to the host. Test the [Vite](https://vite.dev/guide/features.html#web-workers)
+  and [webpack](https://webpack.js.org/guides/web-workers/) forms in a clean
+  installation. Other bundlers may provide their own construction mechanism.
+- **UMD.** Retain local execution. No worker bootstrap or configuration.
+  Synchronous consumers of the default and minimal source entries should
+  emit no dataflow worker either.
+
+Check the [prepack rewrite](../../packages/core/scripts/prepack.mjs),
+emitted JS and declarations. Use Vite dev and production under a nested base,
+then webpack 5, with and without the factory. Check worker boot, split chunks,
+module resolution, failure reporting and disposal. Keep the lab outside
+published source entries. Coordinate with [#827](https://github.com/genome-spy/genome-spy/issues/827)
+without making App packaging a prerequisite.

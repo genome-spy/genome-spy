@@ -6,10 +6,11 @@ Implementation proposal for
 **Let the host run a connected part of the columnar dataflow asynchronously
 without changing what the operators compute.** A boundary can surround one
 expensive transform, a branch, or a pipeline spanning several views. Ordinary
-operators stay synchronous. Placement is optional and the same specification
-must also work entirely on the main thread.
+operators stay synchronous. The same specification can run locally when
+workers are disabled. Future intrinsically asynchronous operators may
+still need to await a result when running locally.
 
-**Pause after checkpoint 3e.5 for a hands-on review.** Each checkpoint ends with a
+**Pause after checkpoint 4a for a hands-on review.** Each checkpoint ends with a
 working browser demo, a launch command and URL, a short exercise and a
 reviewable diff. Walk through the code and the demo together before deciding
 whether to continue, revise the design or stop. Revisit the remaining
@@ -42,7 +43,9 @@ hands-on feedback.
 | 3e.3. Reuse       | Filter sales and replace a price list mid-computation.  | Can a new workload use the worker without an adapter?      |
 | 3e.4. Outcomes    | Break a lookup in one branch and repair its side table. | Does moving the worker boundary preserve sibling results?  |
 | 3e.5. Operators   | Compare brushing, pricing and pileup with Core.         | Can workers reuse construction without importing views?    |
-| 4. Distribution   | Run a standalone embed from a packed release candidate. | What should Core expose and support?                        |
+| 4a. Distribution  | Run brush and count from an installed tarball.           | Can browser and bundler users load the same worker?          |
+| 4b. Placement     | Move execution between views in the spec.               | Is view-level placement sufficient?                         |
+| 4c. Integration   | Exercise live views, App and rendering backends.        | Which guarantees are ready to ship?                         |
 
 The [investigation results](investigation.md) describe what the probes already
 established. [Execution and live views](execution.md) and
@@ -881,36 +884,71 @@ lookup, replacement inputs and changing quality thresholds.
 binding? Review any new dispatch or bundle costs before extending support.
 Tentative commit `refactor(core): share selection filter construction with the table worker`.
 
-## Checkpoint 4. Try the packaged embed
+## Checkpoint 4a. Distribute the worker
 
-Use the evidence from the three demos to decide which placements, host services
-and lifecycle guarantees to support. Replace the private development hook with
-an [experimental host option](execution.md#1-bind-a-logical-graph-once) only if
-justified. Keep the synchronous default and existing specs working.
+**Try it.** Install a packed Core tarball outside the monorepo. Use the
+existing brush and count example and its private placement hook. Compare
+initial, wide, empty and cleared brushes with local execution. Leave the
+grammar and public placement API unchanged until 4b.
 
-**Try it**
+- Reuse the table worker, its bound graph runner and the host scheduler.
+  Keep operator selection, message handling and teardown identical across
+  builds. Keep the BAM experiment and fixture-specific placement in the lab.
+- Give the prebuilt ES browser bundle a built-in lazy worker factory and a
+  matching module asset. Test a nested base path and cross-origin loading.
+  The UMD build stays synchronous and needs no worker support.
+- Give source consumers a separate worker entry. The application owns the
+  static URL and supplies a factory returning a fresh worker. The default
+  and minimal source imports must have no worker construction or worker
+  assets in their bundle graphs.
+- Follow the [distribution checks](worker.md#opt-in-distribution) for Vite
+  and webpack 5, including worker startup failure and cleanup. Inspect the
+  tarball, exports, declarations and generated assets. Document how to
+  reproduce the experiment, record results and assess release impact.
 
-Run the selected count in a clean consumer of the packed Core tarball with and
-without a worker factory. Follow the
-[distribution checks](worker.md#opt-in-distribution) for Vite and webpack. Check
-startup failures, unsupported operations and diagnostic locations. Confirm the
-default build emits no dataflow worker.
+**Stop for review.** Inspect the consumer code, build changes and bundle
+costs before connecting a spec to this mechanism. Tentative commit
+`feat(core): package the experimental table worker for browser and source consumers`.
 
-**Build and verify**
+## Checkpoint 4b. Select regions through views
 
-For the supported operations, cover side inputs, published values, delayed
-replay, URL error attribution, named data and visibility waits. Verify coherent
-reads in App and both renderers. Run focused Vitest suites with
+**Try it.** Put `"execution": "worker"` on the count view. Compare inherited
+placement across the sales fork with a child explicitly returning to
+`"main"`. Test a nested explicit worker, a sibling with independent data
+and the resident BAM case where supported.
+
+- Add the experimental [view property](execution.md#1-bind-a-logical-graph-once)
+  to the view types and generated schema. No transform or source property.
+  Keep the graph's finer-grained endpoint API internal. Use the same
+  binding for initial and newly inserted views.
+- Inherit along data ancestry. An independent source starts locally unless
+  its view explicitly requests a worker. Explicit worker placement starts
+  a distinct logical region, even under an existing worker. Keep guides,
+  generated picking and rendering local. Derive exports from consumers.
+- Resolve placement separately from worker construction. Test explicit
+  local execution, unavailable workers, unsupported transforms and clear
+  diagnostics. Preserve the existing synchronous path for unmarked specs.
+  Resolve unsupported boundaries explicitly before dispatch. Avoid
+  automatic graph recognition, pool scheduling and direct worker links.
+- Verify placement and disposal with the real examples, document supported
+  behavior and update release notes. Do not promise every source or every
+  nested topology before verifying their lifetimes and transport costs.
+
+**Stop for review.** Decide whether any real example needs finer grammar
+control. Tentative commit `feat(core): select worker regions at view boundaries`.
+
+## Checkpoint 4c. Validate integration
+
+Verify side inputs, published values, delayed replay, URL error attribution,
+named data, visibility waits, dynamic insertion and disposal. Check coherent
+reads in App and both GPU renderers. Run focused Vitest suites with
 `--reporter=agent`, `npm run check:dataflow`, Core type and browser checks,
-minimal bundle and packed-consumer checks. Update architecture notes, embedding
-documentation and release notes for shipped behavior. Check that operator APIs,
-bookmarks and saved specs remain independent of placement.
+minimal bundle and packed-consumer checks. Update architecture notes,
+embedding documentation and release notes for shipped behavior. Check
+bookmarks and saved specs remain portable.
 
-**Stop for review**
-
-Decide whether to ship, narrow the supported surface or keep the experiment on
-the branch. Treat public grammar, multiple workers and a stable interchange
-format as separate decisions. Grouped FUSE remains a candidate for testing
-independent per-group computation.
-
-Tentative commit `feat(core): expose opt-in worker execution to embedders`.
+**Stop for review.** Decide whether to ship, narrow support or keep the
+experiment on the branch. Consider column reuse and remote reads only if
+measurements justify them. Grouped FUSE remains a candidate for testing
+independent per-group computation. Tentative commit
+`test(core): verify worker execution across embedding and rendering paths`.
