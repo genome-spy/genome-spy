@@ -2052,3 +2052,51 @@ A filter shared the worker and returned the expected 16,817 rows. That
 run also confirmed the remaining round trip through the host. Checkpoint
 10d should keep the accepted raw window in the worker and send it to the
 host only when a consumer needs it.
+
+## Checkpoint 10d. Keep the accepted window in the worker
+
+The worker now sends the row count and reader metadata after packing.
+The host checks coverage and accepts the candidate by read ID, with
+file identity and loaded domain. The same ordered channel carries the
+dispatch that installs it. Keeping acceptance separate matters when
+a job is still running, a readout is suspended or prefetch starts
+before dispatch. A canceled or discarded read cannot replace the
+input used by a filter change. The processor assumes a single current
+read or prefetch per source. Independent concurrent windows would need
+a different lifetime rule.
+
+The existing scheduler takes a resident reference as a primary input.
+Ordinary operators and collectors still receive tables. The distinction
+between a scheduling dependency and an active export is important.
+Walking a worker transform's dependencies must reach the source for
+readiness without activating raw input slot zero. A late raw consumer
+activates that slot through the same mechanism as a published table.
+As with other exports, it stays active after the reader leaves. A
+standalone filter on resident input returns its backing columns too.
+A source-only view now waits for an export after accepting the window.
+
+Chrome with the production ES bundle and WebGL read 24 ENCODE BigWigs.
+At Ascl1 detail the raw export contained 165,083 intervals and 2,311,162
+bytes of ArrayBuffer storage. Grouping by sample and 10 kb start bin
+and taking maximum score yielded 1,200 rows and 9,600 buffer bytes.
+These counts exclude ordinary arrays, strings and message overhead.
+Neither the window notice nor the dispatch carried column buffers.
+Switching to 1 kb bins yielded 11,573 rows without another read. Raw,
+filtered and aggregated results matched local execution. The demo
+computes maxima over the selected BigWig levels. These may already
+contain summaries. The temporary demo and data stay outside the repository.
+
+Holding the next chromosome's requests, changing bin width and returning
+to the first viewport canceled the read. A full trip to the other
+chromosome and back reproduced the first result. FigWig published both
+foreground and prefetched windows. Headless checks also held a packed
+reply, changed a parameter, exercised failure and retry, and attached
+and removed a second worker that read the raw data without another
+file request.
+
+Net growth was 130 physical production lines. All 6,257 tests passed,
+as did workspace type checks, changed JavaScript lint, dependency rules,
+the ES build, minimal bundle verification and release policy. Reverting
+this checkpoint restores 10c.2's host round trip with both readers
+intact. The next test is whether BAM can use the same acceptance and
+export path without more scheduler changes.

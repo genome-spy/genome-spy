@@ -60,6 +60,7 @@ function buildTableRunner(recipe, initial) {
  * @typedef {object} TableInput
  * @property {import("./region.js").Region} [recipe]
  * @property {Table} [table]
+ * @property {number} [windowId] Accepted reader request supplying a changed input.
  * @property {(Table | undefined)[]} sides
  * @property {ReadonlyMap<number, unknown>} parameterUpdates Changed slots since the last dispatch.
  * @property {readonly number[]} outputIndices Active slots in collector order.
@@ -114,8 +115,12 @@ export function createTableProcessor() {
         // recover when parameters or input tables change on the next job.
         if (data.recipe) {
             const { steps } = data.recipe;
+            // Export slot zero means the reader owns the input. The host
+            // cannot reconstruct a filtered table from indices alone.
             returnSelection =
-                steps.length === 1 && steps[0].operation.type === "filter";
+                !data.recipe.outputs.includes(0) &&
+                steps.length === 1 &&
+                steps[0].operation.type === "filter";
             compute = buildTableRunner(data.recipe, data.parameterUpdates);
         }
         try {

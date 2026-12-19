@@ -110,9 +110,11 @@ for the requested window. A BigWig URL array or template uses the same
 worker for all files. Each file can use a different zoom level. A FigWig
 reader caches bins across windows.
 
-The main thread chooses the window and receives the packed columns. If
-the view also declares transforms, the main thread currently sends those
-columns back to the same worker.
+The main thread chooses the window and receives its metadata. Transforms
+in the same worker can use the packed columns directly. For example, an
+`aggregate` can return one row per sample while the input intervals stay
+in the worker. A local layer or a second worker that needs the raw
+intervals activates a separate export of those columns.
 
 Other sources load locally. To run transforms in a worker, give them a
 common first transform on the requesting view. Supported

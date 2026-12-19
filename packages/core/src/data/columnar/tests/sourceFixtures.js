@@ -46,13 +46,20 @@ export function readoutForSource(source, options) {
 // Exercise the real transport in lifecycle cases with deterministic I/O.
 /** @param {import("../../worker/placement.js").DataSourceWithReader} source */
 export function useWorker(source) {
-    const run = createReaderProcessor((reply) =>
-        client.receive(structuredClone(reply))
+    // Source tests collect the packed block directly. Placement tests exercise
+    // resident storage with the full worker processor.
+    const run = createReaderProcessor(
+        (reply) => client.receive(structuredClone(reply)),
+        (reader, block, metadata) =>
+            client.receive(
+                structuredClone({ reader, result: { ...metadata, block } })
+            )
     );
-    const client = createReaderClient(
-        source.windowReader,
-        (message) => void run(structuredClone(message))
-    );
+    const client = createReaderClient(source.windowReader, (message) => {
+        if (message.type === "accept")
+            throw Error("Unexpected resident block.");
+        void run(structuredClone(message));
+    });
     source.windowReader = client.instance;
     source.registerDisposer(() => client.stop(Error("Disposed")));
 }

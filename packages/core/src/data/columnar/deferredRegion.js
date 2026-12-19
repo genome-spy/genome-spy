@@ -1,7 +1,7 @@
 /** @typedef {import("./graph.js").Transform} Transform */
 
 /** @typedef {ReadonlyMap<symbol, import("./graph.js").Source | Transform>} Relations */
-/** @typedef {{members:ReadonlySet<symbol>, publications?:ReadonlySet<symbol>}} Region */
+/** @typedef {{members:ReadonlySet<symbol>, publications?:ReadonlySet<symbol>, sourceHandle?:symbol}} Region */
 
 /**
  * Relations follow their inputs. Assign slots and discover consumers in
@@ -11,7 +11,7 @@
  * @param {Region} region
  */
 export function planRegion(relations, collectors, region) {
-    const { members, publications } = region;
+    const { members, publications, sourceHandle } = region;
     const leaves = new Set(members);
     // A named relation can acquire external readers even when another
     // transform already uses it inside this region.
@@ -25,7 +25,7 @@ export function planRegion(relations, collectors, region) {
     const sides = new Map();
     const steps = [];
     /** @type {symbol | undefined} */
-    let primary;
+    let primary = sourceHandle;
 
     for (const [handle, node] of relations) {
         if (node.kind === "source") continue;
@@ -41,12 +41,15 @@ export function planRegion(relations, collectors, region) {
         if (node.deferred || node.operator.output || node.operator.ready)
             throw new Error("Expected ordinary deferred transforms.");
         for (const [, input] of node.sides)
-            if (relations.get(input).kind !== "source")
+            if (
+                relations.get(input).kind !== "source" ||
+                input === sourceHandle
+            )
                 throw new Error("Deferred side inputs must be direct sources.");
 
         if (members.has(node.primary)) leaves.delete(node.primary);
         else {
-            if (primary)
+            if (primary && node.primary !== sourceHandle)
                 throw new Error(
                     "Worker transforms must share one first transform."
                 );
@@ -67,6 +70,11 @@ export function planRegion(relations, collectors, region) {
     for (const { input } of collectors.values())
         if (members.has(input)) exposed.add(input);
 
+    // A reader can later expose the input itself, even with no transforms.
+    if (sourceHandle) {
+        slots.set(sourceHandle, 0);
+        exposed.add(sourceHandle);
+    }
     // A leaf may acquire its first reader after placement.
     const outputs = Array.from(leaves.union(exposed));
     return {

@@ -224,6 +224,8 @@ export default class ColumnarViewBinding {
         // Work is dispatched by the first export. An error can originate
         // at any transform, including a shared, unexported ancestor.
         const callbacks = { dispatch, onError };
+        if (region.sourceHandle)
+            this.#deferred.set(region.sourceHandle, callbacks);
         for (const { handle } of plan.steps)
             this.#deferred.set(handle, callbacks);
         return {
@@ -1112,13 +1114,14 @@ export default class ColumnarViewBinding {
         for (const outcomes of [result.collectors, result.values]) {
             for (const state of outcomes.values()) {
                 if (state.status !== "failed") continue;
-                // Request and decode errors already have a source-owned outcome.
-                if (this.#sourceForHandle(state.origin)) continue;
+                // A transport failure can originate at a deferred source.
+                // Ordinary loaders already report their own request errors.
+                const deferred = this.#deferred.get(state.origin);
+                if (!deferred && this.#sourceForHandle(state.origin)) continue;
                 const error = annotateSpecError(
                     state.error,
                     this.#transformOrigins.get(state.origin)?.location
                 );
-                const deferred = this.#deferred.get(state.origin);
                 if (deferred) {
                     if (reported?.has(state.origin)) continue;
                     (reported ??= new Set()).add(state.origin);

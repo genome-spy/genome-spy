@@ -14,10 +14,8 @@ import { applySelection } from "./selection.js";
  * @param {{workerFactory:()=>Worker, report:(error:unknown)=>void, owner:View}} options
  */
 export function placeWorker(binding, region, { workerFactory, report, owner }) {
-    const plan = region.members.size
-        ? binding.defer(region, run, report)
-        : undefined;
-    const recipe = plan && workerRecipe(plan);
+    const plan = binding.defer(region, run, report);
+    const recipe = workerRecipe(plan);
     const { source } = region;
     const reader =
         source &&
@@ -37,7 +35,9 @@ export function placeWorker(binding, region, { workerFactory, report, owner }) {
 
     /** @type {Request | undefined} */
     let active;
-    let sentRevision = -1;
+
+    /** @type {Request["input"] | undefined} */
+    let sentInput;
     owner.registerDisposer(() => dispose(new Error("Worker view disposed.")));
 
     /** @param {Completion} reply */
@@ -53,7 +53,7 @@ export function placeWorker(binding, region, { workerFactory, report, owner }) {
     function run({ start, accepted }) {
         active = start;
         const { input, parameters, sides } = start;
-        const sendTable = input.revision !== sentRevision;
+        const changed = input !== sentInput;
         try {
             worker ??= createWorker();
             // Cloning a stable selection would invalidate its branch in the worker.
@@ -65,8 +65,15 @@ export function placeWorker(binding, region, { workerFactory, report, owner }) {
 
             /** @type {import("./tableRunner.js").TableInput} */
             const message = {
-                recipe: sentRevision === -1 ? recipe : undefined,
-                table: sendTable ? input.table : undefined,
+                recipe: !sentInput ? recipe : undefined,
+                table:
+                    changed && input.status === "ready"
+                        ? input.table
+                        : undefined,
+                windowId:
+                    changed && input.status === "resident"
+                        ? input.id
+                        : undefined,
                 sides: sides.map((side, i) =>
                     side.revision === sideRevisions[i] ? undefined : side.table
                 ),
@@ -84,7 +91,7 @@ export function placeWorker(binding, region, { workerFactory, report, owner }) {
             sideRevisions[i] = side.revision;
         });
         sentParameters = parameters;
-        sentRevision = input.revision;
+        sentInput = input;
     }
 
     function createWorker() {
@@ -99,6 +106,8 @@ export function placeWorker(binding, region, { workerFactory, report, owner }) {
             try {
                 // Decode with this request's storage before settlement can start the next job.
                 if (outcome.status === "selection") {
+                    if (request.input.status !== "ready")
+                        throw Error("Missing local selection input.");
                     outcome = {
                         status: "ready",
                         table: applySelection(
@@ -140,6 +149,6 @@ export function placeWorker(binding, region, { workerFactory, report, owner }) {
     /** @param {unknown} fatal */
     function stop(fatal) {
         dispose(fatal);
-        if (plan) finish({ fatal });
+        finish({ fatal });
     }
 }

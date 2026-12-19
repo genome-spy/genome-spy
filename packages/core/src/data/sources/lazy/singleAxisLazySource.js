@@ -1,7 +1,8 @@
 import DataSource from "../dataSource.js";
 
 /** @typedef {import("../../columnar/block.js").Block} Block */
-/** @typedef {import("../../dataReadout.js").Datum[][] | Block} WindowData */
+/** @typedef {Block | import("../sourcePublication.js").ResidentBlock} WindowBlock */
+/** @typedef {import("../../dataReadout.js").Datum[][] | WindowBlock} WindowData */
 
 /**
  * @typedef {Partial<Record<import("../../../spec/channel.js").PrimaryPositionalChannel, number[]>>} DataReadinessRequest
@@ -179,7 +180,7 @@ export default class SingleAxisLazySource extends DataSource {
     }
 
     /**
-     * Publish one file batch as row chunks or an owned column block.
+     * Publish one file batch as rows, local columns or a retained window.
      * @param {WindowData} data
      * @param {number[]} [loadedDomain] Continuous interval covered by the batch.
      * @param {import("../sourceMetadata.js").SourceMetadata} [metadata]
@@ -198,6 +199,12 @@ export default class SingleAxisLazySource extends DataSource {
         const file = { type: "file", ...(fieldNames && { fieldNames }) };
         if (Array.isArray(data)) {
             this.publishFileRows(file, data);
+        } else if ("accept" in data) {
+            this.completeWindow(
+                metadata,
+                data.accept(file, this._lastLoadedDomain)
+            );
+            return;
         } else {
             this.acceptColumnBlock(file, data);
         }

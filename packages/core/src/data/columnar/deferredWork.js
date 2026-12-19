@@ -26,9 +26,13 @@ export default class DeferredWork {
 
     stopped = false;
 
-    /** @param {ReturnType<typeof import("./deferredRegion.js").planRegion>} plan */
-    constructor(plan) {
+    /**
+     * @param {ReturnType<typeof import("./deferredRegion.js").planRegion>} plan
+     * @param {import("./graph.js").Source} [source] Direct input when this region owns the source.
+     */
+    constructor(plan, source) {
         this.primary = plan.primary;
+        this.source = source;
         this.parameters = plan.parameters;
         this.sides = plan.sides;
         this.outputs = plan.outputs;
@@ -77,7 +81,7 @@ export default class DeferredWork {
     }
 
     /**
-     * @param {Result} input
+     * @param {Result | import("./graph.js").Resident} input
      * @param {Result[]} sides
      * @param {ReadonlyMap<symbol, import("./graph.js").ParameterValue>} parameters
      * @param {number} revision
@@ -86,7 +90,7 @@ export default class DeferredWork {
     advance(input, sides, parameters, revision) {
         const latest = this.#latest;
         if (
-            input.status !== "ready" ||
+            (input.status !== "ready" && input.status !== "resident") ||
             !sides.every((side) => side.status === "ready")
         ) {
             this.#latest = undefined;

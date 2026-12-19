@@ -53,9 +53,9 @@ function checkTransform(view, spec) {
 export function placeViewWorkers(binding, graph, bound, origins) {
     const { dataflowWorkerFactory: workerFactory, reportError } =
         binding.root.context;
-    /** @type {Map<View, {members:Set<symbol>, publications:Set<symbol>, source?:DataSourceWithReader}>} */
+    /** @type {Map<View, {members:Set<symbol>, publications:Set<symbol>, source?:DataSourceWithReader, sourceHandle?: symbol}>} */
     const regions = new Map();
-    for (const { view, worker, dataSource } of bound) {
+    for (const { view, worker, dataSource, sources } of bound) {
         if (worker !== view) continue;
         // Discover the capability without importing optional source registrations.
         const source =
@@ -75,6 +75,10 @@ export function placeViewWorkers(binding, graph, bound, origins) {
             members: new Set(),
             publications: new Set(),
             source,
+            sourceHandle:
+                source &&
+                sources.values().find((entry) => entry.source === source)
+                    .handle,
         });
     }
     for (const { view, worker, handles } of bound) {

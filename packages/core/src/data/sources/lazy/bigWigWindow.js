@@ -15,7 +15,7 @@ import { markDenseColumn } from "../../columnar/fields.js";
 /** @typedef {{bbi:import("@gmod/bbi").BigWig, fields:Map<string,Scalar>}} BigWigFile */
 /** @typedef {{reductionLevels:number[]}} BigWigHeader */
 /** @typedef {{regions:{refName:string,start:number,end:number}[], scales:number[]}} WindowRequest */
-/** @typedef {{block:import("../../columnar/block.js").Block, summaryFileCount:number}} WindowResult */
+/** @typedef {{block:import("./singleAxisLazySource.js").WindowBlock, summaryFileCount:number}} WindowResult */
 
 /** @returns {import("./windowReader.js").WindowReader<BigWigHeader,WindowRequest,WindowResult>} */
 export function createBigWigReader() {

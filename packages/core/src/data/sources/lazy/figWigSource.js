@@ -4,11 +4,11 @@ import IntervalUrlSource from "./intervalUrlSource.js";
 import { registerBuiltInLazyDataSource } from "./lazyDataSourceRegistry.js";
 
 /** @typedef {import("./figWigWindow.js").FigWigHandle} FigWigHandle */
-/** @typedef {import("../../columnar/block.js").Block} Block */
+/** @typedef {import("./singleAxisLazySource.js").WindowBlock} WindowBlock */
 /** @typedef {import("./intervalUrlSource.js").WindowProgress} WindowProgress */
 /** @typedef {{ tileSize: number, binSize: number, useSummaries: boolean, blockSize: number }} FigWigResolution */
 /** @typedef {{handle: FigWigHandle, resolution: FigWigResolution, cache: boolean, selection?: string[]}} FigWigWindow */
-/** @typedef {{ block: Block, window: FigWigWindow, trackCount: number } | []} FigWigPublication */
+/** @typedef {{ block: WindowBlock, window: FigWigWindow, trackCount: number } | []} FigWigPublication */
 /** @typedef {import("./figWigWindow.js").FigWigChromosomeRead} FigWigChromosomeRead */
 
 const maxBinsPerBlock = 128;

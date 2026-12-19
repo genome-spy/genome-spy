@@ -4,8 +4,8 @@ import ViewParamRuntime from "../../../paramRuntime/viewParamRuntime.js";
 import { bindMetadata } from "../sourceMetadata.js";
 import FigWigSource from "./figWigSource.js";
 import { useWorker } from "../../columnar/tests/sourceFixtures.js";
-import { createReaderProcessor } from "../../worker/readerRunner.js";
-import { createTableProcessor } from "../../worker/tableRunner.js";
+import { createWorkerProcessor } from "../../worker/workerProcessor.js";
+import { createViewMutationApi } from "../../../view/viewMutationApi.js";
 import { createHeadlessEngine } from "../../../genomeSpy/headlessBootstrap.js";
 import { initializeVisibleViewData } from "../../../genomeSpy/viewDataInit.js";
 
@@ -113,6 +113,40 @@ vi.mock("@genome-spy/figwig", () => ({
         }
     },
 }));
+
+// Exercise the dedicated worker entry with structured cloning in both directions.
+/** @param {(reply:any,deliver:()=>void)=>void} [dispatch] */
+function workerFixture(dispatch = (_, deliver) => queueMicrotask(deliver)) {
+    vi.stubGlobal("document", { baseURI: "https://site.test/charts/" });
+    const terminate = vi.fn();
+    /** @type {any[]} */
+    const sent = [];
+    /** @type {any[]} */
+    const replies = [];
+    class TestWorker {
+        terminate = terminate;
+
+        /** @type {(event:{data:unknown})=>void} */
+        onmessage;
+
+        receive = createWorkerProcessor((message, transfer) => {
+            const data = structuredClone(message, { transfer });
+            replies.push(data);
+            dispatch(data, () => this.onmessage?.({ data }));
+        });
+
+        /** @param {import("../../worker/workerProcessor.js").WorkerInput} message */
+        postMessage(message) {
+            const job = structuredClone(message);
+            sent.push(job);
+            this.receive(job);
+        }
+    }
+    const factory = vi.fn(
+        () => /** @type {Worker} */ (/** @type {unknown} */ (new TestWorker()))
+    );
+    return { factory, sent, replies, terminate };
+}
 
 function createFixture() {
     let domain = [0, 100];
@@ -240,37 +274,7 @@ describe("FigWigSource", () => {
         "places a hidden FigWig reader on first show with aggregate=%s",
         async (aggregate) => {
             vi.useRealTimers();
-            const terminate = vi.fn();
-            const table = vi.fn(createTableProcessor());
-            const open = vi.fn();
-            vi.stubGlobal("document", { baseURI: "https://site.test/charts/" });
-            class TestWorker {
-                terminate = terminate;
-
-                /** @type {(event:{data:unknown})=>void} */
-                onmessage;
-                run = createReaderProcessor((reply) =>
-                    this.onmessage?.({ data: structuredClone(reply) })
-                );
-
-                /** @param {import("../../worker/readerRunner.js").ReaderMessage | import("../../worker/tableRunner.js").TableInput} message */
-                postMessage(message) {
-                    const job = structuredClone(message);
-                    if ("reader" in job) {
-                        if (job.type === "open") open(job.descriptor.url);
-                        void this.run(job);
-                    } else {
-                        const data = structuredClone(table(job));
-                        queueMicrotask(() => this.onmessage?.({ data }));
-                    }
-                }
-            }
-            const factory = vi.fn(
-                () =>
-                    /** @type {Worker} */ (
-                        /** @type {unknown} */ (new TestWorker())
-                    )
-            );
+            const { factory, sent, replies, terminate } = workerFixture();
             const { view } = await createHeadlessEngine(
                 {
                     assembly: "hg38",
@@ -333,15 +337,159 @@ describe("FigWigSource", () => {
                 aggregate ? { count: 1 } : { sampleId: "A", score: 0 }
             );
             expect(factory).toHaveBeenCalledOnce();
-            expect(open).toHaveBeenCalledExactlyOnceWith(
+            expect(sent.find((m) => m.type === "open").descriptor.url).toBe(
                 "https://site.test/charts/signals.fw"
             );
-            expect(table.mock.calls.length > 0).toBe(aggregate);
+            expect(sent.some((m) => m.table)).toBe(false);
+            expect(replies.find((m) => m.window).window).toEqual({
+                trackCount: 1,
+            });
+            const exported = replies.find((m) => m.outcome).outcome;
+            expect(exported.status).toBe("ready");
+            const block = exported.table[0].blocks[0];
+            if (aggregate) {
+                expect(block.columns.score).toBeUndefined();
+            } else {
+                expect(block.file).toEqual({ type: "file" });
+                expect(exported.table[0].metadata.loadedDomain).toEqual(
+                    source.getLoadedDomain()
+                );
+            }
             view.disposeSubtree();
             await source.whenDisposed();
             expect(terminate).toHaveBeenCalledOnce();
         }
     );
+
+    /** @param {ReturnType<typeof workerFixture>} worker */
+    async function createWorkerLayer({ factory }) {
+        const { view } = await createHeadlessEngine(
+            {
+                assembly: "hg38",
+                execution: "worker",
+                params: [{ name: "threshold", value: -2 }],
+                data: {
+                    lazy: {
+                        type: "figwig",
+                        url: "signals.fw",
+                        tracks: ["A"],
+                        debounce: 0,
+                        metadataParam: "stats",
+                    },
+                },
+                encoding: {
+                    x: {
+                        type: "locus",
+                        chrom: "chrom",
+                        pos: "start",
+                        scale: { domain: [0, 100] },
+                    },
+                },
+                layer: [
+                    {
+                        name: "counts",
+                        transform: [
+                            { type: "filter", expr: "datum.score > threshold" },
+                            { type: "aggregate", groupby: ["chrom", "start"] },
+                        ],
+                        mark: "point",
+                    },
+                ],
+            },
+            { contextOptions: { dataflowWorkerFactory: factory } }
+        );
+        const source = /** @type {FigWigSource} */ (view.getDataSource());
+        const counts = view
+            .getDescendants()
+            .find((v) => v.name === "counts")
+            .getDataReadout();
+        await source.requestInterval([0, 100]);
+        await vi.waitFor(() =>
+            expect(counts.getItemCount()).toBeGreaterThan(0)
+        );
+        return { view, source, counts };
+    }
+
+    it("exports a resident window only when a nested worker attaches to the raw source", async () => {
+        vi.useRealTimers();
+        const worker = workerFixture();
+        const { factory, sent, replies, terminate } = worker;
+        const { view, source, counts } = await createWorkerLayer(worker);
+        const total = counts.getItemCount();
+        expect(view.paramRuntime.getValue("stats")).toMatchObject({
+            rowCount: total,
+            loadedDomain: source.getLoadedDomain(),
+        });
+        expect(sent.some((m) => m.table)).toBe(false);
+        expect(
+            replies
+                .filter((m) => m.outcome)
+                .every(
+                    (m) =>
+                        m.outcome.status === "ready" &&
+                        !m.outcome.table[0].blocks[0].columns.score
+                )
+        ).toBe(true);
+        const reads = sent.filter((m) => m.type === "read").length;
+        const api = createViewMutationApi({ viewRoot: view });
+        const child = await api.insert(api.root(), {
+            name: "nested",
+            execution: "worker",
+            transform: [{ type: "filter", expr: "datum.score > 0" }],
+            mark: "point",
+        });
+        expect(factory).toHaveBeenCalledTimes(2);
+        expect(sent.filter((m) => m.type === "read")).toHaveLength(reads);
+        expect(sent.filter((m) => m.table)).toHaveLength(1);
+        expect(
+            child.data.read({ scope: "all", limit: 1 }).rows[0]
+        ).toMatchObject({ sampleId: "A", score: 2 });
+        await api.remove(child);
+        expect(terminate).toHaveBeenCalledOnce();
+        view.disposeSubtree();
+        expect(terminate).toHaveBeenCalledTimes(2);
+    });
+
+    it("keeps the accepted input through a discarded read and a failed replacement", async () => {
+        vi.useRealTimers();
+        // Hold the window after packing, when it could overwrite the active table.
+        const held = /** @type {PromiseWithResolvers<()=>void>} */ (
+            Promise.withResolvers()
+        );
+        let hold = false;
+        const worker = workerFixture((reply, deliver) => {
+            if (hold && reply.window) held.resolve(deliver);
+            else queueMicrotask(deliver);
+        });
+        const { view, source, counts } = await createWorkerLayer(worker);
+        const initial = counts.getItemCount();
+        const firstStart = () => Array.from(counts.getData())[0]?.start;
+        hold = true;
+        const pending = source.requestInterval([1000, 1100]);
+        const release = await held.promise;
+        view.paramRuntime.setValue("threshold", 0);
+        view.paramRuntime.flushNow();
+        expect(counts.isPublicationReady()).toBe(false);
+        await vi.waitFor(() => expect(counts.isPublicationReady()).toBe(true));
+        expect(counts.getItemCount()).toBeLessThan(initial);
+        expect(firstStart()).toBeLessThan(100);
+
+        hold = false;
+        await source.requestInterval([0, 100]);
+        release();
+        await pending;
+        expect(firstStart()).toBeLessThan(100);
+
+        vi.spyOn(console, "error").mockImplementation(() => undefined);
+        failQuery = true;
+        await source.requestInterval([1300, 1400]);
+        expect(source.getLoadedDomain()).toBeUndefined();
+        failQuery = false;
+        await source.requestInterval([1300, 1400]);
+        await vi.waitFor(() => expect(firstStart()).toBeGreaterThan(1200));
+        expect(worker.factory).toHaveBeenCalledOnce();
+        view.disposeSubtree();
+    });
 
     it("releases a pending worker open on disposal without waiting for its header", async () => {
         const { create } = createFixture();

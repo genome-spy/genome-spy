@@ -159,10 +159,23 @@ BigWig chooses a common window from the per-file zoom levels and requests
 the handles in descriptor order. The worker packs features by region and
 then by file. FigWig retains a per-source bin cache.
 
-Aborting a request leaves files open. Disposal terminates the dedicated
-worker and rejects outstanding calls. A packed window currently follows
-the usual local publication path before any table dispatch. Other loaders
-remain local.
+The [worker processor](../../src/data/worker/workerProcessor.js) keeps the
+newly packed block separate from the graph input. It reports the row count
+and format metadata. Only the host can accept that candidate, after its
+coverage, cancellation and prefetch checks. Acceptance carries the read ID,
+file identity and loaded domain. The ordered channel delivers acceptance
+before the next read or dispatch. A changed input names that ID at dispatch.
+Parameter updates reuse the graph input while a replacement is in flight.
+A later accepted window can replace a queued one. Aborting a request leaves
+files open. Disposal terminates the worker and rejects outstanding calls.
+
+The graph treats a resident source as part of the deferred region. Its
+input is a reference. Only exported results are local tables. The raw
+window occupies recipe slot zero. It stays inactive until a consumer
+outside the region needs it, including a generated locus transform or a
+nested worker. A source without authored transforms takes the same path.
+A lone filter over resident columns returns a self-contained table because
+the host lacks the backing columns for a selection. Other loaders stay local.
 
 The [table client](../../src/data/worker/tableClient.js) creates one worker
 on first dispatch using the embedder's factory or the ES bundle default.

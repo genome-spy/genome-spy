@@ -10,7 +10,7 @@ import { resolveUrl } from "../../utils/url.js";
  * be in the browser queue when the host drops its request.
  * @template Header,Request,Result
  * @param {import("../sources/lazy/windowReader.js").WindowReader<Header,Request,Result>} local
- * @param {(message:ReaderMessage)=>void} send
+ * @param {(message:ReaderMessage | import("./workerProcessor.js").Acceptance)=>void} send
  */
 export function createReaderClient({ type }, send) {
     /** @type {Map<number,{resolve:(value:unknown)=>void,reject:(error:unknown)=>void, onProgress?:WindowContext["onProgress"]}>} */
@@ -86,7 +86,19 @@ export function createReaderClient({ type }, send) {
             if (!entry) return;
             if ("progress" in reply) entry.onProgress(...reply.progress);
             else if ("error" in reply) entry.reject(reply.error);
-            else entry.resolve(reply.result);
+            else if ("window" in reply) {
+                // Publication follows the source's final coverage and prefetch checks.
+                const { reader, length } = reply;
+                /** @type {import("../sources/sourcePublication.js").ResidentBlock} */
+                const block = {
+                    length,
+                    accept(file, loadedDomain) {
+                        send({ type: "accept", reader, file, loadedDomain });
+                        return reader;
+                    },
+                };
+                entry.resolve({ ...reply.window, block });
+            } else entry.resolve(reply.result);
         },
         /** @param {unknown} error */
         stop(error) {

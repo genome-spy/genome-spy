@@ -25,7 +25,7 @@ import FigWigBinCache, { runFigWigBackgroundTask } from "./figWigBinCache.js";
 /** @typedef {{tileSize:number, chromosomeLengths:Map<string,number>, fields: Descriptor["fields"]}} FigWigHeader */
 /** @typedef {FigWigHeader & {id:number}} FigWigHandle */
 /** @typedef {import("./windowReader.js").WindowContext} WindowContext */
-/** @typedef {{block:Block, trackCount:number}} WindowResult */
+/** @typedef {{block:import("./singleAxisLazySource.js").WindowBlock, trackCount:number}} WindowResult */
 
 /** @returns {import("./windowReader.js").WindowReader<FigWigHeader,WindowRequest,WindowResult|undefined>} */
 export function createFigWigReader() {

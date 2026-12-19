@@ -1,6 +1,5 @@
 // Dedicated worker entry. Import only from a consumer's worker module.
-import { createReaderProcessor } from "./data/worker/readerRunner.js";
-import { createTableProcessor } from "./data/worker/tableRunner.js";
+import { createWorkerProcessor } from "./data/worker/workerProcessor.js";
 
 if (!("DedicatedWorkerGlobalScope" in globalThis)) {
     throw new Error(
@@ -8,18 +7,12 @@ if (!("DedicatedWorkerGlobalScope" in globalThis)) {
     );
 }
 
-const compute = createTableProcessor();
-const read = createReaderProcessor((reply) => globalThis.postMessage(reply));
+const receive = createWorkerProcessor((message, transfer) =>
+    globalThis.postMessage(message, { transfer })
+);
 
-/** @param {MessageEvent<import("./data/worker/tableRunner.js").TableInput | import("./data/worker/readerRunner.js").ReaderMessage>} event */
-globalThis.onmessage = ({ data }) => {
-    if ("reader" in data) {
-        void read(data);
-        return;
-    }
-    const { outcome, transfer } = compute(data);
-    globalThis.postMessage({ outcome }, { transfer });
-};
+/** @param {MessageEvent<import("./data/worker/workerProcessor.js").WorkerInput>} event */
+globalThis.onmessage = ({ data }) => receive(data);
 
 globalThis.onmessageerror = () => {
     throw Error("Cannot read the table worker request.");
