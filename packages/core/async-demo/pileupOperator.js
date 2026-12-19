@@ -3,7 +3,7 @@ import { compileExpression } from "../src/paramRuntime/expressionCompiler.js";
 
 /** Only transforms authored by this fixture. Generated coordinate and
  * picking operators remain in the normal host view binding.
- * @param {import("./bamPileupSpec.js").Transform} spec
+ * @param {import("./region.js").WorkerSpec} spec
  * @returns {import("../src/data/columnar/graph.js").Operator}
  */
 export function createPileupOperator(spec) {
@@ -32,7 +32,7 @@ export function createPileupOperator(spec) {
         case "stack":
             return op.createStack(spec);
         case "lookup":
-            return op.createLookup(spec);
+            return op.createLookup(spec, { self: spec.self });
         case "flattenSequence":
             return op.createFlattenSequence(spec);
     }

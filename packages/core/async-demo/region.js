@@ -1,12 +1,15 @@
 import { Graph } from "../src/data/columnar/graph.js";
+import { isSelfLookup } from "../src/data/transforms/auxiliaryData.js";
 
 /** @typedef {import("../src/data/columnarViewBinding.js").default} Binding */
 /** @typedef {import("../src/data/columnar/graph.js").DeferredRequest} Request */
-/** @typedef {{first:symbol, last:symbol[], selectedInput?:boolean}} Span */
+/** @typedef {{first:symbol, last:symbol | readonly symbol[], selectedInput?:boolean}} Span */
 
 /** @typedef {import("../src/data/columnar/graph.js").Operator} Operator */
 /** @typedef {import("../src/data/columnar/block.js").Table} Table */
 /** @typedef {import("../src/spec/transform.js").TransformParams} Spec */
+/** @typedef {Extract<Spec, {type:"lookup"}>} Lookup */
+/** @typedef {Exclude<Spec, Lookup> | (Omit<Lookup,"from"> & {self:boolean})} WorkerSpec */
 /** @typedef {ReturnType<Binding["defer"]>} Plan */
 /** @template T @typedef {{steps:{parent:number, operation:T, parameters:Record<string,number>, sides:Record<string,number>}[], outputs:number[], parameterCount:number, sideCount:number}} Region */
 
@@ -15,13 +18,20 @@ import { Graph } from "../src/data/columnar/graph.js";
  * extra context such as the dataset in a publish step. Each worker factory
  * decides which specs it can rebuild without host services.
  * @param {Plan} plan
- * @returns {Region<Spec>}
+ * @returns {Region<WorkerSpec>}
  */
 export function workerRecipe({ steps, outputs, parameterCount, sideCount }) {
     return {
         steps: steps.map(({ operator, spec, ...step }) => {
             if (!spec)
                 throw Error("Unsupported worker operation " + operator.name);
+            // The side slot already carries the bound data. Leave inline rows
+            // and source descriptors on the host.
+            if (spec.type === "lookup") {
+                const operation = { ...spec, self: isSelfLookup(spec) };
+                delete operation.from;
+                return { ...step, operation };
+            }
             return { ...step, operation: spec };
         }),
         outputs,

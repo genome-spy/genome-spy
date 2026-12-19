@@ -1,6 +1,6 @@
 /* global document, fetch, structuredClone */
 import { GenomeSpy, intervalSelection, icon, favIcon } from "../src/index.js";
-import { createSpanWorker, findSpan } from "./spanWorker.js";
+import { endpoint, placeTableWorker } from "./spanWorker.js";
 
 /** @param {string} id */
 const el = (id) => document.getElementById(id);
@@ -30,79 +30,55 @@ function report(reason) {
  */
 function startWorker(binding) {
     // Resolve the authored span only after the binding has wired the scoped brush.
-    const view = binding
-        .debugNodes()
-        .find((node) => node.view?.name === "count").view;
-    const span = findSpan(binding, view);
+    const view = binding.root.getDescendants().find((v) => v.name === "count");
+    const filter = endpoint(binding, view, "filter");
+    const aggregate = endpoint(binding, view, "aggregate");
     const localFilter = placement.value === "aggregate";
     const localAggregate = placement.value === "filter";
-    const last = localAggregate ? span.first : span.last;
     let completed = 0;
     let intermediate = 0;
     let pending = 0;
-    const plan = binding.defer(
+    placeTableWorker(
+        binding,
         {
-            first: localFilter ? span.last : span.first,
-            last,
+            first: localFilter ? aggregate : filter,
+            last: localAggregate ? filter : aggregate,
             selectedInput: localFilter,
         },
-        (change) => {
-            if (change.start)
-                el("sent").textContent = String(
-                    runner.run(change.start, delay.valueAsNumber)
-                );
-            pending = change.pending;
-            el("pending").textContent = String(pending);
-            el("status").toggleAttribute("data-busy", pending > 0);
-            el("status").textContent = pending ? "Counting…" : "Ready";
-        },
-        report
-    );
-    const runner = createSpanWorker(
-        plan,
-        (reply, stats) => {
-            if (stats) {
+        {
+            owner: view,
+            report,
+            delay: () => delay.valueAsNumber,
+            onWork(change, uploads) {
+                el("sent").textContent = String(uploads);
+                pending = change.pending;
+                el("pending").textContent = String(pending);
+                el("status").toggleAttribute("data-busy", pending > 0);
+                el("status").textContent = pending ? "Counting…" : "Ready";
+            },
+            onResult(stats, ready) {
                 el("time").textContent = stats.ms.toFixed(2) + " ms";
                 el("out").textContent = stats.sentBytes.toLocaleString() + " B";
                 el("in").textContent =
                     stats.receivedBytes.toLocaleString() + " B";
-            }
-            const ready =
-                "outcome" in reply && reply.outcome.status === "ready";
-            if (ready) el("error").textContent = "";
-            try {
-                binding.completeDeferred(new Map([[last, reply]]));
                 if (ready) {
+                    el("error").textContent = "";
                     el("completed").textContent = String(++completed);
                     if (pending)
                         el("intermediate").textContent = String(++intermediate);
                 }
-            } catch (error) {
-                report(error);
-            }
-        },
-        localFilter ? "input" : localAggregate ? "output" : undefined
+            },
+        }
     );
-    return runner.dispose;
 }
 
 class CountDemo extends GenomeSpy {
-    /** @type {() => void} */
-    disposeWorker;
-
     /** @param {import("../src/genomeSpy.js").BroadcastEventType} type @param {unknown} payload */
     broadcast(type, payload) {
         if (type === "dataFlowBuilt" && placement.value !== "main") {
-            this.disposeWorker = startWorker(
-                this.viewRoot.context.columnarBinding
-            );
+            startWorker(this.viewRoot.context.columnarBinding);
         }
         super.broadcast(type, payload);
-    }
-
-    destroy() {
-        this.disposeWorker?.();
-        super.destroy();
     }
 }
 

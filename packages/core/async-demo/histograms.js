@@ -1,6 +1,6 @@
 /* global document, fetch, structuredClone, queueMicrotask */
 import { GenomeSpy, icon, favIcon, intervalSelection } from "../src/index.js";
-import { createSpanWorker, findSpan } from "./spanWorker.js";
+import { endpoint, placeTableWorker } from "./spanWorker.js";
 import { createViewMutationApi } from "../src/view/viewMutationApi.js";
 import { getViewRuntime } from "../src/view/viewRuntime.js";
 import { shareSelection, histogramRegion } from "./retainedHistograms.js";
@@ -181,8 +181,10 @@ function connect(root) {
             : "length";
         if (view.paramRuntime.getParamRef("brush") !== brush)
             throw new Error("Expected a shared brush.");
-        const span = shared ? undefined : findSpan(binding, view);
-        const last = shared ? Symbol(id) : span.last;
+        const last =
+            shared || mode === "main"
+                ? Symbol(id)
+                : endpoint(binding, view, "aggregate");
         const readout = binding.readout(
             view.getDescendants().find((v) => v.name === "selected")
         );
@@ -194,32 +196,35 @@ function connect(root) {
             else publish(new Map([[last, reply]]));
         }
         let sent = 0;
-        /** @param {import("../src/data/columnar/graph.js").WorkChange} change */
-        function onWork({ start }) {
-            if (!start) return;
-            try {
-                const count = runner.run(
-                    start,
-                    id === "depth" ? delay.valueAsNumber : 0
-                );
-                if (id === "depth" && count !== sent) {
-                    uploads += count - sent;
-                    sent = count;
-                    renderInstance();
-                }
-            } catch (fatal) {
-                queueMicrotask(() => finish({ fatal }));
-            }
-        }
         const runner =
             shared || mode === "main"
                 ? undefined
-                : createSpanWorker(binding.defer(span, onWork, report), finish);
-        const stop =
-            mode === "main" ? readout.observe(refresh) : runner?.dispose;
-        layers.set(last, { id, readout, stop, shown: sharedBrush });
+                : placeTableWorker(
+                      binding,
+                      { first: endpoint(binding, view, "filter"), last },
+                      {
+                          owner: view,
+                          delay: () =>
+                              id === "depth" ? delay.valueAsNumber : 0,
+                          report,
+                          publish: finish,
+                          onWork(_, count) {
+                              if (id === "depth" && count !== sent) {
+                                  uploads += count - sent;
+                                  sent = count;
+                                  renderInstance();
+                              }
+                          },
+                      }
+                  );
+        if (mode === "main") view.registerDisposer(readout.observe(refresh));
+        layers.set(last, {
+            id,
+            readout,
+            stop: runner?.dispose,
+            shown: sharedBrush,
+        });
         view.registerDisposer(() => {
-            stop?.();
             layers.delete(last);
             pair?.remove(last);
             pair = undefined;
@@ -231,21 +236,17 @@ function connect(root) {
     }
 
     if (shared) {
-        const plan = binding.defer(
-            histogramRegion(binding),
-            ({ start }) => {
+        sharedOutput = placeTableWorker(binding, histogramRegion(binding), {
+            delay: () => delay.valueAsNumber,
+            report,
+            onWork({ start }, count) {
                 if (!start) return;
-                uploads = runner.run(start, delay.valueAsNumber);
+                uploads = count;
                 jobs++;
                 renderInstance();
             },
-            report
-        );
-        sharedOutput = plan.output;
-        const runner = createSpanWorker(plan, (reply) =>
-            publish(new Map([[plan.output, reply]]))
-        );
-        root.registerDisposer(runner.dispose);
+            publish: (reply) => publish(new Map([[sharedOutput, reply]])),
+        }).output;
     }
 
     binding.onViewsBound = (bound) => {

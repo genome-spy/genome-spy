@@ -9,7 +9,7 @@ expensive transform, a branch, or a pipeline spanning several views. Ordinary
 operators stay synchronous. Placement is optional and the same specification
 must also work entirely on the main thread.
 
-**Pause after checkpoint 3e.2 for a hands-on review.** Each checkpoint ends with a
+**Pause after checkpoint 3e.3 for a hands-on review.** Each checkpoint ends with a
 working browser demo, a launch command and URL, a short exercise and a
 reviewable diff. Walk through the code and the demo together before deciding
 whether to continue, revise the design or stop. Revisit the remaining
@@ -39,6 +39,7 @@ hands-on feedback.
 | 3d.4b. Residency  | Keep packed BAM with the graph.                          | Can we avoid the raw handoff while preserving native demand? |
 | 3e.1. Convergence | Edit the histograms using the same runner as the pileup. | Can an unrelated workload use the same bound graph recipe? |
 | 3e.2. Core        | Brush, edit and pan after retiring the old BAM lab.      | Can scheduling live outside synchronous traversal?         |
+| 3e.3. Reuse       | Filter sales and replace a price list mid-computation.  | Can a new workload use the worker without an adapter?      |
 | 4. Distribution   | Run a standalone embed from a packed release candidate. | What should Core expose and support?                        |
 
 The [investigation results](investigation.md) describe what the probes already
@@ -72,7 +73,7 @@ npm exec -w @genome-spy/core -- vite async-demo --config vite.config.js --port 5
 
 The [page](../../packages/core/async-demo/main.js) selects the span on
 `dataFlowBuilt`. A
-[module worker](../../packages/core/async-demo/countWorker.js) owns the filter
+[module worker](../../packages/core/async-demo/tableWorker.js) owns the filter
 and aggregate. The demo has its own Vite root so the page and worker stay
 outside the published Core package.
 
@@ -782,6 +783,42 @@ change. Compare the size of Graph, its helpers and the binding together.
 **Stop for review.** Reassess the cost to synchronous Core before sharing
 messaging or changing the representation of worker results. Tentative
 commit `chore(core): isolate deferred graph settlement`.
+
+## Checkpoint 3e.3. Place ordinary table transforms without a custom worker
+
+**Try it.** Filter [200,000 simulated orders](http://127.0.0.1:5182/sales.html).
+Replace a named price list
+while work is pending and compare two grouped summaries with synchronous Core.
+Use the same module worker for the selected count and editable histograms.
+
+**Acceptance criterion.** Given a supported region, the host specifies its
+boundaries and uses the worker's available operators. Adding the sales example
+requires no workload-specific worker, messages, serialization or settlement
+code. Keep delay, instrumentation and paired publication optional. Preserve
+selection-index transfers for the two partial count placements.
+
+- Follow the [investigation](investigation.md#which-ideas-carry-over) on explicit
+  inputs at the cut. Use the existing [binding](../../packages/core/src/data/columnarViewBinding.js)
+  for graph ownership, scheduling, invalidation and atomic publication. In
+  the lab, adapt [the span worker](../../packages/core/async-demo/spanWorker.js)
+  to accept a bound recipe, values and changed primary and side tables by slot.
+  Install one region per worker. Use ordinary structured clone for cloneable
+  tables. Never detach published buffers. Dispose with the owning view.
+- Use the [bound runner](../../packages/core/async-demo/region.js) and native
+  operators for direct lookup, formula, expression and interval filters, bin,
+  publish and aggregate. Keep the supported set explicit. Reject unsupported
+  operations. Avoid pulling BAM, views or renderers into the module. Leave
+  special BAM acquisition and projection, the grammar, distribution, App and
+  synchronous execution unchanged.
+- Verify initial, changed, empty and rapid input, including a lookup replacement
+  during an outstanding request. Compare both exports with native Core, check
+  which tables cross the boundary and exercise disposal and brush layer edits.
+  Inspect the built worker, document evidence and limitations in the journal
+  and update the worker notes. Reassess how much example-specific glue remains.
+
+**Stop for review.** Decide whether another workload would need additional
+infrastructure. Tentative commit
+`chore(core): share a table worker across sales and brush demos`.
 
 ## Checkpoint 4. Try the packaged embed
 

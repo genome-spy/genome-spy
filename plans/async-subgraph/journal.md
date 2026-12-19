@@ -920,7 +920,7 @@ No Core or grammar change was needed.
 
 One important detail surfaced. An operator's diagnostic name can include
 the published dataset. Use the authored transform type and let the worker
-factory check support. The [brush factory](../../packages/core/async-demo/brushRunner.js)
+factory check support. The [interval filter factory](../../packages/core/async-demo/tableRunner.js)
 uses the initial selection in the filter's bound slot to compile the
 expression. Subsequent requests change values without reinstalling it.
 
@@ -1007,3 +1007,58 @@ Keep scheduling per region. The remaining work includes reducing redundant
 publication, checking the limits of projected fields and validating App
 bookmark readiness. Compare the two messaging paths before deciding what to
 share. No public placement API or distribution change yet.
+
+## Checkpoint 3e.3. One table worker for three demos
+
+2026-12-19 · [Sales](http://127.0.0.1:5182/sales.html) ·
+[Brush and count](http://127.0.0.1:5182/) ·
+[Editable histograms](http://127.0.0.1:5182/histograms.html)
+
+**Try it.** Use the [checkpoint 1 command](async-subgraph-plan.md#checkpoint-1-brush-while-a-worker-counts).
+Enable the 500 ms delay, click $100 and immediately change Regular to Sale.
+Both charts should keep the old results until the new price list is applied.
+Watch the table counters, drag the minimum and compare with Synchronous.
+
+**What generalized.** A new [sales spec](../../packages/core/async-demo/sales.js)
+selects its root lookup and two child aggregates. The binding finds the
+formula and reactive filter between them. The [shared placement helper](../../packages/core/async-demo/spanWorker.js)
+owns dispatch, completion, disposal and failures. The example uses its
+optional counters and delay. It contains no worker entry, serialization,
+message handling or manual settlement. The previous count worker and
+brush-only factory are gone. The count placements and all histogram modes
+use the same [table worker](../../packages/core/async-demo/tableWorker.js).
+Pairing two independent workers remains a histogram host policy.
+
+**Evidence.** In Chrome all grouped rows matched synchronous Core in eight
+states including empty results, rapid filtering and price changes. Starting
+at $50 produced 99,997 orders and $10,052,863 in revenue. At $100 the regular
+list matched 39,997 orders. Sale matched 13,332 orders and $1,919,808. When
+we switched lists during the delayed filter job only the sale result
+published. The initial job sent 200,000 orders and six prices. Subsequent
+filter jobs sent values alone. Price changes resent only the six-row side
+table alongside the current values. A burst of six filter updates ran the
+first and last jobs.
+
+A duplicate lookup key failed one computation. Both totals cleared and the
+next valid list restored them using the same installed graph. Independent
+review also caught duplicate transmission of inline lookup rows. The
+[recipe](../../packages/core/async-demo/region.js) now retains only the match
+options and self-lookup flag. A two-lookup test checks separate slots and
+the absence of source declarations. Both brush demos still matched their
+synchronous controls. Shared layer edits kept one table upload. The
+resident BAM demo retained its counts before and after the MAPQ change.
+
+**Cost and limits.** The previous brush path plus the shared runner and
+pileup factory grew from 1,223 to 1,297 runtime lines. The sales example
+adds 230 lines of JavaScript. No synchronous Core change was necessary.
+An in-memory Vite build emitted a 151,309-byte worker (54,049 gzipped)
+without BAM, view or renderer modules. All 138 focused tests passed.
+
+**Decision.** This meets the reuse criterion for the supported operators
+and cloneable tables. Available operators are still chosen in the worker
+entry. Placement still uses internal handles. Host-dependent expressions,
+worker-owned sources and compact BAM projections need separate treatment.
+Keep the [table contract](worker.md#placing-a-table-region-in-the-lab)
+small. The main open performance question is whether unchanged exports can
+stay installed when a new batch arrives. The answer must account for
+discarded replies before reusing prior results.

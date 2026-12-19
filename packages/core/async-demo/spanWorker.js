@@ -6,79 +6,134 @@ import { applySelection, packSelection } from "./selection.js";
 /** @typedef {import("../src/data/columnar/graph.js").Completion} Completion */
 /** @typedef {{sentBytes:number, receivedBytes:number, ms:number}} Stats */
 
-/** @param {import("../src/data/columnarViewBinding.js").default} binding
- * @param {import("../src/view/view.js").default} view
+/** @typedef {import("../src/data/columnarViewBinding.js").default} Binding */
+/** @typedef {import("../src/view/view.js").default} View */
+
+/** Resolve an authored endpoint, leaving intermediate paths to Graph.
+ * @param {Binding} binding @param {View} view
+ * @param {import("./region.js").Spec["type"]} type
  */
-export function findSpan(binding, view) {
-    const [filter, aggregate] = binding
+export function endpoint(binding, view, type) {
+    const matches = binding
         .debugNodes()
-        .filter((node) => node.view === view && node.kind === "transform")
         .filter(
-            ({ params }) =>
-                params &&
-                typeof params === "object" &&
-                "type" in params &&
-                (params.type === "filter" || params.type === "aggregate")
+            (node) =>
+                node.view === view &&
+                node.kind === "transform" &&
+                node.params &&
+                typeof node.params === "object" &&
+                "type" in node.params &&
+                node.params.type === type
         )
         .toArray();
-    if (!filter || !aggregate)
-        throw new Error("Missing filter and aggregate in " + view.name);
-    return { first: filter.handle, last: aggregate.handle };
+    if (matches.length !== 1)
+        throw Error(`Expected one ${type} in ${view.name}.`);
+    return matches[0].handle;
 }
 
 /**
- * Each worker owns a fixed span and accepts one request at a time.
- * @param {import("./region.js").Plan} plan
- * @param {(reply:Completion, stats?:Stats)=>void} finish
- * @param {"input" | "output"} [selection] Where to transfer only row indices.
+ * Place one fixed region. Core owns the active request and latest demand.
+ * Normally a reply goes straight back to the binding. A host coordinating
+ * multiple workers may instead publish several completions together.
+ * @param {Binding} binding
+ * @param {import("./region.js").Span} span
+ * @param {{report:(error:unknown)=>void, owner?:View, delay?:()=>number,
+ * onWork?:(change:import("../src/data/columnar/graph.js").WorkChange, uploads:number, sideUploads:number)=>void,
+ * onResult?:(stats:Stats, success:boolean)=>void,
+ * publish?:(reply:Completion)=>void}} options
  */
-export function createSpanWorker(plan, finish, selection) {
+export function placeTableWorker(
+    binding,
+    span,
+    { report, owner = binding.root, delay, onWork, onResult, publish }
+) {
+    const plan = binding.defer(
+        span,
+        (change) => {
+            if (change.start) run(change.start);
+            // UI instrumentation runs after dispatch. Its errors cannot
+            // invalidate a job that the worker has already accepted.
+            try {
+                onWork?.(change, sent, sideSent);
+            } catch (error) {
+                report(error);
+            }
+        },
+        report
+    );
     const recipe = workerRecipe(plan);
-    if (recipe.sideCount)
-        throw Error("Brush workers cannot receive side tables.");
+    const returnSelection =
+        recipe.steps.length === 1 &&
+        recipe.steps[0].operation.type === "filter";
+    /** @type {number[]} */
+    const sideRevisions = [];
+    let sideSent = 0;
 
-    /** @type {Worker} */
+    /** @type {Worker | undefined} */
     let worker;
+
     /** @type {Request | undefined} */
     let active;
     let sentRevision = -1;
     let sentBytes = 0;
     let sent = 0;
-    /** @param {Request} start @param {number} delay */
-    function run(start, delay) {
+    owner.registerDisposer(dispose);
+
+    /** @param {Completion} reply @param {Stats} [stats] */
+    function finish(reply, stats) {
+        try {
+            if (publish) publish(reply);
+            else binding.completeDeferred(new Map([[plan.output, reply]]));
+            if (stats && "outcome" in reply)
+                onResult?.(stats, reply.outcome.status !== "failed");
+        } catch (error) {
+            report(error);
+        }
+    }
+
+    /** @param {Request} start */
+    function run(start) {
         active = start;
-        const { input, base, parameters } = start;
+        const { input, base, parameters, sides } = start;
         const sendTable = base.revision !== sentRevision;
         try {
             worker ??= createWorker();
-            const packed =
-                selection === "input"
-                    ? packSelection(base.table, input.table)
-                    : undefined;
+            const packed = span.selectedInput
+                ? packSelection(base.table, input.table)
+                : undefined;
             sentBytes = packed?.bytes ?? 0;
-            /** @type {import("./countWorker.js").CountInput} */
+            /** @type {import("./tableRunner.js").TableInput} */
             const message = {
                 recipe: sent === 0 ? recipe : undefined,
                 table: sendTable ? base.table : undefined,
+                sides: sides.map((side, i) =>
+                    side.revision === sideRevisions[i] ? undefined : side.table
+                ),
                 selections: packed?.selections,
                 values: parameters.map((p) => p.value),
-                returnSelection: selection === "output",
-                delay,
+                returnSelection,
+                delay: delay?.() ?? 0,
             };
             worker.postMessage(message, packed?.transfer ?? []);
         } catch (error) {
             dispose();
-            throw error;
+            // Paired publication must also hear about a failed send.
+            globalThis.queueMicrotask(() => {
+                if (!owner.isDisposed) finish({ fatal: error });
+            });
+            return;
         }
+        sides.forEach((side, i) => {
+            if (side.revision !== sideRevisions[i]) sideSent++;
+            sideRevisions[i] = side.revision;
+        });
         sentRevision = base.revision;
         if (sendTable) sent++;
-
-        return sent;
     }
 
     function createWorker() {
         const instance = new Worker(
-            new URL("./countWorker.js", import.meta.url),
+            new URL("./tableWorker.js", import.meta.url),
             { type: "module" }
         );
         instance.onmessage = ({ data }) => {
@@ -109,10 +164,10 @@ export function createSpanWorker(plan, finish, selection) {
         };
         instance.onerror = (event) => {
             event.preventDefault();
-            stop(new Error(event.message || "The count worker stopped."));
+            stop(new Error(event.message || "The table worker stopped."));
         };
         instance.onmessageerror = () =>
-            stop(new Error("Cannot read the count worker response."));
+            stop(new Error("Cannot read the table worker response."));
         return instance;
     }
 
@@ -123,6 +178,7 @@ export function createSpanWorker(plan, finish, selection) {
         worker.onerror = null;
         worker.onmessageerror = null;
         worker.terminate();
+        worker = undefined;
     }
 
     /** @param {unknown} fatal */
@@ -131,5 +187,5 @@ export function createSpanWorker(plan, finish, selection) {
         finish({ fatal });
     }
 
-    return { run, dispose };
+    return { output: plan.output, dispose };
 }

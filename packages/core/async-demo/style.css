@@ -27,6 +27,9 @@ form,
     align-items: center;
     gap: 12px;
 }
+header {
+    flex-wrap: wrap;
+}
 header span {
     border-left: 1px solid #b6c4d6;
     padding-left: 14px;
@@ -169,6 +172,9 @@ dl {
 dl div {
     flex: 1;
     min-width: 105px;
+}
+.sales-totals div {
+    flex-basis: 155px;
 }
 dd {
     font-weight: 600;

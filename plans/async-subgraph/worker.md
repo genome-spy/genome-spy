@@ -39,6 +39,42 @@ pileup columns and resident window references stay in their respective
 transport adapters. The [journal](journal.md#checkpoint-3e1-converge-on-one-bound-graph-runner)
 records the comparison.
 
+## Placing a table region in the lab
+
+**Checkpoint 3e.3.** For a supported span the common path is
+
+```js
+placeTableWorker(binding, { first, last }, { report });
+```
+
+The [host helper](../../packages/core/async-demo/spanWorker.js) takes existing
+graph handles. `last` can name one output or an ordered list. The binding
+traces the intervening graph and captures scoped parameters and direct side
+sources. The root owns the worker by default. Pass the removable parent as
+`owner` for a shorter-lived region. The [sales placement](../../packages/core/async-demo/sales.js)
+selects the root lookup and the two child aggregates. It requires no custom
+message handler. The histogram experiment also has an optional host callback
+for publishing a pair of independent worker replies together.
+
+The [table worker](../../packages/core/async-demo/tableWorker.js) receives
+the recipe once. Each job supplies current parameter values and any changed
+primary or side tables in their assigned slots. An omitted table means reuse
+the installed one. An empty table is a replacement. The recipe omits the
+lookup source declaration, including inline rows. A self-lookup instead
+reads the primary input. A lone filter can return selection indices, and
+`selectedInput` enables the inverse optimization for a local interval
+filter. All other results use structured clone. Only copies of selection
+indices are detached.
+
+The [factory](../../packages/core/async-demo/tableRunner.js) selects operators
+at build time. It handles bin, lookup, formula, expression and interval
+filters, publish and aggregate. Operator installation errors stop the
+region. An operator execution error belongs to its request. Use only
+cloneable tables and values with this entry. Expressions needing live
+scale or facet services, lazy column accessors and worker-owned files
+remain outside this path. BAM still uses a separate worker entry for
+source acquisition and compact projected results.
+
 ## Build the same operators in each context
 
 As more operations move to the worker, split

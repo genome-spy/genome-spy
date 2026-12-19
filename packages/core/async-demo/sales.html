@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Art supply sales · GenomeSpy</title>
+        <link rel="icon" href="data:," />
+        <link rel="stylesheet" href="./style.css" />
+    </head>
+    <body>
+        <main>
+            <header>
+                <img id="icon" alt="" width="34" /><strong>GenomeSpy</strong>
+                <span>Dataflow lab</span><a href="./">← Brush &amp; count</a>
+            </header>
+            <h1>Art supply sales</h1>
+            <p>
+                Filter 200,000 simulated orders or swap the price list. The
+                charts update together. Try changing prices while the worker is
+                busy.
+            </p>
+            <section>
+                <form>
+                    <label
+                        >Execution<select id="mode">
+                            <option value="worker">Table worker</option>
+                            <option value="sync">Synchronous</option>
+                        </select></label
+                    >
+                    <label
+                        >Price list<select id="prices">
+                            <option value="regular">Regular</option>
+                            <option value="sale">Sale</option>
+                        </select></label
+                    >
+                    <label
+                        >Minimum order <output id="amount">$50</output>
+                        <input
+                            id="minimum"
+                            type="range"
+                            min="0"
+                            max="225"
+                            step="5"
+                            value="50"
+                        />
+                    </label>
+                </form>
+                <div id="plot"></div>
+                <div class="presets">
+                    <span>Minimum</span>
+                    <button id="all">All orders</button>
+                    <button id="high">$100</button>
+                    <button id="empty">$225</button>
+                    <label
+                        ><input id="delay" type="checkbox" /> Delay replies by
+                        500 ms</label
+                    >
+                    <strong id="status">Loading</strong>
+                </div>
+                <div id="error" role="alert"></div>
+            </section>
+            <div class="foot">
+                <h2>Displayed results and worker traffic</h2>
+                <dl class="sales-totals">
+                    <div>
+                        <dt>Revenue</dt>
+                        <dd id="total">—</dd>
+                    </div>
+                    <div>
+                        <dt>Orders</dt>
+                        <dd id="orders">—</dd>
+                    </div>
+                    <div>
+                        <dt>Order tables sent</dt>
+                        <dd id="primary">—</dd>
+                    </div>
+                    <div>
+                        <dt>Price lists sent</dt>
+                        <dd id="side">—</dd>
+                    </div>
+                </dl>
+                <p>
+                    Changing the minimum sends a number. Switching price lists
+                    sends six rows. The worker keeps the order table for both
+                    operations.
+                </p>
+            </div>
+        </main>
+        <script type="module" src="./salesPage.js"></script>
+    </body>
+</html>
