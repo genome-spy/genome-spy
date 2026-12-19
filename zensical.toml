@@ -129,6 +129,7 @@ nav = [
         "api/inspector.md",
         "api/instance.md",
         "api/embed-options.md",
+        "api/worker-execution.md",
         "api/editor-integration.md",
     ] },
     { "Examples" = [
@@ -204,6 +205,7 @@ preprocess = "scripts/prepare-llms-markdown.py"
 ]
 "Embed and diagnose" = [
     "api/embedding.md",
+    "api/worker-execution.md",
     "api/headless.md",
     "api/instance.md",
     "api/views.md",

@@ -60,117 +60,6 @@ Import `svg.js` when using SVG export. You can omit
 any renderer capability the host application does not use; Core reports the
 required import if an unavailable capability is requested.
 
-## Experimental worker execution
-
-A view can move a group of table transforms to a dedicated worker. For
-example, a summary can filter and count rows while the main thread keeps
-the brush responsive.
-
-```json
-{
-  "execution": "worker",
-  "transform": [
-    { "type": "filter", "param": "brush", "fields": { "x": "x", "y": "sin" } },
-    { "type": "aggregate" }
-  ],
-  "mark": "text",
-  "encoding": { "text": { "field": "count" } }
-}
-```
-
-This view inherits its input and an interval selection named `brush`.
-Descendants that use its output inherit the worker. A view with its own
-independent data starts on the main thread. A named table follows its
-producer. Set `"execution": "main"` to process a child locally. Another
-explicit `"worker"` starts a separate worker. The second worker receives
-the intermediate table through the main thread and keeps its last result
-visible while the first worker catches up. Sharing one worker usually
-avoids a large transfer.
-
-The ES browser bundle includes a worker. Serve the whole `dist/bundle`
-directory. Cross-origin hosting requires CORS and a content security policy
-that permits the script origin and `blob:` workers. UMD has no built-in worker.
-
-When bundling Core from source, create a local `tableWorker.js` containing
-`import "@genome-spy/core/worker";`. Pass a factory to `embed` so your
-bundler can resolve the worker relative to your application.
-
-```js
-import { embed } from "@genome-spy/core";
-
-const api = await embed(container, spec, {
-  dataflowWorkerFactory: () =>
-    new Worker(new URL("./tableWorker.js", import.meta.url), { type: "module" }),
-});
-```
-
-A view that declares a BAM, BigBed, BigWig or FigWig source can use
-`"execution": "worker"` without a transform. The worker opens the files and
-reads the requested window. A BAM worker also decompresses the alignments.
-BigBed and BigWig URL arrays and templates use one worker per source.
-Each BigWig file can use a different zoom level. A FigWig reader caches
-bins across windows.
-
-The main thread chooses the window and receives its metadata. Transforms
-in the same worker can use the packed columns directly. For example, an
-`aggregate` can return one row per sample while the input intervals stay
-in the worker. A local layer or a second worker that needs the raw
-intervals activates a separate export of those columns.
-
-Other sources load locally. To run transforms in a worker, give them a
-common first transform on the requesting view. Supported operations include
-`aggregate`, `bin`, `collect`, `formula`, `project`, `stack`, `window`, expression
-and interval filters, direct-source or self lookups, and table publication.
-Alignment tracks can use `pileup`, `coverage`, `flattenCigar`, `flattenSequence`
-and `alignmentMismatches`.
-
-Keep explicit [`identifier`](../grammar/transform/identifier.md) transforms
-on the main thread. To select all parts of a composite mark together,
-assign IDs before entering the worker and keep `__uniqueId` when expanding
-rows. If you only need to distinguish alignments during computation, use
-`window` with `row_number` before `flattenCigar`.
-
-Use cloneable data and expressions that do not depend on live scales.
-Axes, picking and rendering stay local. Core reports unsupported
-placement or a missing worker factory.
-
-Prefer workers that return small summaries. GenomeSpy starts copying
-a branch result out of the worker, including a table named by `publish`, only
-when a local view or another worker needs it. The subscription lasts
-until the worker is disposed, even after the last reader is removed.
-When one branch changes, the worker can reuse an unchanged sibling's
-previous result on the main thread. A recomputed table still crosses
-the boundary and can contain entire columns even after filtering. Use
-`project` to drop unneeded BAM read names or sequences before export.
-Sending either column requires decoding its entire backing array.
-
-In GenomeSpy App, keep sample merging on the main thread. You can place
-a worker on a child layer inside an `aggregateSamples` summary. Its formulas
-and expression filters read `sampleCount` for each group, including members
-with no rows in the current window. A local parameter named `sampleCount`
-takes precedence.
-
-For eager data, initialization waits for the first worker result. During
-later updates, a view can keep displaying its previous rows while it computes
-a replacement. During that interval, `view.data.read({ scope: "all", limit: 10 })`
-reports that the data is not ready. Independent views can finish at different times.
-
-Keep debounced transforms on the main thread. A worker can consume the
-result of a debounced filter. A worker cannot publish a parameter through
-`values`, and neither can a downstream transform that depends on its output.
-
-GenomeSpy App also accepts `dataflowWorkerFactory`. Supply it again when
-opening a saved worker spec in another host. Bookmarks store selection keys
-and view settings. A restored selection may appear after the bookmark has
-been applied if its data is still being computed.
-
-Worker membership is fixed after initialization. For a transform added later
-by insertion or first shown after being hidden, specify `"main"` or start a
-new worker on an existing output. A reader can also use a table named by
-`publish` inside the worker, even if it had no external readers at startup.
-The first such reader waits for the worker to return that table. Remove
-the worker's transforms together.
-
 ## API object
 
 The `embed` function returns a promise that resolves into an object that
@@ -201,6 +90,9 @@ The embed API includes `api.events`, `api.params`, and `api.views`. Use
 the `params` and `marks` namespaces on view handles for view-scoped state and
 interaction. These namespaces return unsubscribe functions and are disconnected
 by `finalize()`.
+
+To run data loading or transforms off the main thread, see
+[Experimental worker execution](./worker-execution.md).
 
 ## Optional controls
 

@@ -2,7 +2,7 @@
 
 **Historical experiments.** Use `codex/async-subgraph-lab` at `59d0632d0`
 for the demos and private placement APIs below. For current worker setup,
-see [embedding](../../docs/api/embedding.md#experimental-worker-execution).
+see [experimental worker execution](../../docs/api/worker-execution.md).
 
 Companion to the [implementation plan](async-subgraph-plan.md) and
 [execution contract](execution.md). Keep a module worker alive between updates.
@@ -360,7 +360,7 @@ The [sales demo](../../packages/core/async-demo/salesPage.js) selects one
 shared worker, a local order summary, a separate worker for that summary
 or entirely local execution.
 
-For the packed check above, use the [embedding example](../../docs/api/embedding.md#experimental-worker-execution)
+For the packed check above, use the [embedding example](../../docs/api/worker-execution.md#enable-workers-in-an-embed)
 with the existing count spec and mark its first child for worker execution.
 Remove the lab instrumentation and the partial-placement controls. The
 application needs no adapter or subclass. Direct ES callers can omit the
