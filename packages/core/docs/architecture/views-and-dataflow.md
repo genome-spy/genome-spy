@@ -189,10 +189,9 @@ This check covers deferred work only. Debounced replays retain their existing
 semantics.
 
 A deferred region has fixed output slots. The first slot identifies the
-shared request even if that slot is inactive. Ordinary outputs start
-active. Named outputs start inactive, including names used only inside
-the region. When a new readout attaches, the graph walks its scheduling
-dependencies and activates all named slots it reaches. This includes
+shared request even if that slot is inactive. For view placement, every
+slot starts inactive. When a new readout attaches, the graph walks its
+scheduling dependencies and activates the slots it reaches. This includes
 both inputs of a local lookup and the primary input of a nested worker.
 
 `DeferredWork` captures the active slot order with the inputs. Appending

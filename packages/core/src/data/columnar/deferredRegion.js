@@ -56,8 +56,9 @@ export function planRegion(relations, collectors, region) {
     const leaves = new Set(members);
     // A named relation can acquire external readers even when another
     // transform already uses it inside this region.
-    const publications = "members" in region ? region.publications : undefined;
-    const exposed = new Set(publications);
+    const exposed = new Set(
+        "members" in region ? region.publications : undefined
+    );
 
     /** @param {symbol} input */
     function consume(input) {
@@ -119,17 +120,12 @@ export function planRegion(relations, collectors, region) {
         throw new Error("Worker execution requires bound transforms.");
     for (const { input } of collectors.values()) consume(input);
 
-    // These are eligible slots. Named slots wait for an external reader.
+    // A leaf may acquire its first reader after placement.
     const outputs = span?.outputs ?? Array.from(leaves.union(exposed));
     return {
         primary,
         outputs,
-        outputIndices: publications?.size
-            ? outputs
-                  .keys()
-                  .filter((i) => !publications.has(outputs[i]))
-                  .toArray()
-            : undefined,
+        outputIndices: span ? undefined : /** @type {number[]} */ ([]),
         selectionBase: span?.selectionBase,
         privateSource: span?.privateSource,
         parameters: Array.from(parameters.keys()),

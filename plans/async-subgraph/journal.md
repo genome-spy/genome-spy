@@ -1808,3 +1808,20 @@ The 32 × 4 synchronous traversal probe on Node 26.8.1 gave median cache
 hits of 9.00 µs on master and 9.06 µs here. Parameter invalidation took
 22.66 and 23.08 µs respectively. This measures graph traversal only.
 The shared lifecycle code is the larger review burden.
+
+## Checkpoint 8. Activate every output through its readers
+
+View placements start with no active outputs. The binding already walks
+the dependencies of each new readout, including lookup sides and nested
+workers. This activates the necessary slots without guessing from the
+shape of a branch. Explicit lab spans still use their declared outputs.
+
+The new regression test received two tables per reply before the change
+and one afterwards. In the four Chrome cases above, each unread branch
+now returns just the count on both requests. The local reader still gets
+the full table. All four final counts were 4,999. All 470 focused tests,
+Core and lab types, changed-file lint, both renderer checks and release
+policy checks passed.
+
+This checkpoint is the fork point for `codex/async-subgraph-lab`.
+Use that branch for earlier demo paths, figures and run instructions.

@@ -111,8 +111,8 @@ Use cloneable data and expressions that do not depend on live scales.
 Loading, axes, picking and rendering stay local. Core reports unsupported
 placement or a missing worker factory.
 
-Prefer workers that return small summaries. A `publish` transform names a
-table inside the worker. GenomeSpy starts copying that table back only
+Prefer workers that return small summaries. GenomeSpy starts copying
+a branch result out of the worker, including a table named by `publish`, only
 when a local view or another worker needs it. The subscription lasts
 until the worker is disposed, even after the last reader is removed.
 When one branch changes, the worker can reuse an unchanged sibling's

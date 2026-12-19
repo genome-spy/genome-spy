@@ -600,6 +600,31 @@ test("invalid worker requests fail before dispatch", async () => {
     expect(dataflowWorkerFactory).not.toHaveBeenCalled();
 });
 
+test("an unread branch stays in the worker when the input changes", async () => {
+    const { view, readout, reply, tableCounts } = await setup({
+        data: { values: [{ x: 1 }, { x: 2 }] },
+        params: [{ name: "limit", value: 1 }],
+        execution: "worker",
+        transform: [
+            { type: "filter", expr: "datum.x <= limit" },
+            {
+                type: "branch",
+                transform: [
+                    { type: "formula", expr: "datum.x * 2", as: "double" },
+                ],
+            },
+            { type: "aggregate" },
+        ],
+        layer: [{ name: "count", mark: "point" }],
+    });
+    expect(firstRow(readout("count")).count).toBe(1);
+    view.paramRuntime.setValue("limit", 2);
+    view.paramRuntime.flushNow();
+    reply();
+    expect(firstRow(readout("count")).count).toBe(2);
+    expect(tableCounts).toEqual([1, 1]);
+});
+
 test("only a late reader exports a named table, without reloading the worker", async () => {
     const { view, sent, tableCounts, reply } = await setup({
         data: { values: [{ x: 1 }, { x: 2 }] },

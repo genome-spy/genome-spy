@@ -1029,3 +1029,29 @@ selections, recovery and newly activated names. Compare the Chrome export
 probe with checkpoint 6. Verify both renderers, App and Core, update
 architecture and embedding notes. Commit `perf(core): reuse unchanged
 worker exports across updates`.
+
+## Checkpoint 8. Activate every output through its readers
+
+Keep fixed slots and have the binding activate all view outputs through
+the existing graph dependency walk. Ordinary leaves can remain unread
+just like named tables. Preserve append-only subscriptions, active job
+identity, and eager explicit spans until the lab splits off. Verify unused
+formula leaves, late readers, lookups, nested workers, and both renderers.
+Update embedding and architecture guidance. Commit `perf(core): activate
+worker outputs only when read`.
+
+## Checkpoint 9. Separate the lab from integration
+
+Preserve the running experiments at checkpoint 8 on a lab branch. Move
+the worker grammar tests into Core. Exercise the same worker factory for
+insertion and rollback as for ordinary binding. Retain the fork failure
+and recovery comparison and the direct scheduling tests. Commit the
+test migration separately.
+
+Remove the demo tree, manual span planner, exclusive BAM source, selection
+inputs, paired replies and probe instrumentation from integration. Keep
+the same view grammar, ES default, custom factory, worker entry, compact
+filter replies, and shared graph. Leave the independent interval retry fix.
+Verify full unit coverage, types, lint, dependency rules, packaging and
+both renderers. Record size and remaining limitations in the journal.
+Commit `refactor(core): remove experimental worker placement paths`.
