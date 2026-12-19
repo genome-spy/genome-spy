@@ -2313,3 +2313,83 @@ synchronous workloads before introducing any conversion by default.
 Keep explicit projection available to authors. These measurements do
 not justify a BAM-specific format, a transfer protocol or a renderer
 redesign. The temporary probes and bundles stay outside the repository.
+
+## Checkpoint 12. Integration review against master
+
+Three independent reviews covered architecture and deletability, lifecycle
+and correctness, and production readiness. Compared `665c5eda1` with
+`master` at `99448d166`. Keep the opt-in design. Hold the merge for three
+correctness fixes. Reproduce each at the public boundary before changing
+the implementation. The review probes were temporary.
+
+### Comparison with the first columnar prototype
+
+The worker runs the same Graph and operators. The host chooses placement
+explicitly, retains the final collectors and runs ordinary transforms
+without awaiting a worker. The genomic readers share the window path. Adding a reader
+does not require recognition of another spec shape in Graph. The first
+prototype accumulated competing ways to execute a spec. We have avoided
+that split so far. We did repeat one observable failure. Moving a boundary
+can change which siblings survive an error.
+
+Production JavaScript grew by 1,480 non-comment lines across Core and App
+using the repository counter, excluding tests and test helpers. Core
+accounts for 1,473, including 691 in `data/worker`, 176 net in Graph and
+200 net in ColumnarViewBinding. Removing the worker directory would still
+leave scheduling, readiness and view lifetime changes to unwind. The
+checkpoint 7 traversal timings covered a small synchronous graph. They
+say little about the cost of first show, mutation or large replies.
+
+### Before merge
+
+1. **Isolate a missing side input.** In Chrome with the ES bundle, give
+   two inline rows a shared filter, an aggregate count and a sibling
+   lookup whose URL returns 404. With both local, with only the lookup
+   in a worker, or with the lookup forced back to main, the count is 2.
+   Put both branches in one worker and both strict reads fail. Headless
+   inspection showed zero jobs dispatched. `DeferredWork.advance` fills
+   every output from the unavailable side before the worker graph can
+   isolate it. Duplicate keys inside the worker already behave correctly.
+   Try carrying side states through existing graph source slots and
+   returning the original failure by slot. Keep region-wide failures for
+   lost transport and shared primary input. Check pending, failure and
+   recovery, including a lookup with no active reader. Avoid splitting
+   the graph by spec pattern or adding a second scheduler.
+2. **Preserve local encodings on rejected placement.** Show a hidden
+   layer containing a local locus point and a worker child with an
+   unsupported identifier transform. After rejection, hide the child and
+   show the parent again. The point references `_linearized_chrom_pos`
+   without its transform. Hiding the child first yields coordinate 9.
+   ColumnarViewBinding applies the encoding rewrites during binding and
+   disposes the batch on placement failure. Keep the rewrites with the
+   batch until placement succeeds, then apply before initializing views.
+3. **Release cancelled App actions.** Reveal a hidden sample track, hold
+   the first worker reply and abort the action. The caller stays pending
+   because SampleView waits for the entire initialization batch before
+   its abort-aware readiness check. Reuse `awaitWithAbort` from
+   `utils/readyGate.js` for that wait. Verify a later intent can proceed
+   while the shared initializer remains alive for other consumers.
+
+### Follow-ups and limits
+
+- A rejected first computation restores visibility but leaves the view
+  initialized. A second show with unchanged duplicate lookup keys succeeds
+  with unreadable data. This reproduces the checkpoint 5e limitation.
+  Guard repeat shows against the same failure and check recovery with
+  corrected inputs. Treat this separately from failed placement.
+- Undoing a filter can restore both rows and lose the selection of row 2.
+  Local execution also lost the selection. ParamProvenanceBridge resolves
+  stored keys against a ready snapshot before the new filter propagates.
+  Investigate App ordering separately, including bookmark restoration.
+- Simplify the duplicated recipe conversion and single versus multiple
+  output reply shapes. Keep the compact filter result. Release cached
+  inputs and parameters on terminal client failure. Remove the obsolete
+  lab demo reference in the architecture notes.
+- Vite built the source worker with both default and ES worker formats.
+  The default build bundled readers together. ES produced lazy chunks.
+  Retain the experimental placement limits and explicit errors. Repeat
+  the package smoke checks after the fixes.
+- Keep large reply optimization in [#879](https://github.com/genome-spy/genome-spy/issues/879).
+  Checkpoint 11 measured fewer stalls during continuous interaction and
+  substantial remaining host work on a full reply. Leave GPU buffer
+  creation and collector ownership alone for this integration.
