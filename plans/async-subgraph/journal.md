@@ -2587,3 +2587,48 @@ progress timing. The current acceptance message assumes one block.
 An eager production path would need to preserve the ordered file and
 block structure of `sourcePublication.js`. No reason emerged to add
 file-format logic to the scheduler or move final collectors.
+
+## Checkpoint 15 baseline. Cost of removing worker support
+
+At `2c08c06fd` relative to `99448d166`, Core and App runtime JS grew
+by 1,476 production lines (+2,499 / −1,023). This excludes tests and
+helpers, types, configuration, comments and blank lines. Of those, 737
+belong to worker modules and entry points and 214 to dedicated columnar
+modules. Of the remaining 525, Graph accounts for 179, ColumnarViewBinding
+189 and sources 117. Shared reader extractions can survive removal.
+
+In a local Node microbenchmark with 32 collectors, four transforms per
+chain and one row, median cache hits were 1–5% slower over three runs.
+Parameter invalidation varied within 1.4% in either direction. The
+absolute differences were under half a microsecond per pass. These are
+graph traversal measurements only.
+
+## Checkpoint 15. Make deferred execution easier to remove
+
+The shared Graph pulls inputs and owns caches, value safety, dependency
+walks and publication in one synchronous settlement. Keep that contract
+for the host and the graph used inside a worker. Keep the existing
+displayable versus current distinction for mixed local and remote chains.
+Avoid a parallel graph, an interface per scheduler phase or a second
+binding. The placement import is already conditional.
+
+- Let placement supply the region planner to Graph when it installs a
+  region. Keep graph maps private and check inputs before attaching any
+  boundary. Let DeferredWork own request and reply types and the logic
+  that advances all slots on a pull. Check whether ordinary ES imports
+  and the worker itself can drop the deferred scheduler.
+- In ColumnarViewBinding try moving the per-region callbacks, completion
+  queue and URL attribution across replies into the lazy placement code.
+  Keep a single owner of flush, publication, observer errors and teardown.
+  Prefer removing state over adding a host interface. Reject extra
+  indirection if it just redistributes the same decisions.
+
+Compare the production line diff against master and the total change
+against 2c08c06fd. Check static imports, synchronous traversal, nested
+workers, suspended consumers, failed sends, URL replacement, insertion
+rollback, App readiness and disposal. Build and exercise the packed ES
+bundle with a real BigBed reader and its local equivalent. Update the
+architecture note and journal with the remaining removal steps.
+No grammar, public API, transport or source changes.
+
+`refactor(core): load deferred execution with worker placement`
