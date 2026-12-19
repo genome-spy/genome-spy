@@ -146,6 +146,7 @@ test("native lazy readiness waits for the CIGAR batch while the read layer updat
 
     // Reversing while the previous window is still installed needs no job.
     const before = coverage.snapshot;
+    const beforeEvents = events.snapshot;
     await scale.zoomTo(scale.toComplexDomain(b));
     expect(ready()).toBe(false);
     expect(coverage.snapshot).toBe(before);
@@ -153,15 +154,29 @@ test("native lazy readiness waits for the CIGAR batch while the read layer updat
     expect(ready()).toBe(true);
     expect(placed.jobs).toHaveLength(0);
 
-    // A replacement base invalidates the previously running summary.
+    // Keep the installed pair through A → B → A. A late B cannot replace it.
     await scale.zoomTo(scale.toComplexDomain(b));
     await source.requestInterval(b);
+    expect(coverage.snapshot).toBe(before);
+    expect(events.snapshot).toBe(beforeEvents);
+    expect(coverage.isPublicationReady()).toBe(false);
+    expect(events.isPublicationReady()).toBe(false);
+    expect(ready()).toBe(false);
+
     await scale.zoomTo(scale.toComplexDomain(a));
     await source.requestInterval(a);
+    const caughtUp = vi.fn();
+    const current = awaitSubtreeLazyReady(context, depth, undefined).then(
+        caughtUp
+    );
     await placed.release();
+    expect(caughtUp).not.toHaveBeenCalled();
     expect(seen).toHaveBeenCalledTimes(1);
-    expect(events.completed).toBe(false);
+    expect(coverage.snapshot).toBe(before);
+    expect(events.snapshot).toBe(beforeEvents);
     await placed.release();
+    await current;
+    expect(ready()).toBe(true);
     expect(placed.rows()).toEqual(sync.rows());
     expect(placed.report).not.toHaveBeenCalled();
 });

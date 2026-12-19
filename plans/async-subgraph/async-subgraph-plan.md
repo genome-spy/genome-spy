@@ -9,7 +9,7 @@ expensive transform, a branch, or a pipeline spanning several views. Ordinary
 operators stay synchronous. Placement is optional and the same specification
 must also work entirely on the main thread.
 
-**Pause after checkpoint 3d.1 for a hands-on review.** Each checkpoint ends with a
+**Pause after checkpoint 3d.1b for a hands-on review.** Each checkpoint ends with a
 working browser demo, a launch command and URL, a short exercise and a
 reviewable diff. Walk through the code and the demo together before deciding
 whether to continue, revise the design or stop. Revisit the remaining
@@ -32,6 +32,7 @@ hands-on feedback.
 | 3b. Long reads    | Pan and zoom through BAM loading and publication.       | Does moving the dataflow keep interaction smooth?           |
 | 3c. Freshness     | Reverse a pan before new data arrives.                 | Can strict readers wait while marks stay visible?           |
 | 3d.1. Bound span  | Delay the native CIGAR summaries together.             | Can an unchanged spec use a resolved graph region?          |
+| 3d.1b. Display    | Change MAPQ while watching the summaries.              | Can the reads advance while the old summaries stay visible? |
 | 4. Distribution   | Run a standalone embed from a packed release candidate. | What should Core expose and support?                        |
 
 The [investigation results](investigation.md) describe what the probes already
@@ -106,7 +107,7 @@ Keep the last successful table available to the local formula. Finish the active
 request and publish its result if the underlying table is still current. Start
 the latest requested brush in the same pass, skipping intermediate gestures that
 never started. A superseded failure leaves the display alone. Replacing the
-input or removing the branch invalidates old results.
+input invalidates outstanding replies. Removing the branch retires its display.
 
 This models a stream of completed counts. A ready readout can lag behind the
 live brush. The demonstration has no downstream join with live parameters.
@@ -156,7 +157,7 @@ Support a single operator or a pair with at most one external parameter.
 Separate the input publication that changes with each gesture from the
 publication that owns the columns. For a local filter, use the pre-filter
 publication as the basis for accepting progress. A new basis must invalidate
-earlier results even when its rows are identical. Keep this rule explicit and
+earlier requests even when its rows are identical. Keep this rule explicit and
 limited to a filter that only selects rows.
 
 Send the backing table once per revision. Exchange only owned copies of row
@@ -579,6 +580,23 @@ source scheduler. Leave worker transfer for 3d.2 and source placement for
 3d.3. Keep the lab private and the grammar and synchronous default unchanged.
 
 Tentative commit `chore(core): defer the bound CIGAR summaries in the native pileup`.
+
+## Checkpoint 3d.1b. Keep the last display across input replacement
+
+In the [native pileup](http://127.0.0.1:5182/region.html?local), set the delay
+to 1200 ms and switch to MAPQ ≥ 55. The reads should update immediately and
+the summaries should stay visible until the new pair arrives. Pan 10 kb right
+and back after the new reads appear. Check that a late reply cannot overwrite
+the displayed pair and that the final results match synchronous Core.
+
+Let each region advance independently. Keep the last installed batch as
+progress when a new ready input arrives. The exports of one request still
+advance together. A lookup or lazy-data wait must wait for current results.
+Keep the existing rules for initial load, unavailable input, failure, empty
+results and disposal. Leave axes synchronous.
+
+**Stop for review.** Check [the observations](journal.md#checkpoint-3d1b-keep-the-last-display-across-input-replacement)
+before moving the branch into a worker in 3d.2.
 
 ## Checkpoint 4. Try the packaged embed
 

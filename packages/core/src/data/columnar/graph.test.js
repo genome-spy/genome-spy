@@ -334,7 +334,7 @@ test("rejects value publication over delayed data in either binding order", () =
     expect(() => graph.transform(named, values)).toThrow(/publish values/);
 });
 
-test("a local filter can publish progress until its backing data changes", () => {
+test("a local filter can advance the display only for the same backing data", () => {
     const graph = new Graph();
     const source = graph.source("rows");
     const brush = graph.parameter("brush", true);
@@ -376,7 +376,8 @@ test("a local filter can publish progress until its backing data changes", () =>
             completions: reply(count, request, input(1)),
         })
         .work.get(count).start;
-    expect(graph.read(result).status).toBe("ready");
+    const displayed = graph.read(result);
+    expect(displayed.status).toBe("ready");
     expect(next.base).toBe(request.base);
     expect(next.input.table[0].blocks[0].selection).toHaveLength(0);
 
@@ -387,7 +388,7 @@ test("a local filter can publish progress until its backing data changes", () =>
             completions: reply(count, next, input(0)),
         })
         .work.get(count).start;
-    expect(graph.read(result).status).toBe("pending");
+    expect(graph.read(result)).toBe(displayed);
     graph.settle({ completions: reply(count, replacement, input(0)) });
     const settled = graph.read(result);
     expect(
@@ -395,22 +396,25 @@ test("a local filter can publish progress until its backing data changes", () =>
     ).toBe(0);
 });
 
-test("replacing the input invalidates both the displayed count and in-flight work", () => {
-    const { graph, output, source, brush, request, result, value } =
-        deferredBranch();
+test("a retained count is visible but cannot join with replacement rows", () => {
+    const { graph, output, source, local, request, value } = deferredBranch();
+    const join = graph.transform(
+        source,
+        { name: "join", run: (table) => table },
+        { sides: { count: local } }
+    );
+    const joined = graph.collect(join, "joined");
     graph.settle({ completions: reply(output, request, input(10)) });
-    const old = graph
-        .settle({ parameters: new Map([[brush, 2]]) })
-        .work.get(output).start;
+    expect(graph.read(joined).status).toBe("ready");
+
     const replacement = graph
-        .settle({
-            sources: new Map([[source, input(2)]]),
-            completions: reply(output, old, input(20)),
-        })
+        .settle({ sources: new Map([[source, input(2)]]) })
         .work.get(output).start;
-    expect(graph.read(result).status).toBe("pending");
+    expect(value()).toBe(10);
+    expect(graph.read(joined).status).toBe("pending");
     graph.settle({ completions: reply(output, replacement, input(30)) });
     expect(value()).toBe(30);
+    expect(graph.read(joined).status).toBe("ready");
 });
 
 test("a superseded failure leaves the display intact and a current failure can recover to empty", () => {
@@ -565,10 +569,9 @@ test("a shared request keeps both exports current across suspension, replacement
             completions: reply(a, old, pair(5)),
         })
         .work.get(a).start;
-    expect([graph.read(left).status, graph.read(right).status]).toEqual([
-        "pending",
-        "pending",
-    ]);
+    expect([read(left).readRow(0).value, read(right).readRow(0).value]).toEqual(
+        [2, 4]
+    );
     graph.settle({ completions: reply(a, fresh, input(9)) });
     for (const handle of [left, right])
         expect(graph.read(handle)).toMatchObject({

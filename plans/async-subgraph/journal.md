@@ -523,3 +523,38 @@ operators contain closures and cannot cross a worker boundary directly.
 3d.2 needs portable construction for this small set of operations and a
 measurement of sending the required input columns. Keep worker-owned loading
 separate. All delayed transforms here still execute on the main thread.
+
+## Checkpoint 3d.1b. Keep the last display across input replacement
+
+2026-12-19 · [WebGL](http://127.0.0.1:5182/region.html?local) ·
+[WebGPU](http://127.0.0.1:5182/region.html?local&webgpu) ·
+[Synchronous control](http://127.0.0.1:5182/region.html?local&sync)
+
+**Decision.** Allow independent regions to display results from different
+inputs while catching up. Keep the last installed batch when another ready
+input arrives. Existing progress tracking keeps that batch out of lookups
+and lazy readiness. The graph still discards late replies for replaced
+inputs. No extra snapshot, coordination between regions or renderer change
+was needed. Depth and insertion summaries still arrive in one batch.
+
+**Try it.** Set a 1200 ms delay and click MAPQ ≥ 55. Amber counts identify
+the retained summaries. Chrome showed the same sequence in both renderers
+using the local slice at 1080 × 875.
+
+| State | Read blocks | Depth intervals | Insertion sites |
+| --- | ---: | ---: | ---: |
+| MAPQ ≥ 0 | 60,443 | 40,910 | 21,428 |
+| New reads, previous summaries | 53,619 | 40,910 | 21,428 |
+| MAPQ ≥ 55 | 53,619 | 39,567 | 20,075 |
+
+**Verification.** Both final summaries matched synchronous Core row for row
+at each threshold. Rapid filter changes and a 10 kb pan followed by a return
+after the new reads appeared converged. The headless test retained the same
+snapshots through the late reply without notifying mark observers. Lazy
+readiness waited for the replacement. An injected summary failure cleared
+both counts, left the reads visible and recovered on the next filter change.
+
+**Limits.** Old marks use the current scales. Newly exposed coordinates may
+lack data until the new batch arrives, and the reads and summaries can
+temporarily disagree. The first request still has nothing to display. This
+demo delays work on the main thread. Worker transfer remains open for 3d.2.

@@ -123,6 +123,10 @@ if (await demo.launch()) {
     for (const [index, readout] of readouts.entries()) {
         const count = el(tracks[index].name);
         function updateCount() {
+            count.toggleAttribute(
+                "data-behind",
+                readout.completed && !readout.isPublicationReady()
+            );
             count.textContent = readout.completed
                 ? readout.getItemCount().toLocaleString()
                 : "—";

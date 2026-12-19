@@ -162,9 +162,12 @@ The demo coordinates paired replies outside the graph.
 
 The async lookup demo uses the same dispatch and completion hooks with a promise
 on the main thread. During a settlement, Graph marks a deferred result as
-progress while a newer request is running. Transforms whose only input is that
-result can propagate progress to collectors, including through a named
-`publish`. A transform combining it with a parameter or a side table waits.
+progress while a newer request is running. When a ready input replaces another,
+the last installed result stays visible as progress. Replies for the previous
+input can no longer update it. Independent regions can catch up separately.
+Transforms whose only input is that result can propagate progress to collectors,
+including through a named `publish`. A transform combining it with a parameter
+or a side table waits.
 Further asynchronous work also waits. The experiment rejects downstream value
 producers because consumers can read the last value while a producer is pending.
 This check covers deferred work only. Debounced replays retain their existing

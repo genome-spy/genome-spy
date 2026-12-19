@@ -608,7 +608,8 @@ export class Graph {
     /**
      * Sample the latest parameter whenever the worker becomes free. A completed
      * table can advance the branch across changes to parameters or the row
-     * selection. Replacing the underlying publication invalidates earlier work.
+     * selection. A new input publication invalidates outstanding replies,
+     * but the last installed result remains visible as progress.
      * @param {Boundary} boundary
      * @param {Evaluation} evaluation
      */
@@ -639,8 +640,7 @@ export class Graph {
             boundary.result = input.status === "failed" ? input : pending;
         } else if (latest?.input !== input || latest.parameter !== parameter) {
             boundary.latest = { input, base, parameter };
-            if (latest?.base !== base || !Array.isArray(boundary.result))
-                boundary.result = pending;
+            if (!Array.isArray(boundary.result)) boundary.result = pending;
         }
 
         if (reply) {
