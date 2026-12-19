@@ -2214,3 +2214,102 @@ reused its window during filtering and read once more on navigation.
 Removed 39 production JavaScript lines. All 72 focused tests passed,
 along with Core type checking, changed JavaScript lint, formatting,
 dataflow dependency rules, the ES build and release policy.
+
+## Checkpoint 11. Where long-read frames stall
+
+**The largest measured pause is the first access to the worker reply.**
+A full mapping-quality change on the NA12878 example took longer to
+settle in a worker than locally. During continuous changes the worker
+kept the input loop moving by coalescing requests. Individual replies
+still stalled the main thread.
+
+### Method
+
+Profiled `35530c5d0` with the 10e local slices, headless Chrome 159,
+WebGL and a 1290 × 810 viewport. A temporary Vite build timed operations
+on the production ES path. Timed the synchronous worker job up to
+`postMessage`, the call itself, the first host read of `event.data`,
+Core's reply handler and WebGL mark updates. Used the renderer's existing
+profiler for draw submission. All timings below are elapsed milliseconds.
+Reading the message captures work Chrome does on access. It does not
+isolate all browser transport costs. Buffer updates and draw submission
+measure CPU time in the calls, with no GPU completion fence.
+
+Alternated minimum MAPQ between 45 and 0 four times after loading 215
+reads. No file requests occurred. Measured from the parameter write
+through the first animation callback observing current readouts on all
+14 unit views. The gap is the longest interval between animation
+callbacks in a trial, including three more frames after readiness.
+Medians of eight trials per placement follow.
+
+| Placement | Time to current | Longest gap | Host graph | WebGL mark updates |
+| --- | ---: | ---: | ---: | ---: |
+| Main thread | 141 | 141 | 104 | 30 |
+| Worker | 310 | 152 | 21 | 32 |
+
+The worker spent 87 ms computing and 75 ms posting. Reading the reply
+took 85 ms on the host. The subsequent 27 ms reply handler included the
+host graph. Coordinate conversion took 10 ms, collect operators 6 ms and
+generated identifiers 2 ms. Snapshot creation, installation and observer
+notification together stayed below 1 ms. The 32 ms of mark updates
+included 3 ms in buffer updates. Draw submission took about 3 ms.
+Timings overlap and individual medians need not sum to the total.
+
+- Changing base quality between 0 and 27 refreshed only two of ten
+  outputs. First access took 12–13 ms. With MAPQ all ten changed.
+- Animated 125 bp pans reused the window with no worker traffic and a
+  median longest gap of 19 ms. Moving 10 kb loaded 105 reads, then
+  returning restored 215. The median longest gaps were 82 and 124 ms.
+- Changed MAPQ once per frame for 36 frames using `(i * 5) % 61` for
+  i from 1 through 36. Across three sweeps the median worker run had
+  five replies, five gaps over 50 ms, a 161 ms worst gap and 1,317 ms
+  to current, including 376 ms after input. The local run had 36 gaps
+  over 50 ms, a 142 ms worst gap and 4,701 ms to current.
+
+### What crossed the boundary
+
+The initial batch contained about 7.30 million slots in ordinary arrays
+longer than 100, counting shared references once and including holes.
+The union of the CIGAR branches accounted for 5.72 million. For example,
+the backbone selected 60,443 of 184,463 physical rows. The deletion and
+insertion outputs shared the expanded columns. Counting only distinct
+ArrayBuffers yielded 5.97 MB and missed the ordinary arrays entirely.
+
+### Temporary export experiments
+
+In a separate run, varied just the outgoing message after computation.
+Alternated 45 and 0 five times per variant, discarded the first pair and
+took medians of the next eight changes. Reused each converted column by
+identity within a reply. The graph retained its original columns.
+
+| Reply | Pack | Post | First access | Longest gap | Time to current |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Unmodified | 0 | 75 | 85 | 150 | 305 |
+| Drop ten helper fields | 0 | 57 | 64 | 130 | 267 |
+| Dense numeric arrays as Float64 | 24 | 50 | 54 | 112 | 267 |
+| Also use Core string dictionaries | 33 | 31 | 33 | 82 | 226 |
+| Also transfer the new buffers | 32 | 27 | 31 | 82 | 223 |
+| Also drop the ten helper fields | 30 | 14 | 17 | 65 | 192 |
+
+Tried ordinary top-level arrays with at least 1,024 entries. Numeric
+conversion required a number in every slot. Used Core's existing
+`encodeStringColumn` with one dictionary budget per reply. The two
+conversions allocated about 24 MB of fresh buffers per full update.
+The field removal experiment omitted alignment numbering, neighbors,
+intermediate block starts and clip flags. This changes public readout
+fields and requires an explicit projection. Sampled rows agreed across
+variants on retained fields at initial load and after replay.
+
+In three more sweeps per variant, numeric and dictionary conversion
+without transfer reduced the median longest gap from 153 to 88 ms and
+time to current from 1,327 to 951 ms. Both still had five gaps over
+50 ms. The smaller HG002 case improved only from 37 to 34 ms to current.
+
+**Decision.** Investigate column representation before moving buffer
+construction off the host. Try producing suitable native columns at
+their source and compare against conversion at export. Preserve sparse
+rows, nulls, shared columns and unchanged outputs. Measure memory and
+synchronous workloads before introducing any conversion by default.
+Keep explicit projection available to authors. These measurements do
+not justify a BAM-specific format, a transfer protocol or a renderer
+redesign. The temporary probes and bundles stay outside the repository.
