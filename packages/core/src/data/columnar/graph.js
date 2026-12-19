@@ -26,7 +26,7 @@ import { snapshot } from "./collector.js";
 /** @typedef {{primary: Handle, base: Handle, parameters: Handle[], sides: Handle[], output: Handle, outputs: readonly Handle[], active?: DeferredRequest, latest?: DeferredRequest, reply?: Outcome, result: Publication[] | Failure | typeof pending, stopped?: boolean}} Boundary */
 /** @typedef {{start?: DeferredRequest, pending: number}} WorkChange */
 /** @typedef {Readonly<{progress?: ReadonlyMap<Handle, boolean>, work?: ReadonlyMap<Handle, WorkChange>, collectors: ReadonlyMap<Handle, CollectorState>, values: ReadonlyMap<Handle, ValueState>, replays: ReadonlyMap<Handle, number | null>}>} Settlement */
-/** @typedef {{kind: "source", result: Result, progress?: boolean}} Source */
+/** @typedef {{kind: "source", result: Result, progress?: boolean, exclusive?: boolean}} Source */
 /** @typedef {{value: unknown}} ParameterValue */
 /** @typedef {{revision: number, parameters: ParameterValue[]}} PendingReplay */
 /** @typedef {{kind: "transform", primary: Handle, boundary?: Boundary, operator: Operator, parameters: [string, Handle][], sides: [string, Handle][], deferred?: {pending?: PendingReplay}, cache?: {dependencies: unknown[], result: Result}}} Transform */
@@ -134,12 +134,22 @@ export class Graph {
      * The first export identifies the request, even if only a sibling is read.
      * @param {Handle} first
      * @param {Handle | readonly Handle[]} last
-     * @param {boolean} [selectedInput]
+     * @param {{selectedInput?:boolean, exclusiveSource?:boolean}} [options]
      */
-    defer(first, last, selectedInput = false) {
+    defer(
+        first,
+        last,
+        { selectedInput = false, exclusiveSource = false } = {}
+    ) {
         const outputs = typeof last === "symbol" ? [last] : Array.from(last);
         const { members, primary, parameters, sides, steps, exports } =
-            planRegion(this.#relations, this.#collectors, first, outputs);
+            planRegion(
+                this.#relations,
+                this.#collectors,
+                first,
+                outputs,
+                exclusiveSource
+            );
         if (parameters.some((p) => !this.#parameters.has(p)))
             throw new Error("Expected an external parameter.");
         let base = primary;
@@ -164,9 +174,12 @@ export class Graph {
             result: pending,
         };
         this.#usesDeferredWork = true;
+        // A private source can publish a worker reference instead of local rows.
+        if (exclusiveSource) this.#requireSource(primary).exclusive = true;
         for (const node of members.values()) node.boundary = boundary;
         return {
             output,
+            primary,
             steps,
             outputs: exports,
             parameterCount: parameters.length,
@@ -205,6 +218,8 @@ export class Graph {
     /** @param {Handle} handle */
     #requireInput(handle) {
         const node = this.#requireRelation(handle);
+        if (node.kind === "source" && node.exclusive)
+            throw Error("Cannot consume a private deferred source.");
         if (
             node.kind === "transform" &&
             node.boundary &&

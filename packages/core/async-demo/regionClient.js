@@ -1,4 +1,6 @@
-/* global Worker, URL, performance */
+/* global performance */
+import { createSession } from "./workerSession.js";
+import { WorkerBamSource } from "./workerBamSource.js";
 import { mapBlocks } from "../src/data/columnar/block.js";
 import { workerRecipe, cigarRegion, pileupRegion } from "./region.js";
 import { projections } from "./bamPileupSpec.js";
@@ -6,7 +8,7 @@ import { unpack } from "./pileupColumns.js";
 
 /** @typedef {import("../src/data/columnar/graph.js").DeferredRequest} Request */
 /** @typedef {import("../src/data/columnar/block.js").Table} Table */
-/** @typedef {{recipe?: ReturnType<typeof workerRecipe>, fields?:string[][], table?:Table, values:unknown[], sides:(Table | undefined)[], delay:number}} Job */
+/** @typedef {{recipe?: ReturnType<typeof workerRecipe>, fields?:string[][], table?:Table, windowId?:number, values:unknown[], sides:(Table | undefined)[], delay:number}} Job */
 
 /**
  * The binding starts at most one job at a time and owns the waiting input.
@@ -15,20 +17,26 @@ import { unpack } from "./pileupColumns.js";
  * @param {()=>number} delay
  * @param {(error: unknown) => void} report
  * @param {(sentTable:boolean, postMs:number, computeMs:number)=>void} measure
- * @param {boolean} [full]
+ * @param {"summary" | "full" | "resident"} [mode]
  */
-export function placeRegion(binding, delay, report, measure, full = false) {
+export function placeRegion(binding, delay, report, measure, mode = "summary") {
+    const full = mode !== "summary";
+    const resident = mode === "resident";
     const span = full
         ? pileupRegion(binding, Array.from(projections.keys()))
         : cigarRegion(binding);
     const plan = binding.defer(
-        span,
+        { ...span, exclusiveSource: resident },
         ({ start }) => {
-            if (start) send(start);
+            if (start) void send(start).catch(stop);
         },
         report
     );
     const { output } = plan;
+    const source =
+        plan.source instanceof WorkerBamSource ? plan.source : undefined;
+    if (resident && !source) throw Error("Expected a worker BAM source.");
+    if (source) source.resident = true;
     const recipe = workerRecipe(plan);
     const first = recipe.steps[0].operation;
     const fields =
@@ -58,89 +66,60 @@ export function placeRegion(binding, delay, report, measure, full = false) {
 
     /** @type {number[]} */
     let sideRevisions = [];
-    /** @type {Worker | undefined} */
-    let worker;
+    /** @type {ReturnType<typeof createSession> | undefined} */
+    let owned;
     let revision = -1;
-    binding.root.registerDisposer(dispose);
-
-    function createWorker() {
-        const instance = new Worker(
-            new URL("./regionWorker.js", import.meta.url),
-            {
-                type: "module",
-            }
-        );
-        instance.onerror = (event) => {
-            event.preventDefault();
-            stop(event.message || "Region worker stopped.");
-        };
-        instance.onmessageerror = () =>
-            stop("Cannot read the region worker reply.");
-        return instance;
-    }
+    binding.root.registerDisposer(() =>
+        owned?.close(Error("Region disposed."))
+    );
 
     /** @param {Request} request */
-    function send(request) {
-        // The binding treats synchronous startup and send failures as fatal
-        // for this region while continuing to publish the other tracks.
-        worker ??= createWorker();
+    async function send(request) {
+        const session = source ? source.session : (owned ??= createSession());
         const { input, parameters, sides } = request;
         const start = performance.now();
-        const sentTable = input.revision !== revision;
-        try {
-            /** @type {Job} */
-            const job = {
-                recipe: revision === -1 ? recipe : undefined,
-                table: sentTable ? project(input.table) : undefined,
-                values: parameters.map((p) => p.value),
-                sides: sides.map((s, i) =>
-                    s.revision === sideRevisions[i] ? undefined : s.table
-                ),
-                fields:
-                    full && revision === -1
-                        ? Array.from(projections.values())
-                        : undefined,
-                delay: delay(),
-            };
-            worker.postMessage(job);
-            revision = input.revision;
-            sideRevisions = sides.map((s) => s.revision);
-            const postMs = performance.now() - start;
-            worker.onmessage = ({ data }) => {
-                worker.onmessage = null;
-                measure(sentTable, postMs, data.ms);
-                const outcome = data.packed
-                    ? {
-                          status: /** @type {const} */ ("batch"),
-                          tables: restoreTables(
-                              data.packed,
-                              request.input.table
-                          ),
-                      }
-                    : data.outcome;
-                binding.completeDeferred(
-                    new Map([[output, { request, outcome }]])
-                );
-            };
-        } catch (error) {
-            dispose();
-            throw error;
-        }
+        const changed = input.revision !== revision;
+        const [facet] = input.table;
+        /** @type {Job} */
+        const job = {
+            recipe: revision === -1 ? recipe : undefined,
+            table: changed && !resident ? project(input.table) : undefined,
+            windowId:
+                changed && resident
+                    ? /** @type {number} */ (
+                          facet.blocks[0].columns.windowId[0]
+                      )
+                    : undefined,
+            values: parameters.map((p) => p.value),
+            sides: sides.map((s, i) =>
+                s.revision === sideRevisions[i] ? undefined : s.table
+            ),
+            fields:
+                full && revision === -1
+                    ? Array.from(projections.values())
+                    : undefined,
+            delay: delay(),
+        };
+        const pending = session.request({ type: "compute", job });
+        const postMs = performance.now() - start;
+        revision = input.revision;
+        sideRevisions = sides.map((s) => s.revision);
+        const { result } = await pending;
+        if (binding.root.isDisposed) return;
+        measure(changed, postMs, result.ms);
+        const outcome = result.packed
+            ? {
+                  status: /** @type {const} */ ("batch"),
+                  tables: restoreTables(result.packed, input.table),
+              }
+            : result.outcome;
+        binding.completeDeferred(new Map([[output, { request, outcome }]]));
     }
 
-    function dispose() {
-        if (!worker) return;
-        worker.onmessage = worker.onerror = worker.onmessageerror = null;
-        worker.terminate();
-        worker = undefined;
-    }
-
-    /** @param {string} message */
-    function stop(message) {
-        dispose();
-        binding.completeDeferred(
-            new Map([[output, { fatal: Error(message) }]])
-        );
+    /** @param {unknown} fatal */
+    function stop(fatal) {
+        if (binding.root.isDisposed) return;
+        binding.completeDeferred(new Map([[output, { fatal }]]));
     }
 }
 

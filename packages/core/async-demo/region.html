@@ -25,6 +25,7 @@
                     <label
                         >Execution
                         <select id="mode">
+                            <option value="resident">Resident BAM</option>
                             <option value="full">Full graph</option>
                             <option value="reader">BAM + summaries</option>
                             <option value="worker">Worker summaries</option>
@@ -85,9 +86,10 @@
                 </dl>
                 <p id="timings"></p>
                 <p>
-                    Full graph uses separate workers for BAM and all pileup
-                    transforms. Timings cover graph requests only. The local
-                    slice covers chr6:32,450,001–32,750,000.
+                    Resident BAM uses one worker. Full graph uses separate
+                    workers for reading and computation. Timings cover graph
+                    requests only. The local slice covers
+                    chr6:32,450,001–32,750,000.
                 </p>
             </div>
         </main>

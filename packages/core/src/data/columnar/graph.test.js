@@ -367,7 +367,7 @@ test("a local filter can advance the display only for the same backing data", ()
             throw new Error("Unexpected host evaluation");
         },
     });
-    graph.defer(count, count, true);
+    graph.defer(count, count, { selectedInput: true });
     const result = graph.collect(count, "count");
     const rows = new Map([[source, input(1)]]);
     const request = graph.settle({ sources: rows }).work.get(count).start;
@@ -502,6 +502,27 @@ test("a stopped runner fails its branch without stranding the queue or blocking 
         status: "failed",
         error: fatal,
     });
+});
+
+test("a private deferred source cannot leak to existing or newly attached consumers", () => {
+    const graph = new Graph();
+    const source = graph.source("window");
+    const other = graph.source("other");
+    /** @type {import("./graph.js").Operator} */
+    const op = { name: "identity", run: (table) => table };
+    const output = graph.transform(source, op);
+    const lookup = () =>
+        graph.transform(other, op, { sides: { lookup: source } });
+    const existing = lookup();
+    const place = () => graph.defer(output, output, { exclusiveSource: true });
+    expect(place).toThrow(/private deferred source/);
+    graph.dispose([existing]);
+    place();
+    expect(lookup).toThrow(/private deferred source/);
+    expect(() => graph.collect(source, "raw")).toThrow(
+        /private deferred source/
+    );
+    graph.collect(output, "public");
 });
 
 test("a deferred batch captures scoped parameters and rejects obsolete lookup results", () => {
@@ -681,7 +702,8 @@ test.each([true, false])(
         const filter = graph.transform(bin, op);
         const count = graph.transform(filter, op);
         const upstream = () => graph.defer(bin, filter);
-        const downstream = () => graph.defer(count, count, true);
+        const downstream = () =>
+            graph.defer(count, count, { selectedInput: true });
         if (upstreamFirst) {
             upstream();
             expect(downstream).toThrow(/unexported/);

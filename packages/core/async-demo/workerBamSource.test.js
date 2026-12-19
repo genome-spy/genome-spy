@@ -3,8 +3,8 @@ import { createHeadlessEngine } from "../src/genomeSpy/headlessBootstrap.js";
 import { packRows } from "../src/data/columnar/fromRows.js";
 import { registerWorkerBam } from "./workerBamSource.js";
 
-/** @typedef {import("./workerBamSource.js").Request} Request */
-/** @typedef {import("./workerBamSource.js").Reply} Reply */
+/** @typedef {import("./workerSession.js").Request} Request */
+/** @typedef {import("./workerSession.js").Reply} Reply */
 
 // Control the worker replies while running native descriptor resolution,
 // coverage and readout publication from an unmodified BAM declaration.

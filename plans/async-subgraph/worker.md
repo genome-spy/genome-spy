@@ -138,6 +138,12 @@ and a graph-local revision. Avoid an Arrow dependency or a row round trip.
 
 ## Move BAM acquisition through the same boundary
 
+[Checkpoint 3d.4b](journal.md#checkpoint-3d4b-keep-bam-in-the-graph-worker)
+uses the existing source acceptance point. The combined source and output
+commit in steps 3 and 4 below remains an alternative if reloading an already
+replaced window proves costly. A reversal before source acceptance reuses
+the accepted window. A reversal after that point can trigger a read.
+
 [SingleAxisLazySource](../../packages/core/src/data/sources/lazy/singleAxisLazySource.js)
 and
 [IntervalUrlSource](../../packages/core/src/data/sources/lazy/intervalUrlSource.js)

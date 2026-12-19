@@ -13,18 +13,43 @@ const readers = new Map();
 /** @type {Map<number, AbortController>} */
 const windows = new Map();
 
-/** @param {import("./workerBamSource.js").Reply} reply */
+/** @param {import("./workerSession.js").Reply} reply */
 function send(reply) {
     globalThis.postMessage(reply);
 }
 
-/** @param {MessageEvent<import("./workerBamSource.js").Request>} event */
-globalThis.onmessage = async ({ data }) => {
+/** @typedef {{id:number,block:import("../src/data/columnar/block.js").Block}} Window */
+/** @type {Window | undefined} */
+let candidate;
+/** @type {Window | undefined} */
+let accepted;
+
+/** @param {number} id @returns {import("../src/data/columnar/block.js").Table} */
+export function residentTable(id) {
+    if (accepted?.id !== id) throw Error("Unknown resident BAM window.");
+    return [{ key: null, blocks: [accepted.block] }];
+}
+
+/** @param {Exclude<import("./workerSession.js").Request, {type:"compute"}>} data */
+export function handleBam(data) {
     const { id } = data;
     if (data.type === "abort") {
         windows.get(id)?.abort();
+        if (candidate?.id === id) candidate = undefined;
         return;
     }
+    if (data.type === "accept") {
+        if (id && candidate?.id !== id) throw Error("Missing BAM candidate.");
+        accepted = id ? candidate : { id, block: packBamReads([], [], true) };
+        candidate = undefined;
+        return;
+    }
+    void load(data);
+}
+
+/** @param {Extract<import("./workerSession.js").Request, {type:"read" | "open"}>} data */
+async function load(data) {
+    const { id } = data;
     try {
         if (data.type === "open") {
             // Decompress in this worker, without spawning a nested pool.
@@ -38,11 +63,12 @@ globalThis.onmessage = async ({ data }) => {
         }
         if (data.type !== "read") throw Error("Unknown BAM worker request.");
 
+        candidate = undefined;
         const controller = new globalThis.AbortController();
         windows.set(id, controller);
         const { signal } = controller;
         const read = readers.get(data.key);
-        /** @type {import("./workerBamSource.js").Progress["onProgress"]} */
+        /** @type {import("./workerSession.js").Progress["onProgress"]} */
         const progress = (bytes, total) =>
             send({ type: "progress", id, bytes, total });
         const chunks = await Promise.all(
@@ -61,6 +87,11 @@ globalThis.onmessage = async ({ data }) => {
             true,
             (field) => data.fields?.includes(field) ?? true
         );
+        if (data.resident) {
+            candidate = { id, block };
+            send({ type: "done", id });
+            return;
+        }
         // Keep the native column shape, but remove function-valued decoders.
         for (const column of Object.values(block.columns)) {
             if (isLazyStringColumn(column)) materializeStringBacking(column);
@@ -72,7 +103,4 @@ globalThis.onmessage = async ({ data }) => {
     } finally {
         windows.delete(id);
     }
-};
-globalThis.onmessageerror = () => {
-    throw Error("Cannot read BAM worker request.");
-};
+}

@@ -769,3 +769,70 @@ still selects the span, operators and output fields. Before adding a public
 API, try keeping BAM with the graph worker in 3d.4b. Preserve the accepted
 window across cancellation and carry file identity and coverage separately
 so publication no longer depends on a raw host copy.
+
+## Checkpoint 3d.4b. Keep BAM in the graph worker
+
+2026-12-19 · [Resident BAM](http://127.0.0.1:5182/region.html?local&resident) ·
+[WebGPU](http://127.0.0.1:5182/region.html?local&resident&webgpu) ·
+[Two workers](http://127.0.0.1:5182/region.html?local&full) ·
+[Synchronous control](http://127.0.0.1:5182/region.html?local&sync)
+
+**Try it.** Start the lab with the [checkpoint 1 command](async-subgraph-plan.md#checkpoint-1-brush-while-a-worker-counts).
+Set Reply delay to zero. Step 10 kb right and back, then change MAPQ.
+The timing line switches from Window reference to Parameters only. Hover
+over read blocks. Compare Resident BAM with Full graph in the selector.
+
+**Placement.** The source owns one worker session. It opens the BAM, reads
+the requested interval, packs the block and retains the lazy string decoders
+alongside the bound graph. The worker stages a candidate and acknowledges
+the read with an ID. Only the host's native publishInterval accepts it.
+Acceptance and computation use the same ordered channel. The worker checks
+the key before installing a new input. A missing key stops the session so a
+later filter cannot accidentally run against an older window.
+
+The host graph receives a private one-row window reference with the native
+file and coverage. Exclusive placement rejects both initial and later raw
+consumers. Local consumers of exported tables still work. The original
+two-worker placement remains available for graphs with local read tracks.
+The shared worker entry loads both reader and graph modules in each lab
+worker. Ordinary Core imports neither.
+
+**Cancellation.** Keep source acceptance separate from output publication.
+The source owns coverage and the graph owns the displayed batch and its
+freshness. Withhold the read acknowledgement for B, reverse to A, then
+deliver B. A kept its coverage and snapshot revision. Repeat with the
+host paused after the read acknowledgement but before publication. In both
+cases the host sent an abort, and filtering A succeeded without another read.
+Once B was accepted, returning to A during a delayed compute reply requested
+A again. The late B reply did not replace the display. This is the cost of
+retaining native source scheduling instead of a joint commit protocol.
+
+**Checks.** All ten projected outputs matched synchronous Core in Chrome
+WebGL and WebGPU for the initial window, soft clips and quality filters,
+zoom, pan and an empty filter. Read tooltips showed the same read in both
+renderers and changed after MAPQ filtering. Rapid changes converged. The
+mode selector switched between one and two workers. An injected unknown
+key failed the region. Disposing during a delayed reply closed the worker.
+Headless tests cover exclusive placement, cancellation, replacement and the
+empty window for a skipped descriptor.
+
+**Cost.** The initial trace showed open, read, accept and compute. No raw
+block crossed the boundary in either direction. Ten projections still
+returned 13,637,424 bytes of typed buffers plus labels and metadata. The
+reader holds one accepted window and at most one candidate. A retained
+graph may also hold a previously installed input until it runs again or
+the session closes.
+
+Repeat the 3d.3 WebGL pan exercise in the same Chrome session with both
+placements. Each row represents twelve steps after warmup. Times are in ms.
+
+| Placement | Median longest frame gap per step | Worst gap | Median time to observe Current |
+| --- | ---: | ---: | ---: |
+| Resident BAM | 47.5 | 63.9 | 161.6 |
+| Separate reader and graph workers | 49.5 | 59.9 | 160.3 |
+
+**Decision.** The raw round trip can be removed without changing viewport
+scheduling or the renderer. These runs show no clear interaction speedup.
+The host still unpacks projected columns, generates coordinates and picking
+IDs, builds buffers and renders. Review the private window reference and
+the application-specific projection before choosing a distribution API.

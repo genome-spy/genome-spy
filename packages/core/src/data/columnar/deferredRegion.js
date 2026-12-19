@@ -7,8 +7,15 @@
  * @param {ReadonlyMap<symbol, {input: symbol}>} collectors
  * @param {symbol} first
  * @param {readonly symbol[]} outputs
+ * @param {boolean} exclusiveSource
  */
-export function planRegion(relations, collectors, first, outputs) {
+export function planRegion(
+    relations,
+    collectors,
+    first,
+    outputs,
+    exclusiveSource
+) {
     if (!outputs.length || new Set(outputs).size !== outputs.length)
         throw new Error("Expected distinct deferred outputs.");
 
@@ -35,22 +42,28 @@ export function planRegion(relations, collectors, first, outputs) {
         }
     }
 
+    const primary = members.get(first).primary;
+    if (exclusiveSource && relations.get(primary).kind !== "source")
+        throw Error("Expected a direct source for exclusive placement.");
+
     /** @param {symbol} handle */
     function check(handle) {
+        if (exclusiveSource && handle === primary)
+            throw Error("Cannot consume a private deferred source.");
         if (members.has(handle) && !outputs.includes(handle))
             throw new Error("Cannot consume an unexported deferred relation.");
     }
     for (const [handle, node] of relations) {
-        if (node.kind === "source" || members.has(handle)) continue;
+        if (node.kind === "source") continue;
+        for (const [, input] of node.sides) check(input);
+        if (members.has(handle)) continue;
         check(node.primary);
         // A selected input also reads the table backing its row indices.
         if (node.boundary) check(node.boundary.base);
-        for (const [, input] of node.sides) check(input);
     }
     for (const { input } of collectors.values()) check(input);
     // Relations are inserted after their inputs. Assign portable slots once,
     // preserving handle identity even across views with identical local names.
-    const primary = members.get(first).primary;
     const slots = new Map([[primary, 0]]);
     /** @type {Map<symbol, number>} */
     const parameters = new Map();

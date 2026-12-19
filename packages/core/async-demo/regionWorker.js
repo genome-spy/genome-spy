@@ -1,3 +1,4 @@
+import { handleBam, residentTable } from "./readerWorker.js";
 import { buildRunner } from "./region.js";
 import { createPileupOperator } from "./pileupOperator.js";
 import { packRegion } from "./pileupColumns.js";
@@ -7,16 +8,25 @@ let compute;
 /** @type {string[][] | undefined} */
 let fields;
 
-/** @param {MessageEvent<import("./regionClient.js").Job>} event */
-globalThis.onmessage = ({ data }) => {
+/** @param {MessageEvent<import("./workerSession.js").Request>} event */
+globalThis.onmessage = ({ data: request }) => {
+    if (request.type !== "compute") {
+        void handleBam(request);
+        return;
+    }
+    const { id, job: data } = request;
     if (data.recipe) {
         compute = buildRunner(data.recipe, createPileupOperator);
         fields = data.fields;
     }
+    // A missing input is a protocol failure. Never retry a filter against
+    // whichever window happened to be installed in the graph previously.
+    const table =
+        data.windowId === undefined ? data.table : residentTable(data.windowId);
     const start = globalThis.performance.now();
     let replyData;
     try {
-        const snapshots = compute(data.table, data.values, data.sides);
+        const snapshots = compute(table, data.values, data.sides);
         replyData = packRegion(snapshots, fields);
     } catch (error) {
         replyData = {
@@ -27,7 +37,10 @@ globalThis.onmessage = ({ data }) => {
     const { message, transfer } = replyData;
     const ms = globalThis.performance.now() - start;
     const reply = () =>
-        globalThis.postMessage({ ...message, ms }, { transfer });
+        globalThis.postMessage(
+            { type: "done", id, result: { ...message, ms } },
+            { transfer }
+        );
     if (data.delay) globalThis.setTimeout(reply, data.delay);
     else reply();
 };

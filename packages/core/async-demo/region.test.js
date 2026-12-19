@@ -10,6 +10,7 @@ import {
     isSubtreeLazyReady,
 } from "../src/view/dataReadiness.js";
 import { buildRunner, cigarRegion, delayRegion } from "./region.js";
+import { handleBam, residentTable } from "./readerWorker.js";
 import { placeRegion } from "./regionClient.js";
 import {
     isLazyStringColumn,
@@ -86,7 +87,13 @@ async function setup(mode = "delayed") {
         onDataFlowBuilt() {
             const binding = context.columnarBinding;
             if (mode === "worker" || mode === "full")
-                placeRegion(binding, () => 0, report, vi.fn(), mode === "full");
+                placeRegion(
+                    binding,
+                    () => 0,
+                    report,
+                    vi.fn(),
+                    mode === "full" ? "full" : "summary"
+                );
             else if (mode === "delayed")
                 delayRegion(binding, cigarRegion(binding), wait, report);
         },
@@ -134,11 +141,53 @@ async function setup(mode = "delayed") {
     };
 }
 
+test("a resident BAM read stays private and cancellable until source acceptance", async () => {
+    onTestFinished(() => {
+        vi.unstubAllGlobals();
+    });
+    /** @param {Extract<import("./workerSession.js").Request, {type:"open"|"read"}>} request */
+    async function send(request) {
+        const reply = Promise.withResolvers();
+        vi.stubGlobal("postMessage", reply.resolve);
+        handleBam(request);
+        // No raw block travels with the acknowledgement.
+        expect(await reply.promise).toEqual({ type: "done", id: request.id });
+    }
+    await send({ type: "open", id: 1, url: "reads.bam", genomeHasChr: true });
+    /** @param {number} id */
+    const read = (id) =>
+        send({
+            type: "read",
+            id,
+            key: 1,
+            resident: true,
+            tags: [],
+            intervals: [
+                { chrom: "chr6", startPos: id * 100, endPos: id * 100 + 50 },
+            ],
+        });
+    await read(2);
+    handleBam({ type: "accept", id: 2 });
+    const first = residentTable(2)[0].blocks[0];
+    expect(isLazyStringColumn(first.columns.seq)).toBe(true);
+    await read(3);
+    handleBam({ type: "abort", id: 3 });
+    expect(residentTable(2)[0].blocks[0]).toBe(first);
+    expect(() => handleBam({ type: "accept", id: 3 })).toThrow(/candidate/);
+    await read(4);
+    handleBam({ type: "accept", id: 4 });
+    expect(() => residentTable(2)).toThrow(/Unknown/);
+    expect(residentTable(4)[0].blocks[0].columns.start[0]).toBe(400);
+    // A skipped descriptor is a successful empty publication.
+    handleBam({ type: "accept", id: 0 });
+    expect(residentTable(0)[0].blocks[0].length).toBe(0);
+});
+
 test.each(/** @type {const} */ (["worker", "full"]))(
     "%s reuses input for a cutoff and applies the latest MAPQ",
     async (mode) => {
         // Exercise both structured clone boundaries with a controlled reply time.
-        /** @type {() => void} */
+        /** @type {() => Promise<void>} */
         let reply;
 
         let installations = 0;
@@ -155,8 +204,8 @@ test.each(/** @type {const} */ (["worker", "full"]))(
                 onmessage;
                 terminate() {}
 
-                /** @param {import("./regionClient.js").Job} job */
-                postMessage(job) {
+                /** @param {Extract<import("./workerSession.js").Request, {type:"compute"}>} request */
+                postMessage({ id, job }) {
                     // Match the reader worker's cloneable strings for full placement.
                     if (job.table && mode === "full")
                         for (const column of Object.values(
@@ -177,7 +226,12 @@ test.each(/** @type {const} */ (["worker", "full"]))(
                     const data = globalThis.structuredClone(message, {
                         transfer,
                     });
-                    reply = () => this.onmessage({ data });
+                    reply = async () => {
+                        this.onmessage({
+                            data: { id, type: "done", result: data },
+                        });
+                        await Promise.resolve();
+                    };
                 }
             }
         );
@@ -189,17 +243,17 @@ test.each(/** @type {const} */ (["worker", "full"]))(
         const placed = await setup(mode);
         for (const { source, scale } of [sync, placed])
             await source.requestInterval(scale.getDomain());
-        reply();
+        await reply();
         expect(placed.rows()).toEqual(sync.rows());
 
         placed.view.paramRuntime.setValue("width", 100);
-        reply();
+        await reply();
         expect(placed.events.getItemCount()).toBe(1);
         expect(inputs).toBe(1);
 
         placed.view.paramRuntime.setValue("minMapq", 55);
         expect(placed.events.getItemCount()).toBe(1);
-        reply();
+        await reply();
         expect(placed.rows()).toEqual([[], []]);
         expect(placed.events.isPublicationReady()).toBe(true);
         expect(installations).toBe(1);

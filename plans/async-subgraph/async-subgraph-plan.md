@@ -9,7 +9,7 @@ expensive transform, a branch, or a pipeline spanning several views. Ordinary
 operators stay synchronous. Placement is optional and the same specification
 must also work entirely on the main thread.
 
-**Pause after checkpoint 3d.4a for a hands-on review.** Each checkpoint ends with a
+**Pause after checkpoint 3d.4b for a hands-on review.** Each checkpoint ends with a
 working browser demo, a launch command and URL, a short exercise and a
 reviewable diff. Walk through the code and the demo together before deciding
 whether to continue, revise the design or stop. Revisit the remaining
@@ -705,7 +705,25 @@ to remove the raw block round trip for a fully remote graph. Keep native
 viewport demand and an accepted window usable through cancellation. Preserve
 3d.3 for local raw consumers. Verify A → B → A, cleanup, replacement,
 projection, picking and parity with 3d.4a before deciding on a wider API.
-Record evidence and limitations. Tentative commit
+Try [resident BAM](http://127.0.0.1:5182/region.html?local&resident)
+against [two workers](http://127.0.0.1:5182/region.html?local&full).
+
+- Keep the 3d.4a split between source acceptance and graph publication.
+  [IntervalUrlSource](../../packages/core/src/data/sources/lazy/intervalUrlSource.js)
+  remains the sole owner of viewport coverage and cancellation. A reversal
+  before acceptance reuses A. After B is accepted the host may load A again,
+  even during B's computation. This intentionally relaxes the combined
+  acceptance proposal in worker.md. Use native graph readiness for the marks.
+- Share one ordered worker session between the source and region in the lab.
+  Keep one accepted block and at most one candidate. Promote a candidate only
+  in publishInterval. Retain the last accepted block through cancellation.
+  Keep the lazy string decoders in the worker.
+- Publish a private window reference with the native file and coverage.
+  Guard the direct source against local consumers, including later additions.
+  The lab selects this placement explicitly. Keep the existing placements,
+  projection limits and renderer path. No new public API or grammar.
+
+**Stop for review.** Record evidence and limitations. Tentative commit
 `chore(core): retain packed BAM input with its worker graph`.
 
 ## Checkpoint 4. Try the packaged embed

@@ -17,26 +17,19 @@ const local = url.searchParams.has("local");
 el("icon").setAttribute("src", icon);
 document.querySelector('link[rel="icon"]').setAttribute("href", favIcon);
 source.value = local ? "local" : "public";
-mode.value =
-    ["sync", "delayed", "full", "reader"].find((key) =>
-        url.searchParams.has(key)
-    ) ?? "worker";
-const full = mode.value === "full";
+const modes = ["sync", "delayed", "resident", "full", "reader"];
+mode.value = modes.find((key) => url.searchParams.has(key)) ?? "worker";
+const resident = mode.value === "resident";
+const full = resident || mode.value === "full";
 delay.disabled = mode.value === "sync";
 delay.oninput = () => {
     el("ms").textContent = delay.value + " ms";
 };
 source.onchange = mode.onchange = () => {
-    for (const [key, enabled] of Object.entries({
-        local: source.value === "local",
-        full: mode.value === "full",
-        reader: mode.value === "reader",
-        sync: mode.value === "sync",
-        delayed: mode.value === "delayed",
-    })) {
-        if (enabled) url.searchParams.set(key, "");
-        else url.searchParams.delete(key);
-    }
+    if (source.value === "local") url.searchParams.set("local", "");
+    else url.searchParams.delete("local");
+    for (const key of modes) url.searchParams.delete(key);
+    if (mode.value !== "worker") url.searchParams.set(mode.value, "");
     location.href = url.href;
 };
 
@@ -59,12 +52,14 @@ class RegionDemo extends GenomeSpy {
                     report,
                     (sentTable, postMs, computeMs) => {
                         const input = sentTable
-                            ? "Input columns"
+                            ? resident
+                                ? "Window reference"
+                                : "Input columns"
                             : "Parameters only";
                         el("timings").textContent =
                             `${input} · Host send ${postMs.toFixed(2)} ms · Worker compute ${computeMs.toFixed(1)} ms`;
                     },
-                    full
+                    resident ? "resident" : full ? "full" : "summary"
                 );
             } else if (mode.value === "delayed")
                 delayRegion(
@@ -88,8 +83,9 @@ if (full) {
             /** @type {unknown} */ (spec)
         )
     );
-    el("intro").textContent =
-        "The entire pileup updates together. Pan or change mapping quality to see the last complete result while the worker runs.";
+    el("intro").textContent = resident
+        ? "One worker loads BAM and runs the pileup. The previous result stays visible while the next one is computed."
+        : "The entire pileup updates together. Pan or change mapping quality to see the last complete result while the worker runs.";
 }
 if (local) {
     spec.data.lazy.url = new URL(

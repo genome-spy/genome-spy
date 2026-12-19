@@ -1,13 +1,11 @@
-/* global Worker, URL, document */
+/* global URL, document */
+import { createSession } from "./workerSession.js";
 import { BamWindowSource } from "../src/data/sources/lazy/bamSource.js";
 import { registerLazyDataSource } from "../src/data/sources/lazy/lazyDataSourceRegistry.js";
 
 /** @typedef {import("../src/data/columnar/block.js").Block} Block */
 /** @typedef {import("../src/data/sources/lazy/intervalUrlSource.js").WindowProgress} Progress */
 /** @typedef {import("../src/spec/data.js").BamData} BamData */
-/** @typedef {{type:"open", url:string, indexUrl?:string, genomeHasChr:boolean} | {type:"read", key:number, intervals:import("../src/genome/genome.js").DiscreteChromosomeInterval[], tags:[string,string][], fields?:readonly string[]}} Command */
-/** @typedef {{id:number} & (Command | {type:"abort"})} Request */
-/** @typedef {{id:number} & ({type:"progress", bytes:number, total?:number} | {type:"done", block?:Block} | {type:"failed", error:unknown})} Reply */
 
 /** Register only while building this lab's native pileup. */
 export function registerWorkerBam() {
@@ -18,8 +16,15 @@ export function registerWorkerBam() {
     );
 }
 
-/** @extends {BamWindowSource<number, Block>} */
+/** @extends {BamWindowSource<number, Block | number | []>} */
 export class WorkerBamSource extends BamWindowSource {
+    // Enabled by the lab only after exclusive placement succeeds.
+    resident = false;
+
+    get session() {
+        return (this.#session ??= createSession());
+    }
+
     /** @param {BamData} params @param {import("../src/view/view.js").default} view */
     constructor(params, view) {
         if (params.metadataParam !== undefined)
@@ -28,7 +33,7 @@ export class WorkerBamSource extends BamWindowSource {
         this.setupUrlLoading({
             singleUrl: true,
             loadsIndex: true,
-            loadModules: async () => (this.#session ??= createSession()),
+            loadModules: async () => this.session,
             createHandle: async (descriptor, session) => {
                 const { id } = await session.request({
                     type: "open",
@@ -60,9 +65,10 @@ export class WorkerBamSource extends BamWindowSource {
     async loadWindow(interval, [key], signal, progress) {
         if (!this.acceptColumnBlock)
             throw Error("Expected a columnar BAM consumer.");
-        const { block } = await this.#session.request(
+        const { id, block } = await this.session.request(
             {
                 type: "read",
+                resident: this.resident,
                 key,
                 intervals:
                     this.genome.continuousToDiscreteChromosomeIntervals(
@@ -75,72 +81,30 @@ export class WorkerBamSource extends BamWindowSource {
             progress
         );
         await progress.beginProcessing();
-        return { interval, data: block };
+        return { interval, data: this.resident ? id : block };
     }
-}
 
-// Descriptor opens survive a pan. Each read belongs to one abortable window.
-function createSession() {
-    const worker = new Worker(new URL("./readerWorker.js", import.meta.url), {
-        type: "module",
-    });
-    let sequence = 0;
-    /** @type {Map<number, {result:PromiseWithResolvers<Extract<Reply, {type:"done"}>>, progress?:Progress}>} */
-    const pending = new Map();
-    /** @type {Error | undefined} */
-    let failure;
-
-    /** @param {Command} command @param {AbortSignal} [signal] @param {Progress} [progress] */
-    async function request(command, signal, progress) {
-        if (failure) throw failure;
-        const id = ++sequence;
-        /** @type {PromiseWithResolvers<Extract<Reply, {type:"done"}>>} */
-        const result = Promise.withResolvers();
-        const abort = () => {
-            result.reject(signal.reason);
-            worker.postMessage({ type: "abort", id });
-        };
-        pending.set(id, { result, progress });
-        signal?.addEventListener("abort", abort);
-        try {
-            worker.postMessage({ id, ...command });
-            return await result.promise;
-        } finally {
-            pending.delete(id);
-            signal?.removeEventListener("abort", abort);
+    /** The native loader calls this only after checking the abort signal.
+     * Publish one window reference under the normal file and coverage.
+     * @param {Block | number | []} data
+     * @param {number[]} interval
+     */
+    publishInterval(data, interval) {
+        if (!this.resident) {
+            this.publishData(/** @type {Block | []} */ (data), interval);
+            return;
         }
+        // Zero represents a skipped descriptor. Read IDs start at one.
+        const windowId = typeof data === "number" ? data : 0;
+        this.session.accept(windowId);
+        this.publishData(
+            { length: 1, columns: { windowId: [windowId] } },
+            interval
+        );
     }
 
-    /** @param {MessageEvent<Reply>} event */
-    worker.onmessage = ({ data }) => {
-        const job = pending.get(data.id);
-        if (!job) return;
-        switch (data.type) {
-            case "progress":
-                job.progress.onProgress(data.bytes, data.total);
-                break;
-            case "done":
-                job.result.resolve(data);
-                break;
-            case "failed":
-                job.result.reject(data.error);
-                break;
-            default:
-                close(Error("Unknown BAM worker reply."));
-        }
-    };
-    worker.onerror = (event) => {
-        event.preventDefault();
-        close(Error(event.message || "BAM worker stopped."));
-    };
-    worker.onmessageerror = () => close(Error("Cannot read BAM worker reply."));
-
-    /** @param {Error} error */
-    function close(error) {
-        failure = error;
-        worker.terminate();
-        for (const { result } of pending.values()) result.reject(error);
-        pending.clear();
+    invalidateData() {
+        super.invalidateData();
+        if (this.resident) this.#session?.accept(0);
     }
-    return { request, close };
 }

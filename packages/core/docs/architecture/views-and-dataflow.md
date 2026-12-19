@@ -191,6 +191,14 @@ allows intermediate results while the latest request waits. The demo chooses
 the span, rebuilds supported operators from their specs and projects columns
 for the marks. Core still owns source demand, publication and picking.
 
+For resident BAM, the lab requests exclusive use of a direct source. Graph
+rejects existing or newly attached consumers of the raw input, including side
+lookups. Only the deferred region may interpret the private source's window
+reference. Consumers can still attach to its exported results. The source
+and graph share one worker session. The source accepts a loaded window
+before the region computes its outputs, so viewport coverage and readout
+freshness remain separate checks.
+
 ## Scale domain ownership
 
 `DomainRuntime` owns the displayed domain, reset target, initial reference,
