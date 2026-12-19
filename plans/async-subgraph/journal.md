@@ -1511,3 +1511,51 @@ launch in Chrome returned [0.5, 1] both locally and with a real worker.
 The 466 focused tests, Core and lab types, App types and lint passed.
 Sample merging and coverage remain local. The embedding guide describes
 where to place a worker in the summary.
+
+## Checkpoint 5d. What actually crosses the boundary
+
+[Export probe](../../packages/core/async-demo/exportCosts.js) in headless
+Chrome 159 on this Mac, with a real Core module worker. Run in the console
+of an idle async demo served by Vite.
+
+```js
+const { measureExports } = await import("./exportCosts.js");
+for (const typed of [false, true]) {
+    for (const scenario of ["count", "unused", "unchanged", "selection"]) {
+        console.log(await measureExports(scenario, 200000, 100, typed));
+    }
+}
+```
+
+Ten warm-ups, then 100 serial changes alternating between two rows and one
+row from a resident 200,000-row column. The probe checks every result.
+Times are mean microseconds per update in one run. The two byte columns
+describe the last reply. Buffer counts include shared backing storage once
+and exclude ordinary arrays and object overhead.
+
+| Column | Output | Buffer bytes | Transferred bytes | Worker | Read event.data | Publish | Total | Local clone |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Array | Count | 0 | 0 | 152 | 1 | 12 | 197 | 2 |
+| Array | + unused publish | 800,000 | 0 | 148 | 4,397 | 9 | 8,474 | 8,334 |
+| Array | + unchanged sibling | 0 | 0 | 132 | 4,276 | 607 | 8,733 | 8,020 |
+| Array | Selection only | 4 | 4 | 132 | 2 | 41 | 212 | 1 |
+| Float64 | Count | 0 | 0 | 234 | 2 | 8 | 275 | <1 |
+| Float64 | + unused publish | 2,400,000 | 0 | 231 | 171 | 6 | 755 | 415 |
+| Float64 | + unchanged sibling | 1,600,000 | 0 | 237 | 135 | 573 | 1,060 | 235 |
+| Float64 | Selection only | 4 | 4 | 221 | 2 | 43 | 289 | 1 |
+
+Total covers parameter change through strict readiness and reading the
+count, excluding drawing. Publish times the synchronous Core reply handler.
+Reading the message measures the work Chrome does on access. A separate
+`structuredClone` of the final outcome estimates copying cost. It is
+outside the total and does not isolate the browser's wire serialization.
+
+One selected row can retain the whole column and an 800,000-byte index
+buffer. A standalone filter instead transfers compact indices. The unchanged
+full-table sibling notified its local collector 100 times in both runs.
+These are real costs even when the explicit transfer count is zero.
+
+Prefer small summaries at the boundary. Keep named leaves available to
+future readers for now. If larger results matter, try skipping unchanged
+exports while preserving the previous local snapshot, then compare projection
+or compaction costs. There is no evidence here for a new transport or pool.
