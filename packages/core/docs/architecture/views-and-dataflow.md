@@ -154,8 +154,9 @@ operations and final collectors remain local.
 The [table client](../../src/data/worker/tableClient.js) creates one worker
 on first dispatch using the embedder's factory or the ES bundle default.
 The view that explicitly requested it owns disposal. Moves preserve the
-handles. New local or worker consumers can attach to already exported
-tables. Extending an installed region or removing only part of one fails.
+handles. New local or worker consumers can attach to existing exports
+or a table named by `publish` within the region. Extending an installed
+region or removing only part of one fails.
 The lab still uses the internal endpoint API for partial pipelines and
 `onViewsBound` for the editable histograms.
 
@@ -187,11 +188,19 @@ producers because consumers can read the last value while a producer is pending.
 This check covers deferred work only. Debounced replays retain their existing
 semantics.
 
-A deferred region can have multiple exports. The first export identifies the
-shared request. Graph pulls current inputs once for all exports. One
-`DeferredWork` per region owns the active request, latest demand, reply and
-last displayable batch. It can receive a completion even while demand is
-suspended. Graph installs all exports together when demand resumes.
+A deferred region has fixed output slots. The first slot identifies the
+shared request even if that slot is inactive. Ordinary outputs start
+active. Named outputs start inactive, including names used only inside
+the region. When a new readout attaches, the graph walks its scheduling
+dependencies and activates all named slots it reaches. This includes
+both inputs of a local lookup and the primary input of a nested worker.
+
+`DeferredWork` captures the active slot order with the inputs. Appending
+a slot schedules a new request even if the data is unchanged. The worker
+adds the corresponding collector to its retained graph. That subscription
+lasts until disposal. A reply is mapped using the slots requested when
+its job began, so an older job can advance existing readers while the new
+reader waits. A suspended region can hold a reply until demand resumes.
 
 Each export carries a table or the error and recipe slot of its failing
 transform. The host resolves the slot to the original graph handle. A failed

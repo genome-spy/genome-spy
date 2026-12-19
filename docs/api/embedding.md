@@ -111,10 +111,12 @@ Use cloneable data and expressions that do not depend on live scales.
 Loading, axes, picking and rendering stay local. Core reports unsupported
 placement or a missing worker factory.
 
-Prefer workers that return small summaries. A table shared with a local
-view is copied back to the main thread. An unused `publish` at the end of
-a branch can also return entire columns, even when a filter selects only
-a few rows. A change in one branch can resend the other branches' results.
+Prefer workers that return small summaries. A `publish` transform names a
+table inside the worker. GenomeSpy starts copying that table back only
+when a local view or another worker needs it. The worker keeps sending
+the table on subsequent updates, even after the last reader is removed.
+A filtered table can still contain entire backing columns, and a change
+in one branch can resend the other branches' results.
 
 In GenomeSpy App, keep sample merging on the main thread. You can place
 a worker on a child layer inside an `aggregateSamples` summary. Its formulas
@@ -138,9 +140,10 @@ been applied if its data is still being computed.
 
 Worker membership is fixed after initialization. For a transform added later
 by insertion or first shown after being hidden, specify `"main"` or start a
-new worker on an existing output. You can attach a reader to an exported
-table. A named table consumed only inside a worker may be internal and
-unavailable to later readers. Remove the worker's transforms together.
+new worker on an existing output. A reader can also use a table named by
+`publish` inside the worker, even if it had no external readers at startup.
+The first such reader waits for the worker to return that table. Remove
+the worker's transforms together.
 
 ## API object
 

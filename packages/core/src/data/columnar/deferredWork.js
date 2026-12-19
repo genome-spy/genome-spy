@@ -21,25 +21,35 @@ export default class DeferredWork {
     /** @type {Result[]} */
     #results;
 
+    /** Immutable request order. Undefined selects every output in recipe order.
+     * @type {readonly number[] | undefined} */
+    #outputIndices;
+
     stopped = false;
 
-    /**
-     * @param {symbol} primary
-     * @param {symbol} base Backing data for a selection, otherwise the primary input.
-     * @param {symbol[]} parameters
-     * @param {symbol[]} sides
-     * @param {readonly symbol[]} outputs
-     * @param {symbol[]} steps Handles in recipe order, starting at slot one.
-     */
-    constructor(primary, base, parameters, sides, outputs, steps) {
-        this.primary = primary;
-        this.base = base;
-        this.parameters = parameters;
-        this.sides = sides;
-        this.outputs = outputs;
-        this.output = outputs[0];
-        this.steps = steps;
-        this.#results = outputs.map(() => pending);
+    /** @param {ReturnType<typeof import("./deferredRegion.js").planRegion>} plan */
+    constructor(plan) {
+        this.primary = plan.primary;
+        this.base = plan.selectionBase ?? plan.primary;
+        this.parameters = plan.parameters;
+        this.sides = plan.sides;
+        this.outputs = plan.outputs;
+        // The first eligible slot identifies the region even while inactive.
+        this.output = plan.outputs[0];
+        this.steps = plan.steps.map((step) => step.handle);
+        this.#results = this.outputs.map(() => pending);
+        this.#outputIndices = plan.outputIndices;
+    }
+
+    /** Append once. Running jobs keep their original result mapping.
+     * @param {symbol} handle */
+    activate(handle) {
+        if (!this.#outputIndices) return;
+        const index = this.outputs.indexOf(handle);
+        if (index < 0)
+            throw new Error("Cannot activate an unexported relation.");
+        if (!this.#outputIndices.includes(index))
+            this.#outputIndices = [...this.#outputIndices, index];
     }
 
     get pendingInput() {
@@ -94,6 +104,7 @@ export default class DeferredWork {
         } else if (
             latest?.input !== input ||
             latest.base !== base ||
+            latest.outputIndices !== this.#outputIndices ||
             sides.some((side, i) => side !== latest.sides[i]) ||
             this.parameters.some(
                 (handle, i) => parameters.get(handle) !== latest.parameters[i]
@@ -103,6 +114,7 @@ export default class DeferredWork {
                 input,
                 base,
                 sides,
+                outputIndices: this.#outputIndices,
                 parameters: this.parameters.map((handle) =>
                     parameters.get(handle)
                 ),
@@ -148,7 +160,8 @@ export default class DeferredWork {
 
         const results = reply.status === "batch" ? reply.results : [reply];
         if (
-            results.length !== this.outputs.length ||
+            results.length !==
+                (request.outputIndices?.length ?? this.outputs.length) ||
             results.some(
                 (r) => r.status === "failed" && !this.steps[r.step - 1]
             )
@@ -164,13 +177,17 @@ export default class DeferredWork {
             return;
         }
 
-        this.#results = results.map((result, i) => {
-            if (result.status === "ready") return { ...result, revision };
-            // A newer parameter can supersede an error without suppressing
-            // progress in an independent branch of the same invocation.
-            return request === next
-                ? failed(this.steps[result.step - 1], result.error, revision)
-                : this.#results[i];
-        });
+        for (const [i, result] of results.entries()) {
+            const index = request.outputIndices?.[i] ?? i;
+            // An older request may still advance its successful outputs.
+            if (result.status === "ready")
+                this.#results[index] = { ...result, revision };
+            else if (request === next)
+                this.#results[index] = failed(
+                    this.steps[result.step - 1],
+                    result.error,
+                    revision
+                );
+        }
     }
 }

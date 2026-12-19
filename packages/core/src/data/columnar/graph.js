@@ -22,7 +22,7 @@ import { snapshot } from "./collector.js";
 /** @typedef {{status: "ready", table: Table} | {status: "failed", error: unknown} | typeof pending} SourceUpdate */
 /** @typedef {Readonly<{status: "ready", snapshot: Snapshot}> | Failure | typeof pending} CollectorState */
 /** @typedef {Readonly<{publication: PublishedValue} & ({status: "ready"} | Failure | typeof pending)>} ValueState */
-/** @typedef {Readonly<{input: Publication, base: Publication, parameters: readonly ParameterValue[], sides: readonly Publication[]}>} DeferredRequest */
+/** @typedef {Readonly<{input: Publication, base: Publication, outputIndices?:readonly number[], parameters: readonly ParameterValue[], sides: readonly Publication[]}>} DeferredRequest */
 /** @typedef {{status:"failed", step:number, error:unknown}} StepFailure */
 /** @typedef {{status:"ready", table:Table} | StepFailure} ExportResult */
 /** @typedef {ExportResult | {status:"failed", error:unknown} | {status:"batch", results: readonly ExportResult[]}} Outcome */
@@ -135,50 +135,41 @@ export class Graph {
     }
 
     /**
-     * The first export identifies the request, even if only a sibling is read.
+     * Assign a fixed request identity independently of active readers.
      * @param {import("./deferredRegion.js").Region} region
      */
     defer(region) {
+        const plan = planRegion(this.#relations, this.#collectors, region);
         const {
             primary,
             parameters,
             sides,
             steps,
-            outputs,
-            exports,
             selectionBase,
             privateSource,
-        } = planRegion(this.#relations, this.#collectors, region);
+        } = plan;
         if (parameters.some((p) => !this.#parameters.has(p)))
             throw new Error("Expected an external parameter.");
         if (selectionBase) this.#requireInput(selectionBase);
         for (const output of this.#outputs.keys())
             this.#checkValueInput(output, steps[0].handle);
 
-        const output = outputs[0];
-        const boundary = new DeferredWork(
-            primary,
-            selectionBase ?? primary,
-            parameters,
-            sides,
-            outputs,
-            steps.map((step) => step.handle)
-        );
+        const boundary = new DeferredWork(plan);
         this.#usesDeferredWork = true;
         // A private source can publish a worker reference instead of local rows.
         if (privateSource)
-            this.#requireSource(privateSource).exclusive = output;
+            this.#requireSource(privateSource).exclusive = boundary.output;
         for (const { handle } of steps) {
             const node = /** @type {Transform} */ (this.#relations.get(handle));
             node.boundary = boundary;
         }
         return {
-            output,
+            output: boundary.output,
             primary,
             steps,
             selectedInput: !!selectionBase,
             privateSource,
-            outputs: exports,
+            outputs: plan.exports,
             parameterCount: parameters.length,
             sideCount: sides.length,
         };
@@ -216,15 +207,28 @@ export class Graph {
         }
     }
 
-    /** @param {Handle} relation @param {boolean} [pendingOnly] */
-    hasDeferredInput(relation, pendingOnly = false) {
+    /**
+     * A new collector can reach several worker outputs through a lookup
+     * or nested region. Activate all of them before the first settlement.
+     * @param {Handle} relation
+     */
+    attachDeferredInputs(relation) {
+        let found = false;
         for (const handle of this.#dependencies(relation)) {
             const node = this.#relations.get(handle);
-            if (
-                node.kind === "transform" &&
-                node.boundary &&
-                (!pendingOnly || node.boundary.pendingInput)
-            )
+            if (node.kind === "transform" && node.boundary) {
+                node.boundary.activate(handle);
+                found = true;
+            }
+        }
+        return found;
+    }
+
+    /** @param {Handle} relation */
+    hasPendingInput(relation) {
+        for (const handle of this.#dependencies(relation)) {
+            const node = this.#relations.get(handle);
+            if (node.kind === "transform" && node.boundary?.pendingInput)
                 return true;
         }
         return false;

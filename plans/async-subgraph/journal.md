@@ -1615,3 +1615,47 @@ synchronous engine in place.
   warns about renderer resolution and asset size.
 - App restored a saved selection key against new rows after the worker
   replied. Both worker instances terminated on teardown.
+
+## Checkpoint 6. Activate named exports on demand
+
+The worker's transforms and eligible output slots stay fixed. New readouts
+walk their scheduling dependencies once at attachment. This finds both
+inputs of a local lookup and follows the primary input of a nested worker.
+A publication used entirely inside a worker needs no export collector.
+The first external reader activates its slot and schedules a request even
+if the inputs have stayed the same. The worker appends the collector to
+its retained graph.
+
+The request holds an immutable list of active slot indices. In the lookup
+test, the pending count advanced from one to two while the new reader
+waited. The next reply returned the count of three and both named tables.
+An independent review checked the dispatch identity and result mapping.
+The eight production files grew from 2,961 to 3,005 lines. Removing the
+prototype would affect placement, readout attachment, request capture
+and result routing. The grammar and synchronous evaluation are unchanged.
+
+**Repeat of the [5d probe](../../packages/core/async-demo/exportCosts.js).**
+Same Chrome version, 200,000 rows, ten warm-ups and 100 measured serial
+updates. Mean milliseconds per update, excluding rendering.
+
+| Output | Array before | Array now | Float64 before | Float64 now |
+| --- | ---: | ---: | ---: | ---: |
+| Count | 0.197 | 0.185 | 0.275 | 0.284 |
+| Count with unused publication | 8.474 | 0.184 | 0.755 | 0.267 |
+| Count with unchanged sibling | 8.733 | 8.879 | 1.060 | 1.045 |
+
+The unused publication now costs about the same as the count alone.
+The Float64 reply's backing buffers dropped from 2,400,000 bytes to
+zero. An unchanged full-table sibling still published on all 100 updates.
+
+**Lifetime tradeoff.** An activated slot stays active until region disposal.
+The public embed probe in Chrome showed a hidden reader, hid it, changed
+the cutoff, then showed it again. The worker received the input and recipe
+once. It returned one count followed by two batches, including the update
+while the reader was hidden. The reader saw the new rows immediately.
+The headless test also removed the only reader and attached a different one.
+
+The 468 focused tests passed, including live insertion during computation.
+Worker facet rendering, picking and refresh passed in WebGL and WebGPU.
+Core and demo types, changed-file lint, dependency rules, minimal bundle
+and release checks passed.

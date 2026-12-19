@@ -72,12 +72,19 @@ export function buildRunner(
             )
         );
     }
-    const collectors = outputs.map((slot) =>
-        graph.collect(relations[slot], "export")
-    );
+    /** @type {symbol[]} */
+    const collectors = [];
 
-    /** @param {Table | undefined} table @param {unknown[]} values @param {(Table | undefined)[]} sideTables */
-    return (table, values, sideTables) => {
+    /** @param {Table | undefined} table @param {unknown[]} values
+     * @param {(Table | undefined)[]} sideTables @param {readonly number[]} [indices] */
+    return (table, values, sideTables, indices) => {
+        // Subscriptions are append-only for the lifetime of this runner.
+        // A newly attached collector can reuse the retained graph's caches.
+        while (collectors.length < (indices?.length ?? outputs.length)) {
+            const i = collectors.length;
+            const slot = outputs[indices?.[i] ?? i];
+            collectors.push(graph.collect(relations[slot], "export"));
+        }
         /** @type {Map<symbol,import("../columnar/graph.js").SourceUpdate>} */
         const sources = new Map();
         if (table) sources.set(source, { status: "ready", table });

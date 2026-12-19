@@ -56,7 +56,7 @@ function buildTableRunner(recipe, initial) {
 }
 
 /** @typedef {import("../columnar/block.js").Table} Table */
-/** @typedef {{recipe?: ReturnType<typeof import("./region.js").workerRecipe>, table?: Table, sides: (Table | undefined)[], selections?: import("./selection.js").Selections, values:unknown[], returnSelection:boolean}} TableInput */
+/** @typedef {{recipe?: ReturnType<typeof import("./region.js").workerRecipe>, table?: Table, outputIndices?:readonly number[], sides: (Table | undefined)[], selections?: import("./selection.js").Selections, values:unknown[], returnSelection:boolean}} TableInput */
 
 /** One retained graph and its input columns per worker. */
 export function createTableProcessor() {
@@ -67,10 +67,19 @@ export function createTableProcessor() {
     let base;
 
     /** @param {TableInput} request */
-    function run({ table, sides, selections, values, returnSelection }) {
+    function run({
+        table,
+        sides,
+        selections,
+        values,
+        returnSelection,
+        outputIndices,
+    }) {
         if (table) base = table;
         const input = selections ? applySelection(base, selections) : table;
-        const results = compute(input, values, sides).map(tableResult);
+        const results = compute(input, values, sides, outputIndices).map(
+            tableResult
+        );
         const [result] = results;
         if (returnSelection && result.status === "ready") {
             const { selections, transfer, bytes } = packSelection(

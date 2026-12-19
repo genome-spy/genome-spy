@@ -6,7 +6,8 @@
 <!-- category: feature -->
 
 Views can now run supported table transforms in a worker with the experimental
-`"execution": "worker"` property.
+`"execution": "worker"` property. A table named by `publish` stays in the worker
+until an external reader needs it.
 
 The Core ES browser bundle includes a worker. Embedders using GenomeSpy App or
 bundling Core from source can supply `dataflowWorkerFactory` and import

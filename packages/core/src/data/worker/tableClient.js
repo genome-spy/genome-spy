@@ -69,6 +69,7 @@ export function placeTableWorker(
                 sides: sides.map((side, i) =>
                     side.revision === sideRevisions[i] ? undefined : side.table
                 ),
+                outputIndices: start.outputIndices,
                 selections: packed?.selections,
                 values: parameters.map((p) => p.value),
                 returnSelection,

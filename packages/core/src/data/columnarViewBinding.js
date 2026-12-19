@@ -350,7 +350,7 @@ export default class ColumnarViewBinding {
                 const { readout, relation } = this.#views.get(view);
                 if (readout)
                     readout.hasDeferredInput =
-                        this.#graph.hasDeferredInput(relation);
+                        this.#graph.attachDeferredInputs(relation);
             }
         }
         initializeBoundViews(bound);
@@ -417,7 +417,7 @@ export default class ColumnarViewBinding {
             return;
         }
         if (
-            !this.#graph.hasDeferredInput(owner.relation, true) ||
+            !this.#graph.hasPendingInput(owner.relation) ||
             this.sourceDependencies(view).some(
                 (source) => "ensureViewportData" in source
             )

@@ -27,6 +27,8 @@ import original from "../../../examples/core/vertical-tracks/marginal-histograms
 async function setup(spec, region) {
     /** @type {import("../src/data/worker/tableRunner.js").TableInput[]} */
     const sent = [];
+    /** @type {number[]} */
+    const outputCounts = [];
     /** @type {(() => void)[]} */
     const replies = [];
     const terminate = vi.fn();
@@ -46,6 +48,9 @@ async function setup(spec, region) {
             const data = globalThis.structuredClone(result, {
                 transfer: result.transfer,
             });
+            outputCounts.push(
+                "results" in data.outcome ? data.outcome.results.length : 1
+            );
             const deliver = () => this.onmessage({ data });
             if (launching && !region) setTimeout(deliver, 0);
             else replies.push(deliver);
@@ -84,6 +89,7 @@ async function setup(spec, region) {
                 .find((v) => v.name === name)
                 .getDataReadout(),
         sent,
+        outputCounts,
         report,
         reply,
         terminate,
@@ -532,8 +538,8 @@ test("invalid worker requests fail before dispatch", async () => {
     expect(dataflowWorkerFactory).not.toHaveBeenCalled();
 });
 
-test("an unused publication can later supply an explicit local consumer", async () => {
-    const { view, sent } = await setup({
+test("only a late reader exports a named table, without reloading the worker", async () => {
+    const { view, sent, outputCounts, reply } = await setup({
         data: { values: [{ x: 1 }, { x: 2 }] },
         execution: "worker",
         transform: [
@@ -543,16 +549,90 @@ test("an unused publication can later supply an explicit local consumer", async 
         ],
         layer: [{ mark: "point" }],
     });
+    // The single initial reply carries the count alone.
+    expect(outputCounts).toEqual([1]);
     const api = createViewMutationApi({ viewRoot: view });
-    const child = await api.insert(api.root(), {
+    const pending = api.insert(api.root(), {
+        data: { name: "selected" },
+        execution: "worker",
+        transform: [{ type: "formula", expr: "datum.x * 2", as: "double" }],
+        mark: "point",
+    });
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1].recipe).toBeUndefined();
+    expect(sent[1].table).toBeUndefined();
+    reply(); // The producer now supplies the newly installed worker.
+    reply();
+    const child = await pending;
+    expect(child.data.read({ scope: "all", limit: 1 }).rows).toMatchObject([
+        { double: 4 },
+    ]);
+    await api.remove(child);
+    // The slot stays active. A local reader can use the accepted table.
+    const local = await api.insert(api.root(), {
         data: { name: "selected" },
         execution: "main",
         mark: "point",
     });
-    expect(child.data.read({ scope: "all", limit: 1 }).rows).toMatchObject([
+    expect(local.data.read({ scope: "all", limit: 1 }).rows).toMatchObject([
         { x: 2 },
     ]);
-    expect(sent).toHaveLength(1);
+    expect(sent).toHaveLength(3);
+});
+
+test("a running worker can expose two names to a new lookup without losing progress", async () => {
+    const { view, sent, reply, readout, outputCounts } = await setup({
+        data: { values: [{ id: 1 }, { id: 2 }, { id: 3 }] },
+        params: [{ name: "limit", value: 1 }],
+        execution: "worker",
+        transform: [
+            { type: "filter", expr: "datum.id <= limit" },
+            { type: "publish", dataset: "selected" },
+            { type: "formula", expr: "datum.id * 10", as: "price" },
+            { type: "publish", dataset: "prices" },
+        ],
+        layer: [
+            {
+                name: "count",
+                data: { name: "selected" },
+                transform: [{ type: "aggregate" }],
+                mark: "point",
+            },
+        ],
+    });
+    view.paramRuntime.setValue("limit", 2);
+    view.paramRuntime.flushNow();
+    const api = createViewMutationApi({ viewRoot: view });
+    // One publication already feeds the count inside the worker. The
+    // other had no consumers at all until this external lookup.
+    const inserted = api.insert(api.root(), {
+        name: "joined",
+        execution: "main",
+        data: { name: "selected" },
+        transform: [
+            {
+                type: "lookup",
+                from: { name: "prices" },
+                key: "id",
+                values: ["price"],
+            },
+        ],
+        mark: "point",
+    });
+    await vi.waitFor(() => expect(readout("joined")?.completed).toBe(false));
+    view.paramRuntime.setValue("limit", 3);
+    view.paramRuntime.flushNow();
+    expect(sent).toHaveLength(2);
+    reply();
+    expect(firstRow(readout("count")).count).toBe(2);
+    expect(readout("joined").completed).toBe(false);
+    reply();
+    await inserted;
+    expect(Array.from(readout("joined").getData(), (row) => row.price)).toEqual(
+        [10, 20, 30]
+    );
+    expect(firstRow(readout("count")).count).toBe(3);
+    expect(outputCounts).toEqual([1, 1, 3]);
 });
 
 test("showing a hidden transform cannot silently extend an installed worker on retry", async () => {

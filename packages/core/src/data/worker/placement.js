@@ -51,10 +51,11 @@ function checkTransform(view, spec) {
 export function placeViewWorkers(binding, graph, bound, origins) {
     const { dataflowWorkerFactory: workerFactory, reportError } =
         binding.root.context;
-    /** @type {Map<View, Set<symbol>>} */
+    /** @type {Map<View, {members:Set<symbol>, publications:Set<symbol>}>} */
     const regions = new Map();
     for (const { view, worker } of bound) {
-        if (worker === view) regions.set(view, new Set());
+        if (worker === view)
+            regions.set(view, { members: new Set(), publications: new Set() });
     }
     for (const { view, worker, handles } of bound) {
         if (!worker) continue;
@@ -65,8 +66,8 @@ export function placeViewWorkers(binding, graph, bound, origins) {
             );
         }
         if (!transforms.length) continue;
-        const members = regions.get(worker);
-        if (!members)
+        const region = regions.get(worker);
+        if (!region)
             throw new Error(
                 `Cannot extend an installed worker at ${view.getPathString()}. Choose explicit main or worker execution.`
             );
@@ -81,29 +82,26 @@ export function placeViewWorkers(binding, graph, bound, origins) {
                     "Worker expressions cannot read live scales on " +
                         view.getPathString()
                 );
-            members.add(handle);
+            region.members.add(handle);
+            if (spec.type === "publish") region.publications.add(handle);
         }
     }
 
-    for (const [owner, members] of regions) {
+    for (const [owner, region] of regions) {
         try {
             if (!workerFactory)
                 throw new Error(
                     "Provide dataflowWorkerFactory or use the prebuilt ES browser bundle."
                 );
-            placeTableWorker(
-                binding,
-                { members },
-                {
-                    owner,
-                    workerFactory,
-                    report:
-                        reportError ??
-                        ((error) => {
-                            throw error;
-                        }),
-                }
-            );
+            placeTableWorker(binding, region, {
+                owner,
+                workerFactory,
+                report:
+                    reportError ??
+                    ((error) => {
+                        throw error;
+                    }),
+            });
         } catch (error) {
             throw annotateSpecError(
                 new Error(

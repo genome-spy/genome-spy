@@ -981,3 +981,26 @@ or transport. Record evidence and decisions in the journal at each step.
   GPU backends, packed consumers and synchronous traversal against master.
   Record what is ready to ship and which experiments should stay private.
   Commit `chore(core): record the worker integration decision`.
+
+## Checkpoint 6. Activate named worker outputs on demand
+
+The 5d probe measured an unused named table crossing the boundary. Keep
+the worker recipe and eligible slots fixed. In `worker/placement.js`, mark
+authored publications as eligible even when consumed inside the worker.
+In `columnarViewBinding.js` reuse the post-placement dependency walk of
+new readouts. Activate named exports reached from outside the region,
+including via another worker. Ordinary leaves and explicit lab spans
+retain their existing behavior.
+
+Capture the active slots with each `DeferredWork` request. Adding a reader
+must schedule work even with unchanged inputs. A previous reply can still
+advance existing readers. The new reader waits for a reply containing its
+slot. Install worker collectors only as needed and keep subscriptions
+until region disposal. Avoid a new transport, grammar changes, worker
+restarts and individual unsubscribe handling.
+
+Check unused and internally consumed publications, a late reader with
+unchanged inputs, attachment during a running job, and removal. Repeat
+the export probe in Chrome, compare counts and check both renderers.
+Update embedding and architecture notes. Commit `perf(core): activate
+named worker exports on demand`.
