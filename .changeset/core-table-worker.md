@@ -14,7 +14,8 @@ coverage and mismatches in the same worker that reads the alignments. A view
 showing only a summary receives just the result. Raw windows and branch results,
 including tables named by `publish`, stay in the worker until an external reader
 needs them. When a branch changes, the worker can skip sending unchanged results
-from other branches.
+from other branches. For large filtered results, workers can send just the
+selected rows and transfer packed columns to reduce pauses during zooming.
 
 The Core ES browser bundle includes a worker. Embedders using GenomeSpy App or
 bundling Core from source can supply `dataflowWorkerFactory` and import

@@ -1,0 +1,88 @@
+import { expect, test } from "vitest";
+import { materializeRows } from "../columnar/block.js";
+import {
+    gatherLazyStrings,
+    lazyStringColumn,
+} from "../columnar/lazyStringColumn.js";
+import { createTableProcessor } from "./tableRunner.js";
+
+test("a packed reply preserves logical rows and leaves the worker's cached columns reusable", () => {
+    const length = 4096;
+    const values = Array.from({ length }, (_, i) => i + 0.25);
+    const sparse = values.slice();
+    delete sparse[8];
+    const label = lazyStringColumn(2, {
+        read: (i) => ["A", "B"][i],
+        decodeAll: () => ["A", "B"],
+    });
+    const columns = {
+        x: values,
+        quality: Uint8Array.from(values),
+        group: values.map((_, i) => (i % 2 ? "left" : null)),
+        label: gatherLazyStrings(
+            label,
+            values.map((_, i) => (i % 3) - 1)
+        ),
+        sparse,
+    };
+    // Two branches share a selection, the third narrows it. Include a repeated row.
+    const selection = Uint32Array.from(
+        { length: 1025 },
+        (_, i) => (1024 - i) % 1024
+    );
+    const block = { length, columns, selection, file: { name: "one" } };
+    const expected = Array.from(materializeRows([block]));
+    const run = createTableProcessor();
+    /** @param {Partial<import("./tableRunner.js").TableInput>} input */
+    function send(input) {
+        const { outcome, transfer } = run({
+            parameterUpdates: new Map(),
+            sides: [],
+            accepted: [],
+            outputIndices: [0, 1, 2],
+            ...input,
+        });
+        expect(transfer.length).toBeGreaterThan(0);
+        const wire = globalThis.structuredClone(outcome, { transfer });
+        if (!Array.isArray(wire)) throw Error("Expected table outputs");
+        return wire.map((result) => {
+            if (result.status !== "ready")
+                throw Error("Expected a ready table");
+            return result.table[0].blocks[0];
+        });
+    }
+
+    const [all, alias, filtered] = send({
+        table: [{ key: null, blocks: [block] }],
+        recipe: {
+            parameterCount: 0,
+            sideCount: 0,
+            outputs: [0, 1, 2],
+            steps: [
+                {
+                    parent: 0,
+                    parameters: {},
+                    sides: {},
+                    operation: { type: "project", fields: ["x"] },
+                },
+                {
+                    parent: 0,
+                    parameters: {},
+                    sides: {},
+                    operation: { type: "filter", expr: "datum.x < 600" },
+                },
+            ],
+        },
+    });
+    expect(all.length).toBe(selection.length);
+    expect(all.file).toEqual(block.file);
+    expect(all.columns.x).toBe(alias.columns.x);
+    expect(Array.from(materializeRows([all]))).toStrictEqual(expected);
+    expect(Array.from(materializeRows([filtered]))).toStrictEqual(
+        expected.filter((row) => Number(row.x) < 600)
+    );
+
+    // A discarded reply can require the same exports again without fresh input.
+    const [retry] = send({});
+    expect(Array.from(materializeRows([retry]))).toStrictEqual(expected);
+});

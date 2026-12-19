@@ -366,3 +366,29 @@ Remove the lab instrumentation and the partial-placement controls. The
 application needs no adapter or subclass. Direct ES callers can omit the
 factory. Test both `embed()` and `new GenomeSpy()`. Check a clean Vite dev
 cache when replacing a local tarball with the same package version.
+
+## Checkpoint 16. Compact large worker replies
+
+Reading a worker message stalled long-read zooming for hundreds of
+milliseconds. Filtered CIGAR branches carried the physical arrays of
+the expanded alignments, including millions of unselected cells.
+
+Keep this change on the outgoing side of `worker/tableRunner.js`.
+After skipping unchanged exports and the existing index-only filter
+path, use Core's gather helpers to compact large record blocks when
+less than roughly two thirds of the rows survive. Preserve facet and
+file metadata, row order, repeats, sparse fields and nulls. Reuse
+the dictionary encoder and pack dense numeric columns and lazy string
+indices into typed arrays. Share conversions by column identity within
+a reply. Transfer only fresh buffers. The retained graph must be able
+to retry with the same input after a transfer.
+
+Keep the existing table contract, fields and local execution. Avoid a
+BAM-specific format or a second decoder. The thresholds are experimental.
+Extra packing time, duplication across selected siblings and temporary
+memory are the main risks. Check real structured-clone transfers, cached
+replay and mixed columns. Compare row samples, renders and frame gaps
+during long-read zooms against the unmodified host. Update the journal
+and existing release fragment. Leave broader tuning for review.
+
+`perf(core): compact selected rows and transfer packed worker results`

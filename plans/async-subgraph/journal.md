@@ -2682,3 +2682,54 @@ and readout waits, including App consumers of strict readiness. Preserve
 ordinary debounced replays, the shared source readers and independent
 source fixes. Deleting the worker directory alone would still leave
 incorrect publication and lifecycle assumptions in shared code.
+
+## Checkpoint 16. Compact large worker replies
+
+In the long-read App example, crossing a detail threshold could return
+4,483 logical rows backed by 22.6 million slots in ordinary arrays.
+Chrome spent 387 ms reading that message on the main thread. The earlier
+lab demo projected fields and packed typed buffers specifically for BAM.
+The general worker had retained the whole physical storage of selections.
+
+The [reply packer](../../packages/core/src/data/worker/packTable.js)
+now gathers rows from record blocks of at least 512 rows when fewer
+than two thirds survive. It packs large dense numeric arrays, eligible
+string dictionaries and lazy string row mappings. Only fresh buffers
+are transferred. Identical columns with the same selection share the
+packed result in a reply. Different selections can each require a copy.
+Nested and lazy columns can still retain their backing data. The lone
+filter over host storage continues to send just its indices.
+
+Plan review identified sparse numeric arrays and signed index overflow.
+Use indexed reads to detect holes and Float64 for mappings that can
+contain both negative padding and unsigned row numbers. A structured
+clone test checks shared exports, a second selection, file provenance,
+repeated rows, missing cells, nulls and another reply from retained data.
+
+### Zoom check
+
+Ran App in headless Chrome at 1460 × 840 with the same local NA12878
+slice. Timed consecutive animation callbacks during seven 270 ms zooms
+with 1.4 seconds after each for the worker and subsequent frames. Compared
+the previous worker with the branch on separate local Vite hosts.
+
+| Target span | Previous maximum gap (ms) | Packed maximum gap (ms) |
+| ---: | ---: | ---: |
+| 3.4 kb | 89 | 18 |
+| 13 kb | 151 | 18 |
+| 52 kb | 420 | 18 |
+| 9 kb | 400 | 18 |
+| 136 bp | 139 | 40 |
+| 2.5 kb | 91 | 18 |
+| 136 bp | 125 | 38 |
+
+At 52 kb the first read of the full reply went from 390 to 0.9 ms.
+Separate runs matched screenshots, counts and sampled rows across all
+ten exports at launch, 52 kb, 9 kb and the return to 136 bp.
+
+These are single-run frame gaps. They do not measure GPU completion,
+peak memory or general throughput. A separate gather-only probe still
+had a 132 ms gap on return to 136 bp. Packing dense results takes
+additional worker time and temporary memory. Keep the thresholds
+experimental. [Issue #879](https://github.com/genome-spy/genome-spy/issues/879)
+tracks the upstream opportunity to preserve typed columns through expansion.

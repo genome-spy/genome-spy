@@ -21,7 +21,7 @@ import {
 } from "../../selection/selection.js";
 import { compileExpression } from "../../paramRuntime/expressionCompiler.js";
 import { buildRunner } from "./region.js";
-import { prepareTable } from "./prepareTable.js";
+import { createTablePacker } from "./packTable.js";
 import { packSelection } from "./selection.js";
 
 /** The table worker entry chooses the available operators. Reconstruct them
@@ -111,6 +111,18 @@ export function createTableProcessor() {
             request.sides,
             outputIndices
         );
+
+        // With a host-owned input a lone filter sends only the indices.
+        const [first] = exports;
+        if (returnSelection && first.status === "ready") {
+            const { selections, transfer } = packSelection(
+                base,
+                first.snapshot.facets
+            );
+            return { outcome: { selections }, transfer };
+        }
+
+        const { pack, transfer } = createTablePacker();
         /** @type {import("../columnar/deferredWork.js").ExportResult[]} */
         const results = exports.map((result, i) => {
             if (result.status !== "ready") return result;
@@ -119,22 +131,11 @@ export function createTableProcessor() {
                 ? { status: "unchanged", workerRevision }
                 : {
                       status: "ready",
-                      table: prepareTable(table),
+                      table: pack(table),
                       workerRevision,
                   };
         });
-        const [result] = results;
-        if (returnSelection && result.status === "ready") {
-            const { selections, transfer } = packSelection(base, result.table);
-            return {
-                outcome: { selections },
-                transfer,
-            };
-        }
-        return {
-            outcome: results,
-            transfer: /** @type {ArrayBuffer[]} */ ([]),
-        };
+        return { outcome: results, transfer };
     }
 
     /** @param {TableInput} data */
