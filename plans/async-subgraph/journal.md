@@ -836,3 +836,57 @@ scheduling or the renderer. These runs show no clear interaction speedup.
 The host still unpacks projected columns, generates coordinates and picking
 IDs, builds buffers and renders. Review the private window reference and
 the application-specific projection before choosing a distribution API.
+
+## Review after 3d.4b
+
+2026-12-19 · Three independent reviews of `7d4dfb775`
+
+**Direction.** Keep fixed regions, coherent exports, one active invocation
+plus the latest waiting input, and separate display and freshness checks.
+The ordinary operators still run synchronously. The complexity is in graph
+settlement and view lifecycle. Across the branch, Graph grew from 514 to
+880 lines and ColumnarViewBinding from 1,111 to 1,294. The histogram and
+pileup workers still construct their graphs differently. Before packaging,
+try running the editable histogram through the bound region runner. Keep
+BAM loading and its projected fields out of that path. Revisit the older
+named-data bridge and isolate deferred scheduling once the shared needs
+are clearer.
+
+**Reproduced failures.** These remain open at this checkpoint.
+
+- A throw from a local depth observer after a valid reply permanently stops
+  the whole region. The [client](../../packages/core/async-demo/regionClient.js)
+  catches publication errors together with transport failures. Separate them.
+- Load A, fail the read of B, then return to A. The existing
+  [interval loader](../../packages/core/src/data/sources/lazy/intervalUrlSource.js)
+  clears coverage but remembers A's quantized interval. A stays visible and
+  unready. Invalidate the cached interval or restore the accepted coverage.
+  This differs from cancelling B.
+- Querying [source dependencies](../../packages/core/src/data/columnarViewBinding.js)
+  before placement can cache a list that omits a sibling's lookup source.
+  Refresh dependencies when the region is installed.
+- An eager lookup can be waiting solely on a deferred side input. The
+  first-result check follows primary edges only. A dynamic insertion can
+  finish before failure and escape rollback. Cover this case or reject it.
+- Removing an exclusive region while retaining its source leaves that source
+  permanently private. Require joint disposal or restore ownership explicitly.
+
+**Before widening scope.** App bookmark restoration currently treats a
+displayable snapshot as current. It needs strict readiness and notifications
+when freshness changes without a new snapshot. The pileup's projected
+exports also omit fields such as sequence. A later consumer needs either
+complete data or an explicit check for unavailable fields.
+
+**Cost.** Changing minimum base quality affects only two mismatch branches.
+All ten exports are repacked and republished. From the initial row counts and
+projection, unchanged branches account for 7.48 MB of 13.64 MB. Decoding the
+full batch takes about 1.90 million array assignments, even before obsolete
+replies are rejected. Compare retaining native dictionaries and reusing
+unchanged exports against the last accepted batch. Profile the first drawn
+frame separately from readout readiness. Operator caches can temporarily
+retain a previous input in addition to the accepted and candidate windows.
+
+An in-memory Vite build of source entries produced a 137,587-byte gzipped
+region worker and a 51,845-byte count worker. The former imports BAM even
+for summary work. Keep worker dependencies selectable and verify a packed
+consumer separately. No public API or distribution decision yet.
