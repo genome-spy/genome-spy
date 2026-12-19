@@ -2436,3 +2436,21 @@ original reply and sees the track's row.
 
 The four focused suites passed 34 tests. App source, test and public
 TypeScript checks and focused lint passed.
+
+## Checkpoint 13d. Simplify the worker boundary
+
+Recipe construction now reads the authored transform and facet bindings
+directly from the origins available at placement. The binding no longer
+builds an intermediate recipe with operator objects. A successful job
+returns an array in collector order, even for one output. An execution
+error affects the job. Failures within the array affect individual
+outputs. Compact filter replies still transfer selections and the client
+reconstructs the single result against the sent request.
+
+The seven touched runtime modules went from 2,921 to 2,904 physical
+lines. The main gain is removing an intermediate conversion, one
+retained request reference and the special case for single results in
+the graph. The 218 focused tests and Core TypeScript passed. All 6,262
+workspace tests passed, along with lint, the dataflow dependency check
+and release checks. The existing experimental feature changeset covers
+the fixes and the fixed release group retains its minor bump.

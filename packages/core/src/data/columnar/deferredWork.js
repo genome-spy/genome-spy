@@ -146,17 +146,16 @@ export default class DeferredWork {
             request.sides.some((side, i) => side !== next.sides[i])
         )
             return;
-        if (reply.status === "failed" && !("step" in reply)) {
+        if ("error" in reply) {
             if (request === next)
                 this.#results.fill(failed(this.output, reply.error, revision));
             return;
         }
 
         const { outputIndices } = request;
-        const results = reply.status === "batch" ? reply.results : [reply];
         if (
-            results.length !== outputIndices.length ||
-            results.some((result, i) => {
+            reply.length !== outputIndices.length ||
+            reply.some((result, i) => {
                 if (result.status === "failed")
                     return !this.steps[result.step - 1];
                 if (result.status === "side")
@@ -180,7 +179,7 @@ export default class DeferredWork {
             return;
         }
 
-        for (const [i, result] of results.entries()) {
+        for (const [i, result] of reply.entries()) {
             const index = outputIndices[i];
             // An older request may still advance its successful outputs.
             if (result.status === "ready")

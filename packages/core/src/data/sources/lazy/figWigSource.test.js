@@ -312,7 +312,7 @@ describe("FigWigSource", () => {
             expect(replies.find((m) => m.window).window).toEqual({
                 trackCount: 1,
             });
-            const exported = replies.find((m) => m.outcome).outcome;
+            const [exported] = replies.find((m) => m.outcome).outcome;
             expect(exported.status).toBe("ready");
             const block = exported.table[0].blocks[0];
             if (aggregate) {
@@ -391,11 +391,11 @@ describe("FigWigSource", () => {
         expect(sent.some((m) => m.table)).toBe(false);
         expect(
             replies
-                .filter((m) => m.outcome)
+                .flatMap((m) => m.outcome ?? [])
                 .every(
-                    (m) =>
-                        m.outcome.status === "ready" &&
-                        !m.outcome.table[0].blocks[0].columns.score
+                    (result) =>
+                        result.status === "ready" &&
+                        !result.table[0].blocks[0].columns.score
                 )
         ).toBe(true);
         const reads = sent.filter((m) => m.type === "read").length;

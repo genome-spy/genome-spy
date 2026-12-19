@@ -27,7 +27,7 @@ import { snapshot } from "./collector.js";
 /** @typedef {Readonly<{input: Publication | Resident, outputIndices:readonly number[], parameters: readonly ParameterValue[], sides: readonly Result[]}>} DeferredRequest */
 /** @typedef {{status:"failed", step:number, error:unknown}} StepFailure */
 /** @typedef {{status:"ready", table:Table, workerRevision?:number} | {status:"unchanged", workerRevision:number} | StepFailure | {status:"side", side:number} | typeof pending} ExportResult */
-/** @typedef {ExportResult | {status:"failed", error:unknown} | {status:"batch", results: readonly ExportResult[]}} Outcome */
+/** @typedef {readonly ExportResult[] | {error:unknown}} Outcome */
 /** @typedef {{request: DeferredRequest, outcome: Outcome} | {fatal: unknown}} Completion */
 /** @typedef {readonly (number | undefined)[]} AcceptedRevisions */
 /** @typedef {{start: DeferredRequest, accepted: AcceptedRevisions}} Dispatch */

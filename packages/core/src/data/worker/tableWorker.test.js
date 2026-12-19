@@ -45,12 +45,10 @@ async function setup(spec) {
             const data = globalThis.structuredClone(result, {
                 transfer: result.transfer,
             });
-            const results =
-                "results" in data.outcome
-                    ? data.outcome.results
-                    : [data.outcome];
             tableCounts.push(
-                results.filter((result) => "table" in result).length
+                Array.isArray(data.outcome)
+                    ? data.outcome.filter((result) => "table" in result).length
+                    : 0
             );
             const deliver = () => this.onmessage({ data });
             if (launching) setTimeout(deliver, 0);

@@ -56,7 +56,7 @@ function checkTransform(view, spec) {
  * @param {import("../columnarViewBinding.js").default} binding
  * @param {Graph} graph
  * @param {BoundView[]} bound
- * @param {ReadonlyMap<symbol, { spec?: Spec }>} origins
+ * @param {import("./region.js").Origins} origins
  */
 export function placeViewWorkers(binding, graph, bound, origins) {
     const { dataflowWorkerFactory: workerFactory, reportError } =
@@ -120,7 +120,7 @@ export function placeViewWorkers(binding, graph, bound, origins) {
                 throw new Error(
                     "Provide dataflowWorkerFactory or use the prebuilt ES browser bundle."
                 );
-            placeWorker(binding, region, {
+            placeWorker(binding, region, origins, {
                 owner,
                 workerFactory,
                 report:

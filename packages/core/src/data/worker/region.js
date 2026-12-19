@@ -1,36 +1,36 @@
 import { Graph } from "../columnar/graph.js";
 import { isSelfLookup } from "../transforms/auxiliaryData.js";
 
-/** @typedef {import("../columnarViewBinding.js").default} Binding */
-
 /** @typedef {import("../columnar/graph.js").Operator} Operator */
 /** @typedef {import("../columnar/block.js").Table} Table */
 /** @typedef {import("../../spec/transform.js").TransformParams} Spec */
 /** @typedef {Extract<Spec, {type:"lookup"}>} Lookup */
 /** @typedef {Exclude<Spec, Lookup> | (Omit<Lookup,"from"> & {self:boolean})} WorkerSpec */
-/** @typedef {ReturnType<Binding["defer"]>} Plan */
+/** @typedef {ReadonlyMap<symbol, {spec?:Spec, facetBindings?: FacetBindings}>} Origins */
 /** @typedef {Readonly<Record<string,string>>} FacetBindings */
 /** @typedef {{steps:{parent:number, operation:WorkerSpec, facetBindings?:FacetBindings, parameters:Record<string,number>, sides:Record<string,number>}[], outputs:number[], parameterCount:number, sideCount:number}} Region */
 
 /**
  * Use authored specs for reconstruction. Diagnostic operator names can include
  * extra context such as the dataset in a publish step.
- * @param {Plan} plan
+ * @param {ReturnType<Graph["defer"]>} plan
+ * @param {Origins} origins
  * @returns {Region}
  */
-export function workerRecipe({ steps, outputs, parameterCount, sideCount }) {
+export function workerRecipe(
+    { steps, outputs, parameterCount, sideCount },
+    origins
+) {
     return {
-        steps: steps.map(({ operator, spec, ...step }) => {
-            if (!spec)
-                throw Error("Unsupported worker operation " + operator.name);
+        steps: steps.map(({ handle, ...step }) => {
+            const { spec, facetBindings } = origins.get(handle);
             // The side slot already carries the bound data. Leave inline rows
             // and source descriptors on the host.
-            if (spec.type === "lookup") {
-                const operation = { ...spec, self: isSelfLookup(spec) };
-                delete operation.from;
-                return { ...step, operation };
-            }
-            return { ...step, operation: spec };
+            if (spec.type !== "lookup")
+                return { ...step, operation: spec, facetBindings };
+            const operation = { ...spec, self: isSelfLookup(spec) };
+            delete operation.from;
+            return { ...step, operation };
         }),
         outputs,
         parameterCount,

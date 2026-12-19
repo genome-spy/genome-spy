@@ -8,15 +8,33 @@ import { applySelection } from "./selection.js";
 /** @typedef {import("../columnarViewBinding.js").default} Binding */
 /** @typedef {import("../../view/view.js").default} View */
 
+/** Send a failed slot without cloning host handles or the error itself.
+ * @param {import("../columnar/graph.js").Result} side
+ * @returns {import("../columnar/graph.js").SourceUpdate}
+ */
+function prepareSide(side) {
+    if (side.status === "ready")
+        return { status: "ready", table: prepareTable(side.table) };
+    return side.status === "failed"
+        ? { status: "failed", error: undefined }
+        : side;
+}
+
 /**
  * Place one fixed region. Core owns the active request and latest demand.
  * @param {Binding} binding
  * @param {Parameters<Binding["defer"]>[0] & {source?:import("./placement.js").DataSourceWithReader}} region
+ * @param {import("./region.js").Origins} origins
  * @param {{workerFactory:()=>Worker, report:(error:unknown)=>void, owner:View}} options
  */
-export function placeWorker(binding, region, { workerFactory, report, owner }) {
+export function placeWorker(
+    binding,
+    region,
+    origins,
+    { workerFactory, report, owner }
+) {
     const plan = binding.defer(region, run, report);
-    const recipe = workerRecipe(plan);
+    const recipe = workerRecipe(plan, origins);
     const { source } = region;
     const reader =
         source &&
@@ -31,9 +49,6 @@ export function placeWorker(binding, region, { workerFactory, report, owner }) {
     /** @type {Worker | undefined} */
     let worker;
 
-    /** @type {Request | undefined} */
-    let active;
-
     owner.registerDisposer(() => dispose(new Error("Worker view disposed.")));
 
     /** @param {Completion} reply */
@@ -47,7 +62,6 @@ export function placeWorker(binding, region, { workerFactory, report, owner }) {
 
     /** @param {import("../columnar/graph.js").Dispatch} job */
     function run({ start, accepted }) {
-        active = start;
         const { input, parameters, sides } = start;
         const changed = input !== sent?.input;
         try {
@@ -70,34 +84,20 @@ export function placeWorker(binding, region, { workerFactory, report, owner }) {
                     changed && input.status === "resident"
                         ? input.id
                         : undefined,
-                sides: sides.map(
-                    /** @returns {import("../columnar/graph.js").SourceUpdate | undefined} */ (
-                        side,
-                        i
-                    ) => {
-                        if (side === sent?.sides[i]) return undefined;
-                        if (side.status === "ready")
-                            return {
-                                status: "ready",
-                                table: prepareTable(side.table),
-                            };
-                        // Keep host handles and potentially non-cloneable errors here.
-                        return side.status === "failed"
-                            ? { status: "failed", error: undefined }
-                            : side;
-                    }
+                sides: sides.map((side, i) =>
+                    side === sent?.sides[i] ? undefined : prepareSide(side)
                 ),
                 outputIndices: start.outputIndices,
                 parameterUpdates,
                 accepted,
             };
+            sent = start;
             worker.postMessage(message);
         } catch (error) {
             dispose(error);
             // The binding settles a failed dispatch with the other endpoints.
             throw error;
         }
-        sent = start;
     }
 
     function createWorker() {
@@ -107,27 +107,23 @@ export function placeWorker(binding, region, { workerFactory, report, owner }) {
                 reader.receive(data);
                 return;
             }
-            const request = active;
+            const request = sent;
             let outcome = data.outcome;
             try {
                 // Decode with this request's storage before settlement can start the next job.
-                if (outcome.status === "selection") {
+                if ("selections" in outcome) {
                     if (request.input.status !== "ready")
                         throw Error("Missing local selection input.");
-                    outcome = {
-                        status: "ready",
-                        table: applySelection(
-                            request.input.table,
-                            outcome.selections
-                        ),
-                    };
+                    const table = applySelection(
+                        request.input.table,
+                        outcome.selections
+                    );
+                    outcome = [{ status: "ready", table }];
                 }
             } catch (error) {
                 stop(error);
                 return;
             }
-
-            active = undefined;
 
             finish({ request, outcome });
         };
@@ -143,7 +139,7 @@ export function placeWorker(binding, region, { workerFactory, report, owner }) {
     /** @param {unknown} error */
     function dispose(error) {
         reader?.stop(error);
-        active = sent = undefined;
+        sent = undefined;
         if (!worker) return;
         worker.onmessage = null;
         worker.onerror = null;

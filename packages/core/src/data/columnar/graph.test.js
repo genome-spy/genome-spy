@@ -247,7 +247,7 @@ test("continuous brush changes publish progress and run only the latest waiting 
     const next = graph
         .settle({
             parameters: new Map([[brush, 4]]),
-            completions: reply(output, request, input(10)),
+            completions: reply(output, request, [input(10)]),
         })
         .work.get(output).start;
     expect(next.parameters[0].value).toBe(4);
@@ -258,19 +258,19 @@ test("continuous brush changes publish progress and run only the latest waiting 
 
     const last = graph
         .settle({
-            completions: reply(output, next, input(40)),
+            completions: reply(output, next, [input(40)]),
         })
         .work.get(output).start;
     expect(last.parameters[0].value).toBe(5);
     expect(value()).toBe(40);
     const done = graph.settle({
-        completions: reply(output, last, input(50)),
+        completions: reply(output, last, [input(50)]),
     });
     expect(done.work.get(output)).toBeNull();
     expect(value()).toBe(50);
 
     // A duplicate late message cannot move the count backwards.
-    graph.settle({ completions: reply(output, next, input(40)) });
+    graph.settle({ completions: reply(output, next, [input(40)]) });
     expect(value()).toBe(50);
     const other = graph.parameter("unrelated", 0);
     expect(
@@ -299,7 +299,7 @@ test("a live parameter waits for its delayed counterpart through a cached projec
         { parameters: { brush } }
     );
     const sum = graph.collect(add, "sum");
-    graph.settle({ completions: reply(output, request, input(1)) });
+    graph.settle({ completions: reply(output, request, [input(1)]) });
     const next = graph
         .settle({ parameters: new Map([[brush, 2]]) })
         .work.get(output).start;
@@ -307,11 +307,11 @@ test("a live parameter waits for its delayed counterpart through a cached projec
     expect(value()).toBe(1);
     graph.settle({ parameters: new Map([[brush, 3]]) });
     const last = graph
-        .settle({ completions: reply(output, next, input(2)) })
+        .settle({ completions: reply(output, next, [input(2)]) })
         .work.get(output).start;
     expect(value()).toBe(2);
     expect(graph.read(sum).status).toBe("pending");
-    graph.settle({ completions: reply(output, last, input(3)) });
+    graph.settle({ completions: reply(output, last, [input(3)]) });
     expect(sums).toEqual([2, 6]);
 });
 
@@ -341,7 +341,7 @@ test("a retained count is visible but cannot join with replacement rows", () => 
         { sides: { count: local } }
     );
     const joined = graph.collect(join, "joined");
-    graph.settle({ completions: reply(output, request, input(10)) });
+    graph.settle({ completions: reply(output, request, [input(10)]) });
     expect(graph.read(joined).status).toBe("ready");
 
     const replacement = graph
@@ -349,19 +349,19 @@ test("a retained count is visible but cannot join with replacement rows", () => 
         .work.get(output).start;
     expect(value()).toBe(10);
     expect(graph.read(joined).status).toBe("pending");
-    graph.settle({ completions: reply(output, replacement, input(30)) });
+    graph.settle({ completions: reply(output, replacement, [input(30)]) });
     expect(value()).toBe(30);
     expect(graph.read(joined).status).toBe("ready");
 });
 
 test("a superseded failure leaves the display intact and a current failure can recover to empty", () => {
     const { graph, output, brush, result, request, value } = deferredBranch();
-    graph.settle({ completions: reply(output, request, input(10)) });
+    graph.settle({ completions: reply(output, request, [input(10)]) });
     const old = graph
         .settle({ parameters: new Map([[brush, 2]]) })
         .work.get(output).start;
     const error = new Error("worker failure");
-    const outcome = /** @type {const} */ ({ status: "failed", error });
+    const outcome = { error };
     const current = graph
         .settle({
             parameters: new Map([[brush, 3]]),
@@ -379,7 +379,7 @@ test("a superseded failure leaves the display intact and a current failure can r
         .settle({ parameters: new Map([[brush, 4]]) })
         .work.get(output).start;
     graph.settle({
-        completions: reply(output, retry, { status: "ready", table: [] }),
+        completions: reply(output, retry, [{ status: "ready", table: [] }]),
     });
     expect(graph.read(result)).toMatchObject({
         status: "ready",
@@ -393,7 +393,7 @@ test("disposal retires a pending branch and preserves the shared input", () => {
     graph.dispose([first, output, local, result]);
     expect(
         graph.settle({
-            completions: reply(output, request, input(4)),
+            completions: reply(output, request, [input(4)]),
         }).collectors.size
     ).toBe(0);
     expect(graph.read(sibling).status).toBe("ready");
@@ -404,7 +404,7 @@ test("a reply received during suspension is consumed when demand resumes", () =>
     const suspendedEndpoints = new Set([result]);
     graph.settle({
         suspendedEndpoints,
-        completions: reply(output, request, input(10)),
+        completions: reply(output, request, [input(10)]),
     });
     const changed = graph.settle({
         suspendedEndpoints,
@@ -428,7 +428,7 @@ test("a stopped runner fails its branch without stranding the queue or blocking 
     ).toBeNull();
     const after = graph.settle({
         sources: new Map([[source, input(3)]]),
-        completions: reply(output, request, input(10)),
+        completions: reply(output, request, [input(10)]),
     });
     expect(after.work).toBeUndefined();
     expect(after.collectors.get(sibling).status).toBe("ready");
@@ -470,10 +470,7 @@ test("a deferred batch captures scoped parameters and rejects obsolete lookup re
     expect(graph.hasPendingInput(a)).toBe(true);
     expect(graph.hasPendingInput(b)).toBe(false);
     graph.settle({
-        completions: reply(a, first, {
-            status: "batch",
-            results: [input(1), { status: "pending" }],
-        }),
+        completions: reply(a, first, [input(1), { status: "pending" }]),
     });
     expect(graph.read(result).status).toBe("ready");
     expect(graph.read(joined).status).toBe("pending");
@@ -481,7 +478,7 @@ test("a deferred batch captures scoped parameters and rejects obsolete lookup re
         .settle({ sources: new Map([[lookup, input(2)]]) })
         .work.get(a).start;
     /** @type {import("./graph.js").Outcome} */
-    const batch = { status: "batch", results: [input(1), input(2)] };
+    const batch = [input(1), input(2)];
     const next = graph
         .settle({
             sources: new Map([[lookup, input(3)]]),
@@ -523,10 +520,7 @@ test("a shared request keeps both exports current across suspension, replacement
     const first = graph.settle({ sources: new Map([[source, input(0)]]) }).work;
     expect([...first.keys()]).toEqual([a]);
     /** @param {number} n @returns {import("./graph.js").Outcome} */
-    const pair = (n) => ({
-        status: "batch",
-        results: [input(n), input(n * 2)],
-    });
+    const pair = (n) => [input(n), input(n * 2)];
     graph.settle({ completions: reply(a, first.get(a).start, pair(1)) });
     const left = graph.collect(a, "left");
     expect(graph.settle().work).toBeUndefined();
@@ -553,7 +547,7 @@ test("a shared request keeps both exports current across suspension, replacement
     const old = graph
         .settle({
             parameters: new Map([[brush, 5]]),
-            completions: reply(a, superseded, input(3)),
+            completions: reply(a, superseded, [input(3)]),
         })
         .work.get(a).start;
     expect([read(left).readRow(0).value, read(right).readRow(0).value]).toEqual(
@@ -569,7 +563,7 @@ test("a shared request keeps both exports current across suspension, replacement
     expect([read(left).readRow(0).value, read(right).readRow(0).value]).toEqual(
         [2, 4]
     );
-    graph.settle({ completions: reply(a, fresh, input(9)) });
+    graph.settle({ completions: reply(a, fresh, [input(9)]) });
     for (const handle of [left, right])
         expect(graph.read(handle)).toMatchObject({
             status: "failed",

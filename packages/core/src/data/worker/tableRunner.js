@@ -127,13 +127,12 @@ export function createTableProcessor() {
         if (returnSelection && result.status === "ready") {
             const { selections, transfer } = packSelection(base, result.table);
             return {
-                outcome: { status: "selection", selections },
+                outcome: { selections },
                 transfer,
             };
         }
         return {
-            outcome:
-                results.length === 1 ? result : { status: "batch", results },
+            outcome: results,
             transfer: /** @type {ArrayBuffer[]} */ ([]),
         };
     }
@@ -156,7 +155,7 @@ export function createTableProcessor() {
             return run(data);
         } catch (error) {
             return {
-                outcome: { status: "failed", error },
+                outcome: { error },
                 transfer: /** @type {ArrayBuffer[]} */ ([]),
             };
         }

@@ -224,18 +224,7 @@ export default class ColumnarViewBinding {
             this.#deferred.set(region.sourceHandle, callbacks);
         for (const { handle } of plan.steps)
             this.#deferred.set(handle, callbacks);
-        return {
-            ...plan,
-            steps: plan.steps.map(({ handle, ...step }) => {
-                const origin = this.#transformOrigins.get(handle);
-                return {
-                    ...step,
-                    operator: this.#graph.getOperator(handle),
-                    spec: origin?.spec,
-                    facetBindings: origin?.facetBindings,
-                };
-            }),
-        };
+        return plan;
     }
 
     /**
