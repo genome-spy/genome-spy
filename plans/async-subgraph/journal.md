@@ -2504,3 +2504,86 @@ Passed 201 lazy source and worker tests, Core TypeScript, focused lint,
 dataflow import checks, the package build, schema and release checks.
 The experimental feature note now includes BigBed. A separate Core
 patch note covers the array correction. The release group remains minor.
+
+## Checkpoint 14b. Can an eager URL source run in a worker?
+
+**Yes for computation. The open question is which object owns the
+worker when several views share a URL.** Keep eager URL loading local
+in this release. The four interval readers can proceed as experimental
+support. Their ownership does not change with the order of URL consumers.
+
+### Browser experiment
+
+Used temporary copies of the packed sources from `7719231ec`, Vite,
+Chrome, WebGL and a localhost HTTP server. The control was the unmodified
+packed ES bundle. The probes used the normal view spec, placement,
+UrlSource, worker graph, readouts and public mutation API. No probe
+code or additional grammar is in the package.
+
+For a single built-in CSV, the host normalized descriptors, resolved the
+fetch URL relative to the document, chose the format and controlled the
+load signal. The experiment extracted the existing `loadResponse` and
+used `readDelimitedColumns` inside the worker. A read needed no open file
+handle. The existing channel carried request IDs, cancellation, activity
+and acceptance. A read returned the count and an ID. Acceptance attached
+the original file URL to the worker block and omitted genomic coverage.
+The same graph dispatched a filter and an aggregate over that resident
+input. No changes were needed to Graph or DeferredWork.
+
+The input had columns x and name with x from 0 through 49,999. A filter
+of x >= 0 returned count 50,000 and sum 1,249,975,000. Moving the cutoff
+to 5 returned 49,995 and 1,249,974,990 without another fetch. Replaced
+a delayed response with a gzip CSV. Count 3 and sum 24 survived the late
+response. A 404 reported the request phase, and a subsequent URL returned
+count 2 and sum 23. Both probes matched local execution. The worker
+probes logged the load error twice. Loader errors already reported on
+the host must be distinguished from deferred transport errors before
+shipping. A source-only read preserved the file URL and returned both
+rows with their names.
+
+### What sharing changes
+
+Observed messages for the first 50,000-row summary. A transfer here
+means a table in a message, independent of how the browser clones it.
+
+| Placement | Workers | Full tables sent | Final result |
+| --- | ---: | --- | --- |
+| Current host loader and worker transforms | 1 | Host to worker | One row |
+| Reader and transforms in the declaring view's worker | 1 | None | One row |
+| Source-owned reader and separate transform worker | 2 | Worker to host, then host to worker | One row |
+
+- Two independent view declarations with the same literal URL normally
+  share a single source. The control made one request and let the user
+  remove the summary while a raw view continued to read both rows. This
+  worked in either declaration order and with a late raw consumer.
+- For the combined worker probe, relaxed the unshared-source guard.
+  With the summary first the raw view activated a second export without
+  another fetch. A late reader also worked. Removing the summary then
+  failed because the surviving source still depended on the aggregate's
+  fixed region. Declaring the local reader first, or requesting a second
+  worker on the same URL, failed placement. These failures belong to the
+  probe. They are reasons to keep the current ownership check.
+- In the second probe the source registered its own worker disposer and
+  occupied a region by itself. Both orders, a late reader and two worker
+  declarations shared one download and allowed removal of the summary.
+  A summary alone still paid for sending all the rows in both directions.
+
+### Decision
+
+Use the shared execution engine. Keep source lifetime and placement
+separate. A private source can share a region with its transforms. A
+shareable source cannot safely belong to the first view that happens
+to request it. Counting consumers at launch misses later insertions.
+For a future eager implementation, start with an explicitly private
+source or an existing scope that already guarantees private ownership.
+Preserve the current path for shared URLs until a source-owned design
+justifies the transfer cost. Compare that cost with local parsing before
+adding another default worker.
+
+The probes covered single-file CSV, including URL expression changes.
+They did not establish support for arbitrary registered readers, skipped
+or multi-file descriptors, projected binary reads, dictionary hints or
+progress timing. The current acceptance message assumes one block.
+An eager production path would need to preserve the ordered file and
+block structure of `sourcePublication.js`. No reason emerged to add
+file-format logic to the scheduler or move final collectors.
