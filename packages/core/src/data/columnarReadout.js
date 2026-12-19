@@ -64,6 +64,9 @@ export default class ColumnarReadout {
     /** The installed snapshot is displayable while its replacement runs. */
     provisional = false;
 
+    /** Includes local consumers of a worker export. */
+    hasDeferredInput = false;
+
     get completed() {
         return this.#state.status === "ready";
     }

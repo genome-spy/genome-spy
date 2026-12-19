@@ -10,7 +10,7 @@ describe("selectionExpansionOrigin", () => {
                 key: [{ field: "sample" }, { field: "id" }],
             }),
             getDataReadout: () => ({
-                completed: true,
+                isPublicationReady: () => true,
                 findDatumByKey: (fields, tuple) => ({
                     sample: tuple[0],
                     id: tuple[1],
@@ -42,7 +42,7 @@ describe("selectionExpansionOrigin", () => {
                 key: [{ field: "sample" }, { field: "id" }],
             }),
             getDataReadout: () => ({
-                completed: true,
+                isPublicationReady: () => true,
                 findDatumByKey: () => undefined,
             }),
         };
@@ -65,7 +65,7 @@ describe("selectionExpansionOrigin", () => {
             /** @type {any} */ ({
                 getEncoding: () => ({ key: [{ field: "id" }] }),
                 getDataReadout: () => ({
-                    completed: true,
+                    isPublicationReady: () => true,
                     findDatumByKey: () => {
                         throw new Error("boom");
                     },

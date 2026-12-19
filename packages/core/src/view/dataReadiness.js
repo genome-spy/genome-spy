@@ -77,7 +77,7 @@ export function isSubtreeReady(subtreeRoot, readinessRequest, viewFilter) {
 }
 
 /**
- * Checks publication and domain coverage for outputs with lazy dependencies.
+ * Checks publication and domain coverage for outputs with lazy sources or worker inputs.
  *
  * @param {View} subtreeRoot
  * @param {DataReadinessRequest | undefined} readinessRequest
@@ -112,7 +112,10 @@ function* iterateLazyBranches(subtreeRoot, viewFilter) {
         const readout = view.getDataReadout();
         if (!readout) continue;
         const nodes = Array.from(iterateViewDataDependencies(view));
-        if (nodes.some(isLazySource)) {
+        if (
+            nodes.some(isLazySource) ||
+            (readout instanceof ColumnarReadout && readout.hasDeferredInput)
+        ) {
             yield { readout, nodes };
         }
     }
@@ -134,7 +137,7 @@ function isLazyBranchReady({ readout, nodes }, readinessRequest) {
 }
 
 /**
- * Waits for outputs with lazy dependencies to satisfy the readiness request.
+ * Waits for outputs with lazy sources or worker inputs to satisfy the readiness request.
  *
  * @param {import("../types/viewContext.js").default} context
  * @param {View} subtreeRoot
@@ -213,11 +216,7 @@ export function awaitSubtreeLazyReady(
             const observe = (readout) => {
                 if (observedReadouts.has(readout)) return;
                 observedReadouts.add(readout);
-                unregisters.add(
-                    readout instanceof ColumnarReadout
-                        ? readout.observeOutcome(checkReady)
-                        : readout.observe(checkReady)
-                );
+                unregisters.add(readout.observeOutcome(checkReady));
             };
             for (const { readout } of iterateLazyBranches(
                 subtreeRoot,

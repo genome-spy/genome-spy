@@ -1,14 +1,18 @@
-import { initializeColumnarViewData } from "@genome-spy/core/data/columnarViewBinding.js";
 // @ts-check
+import { createTableProcessor } from "@genome-spy/core/data/worker/tableRunner.js";
+import { createViewAttributeAccessor } from "./attributeAggregation/attributeAccessors.js";
+import { initializeColumnarViewData } from "@genome-spy/core/data/columnarViewBinding.js";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { finalizeViewConfiguration } from "@genome-spy/core/genomeSpy/viewHierarchyConfig.js";
 import { createSampleViewForTest } from "../testUtils/appTestUtils.js";
 
 describe("SampleView ensureViewAttributeAvailability", () => {
-    it("evaluates track visibility at the action's target domain", async () => {
+    it.each([false, true])("reveals a track (worker %s)", async (worker) => {
         const { view } = await createSampleViewForTest({
             spec: {
-                scales: { x: { type: "linear", domain: [0, 100], zoom: true } },
+                scales: {
+                    x: { type: "linear", domain: [0, 100], zoom: true },
+                },
                 samples: {
                     identity: {
                         data: { values: [{ sample: "S1" }] },
@@ -18,6 +22,8 @@ describe("SampleView ensureViewAttributeAvailability", () => {
                 data: { values: [{ sample: "S1", x: 2 }] },
                 spec: {
                     name: "detail",
+                    execution: worker ? "worker" : "main",
+                    transform: [{ type: "filter", expr: "datum.x > 0" }],
                     visible: { expr: "span(domain('x')) < 10" },
                     mark: "point",
                     encoding: {
@@ -29,6 +35,7 @@ describe("SampleView ensureViewAttributeAvailability", () => {
             initializeFlow: false,
         });
         onTestFinished(() => view.disposeSubtree());
+        if (worker) installWorker(view.context);
         const root = view.getLayoutAncestors().at(-1);
         finalizeViewConfiguration(root);
         await initializeColumnarViewData(root);
@@ -197,3 +204,89 @@ describe("SampleView ensureViewAttributeAvailability", () => {
         expect(resolved).toBe(true);
     });
 });
+
+it("discovers samples from the first worker publication and waits for current counts", async () => {
+    const { view, context } = await createSampleViewForTest({
+        initializeFlow: false,
+        spec: {
+            samples: {},
+            data: {
+                values: [
+                    { sample: "S1", x: 1 },
+                    { sample: "S2", x: 2 },
+                ],
+            },
+            spec: {
+                name: "detail",
+                execution: "worker",
+                params: [{ name: "threshold", value: 0 }],
+                transform: [{ type: "filter", expr: "datum.x > threshold" }],
+                mark: "point",
+                encoding: {
+                    sample: { field: "sample" },
+                    x: {
+                        field: "x",
+                        type: "quantitative",
+                        scale: { domain: [0, 4] },
+                    },
+                },
+            },
+        },
+    });
+    onTestFinished(() => view.disposeSubtree());
+    installWorker(context);
+    const root = view.getLayoutAncestors().at(-1);
+    finalizeViewConfiguration(root);
+    await initializeColumnarViewData(root);
+    const ids = view.getSamples().map((sample) => sample.id);
+    expect(ids).toEqual(["S1", "S2"]);
+
+    const track =
+        /** @type {import("@genome-spy/core/view/unitView.js").default} */ (
+            view.findDescendantByName("detail")
+        );
+    /** @type {import("./sampleViewTypes.js").ViewAttributeSpecifier} */
+    const attribute = {
+        view: "detail",
+        field: "x",
+        interval: [0, 4],
+        aggregation: { op: "count" },
+    };
+    track.paramRuntime.setValue("threshold", 1);
+    track.paramRuntime.flushNow();
+    const counts = () => {
+        const accessor = createViewAttributeAccessor(track, attribute);
+        return ids.map((id) => accessor(id, view.sampleHierarchy));
+    };
+    const processed = view.awaitViewAttributeProcessed(attribute).then(counts);
+    const available = view
+        .ensureViewAttributeAvailability(attribute)
+        .then(counts);
+    expect(await processed).toEqual([0, 1]);
+    expect(await available).toEqual([0, 1]);
+});
+
+/** @param {import("@genome-spy/core/types/viewContext.js").default} context */
+function installWorker(context) {
+    context.dataflowWorkerFactory = () => {
+        const compute = createTableProcessor();
+        return /** @type {Worker} */ (
+            /** @type {unknown} */ ({
+                terminate() {},
+                /** @this {Worker} @param {Parameters<typeof compute>[0]} job */
+                postMessage(job) {
+                    // A message arrives in a later task, after the App has
+                    // finished applying synchronous visibility and param changes.
+                    const data = compute(job);
+                    setTimeout(
+                        () =>
+                            this.onmessage(
+                                new MessageEvent("message", { data })
+                            ),
+                        0
+                    );
+                },
+            })
+        );
+    };
+}

@@ -26,12 +26,19 @@ export function launchRendererBrowser(playwright, renderer) {
         ],
     });
 }
-export async function launchBrowserFixture({ spec, renderer = "webgl" }) {
+export async function launchBrowserFixture({
+    spec,
+    renderer = "webgl",
+    worker = false,
+}) {
     if (renderer === "webgpu") {
         await import("/rendering/webgpu/register.js");
     }
     const { embed } = await import("/index.js");
     globalThis.browserFixture = await embed("#host", spec, {
         renderer,
+        dataflowWorkerFactory: worker
+            ? () => new globalThis.Worker("/worker.js", { type: "module" })
+            : undefined,
     });
 }

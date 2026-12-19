@@ -1,3 +1,4 @@
+import { getPendingInitialization } from "@genome-spy/core/genomeSpy/viewDataInit.js";
 import ContainerView from "@genome-spy/core/view/containerView.js";
 import { html } from "lit";
 import { lruMemoize } from "@reduxjs/toolkit";
@@ -491,8 +492,10 @@ export default class SampleView extends ContainerView {
         // A visibility expression may depend on the action's target viewport.
         this.#ensureViewVisible(view);
 
-        // Let the queued visibility refresh attach newly visible collectors.
+        // The visibility refresh starts in a microtask. First show may
+        // still be importing worker placement before the readout is wired.
         await Promise.resolve();
+        await getPendingInitialization(view);
 
         // Assumes the main sample subtree shares the x-scale resolution; if
         // that changes, switch to per-view readiness requests.

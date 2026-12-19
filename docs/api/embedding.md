@@ -111,6 +111,20 @@ Use cloneable data and expressions that do not depend on live scales.
 Loading, axes, picking and rendering stay local. Core reports unsupported
 placement or a missing worker factory.
 
+For eager data, initialization waits for the first worker result. During
+later updates, a view can keep displaying its previous rows while it computes
+a replacement. During that interval, `view.data.read({ scope: "all", limit: 10 })`
+reports that the data is not ready. Independent views can finish at different times.
+
+Keep debounced transforms on the main thread. A worker can consume the
+result of a debounced filter. A worker cannot publish a parameter through
+`values`, and neither can a downstream transform that depends on its output.
+
+GenomeSpy App also accepts `dataflowWorkerFactory`. Supply it again when
+opening a saved worker spec in another host. Bookmarks store selection keys
+and view settings. A restored selection may appear after the bookmark has
+been applied if its data is still being computed.
+
 Worker membership is fixed after initialization. For a transform added later
 by insertion or first shown after being hidden, specify `"main"` or start a
 new worker on an existing output. Remove the worker's transforms together.

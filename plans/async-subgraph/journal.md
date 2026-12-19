@@ -1324,3 +1324,59 @@ rules, minimal bundle verification and release checks.
 need for a finer cut is the transport experiment comparing selection
 indices with whole tables. Verify mixed-source readiness, error attribution,
 App integration and both renderers before widening the supported set.
+
+## Checkpoint 4c. Check integration and stop for review
+
+**Decision.** Keep view-level execution experimental on this branch. The
+same placement works for brush summaries, lookups, named tables and
+faceted marks. Keep the current subset and local final collectors. The
+strongest reason to pause is the cost of tracking readiness across App
+and Core. Review the startup and publication contracts before expanding
+the operator set, moving collectors or adding another transport.
+
+**What the review exposed.** A complete snapshot can be displayed while
+its replacement runs. Sample discovery, actions and bookmark restoration
+each made a different assumption about that snapshot.
+
+- App extracted an empty set of sample IDs once and kept it forever.
+  Launch now waits for a first compatible result from each running eager
+  worker. This can delay the first frame. A failed side input must release
+  its consumer even if a worker reply never changes that failure.
+- Zoom can reveal an uninitialized track. Await its existing initialization
+  before checking viewport coverage and worker readiness. With two samples,
+  threshold changes now yield counts of 0 and 1 instead of the previous
+  1 and 1. Both the pre-action and post-action checks wait.
+- A saved point key could bind permanently to an old row. Wait for a
+  current outcome, including a change in readiness without new rows. In
+  Chrome, restoring a JSON bookmark in a second App instance during data
+  replacement left selection empty at first, then selected the replacement
+  row. Both instances terminated their workers. The saved action contained
+  the key, with no worker state. Bookmark completion is still a synchronous
+  propagation barrier, so callers cannot assume that every selection is
+  immediately available.
+
+**Errors and replay.** One worker can have several exports. Its scheduling
+dependencies include every lookup table, but diagnostics must follow the
+failing step's own inputs. Retain the current URL load signal through
+worker completion and disregard aborted loads. A duplicate-key error on
+inline input no longer marks a sibling's valid price file as failed. A
+failed URL-backed lookup leaves its plain sibling readable. A debounced
+host filter dispatched only its final replay. Publishing a table works,
+while publishing parameter values downstream of workers remains rejected.
+
+**Validation.** All 449 focused Vitest cases and 100 Core browser cases
+passed. WebGL and WebGPU rendered, picked and exported the same facet
+positions before and after named data replacement. Immediate API reads
+rejected provisional rows. The packed same-origin and cross-origin ES
+bundles, Vite development and production, and webpack 5 all returned the
+same counts (3, 16, 0, 17) as local execution, including UMD. Blocking the
+worker asset reported a startup error. Switching to local execution
+recovered. The packed TypeScript consumer, minimal bundle, dataflow
+dependency rules, Core and lab types, App types and focused lint passed.
+Webpack still warns about the renderer's dynamic import and asset sizes
+in both builds.
+
+**Review questions.** Is the first-frame wait acceptable for eager views?
+Do bookmark callers need an explicit way to await current selections?
+Measure those costs before adding another readiness API. The resident
+BAM path and partial placements remain separate experiments.

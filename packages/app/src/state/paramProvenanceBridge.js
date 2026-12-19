@@ -801,7 +801,7 @@ export default class ParamProvenanceBridge {
                     );
                 }
 
-                if (!readout.completed) {
+                if (!readout.isPublicationReady()) {
                     this.#scheduleReapply(readout);
                     return this.#getDefaultValue(entry);
                 }
@@ -943,7 +943,7 @@ export default class ParamProvenanceBridge {
             );
         }
 
-        if (!readout.completed) {
+        if (!readout.isPublicationReady()) {
             this.#scheduleReapply(readout);
             return this.#getDefaultValue(entry);
         }
@@ -1066,7 +1066,8 @@ export default class ParamProvenanceBridge {
         }
 
         this.#pendingReadouts.add(readout);
-        const unsubscribe = readout.observe(() => {
+        const unsubscribe = readout.observeOutcome(() => {
+            if (!readout.isPublicationReady()) return;
             this.#pendingReadouts.delete(readout);
             unsubscribe();
             this.#applyProvenanceEntries(this.#getPresentEntries());
@@ -1127,6 +1128,11 @@ export default class ParamProvenanceBridge {
             this.#warnOrigin(
                 "the source view does not expose data. Using stored coordinates instead."
             );
+            return;
+        }
+
+        if (!readout.isPublicationReady()) {
+            this.#scheduleReapply(readout);
             return;
         }
 

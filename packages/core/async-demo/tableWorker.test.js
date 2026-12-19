@@ -1,3 +1,4 @@
+/* global Response, console, setTimeout */
 import { expect, onTestFinished, test, vi } from "vitest";
 import {
     createHeadlessEngine,
@@ -15,7 +16,8 @@ import { histogramRegion, shareSelection } from "./retainedHistograms.js";
 import original from "../../../examples/core/vertical-tracks/marginal-histograms.json" with { type: "json" };
 
 /**
- * Hold replies after the real worker computation. Clone in both directions
+ * Let eager views launch, then hold replies after the real worker computation.
+ * Private spans can be controlled from the start. Clone in both directions
  * so retaining or replacing a table cannot rely on shared host references.
  * @param {import("../src/spec/root.js").RootSpec} spec
  * @param {(binding:import("./region.js").Binding)=>import("./region.js").Span} [region]
@@ -26,6 +28,7 @@ async function setup(spec, region) {
     /** @type {(() => void)[]} */
     const replies = [];
     const terminate = vi.fn();
+    let launching = true;
     class TestWorker {
         compute = createTableProcessor();
         terminate = terminate;
@@ -41,7 +44,9 @@ async function setup(spec, region) {
             const data = globalThis.structuredClone(result, {
                 transfer: result.transfer,
             });
-            replies.push(() => this.onmessage({ data }));
+            const deliver = () => this.onmessage({ data });
+            if (launching && !region) setTimeout(deliver, 0);
+            else replies.push(deliver);
         }
     }
     const workerFactory = () =>
@@ -62,6 +67,7 @@ async function setup(spec, region) {
                 });
         },
     });
+    launching = false;
     onTestFinished(() => view.disposeSubtree());
     function reply() {
         expect(replies).toHaveLength(1);
@@ -69,6 +75,12 @@ async function setup(spec, region) {
     }
     return {
         view,
+        /** @param {string} name */
+        readout: (name) =>
+            view
+                .getDescendants()
+                .find((v) => v.name === name)
+                .getDataReadout(),
         sent,
         report,
         reply,
@@ -161,7 +173,6 @@ test("a retained filter with empty false stops selecting rows when the brush cle
         },
     });
     const readout = view.getDataReadout();
-    reply();
     expect(readout.getItemCount()).toBe(0);
     view.paramRuntime.setValue("brush", intervalSelection({ x: [4, 8] }));
     view.paramRuntime.flushNow();
@@ -195,7 +206,6 @@ test("a price replacement invalidates both summaries without resending orders", 
             Array.from(orders.getData(), (row) => [row.day, row.count]),
         ];
     }
-    reply();
     const before = summaries(view);
     expect(before).toEqual(summaries(sync.view));
     expect(sent[0].table).toBeDefined();
@@ -248,7 +258,7 @@ test("a price replacement invalidates both summaries without resending orders", 
 });
 
 test("inline lookup rows cross only as captured tables, including two distinct side slots", async () => {
-    const { view, sent, reply } = await setup({
+    const { view, sent } = await setup({
         execution: "worker",
         data: { values: [{ sku: 1 }] },
         transform: [
@@ -269,7 +279,6 @@ test("inline lookup rows cross only as captured tables, including two distinct s
         ],
         mark: "point",
     });
-    reply();
     expect(Array.from(view.getDataReadout().getData())[0]).toMatchObject({
         cost: 10,
         tax: 3,
@@ -307,7 +316,7 @@ async function setupFork(placement) {
     const datasets = createTopLevelDatasetApi({ viewRoot: view });
     const prices = priceList(false);
     const breakPrices = () => datasets.set("prices", [...prices, prices[0]]);
-    if (placement !== "sync") reply();
+    if (placement === "lookup") reply();
     return {
         view,
         breakPrices,
@@ -381,7 +390,7 @@ function firstRow(readout) {
 }
 
 test("nested execution retains the last count and waits for current input", async () => {
-    const { view, sent, reply, terminate } = await setup({
+    const { view, sent, reply, terminate, readout } = await setup({
         data: { values: [{ x: 1 }, { x: 2 }, { x: 3 }] },
         params: [{ name: "limit", value: 1 }],
         execution: "worker",
@@ -407,18 +416,9 @@ test("nested execution retains the last count and waits for current input", asyn
             },
         ],
     });
-    /** @param {string} name */
-    const readout = (name) =>
-        view
-            .getDescendants()
-            .find((v) => v.name === name)
-            .getDataReadout();
     expect(firstRow(readout("independent")).count).toBe(2);
-    expect(sent).toHaveLength(1);
-    reply();
     expect(firstRow(readout("local")).count).toBe(1);
     expect(sent[1].recipe.steps[0].operation.type).toBe("aggregate");
-    reply();
     const nested = readout("nested");
     for (const limit of [2, 3]) {
         view.paramRuntime.setValue("limit", limit);
@@ -442,7 +442,7 @@ test("nested execution retains the last count and waits for current input", asyn
 });
 
 test("a named publication inherits its producer and can return to main", async () => {
-    const { view, reply, sent } = await setup({
+    const { view, sent } = await setup({
         data: { values: [{ x: 1 }, { x: 2 }] },
         execution: "worker",
         transform: [
@@ -459,7 +459,6 @@ test("a named publication inherits its producer and can return to main", async (
             { execution: "main", mark: "point" },
         ],
     });
-    reply();
     expect(sent).toHaveLength(1);
     expect(sent[0].recipe.steps.map((step) => step.operation.type)).toEqual([
         "filter",
@@ -532,7 +531,7 @@ test("invalid worker requests fail before dispatch", async () => {
 });
 
 test("an unused publication can later supply an explicit local consumer", async () => {
-    const { view, reply, sent } = await setup({
+    const { view, sent } = await setup({
         data: { values: [{ x: 1 }, { x: 2 }] },
         execution: "worker",
         transform: [
@@ -542,7 +541,6 @@ test("an unused publication can later supply an explicit local consumer", async 
         ],
         layer: [{ mark: "point" }],
     });
-    reply();
     const api = createViewMutationApi({ viewRoot: view });
     const child = await api.insert(api.root(), {
         data: { name: "selected" },
@@ -556,7 +554,7 @@ test("an unused publication can later supply an explicit local consumer", async 
 });
 
 test("showing a hidden transform cannot silently extend an installed worker on retry", async () => {
-    const { view, reply } = await setup({
+    const { view } = await setup({
         data: { values: [{ x: 1 }] },
         execution: "worker",
         transform: [{ type: "filter", expr: "datum.x > 0" }],
@@ -570,7 +568,6 @@ test("showing a hidden transform cannot silently extend an installed worker on r
             },
         ],
     });
-    reply();
     const api = createViewMutationApi({ viewRoot: view });
     const later = api.get({ scope: [], view: "later" });
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -580,4 +577,168 @@ test("showing a hidden transform cannot silently extend an installed worker on r
         expect(later.visibility.override).toBeUndefined();
         expect(later.visibility.locallyVisible).toBe(false);
     }
+});
+
+/** @type {import("../src/spec/transform.js").LookupParams} */
+const selfLookup = {
+    type: "lookup",
+    from: { source: "input" },
+    key: "id",
+    values: ["id"],
+    as: ["other"],
+};
+
+/** @param {string} url @returns {import("../src/spec/transform.js").LookupParams} */
+function pricesFrom(url) {
+    return { type: "lookup", from: { url }, key: "id", values: ["cost"] };
+}
+
+test("only current URL processing errors belong to the load, and siblings stay usable", async () => {
+    let rows = [{ id: 1 }];
+    vi.stubGlobal("fetch", async () => Response.json(rows));
+    onTestFinished(() => {
+        vi.unstubAllGlobals();
+    });
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { view, reply, report, readout } = await setup({
+        data: { url: "items.json" },
+        layer: [
+            { name: "plain", mark: "point" },
+            {
+                name: "joined",
+                execution: "worker",
+                transform: [selfLookup],
+                mark: "point",
+            },
+        ],
+    });
+    const source = view.getDataSource();
+    const status = () =>
+        view.context.dataFlow.loadingStatusRegistry.getSource(source);
+    const plain = readout("plain");
+    const joined = readout("joined");
+    rows = [{ id: 1 }, { id: 1 }];
+    await source.load();
+    rows = [{ id: 2 }];
+    await source.load();
+    reply();
+    expect(status().status).toBe("complete");
+    reply();
+    expect(firstRow(joined).other).toBe(2);
+
+    rows = [{ id: 3 }, { id: 3 }];
+    await source.load();
+    reply();
+    expect(status()).toMatchObject({
+        status: "error",
+        errorPhase: "processing",
+        message: expect.stringMatching(/Duplicate lookup key/),
+    });
+    expect(logged).toHaveBeenCalledOnce();
+    expect(plain.getItemCount()).toBe(2);
+    expect(joined.isPublicationReady()).toBe(false);
+    expect(report).not.toHaveBeenCalled();
+});
+
+test("an unrelated URL in the same worker does not own a failed self-lookup", async () => {
+    vi.stubGlobal("fetch", async () => Response.json([{ id: 1, cost: 2 }]));
+    onTestFinished(() => {
+        vi.unstubAllGlobals();
+    });
+    const { readout, report } = await setup({
+        data: { values: [{ id: 1 }, { id: 1 }] },
+        execution: "worker",
+        transform: [{ type: "filter", expr: "true" }],
+        layer: [
+            {
+                mark: "point",
+                transform: [selfLookup],
+            },
+            {
+                name: "prices",
+                mark: "point",
+                transform: [pricesFrom("prices.json")],
+            },
+        ],
+    });
+    expect(firstRow(readout("prices")).cost).toBe(2);
+    expect(report).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+            message: expect.stringMatching(/Duplicate lookup key/),
+        })
+    );
+});
+
+test("launch completes when a local lookup fails before its parent worker replies", async () => {
+    vi.stubGlobal(
+        "fetch",
+        async () => new Response("missing", { status: 404 })
+    );
+    onTestFinished(() => {
+        vi.unstubAllGlobals();
+    });
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { readout } = await setup({
+        data: { values: [{ id: 1 }] },
+        execution: "worker",
+        transform: [{ type: "filter", expr: "true" }],
+        layer: [
+            { name: "plain", mark: "point" },
+            {
+                execution: "main",
+                mark: "point",
+                transform: [pricesFrom("missing.json")],
+            },
+        ],
+    });
+    expect(logged).toHaveBeenCalledOnce();
+    expect(readout("plain").getItemCount()).toBe(1);
+});
+
+test("only the final debounced host replay dispatches a new worker count", async () => {
+    const { view, sent, reply, readout } = await setup({
+        data: { values: [{ x: 1 }, { x: 2 }, { x: 3 }] },
+        params: [{ name: "minimum", value: 0 }],
+        transform: [
+            { type: "filter", expr: "datum.x >= minimum", debounce: 10 },
+        ],
+        layer: [
+            {
+                name: "count",
+                execution: "worker",
+                transform: [{ type: "aggregate" }],
+                mark: "point",
+            },
+        ],
+    });
+    vi.useFakeTimers();
+    onTestFinished(() => {
+        vi.useRealTimers();
+    });
+    for (const minimum of [2, 3]) {
+        view.paramRuntime.setValue("minimum", minimum);
+        view.paramRuntime.flushNow();
+        vi.advanceTimersByTime(6);
+    }
+    expect(sent).toHaveLength(1);
+    vi.advanceTimersByTime(4);
+    reply();
+    expect(firstRow(readout("count")).count).toBe(1);
+});
+
+test("a local values producer cannot publish provisional worker results", async () => {
+    await expect(
+        setup({
+            data: { values: [{ x: 1 }] },
+            execution: "worker",
+            transform: [{ type: "filter", expr: "true" }],
+            layer: [
+                {
+                    execution: "main",
+                    mark: "point",
+                    transform: [{ type: "values", field: "x", param: "cuts" }],
+                },
+            ],
+        })
+    ).rejects.toThrow(/Cannot publish values downstream/);
 });

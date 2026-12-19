@@ -250,11 +250,15 @@ export class Graph {
         }
     }
 
-    /** @param {Handle} relation */
-    hasPendingDeferredInput(relation) {
+    /** @param {Handle} relation @param {boolean} [pendingOnly] */
+    hasDeferredInput(relation, pendingOnly = false) {
         for (const handle of this.#dependencies(relation)) {
             const node = this.#relations.get(handle);
-            if (node.kind === "transform" && node.boundary?.pendingInput)
+            if (
+                node.kind === "transform" &&
+                node.boundary &&
+                (!pendingOnly || node.boundary.pendingInput)
+            )
                 return true;
         }
         return false;
@@ -348,18 +352,22 @@ export class Graph {
     /**
      * Source dependencies of a relation. Visit primary inputs before side and
      * value producers so callers can identify the primary source.
+     * Scheduling includes the whole worker. Diagnostics trace only the
+     * failing transform's own inputs.
      * @param {Handle} relation
+     * @param {"scheduling" | "lineage"} [mode]
      */
-    *sourceDependencies(relation) {
+    *sourceDependencies(relation, mode = "scheduling") {
         for (const handle of this.#dependencies(
-            this.#collectors.get(relation)?.input ?? relation
+            this.#collectors.get(relation)?.input ?? relation,
+            mode
         )) {
             if (this.#relations.get(handle).kind === "source") yield handle;
         }
     }
 
-    /** @param {Handle} relation */
-    *#dependencies(relation) {
+    /** @param {Handle} relation @param {"scheduling" | "lineage"} [mode] */
+    *#dependencies(relation, mode = "scheduling") {
         const pending = [relation];
         const seen = new Set();
         while (pending.length) {
@@ -370,7 +378,7 @@ export class Graph {
             const node = this.#requireRelation(handle);
             yield handle;
             if (node.kind === "transform") {
-                if (node.boundary) {
+                if (node.boundary && mode === "scheduling") {
                     // Every output waits for the entire invocation.
                     pending.push(...node.boundary.sides, node.boundary.primary);
                 } else {

@@ -140,7 +140,7 @@ export default class ColumnarViewBinding {
      */
     onViewsBound;
 
-    /** @type {Map<ColumnarReadout, PromiseWithResolvers<void>>} */
+    /** @type {Map<ColumnarReadout, PromiseWithResolvers<void> & { attaching: boolean }>} */
     #initialWorkerWaits = new Map();
 
     /** @type {Map<Handle, {onWorkChange: (change: import("./columnar/graph.js").WorkChange) => void, onError: (error: unknown) => void}>} */
@@ -164,8 +164,12 @@ export default class ColumnarViewBinding {
     #outputs = new Map();
     /** @type {Map<Handle, ColumnarReadout>} */
     #readouts = new Map();
-    /** @type {WeakMap<import("./columnar/collector.js").Snapshot, ReadonlySet<Handle>>} */
+    /** @type {WeakMap<import("./columnar/collector.js").Snapshot, ReadonlyMap<Handle, AbortSignal>>} */
     #publicationLoads = new WeakMap();
+
+    /** URL inputs awaiting a worker result, keyed by its dispatch endpoint.
+     * @type {Map<Handle, Map<Handle, AbortSignal>>} */
+    #workerLoads = new Map();
     /** @type {Map<Handle, {location: import("../types/embedApi.js").SpecLocation, spec?: Transform}>} */
     #transformOrigins = new Map();
     /** @type {Map<Handle, Map<string, number>>} Zero keeps an indexed expression input plain. */
@@ -305,7 +309,10 @@ export default class ColumnarViewBinding {
     async initializeViews(root, views, onDataFlowBuilt) {
         const bound = this.#bindViews(views);
         const { dataFlow, textMetrics } = root.context;
-        if (bound.some((view) => this.#views.get(view).worker)) {
+        const placingWorkers = bound.some(
+            (view) => this.#views.get(view).worker
+        );
+        if (placingWorkers) {
             // Reserve this batch during the lazy import. A failed first show
             // must not leave the view initialized with an empty readout.
             for (const view of bound)
@@ -325,6 +332,14 @@ export default class ColumnarViewBinding {
                 for (const view of bound)
                     view._setDataInitializationState("none");
                 throw error;
+            }
+        }
+        if (this.#deferred.size) {
+            for (const view of bound) {
+                const { readout, relation } = this.#views.get(view);
+                if (readout)
+                    readout.hasDeferredInput =
+                        this.#graph.hasDeferredInput(relation);
             }
         }
         initializeBoundViews(bound);
@@ -363,9 +378,11 @@ export default class ColumnarViewBinding {
         this.#requestSettlement();
         this.runtime.flushNow();
         await this.runtime.whenPropagated();
-        if (attaching && this.#deferred.size) {
+        // App discovers sample IDs once, at subtreeDataReady. Give the
+        // initial eager worker views the same first-publication barrier as inserts.
+        if (placingWorkers || (attaching && this.#deferred.size)) {
             await Promise.all(
-                bound.map((view) => this.#waitForFirstResult(view))
+                bound.map((view) => this.#waitForFirstResult(view, attaching))
             );
         }
         broadcastSubtreeDataReady(root);
@@ -375,15 +392,21 @@ export default class ColumnarViewBinding {
      * Wait for a new eager consumer only when its input is already running.
      * A compatible intermediate publication suffices during continuous input.
      * @param {View} view
+     * @param {boolean} attaching
      */
-    #waitForFirstResult(view) {
+    #waitForFirstResult(view, attaching) {
         const owner = this.#views.get(view);
         const readout = owner?.readout;
         if (!readout || readout.completed) return;
-        if (readout.failure && this.#deferred.has(readout.failure.origin))
-            return Promise.reject(readout.failure.error);
+        if (readout.failure) {
+            if (attaching && this.#deferred.has(readout.failure.origin))
+                return Promise.reject(readout.failure.error);
+            // An independent side input may already have failed. A worker
+            // reply need not change that failure or notify this readout.
+            return;
+        }
         if (
-            !this.#graph.hasPendingDeferredInput(owner.relation) ||
+            !this.#graph.hasDeferredInput(owner.relation, true) ||
             this.sourceDependencies(view).some(
                 (source) => "ensureViewportData" in source
             )
@@ -392,7 +415,9 @@ export default class ColumnarViewBinding {
 
         /** @type {PromiseWithResolvers<void>} */
         const wait = Promise.withResolvers();
-        this.#initialWorkerWaits.set(readout, wait);
+        // Initial launch reports failed endpoints independently. A live
+        // insertion must reject the transaction so it can roll back.
+        this.#initialWorkerWaits.set(readout, { ...wait, attaching });
         return wait.promise.finally(() =>
             this.#initialWorkerWaits.delete(readout)
         );
@@ -992,15 +1017,7 @@ export default class ColumnarViewBinding {
                 ? this.#initializingEndpoints
                 : undefined,
         });
-        /** @type {Set<Handle> | undefined} */
-        let loads;
-        for (const [handle, update] of sources) {
-            if (
-                update.status === "ready" &&
-                this.#sourceForHandle(handle) instanceof UrlSource
-            )
-                (loads ??= new Set()).add(handle);
-        }
+        const loads = this.#settlementLoads(sources, result.work, completions);
         if (result.progress) {
             for (const [handle, progress] of result.progress)
                 this.#readouts.get(handle).provisional = progress;
@@ -1047,14 +1064,19 @@ export default class ColumnarViewBinding {
             try {
                 readout.notify();
                 if (wait) {
-                    if (readout.failure) wait.reject(readout.failure.error);
-                    else if (readout.completed) wait.resolve();
+                    if (readout.failure && wait.attaching)
+                        wait.reject(readout.failure.error);
+                    else if (readout.completed || readout.failure)
+                        wait.resolve();
                 }
             } catch (error) {
                 // Insertion owns its first publication, including observer failures.
-                if (wait) wait.reject(error);
-                else if (!this.#reportReadoutError(handle, error))
-                    unhandled ??= error;
+                if (wait && wait.attaching) wait.reject(error);
+                else {
+                    if (wait) wait.resolve();
+                    if (!this.#reportReadoutError(handle, error))
+                        unhandled ??= error;
+                }
             }
         }
         if (result.progress) {
@@ -1095,18 +1117,60 @@ export default class ColumnarViewBinding {
                 if (deferred) {
                     if (reported?.has(state.origin)) continue;
                     (reported ??= new Set()).add(state.origin);
-                    deferred.onError(error);
-                    continue;
                 }
                 const load =
                     loads && this.#processingSource(state.origin, loads);
                 if (load)
                     load.reportProcessingError(error, { downstream: true });
+                else if (deferred) deferred.onError(error);
                 else unhandled ??= /** @type {Error} */ (error);
             }
         }
         if (unhandled) throw unhandled;
     };
+
+    /**
+     * @param {ReadonlyMap<Handle, SourceUpdate>} sources
+     * @param {import("./columnar/graph.js").Settlement["work"]} work
+     * @param {ReadonlyMap<Handle, import("./columnar/graph.js").Completion> | undefined} completions
+     */
+    #settlementLoads(sources, work, completions) {
+        /** @type {Map<Handle, AbortSignal> | undefined} */
+        let loads;
+        for (const [handle, update] of sources) {
+            if (update.status !== "ready") continue;
+            const source = this.#sourceForHandle(handle);
+            if (source instanceof UrlSource)
+                (loads ??= new Map()).set(handle, source.loadSignal);
+        }
+        if (!work) return loads;
+
+        // A region may still be running an obsolete job when a new load
+        // arrives. Keep the latest load per source until the region settles.
+        for (const [output, change] of work) {
+            if (change.pending) continue;
+            const inputs = this.#workerLoads.get(output);
+            this.#workerLoads.delete(output);
+            const reply = completions?.get(output);
+            if (!inputs || (reply && "fatal" in reply)) continue;
+            for (const [handle, signal] of inputs) {
+                if (!signal.aborted) (loads ??= new Map()).set(handle, signal);
+            }
+        }
+        if (!loads) return;
+
+        // Process starts after finishes so a second worker inherits the load.
+        for (const [output, change] of work) {
+            if (!change.pending) continue;
+            const inputs = this.#workerLoads.get(output) ?? new Map();
+            for (const handle of this.#graph.sourceDependencies(output)) {
+                const signal = loads.get(handle);
+                if (signal) inputs.set(handle, signal);
+            }
+            if (inputs.size) this.#workerLoads.set(output, inputs);
+        }
+        return loads;
+    }
 
     /**
      * Domain contributions are evaluated by later scheduler jobs. Attribute
@@ -1132,11 +1196,11 @@ export default class ColumnarViewBinding {
         return true;
     }
 
-    /** @param {Handle} endpoint @param {ReadonlySet<Handle>} loads */
+    /** @param {Handle} endpoint @param {ReadonlyMap<Handle, AbortSignal>} loads */
     #processingSource(endpoint, loads) {
         return this.#graph
-            .sourceDependencies(endpoint)
-            .filter((handle) => loads.has(handle))
+            .sourceDependencies(endpoint, "lineage")
+            .filter((handle) => loads.get(handle)?.aborted === false)
             .map((handle) => this.#sourceForHandle(handle))
             .find((source) => source instanceof UrlSource);
     }
@@ -1257,7 +1321,10 @@ export default class ColumnarViewBinding {
         if (!removed.size) return;
         const handles = this.#handlesForDisposal(removed);
         this.#graph.dispose(handles);
-        for (const handle of handles) this.#deferred.delete(handle);
+        for (const handle of handles) {
+            this.#deferred.delete(handle);
+            this.#workerLoads.delete(handle);
+        }
         for (const view of removed) {
             const owner = this.#views.get(view);
             if (!owner) continue;
@@ -1280,7 +1347,7 @@ export default class ColumnarViewBinding {
                     .get(readout)
                     ?.reject(
                         new Error(
-                            "Worker-backed view disposed during insertion."
+                            "Worker-backed view disposed during initialization."
                         )
                     );
                 readout.dispose();

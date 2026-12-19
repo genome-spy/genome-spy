@@ -19,6 +19,8 @@ export interface DataReadout {
     /** Whether the displayed publication is current for all required inputs. */
     isPublicationReady(): boolean;
     observe(listener: () => void): () => void;
+    /** Includes failure and finality changes that reuse the displayed rows. */
+    observeOutcome(listener: () => void): () => void;
 
     getItemCount(): number;
     getFacetIds(): Iterable<FacetId>;

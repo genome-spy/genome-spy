@@ -22,7 +22,7 @@ export function tryResolvePointExpandOriginDatum(originView, origin) {
         return { reason: "missingReadout" };
     }
 
-    if (!readout.completed) {
+    if (!readout.isPublicationReady()) {
         return { reason: "readoutNotCompleted", readout };
     }
 

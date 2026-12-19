@@ -159,13 +159,18 @@ tables. Extending an installed region or removing only part of one fails.
 The lab still uses the internal endpoint API for partial pipelines and
 `onViewsBound` for the editable histograms.
 
-When attaching views to a running graph, a new eager readout on a deferred
-primary or lookup input waits for its first compatible publication if work is
-already running. The binding resolves the wait after readout notifications.
-A first result or observer failure rejects the insertion and triggers rollback.
-Disposal also releases the wait. A successful empty result counts as ready. This
-wait does not require the brush to stop, a layout pass or all workers to be
-idle. Initial launch and viewport-dependent readiness retain their own rules.
+For view-level placement, `subtreeDataReady` waits for the first compatible
+publication from running eager workers. This lets App discover sample IDs
+once. Empty results count. An endpoint that already failed need not receive
+another notification. Lazy sources still depend on the viewport, and private
+demo placements retain their own startup sequencing.
+
+A live insertion uses the same wait for a deferred primary or lookup input.
+The binding resolves it after readout notifications. A first result or
+observer failure rejects the insertion and triggers rollback. During initial
+launch, errors are reported separately so healthy siblings stay usable.
+Disposal releases the wait. Continuous brushing can advance the display
+without reaching a final publication.
 The demo coordinates paired replies outside the graph.
 
 The async lookup demo uses the same dispatch and completion hooks with a promise
@@ -194,6 +199,12 @@ lookup affects its descendants and leaves independent results readable. A
 superseded parameter request may update successful exports while its errors
 stay hidden. Missing inputs and transport failures still affect the entire
 region. Paired histogram workers explicitly share failure as a host policy.
+
+The binding carries URL load signals across a running region and into the
+next dispatch or published snapshot. A reload aborts the old signal.
+Scheduling follows all side inputs of a region. Error attribution follows
+the original inputs of the failing transform, so a sibling's URL cannot be
+blamed for an unrelated error. Transport failures go to the host.
 
 `deferredRegion.js` validates the fixed primary paths at installation. New local
 branches may consume exports. Hidden intermediate tables and partial removal of
