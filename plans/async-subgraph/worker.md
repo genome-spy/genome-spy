@@ -185,6 +185,24 @@ and a graph-local revision. Avoid an Arrow dependency or a row round trip.
   where downstream operators compare files by reference. Keep live file IDs
   scoped to the retained input revision.
 
+### Reusing columns across replies
+
+The [column sharing probe](journal.md#column-sharing-across-worker-boundaries)
+found that structured cloning preserves shared references within one reply.
+Each separate message creates fresh copies. Per-export BAM projection can
+duplicate values even before transport.
+
+If measurements justify it, try session-scoped IDs for immutable columns.
+Reuse columns already held by the host, including original inputs. Return
+selection vectors and newly computed columns alongside references to known
+columns. Preserve logical row order and each export's own selection.
+
+A sent reply may be discarded. Only reference columns the receiver has
+confirmed it retains. Test a discarded first reply, source replacement,
+removing one of two consumers and worker disposal. A surviving view must
+keep its backing data. Check that obsolete columns can be released after
+the last consumer and any in-flight use are gone.
+
 ## Move BAM acquisition through the same boundary
 
 [Checkpoint 3d.4b](journal.md#checkpoint-3d4b-keep-bam-in-the-graph-worker)

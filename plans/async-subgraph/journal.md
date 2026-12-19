@@ -1174,3 +1174,38 @@ counts for depth, insertions and reads before and after the MAPQ change.
 when a new case duplicates binding logic. The next open question is how a
 consumer can select and bundle a worker without depending on private graph
 handles. Test a minimal packaged consumer before committing to a public API.
+
+## Column sharing across worker boundaries
+
+**Probe at `b25438f16`.** Two filters read the same `Uint32Array` column
+`start = [10, 20, 30, 40]`. One selected values up to 30, the other values
+from 20 onward. We sent the results through a Node `MessageChannel` and
+compared column and buffer identities on receipt.
+
+- The [table worker](../../packages/core/async-demo/tableRunner.js) returned
+  both tables in one message. They shared one cloned column and backing
+  buffer, with selection vectors `[0, 1, 2]` and `[1, 2, 3]`. The sender
+  retained the original. Sending the same reply again created another copy.
+- The [BAM projection](../../packages/core/async-demo/pileupColumns.js)
+  packed each export separately. The receiver got distinct arrays
+  `[10, 20, 30]` and `[20, 30, 40]`. Transferring detached both new buffers
+  on the sender. The original 16-byte buffer remained intact. The overlapping
+  values had already been duplicated during projection.
+
+**Open question.** Can we reduce repeated transfers while keeping final
+view collectors and synchronous lookup of picked rows on the host? The
+[filter-only demo](../../packages/core/async-demo/selection.js) already
+reuses host columns by returning row indices. Compare that approach with
+compact projections on real workloads before moving final collectors.
+Measure bytes sent, retained memory and processing time. Sparse selections
+can make compact copies cheaper than keeping an entire backing column.
+
+## Async access to worker-resident rows
+
+Keep synchronous readouts for local data. If a real workload benefits from
+leaving rows in a worker, try one async operation first, such as fetching a
+tooltip datum for the displayed revision. Discard stale replies. Synchronous
+access to remote-only rows should fail immediately with a clear error so
+callers can distinguish unavailable data from a missing row.
+
+Defer a broader API until another consumer needs it.
