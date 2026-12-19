@@ -1459,3 +1459,23 @@ clones. Measure cloning and host publication costs alongside transfers.
   named tables, before changing transport.
 - **5e.** Review the resulting scope and decide what to ship. Defer
   worker pools, remote collectors and further grammar controls.
+
+## Checkpoint 5a. Keep failures current across worker boundaries
+
+All five new regression cases failed at 4c. A local projection that fails
+on provisional rows now keeps its last successful result without caching
+the error. A nested worker and a local cache hit apply the same display
+rule during recovery. The cutoff sequence 1 → 2 → 1 works with both
+placements, and a real duplicate-key failure still reaches strict waits.
+
+Binding tracks newly appended owners, including recursively bound inputs,
+so rejecting an unexported first-show input leaves existing views and the
+mutation queue usable. A detached readout wakes subtree observers before
+discarding listeners. Removing a busy worker now releases a public wait
+even when a sibling keeps the remote source alive.
+
+Resolve URL dependencies at installation. Capture the latest load signal
+on arrival so a child blocked by its parent retains side-input attribution.
+No per-frame graph traversal is needed. The 454 focused cases passed,
+including all five regressions, along with Core and lab types and lint.
+The grouped expression case belongs to 5c.

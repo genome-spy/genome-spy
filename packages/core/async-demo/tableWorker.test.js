@@ -4,6 +4,8 @@ import {
     createHeadlessEngine,
     createHeadlessViewContext,
 } from "../src/genomeSpy/headlessBootstrap.js";
+import UrlSource from "../src/data/sources/urlSource.js";
+import { awaitSubtreeLazyReady } from "../src/view/dataReadiness.js";
 import { intervalSelection } from "../src/selection/index.js";
 import {
     createViewMutationApi,
@@ -741,4 +743,124 @@ test("a local values producer cannot publish provisional worker results", async 
             ],
         })
     ).rejects.toThrow(/Cannot publish values downstream/);
+});
+
+test.each(["main", "worker"])(
+    "only current errors reach a %s lookup after a worker",
+    async (placement) => {
+        const { view, readout, reply, report } = await setup({
+            data: {
+                values: [
+                    { id: 1, n: 1 },
+                    { id: 1, n: 2 },
+                ],
+            },
+            params: [{ name: "limit", value: 1 }],
+            execution: "worker",
+            transform: [{ type: "filter", expr: "datum.n <= limit" }],
+            layer: [
+                {
+                    name: "lookup",
+                    execution: placement === "worker" ? "worker" : "main",
+                    transform: [selfLookup],
+                    mark: "point",
+                },
+            ],
+        });
+        const output = readout("lookup");
+        /** @param {number} limit */
+        function set(limit) {
+            view.paramRuntime.setValue("limit", limit);
+            view.paramRuntime.flushNow();
+        }
+        function finish() {
+            reply();
+            if (placement === "worker") reply();
+        }
+        // Only the superseded cutoff would introduce duplicate keys.
+        set(2);
+        set(1);
+        reply();
+        expect(report).not.toHaveBeenCalled();
+        expect(output.getItemCount()).toBe(1);
+        expect(output.isPublicationReady()).toBe(false);
+        finish();
+        expect(output.isPublicationReady()).toBe(true);
+
+        set(2);
+        finish();
+        await expect(
+            awaitSubtreeLazyReady(view.context, view, undefined)
+        ).rejects.toThrow(/Duplicate lookup key/);
+        set(1);
+        const recovery = awaitSubtreeLazyReady(view.context, view, undefined);
+        finish();
+        await recovery;
+        expect(output.getItemCount()).toBe(1);
+    }
+);
+
+test("rejecting an unexported first-show input leaves existing and new views usable", async () => {
+    const { view, readout } = await setup({
+        data: { values: [{ id: 1 }] },
+        execution: "worker",
+        transform: [{ type: "filter", expr: "true" }],
+        layer: [
+            {
+                name: "summary",
+                transform: [{ type: "aggregate" }],
+                mark: "point",
+            },
+            { name: "later", visible: false, execution: "main", mark: "point" },
+        ],
+    });
+    const api = createViewMutationApi({ viewRoot: view });
+    const later = api.get({ scope: [], view: "later" });
+    for (let i = 0; i < 2; i++)
+        await expect(later.visibility.setOverride(true)).rejects.toThrow(
+            /unexported/
+        );
+    const child = await api.insert(api.root(), {
+        name: "extra",
+        data: { values: [{ id: 2 }] },
+        mark: "point",
+    });
+    expect(child.data.read({ scope: "all", limit: 1 }).rows[0].id).toBe(2);
+    expect(firstRow(readout("summary")).count).toBe(1);
+});
+
+test("a nested lookup keeps its URL attribution while waiting for the parent", async () => {
+    let rows = [{ id: 1, cost: 5 }];
+    vi.stubGlobal("fetch", async () => Response.json(rows));
+    onTestFinished(() => {
+        vi.unstubAllGlobals();
+    });
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { view, reply, report } = await setup({
+        data: { values: [{ id: 1 }] },
+        params: [{ name: "limit", value: 2 }],
+        execution: "worker",
+        transform: [{ type: "filter", expr: "datum.id <= limit" }],
+        layer: [
+            {
+                execution: "worker",
+                transform: [pricesFrom("prices.json")],
+                mark: "point",
+            },
+        ],
+    });
+    const source = view.context.dataFlow.dataSources.find(
+        (s) => s instanceof UrlSource
+    );
+    view.paramRuntime.setValue("limit", 1);
+    view.paramRuntime.flushNow();
+    rows = [...rows, ...rows];
+    await source.load();
+    reply();
+    reply();
+    expect(
+        view.context.dataFlow.loadingStatusRegistry.getSource(source)
+    ).toMatchObject({ status: "error", errorPhase: "processing" });
+    expect(logged).toHaveBeenCalledOnce();
+    expect(report).not.toHaveBeenCalled();
 });

@@ -36,6 +36,15 @@ import { snapshot } from "./collector.js";
 /** @typedef {{progress?: Set<Handle>, work?: Map<Handle, WorkChange>, results: Map<Handle, Result>, revision: number, replayRequests?: ReadonlyMap<Handle, number>, suspendedEndpoints?: ReadonlySet<Handle>, replays: Map<Handle, number | null>}} Evaluation */
 
 /**
+ * Only a successful snapshot may survive while the current input is
+ * unsettled. Apply the same rule to nested work and local projections.
+ * @param {Result | undefined} result
+ */
+function displayable(result) {
+    return result?.status === "ready" ? result : pending;
+}
+
+/**
  * A synchronous graph of owned relations. The host supplies accepted sources,
  * scoped values, and branch lifetimes. Operators are pure over their inputs.
  */
@@ -643,7 +652,10 @@ export class Graph {
         // A single pull settles all exports, including temporarily unobserved ones.
         for (const [index, handle] of boundary.outputs.entries()) {
             const result = boundary.read(index);
-            evaluation.results.set(handle, result);
+            evaluation.results.set(
+                handle,
+                provisional ? displayable(result) : result
+            );
             if (
                 (boundary.pendingInput || provisional) &&
                 result.status === "ready"
@@ -705,7 +717,9 @@ export class Graph {
             cache &&
             dependencies.every((value, i) => value === cache.dependencies[i])
         ) {
-            return cache.result;
+            return evaluation.progress?.has(handle)
+                ? displayable(cache.result)
+                : cache.result;
         }
 
         // Only a value-triggered replay of an already ready result can wait.
@@ -780,6 +794,10 @@ export class Graph {
                 }
             }
         } catch (error) {
+            // A projection may fail for an intermediate input only. Don't
+            // replace its last usable snapshot or cache the error as current.
+            if (evaluation.progress?.has(handle))
+                return displayable(cache?.result);
             result = failed(handle, error, revision);
         }
         node.cache = { dependencies, result };

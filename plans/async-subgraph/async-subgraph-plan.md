@@ -952,3 +952,32 @@ experiment on the branch. Consider column reuse and remote reads only if
 measurements justify them. Grouped FUSE remains a candidate for testing
 independent per-group computation. Tentative commit
 `test(core): verify worker execution across embedding and rendering paths`.
+
+## Checkpoint 5. Consolidate before widening support
+
+The [4c review](journal.md#architectural-review-after-4c) identified six
+open cases. Preserve the existing synchronous engine, local collectors,
+view grammar and one active job per region. Do not add a separate executor
+or transport. Record evidence and decisions in the journal at each step.
+
+- **5a.** Only current computations may publish errors. Test a rapid cutoff
+  reversal through a local and nested lookup, failed first show followed
+  by insertion, removal during a public wait, and a delayed URL side input.
+  Keep input identity with the binding. Commit `fix(core): settle worker
+  failures and readiness across live updates`.
+- **5b.** Plan each authored region from its member set once. Separate
+  experimental endpoint placement from the grammar path. Keep the existing
+  histogram, partial count and resident BAM experiments working. Check
+  disposal and rejection of invalid cuts. Commit `refactor(core): plan
+  worker regions from their bound members`.
+- **5c.** Carry resolved expression bindings into the worker. Compare
+  grouped summaries, local shadowing and regrouping with synchronous App.
+  Update the embedding notes. Commit `fix(core): preserve facet bindings
+  in worker expressions`.
+- **5d.** Measure clone and host publication costs for large and unused
+  exports and for unchanged siblings. Separate these costs from explicit
+  transfers. Commit `chore(core): measure worker export costs`.
+- **5e.** Review scope and deletability again. Verify Core and App, both
+  GPU backends, packed consumers and synchronous traversal against master.
+  Record what is ready to ship and which experiments should stay private.
+  Commit `chore(core): record the worker integration decision`.

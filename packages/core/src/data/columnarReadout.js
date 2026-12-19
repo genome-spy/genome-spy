@@ -111,6 +111,9 @@ export default class ColumnarReadout {
 
     dispose() {
         this.install({ status: "pending" });
+        // The binding already detached this owner. Wake any subtree wait
+        // so it can recheck the surviving consumers before we drop listeners.
+        this.notifyOutcome();
         this.#observers.clear();
         this.#outcomeObservers.clear();
         this.#domainObservers.clear();

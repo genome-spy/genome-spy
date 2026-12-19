@@ -167,8 +167,8 @@ export default class ColumnarViewBinding {
     /** @type {WeakMap<import("./columnar/collector.js").Snapshot, ReadonlyMap<Handle, AbortSignal>>} */
     #publicationLoads = new WeakMap();
 
-    /** URL inputs awaiting a worker result, keyed by its dispatch endpoint.
-     * @type {Map<Handle, Map<Handle, AbortSignal>>} */
+    /** URL inputs per region. A signal is present until the load is consumed.
+     * @type {Map<Handle, Map<Handle, AbortSignal | undefined>>} */
     #workerLoads = new Map();
     /** @type {Map<Handle, {location: import("../types/embedApi.js").SpecLocation, spec?: Transform}>} */
     #transformOrigins = new Map();
@@ -227,6 +227,13 @@ export default class ColumnarViewBinding {
         if (plan.sideCount)
             for (const owner of this.#views.values())
                 owner.sourceDependencies = undefined;
+        /** @type {Map<Handle, AbortSignal | undefined>} */
+        const urls = new Map();
+        for (const handle of this.#graph.sourceDependencies(plan.output))
+            if (this.#sourceForHandle(handle) instanceof UrlSource)
+                urls.set(handle, undefined);
+        if (urls.size) this.#workerLoads.set(plan.output, urls);
+
         // Work is dispatched by the first export. An error can originate
         // at any transform, including a shared, unexported ancestor.
         const callbacks = { onWorkChange, onError };
@@ -429,16 +436,20 @@ export default class ColumnarViewBinding {
             for (const output of view.flowOutputs)
                 this.#claimedOutputs.set(output.value, output);
         }
+        // Binding is synchronous and only appends owners, including ones
+        // reached recursively through a data parent or a named publication.
+        const first = this.#views.size;
         try {
             for (const view of views) this.#bind(view);
             for (const rewrite of this.#encodingRewrites) rewrite();
+            return Array.from(this.#views.keys().drop(first));
+        } catch (error) {
+            this.disposeViews(this.#views.keys().drop(first));
+            throw error;
         } finally {
             this.#claimedOutputs.clear();
             this.#encodingRewrites.length = 0;
         }
-        return Array.from(this.#views.keys()).filter(
-            (view) => view.getDataInitializationState() === "none"
-        );
     }
 
     /** @param {View} view */
@@ -1140,34 +1151,27 @@ export default class ColumnarViewBinding {
         for (const [handle, update] of sources) {
             if (update.status !== "ready") continue;
             const source = this.#sourceForHandle(handle);
-            if (source instanceof UrlSource)
-                (loads ??= new Map()).set(handle, source.loadSignal);
+            if (!(source instanceof UrlSource)) continue;
+            const signal = source.loadSignal;
+            (loads ??= new Map()).set(handle, signal);
+            // Capture on arrival. A nested worker may not dispatch until a
+            // provisional primary input settles several updates later.
+            for (const inputs of this.#workerLoads.values())
+                if (inputs.has(handle)) inputs.set(handle, signal);
         }
-        if (!work) return loads;
+        if (!work || !this.#workerLoads.size) return loads;
 
-        // A region may still be running an obsolete job when a new load
-        // arrives. Keep the latest load per source until the region settles.
         for (const [output, change] of work) {
             if (change.pending) continue;
             const inputs = this.#workerLoads.get(output);
-            this.#workerLoads.delete(output);
+            if (!inputs) continue;
             const reply = completions?.get(output);
-            if (!inputs || (reply && "fatal" in reply)) continue;
             for (const [handle, signal] of inputs) {
-                if (!signal.aborted) (loads ??= new Map()).set(handle, signal);
+                if (!signal) continue;
+                inputs.set(handle, undefined);
+                if (!signal.aborted && !(reply && "fatal" in reply))
+                    (loads ??= new Map()).set(handle, signal);
             }
-        }
-        if (!loads) return;
-
-        // Process starts after finishes so a second worker inherits the load.
-        for (const [output, change] of work) {
-            if (!change.pending) continue;
-            const inputs = this.#workerLoads.get(output) ?? new Map();
-            for (const handle of this.#graph.sourceDependencies(output)) {
-                const signal = loads.get(handle);
-                if (signal) inputs.set(handle, signal);
-            }
-            if (inputs.size) this.#workerLoads.set(output, inputs);
         }
         return loads;
     }
