@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { registerLazyDataSource } from "../data/sources/dataSourceFactory.js";
 import IntervalUrlSource from "../data/sources/lazy/intervalUrlSource.js";
+import { createViewMutationApi } from "../view/viewMutationApi.js";
 import GenomeSpy from "../genomeSpyBase.js";
 import Animator from "../utils/animator.js";
 import { createHeadlessEngine } from "../genomeSpy/headlessBootstrap.js";
@@ -657,4 +658,68 @@ describe("example scale-domain lifecycle contracts", () => {
         expect(notified).not.toHaveBeenCalled();
         expect(x.getDomain()).toEqual([30, 40]);
     });
+});
+
+test("removing a busy worker releases a public wait on a shared remote source", async () => {
+    registerControlledSource();
+    const view = await createExample({
+        data: { lazy: /** @type {any} */ ({ type: "lifecycleTest" }) },
+        scales: { x: { domain: [0, 1] } },
+        params: [{ name: "limit", value: 1 }],
+        layer: [
+            {
+                mark: "point",
+                encoding: { x: { field: "x", type: "quantitative" } },
+            },
+        ],
+    });
+    const source = view.context.dataFlow.dataSources.find(
+        (s) => s instanceof ControlledSource
+    );
+    source.publish([{ x: 0 }], [0, 1]);
+    const api = createViewMutationApi({ viewRoot: view });
+    // Hold the second reply indefinitely. The shared source stays alive
+    // and cannot signal the change in membership to the public wait.
+    /** @type {()=>void} */
+    let reply;
+    view.context.dataflowWorkerFactory = () => {
+        const worker = /** @type {Worker} */ (
+            /** @type {unknown} */ ({
+                terminate() {},
+                postMessage() {
+                    reply = () =>
+                        worker.onmessage(
+                            new MessageEvent("message", {
+                                data: {
+                                    outcome: {
+                                        status: "selection",
+                                        selections: [[undefined]],
+                                    },
+                                },
+                            })
+                        );
+                },
+            })
+        );
+        return worker;
+    };
+    const insertion = api.insert(api.root(), {
+        name: "worker",
+        execution: "worker",
+        transform: [{ type: "filter", expr: "datum.x < limit" }],
+        mark: "point",
+    });
+    await vi.waitFor(() => expect(reply).toBeDefined());
+    reply();
+    const child = await insertion;
+    view.paramRuntime.setValue("limit", 2);
+    view.paramRuntime.flushNow();
+    const engine = Object.create(GenomeSpy.prototype);
+    engine.viewRoot = view;
+    const ready = vi.fn();
+    const wait = engine.awaitVisibleLazyData().then(ready);
+    await Promise.resolve();
+    expect(ready).not.toHaveBeenCalled();
+    await api.remove(child);
+    await wait;
 });

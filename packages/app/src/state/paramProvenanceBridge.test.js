@@ -49,7 +49,13 @@ class FakeReadout {
         return this.#resolver(fields, tuple);
     }
 
-    observe(listener) {
+    provisional = false;
+
+    isPublicationReady() {
+        return this.completed && !this.provisional;
+    }
+
+    observeOutcome(listener) {
         this.#listeners.push(listener);
         return () => {
             const idx = this.#listeners.indexOf(listener);
@@ -1545,7 +1551,15 @@ describe("ParamProvenanceBridge", () => {
         await flushMicrotasks();
         expect(view.paramRuntime.getValue("selection").data.size).toBe(0);
 
+        // The displayed rows may still belong to an older input. Only
+        // resolve persisted keys when the worker catches up.
         readout.completed = true;
+        readout.provisional = true;
+        readout.notify();
+        await flushMicrotasks();
+        expect(view.paramRuntime.getValue("selection").data.size).toBe(0);
+
+        readout.provisional = false;
         readout.notify();
         await flushMicrotasks();
 

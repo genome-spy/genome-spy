@@ -98,12 +98,19 @@ pipeline ensures availability using AttributeInfo hooks:
 - `awaitProcessed`: wait for post-dispatch updates (e.g., metadata updates that
   reconfigure scales).
 
-Readiness signaling is handled via Core dataflow collectors and Core helpers
-(`buildReadinessRequest`, `isSubtreeLazyReady`, `awaitSubtreeLazyReady` in
-`packages/core/src/view/dataReadiness.js`). SampleView uses these to wait for
-lazy sources without relying on `subtreeDataReady` broadcasts; broadcasts still
-drive non-lazy readiness and sample extraction. App-level gates (e.g., ReadyGate)
-ensure metadata updates and scale domains are consistent before augmenters run.
+SampleView waits for the target's pending initialization on first show.
+Core's `awaitSubtreeLazyReady` checks viewport coverage and waits for current
+worker publications, including local consumers of a worker result. The
+initial `subtreeDataReady` broadcast drives sample discovery after the
+first eager results arrive. App-level gates such as ReadyGate coordinate
+metadata and scale domains before augmenters run.
+
+A displayed snapshot may be provisional. When restoring keys or resolving
+selection origins, `ParamProvenanceBridge` checks `isPublicationReady()`
+and retries on a current readout outcome. Its `whenApplied()` promise
+covers synchronous parameter propagation. A bookmark can finish applying
+before a pending selection resolves. Worker factories belong to the host
+and never enter provenance.
 
 ## Key entry points
 

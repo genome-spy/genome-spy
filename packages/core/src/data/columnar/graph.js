@@ -1,3 +1,4 @@
+import { pending, failed, displayable } from "./graphResult.js";
 import { snapshot } from "./collector.js";
 
 /** @typedef {import("./block.js").Table} Table */
@@ -16,22 +17,20 @@ import { snapshot } from "./collector.js";
 /** @typedef {{status: "ready", table: Table, revision: number, value?: PublishedValue}} Publication */
 /** @typedef {Readonly<{status: "failed", origin: Handle, error: unknown, revision: number}>} Failure */
 /** @typedef {Publication | Failure | typeof pending} Result */
-/** @typedef {{status: "ready", table: Table} | {status: "failed", error: unknown} | typeof pending} SourceUpdate */
+/** An accepted input owned by this deferred region. Only its exports are local tables.
+ * @typedef {{status:"resident", id:number}} Resident */
+/** @typedef {{status: "ready", table: Table} | Resident | {status: "failed", error: unknown} | typeof pending} SourceUpdate */
 /** @typedef {Readonly<{status: "ready", snapshot: Snapshot}> | Failure | typeof pending} CollectorState */
 /** @typedef {Readonly<{publication: PublishedValue} & ({status: "ready"} | Failure | typeof pending)>} ValueState */
-/** @typedef {Readonly<{collectors: ReadonlyMap<Handle, CollectorState>, values: ReadonlyMap<Handle, ValueState>, replays: ReadonlyMap<Handle, number | null>}>} Settlement */
-/** @typedef {{kind: "source", result: Result}} Source */
+/** @typedef {import("./deferredWork.js").default} DeferredWork */
+/** @typedef {import("./deferredWork.js").Completion} Completion */
+/** @typedef {import("./deferredWork.js").WorkChange} WorkChange */
+/** @typedef {Readonly<{progress?: ReadonlyMap<Handle, boolean>, work?: ReadonlyMap<Handle, WorkChange>, collectors: ReadonlyMap<Handle, CollectorState>, values: ReadonlyMap<Handle, ValueState>, replays: ReadonlyMap<Handle, number | null>}>} Settlement */
+/** @typedef {{kind: "source", result: Result | Resident, boundary?: DeferredWork}} Source */
 /** @typedef {{value: unknown}} ParameterValue */
 /** @typedef {{revision: number, parameters: ParameterValue[]}} PendingReplay */
-/** @typedef {{kind: "transform", primary: Handle, operator: Operator, parameters: [string, Handle][], sides: [string, Handle][], deferred?: {pending?: PendingReplay}, cache?: {dependencies: unknown[], result: Result}}} Transform */
-/** @typedef {{results: Map<Handle, Result>, revision: number, replayRequests?: ReadonlyMap<Handle, number>, suspendedEndpoints?: ReadonlySet<Handle>, replays: Map<Handle, number | null>}} Evaluation */
-
-const pending = Object.freeze(/** @type {const} */ ({ status: "pending" }));
-
-/** @param {Handle} origin @param {unknown} error @param {number} revision @returns {Failure} */
-function failed(origin, error, revision) {
-    return Object.freeze({ status: "failed", origin, error, revision });
-}
+/** @typedef {{kind: "transform", primary: Handle, boundary?: DeferredWork, operator: Operator, parameters: [string, Handle][], sides: [string, Handle][], deferred?: {pending?: PendingReplay}, cache?: {dependencies: unknown[], result: Result}}} Transform */
+/** @typedef {{progress?: Set<Handle>, work?: Map<Handle, WorkChange>, results: Map<Handle, Result>, revision: number, replayRequests?: ReadonlyMap<Handle, number>, suspendedEndpoints?: ReadonlySet<Handle>, replays: Map<Handle, number | null>}} Evaluation */
 
 /**
  * A synchronous graph of owned relations. The host supplies accepted sources,
@@ -47,10 +46,13 @@ export class Graph {
     /** @type {Map<Handle, {result: Result, state: ValueState}>} */
     #outputs = new Map();
 
-    /** @type {Map<Handle, {input: Handle, result: Result, state: CollectorState}>} */
+    /** @type {Map<Handle, {input: Handle, result: Result, state: CollectorState, progress?: boolean}>} */
     #collectors = new Map();
 
     #revision = 0;
+
+    // Skip value dependency validation in graphs that never opt in.
+    #usesDeferredWork = false;
 
     /** @param {string} name */
     source(name) {
@@ -78,7 +80,7 @@ export class Graph {
         operator,
         { parameters = {}, sides = {}, deferReplay = false } = {}
     ) {
-        this.#requireRelation(primary);
+        this.#requireInput(primary);
         const boundParameters = (operator.parameters ?? []).map((name) => {
             const input = parameters[name];
             if (!this.#parameters.has(input) && !this.#outputs.has(input)) {
@@ -89,7 +91,12 @@ export class Graph {
             return /** @type {[string, Handle]} */ ([name, input]);
         });
         const boundSides = Object.entries(sides);
-        for (const [, input] of boundSides) this.#requireRelation(input);
+        for (const [, input] of boundSides) this.#requireInput(input);
+
+        if (operator.output && this.#usesDeferredWork) {
+            this.#checkValueInput(primary);
+            for (const [, input] of boundSides) this.#checkValueInput(input);
+        }
 
         const handle = Symbol(operator.name);
         this.#relations.set(handle, {
@@ -115,9 +122,94 @@ export class Graph {
         return handle;
     }
 
+    /**
+     * Assign a fixed request identity independently of active readers.
+     * @param {import("./deferredRegion.js").Region} region
+     * @param {typeof import("./deferredRegion.js").createRegion} createRegion
+     */
+    defer(region, createRegion) {
+        const source =
+            region.sourceHandle && this.#requireSource(region.sourceHandle);
+        if (source?.boundary)
+            throw new Error("Expected an unplaced worker source.");
+        const { boundary, ...plan } = createRegion(
+            this.#relations,
+            this.#collectors,
+            region,
+            source
+        );
+        if (boundary.parameters.some((p) => !this.#parameters.has(p)))
+            throw new Error("Expected an external parameter.");
+        for (const output of this.#outputs.keys())
+            this.#checkValueInput(
+                output,
+                region.sourceHandle ?? boundary.steps[0]
+            );
+
+        this.#usesDeferredWork = true;
+        if (boundary.source) boundary.source.boundary = boundary;
+        for (const handle of boundary.steps)
+            this.#relations.get(handle).boundary = boundary;
+        return plan;
+    }
+
+    /** @param {Handle} handle */
+    #requireInput(handle) {
+        const node = this.#requireRelation(handle);
+        if (node.boundary && !node.boundary.outputs.includes(handle))
+            throw new Error("Cannot consume an unexported deferred relation.");
+    }
+
+    /**
+     * A pending value producer exposes its previous value. Reject this path
+     * whether the value or the asynchronous operation was bound first.
+     * @param {Handle} input
+     * @param {Handle} [candidate]
+     */
+    #checkValueInput(input, candidate) {
+        for (const handle of this.#dependencies(input)) {
+            const node = this.#relations.get(handle);
+            if (handle === candidate || node.boundary)
+                throw new Error(
+                    "Cannot publish values downstream of asynchronous work."
+                );
+        }
+    }
+
+    /**
+     * A new collector can reach several worker outputs through a lookup
+     * or nested region. Activate all of them before the first settlement.
+     * @param {Handle} relation
+     */
+    attachDeferredInputs(relation) {
+        let found = false;
+        for (const handle of this.#dependencies(relation, "activation")) {
+            const node = this.#relations.get(handle);
+            if (node.boundary) {
+                node.boundary.activate(handle);
+                found = true;
+            }
+        }
+        return found;
+    }
+
+    /** @param {Handle} relation */
+    hasPendingInput(relation) {
+        // A running sibling cannot publish this output until its own
+        // missing sources arrive. Do not hold up eager initialization.
+        let running = false;
+        for (const handle of this.#dependencies(relation, "lineage")) {
+            const node = this.#relations.get(handle);
+            if (node.kind === "source" && node.result.status === "pending")
+                return false;
+            if (node.boundary?.pendingInput) running = true;
+        }
+        return running;
+    }
+
     /** @param {Handle} input @param {string} name */
     collect(input, name) {
-        this.#requireRelation(input);
+        this.#requireInput(input);
         const handle = Symbol(name);
         this.#collectors.set(handle, {
             input,
@@ -162,13 +254,17 @@ export class Graph {
     /** Read the graph's primary edges and latest available tables for debugging. */
     *debugNodes() {
         for (const [handle, node] of this.#relations) {
-            const result =
-                node.kind === "source" ? node.result : node.cache?.result;
+            const result = node.boundary
+                ? node.boundary.read(node.boundary.outputs.indexOf(handle))
+                : node.kind === "source"
+                  ? node.result
+                  : node.cache?.result;
             yield {
                 handle,
                 identity: node,
                 kind: node.kind,
                 parent: node.kind === "transform" ? node.primary : undefined,
+                operator: node.kind === "transform" ? node.operator : undefined,
                 outputFields:
                     node.kind === "transform"
                         ? node.operator.outputFields
@@ -196,10 +292,23 @@ export class Graph {
     /**
      * Source dependencies of a relation. Visit primary inputs before side and
      * value producers so callers can identify the primary source.
+     * Scheduling includes the whole worker. Diagnostics trace only the
+     * failing transform's own inputs.
      * @param {Handle} relation
+     * @param {"scheduling" | "lineage"} [mode]
      */
-    *sourceDependencies(relation) {
-        const pending = [this.#collectors.get(relation)?.input ?? relation];
+    *sourceDependencies(relation, mode = "scheduling") {
+        for (const handle of this.#dependencies(
+            this.#collectors.get(relation)?.input ?? relation,
+            mode
+        )) {
+            if (this.#relations.get(handle).kind === "source") yield handle;
+        }
+    }
+
+    /** @param {Handle} relation @param {"scheduling" | "lineage" | "activation"} [mode] */
+    *#dependencies(relation, mode = "scheduling") {
+        const pending = [relation];
         const seen = new Set();
         while (pending.length) {
             const handle = pending.pop();
@@ -207,9 +316,14 @@ export class Graph {
             seen.add(handle);
             if (this.#parameters.has(handle)) continue;
             const node = this.#requireRelation(handle);
-            if (node.kind === "source") {
-                yield handle;
-            } else {
+            yield handle;
+            if (node.boundary && mode !== "lineage") {
+                // A resident input is a scheduling dependency. Only an
+                // external consumer activates its raw export.
+                pending.push(...node.boundary.sides);
+                if (mode !== "activation" || !node.boundary.source)
+                    pending.push(node.boundary.primary);
+            } else if (node.kind === "transform") {
                 for (const [, input] of node.sides) pending.push(input);
                 for (const [, input] of node.parameters) pending.push(input);
                 pending.push(node.primary);
@@ -224,10 +338,11 @@ export class Graph {
      * the host's timers. Changes are available after the full pass.
      * The host can keep new collectors and value outputs pending while it
      * prepares their resources, without blocking existing endpoints.
-     * @param {{sources?: ReadonlyMap<Handle, SourceUpdate>, parameters?: ReadonlyMap<Handle, unknown>, replayRequests?: ReadonlyMap<Handle, number>, suspendedEndpoints?: ReadonlySet<Handle>}} [updates]
+     * @param {{completions?: ReadonlyMap<Handle, Completion>, sources?: ReadonlyMap<Handle, SourceUpdate>, parameters?: ReadonlyMap<Handle, unknown>, replayRequests?: ReadonlyMap<Handle, number>, suspendedEndpoints?: ReadonlySet<Handle>}} [updates]
      * @returns {Settlement}
      */
     settle({
+        completions,
         sources = new Map(),
         parameters = new Map(),
         replayRequests,
@@ -236,9 +351,16 @@ export class Graph {
         const revision = this.#revision + 1;
         const inputs = Array.from(sources, ([handle, update]) => {
             const source = this.#requireSource(handle);
-            /** @type {Result} */
+            /** @type {Result | Resident} */
             let result;
             switch (update.status) {
+                case "resident":
+                    if (!source.boundary)
+                        throw Error(
+                            "Resident input requires a deferred source."
+                        );
+                    result = update;
+                    break;
                 case "ready":
                     result = { status: "ready", table: update.table, revision };
                     break;
@@ -280,11 +402,34 @@ export class Graph {
             suspendedEndpoints,
             replays: new Map(),
         };
+
+        // Match replies independently of demand. A suspended collector may
+        // not pull this relation until a later pass.
+        if (completions) {
+            for (const [output, completion] of completions) {
+                const node = this.#relations.get(output);
+                if (node?.boundary?.output !== output) continue;
+                const change = node.boundary.complete(completion, revision);
+                if (change !== undefined)
+                    (evaluation.work ??= new Map()).set(output, change);
+            }
+        }
+
         /** @type {Map<Handle, CollectorState>} */
         const changed = new Map();
+        /** @type {Map<Handle, boolean> | undefined} */
+        let progress;
         for (const [handle, endpoint] of this.#collectors) {
             if (suspendedEndpoints?.has(handle)) continue;
             const result = this.#evaluate(endpoint.input, evaluation);
+            // Returning to the displayed window can change readiness alone.
+            if (evaluation.progress || endpoint.progress) {
+                const provisional =
+                    result.status === "ready" &&
+                    !!evaluation.progress?.has(endpoint.input);
+                if (provisional !== !!endpoint.progress)
+                    (progress ??= new Map()).set(handle, provisional);
+            }
             if (result === endpoint.result) continue;
 
             changed.set(
@@ -317,6 +462,10 @@ export class Graph {
                 continue;
             values.set(handle, Object.freeze(next));
         }
+        if (progress) {
+            for (const [handle, provisional] of progress)
+                this.#collectors.get(handle).progress = provisional;
+        }
         for (const [handle, state] of changed) {
             const endpoint = this.#collectors.get(handle);
             endpoint.result = results.get(endpoint.input);
@@ -327,7 +476,13 @@ export class Graph {
             endpoint.result = results.get(handle);
             if (values.has(handle)) endpoint.state = values.get(handle);
         }
-        return { collectors: changed, values, replays: evaluation.replays };
+        return {
+            progress,
+            collectors: changed,
+            values,
+            replays: evaluation.replays,
+            work: evaluation.work,
+        };
     }
 
     /**
@@ -357,7 +512,11 @@ export class Graph {
             }
         }
         for (const [handle, node] of this.#relations) {
-            if (node.kind === "source" || removed.has(handle)) continue;
+            if (removed.has(handle)) continue;
+            if (node.boundary)
+                for (const output of node.boundary.outputs)
+                    check(handle, output);
+            if (node.kind === "source") continue;
             check(handle, node.primary);
             for (const [, input] of node.sides) check(handle, input);
             for (const [, input] of node.parameters) check(handle, input);
@@ -388,21 +547,70 @@ export class Graph {
         if (suspendedEndpoints?.has(handle)) return pending;
         if (results.has(handle)) return results.get(handle);
         const node = this.#requireRelation(handle);
+        if (node.boundary) {
+            this.#evaluateDeferred(node.boundary, evaluation);
+            return results.get(handle);
+        }
         const result =
             node.kind === "source"
                 ? node.result
                 : this.#runTransform(handle, node, evaluation);
+        if (result.status === "resident")
+            throw Error("Unbound resident input.");
         results.set(handle, result);
         return result;
+    }
+
+    /** @param {DeferredWork} boundary @param {Evaluation} evaluation */
+    #evaluateDeferred(boundary, evaluation) {
+        const primary = boundary.stopped
+            ? pending
+            : (boundary.source?.result ??
+              this.#evaluate(boundary.primary, evaluation));
+        // Keep displaying the last downstream result while the upstream worker
+        // is catching up. Speculative input could otherwise publish stale errors.
+        const provisional = evaluation.progress?.has(boundary.primary);
+        if (!boundary.stopped && !provisional) {
+            const change = boundary.advance(
+                primary,
+                boundary.sides.map((handle) =>
+                    this.#current(handle, evaluation)
+                ),
+                this.#parameters,
+                evaluation.revision
+            );
+            if (change !== undefined)
+                (evaluation.work ??= new Map()).set(boundary.output, change);
+        }
+
+        boundary.publish(evaluation, provisional);
+    }
+
+    /** @param {Handle} handle @param {Evaluation} evaluation */
+    #current(handle, evaluation) {
+        const result = this.#evaluate(handle, evaluation);
+        return evaluation.progress?.has(handle) && result.status === "ready"
+            ? pending
+            : result;
     }
 
     /** @param {Handle} handle @param {Transform} node @param {Evaluation} evaluation @returns {Result} */
     #runTransform(handle, node, evaluation) {
         const { revision, replayRequests, replays } = evaluation;
-        const primary = this.#evaluate(node.primary, evaluation);
+        let primary = this.#evaluate(node.primary, evaluation);
         const sides = node.sides.map(([, input]) =>
-            this.#evaluate(input, evaluation)
+            this.#current(input, evaluation)
         );
+
+        // A unary projection of progress still describes one captured input.
+        // Recheck even on cache hits, before combining it with any live input.
+        if (
+            evaluation.progress?.has(node.primary) &&
+            primary.status === "ready"
+        ) {
+            if (node.parameters.length || sides.length) primary = pending;
+            else evaluation.progress.add(handle);
+        }
         const inputs = [primary, ...sides];
         const deferred = node.deferred;
         if (!inputs.every((result) => result.status === "ready")) {
@@ -431,7 +639,9 @@ export class Graph {
             cache &&
             dependencies.every((value, i) => value === cache.dependencies[i])
         ) {
-            return cache.result;
+            return evaluation.progress?.has(handle)
+                ? displayable(cache.result)
+                : cache.result;
         }
 
         // Only a value-triggered replay of an already ready result can wait.
@@ -506,6 +716,10 @@ export class Graph {
                 }
             }
         } catch (error) {
+            // A projection may fail for an intermediate input only. Don't
+            // replace its last usable snapshot or cache the error as current.
+            if (evaluation.progress?.has(handle))
+                return displayable(cache?.result);
             result = failed(handle, error, revision);
         }
         node.cache = { dependencies, result };

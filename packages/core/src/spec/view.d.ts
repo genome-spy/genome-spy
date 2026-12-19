@@ -351,6 +351,14 @@ export interface ViewSpecBase extends ResolveSpec {
     transform?: TransformParams[];
 
     /**
+     * Experimental placement of BAM, BigBed, BigWig and FigWig reads and authored transforms.
+     * `"worker"` starts a dedicated region. `"main"` resumes local processing.
+     * Omission follows the primary data input. Independent sources start
+     * locally. Other loaders, generated transforms and rendering stay local.
+     */
+    execution?: "main" | "worker";
+
+    /**
      * Specifies how data are [encoded](https://genomespy.app/docs/grammar/mark/#encoding)
      * using the visual channels.
      */

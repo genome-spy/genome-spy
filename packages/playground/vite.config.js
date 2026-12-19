@@ -21,6 +21,7 @@ export default defineConfig({
     root: "src",
     appType: "mpa",
     base: "",
+    worker: { format: "es" },
     test: { root: configDir },
     plugins: [
         rawPlugin({

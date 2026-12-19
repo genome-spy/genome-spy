@@ -54,7 +54,7 @@ function linearizeDense(input, column, offset, adjustment, selection) {
 /**
  * The host supplies the scoped assembly without sharing loader or view state.
  * @param {{chrom: string, pos: string | string[], as: string | string[], offset?: number | number[]}} spec
- * @param {string} [assembly]
+ * @param {string | LinearizationAssembly} [assembly] Fixed metadata or a parameter name.
  * @param {import("../fields.js").LocateField} [locate]
  * @returns {import("../graph.js").Operator}
  */
@@ -78,12 +78,14 @@ export function createLinearizeGenomicCoordinate(
     );
     return {
         name: "linearizeGenomicCoordinate",
-        parameters: [assembly],
+        parameters: typeof assembly === "string" ? [assembly] : [],
         traceDictionaryInput: (field) =>
             names.includes(field) ? undefined : field,
         run(table, values) {
             const { totalSize, chromosomeOffsets } =
-                /** @type {LinearizationAssembly} */ (values[assembly]);
+                typeof assembly === "string"
+                    ? /** @type {LinearizationAssembly} */ (values[assembly])
+                    : assembly;
             const Storage =
                 totalSize <= 0xffffffff ? Uint32Array : Float64Array;
 

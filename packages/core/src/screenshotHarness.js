@@ -1,4 +1,5 @@
 import { embed, loadSpec } from "./index.js";
+import DataflowWorker from "./worker.js?worker";
 import {
     resolveCaptureDevicePixelRatio,
     resolveExportSize,
@@ -73,6 +74,7 @@ async function initializeHarness(url) {
         setState("embedding", "Embedding visualization…");
         const api = await embed(frameElement, url, {
             renderer,
+            dataflowWorkerFactory: () => new DataflowWorker(),
             onError(error) {
                 throw error;
             },

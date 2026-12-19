@@ -1,5 +1,8 @@
 import { assert, expect, onTestFinished, test, vi } from "vitest";
-import { createHeadlessEngine } from "../genomeSpy/headlessBootstrap.js";
+import {
+    createHeadlessEngine,
+    createHeadlessViewContext,
+} from "../genomeSpy/headlessBootstrap.js";
 import ColumnarReadout from "./columnarReadout.js";
 import { createViewMutationApi } from "../view/viewMutationApi.js";
 import { isDictionaryColumn } from "./columnar/dictionaryColumn.js";
@@ -360,4 +363,49 @@ test("passes through empty chained selections and preserves partial brush filter
     expect([...filtered.getData()].map((row) => row.x)).toEqual(
         Array.from({ length: 64 }, (_, i) => 2 * (i + 1))
     );
+});
+
+test("a failed first worker dispatch leaves a synchronous sibling live", async () => {
+    const onError = vi.fn();
+    const context = createHeadlessViewContext({
+        dataflowWorkerFactory() {
+            throw new Error("transport unavailable");
+        },
+        reportError: onError,
+    });
+    const { view } = await createHeadlessEngine(
+        {
+            data: { values: [{ x: 1 }, { x: 2 }] },
+            params: [{ name: "limit", value: 1 }],
+            vconcat: [
+                {
+                    name: "counts",
+                    execution: "worker",
+                    transform: [
+                        { type: "filter", expr: "datum.x <= limit" },
+                        { type: "aggregate" },
+                    ],
+                    mark: "text",
+                    encoding: { text: { field: "count" } },
+                },
+                {
+                    name: "local",
+                    transform: [{ type: "filter", expr: "datum.x <= limit" }],
+                    mark: "point",
+                    encoding: { x: { field: "x", type: "quantitative" } },
+                },
+            ],
+        },
+        { context }
+    );
+    onTestFinished(() => view.disposeSubtree());
+    expect(onError).toHaveBeenCalledWith(
+        expect.objectContaining({ message: "transport unavailable" })
+    );
+    const local = view.getDescendants().find((v) => v.name === "local");
+    expect(local.getDataReadout().getItemCount()).toBe(1);
+    view.paramRuntime.setValue("limit", 2);
+    view.paramRuntime.flushNow();
+    expect(local.getDataReadout().getItemCount()).toBe(2);
+    expect(onError).toHaveBeenCalledTimes(1);
 });

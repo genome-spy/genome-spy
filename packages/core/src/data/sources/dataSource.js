@@ -204,9 +204,10 @@ export default class DataSource {
     /**
      * @protected
      * @param {import("./sourceMetadata.js").SourceMetadata} [metadata]
+     * @param {number} [resident] Accepted window ID when the reader owns the columns.
      */
-    completeWindow(metadata) {
-        this.complete(true, undefined, undefined, metadata);
+    completeWindow(metadata, resident) {
+        this.complete(true, undefined, undefined, metadata, resident);
     }
 
     /**
@@ -215,12 +216,14 @@ export default class DataSource {
      * @param {unknown} [error]
      * @param {boolean} [encodeCategories] Whether Core may encode hinted string columns.
      * @param {import("./sourceMetadata.js").SourceMetadata} [metadata]
+     * @param {number} [resident]
      */
     complete(
         successful = true,
         error,
         encodeCategories = this.supportsDictionaryEncoding,
-        metadata
+        metadata,
+        resident
     ) {
         this.completed = true;
         this.resultError = error;
@@ -232,29 +235,35 @@ export default class DataSource {
 
         const coverage = this.publicationCoverage;
         if (coverage === null) return;
+        const loadedDomain = coverage?.slice();
 
         /** @type {SourcePublication} */
-        const publication = successful
-            ? {
-                  status: "ready",
-                  files,
-                  loadedDomain: coverage?.slice(),
-                  ...(encodeCategories && { encodeCategories }),
-              }
-            : {
-                  status: "failed",
-                  error:
-                      error ??
-                      new Error('Data source "' + this.label + '" failed.'),
-              };
+        let publication;
+        if (!successful) {
+            publication = {
+                status: "failed",
+                error:
+                    error ??
+                    new Error('Data source "' + this.label + '" failed.'),
+            };
+        } else if (resident !== undefined) {
+            publication = { status: "resident", id: resident };
+        } else {
+            publication = {
+                status: "ready",
+                files,
+                loadedDomain,
+                ...(encodeCategories && { encodeCategories }),
+            };
+        }
         const submit = this.#submit;
         const runtime = this.view?.paramRuntime;
         if (runtime) {
             runtime.runInTransaction(() => {
                 // Immediate derived parameters must settle before the first filter pass.
-                if (publication.status === "ready" && metadata) {
+                if (successful && metadata) {
                     this.view.setSourceMetadata(
-                        metadataSnapshot(metadata, publication.loadedDomain)
+                        metadataSnapshot(metadata, loadedDomain)
                     );
                 }
                 submit(publication);

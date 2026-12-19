@@ -173,13 +173,42 @@ export function updateMultiPointSelection(selection, { add, remove, toggle }) {
     };
 }
 
+/** @typedef {Exclude<import("../types/selectionTypes.js").Selection, import("../types/selectionTypes.js").CategoryPointSelection>} ExpressionSelection */
+
 /**
- * Returns a string expression that can be used to test if a datum is part of the selection.
- *
- * @param {import("../spec/transform.js").SelectionFilterParams} params
- * @param {Exclude<import("../types/selectionTypes.js").Selection, import("../types/selectionTypes.js").CategoryPointSelection>} selection
+ * Use the initial selection for its shape only. The bounds and active state
+ * come from the current parameter value on every evaluation. Ranges need the
+ * overlap predicate, so only scalar coordinates can use the numeric fast path.
+ * @param {import("../spec/transform.js").SelectionFilterParams} spec
+ * @param {ExpressionSelection} selection
  */
-export function makeSelectionTestExpression(params, selection) {
+export function selectionFilterOptions(spec, selection) {
+    const { param, empty = true, fields = {} } = spec;
+    const scalarInterval =
+        isIntervalSelection(selection) &&
+        Object.keys(selection.intervals).every(
+            (axis) =>
+                (axis === "x" || axis === "y") &&
+                fields[axis] != null &&
+                fields[`${axis}2`] == null
+        );
+    return {
+        expr: makeSelectionTestExpression(spec, selection),
+        interval: scalarInterval ? spec : undefined,
+        acceptsAllRows: empty
+            ? (/** @type {Readonly<Record<string, unknown>>} */ values) =>
+                  !isSelectionActive(
+                      /** @type {ExpressionSelection} */ (values[param])
+                  )
+            : undefined,
+    };
+}
+
+/**
+ * @param {import("../spec/transform.js").SelectionFilterParams} params
+ * @param {ExpressionSelection} selection
+ */
+function makeSelectionTestExpression(params, selection) {
     const empty = !!(params.empty ?? true);
     const paramName = validateParameterName(params.param);
     const fields = params.fields ?? {};

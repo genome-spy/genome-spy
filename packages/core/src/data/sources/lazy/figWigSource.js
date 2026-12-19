@@ -1,29 +1,15 @@
 import { withoutExprRef } from "../../../paramRuntime/paramUtils.js";
-import { allocateDictionaryColumn } from "../../columnar/dictionaryColumn.js";
-import { markDenseColumn } from "../../columnar/fields.js";
-import FigWigBinCache, { runFigWigBackgroundTask } from "./figWigBinCache.js";
-import IntervalUrlSource, {
-    checkDescriptorField,
-} from "./intervalUrlSource.js";
+import { createFigWigReader } from "./figWigWindow.js";
+import IntervalUrlSource from "./intervalUrlSource.js";
 import { registerBuiltInLazyDataSource } from "./lazyDataSourceRegistry.js";
 
-/**
- * @typedef {object} FigWigHandle
- * @prop {import("@genome-spy/figwig").FigWig} reader
- * @prop {Map<string, number>} chromosomeLengths
- * @prop {number} tileSize
- * @prop {import("../urlDescriptor.js").UrlDescriptor["fields"]} fields
- */
-
-/** @typedef {import("../../columnar/block.js").Block} Block */
-/** @typedef {import("@genome-spy/figwig").Region} Region */
-/** @typedef {import("@genome-spy/figwig").Track} Track */
-/** @typedef {import("./figWigBinCache.js").FigWigBins} FigWigBins */
+/** @typedef {import("./figWigWindow.js").FigWigHandle} FigWigHandle */
+/** @typedef {import("./singleAxisLazySource.js").WindowBlock} WindowBlock */
 /** @typedef {import("./intervalUrlSource.js").WindowProgress} WindowProgress */
 /** @typedef {{ tileSize: number, binSize: number, useSummaries: boolean, blockSize: number }} FigWigResolution */
-/** @typedef {{handle: FigWigHandle, resolution: FigWigResolution, tracks?: readonly Track[]}} FigWigWindow */
-/** @typedef {{ block: Block, window: FigWigWindow, trackCount: number } | []} FigWigPublication */
-/** @typedef {{start: number, end: number, regions: Region[]}} FigWigChromosomeRead */
+/** @typedef {{handle: FigWigHandle, resolution: FigWigResolution, cache: boolean, selection?: string[]}} FigWigWindow */
+/** @typedef {{ block: WindowBlock, window: FigWigWindow, trackCount: number } | []} FigWigPublication */
+/** @typedef {import("./figWigWindow.js").FigWigChromosomeRead} FigWigChromosomeRead */
 
 const maxBinsPerBlock = 128;
 
@@ -32,7 +18,8 @@ export default class FigWigSource extends IntervalUrlSource {
     /** @type {FigWigWindow | undefined} */
     #published;
 
-    #bins = new FigWigBinCache();
+    /** Replaced during worker placement, before the first handle opens. */
+    windowReader = createFigWigReader();
 
     /**
      * @param {import("../../../spec/data.js").FigWigData} params
@@ -61,29 +48,10 @@ export default class FigWigSource extends IntervalUrlSource {
 
         this.setupUrlLoading({
             singleUrl: true,
-            loadModules: loadFigWigModules,
-            createHandle: async (descriptor, { FigWig, RemoteFile }) => {
-                const reader = new FigWig({
-                    filehandle: new RemoteFile(descriptor.url),
-                });
-                try {
-                    const header = await reader.getHeader();
-                    return {
-                        reader,
-                        tileSize: header.tileSize,
-                        chromosomeLengths: new Map(
-                            header.chromosomes.map((c) => [c.name, c.length])
-                        ),
-                        fields: descriptor.fields,
-                    };
-                } catch (error) {
-                    await reader.close();
-                    throw error;
-                }
-            },
-            disposeHandle: (handle) => handle.reader.close(),
+            loadModules: async () => this.windowReader,
+            createHandle: (descriptor, reader) => reader.open(descriptor),
+            disposeHandle: ({ id }) => this.windowReader.close?.(id),
         });
-        this.registerDisposer(() => this.#bins.clear());
     }
 
     get label() {
@@ -93,11 +61,6 @@ export default class FigWigSource extends IntervalUrlSource {
     /** @param {number[]} domain */
     onDomainChanged(domain) {
         this.queueDomain(domain);
-    }
-
-    reloadUrlDescriptors() {
-        this.#bins.clear();
-        super.reloadUrlDescriptors();
     }
 
     /** @param {number[]} domain */
@@ -155,7 +118,7 @@ export default class FigWigSource extends IntervalUrlSource {
                 interval,
                 data: {
                     block: { length: 0, columns: {} },
-                    window: { handle, resolution },
+                    window: { handle, resolution, cache: false },
                     trackCount: 0,
                 },
             };
@@ -163,27 +126,18 @@ export default class FigWigSource extends IntervalUrlSource {
 
         // When one bin already spans much of the viewport, snapping to a
         // whole cache block could turn a small raw read into a broad one.
-        const tracks =
-            binSize <= span / 8
-                ? await handle.reader.selectTracks(selection, { signal })
-                : undefined;
-        const window = { handle, resolution, tracks };
-        const options = binOptions(resolution, signal, progress);
-        const plan = this.#planWindow(interval, window);
-        const regions = plan.flatMap((chromosome) => chromosome.regions);
-        const batches = tracks
-            ? await this.#bins.read(handle.reader, regions, tracks, options)
-            : await handle.reader.getBinsMulti(regions, {
-                  ...options,
-                  tracks: selection,
-              });
-        await progress.beginProcessing();
-        signal.throwIfAborted();
-        const block = packBins(plan, batches, binSize, handle.fields);
-        return {
-            interval,
-            data: { block, window, trackCount: batches[0]?.tracks.length ?? 0 },
+        const window = {
+            handle,
+            resolution,
+            selection,
+            cache: binSize <= span / 8,
         };
+        const request = this.#planWindow(interval, window);
+        const result = await this.windowReader.read([handle.id], request, {
+            signal,
+            ...progress,
+        });
+        return { interval, data: { ...result, window } };
     }
 
     /**
@@ -267,12 +221,12 @@ export default class FigWigSource extends IntervalUrlSource {
      */
     onWindowReady(domain, signal) {
         const window = this.#published;
-        if (!window?.tracks || !this.view.isVisible()) return;
+        if (!window?.cache || !this.view.isVisible()) return;
 
         const span = domain[1] - domain[0];
         if (this.#covers([domain[0] - span / 4, domain[1] + span / 4])) return;
 
-        void this.#prefetch(domain, window, window.tracks, signal).catch(() => {
+        void this.#prefetch(domain, window, signal).catch(() => {
             // The visible data is ready. A demand read can report any error
             // if the user subsequently moves into this range.
         });
@@ -281,12 +235,11 @@ export default class FigWigSource extends IntervalUrlSource {
     /**
      * @param {number[]} domain
      * @param {FigWigWindow} window
-     * @param {readonly Track[]} tracks
      * @param {AbortSignal} signal
      */
-    async #prefetch(domain, window, tracks, signal) {
+    async #prefetch(domain, window, signal) {
         const { handle, resolution } = window;
-        const { blockSize, binSize } = resolution;
+        const { blockSize } = resolution;
         const margin = (domain[1] - domain[0]) / 2;
         const interval = this.quantizeWindow(
             [domain[0] - margin, domain[1] + margin],
@@ -307,16 +260,8 @@ export default class FigWigSource extends IntervalUrlSource {
             );
         };
 
-        const plan = this.#planWindow(interval, window);
-        const options = binOptions(resolution, signal);
-        const regions = plan.flatMap((chromosome) => chromosome.regions);
-        if (
-            !regions.length ||
-            !this.#bins.canRetain(regions, tracks, options)
-        ) {
-            return;
-        }
-
+        const request = this.#planWindow(interval, window);
+        const regions = request.plan.flatMap(({ regions }) => regions);
         const midpoint = (domain[0] + domain[1]) / 2;
         const distances = regions.map(({ chromosome, start, end }) =>
             Math.abs(
@@ -324,42 +269,29 @@ export default class FigWigSource extends IntervalUrlSource {
                     midpoint
             )
         );
-        const nearestFirst = Array.from(regions.keys()).sort(
+        request.prefetchOrder = Array.from(regions.keys()).sort(
             (a, b) => distances[a] - distances[b]
         );
-        /** @type {FigWigBins[]} */
-        const batches = new Array(regions.length);
-        for (const index of nearestFirst) {
-            if (!isCurrent()) return;
-            [batches[index]] = await this.#bins.read(
-                handle.reader,
-                [regions[index]],
-                tracks,
-                options,
-                true
-            );
-        }
-
-        await runFigWigBackgroundTask(() => {
-            if (!isCurrent()) return;
-            const block = packBins(plan, batches, binSize, handle.fields);
-            this.publishInterval(
-                { block, window, trackCount: tracks.length },
-                interval
-            );
-        }, signal);
+        const result = await this.windowReader.read([handle.id], request, {
+            signal,
+            isCurrent,
+        });
+        // A foreground request or layout change can win while the reader packs the margin.
+        if (result && isCurrent())
+            this.publishInterval({ ...result, window }, interval);
     }
 
     /**
      * @param {number[]} interval
      * @param {FigWigWindow} window
-     * @returns {FigWigChromosomeRead[]}
+     * @returns {import("./figWigWindow.js").WindowRequest}
      */
-    #planWindow(interval, { handle, resolution, tracks }) {
+    #planWindow(interval, { handle, resolution, selection, cache }) {
         const { binSize, useSummaries, blockSize } = resolution;
-        const alignment = tracks ? blockSize : useSummaries ? binSize : 1;
+        const alignment = cache ? blockSize : useSummaries ? binSize : 1;
         const intervals =
             this.genome.continuousToDiscreteChromosomeIntervals(interval);
+        /** @type {FigWigChromosomeRead[]} */
         const plan = [];
         for (const { chrom, startPos: start, endPos } of intervals) {
             const length = handle.chromosomeLengths.get(chrom) ?? 0;
@@ -371,7 +303,7 @@ export default class FigWigSource extends IntervalUrlSource {
                 Math.ceil(end / alignment) * alignment,
                 length
             );
-            const step = tracks ? blockSize : last - first;
+            const step = cache ? blockSize : last - first;
             const regions = [];
             for (let pos = first; pos < last; pos += step) {
                 regions.push({
@@ -382,111 +314,15 @@ export default class FigWigSource extends IntervalUrlSource {
             }
             plan.push({ start, end, regions });
         }
-        return plan;
+        return {
+            plan,
+            binSize,
+            useSummaries,
+            selection,
+            cache,
+            fields: handle.fields,
+        };
     }
-}
-
-/**
- * @param {FigWigResolution} resolution
- * @param {AbortSignal} signal
- * @param {WindowProgress} [progress]
- * @returns {import("@genome-spy/figwig").BinOptions & {signal: AbortSignal}}
- */
-function binOptions({ binSize, useSummaries }, signal, progress) {
-    return {
-        binSize,
-        aggregation: "mean",
-        missing: useSummaries ? "zero" : "omit",
-        requireSummaries: useSummaries,
-        signal,
-        onProgress: progress?.onProgress,
-    };
-}
-
-/**
- * @param {FigWigChromosomeRead[]} plan
- * @param {FigWigBins[]} batches
- * @param {number} binSize
- * @param {FigWigHandle["fields"]} fields
- * @returns {Block}
- */
-function packBins(plan, batches, binSize, fields) {
-    let batchIndex = 0;
-    const chromosomes = plan.map(({ start, end, regions }) =>
-        regions.map(() => {
-            const batch = batches[batchIndex++];
-            const from = Math.max(start, batch.start);
-            const to = Math.min(end, batch.end);
-            return {
-                batch,
-                from,
-                to,
-                first: Math.floor((from - batch.start) / binSize),
-                stop: Math.ceil((to - batch.start) / binSize),
-            };
-        })
-    );
-    let length = 0;
-    for (const chunks of chromosomes) {
-        for (const { batch, first, stop } of chunks) {
-            for (const { values } of batch.tracks) {
-                for (let i = first; i < stop; i++) {
-                    if (Number.isFinite(values[i])) length++;
-                }
-            }
-        }
-    }
-    if (!length) return { length, columns: {} };
-
-    const chrom = allocateDictionaryColumn(
-        length,
-        chromosomes.map((chunks) => chunks[0].batch.chromosome)
-    );
-    const start = new Uint32Array(length);
-    const end = new Uint32Array(length);
-    const score = new Array(length);
-
-    // All batches share the requested track order, including cached bins.
-    const { tracks } = batches[0];
-    const sampleId = allocateDictionaryColumn(
-        length,
-        tracks.map(({ track }) => track.name)
-    );
-
-    let offset = 0;
-    for (const [chromIndex, chunks] of chromosomes.entries()) {
-        const chromStart = offset;
-        for (const trackIndex of tracks.keys()) {
-            const trackStart = offset;
-            for (const { batch, first, stop, from, to } of chunks) {
-                const { values } = batch.tracks[trackIndex];
-                for (let i = first; i < stop; i++) {
-                    const value = values[i];
-                    if (!Number.isFinite(value)) continue;
-
-                    const pos = batch.start + i * binSize;
-                    start[offset] = Math.max(pos, from);
-                    end[offset] = Math.min(pos + binSize, to);
-                    score[offset] = value;
-                    offset++;
-                }
-            }
-            if (trackIndex) sampleId.codes.fill(trackIndex, trackStart, offset);
-        }
-        if (chromIndex) chrom.codes.fill(chromIndex, chromStart, offset);
-    }
-
-    /** @type {Record<string, import("../../columnar/block.js").Column>} */
-    const columns = { chrom, start, end, score, sampleId };
-    for (const [key, value] of Object.entries(fields ?? {})) {
-        if (key in columns) {
-            checkDescriptorField(columns, key, value, 0, length);
-        } else {
-            columns[key] = new Array(length).fill(value);
-        }
-    }
-    for (const column of Object.values(columns)) markDenseColumn(column);
-    return { length, columns };
 }
 
 /**
@@ -498,11 +334,3 @@ function isFigWigSource(params) {
 }
 
 registerBuiltInLazyDataSource(isFigWigSource, FigWigSource);
-
-async function loadFigWigModules() {
-    const [{ FigWig }, { RemoteFile }] = await Promise.all([
-        import("@genome-spy/figwig"),
-        import("generic-filehandle2"),
-    ]);
-    return { FigWig, RemoteFile };
-}

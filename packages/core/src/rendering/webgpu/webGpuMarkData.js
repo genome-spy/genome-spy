@@ -271,7 +271,7 @@ export function getPackedMarkData(mark, placementSource) {
 
     /** @type {InternMap<FacetKey, readonly Block[]>} */
     const facets = new InternMap(
-        readout.isPublicationReady()
+        readout.completed
             ? readout.snapshot.facets.map(({ key, blocks }) => [
                   key ?? undefined,
                   blocks,

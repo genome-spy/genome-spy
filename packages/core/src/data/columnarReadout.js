@@ -61,6 +61,12 @@ export default class ColumnarReadout {
         this.locateKeyField = locateKeyField;
     }
 
+    /** The installed snapshot is displayable while its replacement runs. */
+    provisional = false;
+
+    /** Includes local consumers of a worker export. */
+    hasDeferredInput = false;
+
     get completed() {
         return this.#state.status === "ready";
     }
@@ -96,18 +102,25 @@ export default class ColumnarReadout {
         if (this.completed) {
             for (const listener of this.#observers) listener();
         }
+        this.notifyOutcome();
+    }
+
+    notifyOutcome() {
         for (const listener of this.#outcomeObservers) listener();
     }
 
     dispose() {
         this.install({ status: "pending" });
+        // The binding already detached this owner. Wake any subtree wait
+        // so it can recheck the surviving consumers before we drop listeners.
+        this.notifyOutcome();
         this.#observers.clear();
         this.#outcomeObservers.clear();
         this.#domainObservers.clear();
     }
 
     isPublicationReady() {
-        return this.completed;
+        return this.completed && !this.provisional;
     }
 
     /** @type {DataReadout["observe"]} */

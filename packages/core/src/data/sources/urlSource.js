@@ -320,6 +320,11 @@ export default class UrlSource extends DataSource {
         }
     }
 
+    /** Invalidates downstream diagnostics when this load is replaced. */
+    get loadSignal() {
+        return this.#abortController.signal;
+    }
+
     get hasDownstreamProcessingError() {
         return this.#downstreamProcessingError;
     }

@@ -1,0 +1,862 @@
+{
+  "description": [
+    "NA12878 · Oxford Nanopore pileup at HLA-DRB1",
+    "Whole-genome MinION alignments on GRCh38 from Genome in a Bottle. Zoom in to see mismatch support and individual bases at HLA-DRB1. Zoom out to load larger windows, hide mismatches and show only longer indels. Depth always counts aligned bases. Adjust the detail window and loading delay in View settings."
+  ],
+
+  "assembly": "hg38",
+
+  "scales": {
+    "x": {
+      "domain": [
+        { "chrom": "chr6", "pos": 32586552 },
+        { "chrom": "chr6", "pos": 32586688 }
+      ]
+    }
+  },
+
+  "params": [
+    {
+      "name": "minMapq",
+      "value": 0,
+      "bind": {
+        "input": "range",
+        "min": 0,
+        "max": 60,
+        "step": 1,
+        "debounce": 100,
+        "name": "Minimum mapping quality"
+      }
+    },
+    {
+      "name": "minBaseQuality",
+      "value": 0,
+      "bind": {
+        "input": "range",
+        "min": 0,
+        "max": 40,
+        "step": 1,
+        "debounce": 100,
+        "name": "Minimum base quality"
+      }
+    },
+    {
+      "name": "includeSecondary",
+      "value": false,
+      "bind": { "input": "checkbox", "name": "Include secondary alignments" }
+    },
+    {
+      "name": "includeSupplementary",
+      "value": true,
+      "bind": {
+        "input": "checkbox",
+        "name": "Include supplementary alignments"
+      }
+    },
+    {
+      "name": "basePalette",
+      "value": {
+        "bases": ["A", "C", "T", "G", "N"],
+        "colors": ["#4FBF45", "#4D96E8", "#E85F78", "#E8B322", "#BDBDBD"]
+      }
+    },
+    {
+      "name": "detailWindowSize",
+      "description": "Set the BAM window for close inspection and the widest span that can show mismatch support.",
+      "value": 5000,
+      "bind": {
+        "input": "range",
+        "name": "BAM detail window (bp)",
+        "min": 100,
+        "max": 20000,
+        "step": 100,
+        "debounce": 100
+      }
+    },
+    {
+      "name": "visibleSpan",
+      "description": "Use the visible genomic span in bp to choose how much BAM data to load.",
+      "expr": "abs(span(domain('x')))"
+    },
+    {
+      "name": "bpPerPixel",
+      "description": "Scale the level of detail with both zoom and view width.",
+      "expr": "visibleSpan / max(width, 1)"
+    },
+    {
+      "name": "minIndelLength",
+      "description": "Use the same minimum length in bp for read indels and insertion support. Step the cutoff as the view zooms out so small zoom changes keep the same set of events.",
+      "expr": "bpPerPixel < 1 ? 1 : bpPerPixel < 5 ? 5 : bpPerPixel < 20 ? 20 : 50"
+    },
+    {
+      "name": "windowSize",
+      "description": "Switch to 20 kb and 100 kb windows as the visible span grows. Beyond 100 kb the BAM source stops loading reads.",
+      "expr": "visibleSpan <= detailWindowSize ? detailWindowSize : visibleSpan <= 20000 ? 20000 : 100000"
+    },
+    {
+      "name": "showMismatchSummary",
+      "description": "Keep aggregate mismatch counts visible at coarser scales than individual read bases, within the detail window.",
+      "expr": "visibleSpan <= detailWindowSize && bpPerPixel < 10"
+    },
+    {
+      "name": "showReadMismatches",
+      "description": "Show individual mismatches only when each base spans more than one pixel.",
+      "expr": "showMismatchSummary && bpPerPixel < 1"
+    },
+    {
+      "name": "debounce",
+      "value": 200,
+      "bind": {
+        "input": "range",
+        "name": "BAM debounce (ms)",
+        "min": 0,
+        "max": 1000,
+        "step": 25
+      }
+    }
+  ],
+
+  "data": {
+    "lazy": {
+      "type": "bam",
+      "url": "https://ftp.ncbi.nlm.nih.gov/ReferenceSamples/giab/data/NA12878/Ultralong_OxfordNanopore/NA12878-minion-ul_GRCh38.bam",
+      "windowSize": { "expr": "windowSize" },
+      "debounce": { "expr": "debounce" },
+      "tags": ["HP", "PS", "NM"]
+    }
+  },
+
+  "transform": [
+    {
+      "type": "filter",
+      "description": "Apply the same read filters to depth, support counts, and pileup.",
+      "expr": "(datum.mapq == null || datum.mapq >= minMapq) && (includeSecondary || !datum.isSecondary) && (includeSupplementary || !datum.isSupplementary)"
+    }
+  ],
+
+  "resolve": { "axis": { "x": "shared" } },
+  "spacing": 5,
+
+  "vconcat": [
+    {
+      "name": "coverage",
+      "title": {
+        "text": {
+          "expr": "showMismatchSummary ? 'Depth and mismatch support' : 'Depth and insertion support'"
+        },
+        "style": "overlay-title",
+        "fontSize": 11
+      },
+      "height": 72,
+      "resolve": { "scale": { "color": "independent" } },
+      "layer": [
+        {
+          "name": "cigar-summary",
+          "transform": [{ "type": "flattenCigar", "copyFields": ["chrom"] }],
+          "layer": [
+            {
+              "name": "depth",
+              "title": "Depth",
+              "transform": [
+                {
+                  "type": "filter",
+                  "description": "Count only aligned bases so short deletions still reduce depth even when the read backbone bridges them.",
+                  "expr": "datum.cigarType == 'aligned'"
+                },
+                {
+                  "type": "collect",
+                  "sort": { "field": ["chrom", "cigarStart"] }
+                },
+                {
+                  "type": "coverage",
+                  "chrom": "chrom",
+                  "start": "cigarStart",
+                  "end": "cigarEnd",
+                  "as": "coverage",
+                  "asStart": "start",
+                  "asEnd": "end"
+                }
+              ],
+              "mark": "rect",
+              "encoding": {
+                "x": {
+                  "chrom": "chrom",
+                  "pos": "start",
+                  "type": "locus",
+                  "band": 0
+                },
+                "x2": { "chrom": "chrom", "pos": "end", "band": 0 },
+                "y": {
+                  "field": "coverage",
+                  "type": "quantitative",
+                  "axis": { "tickCount": 2, "title": "Depth" }
+                },
+                "color": { "value": "#d0d0d0" }
+              }
+            },
+
+            {
+              "name": "insertion-summary",
+              "title": "Insertion support",
+              "transform": [
+                {
+                  "type": "filter",
+                  "description": "Apply the length cutoff before counting insertion support at each reference position.",
+                  "expr": "datum.cigarType == 'insertion' && datum.cigarLength >= minIndelLength"
+                },
+                { "type": "aggregate", "groupby": ["chrom", "cigarStart"] }
+              ],
+              "mark": { "type": "rule", "color": "black", "size": 1 },
+              "encoding": {
+                "x": {
+                  "chrom": "chrom",
+                  "pos": "cigarStart",
+                  "type": "locus",
+                  "band": 0
+                },
+                "y": { "datum": 0, "type": "quantitative" },
+                "y2": { "field": "count" }
+              }
+            }
+          ]
+        },
+
+        {
+          "name": "mismatch-summary",
+          "title": "Mismatch support",
+          "transform": [
+            {
+              "type": "filter",
+              "description": "Filter reads before expanding mismatches so overview windows skip the expansion entirely.",
+              "expr": "showMismatchSummary && datum.md != null"
+            },
+            { "type": "alignmentMismatches", "copyFields": ["chrom"] },
+            {
+              "type": "filter",
+              "expr": "datum.baseQuality == null || datum.baseQuality >= minBaseQuality"
+            },
+            {
+              "type": "aggregate",
+              "groupby": ["chrom", "mismatchStart", "base", "refBase"]
+            },
+            {
+              "type": "formula",
+              "expr": "datum.mismatchStart + 1",
+              "as": "mismatchEnd"
+            },
+            {
+              "type": "stack",
+              "field": "count",
+              "groupby": ["chrom", "mismatchStart"],
+              "sort": { "field": "base", "order": "ascending" },
+              "as": ["mismatchCount0", "mismatchCount1"]
+            }
+          ],
+          "mark": "rect",
+          "encoding": {
+            "x": {
+              "chrom": "chrom",
+              "pos": "mismatchStart",
+              "type": "locus",
+              "band": 0
+            },
+            "x2": { "chrom": "chrom", "pos": "mismatchEnd", "band": 0 },
+            "y": { "field": "mismatchCount0", "type": "quantitative" },
+            "y2": { "field": "mismatchCount1" },
+            "color": {
+              "field": "base",
+              "type": "nominal",
+              "scale": {
+                "domain": { "expr": "basePalette.bases" },
+                "range": { "expr": "basePalette.colors" }
+              },
+              "legend": null
+            },
+            "tooltip": [
+              { "field": "refBase", "title": "Reference base" },
+              { "field": "base", "title": "Observed base" },
+              { "field": "count", "title": "Supporting alignments" }
+            ]
+          }
+        }
+      ]
+    },
+
+    {
+      "name": "read-alignments",
+      "title": { "text": "Read alignments", "orient": "none" },
+      "height": { "step": { "expr": "laneHeight" } },
+      "viewportHeight": "container",
+      "params": [
+        {
+          "name": "laneHeight",
+          "value": 11,
+          "bind": {
+            "input": "range",
+            "min": 1,
+            "max": 30,
+            "step": 1,
+            "name": "Read height"
+          },
+          "transition": { "type": "lerp", "halfLife": 30, "epsilon": 0.02 }
+        },
+        {
+          "name": "showSoftClippedBases",
+          "value": false,
+          "bind": { "input": "checkbox", "name": "Show soft-clipped bases" }
+        },
+        {
+          "name": "readNameFilter",
+          "value": "",
+          "bind": {
+            "input": "text",
+            "name": "Read name contains",
+            "debounce": 100
+          }
+        }
+      ],
+      "resolve": {
+        "scale": { "color": "independent", "opacity": "independent" }
+      },
+      "layer": [
+        {
+          "name": "read-layers",
+          "title": "Read alignments",
+          "transform": [
+            {
+              "type": "filter",
+              "expr": "!readNameFilter || indexof(datum.name, readNameFilter) >= 0"
+            },
+            {
+              "type": "formula",
+              "expr": "datum.end - datum.start",
+              "as": "_span"
+            },
+            {
+              "type": "formula",
+              "expr": "datum.tag_HP == 1 ? 'HP 1' : datum.tag_HP == 2 ? 'HP 2' : 'Unassigned'",
+              "as": "_haplotype"
+            },
+            {
+              "type": "formula",
+              "expr": "datum.mapq == null ? 0 : datum.mapq",
+              "as": "_mapqOrZero"
+            },
+            {
+              "type": "formula",
+              "description": "Extend the left lane bound for a leading soft clip, including one after a hard clip.",
+              "expr": "showSoftClippedBases && datum.cigar != null && indexof(datum.cigar, 'S') >= 0 ? max(0, datum.start - (parseInt(replace(datum.cigar, /^(?:[0-9]+H)?([0-9]+)S.*$|^.*$/, '$1'), 10) || 0)) : datum.start",
+              "as": "_laneStart"
+            },
+            {
+              "type": "formula",
+              "description": "Reserve room for a trailing soft clip before clipping the displayed bases to the chromosome.",
+              "expr": "showSoftClippedBases && datum.cigar != null && indexof(datum.cigar, 'S') >= 0 ? datum.end + (parseInt(replace(datum.cigar, /^.*?[MIDNP=X]([0-9]+)S(?:[0-9]+H)?$|^.*$/, '$1'), 10) || 0) : datum.end",
+              "as": "_laneEnd"
+            },
+            {
+              "type": "formula",
+              "description": "Give the outer clipped base the arrowhead when the strip extends past the strand-facing end.",
+              "expr": "showSoftClippedBases && datum.seq != null && datum.seq != '*' && length(datum.seq) > 0 ? (datum.strand == '-' && datum._laneStart < datum.start ? datum._laneStart : datum.strand == '+' && datum._laneEnd > datum.end ? datum._laneEnd - 1 : null) : null",
+              "as": "_clipArrowBase"
+            },
+            { "type": "collect", "sort": { "field": ["chrom", "_laneStart"] } },
+            {
+              "type": "pileup",
+              "description": "Reserve room in the lane for visible clipped bases.",
+              "start": "_laneStart",
+              "end": "_laneEnd",
+              "as": "_lane"
+            }
+          ],
+          "resolve": { "scale": { "opacity": "independent" } },
+          "encoding": {
+            "y": {
+              "field": "_lane",
+              "type": "index",
+              "scale": { "padding": 0.25, "reverse": true, "zoom": false }
+            }
+          },
+          "layer": [
+            {
+              "name": "cigar-overlays",
+              "title": "CIGAR operation",
+              "transform": [
+                {
+                  "type": "window",
+                  "description": "Number alignments before expanding CIGAR operations because distinct alignments can share a read name.",
+                  "ops": ["row_number"],
+                  "as": ["_alignmentId"]
+                },
+                {
+                  "type": "flattenCigar",
+                  "copyFields": [
+                    "_alignmentId",
+                    "chrom",
+                    "_lane",
+                    "_clipArrowBase",
+                    "name",
+                    "seq",
+                    "strand",
+                    "_mapqOrZero",
+                    "mapq",
+                    "isSecondary",
+                    "isSupplementary",
+                    "_span",
+                    "_haplotype",
+                    "tag_PS",
+                    "tag_NM"
+                  ]
+                }
+              ],
+              "encoding": {
+                "x": {
+                  "chrom": "chrom",
+                  "pos": "cigarStart",
+                  "type": "locus",
+                  "band": 0
+                },
+                "x2": { "chrom": "chrom", "pos": "cigarEnd", "band": 0 }
+              },
+              "layer": [
+                {
+                  "name": "read-backbone",
+                  "title": "Aligned read block",
+                  "transform": [
+                    {
+                      "type": "filter",
+                      "description": "Include short deletions to bridge their reference span. Insertions consume no reference bases, so adjacent aligned intervals already touch. Longer deletions and skipped regions leave gaps.",
+                      "expr": "datum.cigarType == 'aligned' || (datum.cigarType == 'deletion' && datum.cigarLength < minIndelLength)"
+                    },
+                    {
+                      "type": "window",
+                      "description": "CIGAR operations arrive in alignment order. Compare neighboring alignment IDs and reference coordinates to find block boundaries.",
+                      "ops": ["lag", "lead", "lag", "lead"],
+                      "fields": [
+                        "_alignmentId",
+                        "_alignmentId",
+                        "cigarEnd",
+                        "cigarStart"
+                      ],
+                      "as": [
+                        "_previousAlignmentId",
+                        "_nextAlignmentId",
+                        "_previousAlignedEnd",
+                        "_nextAlignedStart"
+                      ]
+                    },
+                    {
+                      "type": "formula",
+                      "expr": "datum._previousAlignmentId != datum._alignmentId ? datum.cigarStart : null",
+                      "as": "_newAlignmentStart"
+                    },
+                    {
+                      "type": "formula",
+                      "expr": "datum._previousAlignmentId != datum._alignmentId || datum._previousAlignedEnd != datum.cigarStart ? datum.cigarStart : null",
+                      "as": "_newBlockStart"
+                    },
+                    {
+                      "type": "window",
+                      "description": "Carry the alignment and block starts through each contiguous block.",
+                      "ops": ["prev_value", "prev_value"],
+                      "fields": ["_newAlignmentStart", "_newBlockStart"],
+                      "as": ["_firstAlignedStart", "_blockStart"]
+                    },
+                    {
+                      "type": "filter",
+                      "description": "Keep the last interval of each block. Its end and the carried block start draw the whole block with one mark.",
+                      "expr": "datum._nextAlignmentId != datum._alignmentId || datum._nextAlignedStart != datum.cigarEnd"
+                    },
+                    {
+                      "type": "formula",
+                      "expr": "datum._clipArrowBase != null ? 'none' : datum.strand == '+' && datum._nextAlignmentId != datum._alignmentId ? 'forward' : datum.strand == '-' && datum._blockStart == datum._firstAlignedStart ? 'reverse' : 'none'",
+                      "as": "_bodyDirection"
+                    }
+                  ],
+                  "mark": {
+                    "type": "arrow",
+                    "style": "arrow-block",
+                    "minStemLength": 10,
+                    "strokeWidth": { "expr": "linearstep(3, 8, laneHeight)" }
+                  },
+                  "encoding": {
+                    "x": {
+                      "chrom": "chrom",
+                      "pos": "_blockStart",
+                      "type": "locus",
+                      "band": 0
+                    },
+                    "fill": { "value": "#e0e0e0" },
+                    "stroke": { "value": "#c4c4c4" },
+                    "direction": {
+                      "field": "_bodyDirection",
+                      "type": "nominal",
+                      "scale": null
+                    },
+                    "opacity": {
+                      "field": "_mapqOrZero",
+                      "type": "quantitative",
+                      "scale": { "domain": [0, 60], "range": [0.25, 1] },
+                      "legend": {
+                        "title": "Mapping quality",
+                        "symbolFillColor": "#e0e0e0",
+                        "symbolStrokeColor": "#c4c4c4",
+                        "values": [0, 20, 40, 60]
+                      }
+                    },
+                    "tooltip": [
+                      { "field": "name", "title": "Read" },
+                      { "field": "_span", "title": "Reference span (bp)" },
+                      { "field": "strand", "title": "Strand" },
+                      { "field": "_haplotype", "title": "Haplotype" },
+                      { "field": "tag_PS", "title": "Phase set" },
+                      { "field": "mapq", "title": "Mapping quality" },
+                      { "field": "tag_NM", "title": "Edit distance" },
+                      { "field": "isSecondary", "title": "Secondary" },
+                      { "field": "isSupplementary", "title": "Supplementary" }
+                    ]
+                  }
+                },
+
+                {
+                  "name": "deletions",
+                  "title": "Deletion",
+                  "transform": [
+                    {
+                      "type": "filter",
+                      "description": "Draw a connector only for deletions that the backbone leaves open.",
+                      "expr": "datum.cigarType == 'deletion' && datum.cigarLength >= minIndelLength"
+                    }
+                  ],
+                  "mark": { "type": "rule", "color": "#222", "minLength": 1 }
+                },
+
+                {
+                  "name": "skips",
+                  "title": "Skipped region",
+                  "transform": [
+                    { "type": "filter", "expr": "datum.cigarType == 'skip'" }
+                  ],
+                  "mark": {
+                    "type": "rule",
+                    "color": "#6b6b6b",
+                    "strokeDash": [2, 2],
+                    "minLength": 1
+                  }
+                },
+
+                {
+                  "name": "insertions",
+                  "title": "Insertion",
+                  "transform": [
+                    {
+                      "type": "filter",
+                      "description": "Use the same cutoff as the support track. The I labels also fade out as bases become too narrow.",
+                      "expr": "datum.cigarType == 'insertion' && datum.cigarLength >= minIndelLength"
+                    }
+                  ],
+                  "encoding": {
+                    "x2": null,
+                    "tooltip": [
+                      { "field": "cigarLength", "title": "Insertion (bp)" },
+                      {
+                        "expr": "slice(datum.seq, datum.readStart, min(datum.readEnd, datum.readStart + 60)) + (datum.cigarLength > 60 ? '…' : '')",
+                        "title": "Inserted sequence"
+                      }
+                    ]
+                  },
+                  "mark": {
+                    "type": "text",
+                    "text": "I",
+                    "color": "black",
+                    "size": { "expr": "laneHeight * 0.90" },
+                    "font": "Radley"
+                  },
+                  "opacity": { "unitsPerPixel": [1, 0.25], "values": [0, 1] }
+                },
+
+                {
+                  "name": "soft-clips",
+                  "title": "Soft-clipped bases",
+                  "transform": [
+                    {
+                      "type": "filter",
+                      "expr": "datum.cigarType == 'softClip'"
+                    },
+                    {
+                      "type": "formula",
+                      "expr": "showSoftClippedBases && datum.seq != null && datum.seq != '*' && length(datum.seq) >= datum.readEnd",
+                      "as": "_drawClippedBases"
+                    }
+                  ],
+                  "layer": [
+                    {
+                      "name": "soft-clip-symbols",
+                      "transform": [
+                        { "type": "filter", "expr": "!datum._drawClippedBases" }
+                      ],
+                      "encoding": { "x2": null },
+                      "mark": {
+                        "type": "text",
+                        "text": "S",
+                        "color": "#555",
+                        "size": { "expr": "laneHeight * 0.90" },
+                        "font": "Radley"
+                      }
+                    },
+
+                    {
+                      "name": "soft-clip-bases",
+                      "transform": [
+                        { "type": "filter", "expr": "datum._drawClippedBases" },
+                        {
+                          "type": "lookup",
+                          "from": {
+                            "lazy": { "type": "axisGenome", "channel": "x" }
+                          },
+                          "fields": "chrom",
+                          "key": "name",
+                          "values": ["size"],
+                          "as": ["_chromSize"]
+                        },
+                        {
+                          "type": "formula",
+                          "expr": "upper(slice(datum.seq, datum.readStart, datum.readEnd))",
+                          "as": "_clippedSequence"
+                        },
+                        {
+                          "type": "flattenSequence",
+                          "field": "_clippedSequence",
+                          "as": ["_clipOffset", "_clippedBase"]
+                        },
+                        {
+                          "type": "formula",
+                          "description": "Place the unaligned bases beside the aligned read for display.",
+                          "expr": "datum.cigarStart + datum._clipOffset - (datum.readStart == 0 ? datum.cigarLength : 0)",
+                          "as": "_clipBaseStart"
+                        },
+                        {
+                          "type": "filter",
+                          "expr": "datum._clipBaseStart >= 0 && datum._clipBaseStart < datum._chromSize"
+                        },
+                        {
+                          "type": "formula",
+                          "expr": "datum._clipBaseStart + 1",
+                          "as": "_clipBaseEnd"
+                        },
+                        {
+                          "type": "formula",
+                          "expr": "datum._clipArrowBase != null && datum._clipBaseStart == min(datum._clipArrowBase, datum._chromSize - 1) ? (datum.strand == '+' ? 'forward' : 'reverse') : 'none'",
+                          "as": "_clipDirection"
+                        },
+                        {
+                          "type": "formula",
+                          "expr": "indexof(basePalette.bases, datum._clippedBase) >= 0 ? datum._clippedBase : 'N'",
+                          "as": "_clipColorBase"
+                        }
+                      ],
+                      "encoding": {
+                        "x": {
+                          "chrom": "chrom",
+                          "pos": "_clipBaseStart",
+                          "type": "locus",
+                          "band": 0
+                        },
+                        "x2": {
+                          "chrom": "chrom",
+                          "pos": "_clipBaseEnd",
+                          "band": 0
+                        }
+                      },
+                      "layer": [
+                        {
+                          "name": "soft-clip-cells",
+                          "mark": {
+                            "type": "arrow",
+                            "style": "arrow-block",
+                            "fillOpacity": 0.6,
+                            "stroke": "transparent",
+                            "strokeWidth": 0
+                          },
+                          "encoding": {
+                            "direction": {
+                              "field": "_clipDirection",
+                              "type": "nominal",
+                              "scale": null
+                            },
+                            "fill": {
+                              "field": "_clipColorBase",
+                              "type": "nominal",
+                              "scale": {
+                                "domain": { "expr": "basePalette.bases" },
+                                "range": { "expr": "basePalette.colors" }
+                              },
+                              "legend": null
+                            },
+                            "tooltip": [
+                              { "field": "name", "title": "Read" },
+                              {
+                                "field": "_clippedBase",
+                                "title": "Clipped base"
+                              },
+                              {
+                                "field": "cigarLength",
+                                "title": "Soft clip (bp)"
+                              }
+                            ]
+                          }
+                        },
+
+                        {
+                          "name": "soft-clip-letters",
+                          "opacity": {
+                            "unitsPerPixel": [0.2, 0.12],
+                            "values": [0, 1]
+                          },
+                          "mark": {
+                            "type": "text",
+                            "color": "black",
+                            "size": { "expr": "laneHeight * 0.75" },
+                            "tooltip": null
+                          },
+                          "encoding": {
+                            "text": {
+                              "field": "_clippedBase",
+                              "type": "nominal"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+
+            {
+              "name": "mismatches",
+              "title": "Mismatch",
+              "transform": [
+                {
+                  "type": "filter",
+                  "description": "Skip per-read mismatch expansion when only the summary is visible or the view is zoomed out.",
+                  "expr": "showReadMismatches && datum.md != null"
+                },
+                {
+                  "type": "alignmentMismatches",
+                  "copyFields": [
+                    "chrom",
+                    "_lane",
+                    "name",
+                    "_haplotype",
+                    "strand"
+                  ]
+                },
+                {
+                  "type": "formula",
+                  "expr": "datum.baseQuality == null ? 20 : datum.baseQuality",
+                  "as": "_baseQualityForOpacity"
+                },
+                {
+                  "type": "filter",
+                  "expr": "datum.baseQuality == null || datum.baseQuality >= minBaseQuality"
+                }
+              ],
+              "encoding": {
+                "x": {
+                  "chrom": "chrom",
+                  "pos": "mismatchStart",
+                  "type": "locus",
+                  "band": 0
+                },
+                "x2": { "chrom": "chrom", "pos": "mismatchEnd", "band": 0 }
+              },
+              "layer": [
+                {
+                  "title": "Mismatch",
+                  "mark": { "type": "rect", "minWidth": 1 },
+                  "encoding": {
+                    "color": {
+                      "field": "base",
+                      "type": "nominal",
+                      "scale": {
+                        "domain": { "expr": "basePalette.bases" },
+                        "range": { "expr": "basePalette.colors" }
+                      },
+                      "legend": { "title": "Base" }
+                    },
+                    "opacity": {
+                      "field": "_baseQualityForOpacity",
+                      "type": "quantitative",
+                      "scale": {
+                        "domain": [5, 20],
+                        "range": [0.1, 1],
+                        "clamp": true,
+                        "nice": false
+                      },
+                      "legend": {
+                        "title": "Base quality",
+                        "values": [6, 10, 15, 20]
+                      }
+                    },
+                    "tooltip": [
+                      { "field": "name", "title": "Read" },
+                      { "field": "_haplotype", "title": "Haplotype" },
+                      { "field": "refBase", "title": "Reference" },
+                      { "field": "base", "title": "Observed" },
+                      { "field": "baseQuality", "title": "Base quality" }
+                    ]
+                  }
+                },
+
+                {
+                  "title": "Mismatch base",
+                  "mark": {
+                    "type": "text",
+                    "color": "black",
+                    "size": { "expr": "laneHeight * 0.75" },
+                    "tooltip": null
+                  },
+                  "encoding": {
+                    "text": { "field": "base", "type": "nominal" }
+                  },
+                  "opacity": { "unitsPerPixel": [0.2, 0.12], "values": [0, 1] }
+                }
+              ]
+            }
+          ]
+        },
+
+        {
+          "name": "zoom-message",
+          "data": { "values": [{}] },
+          "params": [
+            {
+              "name": "zoomMessageState",
+              "expr": "visibleSpan > windowSize ? 1 : 0",
+              "transition": { "type": "lerp", "halfLife": 60 }
+            }
+          ],
+          "opacity": { "expr": "zoomMessageState" },
+          "layer": [
+            { "mark": { "type": "rect", "fill": "white", "opacity": 0.7 } },
+            {
+              "mark": {
+                "type": "text",
+                "text": {
+                  "expr": "'Zoom in to ' + formatUnit(windowSize, 'bp') + ' or closer for the pileup.'"
+                },
+                "color": "#333",
+                "size": 13,
+                "yOffset": 20
+              },
+              "encoding": { "x": { "value": 0.5 }, "y": { "value": 1 } }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+
+  "config": { "view": { "stroke": "lightgray" } }
+}

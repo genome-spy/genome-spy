@@ -1,4 +1,5 @@
 import { embed } from "./index.js";
+import DataflowWorker from "@genome-spy/core/worker?worker";
 
 const DEFAULT_READY_TIMEOUT_MS = 30_000;
 
@@ -54,6 +55,7 @@ async function initialize(url) {
             embedMode: "embedded",
             plugins: [],
             renderer,
+            dataflowWorkerFactory: () => new DataflowWorker(),
         });
         screenshotWindow.__genomeSpyAppHarness = { api };
 

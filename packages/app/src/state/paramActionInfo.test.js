@@ -210,7 +210,7 @@ describe("getParamActionInfo", () => {
             select: { type: "point", toggle: true },
         });
         /** @type {any} */ (view).getDataReadout = () => ({
-            completed: true,
+            isPublicationReady: () => true,
             findDatumByKey: (keyFields, keyTuple) => {
                 if (
                     keyFields.length === 1 &&
@@ -292,7 +292,7 @@ describe("getParamActionInfo", () => {
             select: { type: "point", toggle: true },
         });
         /** @type {any} */ (view).getDataReadout = () => ({
-            completed: true,
+            isPublicationReady: () => true,
             findDatumByKey: (_keyFields, keyTuple) => {
                 if (keyTuple.length === 1 && keyTuple[0] === "seed") {
                     return {

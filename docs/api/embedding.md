@@ -91,6 +91,9 @@ the `params` and `marks` namespaces on view handles for view-scoped state and
 interaction. These namespaces return unsubscribe functions and are disconnected
 by `finalize()`.
 
+To run data loading or transforms off the main thread, see
+[Experimental worker execution](./worker-execution.md).
+
 ## Optional controls
 
 `attachControls` mounts an explicit, ordered list of controls. It provides

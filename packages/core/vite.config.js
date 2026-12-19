@@ -10,7 +10,7 @@ const process = globalThis.process;
 const packageDir = path.dirname(fileURLToPath(import.meta.url));
 const screenshotPagePath = path.join(packageDir, "screenshot.html");
 
-export default defineConfig({
+const config = defineConfig({
     root: "src",
     appType: "mpa",
     server: {
@@ -44,19 +44,29 @@ export default defineConfig({
         // A hack needed by events package
         global: "globalThis",
     },
-    build: {
-        outDir: "../dist/bundle",
-        emptyOutDir: true,
-        lib: {
-            formats: ["umd", "es"],
-            entry: "index.js",
-            name: "genomeSpyEmbed",
-            fileName: (format) =>
-                format == "umd" ? "index.js" : `index.${format}.js`,
+});
+
+// Only the ES browser bundle supplies a worker URL. Resolve it relative to
+// the module so that nested deployments and CDN hosts work without a base URL.
+export default defineConfig(({ mode, command }) => {
+    const umd = mode === "umd";
+    return {
+        ...config,
+        base: command === "build" && !umd ? "./" : "/",
+        worker: { format: "es" },
+        build: {
+            outDir: "../dist/bundle",
+            emptyOutDir: umd,
+            lib: {
+                formats: [umd ? "umd" : "es"],
+                entry: umd ? "index.js" : "browser.js",
+                name: "genomeSpyEmbed",
+                fileName: () => (umd ? "index.js" : "index.es.js"),
+            },
+            rolldownOptions: {
+                // Minify whitespace in the prebuilt ES browser bundle as well.
+                output: { minify: true },
+            },
         },
-        rolldownOptions: {
-            // Minify whitespace in the prebuilt ES browser bundle as well.
-            output: { minify: true },
-        },
-    },
+    };
 });

@@ -1,7 +1,7 @@
 /** @typedef {NonNullable<import("../../types/embedApi.js").DataLoadingEntry["activity"]>} Activity */
 
 export const loadingProgressDelay = 500;
-const updateInterval = 100;
+export const downloadProgressInterval = 100;
 
 /**
  * Meter one download with a known byte total, whether the reader reports body
@@ -28,7 +28,7 @@ export function createDownloadProgress(startedAt, signal, report) {
         if (percent === lastPercent) return;
 
         lastPercent = percent;
-        nextUpdate = performance.now() + updateInterval;
+        nextUpdate = performance.now() + downloadProgressInterval;
         report({ phase: "download", bytes: { received, total } });
     }
 

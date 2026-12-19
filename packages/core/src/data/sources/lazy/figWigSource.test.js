@@ -3,6 +3,13 @@ import { materializeRow } from "../../columnar/block.js";
 import ViewParamRuntime from "../../../paramRuntime/viewParamRuntime.js";
 import { bindMetadata } from "../sourceMetadata.js";
 import FigWigSource from "./figWigSource.js";
+import {
+    useWorker,
+    workerFixture,
+} from "../../columnar/tests/sourceFixtures.js";
+import { createViewMutationApi } from "../../../view/viewMutationApi.js";
+import { createHeadlessEngine } from "../../../genomeSpy/headlessBootstrap.js";
+import { initializeVisibleViewData } from "../../../genomeSpy/viewDataInit.js";
 
 /** @type {{ url: string, getHeader: ReturnType<typeof vi.fn>, close: ReturnType<typeof vi.fn> }[]} */
 const readers = [];
@@ -88,7 +95,7 @@ vi.mock("@genome-spy/figwig", () => ({
                             { length: n },
                             (_, i) =>
                                 [
-                                    0,
+                                    this.url === "other.fw" ? 4 : 0,
                                     NaN,
                                     Infinity,
                                     -1,
@@ -231,9 +238,245 @@ describe("FigWigSource", () => {
         vi.stubGlobal("window", { setTimeout, clearTimeout });
     });
 
+    it.each([false, true])(
+        "places a hidden FigWig reader on first show with aggregate=%s",
+        async (aggregate) => {
+            vi.useRealTimers();
+            const { factory, sent, replies, terminate } = workerFixture();
+            const { view } = await createHeadlessEngine(
+                {
+                    assembly: "hg38",
+                    vconcat: [
+                        {
+                            name: "signal",
+                            visible: false,
+                            execution: "worker",
+                            data: {
+                                lazy: {
+                                    type: "figwig",
+                                    url: "signals.fw",
+                                    tracks: ["A"],
+                                    debounce: 0,
+                                },
+                            },
+                            transform: aggregate
+                                ? [
+                                      {
+                                          type: "aggregate",
+                                          groupby: ["chrom", "start"],
+                                      },
+                                  ]
+                                : undefined,
+                            mark: "point",
+                            encoding: {
+                                x: {
+                                    type: "locus",
+                                    chrom: "chrom",
+                                    pos: "start",
+                                    scale: { domain: [0, 100] },
+                                },
+                            },
+                        },
+                    ],
+                },
+                {
+                    contextOptions: {
+                        dataflowWorkerFactory: factory,
+                        isViewConfiguredVisible: (v) => v.isVisibleInSpec(),
+                    },
+                }
+            );
+            const signal = view
+                .getDescendants()
+                .find((v) => v.name === "signal");
+            expect(signal.getDataReadout()).toBeUndefined();
+            signal.spec.visible = true;
+            await initializeVisibleViewData(view);
+            expect(factory).not.toHaveBeenCalled();
+            const source = /** @type {FigWigSource} */ (signal.getDataSource());
+            await source.requestInterval([0, 100]);
+            await vi.waitFor(() =>
+                expect(signal.getDataReadout().getItemCount()).toBeGreaterThan(
+                    0
+                )
+            );
+            const first = Array.from(signal.getDataReadout().getData())[0];
+            expect(first).toMatchObject(
+                aggregate ? { count: 1 } : { sampleId: "A", score: 0 }
+            );
+            expect(factory).toHaveBeenCalledOnce();
+            expect(sent.find((m) => m.type === "open").descriptor.url).toBe(
+                "https://site.test/charts/signals.fw"
+            );
+            expect(sent.some((m) => m.table)).toBe(false);
+            expect(replies.find((m) => m.window).window).toEqual({
+                trackCount: 1,
+            });
+            const [exported] = replies.find((m) => m.outcome).outcome;
+            expect(exported.status).toBe("ready");
+            const block = exported.table[0].blocks[0];
+            if (aggregate) {
+                expect(block.columns.score).toBeUndefined();
+            } else {
+                expect(block.file).toEqual({ type: "file" });
+                expect(exported.table[0].metadata.loadedDomain).toEqual(
+                    source.getLoadedDomain()
+                );
+            }
+            view.disposeSubtree();
+            await source.whenDisposed();
+            expect(terminate).toHaveBeenCalledOnce();
+        }
+    );
+
+    /** @param {ReturnType<typeof workerFixture>} worker */
+    async function createWorkerLayer({ factory }) {
+        const { view } = await createHeadlessEngine(
+            {
+                assembly: "hg38",
+                execution: "worker",
+                params: [{ name: "threshold", value: -2 }],
+                data: {
+                    lazy: {
+                        type: "figwig",
+                        url: "signals.fw",
+                        tracks: ["A"],
+                        debounce: 0,
+                        metadataParam: "stats",
+                    },
+                },
+                encoding: {
+                    x: {
+                        type: "locus",
+                        chrom: "chrom",
+                        pos: "start",
+                        scale: { domain: [0, 100] },
+                    },
+                },
+                layer: [
+                    {
+                        name: "counts",
+                        transform: [
+                            { type: "filter", expr: "datum.score > threshold" },
+                            { type: "aggregate", groupby: ["chrom", "start"] },
+                        ],
+                        mark: "point",
+                    },
+                ],
+            },
+            { contextOptions: { dataflowWorkerFactory: factory } }
+        );
+        const source = /** @type {FigWigSource} */ (view.getDataSource());
+        const counts = view
+            .getDescendants()
+            .find((v) => v.name === "counts")
+            .getDataReadout();
+        await source.requestInterval([0, 100]);
+        await vi.waitFor(() =>
+            expect(counts.getItemCount()).toBeGreaterThan(0)
+        );
+        return { view, source, counts };
+    }
+
+    it("exports a resident window only when a nested worker attaches to the raw source", async () => {
+        vi.useRealTimers();
+        const worker = workerFixture();
+        const { factory, sent, replies, terminate } = worker;
+        const { view, source, counts } = await createWorkerLayer(worker);
+        const total = counts.getItemCount();
+        expect(view.paramRuntime.getValue("stats")).toMatchObject({
+            rowCount: total,
+            loadedDomain: source.getLoadedDomain(),
+        });
+        expect(sent.some((m) => m.table)).toBe(false);
+        expect(
+            replies
+                .flatMap((m) => m.outcome ?? [])
+                .every(
+                    (result) =>
+                        result.status === "ready" &&
+                        !result.table[0].blocks[0].columns.score
+                )
+        ).toBe(true);
+        const reads = sent.filter((m) => m.type === "read").length;
+        const api = createViewMutationApi({ viewRoot: view });
+        const child = await api.insert(api.root(), {
+            name: "nested",
+            execution: "worker",
+            transform: [{ type: "filter", expr: "datum.score > 0" }],
+            mark: "point",
+        });
+        expect(factory).toHaveBeenCalledTimes(2);
+        expect(sent.filter((m) => m.type === "read")).toHaveLength(reads);
+        expect(sent.filter((m) => m.table)).toHaveLength(1);
+        expect(
+            child.data.read({ scope: "all", limit: 1 }).rows[0]
+        ).toMatchObject({ sampleId: "A", score: 2 });
+        await api.remove(child);
+        expect(terminate).toHaveBeenCalledOnce();
+        view.disposeSubtree();
+        expect(terminate).toHaveBeenCalledTimes(2);
+    });
+
+    it("keeps the accepted input through a discarded read and a failed replacement", async () => {
+        vi.useRealTimers();
+        // Hold the window after packing, when it could overwrite the active table.
+        const held = /** @type {PromiseWithResolvers<()=>void>} */ (
+            Promise.withResolvers()
+        );
+        let hold = false;
+        const worker = workerFixture((reply, deliver) => {
+            if (hold && reply.window) held.resolve(deliver);
+            else queueMicrotask(deliver);
+        });
+        const { view, source, counts } = await createWorkerLayer(worker);
+        const initial = counts.getItemCount();
+        const firstStart = () => Array.from(counts.getData())[0]?.start;
+        hold = true;
+        const pending = source.requestInterval([1000, 1100]);
+        const release = await held.promise;
+        view.paramRuntime.setValue("threshold", 0);
+        view.paramRuntime.flushNow();
+        expect(counts.isPublicationReady()).toBe(false);
+        await vi.waitFor(() => expect(counts.isPublicationReady()).toBe(true));
+        expect(counts.getItemCount()).toBeLessThan(initial);
+        expect(firstStart()).toBeLessThan(100);
+
+        hold = false;
+        await source.requestInterval([0, 100]);
+        release();
+        await pending;
+        expect(firstStart()).toBeLessThan(100);
+
+        vi.spyOn(console, "error").mockImplementation(() => undefined);
+        failQuery = true;
+        await source.requestInterval([1300, 1400]);
+        expect(source.getLoadedDomain()).toBeUndefined();
+        failQuery = false;
+        await source.requestInterval([1300, 1400]);
+        await vi.waitFor(() => expect(firstStart()).toBeGreaterThan(1200));
+        expect(worker.factory).toHaveBeenCalledOnce();
+        view.disposeSubtree();
+    });
+
+    it("releases a pending worker open on disposal without waiting for its header", async () => {
+        const { create } = createFixture();
+        const { source, publish } = create();
+        useWorker(source);
+        const gate = Promise.withResolvers();
+        pendingHeader = gate.promise;
+        const loading = source.requestInterval([0, 100]);
+        await vi.waitFor(() => expect(readers).toHaveLength(1));
+        source.dispose();
+        await Promise.all([source.whenDisposed(), loading]);
+        gate.resolve();
+        expect(publish).not.toHaveBeenCalled();
+    });
+
     it("reports delayed progress for the batched reader and processes before publishing", async () => {
         const { create, view } = createFixture();
         const { source, publish } = create({ mode: "exact" });
+        useWorker(source);
         const { setSourceActivity } =
             view.context.dataFlow.loadingStatusRegistry;
         const finished = Promise.withResolvers();
@@ -506,10 +749,9 @@ describe("FigWigSource", () => {
         expect(statuses).toEqual([{ status: "loading", detail: undefined }]);
     });
 
-    it("reloads at changed viewport resolution and pixelsPerBin, reopening only for URL changes", async () => {
-        const { create, setAxisLength, setPixels, setUrl } = createFixture();
+    it("reuses the reader when viewport resolution and pixelsPerBin change", async () => {
+        const { create, setAxisLength, setPixels } = createFixture();
         const { source } = create({
-            url: { expr: "signalUrl" },
             pixelsPerBin: { expr: "pixels" },
         });
         await source.requestInterval([0, 100]);
@@ -521,17 +763,7 @@ describe("FigWigSource", () => {
         await vi.runAllTimersAsync();
         expect(queries.at(-1).options.binSize).toBe(16);
         expect(readers).toHaveLength(1);
-        setUrl("other.fw");
-        await vi.runAllTimersAsync();
-        expect(readers.map((reader) => reader.url)).toEqual([
-            "signals.fw",
-            "other.fw",
-        ]);
         source.dispose();
-        await source.whenDisposed();
-        expect(
-            readers.every((reader) => reader.close.mock.calls.length === 1)
-        ).toBe(true);
     });
 
     it.each([1, 100, 1024])(
@@ -576,6 +808,39 @@ describe("FigWigSource", () => {
         }
     );
 
+    it.each([false, true])(
+        "reuses handles and invalidates bins across files with worker=%s",
+        async (worker) => {
+            const { create, setUrl } = createFixture();
+            const { source, rows } = create({
+                url: { expr: "signalUrl" },
+                tracks: ["A"],
+                mode: "exact",
+            });
+            if (worker) useWorker(source);
+            await source.requestInterval([0, 100]);
+            expect(rows()[0].score).toBe(0);
+            setUrl("other.fw");
+            await vi.runAllTimersAsync();
+            expect(rows()[0].score).toBe(4);
+            setUrl("signals.fw");
+            await vi.runAllTimersAsync();
+            expect(rows()[0].score).toBe(0);
+            expect(readers.map((reader) => reader.url)).toEqual([
+                "signals.fw",
+                "other.fw",
+            ]);
+            source.dispose();
+            await source.whenDisposed();
+            if (!worker)
+                expect(
+                    readers.every(
+                        (reader) => reader.close.mock.calls.length === 1
+                    )
+                ).toBe(true);
+        }
+    );
+
     it("downsamples only entering blocks and reuses them when panning back", async () => {
         const { create, setAxisLength } = createFixture();
         setAxisLength(128);
@@ -610,6 +875,7 @@ describe("FigWigSource", () => {
             pixelsPerBin: 1,
             metadataParam: "stats",
         });
+        useWorker(source);
         const domain = [384, 896];
         setDomain(domain);
         await source.requestInterval(domain);
@@ -702,6 +968,7 @@ describe("FigWigSource", () => {
     it("cancels a pending read when navigation returns to published coverage", async () => {
         const { create, statuses } = createFixture();
         const { source, publish } = create();
+        useWorker(source);
         const initial = [100, 350];
         await source.requestInterval(initial);
 
@@ -728,6 +995,7 @@ describe("FigWigSource", () => {
         vi.spyOn(console, "error").mockImplementation(() => undefined);
         const { create, setAxisLength, statuses } = createFixture();
         const { source } = create({ mode: "exact", pixelsPerBin: 1 });
+        useWorker(source);
         const domain = [1437, 2437];
         await source.requestInterval(domain);
         const loaded = source.getLoadedDomain();

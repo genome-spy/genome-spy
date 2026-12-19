@@ -504,9 +504,27 @@ export function createViewMutationApi(
                             "Visibility override must be a boolean or undefined."
                         );
                     }
-                    await applyVisibilityUpdate(getRootView(), view, () =>
-                        visibilityStore.setOverride(view, value)
-                    );
+                    const previous = visibilityStore.getOverride(view);
+                    const wasVisible = view.isVisible();
+                    const root = getRootView();
+                    try {
+                        await applyVisibilityUpdate(root, view, () =>
+                            visibilityStore.setOverride(view, value)
+                        );
+                    } catch (error) {
+                        // An eager worker can reject its first result after
+                        // binding has already marked the view initialized.
+                        if (
+                            !view.isDisposed &&
+                            !wasVisible &&
+                            view.isVisible()
+                        ) {
+                            await applyVisibilityUpdate(root, view, () =>
+                                visibilityStore.setOverride(view, previous)
+                            );
+                        }
+                        throw error;
+                    }
                 }),
         };
     }

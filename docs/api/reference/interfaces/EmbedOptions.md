@@ -128,6 +128,23 @@ defaults and built-in theme, but before `spec.config`.
 
 ***
 
+### dataflowWorkerFactory?
+
+> `optional` **dataflowWorkerFactory?**: () => `Worker`
+
+**`Experimental`**
+
+Creates a fresh dedicated worker for each view requesting worker execution.
+Import `@genome-spy/core/worker` in the worker module. The prebuilt ES
+browser bundle supplies a default factory. Core terminates the worker
+when the region is disposed.
+
+#### Returns
+
+`Worker`
+
+***
+
 ### onError?
 
 > `optional` **onError?**: (`error`, `container`) => `boolean` \| `void`

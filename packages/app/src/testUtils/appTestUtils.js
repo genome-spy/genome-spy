@@ -1,3 +1,4 @@
+import { createTableProcessor } from "@genome-spy/core/data/worker/tableRunner.js";
 import ConcatView from "@genome-spy/core/view/concatView.js";
 import { createTestViewContext } from "@genome-spy/core/view/testUtils.js";
 import { initializeColumnarViewData } from "@genome-spy/core/data/columnarViewBinding.js";
@@ -203,4 +204,33 @@ export async function createSampleViewForTest(options) {
     }
 
     return { view, context, store };
+}
+
+/**
+ * @param {import("@genome-spy/core/types/viewContext.js").default} context
+ * @param {(deliver: () => void) => void} [schedule]
+ */
+export function installWorker(
+    context,
+    schedule = (deliver) => setTimeout(deliver, 0)
+) {
+    context.dataflowWorkerFactory = () => {
+        const compute = createTableProcessor();
+        return /** @type {Worker} */ (
+            /** @type {unknown} */ ({
+                terminate() {},
+                /** @this {Worker} @param {Parameters<typeof compute>[0]} job */
+                postMessage(job) {
+                    const data = compute(structuredClone(job));
+                    schedule(() =>
+                        this.onmessage(
+                            new MessageEvent("message", {
+                                data: structuredClone(data),
+                            })
+                        )
+                    );
+                },
+            })
+        );
+    };
 }

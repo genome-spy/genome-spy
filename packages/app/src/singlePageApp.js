@@ -1,4 +1,5 @@
 import { embed } from "./index.js";
+import DataflowWorker from "@genome-spy/core/worker?worker";
 
 // This is for development purposes. Use "npm start" to launch.
 
@@ -31,7 +32,11 @@ if (specUrl) {
         plugins.push(appAgent({ baseUrl: agentBaseUrl }));
     }
 
-    const api = await embed(document.body, specUrl, { plugins, renderer });
+    const api = await embed(document.body, specUrl, {
+        plugins,
+        renderer,
+        dataflowWorkerFactory: () => new DataflowWorker(),
+    });
     developmentWindow.__genomeSpy = {
         api,
         get viewRoot() {

@@ -50,7 +50,7 @@ for (const renderer of ["webgl", "webgpu", "canvas"]) {
                 await browser.newPage(),
                 baseURL,
                 renderer,
-                true
+                "interleave"
             );
             const pinned = process.env.GENOMESPY_PINNED_ROW_URL;
             if (pinned) {
@@ -67,7 +67,27 @@ for (const renderer of ["webgl", "webgpu", "canvas"]) {
     });
 }
 
-async function runFixture(page, origin, renderer, checkInterleaving = false) {
+for (const renderer of ["webgl", "webgpu"]) {
+    test(`worker facets render, pick, and refresh in ${renderer}`, async ({
+        playwright,
+        baseURL,
+    }) => {
+        const browser = await launchRendererBrowser(playwright, renderer);
+        try {
+            await runFixture(
+                await browser.newPage(),
+                baseURL,
+                renderer,
+                "worker"
+            );
+        } finally {
+            await browser.close();
+        }
+    });
+}
+
+async function runFixture(page, origin, renderer, mode = "baseline") {
+    const worker = mode === "worker";
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     await page.route("**/facet-renderer-fixture", (route) =>
@@ -77,7 +97,13 @@ async function runFixture(page, origin, renderer, checkInterleaving = false) {
         })
     );
     await page.goto(new URL("/facet-renderer-fixture", origin).href);
-    await page.evaluate(launchBrowserFixture, { spec, renderer });
+    await page.evaluate(launchBrowserFixture, {
+        spec: worker
+            ? { ...spec, spec: { ...spec.spec, execution: "worker" } }
+            : spec,
+        renderer,
+        worker,
+    });
 
     // The three equal-width cells have no headers, spacing, or axes.
     const pick = () =>
@@ -111,7 +137,7 @@ async function runFixture(page, origin, renderer, checkInterleaving = false) {
     const canvas = page.locator("#host canvas");
     const capture = async () => (await canvas.screenshot()).toString("base64");
 
-    const interleave = checkInterleaving && renderer !== "canvas";
+    const interleave = mode === "interleave" && renderer !== "canvas";
     const hoveredId = () => page.evaluate(() => globalThis.hoveredId);
     try {
         await expect.poll(pick).toEqual(["a", null, "c"]);
@@ -130,8 +156,8 @@ async function runFixture(page, origin, renderer, checkInterleaving = false) {
         const before = await svgPoints();
         expect(before).toEqual([40, 200]);
 
-        const interleaved = await page.evaluate(
-            async ({ rows, interleave }) => {
+        const update = page.evaluate(
+            async ({ rows, interleave, worker }) => {
                 const { views, debug } = globalThis.browserFixture;
                 const dataset = views.get({
                     scope: [],
@@ -139,6 +165,11 @@ async function runFixture(page, origin, renderer, checkInterleaving = false) {
                 }).datasets;
                 if (!interleave) {
                     dataset.set("points", rows);
+                    // No reply can arrive in the same JS turn as the update.
+                    if (worker)
+                        views
+                            .get({ scope: [], view: "points" })
+                            .data.read({ scope: "all", limit: 10 });
                     return;
                 }
 
@@ -162,12 +193,15 @@ async function runFixture(page, origin, renderer, checkInterleaving = false) {
                     ),
                 };
             },
-            { rows: replacement, interleave }
+            { rows: replacement, interleave, worker }
         );
-        if (interleaved) {
+        if (worker)
+            await expect(update).rejects.toThrow("View data is not ready");
+        else if (interleave) {
+            const interleaved = await update;
             expect(interleaved.published).toBe(true);
             expect(interleaved.hits).toEqual(["invalidated", "invalidated"]);
-        }
+        } else await update;
 
         await expect.poll(pick).toEqual([null, "new b", "new c"]);
         if (interleave) {

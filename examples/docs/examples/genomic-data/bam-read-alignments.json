@@ -244,7 +244,12 @@
               "name": "cigar-overlays",
               "title": "CIGAR operation",
               "transform": [
-                { "type": "identifier" },
+                {
+                  "type": "window",
+                  "description": "Number alignments before expanding CIGAR operations because distinct alignments can share a read name.",
+                  "ops": ["row_number"],
+                  "as": ["_alignmentId"]
+                },
                 {
                   "type": "formula",
                   "expr": "datum.seq",
@@ -253,7 +258,7 @@
                 {
                   "type": "flattenCigar",
                   "copyFields": [
-                    "__uniqueId",
+                    "_alignmentId",
                     "chrom",
                     "_lane",
                     "name",
@@ -294,26 +299,26 @@
                       "description": "Expanded CIGAR operations are contiguous and ordered within each alignment.",
                       "ops": ["lag", "lead", "lag", "lead"],
                       "fields": [
-                        "__uniqueId",
-                        "__uniqueId",
+                        "_alignmentId",
+                        "_alignmentId",
                         "cigarEnd",
                         "cigarStart"
                       ],
                       "as": [
-                        "_previousReadId",
-                        "_nextReadId",
+                        "_previousAlignmentId",
+                        "_nextAlignmentId",
                         "_previousAlignedEnd",
                         "_nextAlignedStart"
                       ]
                     },
                     {
                       "type": "formula",
-                      "expr": "datum._previousReadId != datum.__uniqueId ? datum.cigarStart : null",
+                      "expr": "datum._previousAlignmentId != datum._alignmentId ? datum.cigarStart : null",
                       "as": "_newAlignmentStart"
                     },
                     {
                       "type": "formula",
-                      "expr": "datum._previousReadId != datum.__uniqueId || datum._previousAlignedEnd != datum.cigarStart ? datum.cigarStart : null",
+                      "expr": "datum._previousAlignmentId != datum._alignmentId || datum._previousAlignedEnd != datum.cigarStart ? datum.cigarStart : null",
                       "as": "_newBlockStart"
                     },
                     {
@@ -325,11 +330,11 @@
                     },
                     {
                       "type": "filter",
-                      "expr": "datum._nextReadId != datum.__uniqueId || datum._nextAlignedStart != datum.cigarEnd"
+                      "expr": "datum._nextAlignmentId != datum._alignmentId || datum._nextAlignedStart != datum.cigarEnd"
                     },
                     {
                       "type": "formula",
-                      "expr": "datum.strand == '+' ? datum._nextReadId != datum.__uniqueId : datum._blockStart == datum._firstAlignedStart",
+                      "expr": "datum.strand == '+' ? datum._nextAlignmentId != datum._alignmentId : datum._blockStart == datum._firstAlignedStart",
                       "as": "_hasArrowhead"
                     }
                   ],

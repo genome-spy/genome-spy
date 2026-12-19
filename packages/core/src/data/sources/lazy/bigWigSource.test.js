@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { readoutForSource } from "../../columnar/tests/sourceFixtures.js";
+import {
+    readoutForSource,
+    useWorker,
+} from "../../columnar/tests/sourceFixtures.js";
 import ViewParamRuntime from "../../../paramRuntime/viewParamRuntime.js";
 import BigWigSource from "./bigWigSource.js";
 
@@ -14,9 +17,7 @@ const openedUrls = [];
 /** @type {Set<string>} */
 const failingHeaderUrls = new Set();
 const waitForFeatures = vi.fn(
-    async (
-        /** @type {import("@gmod/bbi").RequestOptions2["onProgress"]} */ _onProgress
-    ) => {}
+    async (/** @type {import("@gmod/bbi").RequestOptions2} */ _options) => {}
 );
 
 vi.mock("generic-filehandle2", () => ({
@@ -41,7 +42,9 @@ vi.mock("@gmod/bbi", () => ({
                 throw new Error("Missing BigWig");
             }
             return {
-                zoomLevels: [{ reductionLevel: 10 }],
+                zoomLevels: [
+                    { reductionLevel: this.url === "signals/B.bw" ? 20 : 10 },
+                ],
             };
         }
 
@@ -51,7 +54,7 @@ vi.mock("@gmod/bbi", () => ({
          */
         async getFeaturesAsArraysMulti(intervals, options) {
             requestedIntervals.push(...intervals);
-            await waitForFeatures(options.onProgress);
+            await waitForFeatures(options);
             const features = featuresByUrl.get(this.url) ?? [];
             const rows = [];
             const regionOffsets = [0];
@@ -221,16 +224,17 @@ describe("BigWigSource", () => {
             { type: "bigwig", url: "signals/A.bw" },
             /** @type {any} */ (view)
         );
+        useWorker(source);
         const rows = captureRows(source);
         const first = Promise.withResolvers();
         const second = Promise.withResolvers();
         waitForFeatures
-            .mockImplementationOnce(async (report) => {
+            .mockImplementationOnce(async ({ onProgress: report }) => {
                 report?.(10, 100);
                 await first.promise;
                 report?.(90, 100);
             })
-            .mockImplementationOnce(async (report) => {
+            .mockImplementationOnce(async ({ onProgress: report }) => {
                 report?.(40, 100);
                 await second.promise;
                 report?.(100, 100);
@@ -266,7 +270,9 @@ describe("BigWigSource", () => {
     });
 
     it("keeps file labels aligned with features across chromosomes", async () => {
-        const { view } = createViewStub();
+        const { view, setAxisLength } = createViewStub();
+        // At 33 bp per pixel, the two files can use distinct summary levels.
+        setAxisLength(3);
         featuresByUrl.set("signals/A.bw", [
             { chrom: "chr1", start: 1, end: 2, score: 3 },
             { chrom: "chr2", start: 9, end: 10, score: 11 },
@@ -292,6 +298,7 @@ describe("BigWigSource", () => {
             },
             /** @type {any} */ (view)
         );
+        useWorker(source);
         const rows = captureRows(source);
         const publish = vi.spyOn(source, "acceptColumnBlock");
 
@@ -299,7 +306,15 @@ describe("BigWigSource", () => {
 
         await source.requestInterval([0, 100]);
 
-        expect(waitForFeatures.mock.calls).toEqual([[undefined], [undefined]]);
+        expect(
+            waitForFeatures.mock.calls.map(([{ onProgress, scale }]) => [
+                onProgress,
+                scale,
+            ])
+        ).toEqual([
+            [undefined, 1 / 40],
+            [undefined, 1 / 80],
+        ]);
         expect(rows()).toEqual([
             { sample: "A", chrom: "chr1", start: 1, end: 2, score: 3 },
             { sample: "B", chrom: "chr1", start: 4, end: 5, score: 6 },
@@ -332,6 +347,7 @@ describe("BigWigSource", () => {
             },
             /** @type {any} */ (view)
         );
+        useWorker(source);
         const rows = captureRows(source);
         await source.requestInterval([0, 100]);
 
@@ -480,7 +496,7 @@ describe("BigWigSource", () => {
             clearTimeout,
         });
 
-        const { view, setVisibleSamples } = createViewStub();
+        const { view, setVisibleSamples, setDomain } = createViewStub();
         const source = new BigWigSource(
             {
                 type: "bigwig",
@@ -493,6 +509,7 @@ describe("BigWigSource", () => {
             },
             /** @type {any} */ (view)
         );
+        useWorker(source);
         const rows = captureRows(source);
 
         await source.requestInterval([0, 100]);
@@ -505,6 +522,7 @@ describe("BigWigSource", () => {
 
         expect(openedUrls).toEqual(["signals/A.bw", "signals/B.bw"]);
         expect(requestedIntervals).toHaveLength(4);
+        expect(rows().map((row) => row.sample)).toEqual(["B", "A"]);
         expect(source.isDataReadyForDomain({ x: [0, 100] })).toBe(true);
 
         setVisibleSamples(["A"]);
@@ -514,6 +532,7 @@ describe("BigWigSource", () => {
         expect(requestedIntervals).toHaveLength(5);
         expect(source.isDataReadyForDomain({ x: [0, 100] })).toBe(true);
 
+        setDomain([100, 200]);
         const domainChangePromise = source.onDomainChanged([100, 200]);
         await vi.runAllTimersAsync();
         await domainChangePromise;
@@ -546,6 +565,55 @@ describe("BigWigSource", () => {
             { sample: "A", chrom: "chr1", start: 1, end: 2, score: 3 },
             { sample: "C", chrom: "chr1", start: 7, end: 8, score: 9 },
         ]);
+        setVisibleSamples([]);
+        await vi.runAllTimersAsync();
+        expect(rows()).toEqual([]);
+        expect(source.isDataReadyForDomain({ x: [100, 200] })).toBe(true);
+        source.dispose();
+    });
+
+    it("aborts every file in a superseded window without reopening the shared file", async () => {
+        vi.useFakeTimers();
+        const { view, setVisibleSamples } = createViewStub();
+        const source = new BigWigSource(
+            {
+                type: "bigwig",
+                url: {
+                    template: "signals/{sample}.bw",
+                    values: { expr: "visibleSamples" },
+                    field: "sample",
+                },
+            },
+            /** @type {any} */ (view)
+        );
+        useWorker(source);
+        const rows = captureRows(source);
+        const gate = Promise.withResolvers();
+        // Keep both old reads alive even after the selection has changed.
+        waitForFeatures
+            .mockImplementationOnce(() => gate.promise)
+            .mockImplementationOnce(() => gate.promise);
+        const pending = source.requestInterval([0, 100]);
+        await vi.waitFor(() =>
+            expect(waitForFeatures).toHaveBeenCalledTimes(2)
+        );
+        const first = waitForFeatures.mock.calls.map(
+            ([options]) => options.signal
+        );
+        setVisibleSamples(["C", "B"]);
+        await vi.runAllTimersAsync();
+        expect(first.every((signal) => signal.aborted)).toBe(true);
+        expect(rows().map((row) => row.sample)).toEqual(["C", "B"]);
+        gate.resolve();
+        await pending;
+        await vi.runAllTimersAsync();
+        expect(rows().map((row) => row.score)).toEqual([9, 6]);
+        expect(openedUrls).toEqual([
+            "signals/A.bw",
+            "signals/B.bw",
+            "signals/C.bw",
+        ]);
+        source.dispose();
     });
 
     it("treats maxValues overflow updates as an empty completed lazy source", async () => {
@@ -607,6 +675,7 @@ describe("BigWigSource", () => {
             },
             /** @type {any} */ (view)
         );
+        useWorker(source);
         const rows = captureRows(source);
 
         await source.requestInterval([0, 100]);
@@ -620,5 +689,6 @@ describe("BigWigSource", () => {
             expect.stringContaining("Skipping failed URL: signals/missing.bw"),
             expect.any(Error)
         );
+        source.dispose();
     });
 });

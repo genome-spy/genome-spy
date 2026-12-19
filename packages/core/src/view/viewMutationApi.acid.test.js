@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 
+import { createTableProcessor } from "../data/worker/tableRunner.js";
 import DataSource from "../data/sources/dataSource.js";
 import { loadDataSourceOnce } from "../data/flowInit.js";
 import { registerLazyDataSource } from "../data/sources/lazy/lazyDataSourceRegistry.js";
@@ -14,6 +15,205 @@ import {
 } from "./viewMutationAcidTestUtils.js";
 import AxisView from "./axisView.js";
 import { createViewMutationApi } from "./viewMutationApi.js";
+
+// Hold worker replies in the host so the mutation queue and settlement can
+// be advanced independently, including after a same-name replacement.
+async function workerLayerHarness() {
+    const { view, context, api } = await createViewMutationAcidHarness({
+        data: { values: [{ x: 1 }, { x: 2 }] },
+        params: [{ name: "limit", value: 1 }],
+        layer: [
+            {
+                name: "points",
+                mark: "point",
+                encoding: { x: { field: "x", type: "quantitative" } },
+            },
+        ],
+    });
+    const stop = vi.fn();
+    const errors = vi.fn();
+    context.reportError = errors;
+    /** @type {((error?:Error)=>void)[]} */
+    const jobs = [];
+    context.dataflowWorkerFactory = () => {
+        const compute = createTableProcessor();
+        return /** @type {Worker} */ (
+            /** @type {unknown} */ ({
+                terminate: stop,
+                /** @this {Worker} @param {Parameters<typeof compute>[0]} message */
+                postMessage(message) {
+                    const result = compute(globalThis.structuredClone(message));
+                    const data = globalThis.structuredClone(result, {
+                        transfer: result.transfer,
+                    });
+                    jobs.push((error) =>
+                        this.onmessage?.(
+                            new MessageEvent("message", {
+                                data: error
+                                    ? { outcome: { status: "failed", error } }
+                                    : data,
+                            })
+                        )
+                    );
+                },
+            })
+        );
+    };
+    /** @type {import("../spec/view.js").LayerSpec} */
+    const spec = {
+        name: "count",
+        execution: "worker",
+        transform: [
+            { type: "filter", expr: "datum.x <= limit" },
+            { type: "aggregate" },
+        ],
+        layer: [
+            {
+                name: "value",
+                mark: "text",
+                encoding: { text: { field: "count" } },
+            },
+        ],
+    };
+    return { view, context, api, spec, stop, errors, jobs };
+}
+
+test("worker layers survive reorder and serve a new local child without resending the source", async () => {
+    const { view, api, spec, stop, jobs } = await workerLayerHarness();
+    const source = view.getDataSource();
+    await api.transaction(async (views) => {
+        const inserted = views.insert(views.root(), spec);
+        await waitUntil(() => jobs.length === 1);
+        view.paramRuntime.setValue("limit", 2);
+        view.paramRuntime.flushNow();
+        jobs[0]();
+        const first = await inserted;
+        expect(getCollectorData(getRequiredView(view, "value"))).toMatchObject([
+            { count: 1 },
+        ]);
+        await views.move(first, { index: 0 });
+        const label = await views.insert(first, {
+            name: "local",
+            execution: "main",
+            transform: [
+                { type: "formula", expr: "datum.count * 2", as: "twice" },
+            ],
+            mark: "text",
+            encoding: { text: { field: "twice" } },
+        });
+        expect(getCollectorData(getRequiredView(view, "local"))).toMatchObject([
+            { twice: 2 },
+        ]);
+        expect(jobs).toHaveLength(2);
+        expect(stop).not.toHaveBeenCalled();
+        await views.remove(label);
+        await views.remove(first);
+        expect(stop).toHaveBeenCalledTimes(1);
+
+        // The retired worker still has a reply with count 2.
+        view.paramRuntime.setValue("limit", 1);
+        view.paramRuntime.flushNow();
+        const replacement = views.insert(views.root(), spec);
+        await waitUntil(() => jobs.length === 3);
+        jobs[2]();
+        const second = await replacement;
+        expect(second.id).not.toBe(first.id);
+        jobs[1]();
+        expect(getCollectorData(getRequiredView(view, "value"))).toMatchObject([
+            { count: 1 },
+        ]);
+        expect(source.disposed).toBe(false);
+    });
+    view.disposeSubtree();
+    expect(stop).toHaveBeenCalledTimes(2);
+    expect(source.disposed).toBe(true);
+});
+
+test("insertion waits for the worker and rolls back a failed first publication", async () => {
+    const { view, context, api, spec, stop, errors, jobs } =
+        await workerLayerHarness();
+    const baseline = countReadouts(context);
+    const failed = expect(api.insert(api.root(), spec)).rejects.toThrow(
+        "first reply failed"
+    );
+    await waitUntil(() => jobs.length === 1);
+    jobs[0](new Error("first reply failed"));
+    await failed;
+    expect(countReadouts(context)).toBe(baseline);
+    expect(
+        api
+            .root()
+            .children()
+            .map((v) => v.name)
+    ).toEqual(["points"]);
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(errors).toHaveBeenCalledTimes(1);
+    expect(countCollectorRows(getRequiredView(view, "points"))).toBe(2);
+    view.disposeSubtree();
+});
+
+test("insertion rolls back when only the lookup side waits on a failed worker", async () => {
+    const { view, context, api, spec, stop, jobs } = await workerLayerHarness();
+    const baseline = countReadouts(context);
+    // No primary consumer of the worker result can hold the transaction open.
+    spec.transform.push({ type: "publish", dataset: "counts" });
+    spec.layer = [
+        {
+            name: "joined",
+            data: { values: [{ key: 1 }] },
+            transform: [
+                {
+                    type: "lookup",
+                    from: { name: "counts" },
+                    key: "count",
+                    fields: "key",
+                    values: ["count"],
+                    as: ["matched"],
+                },
+            ],
+            mark: "text",
+            encoding: { text: { field: "matched" } },
+        },
+    ];
+    const insertion = expect(api.insert(api.root(), spec)).rejects.toThrow(
+        "lookup failed"
+    );
+    await waitUntil(() => jobs.length === 1);
+    jobs[0](new Error("lookup failed"));
+    await insertion;
+    expect(countReadouts(context)).toBe(baseline);
+    expect(stop).toHaveBeenCalledTimes(1);
+    view.disposeSubtree();
+});
+
+test("a throwing first observer rolls back the insert and releases the mutation queue", async () => {
+    const { view, api, spec, jobs } = await workerLayerHarness();
+    const insertion = expect(api.insert(api.root(), spec)).rejects.toThrow(
+        "bad label"
+    );
+    await waitUntil(() => jobs.length === 1);
+    getRequiredView(view, "value")
+        .getDataReadout()
+        .observe(() => {
+            throw new Error("bad label");
+        });
+    jobs[0]();
+    await insertion;
+    const local = await api.insert(api.root(), { name: "next", mark: "point" });
+    expect(local.isAlive()).toBe(true);
+    view.disposeSubtree();
+});
+
+test("disposing a pending worker layer releases its insertion transaction", async () => {
+    const { view, api, spec, jobs, stop } = await workerLayerHarness();
+    const insertion = expect(api.insert(api.root(), spec)).rejects.toThrow(
+        /disposed/
+    );
+    await waitUntil(() => jobs.length === 1);
+    view.disposeSubtree();
+    await insertion;
+    expect(stop).toHaveBeenCalledTimes(1);
+});
 
 test("host lifecycle wraps transaction layout suppression and every nested mutation", async () => {
     const { view, context } = await createViewMutationAcidHarness({

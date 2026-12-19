@@ -1,0 +1,153 @@
+import { createReaderClient } from "./readerClient.js";
+import { workerRecipe } from "./region.js";
+import { prepareTable } from "./prepareTable.js";
+import { applySelection } from "./selection.js";
+
+/** @typedef {import("../columnar/deferredWork.js").Request} Request */
+/** @typedef {import("../columnar/deferredWork.js").Completion} Completion */
+/** @typedef {import("../../view/view.js").default} View */
+
+/** Send a failed slot without cloning host handles or the error itself.
+ * @param {import("../columnar/graph.js").Result} side
+ * @returns {import("../columnar/graph.js").SourceUpdate}
+ */
+function prepareSide(side) {
+    if (side.status === "ready")
+        return { status: "ready", table: prepareTable(side.table) };
+    return side.status === "failed"
+        ? { status: "failed", error: undefined }
+        : side;
+}
+
+/**
+ * Place one fixed region. Core owns the active request and latest demand.
+ * @param {ReturnType<import("../columnar/graph.js").Graph["defer"]>} plan
+ * @param {import("./region.js").Origins} origins
+ * @param {{source?:import("./placement.js").DataSourceWithReader, workerFactory:()=>Worker, complete:(reply:Completion)=>void, report:(error:unknown)=>void, owner:View}} options
+ */
+export function createTableClient(
+    plan,
+    origins,
+    { source, workerFactory, complete, report, owner }
+) {
+    const recipe = workerRecipe(plan, origins);
+    const reader =
+        source &&
+        createReaderClient(source.windowReader, (message) =>
+            (worker ??= createWorker()).postMessage(message)
+        );
+    if (source) source.windowReader = reader.instance;
+
+    /** @type {Request | undefined} */
+    let sent;
+
+    /** @type {Worker | undefined} */
+    let worker;
+
+    owner.registerDisposer(() => dispose(new Error("Worker view disposed.")));
+
+    return run;
+
+    /** @param {Completion} reply */
+    function finish(reply) {
+        try {
+            complete(reply);
+        } catch (error) {
+            report(error);
+        }
+    }
+
+    /** @param {import("../columnar/deferredWork.js").Dispatch} job */
+    function run({ start, accepted }) {
+        const { input, parameters, sides } = start;
+        const changed = input !== sent?.input;
+        try {
+            worker ??= createWorker();
+            // Cloning a stable selection would invalidate its branch in the worker.
+            /** @type {Map<number, unknown>} */
+            const parameterUpdates = new Map();
+            for (const [i, parameter] of parameters.entries())
+                if (parameter !== sent?.parameters[i])
+                    parameterUpdates.set(i, parameter.value);
+
+            /** @type {import("./tableRunner.js").TableInput} */
+            const message = {
+                recipe: !sent ? recipe : undefined,
+                table:
+                    changed && input.status === "ready"
+                        ? prepareTable(input.table)
+                        : undefined,
+                windowId:
+                    changed && input.status === "resident"
+                        ? input.id
+                        : undefined,
+                sides: sides.map((side, i) =>
+                    side === sent?.sides[i] ? undefined : prepareSide(side)
+                ),
+                outputIndices: start.outputIndices,
+                parameterUpdates,
+                accepted,
+            };
+            sent = start;
+            worker.postMessage(message);
+        } catch (error) {
+            dispose(error);
+            // The binding settles a failed dispatch with the other endpoints.
+            throw error;
+        }
+    }
+
+    function createWorker() {
+        const instance = workerFactory();
+        instance.onmessage = ({ data }) => {
+            if ("reader" in data) {
+                reader.receive(data);
+                return;
+            }
+            const request = sent;
+            let outcome = data.outcome;
+            try {
+                // Decode with this request's storage before settlement can start the next job.
+                if ("selections" in outcome) {
+                    if (request.input.status !== "ready")
+                        throw Error("Missing local selection input.");
+                    const table = applySelection(
+                        request.input.table,
+                        outcome.selections
+                    );
+                    outcome = [{ status: "ready", table }];
+                }
+            } catch (error) {
+                stop(error);
+                return;
+            }
+
+            finish({ request, outcome });
+        };
+        instance.onerror = (event) => {
+            event.preventDefault();
+            stop(new Error(event.message || "The table worker stopped."));
+        };
+        instance.onmessageerror = () =>
+            stop(new Error("Cannot read the table worker response."));
+        return instance;
+    }
+
+    /** @param {unknown} error */
+    function dispose(error) {
+        reader?.stop(error);
+        sent = undefined;
+        if (!worker) return;
+        worker.onmessage = null;
+        worker.onerror = null;
+        worker.onmessageerror = null;
+        worker.terminate();
+        worker = undefined;
+    }
+
+    /** @param {unknown} fatal */
+    function stop(fatal) {
+        dispose(fatal);
+        finish({ fatal });
+    }
+}

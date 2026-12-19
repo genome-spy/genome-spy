@@ -42,7 +42,7 @@ function createResolvedDeferred() {
  * @param {() => void} [onAbort]
  * @returns {Promise<T>}
  */
-function awaitWithAbort(promise, abortMessage, signal, onAbort) {
+export function awaitWithAbort(promise, abortMessage, signal, onAbort) {
     if (!signal) {
         return promise;
     }

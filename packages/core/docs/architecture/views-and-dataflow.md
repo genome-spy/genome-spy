@@ -75,8 +75,8 @@ is invalidated when an offset changes.
 
 ## Dataflow graph
 
-The [operator guide](../../src/data/columnar/README.md) explains how to implement,
-bind, and test a columnar transform.
+The [operator guide](../../src/data/columnar/README.md) explains how to
+implement, bind, and test a columnar transform.
 
 - `ColumnarViewBinding` in `src/data/columnarViewBinding.js` binds a configured
   view hierarchy to a single graph. Data inheritance follows the data-parent
@@ -89,9 +89,9 @@ bind, and test a columnar transform.
 - Loaders publish pending, ready, or failed outcomes. A ready publication
   contains ordered files with row chunks or immutable column blocks and, for
   windowed sources, viewport coverage. The binding packs rows when it accepts
-  the publication. Named sources share a declaration. Other loaders can share
-  a source by identity when their data and dependencies are equivalent.
-  Authored URL expressions retain their own parameter scope.
+  the publication. Named sources share a declaration. Other loaders can share a
+  source by identity when their data and dependencies are equivalent. Authored
+  URL expressions retain their own parameter scope.
 - Explicit facet views group their input after outer transforms. Facets delimit
   logical reductions and partition-local state. A file batch denotes a physical
   input partition within a facet and retains its provenance across grouping,
@@ -141,6 +141,156 @@ bind, and test a columnar transform.
   source after its last owner leaves. Mutation preflight rejects removing a
   producer while a surviving endpoint depends on it.
 
+### Experimental worker execution
+
+Experimental view-level `execution` follows the primary data parent or the
+producer of a named table. Each explicit worker starts a fixed region.
+[Apache Pekko Streams’ operator fusion](https://pekko.apache.org/docs/pekko/current/stream/stream-flows-and-basics.html#operator-fusion)
+inspired the choice to put asynchronous boundaries around groups of
+synchronous operators. GenomeSpy sends one request for the whole region,
+so intermediate results can stay in the worker.
+
+`ColumnarViewBinding` loads [placement](../../src/data/worker/placement.js)
+for marked batches before initializing consumers. This import brings in
+the region planner and `DeferredWork`. The ES bundle can skip both for a
+local visualization. The graph running inside the worker also uses the
+synchronous engine without loading the host scheduler.
+
+`WorkerBindings` keeps the dispatch and error callbacks and tracks URL
+loads across settlements. It passes the planner to `Graph.defer` when
+installing a region. Graph owns dependency traversal, validation and
+publication. The view binding keeps the completion queue with its other
+pending inputs and resolves initialization waits after observers run.
+Guides, generated operations and final collectors remain local.
+
+BAM, BigBed, BigWig and FigWig owners can place a reader alone or share the same
+worker with their transforms. IntervalUrlSource retains descriptor
+identity and window acceptance. The [reader](../../src/data/sources/lazy/windowReader.js)
+retains open files and returns header facts with an ID per handle.
+BigWig chooses a common window from the per-file zoom levels and requests
+the handles in descriptor order. The worker packs features by region and
+then by file. BigBed uses the same ordering. Its reader parses simple
+single-file schemas directly into columns and packs rows for multi-file
+or complex schemas. FigWig retains a per-source bin cache.
+
+The [BAM reader](../../src/data/sources/lazy/bamWindow.js) reports the
+reference prefix to the host, which plans the chromosome queries, fields
+and tags. The main-thread reader uses the shared BGZF pool. The worker
+decompresses in its own thread. Both pack the same columns. Before posting
+a table in either direction, Core materializes any lazy string backings
+reachable from that table. Gathered strings keep their row mappings.
+
+Picking IDs come from the host allocator. Placement rejects an explicit
+`identifier` inside a worker because independent allocators would issue
+overlapping IDs. A worker can carry an upstream `__uniqueId` through
+expansion. The generated host identifier then preserves that identity
+for picking and point selections across the parts of a composite mark.
+
+The [worker processor](../../src/data/worker/workerProcessor.js) keeps the
+newly packed block separate from the graph input. It reports the row count
+and format metadata. Only the host can accept that candidate, after its
+coverage, cancellation and prefetch checks. Acceptance carries the read ID,
+file identity and loaded domain. The ordered channel delivers acceptance
+before the next read or dispatch. A changed input names that ID at dispatch.
+Parameter updates reuse the graph input while a replacement is in flight.
+A later accepted window can replace a queued one. Aborting a request leaves
+files open. Disposal terminates the worker and rejects outstanding calls.
+
+The graph treats a resident source as part of the deferred region. Its
+input is a reference. Only exported results are local tables. The raw
+window occupies recipe slot zero. It stays inactive until a consumer
+outside the region needs it, including a generated locus transform or a
+nested worker. A source without authored transforms takes the same path.
+A lone filter over resident columns returns a self-contained table because
+the host lacks the backing columns for a selection. Other loaders stay local.
+
+[JBrowse 2’s experience with Vite and Next.js](https://github.com/GMOD/jbrowse-components/blob/v5.0.0-rc.2/packages/product-core/src/pluginInput.ts#L40-L62)
+informed how GenomeSpy creates workers. Applications bundling Core from
+source supply `dataflowWorkerFactory` so their bundler can resolve the worker
+entry. The [prebuilt ES bundle](../../src/browser.js) supplies its own
+factory because GenomeSpy controls the worker asset's location.
+
+The [table client](../../src/data/worker/tableClient.js) calls the factory
+on first dispatch to create one worker. The view that requested the worker
+owns its disposal. Moves preserve the handles. New local or worker
+consumers can attach to existing exports or a table named by `publish`
+within the region. Extending an installed region or removing only part
+of one fails.
+
+For view-level placement, `subtreeDataReady` waits for the first compatible
+publication from running eager workers. This lets App discover sample IDs
+once. Empty results count. An endpoint that already failed need not receive
+another notification. Lazy sources still depend on the viewport.
+
+A live insertion uses the same wait for a deferred primary or lookup input.
+The binding resolves it after readout notifications. A first result or
+observer failure rejects the insertion and triggers rollback. During initial
+launch, errors are reported separately so healthy siblings stay usable.
+Disposal releases the wait. Continuous brushing can advance the display
+without reaching a final publication.
+
+During a settlement, Graph marks a deferred result as
+progress while a newer request is running. When a ready input replaces another,
+the last installed result stays visible as progress. Replies for the previous
+input can no longer update it. Independent regions can catch up separately.
+Transforms whose only input is that result can propagate progress to collectors,
+including through a named `publish`. A transform combining it with a parameter
+or a side table waits.
+A downstream worker retains its displayed result while waiting for current
+input. The experiment rejects downstream value
+producers because consumers can read the last value while a producer is pending.
+This check covers deferred work only. Debounced replays retain their existing
+semantics.
+
+A deferred region has fixed output slots. The first slot identifies the
+shared request even if that slot is inactive. For view placement, every
+slot starts inactive. When a new readout attaches, the graph walks its
+scheduling dependencies and activates the slots it reaches. This includes
+both inputs of a local lookup and the primary input of a nested worker.
+
+`DeferredWork` captures the active slot order with the inputs. Appending
+a slot schedules a new request even if the data is unchanged. The worker
+adds the corresponding collector to its retained graph. That subscription
+lasts until disposal. A reply is mapped using the slots requested when
+its job began, so an older job can advance existing readers while the new
+reader waits. A suspended region can hold a reply until demand resumes.
+
+On dispatch, the host sends the worker revision of each table it still
+holds, in fixed slot order. The worker compares each active collector's
+snapshot revision with the corresponding slot. A match returns an
+`unchanged` marker. The host checks the revision and keeps the existing
+publication. Strict readers receive readiness changes without another
+data notification. Local transforms with parameters or side inputs can
+still recompute after their provisional input settles.
+
+Output reuse follows host acceptance. The worker resends a table if the
+host discarded its earlier reply. Input updates follow successful sends.
+The client sends changed parameter slots so an unrelated update preserves
+the identity of an interval selection in the worker.
+
+Failures carry the error and recipe slot of the failing transform.
+The host resolves the slot to the original graph handle. A failed
+lookup affects its descendants and leaves independent results readable. A
+superseded parameter request may update successful exports while its errors
+stay hidden. Side sources send pending, failed or ready updates. The worker
+graph propagates a missing input only to its consumers. A failed side returns
+its slot so the host can restore the original error and source handle.
+A missing primary input or a transport failure affects the whole region.
+
+`WorkerBindings` carries URL load signals across a running region and into the
+next dispatch or published snapshot. A reload aborts the old signal.
+Scheduling follows all side inputs of a region. View readiness and error
+attribution follow the original inputs of each branch, so a sibling's URL
+cannot block an independent view or be blamed for an unrelated error. Transport failures go to the host.
+
+`deferredRegion.js` uses the bound members to validate the region, assign
+slots and discover eligible exports in one ordered scan at installation.
+Operators bind local parameter and side input names to slots, so views can
+reuse names independently. New local branches may consume exports. Hidden
+intermediate tables and partial removal of the region are unsupported.
+A local view added later activates the exports it needs through the same
+dependency walk, even when the new batch places no workers.
+
 ## Scale domain ownership
 
 `DomainRuntime` owns the displayed domain, reset target, initial reference,
@@ -168,18 +318,18 @@ concat viewport.
 after installing all encoders. The binding uses the same accessors for domain
 extraction and invalidation and subscribes once per eligible readout. It
 suppresses inferred-domain feedback and removes subscriptions on rebind or
-disposal. App metadata needs no explicit domain refresh after
-publication. Pure functions in `domainPlanner.js` validate configured sources
-and combine domains; bootstrap and unbound `getDataDomain()` queries use the
-same readers without creating another state owner. `ScaleInstanceManager`
-normalizes candidates on a working scale, maintains categorical index mapping,
-applies properties/ranges through a graph-owned mapping operation, and mirrors
-committed domains. Mapping helpers consume the operation's stable output ref.
-External `scale.domain(value)` calls submit immediate owner updates; they do not
-bypass the commit path. `ScaleInteractionController` retains coordinate
-conversion, zoom mathematics, and validation, submitting navigation to the same
-owner. Reset uses the current configured/default target, separately from the
-initial reference and data extent.
+disposal. App metadata needs no explicit domain refresh after publication. Pure
+functions in `domainPlanner.js` validate configured sources and combine domains;
+bootstrap and unbound `getDataDomain()` queries use the same readers without
+creating another state owner. `ScaleInstanceManager` normalizes candidates on a
+working scale, maintains categorical index mapping, applies properties/ranges
+through a graph-owned mapping operation, and mirrors committed domains. Mapping
+helpers consume the operation's stable output ref. External
+`scale.domain(value)` calls submit immediate owner updates; they do not bypass
+the commit path. `ScaleInteractionController` retains coordinate conversion,
+zoom mathematics, and validation, submitting navigation to the same owner. Reset
+uses the current configured/default target, separately from the initial
+reference and data extent.
 
 Domain events describe effective display changes, including intermediate
 animation frames. Internal zoom-level and axis-tick inputs publish during domain
@@ -249,9 +399,8 @@ sessions across child and gap surfaces.
 
 ## Evolving dataflow concerns
 
-- URL loaders for Arrow IPC, Parquet, CSV, and TSV can publish decoded
-  columns. File and facet provenance must survive decoding and direct
-  rendering.
+- URL loaders for Arrow IPC, Parquet, CSV, and TSV can publish decoded columns.
+  File and facet provenance must survive decoding and direct rendering.
 - `DataSource` owns loader lifecycle and publishes file chunks or column blocks.
   The columnar graph owns downstream computation and replay.
 - Categorical domains, indexers, and encodings are order-sensitive when domains

@@ -5,7 +5,6 @@ import {
     withoutExprRef,
 } from "../../../paramRuntime/paramUtils.js";
 import { debounce } from "../../../utils/debounce.js";
-import { bindCellReader } from "../../columnar/nestedColumns.js";
 import {
     getUrlDescriptorExpressions,
     loadUrlDescriptorOrSkip,
@@ -27,39 +26,6 @@ import SingleAxisLazySource from "./singleAxisLazySource.js";
  * @prop {ReturnType<typeof createDownloadProgress>["update"]} onProgress
  * @prop {() => Promise<void>} beginProcessing
  */
-
-/**
- * Keep interval coordinates exact when the reader returns a value outside uint32.
- * @param {CoordinateColumn} column
- * @param {number} index
- * @param {number} value
- */
-export function writeCoordinate(column, index, value) {
-    if (!Object.is(value, value >>> 0) && column instanceof Uint32Array) {
-        column = new Float64Array(column);
-    }
-    column[index] = value;
-    return column;
-}
-
-/**
- * An overlapping descriptor field must match every emitted value in its file.
- * @param {import("../../columnar/block.js").Columns} columns
- * @param {string} key
- * @param {import("../../../spec/channel.js").Scalar} value
- * @param {number} first
- * @param {number} end
- */
-export function checkDescriptorField(columns, key, value, first, end) {
-    const read = Object.hasOwn(columns, key) && bindCellReader(columns[key]);
-    for (let i = first; i < end; i++) {
-        if (!read || read(i) !== value) {
-            throw new Error(
-                'Descriptor field "' + key + '" conflicts with loaded datum.'
-            );
-        }
-    }
-}
 
 /**
  * @template T
@@ -94,10 +60,8 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
     /** @type {Promise<void>} */
     #disposalPromise = Promise.resolve();
 
-    /** @type {number[]} */
-    #lastQuantizedInterval = [0, 0];
-
-    #lastWindowSize = 0;
+    /** @type {number | undefined} */
+    #lastWindowSize;
 
     /** @type {number[] | undefined} */
     #lastDomain;
@@ -250,8 +214,6 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
     /** @protected */
     reloadUrlDescriptors() {
         this.#cancelRequest();
-        this.#lastQuantizedInterval = [0, 0];
-        this.#lastWindowSize = 0;
         this.invalidateData();
         this.#pendingReload = true;
         this.setLoadingStatus("loading");
@@ -265,8 +227,6 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
     reloadLastDomain(domain) {
         this.#pendingReload ||= this.#activeWindow !== undefined;
         this.#cancelRequest();
-        this.#lastQuantizedInterval = [0, 0];
-        this.#lastWindowSize = 0;
         this._lastLoadedDomain = undefined;
         this.onDomainChanged(
             domain ?? this.#lastDomain ?? this.scaleResolution.getDomain()
@@ -524,8 +484,10 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
      */
     getChangedWindow(interval, windowSize) {
         const quantized = this.quantizeWindow(interval, windowSize);
-        const last = this.#lastQuantizedInterval;
-        return windowSize !== this.#lastWindowSize ||
+        // A failed read clears coverage even if the previous rows remain visible.
+        const last = this._lastLoadedDomain;
+        return !last ||
+            windowSize !== this.#lastWindowSize ||
             quantized[0] < last[0] ||
             quantized[1] > last[1]
             ? quantized
@@ -629,8 +591,7 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
      */
     #publishLoaded(data, interval, handles, windowSize) {
         this._lastLoadedDomain = Array.from(interval);
-        this.#lastQuantizedInterval = Array.from(interval);
-        if (windowSize !== undefined) this.#lastWindowSize = windowSize;
+        this.#lastWindowSize = windowSize;
         try {
             this.publishInterval(data, interval, handles);
         } catch (e) {

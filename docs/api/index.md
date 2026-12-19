@@ -24,4 +24,5 @@ their source in the
 - [Inspector](./inspector.md)
 - [Instance, events, and export](./instance.md)
 - [Embed options](./embed-options.md)
+- [Experimental worker execution](./worker-execution.md)
 - [Editor integration](./editor-integration.md)

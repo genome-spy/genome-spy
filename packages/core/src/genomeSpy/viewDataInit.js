@@ -6,6 +6,11 @@ import { collectSubtreeViews } from "../view/flowBuilder.js";
 /** @type {WeakMap<View, Promise<void>>} */
 const pendingInitializations = new WeakMap();
 
+/** @param {View} view */
+export function getPendingInitialization(view) {
+    return pendingInitializations.get(view);
+}
+
 /** @param {Iterable<View>} views */
 function prepareViewData(views) {
     const preparations = Array.from(views, (view) => view.prepareData()).filter(
@@ -114,9 +119,7 @@ export async function refreshVisibility(root, affected) {
         void initializeBatch(root, visible)
             ?.then(reflowAfterLoading)
             .catch(context.reportError);
-        const pending = affected
-            .values()
-            .map((view) => pendingInitializations.get(view));
+        const pending = affected.values().map(getPendingInitialization);
         await Promise.all(new Set(pending));
     } else {
         await initializeBatch(root, visible);
@@ -144,7 +147,7 @@ export async function initializeVisibleViewData(viewRoot, candidateViews) {
     const pending = required
         .values()
         .filter((view) => !candidates || candidates.has(view))
-        .map((view) => pendingInitializations.get(view));
+        .map(getPendingInitialization);
     await Promise.all(new Set(pending));
 }
 
