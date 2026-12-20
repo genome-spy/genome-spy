@@ -17,6 +17,11 @@ describe("MD tag utilities", () => {
         ]);
     });
 
+    test("rounds oversized match counts like decimal conversion", () => {
+        const count = "123456789012345678";
+        expect(parseMdTag(count + "A0")[0].refOffset).toBe(Number(count));
+    });
+
     test.each(["", "A5", "10^5", "10A^", "10a5", "10A", "10^AC"])(
         "rejects malformed MD tag %j",
         (md) => {

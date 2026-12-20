@@ -13,11 +13,6 @@
  */
 
 /** @param {number} code */
-function isDigit(code) {
-    return code >= 48 && code <= 57;
-}
-
-/** @param {number} code */
 function isBase(code) {
     return code >= 65 && code <= 90;
 }
@@ -44,13 +39,21 @@ export function parseMdTag(md) {
 
     while (index < md.length) {
         const countStart = index;
-        while (index < md.length && isDigit(md.charCodeAt(index))) {
+        let count = 0;
+        while (index < md.length) {
+            const digit = md.charCodeAt(index) - 48;
+            if (digit < 0 || digit > 9) break;
+            count = count * 10 + digit;
             index++;
         }
         if (index == countStart) {
             throw new Error(`Malformed MD tag: ${md}`);
         }
-        refOffset += Number(md.slice(countStart, index));
+        // Preserve decimal rounding for counts beyond exact integer precision.
+        if (count > Number.MAX_SAFE_INTEGER) {
+            count = Number(md.slice(countStart, index));
+        }
+        refOffset += count;
 
         if (index < md.length) {
             if (md[index] == "^") {
