@@ -111,7 +111,47 @@ describe("AlignmentMismatches transform", () => {
             {},
             {}
         );
-        expect(readRows(table).map((r) => r.baseQuality)).toEqual([6, 42]);
+        const { columns } = table[0].blocks[0];
+        expect(columns.baseQuality).toStrictEqual(Uint8Array.of(6, 42));
+        expect(columns.base).toHaveProperty("kind", "dictionary");
+    });
+
+    test("grows columns in selection order without losing precision or unusual bases", () => {
+        // Switch to ordinary arrays mid-block, then grow again on a repeated read.
+        const length = 261;
+        const start = 2 ** 32;
+        const block = packRows([
+            {
+                start,
+                cigar: length + "M",
+                seq: "T".repeat(length),
+                md: "0A".repeat(length) + "0",
+                qual: Array.from({ length }, (_, i) => i % 256),
+            },
+            { start: 1, cigar: "1M", seq: "ω", md: "0Z0", qual: [300.5] },
+        ]);
+        const selected = { ...block, selection: Uint32Array.of(0, 1, 0) };
+        const table = createAlignmentMismatches({ copyFields: ["start"] }).run(
+            [{ key: null, blocks: [selected] }],
+            {},
+            {}
+        );
+        const rows = readRows(table);
+        expect(rows).toHaveLength(2 * length + 1);
+        expect(rows[255]).toMatchObject({
+            mismatchStart: start + 255,
+            start,
+            readOffset: 255,
+            baseQuality: 255,
+            base: "T",
+        });
+        expect(rows[length]).toMatchObject({
+            start: 1,
+            base: "ω",
+            refBase: "Z",
+            baseQuality: 300.5,
+        });
+        expect(rows.slice(length + 1)).toEqual(rows.slice(0, length));
     });
 
     test("computes offsets across soft clips, insertions, and deletions", () => {
@@ -321,7 +361,9 @@ describe("AlignmentMismatches transform", () => {
             {}
         );
         const output = facet.blocks[0];
-        expect(getDenseFlatColumn(output, "mismatchStart")).toEqual([20, 21]);
+        expect(getDenseFlatColumn(output, "mismatchStart")).toStrictEqual(
+            Float64Array.of(20, 21)
+        );
         const readQuality = bindField(output, ["baseQuality"]);
         expect(() => readQuality(0)).toThrow(/Invalid field "baseQuality"/);
         expect(readQuality(1)).toBe(0);

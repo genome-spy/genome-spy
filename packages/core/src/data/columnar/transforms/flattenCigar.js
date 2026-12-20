@@ -19,10 +19,7 @@ export function createFlattenCigar(
     return {
         name: "flattenCigar",
         run(table) {
-            const gather = createFieldGatherer({
-                copyFields,
-                fixedFileShape: true,
-            });
+            const gather = createFieldGatherer(copyFields);
             return mapBlocks(table, (block, facet) => {
                 const readPosition = bindField(block, startPath);
                 const readCigar = bindField(block, cigarPath);
