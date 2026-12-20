@@ -15,3 +15,16 @@
 - Test operator behavior on blocks in isolation. Exercise the Core binding when
   behavior depends on authored diagnostics, scoped parameters, side inputs, or
   source lifecycle.
+
+## Columnar optimizations
+
+- Keep the generic path simple. Authors should be able to write a correct
+  operator using the standard block and field helpers without handling each
+  storage representation separately.
+- Make each fast path independently removable. Removing it should affect only
+  performance. Prefer specializing on data properties such as dense columns or
+  constant keys.
+- Require stronger evidence when an optimization crosses architectural
+  boundaries. Before adding graph-wide analysis or operator-specific logic to a
+  binding, measure the benefit on representative workloads and explain why a
+  local fast path is insufficient.
