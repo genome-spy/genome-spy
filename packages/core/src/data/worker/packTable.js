@@ -43,9 +43,15 @@ export function createTablePacker() {
         }
 
         // Array.every would skip holes. A missing cell must stay missing.
-        for (let i = 0; i < column.length; i++)
-            if (typeof column[i] !== "number") return column;
-        const numbers = new Float64Array(column);
+        let compact = true;
+        for (let i = 0; i < column.length; i++) {
+            const value = column[i];
+            if (typeof value !== "number") return column;
+            compact &&= Object.is(value, value >>> 0);
+        }
+        const numbers = compact
+            ? new Uint32Array(column)
+            : new Float64Array(column);
         transfer.push(numbers.buffer);
         return numbers;
     }
