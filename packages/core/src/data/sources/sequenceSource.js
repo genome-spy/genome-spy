@@ -30,7 +30,7 @@ export default class SequenceSource extends DataSource {
         this.sequence = activateExprRefProps(
             view.paramRuntime,
             params.sequence,
-            () => this.load(),
+            () => (this.workerLoad ? this.load() : this.loadSynchronously()),
             (disposer) => this.registerDisposer(disposer)
         );
 
@@ -56,9 +56,18 @@ export default class SequenceSource extends DataSource {
     }
 
     loadSynchronously() {
-        const block = sequenceBlock(this.#bounds());
+        const bounds = this.#bounds();
+        const block = sequenceBlock(bounds);
         this.reset();
-        this.acceptColumnBlock({ type: "file" }, block);
+        if (this.acceptColumnBlock) {
+            this.acceptColumnBlock({ type: "file" }, block);
+        } else {
+            // Owner-local consumers such as sample identity request row chunks.
+            this.beginBatch({ type: "file" });
+            const values = block.columns[bounds.as];
+            for (let i = 0; i < block.length; i++)
+                this.appendRow({ [bounds.as]: values[i] });
+        }
         this.complete();
     }
 
@@ -68,14 +77,17 @@ export default class SequenceSource extends DataSource {
         this.#controller = new AbortController();
         const { signal } = this.#controller;
         this.reset();
+        /** @type {import("./sourcePublication.js").ResidentBlock} */
+        let block;
         try {
-            const block = await this.workerLoad(
+            block = await this.workerLoad(
                 { type: "sequence", sequence: this.#bounds() },
                 signal
             );
-            if (!signal.aborted) this.completeWindow(undefined, block.accept());
         } catch (error) {
             if (!signal.aborted) this.complete(false, error);
+            return;
         }
+        if (!signal.aborted) this.completeWindow(undefined, block.accept());
     }
 }

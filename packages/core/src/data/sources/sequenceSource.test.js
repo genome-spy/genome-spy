@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 import { readoutForSource } from "../columnar/tests/sourceFixtures.js";
+import { readDataSourceRows } from "../flowInit.js";
 import SequenceSource from "./sequenceSource.js";
 import { makeParamRuntimeProvider } from "../flowTestUtils.js";
 
@@ -38,9 +39,9 @@ describe("SequenceSource", () => {
             )
         ).resolves.toEqual([{ data: 0 }, { data: 2 }, { data: 4 }]));
 
-    test("generates a sequence with a custom field name", () =>
+    test("provides named fields to row-only consumers", () =>
         expect(
-            collectSource(
+            readDataSourceRows(
                 new SequenceSource(
                     { sequence: { start: 0, stop: 3, as: "x" } },
                     viewStub

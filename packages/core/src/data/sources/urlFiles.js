@@ -37,7 +37,10 @@ export async function readUrlFiles(
     signal,
     progress
 ) {
-    const { report, beginProcessing } = progress;
+    const { report } = progress;
+    /** @type {Promise<void>} */
+    let processing;
+    const beginProcessing = () => (processing ??= progress.beginProcessing());
     const type = responseType(format.type);
 
     const reader = /** @type {ColumnarFormat | undefined} */ (
@@ -48,7 +51,7 @@ export async function readUrlFiles(
     /** @type {((content: any, file: FileBatch, projection?: readonly string[]) => Block | Promise<Block | Block[]>) | undefined} */
     let readColumns;
     const binary = type === "arrayBuffer" && !format.parse;
-    if (columnar && descriptors.every((entry) => !entry.fields)) {
+    if (columnar) {
         if (type === "text" && builtInDelimited) {
             readColumns = (/** @type {string} */ content) =>
                 readDelimitedColumns(content, toVegaLoaderFormat(format));

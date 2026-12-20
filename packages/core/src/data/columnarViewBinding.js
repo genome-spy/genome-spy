@@ -1109,7 +1109,12 @@ export default class ColumnarViewBinding {
                 // Ordinary loaders already report their own request errors.
                 const deferred = this.#workers?.callbacks.get(state.origin);
                 const source = this.#sourceForHandle(state.origin);
-                if (source && (!deferred || source.resultError === state.error))
+                if (
+                    source &&
+                    (!deferred ||
+                        (source instanceof UrlSource &&
+                            source.resultError === state.error))
+                )
                     continue;
                 const error = annotateSpecError(
                     state.error,

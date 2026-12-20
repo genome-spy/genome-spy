@@ -67,6 +67,12 @@ export function createTableClient(
     /** @param {import("../columnar/deferredWork.js").Dispatch} job */
     function run({ start, accepted }) {
         const { input, parameters, sides } = start;
+        // Custom readers already produced the final table on the host.
+        // Cloning it could fail even though no worker transform needs it.
+        if (input.status === "ready" && !recipe.steps.length) {
+            queueMicrotask(() => finish({ request: start, outcome: [input] }));
+            return;
+        }
         const changed = input !== sent?.input;
         try {
             worker ??= createWorker();

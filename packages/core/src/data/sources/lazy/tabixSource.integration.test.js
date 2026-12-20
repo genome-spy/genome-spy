@@ -553,7 +553,11 @@ it.each(/** @type {const} */ (["tabix", "gff3", "vcf"]))(
                                   }
                                 : type === "vcf"
                                   ? "variants.vcf.gz"
-                                  : "genes.gff3.gz",
+                                  : {
+                                        template: "{part}.gff3.gz",
+                                        values: ["genes"],
+                                        field: "part",
+                                    },
                         ...(type === "tabix" && {
                             indexUrl: "intervals.tsv.gz.tbi",
                         }),
@@ -601,7 +605,11 @@ it.each(/** @type {const} */ (["tabix", "gff3", "vcf"]))(
         } else if (type === "gff3") {
             expect(stats).toMatchObject({ featureLineCount: 3, rowCount: 1 });
             expect(rows).toMatchObject([
-                { type: "gene", child_features: [[{ type: "mRNA" }]] },
+                {
+                    type: "gene",
+                    part: "genes",
+                    child_features: [[{ type: "mRNA" }]],
+                },
             ]);
         } else {
             expect(stats).toMatchObject({ sampleCounts: [1] });

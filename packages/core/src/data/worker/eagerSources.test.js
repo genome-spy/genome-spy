@@ -9,12 +9,14 @@ afterEach(() => vi.unstubAllGlobals());
 /** @param {import("../../spec/root.js").RootSpec} spec */
 async function launch(spec) {
     const worker = workerFixture();
+    const reportError = vi.fn();
     const { view } = await createHeadlessEngine(spec, {
-        contextOptions: { dataflowWorkerFactory: worker.factory },
+        contextOptions: { dataflowWorkerFactory: worker.factory, reportError },
     });
     onTestFinished(() => view.disposeSubtree());
     return {
         ...worker,
+        reportError,
         view,
         rows: () => Array.from(view.getDataReadout().getData()),
     };
@@ -82,16 +84,62 @@ test("uses the current URL's registered reader before worker transforms", async 
 test("projects Parquet and resolves relative range requests on the host", async () => {
     const fetch = vi.fn(async () => new Response(parquetFixture.slice()));
     vi.stubGlobal("fetch", fetch);
-    const { rows, sent } = await launch({
+    const { rows, sent, replies } = await launch({
         execution: "worker",
         data: { url: "values.parquet" },
         transform: [{ type: "project", fields: ["value"] }],
         mark: "point",
     });
     expect(rows()).toMatchObject([{ value: 10 }, { value: 20 }]);
+    expect(
+        replies.filter((m) => m.activity?.phase === "processing")
+    ).toHaveLength(1);
     expect(fetch).toHaveBeenCalledWith(
         "https://site.test/charts/values.parquet",
         expect.objectContaining({ headers: { Range: "bytes=0-0" } })
     );
     expect(sent.some((m) => m.table)).toBe(false);
+});
+
+test("reports invalid worker sequences without waiting for a table", async () => {
+    const { reportError } = await launch({
+        execution: "worker",
+        data: { sequence: { start: 0, stop: 3, step: 0 } },
+        mark: "point",
+    });
+    expect(reportError).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+            message: expect.stringMatching(/positive step/),
+        })
+    );
+});
+
+test("keeps a custom reader's source-only result local", async () => {
+    vi.stubGlobal("fetch", async () => new Response(""));
+    formats("worker-test", () => [{ x: 42 }]);
+    const { factory, rows } = await launch({
+        execution: "worker",
+        data: { url: "custom.worker-test" },
+        mark: "point",
+    });
+    expect(rows()).toMatchObject([{ x: 42 }]);
+    expect(factory).not.toHaveBeenCalled();
+});
+
+test("reports a worker download error only through its URL source", async () => {
+    vi.stubGlobal("fetch", async () => new Response(null, { status: 404 }));
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    onTestFinished(() => logged.mockRestore());
+    const { view, reportError } = await launch({
+        execution: "worker",
+        data: { url: "missing.csv" },
+        mark: "point",
+    });
+    expect(
+        view.context.dataFlow.loadingStatusRegistry.getSource(
+            view.getDataSource()
+        )
+    ).toMatchObject({ status: "error", errorPhase: "request" });
+    expect(logged).toHaveBeenCalledOnce();
+    expect(reportError).not.toHaveBeenCalled();
 });

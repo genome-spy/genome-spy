@@ -92,10 +92,21 @@ export function createTabixReader(type, usePool = true) {
                                         );
                                         await beginProcessing?.();
                                     }
-                                    const rows = attachDescriptorFieldsToData(
-                                        parser.parse(lines, request),
-                                        fields
-                                    );
+                                    const rows = parser.parse(lines, request);
+                                    // Flatten emits feature lines, discarding properties on the group array.
+                                    if (type === "gff3" && fields) {
+                                        for (const group of rows)
+                                            attachDescriptorFieldsToData(
+                                                /** @type {import("gff-nostream").GFF3Feature} */ (
+                                                    group
+                                                ),
+                                                fields
+                                            );
+                                    } else
+                                        attachDescriptorFieldsToData(
+                                            rows,
+                                            fields
+                                        );
                                     rowCount += rows.length;
                                     featureLineCount += lines.length;
                                     return rows;

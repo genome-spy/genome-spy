@@ -167,16 +167,6 @@ export default class UrlSource extends DataSource {
                 const report = (activity) => {
                     if (isCurrent()) registry.setSourceActivity(this, activity);
                 };
-                /** @type {Promise<void> | undefined} */
-                let processing;
-                const beginProcessing = () =>
-                    (processing ??= (async () => {
-                        report({ phase: "processing" });
-                        await this.view.context.waitForDataProcessingPaint?.(
-                            signal
-                        );
-                        signal.throwIfAborted();
-                    })());
                 /** @type {import("./urlFiles.js").UrlRequest} */
                 const request = {
                     type: "url",
@@ -201,7 +191,13 @@ export default class UrlSource extends DataSource {
                 } else {
                     const files = await readUrlFiles(request, signal, {
                         report,
-                        beginProcessing,
+                        beginProcessing: async () => {
+                            report({ phase: "processing" });
+                            await this.view.context.waitForDataProcessingPaint?.(
+                                signal
+                            );
+                            signal.throwIfAborted();
+                        },
                     });
                     if (!isCurrent()) return;
                     for (const batch of files) {
