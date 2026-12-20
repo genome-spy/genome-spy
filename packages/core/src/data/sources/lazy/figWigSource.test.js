@@ -7,7 +7,10 @@ import {
     useWorker,
     workerFixture,
 } from "../../columnar/tests/sourceFixtures.js";
-import { createViewMutationApi } from "../../../view/viewMutationApi.js";
+import {
+    createTopLevelDatasetApi,
+    createViewMutationApi,
+} from "../../../view/viewMutationApi.js";
 import { createHeadlessEngine } from "../../../genomeSpy/headlessBootstrap.js";
 import { initializeVisibleViewData } from "../../../genomeSpy/viewDataInit.js";
 
@@ -336,6 +339,7 @@ describe("FigWigSource", () => {
                 assembly: "hg38",
                 execution: "worker",
                 params: [{ name: "threshold", value: -2 }],
+                datasets: { labels: [{ chrom: "chr1", label: "first" }] },
                 data: {
                     lazy: {
                         type: "figwig",
@@ -359,6 +363,12 @@ describe("FigWigSource", () => {
                         transform: [
                             { type: "filter", expr: "datum.score > threshold" },
                             { type: "aggregate", groupby: ["chrom", "start"] },
+                            {
+                                type: "lookup",
+                                from: { name: "labels" },
+                                key: "chrom",
+                                values: ["label"],
+                            },
                         ],
                         mark: "point",
                     },
@@ -416,6 +426,46 @@ describe("FigWigSource", () => {
         expect(terminate).toHaveBeenCalledOnce();
         view.disposeSubtree();
         expect(terminate).toHaveBeenCalledTimes(2);
+    });
+
+    it("keeps loading until the worker settles the current window and lookup", async () => {
+        vi.useRealTimers();
+        // Let reads finish while holding the worker's transform results.
+        const results = /** @type {(() => void)[]} */ ([]);
+        let hold = false;
+        const worker = workerFixture((reply, deliver) => {
+            if (hold && reply.outcome) results.push(deliver);
+            else queueMicrotask(deliver);
+        });
+        const { view, source, counts } = await createWorkerLayer(worker);
+        const status = () =>
+            view.context.dataFlow.loadingStatusRegistry.getSource(source);
+        hold = true;
+        await source.requestInterval([1000, 1100]);
+        expect(status()).toMatchObject({
+            status: "loading",
+            activity: { phase: "processing" },
+        });
+        // A cache hit and an older reply must both preserve the indicator.
+        await source.requestInterval([1000, 1100]);
+        expect(status().status).toBe("loading");
+        await source.requestInterval([1300, 1400]);
+        results.shift()();
+        expect(status().activity?.phase).toBe("processing");
+        // Same window, but the result for the previous lookup is discarded.
+        const datasets = createTopLevelDatasetApi({ viewRoot: view });
+        datasets.set("labels", [{ chrom: "chr1", label: "updated" }]);
+        results.shift()();
+        expect(status().status).toBe("loading");
+        results.shift()();
+        expect(status().status).toBe("complete");
+        expect(Array.from(counts.getData())[0].label).toBe("updated");
+
+        view.paramRuntime.setValue("threshold", 0);
+        view.paramRuntime.flushNow();
+        expect(status().status).toBe("complete");
+        results.shift()();
+        view.disposeSubtree();
     });
 
     it("keeps the accepted input through a discarded read and a failed replacement", async () => {

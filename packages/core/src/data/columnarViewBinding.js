@@ -985,6 +985,13 @@ export default class ColumnarViewBinding {
         /** @type {Map<Handle, AbortSignal> | undefined} */
         let loads;
         for (const [handle, update] of sources) {
+            if (
+                update.status === "resident" &&
+                this.#graph.hasPendingInput(handle)
+            )
+                this.#workers.callbacks
+                    .get(handle)
+                    .source.beginWindowProcessing();
             if (update.status !== "ready") continue;
             const source = this.#sourceForHandle(handle);
             if (source instanceof UrlSource)
@@ -1068,9 +1075,18 @@ export default class ColumnarViewBinding {
         }
         if (result.work) {
             for (const [output, job] of result.work) {
-                if (!job) continue;
+                const { source, dispatch } =
+                    this.#workers.callbacks.get(output);
+                if (!job) {
+                    // The region becomes idle only after queued replacements settle.
+                    const reply = completions?.get(output);
+                    source?.finishWindowProcessing(
+                        reply && "fatal" in reply ? reply.fatal : undefined
+                    );
+                    continue;
+                }
                 try {
-                    this.#workers.callbacks.get(output).dispatch(job);
+                    dispatch(job);
                 } catch (fatal) {
                     // A failed send must not abort publication of synchronous siblings.
                     (this.#completions ??= new Map()).set(output, { fatal });

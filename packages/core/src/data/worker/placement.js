@@ -9,7 +9,7 @@ import { createTableClient } from "./tableClient.js";
 /** @typedef {import("../columnarViewBinding.js").BoundView} BoundView */
 /** @typedef {import("../columnar/graph.js").Graph} Graph */
 /** @typedef {import("./region.js").Spec} Spec */
-/** @typedef {import("../sources/dataSource.js").default & {windowReader:import("./readerRunner.js").Reader}} DataSourceWithReader */
+/** @typedef {IntervalUrlSource<any, any> & {windowReader:import("./readerRunner.js").Reader}} DataSourceWithReader */
 
 /** Validate the worker's operator subset before any requests can start.
  * @param {View} view
@@ -116,7 +116,7 @@ function collectRegions(graph, bound, origins) {
 
 /** Per-binding state allocated on the first worker placement. */
 export class WorkerBindings {
-    /** @type {Map<symbol, {dispatch: (job: import("../columnar/deferredWork.js").Dispatch) => void, onError: (error: unknown) => void}>} */
+    /** @type {Map<symbol, {dispatch: (job: import("../columnar/deferredWork.js").Dispatch) => void, onError: (error: unknown) => void, source?: DataSourceWithReader}>} */
     callbacks = new Map();
 
     /** URL inputs per region. A signal is present until the load is consumed.
@@ -167,7 +167,11 @@ export class WorkerBindings {
                 });
 
                 // A failure can originate at any step, even an unexported one.
-                const callbacks = { dispatch, onError: report };
+                const callbacks = {
+                    dispatch,
+                    onError: report,
+                    source: region.source,
+                };
                 if (region.sourceHandle)
                     this.callbacks.set(region.sourceHandle, callbacks);
                 for (const handle of region.members)
