@@ -1,6 +1,10 @@
 import { codegenExpression, parseExpression } from "vega-expression";
 import { bindRowMaterializer, rowCount } from "../block.js";
-import { dictionaryColumn, isValidCode } from "../dictionaryColumn.js";
+import {
+    dictionaryColumn,
+    isDictionaryColumn,
+    isValidCode,
+} from "../dictionaryColumn.js";
 import {
     bindField,
     findColumnPath,
@@ -19,7 +23,7 @@ import { hasCell } from "../nestedColumns.js";
 /** @typedef {import("../../../types/embedApi.js").SpecLocation} SpecLocation */
 /** @typedef {{path: readonly string[]} | {parameter: string}} ColumnRead */
 /** @typedef {{formula: import("../block.js").Column, filter: Uint32Array}} BlockOutput */
-/** @typedef {<K extends keyof BlockOutput>(kind: K) => (globals: Values, length: number, selection: Uint32Array | undefined) => BlockOutput[K]} BlockEvaluatorFactory */
+/** @typedef {<K extends keyof BlockOutput>(kind: K, loopExpr?: string) => (globals: Values, length: number, selection: Uint32Array | undefined) => BlockOutput[K]} BlockEvaluatorFactory */
 /**
  * @callback ExpressionCompiler
  * @param {string} expr
@@ -227,9 +231,10 @@ export function compileColumnExpression(
     }
 
     if (observesRecord) authoredEvaluator ??= compileEvaluator(expr);
+    const indexedSource = observesRecord ? undefined : serialize(tree).code;
     const evaluator = observesRecord
         ? authoredEvaluator
-        : compileEvaluator(serialize(tree).code);
+        : compileEvaluator(indexedSource);
     const internal = new Set(columns.values().map(({ slot }) => slot));
     const dependencySource = authoredEvaluator ?? evaluator;
     const globalsUsed = dependencySource.globals.filter(
@@ -251,6 +256,34 @@ export function compileColumnExpression(
         kind && !observesRecord
             ? evaluator.createBlockEvaluator?.(kind)
             : undefined;
+
+    // Reuse a single mixed loop across batches and parameter changes. The
+    // generated slot names are private. Field names and labels stay data.
+    /** @type {typeof evaluateBlock} */
+    let evaluateMixed;
+    function compileMixedLoop() {
+        const mixed = /** @type {typeof tree} */ (
+            parseExpression(indexedSource)
+        );
+        mixed.visit((node) => {
+            if (
+                node.type !== "MemberExpression" ||
+                node.object.type !== "Identifier" ||
+                !internal.has(node.object.name)
+            )
+                return;
+            const slot = node.object.name;
+            const value = `${slot}.dictionary[${slot}.codes[datum]]`;
+            const valid = `(${slot}.validity[datum >>> 3] & (1 << (datum & 7)))`;
+            Object.assign(node, {
+                type: "Literal",
+                raw: `(${slot}.kind === 'dictionary'
+                    ? (!${slot}.validity || ${valid} ? ${value} : null)
+                    : ${slot}[datum])`,
+            });
+        });
+        return evaluator.createBlockEvaluator(kind, serialize(mixed).code);
+    }
 
     const fieldCall =
         tree.type === "CallExpression" &&
@@ -383,6 +416,7 @@ export function compileColumnExpression(
         };
         const complete =
             !observesRecord && required.values().every(completeColumn);
+        let mixed = false;
         const indexed =
             complete &&
             columns.values().every((read) => {
@@ -391,21 +425,27 @@ export function compileColumnExpression(
                         ? findColumnPath(block, read.path)
                         : completeColumn(globals[read.parameter]);
                 const storage = decodedStringValues(column) ?? column;
-                if (!Array.isArray(storage) && !ArrayBuffer.isView(storage))
-                    return false;
+                if (!Array.isArray(storage) && !ArrayBuffer.isView(storage)) {
+                    if (
+                        !useBlockLoop ||
+                        !evaluateBlock ||
+                        !isDictionaryColumn(storage)
+                    )
+                        return false;
+                    mixed = true;
+                }
                 globals[read.slot] = storage;
                 return true;
             });
         if (indexed) {
             if (useBlockLoop && evaluateBlock) {
+                const run = mixed
+                    ? (evaluateMixed ??= compileMixedLoop())
+                    : evaluateBlock;
                 return {
                     run() {
                         try {
-                            return evaluateBlock(
-                                globals,
-                                block.length,
-                                block.selection
-                            );
+                            return run(globals, block.length, block.selection);
                         } catch (cause) {
                             throw evaluationError(cause);
                         }
@@ -457,7 +497,7 @@ export function compileColumnExpression(
 
     return {
         parameters,
-        // Keep plain storage for indexed expressions with no dictionary path.
+        // Prefer plain inputs when we cannot evaluate once per dictionary entry.
         indexedFields:
             evaluateBlock && !dictionaryRead
                 ? columns

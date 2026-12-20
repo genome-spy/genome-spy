@@ -60,6 +60,48 @@ test("remaps a full string dictionary and writes only the selected cells of a sl
     expect(() => slice(0)).toThrow('Invalid field "name"');
 });
 
+test("rebinds mixed dictionary and plain fields across formula blocks", () => {
+    const formula = createFormula(
+        {
+            expr: "datum[key] == null ? -1 : datum[key] + datum.extra",
+            as: "sum",
+        },
+        compileExpression
+    );
+    // The middle code is invalid. The next batch is plain and the last
+    // batch assigns different values to the same codes.
+    const blocks = [
+        {
+            length: 3,
+            columns: {
+                value: dictionaryColumn(
+                    Uint8Array.of(0, 255, 1),
+                    [2, 3],
+                    Uint8Array.of(0b101)
+                ),
+                extra: dictionaryColumn(Uint8Array.of(1, 1, 0), [10, 20]),
+            },
+        },
+        {
+            length: 3,
+            columns: { value: [5, 6, 7], extra: Float64Array.of(1, 2, 3) },
+        },
+        {
+            length: 3,
+            columns: {
+                value: dictionaryColumn(Uint8Array.of(1, 0, 0), [10, 20]),
+                extra: [4, 5, 6],
+            },
+        },
+    ];
+    const [facet] = formula.run([{ key: null, blocks }], { key: "value" }, {});
+    expect(facet.blocks.map((b) => b.columns.sum)).toStrictEqual([
+        Float64Array.of(22, -1, 13),
+        Float64Array.of(6, 8, 10),
+        Float64Array.of(24, 15, 16),
+    ]);
+});
+
 test("copies a numeric prefix without evaluating rows again when the output turns mixed", () => {
     const input = [-0, 16777217, "category", NaN, undefined];
     /** @type {number[]} */
