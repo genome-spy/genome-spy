@@ -1,6 +1,9 @@
 import { mapBlocks, physicalIndex, rowCount } from "../block.js";
-import { bindField, fieldPath, markDenseColumn } from "../fields.js";
+import { allocateDictionaryColumn } from "../dictionaryColumn.js";
+import { bindField, fieldPath } from "../fields.js";
 import {
+    cigarOps,
+    cigarTypes,
     countCigarOperations,
     createCigarWalker,
 } from "../kernels/cigarUtils.js";
@@ -36,13 +39,8 @@ export function createFlattenCigar(
                 }
 
                 const order = new Uint32Array(length);
-
-                // Dense labels keep compound filters on the compiled block loop.
-                // The worker can still dictionary-encode them when packing replies.
-                /** @type {string[]} */
-                const cigarOp = new Array(length);
-                /** @type {string[]} */
-                const cigarType = new Array(length);
+                const cigarOp = allocateDictionaryColumn(length, cigarOps);
+                const cigarType = allocateDictionaryColumn(length, cigarTypes);
                 const cigarStart = new Float64Array(length);
                 const cigarEnd = new Float64Array(length);
                 const cigarLength = new Float64Array(length);
@@ -56,8 +54,8 @@ export function createFlattenCigar(
                 /** @type {import("../kernels/cigarUtils.js").EmitCigarOperation} */
                 const emit = (op, start, end, size, from, to, type) => {
                     order[out] = row;
-                    cigarOp[out] = op;
-                    cigarType[out] = type;
+                    cigarOp.codes[out] = cigarOps.indexOf(op);
+                    cigarType.codes[out] = cigarTypes.indexOf(type);
                     cigarStart[out] = start;
                     cigarEnd[out] = end;
                     cigarLength[out] = size;
@@ -69,8 +67,6 @@ export function createFlattenCigar(
                     row = physicalIndex(block, i);
                     walk(readCigar(row), readPosition(row), emit);
                 }
-                markDenseColumn(cigarOp);
-                markDenseColumn(cigarType);
 
                 const columns = gather(block, facet, order);
                 const generated = {

@@ -58,9 +58,19 @@ const operationSemantics = {
     X: { consumesQuery: true, consumesReference: true, cigarType: "aligned" },
 };
 
+// Share the vocabularies across blocks. Keep them read-only by contract:
+// freezing these arrays slows indexed dictionary reads in V8.
+export const cigarOps = /** @type {readonly CigarOp[]} */ (
+    Object.keys(operationSemantics)
+);
+/** @type {readonly CigarType[]} */
+export const cigarTypes = Array.from(
+    new Set(cigarOps.map((op) => operationSemantics[op].cigarType))
+);
+
 /** @type {(CigarOperationSemantics & {op: CigarOp})[]} */
 const operations = [];
-for (const op of /** @type {CigarOp[]} */ (Object.keys(operationSemantics))) {
+for (const op of cigarOps) {
     operations[op.charCodeAt(0)] = { op, ...operationSemantics[op] };
 }
 

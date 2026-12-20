@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { getDenseFlatColumn } from "../fields.js";
+import { getDenseFlatColumn, getDictionaryColumn } from "../fields.js";
 import { readRows, runRows } from "../tests/fixtures.js";
 import { packRows } from "../fromRows.js";
 import { isList, listColumn } from "../nestedColumns.js";
@@ -216,16 +216,14 @@ describe("FlattenCigar transform", () => {
         expect(output.columns.cigarStart).toStrictEqual(
             Float64Array.of(start, start + 2, 10, start, start + 2)
         );
-        expect(getDenseFlatColumn(output, "cigarOp")).toEqual([
-            "=",
-            "X",
-            "M",
-            "=",
-            "X",
-        ]);
-        expect(getDenseFlatColumn(output, "cigarType")).toEqual(
-            new Array(5).fill("aligned")
-        );
+        expect(getDictionaryColumn(output, "cigarOp")).toBeDefined();
+        expect(getDictionaryColumn(output, "cigarType")).toBeDefined();
+        expect(
+            readRows([facet]).map(({ cigarOp, cigarType }) => [
+                cigarOp,
+                cigarType,
+            ])
+        ).toEqual(["=", "X", "M", "=", "X"].map((op) => [op, "aligned"]));
     });
 
     test("copies only configured source fields to emitted rows", () => {

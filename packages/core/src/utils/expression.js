@@ -229,7 +229,7 @@ function createExpressionCodegen(scaleCall) {
  * @prop { string[] } globals
  * @prop { string } code
  * @prop {(globalObject: Record<string, any>) => (datum?: import("../data/dataReadout.js").Datum) => any} [createEvaluator] Creates an evaluator over the already compiled expression using an alternate globals object.
- * @prop {<K extends keyof BlockExpressionOutput>(kind: K) => BlockExpressionEvaluator<K>} [createBlockEvaluator] Compiles a loop that returns a Formula column or a Filter selection. The caller binds and validates columns before running it.
+ * @prop {<K extends keyof BlockExpressionOutput>(kind: K, loopExpr?: string) => BlockExpressionEvaluator<K>} [createBlockEvaluator] Compiles a Formula or Filter loop. A variant may change column reads while keeping the original globals, scale bindings and diagnostics.
  * @prop { import("../paramRuntime/types.js").ParamRef<any>[] } [scaleDependencies]
  * @prop {Map<ScaleHelperKind, Set<import("../scales/scaleResolution.js").default>>} scaleBindings
  *
@@ -608,8 +608,8 @@ export default function createFunction(expr, globalObject = {}, context = {}) {
         // storage without paying another parse/code-generation cost.
         exprFunction.createEvaluator = createEvaluator;
         if (datumFields.size === 0) {
-            exprFunction.createBlockEvaluator = (kind) => {
-                if (!optimizeBlock)
+            exprFunction.createBlockEvaluator = (kind, loopExpr = expr) => {
+                if (!optimizeBlock && loopExpr === expr)
                     return compileBlockLoop(generatedCode, errorPrefix, kind);
 
                 const createGenerator = () =>
@@ -619,7 +619,7 @@ export default function createFunction(expr, globalObject = {}, context = {}) {
                         )
                     );
                 return compileBlockLoop(
-                    generateBlockExpression(expr, createGenerator),
+                    generateBlockExpression(loopExpr, createGenerator),
                     errorPrefix,
                     kind
                 );

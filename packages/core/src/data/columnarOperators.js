@@ -124,8 +124,8 @@ export function bindColumnarOperator(
                 compiled.createEvaluator(globals(values)),
             createBlockEvaluator:
                 compiled.createBlockEvaluator &&
-                ((kind) => {
-                    const evaluate = compiled.createBlockEvaluator(kind);
+                ((...args) => {
+                    const evaluate = compiled.createBlockEvaluator(...args);
                     return (values, length, selection) =>
                         evaluate(globals(values), length, selection);
                 }),

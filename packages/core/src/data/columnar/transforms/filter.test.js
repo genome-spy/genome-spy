@@ -55,16 +55,20 @@ test("typed interval endpoints use overlap, even when the start lies outside the
     expect(result.blocks[0].selection).toEqual(Uint32Array.of(0));
 });
 
-test("filters a selection in logical order using GenomeSpy helpers", () => {
+test("filters selected dictionary and plain columns in logical order", () => {
     const block = {
-        ...packRows(
-            [{ value: 0 }, { value: null }, { value: 2 }, { value: 5 }],
-            "values"
-        ),
+        length: 4,
+        file: "values",
+        columns: {
+            label: dictionaryColumn(Uint8Array.of(0, 1, 0, 2), ["a", "b", "a"]),
+            value: Float64Array.of(0, 8, 2, 5),
+        },
         selection: Uint32Array.of(3, 1, 0, 2, 3),
     };
     const filter = createFilter(
-        { expr: "isValid(datum.value) && datum.value >= cutoff" },
+        {
+            expr: "datum.label == 'a' && isValid(datum.value) && datum.value >= cutoff",
+        },
         (expr) => ({
             ...compileExpression(expr),
             createEvaluator() {
@@ -82,7 +86,7 @@ test("filters a selection in logical order using GenomeSpy helpers", () => {
         file: "values",
     });
     expect(output[0].blocks[0].columns).toBe(block.columns);
-    expect(snapshot(output, 1).readRow(0)).toEqual({ value: 5 });
+    expect(snapshot(output, 1).readRow(0)).toEqual({ label: "a", value: 5 });
 });
 
 test("compares labels across dictionary codes, validity, and parameter replays", () => {
