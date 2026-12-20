@@ -63,19 +63,19 @@ test("remaps a full string dictionary and writes only the selected cells of a sl
 test("rebinds mixed dictionary and plain fields across formula blocks", () => {
     const formula = createFormula(
         {
-            expr: "datum[key] == null ? -1 : datum[key] + datum.extra",
+            expr: "datum[key] === null ? -1 : datum[key] + datum.extra",
             as: "sum",
         },
         compileExpression
     );
-    // The middle code is invalid. The next batch is plain and the last
-    // batch assigns different values to the same codes.
+    // The validity bit masks a real label. Later batches change storage
+    // and reuse codes with a different dictionary.
     const blocks = [
         {
             length: 3,
             columns: {
                 value: dictionaryColumn(
-                    Uint8Array.of(0, 255, 1),
+                    Uint8Array.of(0, 0, 1),
                     [2, 3],
                     Uint8Array.of(0b101)
                 ),

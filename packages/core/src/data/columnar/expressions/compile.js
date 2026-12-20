@@ -214,15 +214,9 @@ export function compileColumnExpression(
     });
     /** @param {string} source */
     function compileEvaluator(source) {
-        let evaluator;
-        try {
-            evaluator = compile(source, undefined, { diagnosticSource: expr });
-        } catch (cause) {
-            const prefix = `Invalid expression: ${expr}, `;
-            throw cause.message.startsWith(prefix)
-                ? cause
-                : new Error(prefix + cause.message, { cause });
-        }
+        const evaluator = compile(source, undefined, {
+            diagnosticSource: expr,
+        });
         if (!evaluator.createEvaluator)
             throw new Error(
                 "The expression compiler must supply an evaluator factory."
@@ -314,14 +308,6 @@ export function compileColumnExpression(
         candidate && "path" in candidate && candidate.path.length === 1
             ? candidate
             : undefined;
-
-    /** @param {Error} cause */
-    function evaluationError(cause) {
-        const prefix = `Error evaluating expression: ${expr}, `;
-        return cause.message.startsWith(prefix)
-            ? cause
-            : new Error(prefix + cause.message, { cause });
-    }
 
     /**
      * @param {Block} block
@@ -416,6 +402,7 @@ export function compileColumnExpression(
         };
         const complete =
             !observesRecord && required.values().every(completeColumn);
+        const loop = useBlockLoop && evaluateBlock;
         let mixed = false;
         const indexed =
             complete &&
@@ -426,43 +413,17 @@ export function compileColumnExpression(
                         : completeColumn(globals[read.parameter]);
                 const storage = decodedStringValues(column) ?? column;
                 if (!Array.isArray(storage) && !ArrayBuffer.isView(storage)) {
-                    if (
-                        !useBlockLoop ||
-                        !evaluateBlock ||
-                        !isDictionaryColumn(storage)
-                    )
-                        return false;
+                    if (!loop || !isDictionaryColumn(storage)) return false;
                     mixed = true;
                 }
                 globals[read.slot] = storage;
                 return true;
             });
-        if (indexed) {
-            if (useBlockLoop && evaluateBlock) {
-                const run = mixed
-                    ? (evaluateMixed ??= compileMixedLoop())
-                    : evaluateBlock;
-                return {
-                    run() {
-                        try {
-                            return run(globals, block.length, block.selection);
-                        } catch (cause) {
-                            throw evaluationError(cause);
-                        }
-                    },
-                };
-            }
-            const evaluate = evaluator.createEvaluator(globals);
-            return {
-                evaluate(/** @type {number} */ row) {
-                    try {
-                        return evaluate(row);
-                    } catch (cause) {
-                        throw evaluationError(cause);
-                    }
-                },
-            };
+        if (indexed && loop) {
+            const run = mixed ? (evaluateMixed ??= compileMixedLoop()) : loop;
+            return { run: () => run(globals, block.length, block.selection) };
         }
+        if (indexed) return { evaluate: evaluator.createEvaluator(globals) };
 
         // Presence checks only select the kernel. The host evaluator reports
         // errors at the original evaluation point, in logical row order.
