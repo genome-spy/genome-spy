@@ -4,4 +4,4 @@
 
 <!-- category: improvement -->
 
-Speed up copying numeric fields when expanding rows, including BAM alignments.
+Speed up CIGAR expansion and copying numeric fields when expanding rows.

@@ -65,30 +65,44 @@ for (const op of /** @type {CigarOp[]} */ (Object.keys(operationSemantics))) {
 }
 
 /**
- * Check the entire string before emitting even the first operation.
+ * Validate before emitting anything and count operations so FlattenCigar
+ * can preallocate its columns without an extra scan.
  * @param {string} cigar
  */
-function isValidCigar(cigar) {
-    if (!operations[cigar.charCodeAt(cigar.length - 1)]) return false;
+export function countCigarOperations(cigar) {
+    if (cigar === "*") return 0;
+    if (
+        typeof cigar !== "string" ||
+        !operations[cigar.charCodeAt(cigar.length - 1)]
+    )
+        throw malformedCigar(cigar);
 
+    let count = 0;
     let positive = false;
     for (let i = 0; i < cigar.length; i++) {
         const code = cigar.charCodeAt(i);
         if (code >= 48 && code <= 57) {
             positive ||= code !== 48;
         } else {
-            if (!positive || !operations[code]) return false;
+            if (!positive || !operations[code]) throw malformedCigar(cigar);
             positive = false;
+            count++;
         }
     }
-    return true;
+    return count;
+}
+
+/** @param {unknown} cigar */
+function malformedCigar(cigar) {
+    return new Error(`Malformed CIGAR string: ${JSON.stringify(cigar)}`);
 }
 
 /**
  * Stream coordinates from a 0-based reference start without allocating an
  * object per operation. Short reads often repeat a single match such as 150M.
+ * @param {{validated?: boolean}} [options] Set only after countCigarOperations.
  */
-export function createCigarWalker() {
+export function createCigarWalker({ validated = false } = {}) {
     let matchCigar = "*";
     let matchLength = 0;
 
@@ -107,9 +121,7 @@ export function createCigarWalker() {
             emit("M", start, start + length, length, 0, length, "aligned");
             return;
         }
-        if (typeof cigar !== "string" || !isValidCigar(cigar)) {
-            throw new Error(`Malformed CIGAR string: ${JSON.stringify(cigar)}`);
-        }
+        if (!validated) countCigarOperations(cigar);
 
         let refPos = start;
         let readPos = 0;
