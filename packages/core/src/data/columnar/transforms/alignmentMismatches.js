@@ -247,10 +247,8 @@ function createMismatchColumns() {
 
     /** @param {Record<string, import("../block.js").Column>} columns */
     function finish(columns) {
-        const mismatchEnd =
-            starts instanceof Uint32Array
-                ? new Uint32Array(length)
-                : new Float64Array(length);
+        const Type = starts instanceof Uint32Array ? Uint32Array : Float64Array;
+        const mismatchEnd = new Type(length);
         for (let i = 0; i < length; i++) mismatchEnd[i] = starts[i] + 1;
         if (Array.isArray(observed)) markDenseColumn(observed);
         const generated = {

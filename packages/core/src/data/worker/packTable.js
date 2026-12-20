@@ -49,9 +49,8 @@ export function createTablePacker() {
             if (typeof value !== "number") return column;
             compact &&= Object.is(value, value >>> 0);
         }
-        const numbers = compact
-            ? new Uint32Array(column)
-            : new Float64Array(column);
+        const Storage = compact ? Uint32Array : Float64Array;
+        const numbers = new Storage(column);
         transfer.push(numbers.buffer);
         return numbers;
     }

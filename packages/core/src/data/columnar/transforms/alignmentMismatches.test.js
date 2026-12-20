@@ -116,24 +116,10 @@ describe("AlignmentMismatches transform", () => {
         expect(columns.base).toHaveProperty("kind", "dictionary");
     });
 
-    test("widens both positions when only the last exclusive end overflows", () => {
-        const read = { cigar: "1M", md: "0A0", seq: "T" };
-        const rows = transform({ type: "alignmentMismatches" }, [
-            { ...read, start: 12 },
-            { ...read, start: 0xffffffff },
-        ]);
-        expect(rows.map((row) => [row.mismatchStart, row.mismatchEnd])).toEqual(
-            [
-                [12, 13],
-                [0xffffffff, 2 ** 32],
-            ]
-        );
-    });
-
     test("grows columns in selection order without losing precision or unusual bases", () => {
-        // Switch to ordinary arrays mid-block, then grow again on a repeated read.
+        // Only the exclusive end overflows. The repeated read forces another growth.
         const length = 261;
-        const start = 2 ** 32;
+        const start = 2 ** 32 - length;
         const block = packRows([
             {
                 start,
@@ -152,6 +138,7 @@ describe("AlignmentMismatches transform", () => {
         );
         const rows = readRows(table);
         expect(rows).toHaveLength(2 * length + 1);
+        expect(rows[length - 1].mismatchEnd).toBe(2 ** 32);
         expect(rows[255]).toMatchObject({
             mismatchStart: start + 255,
             start,
