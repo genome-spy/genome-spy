@@ -45,7 +45,7 @@ export function validateAxisLabelLayout(params) {
  * @param {VegaScale} scale
  * @param {number} axisLength
  * @param {Iterable<Row>} input
- * @param {AxisLabelAccess<Row>} access
+ * @param {AxisLabelAccess<NoInfer<Row>>} access
  * @returns {Row[]}
  */
 export function layoutAxisLabels(params, scale, axisLength, input, access) {

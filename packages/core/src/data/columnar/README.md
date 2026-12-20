@@ -110,15 +110,17 @@ Choose the simplest way to publish the result that fits the algorithm.
 
 - Use `mapBlocks` for independent work within each block.
 - For numeric results computed across a whole facet, use
-  [`mapFacetColumns`](facetColumns.js). Its callback receives the row count and
-  a `numeric(path, factor = 1)` reader. Return named `Float64Array` vectors in
-  logical row order, as in [displace1d](transforms/displace1d.js) and
-  [packLegendLabels](transforms/packLegendLabels.js). The helper keeps file
-  boundaries and gives repeated rows separate results. It shares inherited
-  columns unless a selection repeats rows or copying the selected cells takes
-  fewer slots than leaving gaps in the output.
-- Use [`layoutRows`](transforms/layoutRows.js) when a layout algorithm needs to
-  revisit individual rows and update their results in arbitrary order.
+  [`mapFacetColumns`](facetColumns.js). Its callback receives the row count, a
+  `numeric(path, factor = 1)` reader and the facet index. Return named
+  `Float64Array` vectors in logical row order.
+  [displace1d](transforms/displace1d.js) reads numeric inputs, while
+  [displace2d](transforms/displace2d.js) uses the facet index to publish
+  previously computed placements. The helper keeps file boundaries and gives
+  repeated rows separate results. It shares inherited columns unless a selection
+  repeats rows or copying the selected cells takes fewer slots than leaving gaps
+  in the output.
+- When a layout can drop rows, use [`orderedOutput`](blockRows.js) to publish
+  the surviving rows, as in [axisLabelLayout](transforms/axisLabelLayout.js).
 
 Start with ordinary field readers. Specialize for a storage type when profiling
 shows that field access matters, and keep the general path for other inputs.

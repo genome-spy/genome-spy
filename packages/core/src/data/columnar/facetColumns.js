@@ -5,10 +5,10 @@ import { gatherFields } from "./nestedColumns.js";
 /**
  * Compute numeric columns in logical row order, once per facet.
  * @param {import("./block.js").Table} table
- * @param {(count: number, numeric: (path: readonly string[], factor?: number) => Float64Array) => Record<string, Float64Array>} compute
+ * @param {(count: number, numeric: (path: readonly string[], factor?: number) => Float64Array, facetIndex: number) => Record<string, Float64Array>} compute
  */
 export function mapFacetColumns(table, compute) {
-    return table.map((facet) => {
+    return table.map((facet, facetIndex) => {
         const count = facet.blocks.reduce((n, block) => n + rowCount(block), 0);
 
         /** @param {readonly string[]} path @param {number} [factor] */
@@ -24,7 +24,7 @@ export function mapFacetColumns(table, compute) {
             return values;
         }
 
-        const entries = Object.entries(compute(count, numeric));
+        const entries = Object.entries(compute(count, numeric, facetIndex));
         for (const [name, values] of entries) {
             if (values.length !== count)
                 throw new Error(`Expected ${count} values for "${name}".`);

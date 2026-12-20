@@ -1,11 +1,40 @@
-import { bindBlockRowField } from "../blockRows.js";
+import { physicalIndex, rowCount, separateRepeatedRows } from "../block.js";
+import { bindBlockRowField, orderedOutput } from "../blockRows.js";
 import { fieldPath, getColumn } from "../fields.js";
 import {
     layoutAxisLabels,
     validateAxisLabelLayout,
 } from "../kernels/axisLabels.js";
 import { readCell } from "../nestedColumns.js";
-import { layoutRows } from "./layoutRows.js";
+
+/**
+ * Read from the original columns even when a layout field replaces an input.
+ * @param {readonly import("../block.js").Block[]} blocks
+ * @param {import("../../../spec/transform.js").AxisLabelLayoutParams} spec
+ */
+function* axisRows(blocks, spec) {
+    for (const input of blocks) {
+        const block = separateRepeatedRows(input);
+        const offsets = new Float64Array(block.length);
+        /** @type {boolean[]} */
+        const visible = new Array(block.length);
+        const columns = {
+            ...block.columns,
+            [spec.labelOffset]: offsets,
+            [spec.labelVisible]: visible,
+        };
+        const output = { ...block, columns };
+        for (let i = 0, count = rowCount(block); i < count; i++) {
+            yield {
+                block,
+                index: physicalIndex(block, i),
+                output,
+                offsets,
+                visible,
+            };
+        }
+    }
+}
 
 /** @param {string} name */
 function optional(name) {
@@ -45,15 +74,11 @@ export function createAxisLabelLayout(spec, geometryInput = "axisGeometry") {
                 );
             return table.map((facet) => {
                 if (!geometry.axisLength) return { ...facet, blocks: [] };
-                const layout = layoutRows(facet.blocks, [
-                    spec.labelOffset,
-                    spec.labelVisible,
-                ]);
                 const rows = layoutAxisLabels(
                     spec,
                     geometry.scale,
                     geometry.axisLength,
-                    layout.rows,
+                    axisRows(facet.blocks, spec),
                     {
                         value,
                         label,
@@ -62,14 +87,18 @@ export function createAxisLabelLayout(spec, geometryInput = "axisGeometry") {
                         chromLabel,
                         labelWidth,
                         chromLabelWidth,
-                        setOffset: (row, offset) =>
-                            layout.write(row, 0, offset),
-                        offset: (row) => layout.read(row, 0),
-                        setVisible: (row, visible) =>
-                            layout.write(row, 1, visible),
+                        setOffset(row, offset) {
+                            row.offsets[row.index] = offset;
+                        },
+                        offset: (row) => row.offsets[row.index],
+                        setVisible(row, visible) {
+                            row.visible[row.index] = visible;
+                        },
                     }
                 );
-                return { ...facet, blocks: layout.select(rows) };
+                const result = orderedOutput(rows.length);
+                for (const row of rows) result.add(row.output, row.index);
+                return { ...facet, blocks: result.finish() };
             });
         },
     };

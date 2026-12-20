@@ -421,12 +421,20 @@ describe("displace2d", () => {
         expect(offsets(readRows([result[2]]))).toEqual([[0, 0]]);
     });
 
-    test("separates labels from repeated occurrences of one block", () => {
-        const block = packRows([anchors[0]]);
+    test("keeps off-screen rows in place across repeated selected blocks", () => {
+        const block = {
+            ...packRows([anchors[0], { x: -1, y: 0.5 }]),
+            selection: Uint32Array.of(1, 0),
+        };
         /** @type {import("../block.js").Table} */
         const table = [{ key: null, blocks: [block, block] }];
         const result = createDisplace2D(spec).run(table, { viewport }, {});
-        expectPairSeparated(offsets(readRows(result)), 10, 10);
+        const [outsideA, a, outsideB, b] = offsets(readRows(result));
+        expect([outsideA, outsideB]).toEqual([
+            [0, 0],
+            [0, 0],
+        ]);
+        expectPairSeparated([a, b], 10, 10);
     });
 
     test("reads collision and anchor dimensions from fields", () => {

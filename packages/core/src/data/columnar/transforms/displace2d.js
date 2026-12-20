@@ -1,4 +1,5 @@
 import { bindBlockRowField, blockRows } from "../blockRows.js";
+import { mapFacetColumns } from "../facetColumns.js";
 import { fieldPath } from "../fields.js";
 import { bindScalar } from "../expressions/scalar.js";
 import {
@@ -13,7 +14,6 @@ import {
     validateAnimationHalfLife,
     validateDisplace2DKey,
 } from "../kernels/displace2dGeometry.js";
-import { layoutRows } from "./layoutRows.js";
 
 /** @typedef {import("../expressions/scalar.js").ExpressionCompiler} ExpressionCompiler */
 /** @typedef {import("../blockRows.js").BlockRow} BlockRow */
@@ -225,26 +225,17 @@ export function createDisplace2D(
             }
 
             previousFrame = frame;
-            output = table.map((facet, index) => {
-                const layout = layoutRows(facet.blocks, as);
-                for (const row of layout.rows) {
-                    layout.write(row, 0, 0);
-                    layout.write(row, 1, 0);
+            output = mapFacetColumns(table, (count, _numeric, facetIndex) => {
+                // Off-screen rows have no placement and keep their zero offsets.
+                const dx = new Float64Array(count);
+                const dy = new Float64Array(count);
+                for (const item of placements[facetIndex] ?? []) {
+                    dx[item.index] =
+                        (progressive ? item.displayX : item.x) - item.anchorX;
+                    dy[item.index] =
+                        (progressive ? item.displayY : item.y) - item.anchorY;
                 }
-                for (const item of placements[index] ?? []) {
-                    const row = layout.rows[item.index];
-                    layout.write(
-                        row,
-                        0,
-                        (progressive ? item.displayX : item.x) - item.anchorX
-                    );
-                    layout.write(
-                        row,
-                        1,
-                        (progressive ? item.displayY : item.y) - item.anchorY
-                    );
-                }
-                return { ...facet, blocks: layout.blocks() };
+                return { [as[0]]: dx, [as[1]]: dy };
             });
             return output;
         },
