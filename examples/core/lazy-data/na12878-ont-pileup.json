@@ -5,6 +5,7 @@
   ],
 
   "assembly": "hg38",
+  "execution": "worker",
 
   "scales": {
     "x": {
