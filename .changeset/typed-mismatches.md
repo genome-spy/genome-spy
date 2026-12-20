@@ -4,4 +4,4 @@
 
 <!-- category: improvement -->
 
-Reduce memory use when displaying large numbers of alignment mismatches.
+Reduce memory use when expanding CIGAR operations and alignment mismatches.

@@ -75,12 +75,21 @@ for (const op of cigarOps) {
 }
 
 /**
- * Validate before emitting anything and count operations so FlattenCigar
- * can preallocate its columns without an extra scan.
+ * Include the exclusive end. CIGAR lengths are nonnegative integers.
+ * @param {number} start
+ * @param {number} length
+ */
+export function fitsUint32Span(start, length) {
+    return Object.is(start, start >>> 0) && start + length <= 0xffffffff;
+}
+
+/**
+ * Validate before emitting anything. The sum of operation lengths bounds
+ * both the query and reference spans, even when only one cursor advances.
  * @param {string} cigar
  */
-export function countCigarOperations(cigar) {
-    if (cigar === "*") return 0;
+export function measureCigar(cigar) {
+    if (cigar === "*") return { count: 0, totalLength: 0 };
     if (
         typeof cigar !== "string" ||
         !operations[cigar.charCodeAt(cigar.length - 1)]
@@ -88,18 +97,20 @@ export function countCigarOperations(cigar) {
         throw malformedCigar(cigar);
 
     let count = 0;
-    let positive = false;
+    let length = 0;
+    let totalLength = 0;
     for (let i = 0; i < cigar.length; i++) {
         const code = cigar.charCodeAt(i);
         if (code >= 48 && code <= 57) {
-            positive ||= code !== 48;
+            length = length * 10 + (code - 48);
         } else {
-            if (!positive || !operations[code]) throw malformedCigar(cigar);
-            positive = false;
+            if (!length || !operations[code]) throw malformedCigar(cigar);
+            totalLength += length;
+            length = 0;
             count++;
         }
     }
-    return count;
+    return { count, totalLength };
 }
 
 /** @param {unknown} cigar */
@@ -110,7 +121,7 @@ function malformedCigar(cigar) {
 /**
  * Stream coordinates from a 0-based reference start without allocating an
  * object per operation. Short reads often repeat a single match such as 150M.
- * @param {{validated?: boolean}} [options] Set only after countCigarOperations.
+ * @param {{validated?: boolean}} [options] Set only after measureCigar.
  */
 export function createCigarWalker({ validated = false } = {}) {
     let matchCigar = "*";
@@ -131,7 +142,7 @@ export function createCigarWalker({ validated = false } = {}) {
             emit("M", start, start + length, length, 0, length, "aligned");
             return;
         }
-        if (!validated) countCigarOperations(cigar);
+        if (!validated) measureCigar(cigar);
 
         let refPos = start;
         let readPos = 0;

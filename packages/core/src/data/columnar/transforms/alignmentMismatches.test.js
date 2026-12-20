@@ -116,6 +116,20 @@ describe("AlignmentMismatches transform", () => {
         expect(columns.base).toHaveProperty("kind", "dictionary");
     });
 
+    test("widens both positions when only the last exclusive end overflows", () => {
+        const read = { cigar: "1M", md: "0A0", seq: "T" };
+        const rows = transform({ type: "alignmentMismatches" }, [
+            { ...read, start: 12 },
+            { ...read, start: 0xffffffff },
+        ]);
+        expect(rows.map((row) => [row.mismatchStart, row.mismatchEnd])).toEqual(
+            [
+                [12, 13],
+                [0xffffffff, 2 ** 32],
+            ]
+        );
+    });
+
     test("grows columns in selection order without losing precision or unusual bases", () => {
         // Switch to ordinary arrays mid-block, then grow again on a repeated read.
         const length = 261;
@@ -362,7 +376,7 @@ describe("AlignmentMismatches transform", () => {
         );
         const output = facet.blocks[0];
         expect(getDenseFlatColumn(output, "mismatchStart")).toStrictEqual(
-            Float64Array.of(20, 21)
+            Uint32Array.of(20, 21)
         );
         const readQuality = bindField(output, ["baseQuality"]);
         expect(() => readQuality(0)).toThrow(/Invalid field "baseQuality"/);
