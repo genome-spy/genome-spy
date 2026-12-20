@@ -73,7 +73,11 @@ test.beforeEach(async ({ page, baseURL }) => {
 test("columnar GFF3 preserves a covered window and publishes an empty replacement", async ({
     page,
 }) => {
-    await page.evaluate(launchBrowserFixture, { spec: specForFixture() });
+    const spec = specForFixture();
+    // Check coverage synchronously on pan. A deferred domain check could
+    // run after invalidateData() and reload the window we just cleared.
+    spec.data.lazy.debounceMode = "window";
+    await page.evaluate(launchBrowserFixture, { spec });
     const result = await page.evaluate(async () => {
         const api = globalThis.browserFixture;
         const root = api.debug.getViewRoot();

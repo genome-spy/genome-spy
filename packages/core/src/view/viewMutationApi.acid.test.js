@@ -35,6 +35,15 @@ async function workerLayerHarness() {
     context.reportError = errors;
     /** @type {((error?:Error)=>void)[]} */
     const jobs = [];
+    // The first post can be delayed by the lazy worker module import.
+    let posted = Promise.withResolvers();
+
+    /** @param {number} count */
+    async function waitForJobs(count) {
+        while (jobs.length < count) await posted.promise;
+        expect(jobs).toHaveLength(count);
+    }
+
     context.dataflowWorkerFactory = () => {
         const compute = createTableProcessor();
         return /** @type {Worker} */ (
@@ -55,6 +64,8 @@ async function workerLayerHarness() {
                             })
                         )
                     );
+                    posted.resolve();
+                    posted = Promise.withResolvers();
                 },
             })
         );
@@ -75,15 +86,16 @@ async function workerLayerHarness() {
             },
         ],
     };
-    return { view, context, api, spec, stop, errors, jobs };
+    return { view, context, api, spec, stop, errors, jobs, waitForJobs };
 }
 
 test("worker layers survive reorder and serve a new local child without resending the source", async () => {
-    const { view, api, spec, stop, jobs } = await workerLayerHarness();
+    const { view, api, spec, stop, jobs, waitForJobs } =
+        await workerLayerHarness();
     const source = view.getDataSource();
     await api.transaction(async (views) => {
         const inserted = views.insert(views.root(), spec);
-        await waitUntil(() => jobs.length === 1);
+        await waitForJobs(1);
         view.paramRuntime.setValue("limit", 2);
         view.paramRuntime.flushNow();
         jobs[0]();
@@ -114,7 +126,7 @@ test("worker layers survive reorder and serve a new local child without resendin
         view.paramRuntime.setValue("limit", 1);
         view.paramRuntime.flushNow();
         const replacement = views.insert(views.root(), spec);
-        await waitUntil(() => jobs.length === 3);
+        await waitForJobs(3);
         jobs[2]();
         const second = await replacement;
         expect(second.id).not.toBe(first.id);
@@ -130,13 +142,13 @@ test("worker layers survive reorder and serve a new local child without resendin
 });
 
 test("insertion waits for the worker and rolls back a failed first publication", async () => {
-    const { view, context, api, spec, stop, errors, jobs } =
+    const { view, context, api, spec, stop, errors, jobs, waitForJobs } =
         await workerLayerHarness();
     const baseline = countReadouts(context);
     const failed = expect(api.insert(api.root(), spec)).rejects.toThrow(
         "first reply failed"
     );
-    await waitUntil(() => jobs.length === 1);
+    await waitForJobs(1);
     jobs[0](new Error("first reply failed"));
     await failed;
     expect(countReadouts(context)).toBe(baseline);
@@ -153,7 +165,8 @@ test("insertion waits for the worker and rolls back a failed first publication",
 });
 
 test("insertion rolls back when only the lookup side waits on a failed worker", async () => {
-    const { view, context, api, spec, stop, jobs } = await workerLayerHarness();
+    const { view, context, api, spec, stop, jobs, waitForJobs } =
+        await workerLayerHarness();
     const baseline = countReadouts(context);
     // No primary consumer of the worker result can hold the transaction open.
     spec.transform.push({ type: "publish", dataset: "counts" });
@@ -178,7 +191,7 @@ test("insertion rolls back when only the lookup side waits on a failed worker", 
     const insertion = expect(api.insert(api.root(), spec)).rejects.toThrow(
         "lookup failed"
     );
-    await waitUntil(() => jobs.length === 1);
+    await waitForJobs(1);
     jobs[0](new Error("lookup failed"));
     await insertion;
     expect(countReadouts(context)).toBe(baseline);
@@ -187,11 +200,11 @@ test("insertion rolls back when only the lookup side waits on a failed worker", 
 });
 
 test("a throwing first observer rolls back the insert and releases the mutation queue", async () => {
-    const { view, api, spec, jobs } = await workerLayerHarness();
+    const { view, api, spec, jobs, waitForJobs } = await workerLayerHarness();
     const insertion = expect(api.insert(api.root(), spec)).rejects.toThrow(
         "bad label"
     );
-    await waitUntil(() => jobs.length === 1);
+    await waitForJobs(1);
     getRequiredView(view, "value")
         .getDataReadout()
         .observe(() => {
@@ -205,11 +218,11 @@ test("a throwing first observer rolls back the insert and releases the mutation 
 });
 
 test("disposing a pending worker layer releases its insertion transaction", async () => {
-    const { view, api, spec, jobs, stop } = await workerLayerHarness();
+    const { view, api, spec, waitForJobs, stop } = await workerLayerHarness();
     const insertion = expect(api.insert(api.root(), spec)).rejects.toThrow(
         /disposed/
     );
-    await waitUntil(() => jobs.length === 1);
+    await waitForJobs(1);
     view.disposeSubtree();
     await insertion;
     expect(stop).toHaveBeenCalledTimes(1);
