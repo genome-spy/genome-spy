@@ -163,7 +163,7 @@ publication. The view binding keeps the completion queue with its other
 pending inputs and resolves initialization waits after observers run.
 Guides, generated operations and final collectors remain local.
 
-BAM, BigBed, BigWig and FigWig owners can place a reader alone or share the same
+BAM, BigBed, BigWig, FigWig and Tabix-backed owners can place a reader alone or share the same
 worker with their transforms. IntervalUrlSource retains descriptor
 identity and window acceptance. The [reader](../../src/data/sources/lazy/windowReader.js)
 retains open files and returns header facts with an ID per handle.
@@ -202,7 +202,16 @@ window occupies recipe slot zero. It stays inactive until a consumer
 outside the region needs it, including a generated locus transform or a
 nested worker. A source without authored transforms takes the same path.
 A lone filter over resident columns returns a self-contained table because
-the host lacks the backing columns for a selection. Other loaders stay local.
+the host lacks the backing columns for a selection. Tabix TSV, GFF3 and VCF preserve one block per file.
+Sequence and built-in URL loads use the same acceptance step without a
+genomic domain. A URL may switch formats, so custom readers publish a
+host table into that same region. The host resolves descriptors and owns
+the load signal. Explicit worker URLs have independent source bindings.
+
+Hi-C and HiGlass sources request only missing tiles. They retain the
+viewport cache on the host for immediate hits. The reader returns decoded
+tiles directly. A tile source without transforms bypasses table dispatch.
+With authored transforms the assembled viewport becomes a host input.
 
 [JBrowse 2’s experience with Vite and Next.js](https://github.com/GMOD/jbrowse-components/blob/v5.0.0-rc.2/packages/product-core/src/pluginInput.ts#L40-L62)
 informed how GenomeSpy creates workers. Applications bundling Core from

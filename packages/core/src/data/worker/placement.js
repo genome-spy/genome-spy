@@ -9,7 +9,8 @@ import { createTableClient } from "./tableClient.js";
 /** @typedef {import("../columnarViewBinding.js").BoundView} BoundView */
 /** @typedef {import("../columnar/graph.js").Graph} Graph */
 /** @typedef {import("./region.js").Spec} Spec */
-/** @typedef {IntervalUrlSource<any, any> & {windowReader:import("./readerRunner.js").Reader}} DataSourceWithReader */
+/** @typedef {import("../sources/dataSource.js").default & {windowReader:import("./readerRunner.js").Reader}} DataSourceWithReader */
+/** @typedef {DataSourceWithReader | UrlSource | import("../sources/sequenceSource.js").default} ReaderSource */
 
 /** Validate the worker's operator subset before any requests can start.
  * @param {View} view
@@ -25,6 +26,7 @@ function checkTransform(view, spec) {
         case "bin":
         case "collect":
         case "coverage":
+        case "flatten":
         case "flattenCigar":
         case "flattenSequence":
         case "formula":
@@ -58,17 +60,21 @@ function checkTransform(view, spec) {
  * @param {import("./region.js").Origins} origins
  */
 function collectRegions(graph, bound, origins) {
-    /** @type {Map<View, {members:Set<symbol>, publications:Set<symbol>, source?:DataSourceWithReader, sourceHandle?: symbol}>} */
+    /** @type {Map<View, {members:Set<symbol>, publications:Set<symbol>, source?:ReaderSource, sourceHandle?: symbol}>} */
     const regions = new Map();
     for (const { view, worker, dataSource, sources } of bound) {
         if (worker !== view) continue;
         // Discover the capability without importing optional source registrations.
         const source =
-            dataSource instanceof IntervalUrlSource &&
-            "windowReader" in dataSource
-                ? /** @type {DataSourceWithReader} */ (dataSource)
+            dataSource &&
+            ("windowReader" in dataSource || "workerLoad" in dataSource)
+                ? /** @type {ReaderSource} */ (dataSource)
                 : undefined;
-        if (source && (source.view !== view || source.shareKey != null))
+        if (
+            source &&
+            (source.view !== view ||
+                (!(source instanceof UrlSource) && source.shareKey != null))
+        )
             throw new Error("A worker reader requires an unshared source.");
         if (!source && !view.spec.transform?.length)
             throw new Error(
@@ -116,7 +122,7 @@ function collectRegions(graph, bound, origins) {
 
 /** Per-binding state allocated on the first worker placement. */
 export class WorkerBindings {
-    /** @type {Map<symbol, {dispatch: (job: import("../columnar/deferredWork.js").Dispatch) => void, onError: (error: unknown) => void, source?: DataSourceWithReader}>} */
+    /** @type {Map<symbol, {dispatch: (job: import("../columnar/deferredWork.js").Dispatch) => void, onError: (error: unknown) => void, source?: IntervalUrlSource<any,any>}>} */
     callbacks = new Map();
 
     /** URL inputs per region. A signal is present until the load is consumed.
@@ -152,7 +158,14 @@ export class WorkerBindings {
                     throw new Error(
                         "Provide dataflowWorkerFactory or use the prebuilt ES browser bundle."
                     );
-                const plan = graph.defer(region, createRegion);
+                // Tile sources cache decoded misses on the host. A source-only
+                // view can publish straight from that cache without a round trip.
+                const plan =
+                    region.source &&
+                    "tileSource" in region.source &&
+                    !region.members.size
+                        ? undefined
+                        : graph.defer(region, createRegion);
                 const report =
                     reportError ??
                     ((error) => {
@@ -160,17 +173,24 @@ export class WorkerBindings {
                     });
                 const dispatch = createTableClient(plan, origins, {
                     source: region.source,
-                    complete: (reply) => this.complete(plan.output, reply),
+                    complete: (reply) => {
+                        if (plan) this.complete(plan.output, reply);
+                    },
                     owner,
                     workerFactory,
                     report,
                 });
 
+                if (!plan) continue;
+
                 // A failure can originate at any step, even an unexported one.
                 const callbacks = {
                     dispatch,
                     onError: report,
-                    source: region.source,
+                    source:
+                        region.source instanceof IntervalUrlSource
+                            ? region.source
+                            : undefined,
                 };
                 if (region.sourceHandle)
                     this.callbacks.set(region.sourceHandle, callbacks);

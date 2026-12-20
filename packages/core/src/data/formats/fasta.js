@@ -1,4 +1,4 @@
-import { formats as vegaFormats } from "vega-loader";
+import { registerReader } from "./builtInReader.js";
 
 /**
  * A bare-bones FASTA-parser
@@ -50,4 +50,4 @@ export default function fasta(data, options) {
     return sequences;
 }
 
-vegaFormats("fasta", fasta);
+registerReader("fasta", fasta);

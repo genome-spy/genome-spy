@@ -1,4 +1,4 @@
-import { formats as vegaFormats } from "vega-loader";
+import { registerReader } from "./builtInReader.js";
 
 const blankLinePattern = /^\s*$/;
 const controlLinePattern = /^\s*(?:browser\b|track\b|#)/;
@@ -161,4 +161,4 @@ export default function bedpe(data, format = {}) {
     return rows;
 }
 
-vegaFormats("bedpe", bedpe);
+registerReader("bedpe", bedpe);

@@ -21,22 +21,29 @@ function prepareSide(side) {
 
 /**
  * Place one fixed region. Core owns the active request and latest demand.
- * @param {ReturnType<import("../columnar/graph.js").Graph["defer"]>} plan
+ * @param {ReturnType<import("../columnar/graph.js").Graph["defer"]>|undefined} plan
  * @param {import("./region.js").Origins} origins
- * @param {{source?:import("./placement.js").DataSourceWithReader, workerFactory:()=>Worker, complete:(reply:Completion)=>void, report:(error:unknown)=>void, owner:View}} options
+ * @param {{source?:import("./placement.js").ReaderSource, workerFactory:()=>Worker, complete:(reply:Completion)=>void, report:(error:unknown)=>void, owner:View}} options
  */
 export function createTableClient(
     plan,
     origins,
     { source, workerFactory, complete, report, owner }
 ) {
-    const recipe = workerRecipe(plan, origins);
+    const recipe = plan && workerRecipe(plan, origins);
     const reader =
         source &&
-        createReaderClient(source.windowReader, (message) =>
-            (worker ??= createWorker()).postMessage(message)
+        createReaderClient(
+            "windowReader" in source ? source.windowReader : undefined,
+            (message) => (worker ??= createWorker()).postMessage(message)
         );
-    if (source) source.windowReader = reader.instance;
+    if (source && "workerLoad" in source) source.workerLoad = reader.load;
+    else if (
+        source &&
+        "windowReader" in source &&
+        !("useLocalReader" in source && source.useLocalReader)
+    )
+        source.windowReader = reader.instance;
 
     /** @type {Request | undefined} */
     let sent;

@@ -487,7 +487,8 @@ export default class ColumnarViewBinding {
             const input = this.#input(
                 data,
                 owner,
-                leadingProjection(transform)
+                leadingProjection(transform),
+                execution === "worker"
             );
             relation = input.handle;
             owner.dataSource = input.source;
@@ -627,9 +628,10 @@ export default class ColumnarViewBinding {
      * @param {import("../spec/data.js").Data} data
      * @param {BoundView} owner
      * @param {readonly string[]} [projection]
+     * @param {boolean} [workerPrimary]
      * @returns {{handle: Handle, source?: DataSource, producer?: View}}
      */
-    #input(data, owner, projection) {
+    #input(data, owner, projection, workerPrimary = false) {
         const view = owner.view;
         const named = isNamedData(data)
             ? view.namedDataScope.resolve(data.name)
@@ -666,12 +668,13 @@ export default class ColumnarViewBinding {
         // identity, except for URLs that can capture a view's parameter scope.
         const scopedUrl =
             source instanceof UrlSource &&
-            !(
-                "url" in data &&
-                (typeof data.url === "string" ||
-                    (Array.isArray(data.url) &&
-                        data.url.every((url) => typeof url === "string")))
-            );
+            (workerPrimary ||
+                !(
+                    "url" in data &&
+                    (typeof data.url === "string" ||
+                        (Array.isArray(data.url) &&
+                            data.url.every((url) => typeof url === "string")))
+                ));
         const key = named ?? (scopedUrl ? source : (source.shareKey ?? source));
         let connection = this.#sources.get(key);
         if (!connection) {
@@ -991,8 +994,9 @@ export default class ColumnarViewBinding {
             )
                 this.#workers.callbacks
                     .get(handle)
-                    .source.beginWindowProcessing();
-            if (update.status !== "ready") continue;
+                    .source?.beginWindowProcessing();
+            if (update.status !== "ready" && update.status !== "resident")
+                continue;
             const source = this.#sourceForHandle(handle);
             if (source instanceof UrlSource)
                 (loads ??= new Map()).set(handle, source.loadSignal);
@@ -1104,7 +1108,9 @@ export default class ColumnarViewBinding {
                 // A transport failure can originate at a deferred source.
                 // Ordinary loaders already report their own request errors.
                 const deferred = this.#workers?.callbacks.get(state.origin);
-                if (!deferred && this.#sourceForHandle(state.origin)) continue;
+                const source = this.#sourceForHandle(state.origin);
+                if (source && (!deferred || source.resultError === state.error))
+                    continue;
                 const error = annotateSpecError(
                     state.error,
                     this.#transformOrigins.get(state.origin)?.location

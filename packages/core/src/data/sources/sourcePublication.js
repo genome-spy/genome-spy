@@ -10,7 +10,7 @@ import { getColumn } from "../columnar/fields.js";
 /** @typedef {import("../dataReadout.js").Datum} Datum */
 /** @typedef {import("../columnar/block.js").Block} Block */
 /** @typedef {{file: FileBatch, chunks: readonly (readonly Datum[])[]} | {file: FileBatch, block: Block}} SourceFile */
-/** @typedef {{length:number, accept:(file:FileBatch,domain:readonly number[])=>number}} ResidentBlock */
+/** @typedef {{length:number, accept:(file?:FileBatch,domain?:readonly number[])=>number}} ResidentBlock */
 /** @typedef {import("../columnar/graph.js").Resident | {status: "ready", files: readonly SourceFile[], loadedDomain?: readonly number[], encodeCategories?: boolean} | {status: "pending"} | {status: "failed", error: unknown}} SourcePublication */
 
 /**
@@ -38,15 +38,7 @@ export function toSourceUpdate(publication, dictionaryHints) {
                 key: null,
                 metadata: loadedDomain && { loadedDomain },
                 blocks: files.map((file) => {
-                    const block =
-                        "block" in file
-                            ? { ...file.block, file: file.file }
-                            : packFileRows(
-                                  file.chunks.length === 1
-                                      ? file.chunks[0]
-                                      : file.chunks.flat(),
-                                  file.file
-                              );
+                    const block = packSourceFile(file);
                     if (!budget || block.root) return block;
 
                     /** @type {Record<string, import("../columnar/block.js").Column> | undefined} */
@@ -84,4 +76,14 @@ function packFileRows(rows, file) {
         offsets[i + 1] = values.length;
     }
     return rootListBlock(listColumn(offsets, values), file);
+}
+
+/** @param {SourceFile} file */
+export function packSourceFile(file) {
+    if ("block" in file) return { ...file.block, file: file.file };
+    const { chunks } = file;
+    return packFileRows(
+        chunks.length === 1 ? chunks[0] : chunks.flat(),
+        file.file
+    );
 }

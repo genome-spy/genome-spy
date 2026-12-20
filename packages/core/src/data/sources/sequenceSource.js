@@ -2,6 +2,7 @@ import {
     activateExprRefProps,
     withoutExprRef,
 } from "../../paramRuntime/paramUtils.js";
+import { sequenceBlock } from "./sequence.js";
 import DataSource from "./dataSource.js";
 
 /**
@@ -13,18 +14,23 @@ export function isSequenceGenerator(data) {
 }
 
 export default class SequenceSource extends DataSource {
+    /** @type {import("../worker/readerClient.js").WorkerLoad} */
+    workerLoad;
+
+    #controller = new AbortController();
+
     /**
-     *
      * @param {import("../../spec/data.js").SequenceGenerator} params
      * @param {import("../../view/view.js").default} view
      */
     constructor(params, view) {
         super(view);
+        this.registerDisposer(() => this.#controller.abort());
 
         this.sequence = activateExprRefProps(
             view.paramRuntime,
             params.sequence,
-            () => this.loadSynchronously(),
+            () => this.load(),
             (disposer) => this.registerDisposer(disposer)
         );
 
@@ -40,23 +46,36 @@ export default class SequenceSource extends DataSource {
         return "sequenceSource";
     }
 
-    loadSynchronously() {
+    #bounds() {
         const as = withoutExprRef(this.sequence.as) ?? "data";
         const start = withoutExprRef(this.sequence.start) ?? 0;
         const step = withoutExprRef(this.sequence.step) ?? 1;
         const stop = withoutExprRef(this.sequence.stop);
 
+        return { as, start, step, stop };
+    }
+
+    loadSynchronously() {
+        const block = sequenceBlock(this.#bounds());
         this.reset();
-        this.beginBatch({ type: "file" });
-
-        for (let x = start; x < stop; x += step) {
-            this.appendRow({ [as]: x });
-        }
-
+        this.acceptColumnBlock({ type: "file" }, block);
         this.complete();
     }
 
     async load() {
-        this.loadSynchronously();
+        if (!this.workerLoad) return this.loadSynchronously();
+        this.#controller.abort();
+        this.#controller = new AbortController();
+        const { signal } = this.#controller;
+        this.reset();
+        try {
+            const block = await this.workerLoad(
+                { type: "sequence", sequence: this.#bounds() },
+                signal
+            );
+            if (!signal.aborted) this.completeWindow(undefined, block.accept());
+        } catch (error) {
+            if (!signal.aborted) this.complete(false, error);
+        }
     }
 }

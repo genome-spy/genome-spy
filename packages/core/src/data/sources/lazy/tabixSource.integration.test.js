@@ -1,8 +1,12 @@
+import { formats } from "vega-loader";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import { createDataflowDebugSnapshot } from "../../../debug/dataflowDebugSnapshot.js";
 import ViewParamRuntime from "../../../paramRuntime/viewParamRuntime.js";
-import { captureSource } from "../../columnar/tests/sourceFixtures.js";
+import {
+    workerFixture,
+    captureSource,
+} from "../../columnar/tests/sourceFixtures.js";
 import Gff3Source from "./gff3Source.js";
 import TabixTsvSource from "./tabixTsvSource.js";
 import VcfSource from "./vcfSource.js";
@@ -524,4 +528,128 @@ it("preserves mappings across reactive prefix changes and handle reuse", async (
         await vi.runAllTimersAsync();
         expect(chromosome()).toEqual(expected);
     }
+});
+
+it.each(/** @type {const} */ (["tabix", "gff3", "vcf"]))(
+    "reads %s in the owning worker",
+    async (type) => {
+        const { factory, sent, replies } = workerFixture();
+        const { view } = await createHeadlessEngine(
+            {
+                assembly: "hg38",
+                execution: "worker",
+                baseUrl: "https://tabix.test/",
+                data: {
+                    lazy: {
+                        type,
+                        metadataParam: "stats",
+                        addChrPrefix: true,
+                        url:
+                            type === "tabix"
+                                ? {
+                                      template: "intervals.tsv.gz?part={part}",
+                                      values: [1, 2],
+                                      field: "part",
+                                  }
+                                : type === "vcf"
+                                  ? "variants.vcf.gz"
+                                  : "genes.gff3.gz",
+                        ...(type === "tabix" && {
+                            indexUrl: "intervals.tsv.gz.tbi",
+                        }),
+                    },
+                },
+                ...(type === "gff3" && { transform: [{ type: "flatten" }] }),
+                ...(type === "vcf" && {
+                    transform: [
+                        {
+                            type: "project",
+                            fields: ["POS", "SAMPLES.TUMOR.GT"],
+                            as: ["POS", "gt"],
+                        },
+                    ],
+                }),
+                mark: "point",
+                encoding: {
+                    x: {
+                        field: type === "vcf" ? "POS" : "start",
+                        type: "locus",
+                        scale: { domain: [100, 120] },
+                    },
+                },
+            },
+            { contextOptions: { dataflowWorkerFactory: factory } }
+        );
+        onTestFinished(() => view.disposeSubtree());
+        const source = /** @type {TabixTsvSource} */ (view.getDataSource());
+        await source.requestInterval([100, 120]);
+        const readout = view.getDataReadout();
+        await vi.waitFor(() => expect(readout.isPublicationReady()).toBe(true));
+        expect(sent.some((m) => m.windowId !== undefined)).toBe(true);
+        const rows = Array.from(readout.getData());
+        const stats = source.paramRuntime.getValue("stats");
+        if (type === "tabix") {
+            expect(rows).toMatchObject([
+                { part: 1, value: "alpha" },
+                { part: 2, value: "alpha" },
+            ]);
+            const [{ table }] = replies.find((m) => m.outcome).outcome;
+            expect(table[0].blocks).toMatchObject([
+                { file: { url: "https://tabix.test/intervals.tsv.gz?part=1" } },
+                { file: { url: "https://tabix.test/intervals.tsv.gz?part=2" } },
+            ]);
+        } else if (type === "gff3") {
+            expect(stats).toMatchObject({ featureLineCount: 3, rowCount: 1 });
+            expect(rows).toMatchObject([
+                { type: "gene", child_features: [[{ type: "mRNA" }]] },
+            ]);
+        } else {
+            expect(stats).toMatchObject({ sampleCounts: [1] });
+            expect(rows[0]).toMatchObject({ POS: 101, gt: ["0/1"] });
+        }
+    }
+);
+
+it("keeps an overridden TSV parser on the host before worker transforms", async () => {
+    const original = formats("tsv");
+    const parser = vi.fn(original);
+    formats("tsv", parser);
+    onTestFinished(() => {
+        formats("tsv", original);
+    });
+    const { factory, sent } = workerFixture();
+    const { view } = await createHeadlessEngine(
+        {
+            assembly: "hg38",
+            execution: "worker",
+            baseUrl: "https://tabix.test/",
+            data: {
+                lazy: {
+                    type: "tabix",
+                    url: "intervals.tsv.gz",
+                    addChrPrefix: true,
+                },
+            },
+            transform: [{ type: "aggregate" }],
+            mark: "point",
+            encoding: {
+                x: {
+                    field: "count",
+                    type: "locus",
+                    scale: { domain: [100, 101] },
+                },
+            },
+        },
+        { contextOptions: { dataflowWorkerFactory: factory } }
+    );
+    onTestFinished(() => view.disposeSubtree());
+    await /** @type {TabixTsvSource} */ (view.getDataSource()).requestInterval([
+        100, 101,
+    ]);
+    await vi.waitFor(() =>
+        expect(view.getDataReadout().isPublicationReady()).toBe(true)
+    );
+    expect(parser).toHaveBeenCalled();
+    expect(sent.some((m) => m.table)).toBe(true);
+    expect(sent.some((m) => m.type === "open")).toBe(false);
 });

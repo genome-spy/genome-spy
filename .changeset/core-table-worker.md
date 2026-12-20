@@ -9,6 +9,7 @@
 
 Add experimental worker execution to keep zooming and brushing responsive.
 
-Set `"execution": "worker"` on a view to run supported transforms and BAM,
-BigBed, BigWig, or FigWig reads off the main thread. Loading indicators include
-the time spent processing new genomic windows.
+Set `"execution": "worker"` on a view to run supported transforms, sequence
+generation, built-in URL readers, genomic window reads and contact map tile
+decoding off the main thread. Custom formats load on the main thread. Loading
+indicators include the time spent processing new genomic windows.

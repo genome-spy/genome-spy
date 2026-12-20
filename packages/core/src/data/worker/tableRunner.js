@@ -5,6 +5,7 @@ import {
     createCollect,
     createCoverage,
     createFilter,
+    createFlatten,
     createFlattenCigar,
     createFlattenSequence,
     createFormula,
@@ -42,6 +43,8 @@ function buildTableRunner(recipe, initial) {
                 return createCollect(spec);
             case "coverage":
                 return createCoverage(spec);
+            case "flatten":
+                return createFlatten(spec);
             case "flattenCigar":
                 return createFlattenCigar(spec);
             case "flattenSequence":

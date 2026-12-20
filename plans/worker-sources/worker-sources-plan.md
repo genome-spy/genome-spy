@@ -90,3 +90,14 @@ bundle and release checks. Keep the reconciled plan on the branch for review.
   diagnostics after replacing a URL.
 - Preserve physical file labels, fields and empty files independently of
   the absolute fetch addresses required in the worker.
+
+## Indexed reader checkpoint
+
+Real fixtures exposed two requirements. GFF3 groups need the existing
+`flatten` operator before record access. Worker placement now permits it.
+Tabix windows can contain several files, so the accepted candidate carries
+ordered blocks. File labels from the host apply only to single-block readers.
+The indexed review also identified custom TSV overrides. Compare registered
+reader identity against the same defaults as the URL path. Register overrides
+after importing Core and before creating views. Live registry mutation is
+outside the contract.

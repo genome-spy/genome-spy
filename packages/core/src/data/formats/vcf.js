@@ -1,4 +1,4 @@
-import { formats as vegaFormats } from "vega-loader";
+import { registerReader } from "./builtInReader.js";
 import { createVcfParser, materializeVcfVariant } from "./vcfParser.js";
 
 /**
@@ -73,4 +73,4 @@ export default async function vcf(data) {
     return variants;
 }
 
-vegaFormats("vcf", vcf);
+registerReader("vcf", vcf);

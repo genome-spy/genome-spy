@@ -1,5 +1,7 @@
 import { resolveUrl } from "../../utils/url.js";
 
+/** @typedef {(activity:import("./readerRunner.js").Activity)=>void} Report */
+/** @typedef {(request:import("./readerRunner.js").Load,signal:AbortSignal,report?:Report)=>Promise<import("../sources/sourcePublication.js").ResidentBlock>} WorkerLoad */
 /** @typedef {import("./readerRunner.js").ReaderMessage} ReaderMessage */
 /** @typedef {import("./readerRunner.js").ReaderReply} ReaderReply */
 /** @typedef {import("../sources/lazy/windowReader.js").WindowContext} WindowContext */
@@ -9,11 +11,11 @@ import { resolveUrl } from "../../utils/url.js";
  * when opening files or switching windows. A canceled reply can already
  * be in the browser queue when the host drops its request.
  * @template Header,Request,Result
- * @param {import("../sources/lazy/windowReader.js").WindowReader<Header,Request,Result>} local
+ * @param {import("../sources/lazy/windowReader.js").WindowReader<Header,Request,Result>|undefined} local
  * @param {(message:ReaderMessage | import("./workerProcessor.js").Acceptance)=>void} send
  */
-export function createReaderClient({ type }, send) {
-    /** @type {Map<number,{resolve:(value:unknown)=>void,reject:(error:unknown)=>void, onProgress?:WindowContext["onProgress"]}>} */
+export function createReaderClient(local, send) {
+    /** @type {Map<number,{resolve:(value:unknown)=>void,reject:(error:unknown)=>void, report?:Report,onProgress?:WindowContext["onProgress"]}>} */
     const pending = new Map();
     let nextId = 0;
 
@@ -24,9 +26,10 @@ export function createReaderClient({ type }, send) {
      * @template T
      * @param {Exclude<import("./readerRunner.js").Operation,{type:"cancel"}>} operation
      * @param {WindowContext} [context]
+     * @param {Report} [report]
      * @returns {Promise<T>}
      */
-    async function call(operation, context) {
+    async function call(operation, context, report) {
         if (stopped) throw stopped;
         const { signal, onProgress } = context ?? {};
         signal?.throwIfAborted();
@@ -37,7 +40,7 @@ export function createReaderClient({ type }, send) {
             reject(signal.reason);
             send({ reader, type: "cancel" });
         };
-        pending.set(reader, { resolve, reject, onProgress });
+        pending.set(reader, { resolve, reject, onProgress, report });
         signal?.addEventListener("abort", abort);
         try {
             send({ reader, ...operation });
@@ -52,13 +55,13 @@ export function createReaderClient({ type }, send) {
     }
 
     /** @type {import("../sources/lazy/windowReader.js").WindowReader<Header,Request,Result>} */
-    const instance = {
-        type,
+    const instance = local && {
+        type: local.type,
         open(descriptor) {
             // A worker URL can be on a CDN or relative to a different directory.
             return call({
                 type: "open",
-                format: type,
+                format: local.type,
                 descriptor: {
                     ...descriptor,
                     url: resolveUrl(undefined, descriptor.url),
@@ -81,14 +84,33 @@ export function createReaderClient({ type }, send) {
         },
     };
 
+    /** @type {WorkerLoad} */
+    const load = async (request, signal, report) => {
+        /** @type {{block:import("../sources/sourcePublication.js").ResidentBlock}} */
+        const { block } = await call(
+            { type: "load", request },
+            { signal },
+            report
+        );
+        return block;
+    };
     return {
+        load,
         instance,
         /** @param {ReaderReply} reply */
         receive(reply) {
             const entry = pending.get(reply.reader);
             if (!entry) return;
             if ("progress" in reply) entry.onProgress(...reply.progress);
-            else if ("error" in reply) entry.reject(reply.error);
+            else if ("activity" in reply) entry.report(reply.activity);
+            else if ("error" in reply)
+                entry.reject(
+                    reply.errorPhase
+                        ? Object.assign(reply.error, {
+                              errorPhase: reply.errorPhase,
+                          })
+                        : reply.error
+                );
             else if ("window" in reply) {
                 // Publication follows the source's final coverage and prefetch checks.
                 const { reader, length } = reply;
