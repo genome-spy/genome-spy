@@ -196,6 +196,38 @@ describe("FlattenCigar transform", () => {
         ]);
     });
 
+    test("expands selected reads into typed columns in logical order", () => {
+        const start = 2 ** 32;
+        const block = {
+            length: 4,
+            columns: {
+                start: [10, start, 30, 40],
+                cigar: ["1M", "2=1X", "*", "invalid"],
+                lane: Uint32Array.of(3, 7, 8, 9),
+            },
+            selection: Uint32Array.of(1, 2, 0, 1),
+        };
+        const flatten = createFlattenCigar({ copyFields: ["lane"] });
+        const [facet] = flatten.run([{ key: null, blocks: [block] }], {}, {});
+        const [output] = facet.blocks;
+        expect(output.columns.lane).toStrictEqual(
+            Uint32Array.of(7, 7, 3, 7, 7)
+        );
+        expect(output.columns.cigarStart).toStrictEqual(
+            Float64Array.of(start, start + 2, 10, start, start + 2)
+        );
+        expect(getDenseFlatColumn(output, "cigarOp")).toEqual([
+            "=",
+            "X",
+            "M",
+            "=",
+            "X",
+        ]);
+        expect(getDenseFlatColumn(output, "cigarType")).toEqual(
+            new Array(5).fill("aligned")
+        );
+    });
+
     test("copies only configured source fields to emitted rows", () => {
         /** @type {FlattenCigarParams} */
         const params = {

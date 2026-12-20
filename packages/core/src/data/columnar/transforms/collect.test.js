@@ -333,11 +333,15 @@ test("sorts selected array keys stably alongside unsigned typed keys", () => {
         length: 1,
         columns: { key: Uint32Array.of(0xffffffff), id: ["d"] },
     };
+    const c = {
+        length: 2,
+        columns: { key: Float64Array.of(0, 7), id: ["e", "f"] },
+    };
     const sort = createCollect({ sort: { field: "key", order: "descending" } });
-    const [result] = sort.run([{ key: null, blocks: [a, b] }], {}, {});
+    const [result] = sort.run([{ key: null, blocks: [a, b, c] }], {}, {});
     expect(
         Array.from(materializeRows(result.blocks), (row) => row.id).join("")
-    ).toBe("a".repeat(50) + "d" + "b".repeat(50));
+    ).toBe("a".repeat(50) + "df" + "b".repeat(50) + "e");
     expect(sort.run([result], {}, {})[0]).toBe(result);
 });
 
@@ -382,19 +386,21 @@ test("keeps numeric comparison for mixed key types and Float32 NaNs", () => {
     }
 });
 
-test("preserves out-of-range keys and reports holes in ordinary sort columns", () => {
+test("preserves out-of-range keys and reports holes in sort columns", () => {
     const sort = createCollect({ sort: { field: "key" } });
-    const run = (/** @type {number[]} */ key) =>
+    const run = (/** @type {number[] | Float64Array} */ key) =>
         sort.run(
             [{ key: null, blocks: [{ length: key.length, columns: { key } }] }],
             {},
             {}
         );
     const key = [...new Array(100).fill(1), 2 ** 32, -1, 0.9, 0.1];
-    const [result] = run(key);
-    expect(
-        Array.from(materializeRows(result.blocks), (row) => row.key)
-    ).toEqual(key.toSorted((a, b) => a - b));
+    for (const column of [key, new Float64Array(key)]) {
+        const [result] = run(column);
+        expect(
+            Array.from(materializeRows(result.blocks), (row) => row.key)
+        ).toEqual(key.toSorted((a, b) => a - b));
+    }
     const sparse = new Array(100).fill(1);
     delete sparse[90];
     expect(() => run(sparse)).toThrow(/Invalid field "key"/);

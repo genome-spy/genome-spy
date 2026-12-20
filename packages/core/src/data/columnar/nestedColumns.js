@@ -63,6 +63,15 @@ export function composeColumns(
     return indexedColumn(Array.from(indices.keys()), slots, rows);
 }
 
+/** @param {Column} source @param {number} length */
+function allocateTypedColumn(source, length) {
+    const Typed =
+        /** @type {new(length:number)=>{[key:number]:unknown,length:number}} */ (
+            source.constructor
+        );
+    return new Typed(length);
+}
+
 /**
  * Preserve native array storage for numeric kernels. Leave lazy strings and
  * packed children in their source columns until a consumer asks for a value.
@@ -82,11 +91,7 @@ export function combineColumns(sources, slots, rows) {
         ArrayBuffer.isView(first) &&
         sources.every((c) => c.constructor === first.constructor)
     ) {
-        const Typed =
-            /** @type {new(length:number)=>{[key:number]:unknown,length:number}} */ (
-                first.constructor
-            );
-        const values = new Typed(length);
+        const values = allocateTypedColumn(first, length);
         for (let i = 0; i < length; i++) values[i] = sources[slots[i]][rows[i]];
         return values;
     }
@@ -356,6 +361,22 @@ export function gatherColumn(column, order, missingAsUndefined = false) {
         const list = { ...column, length: order.length, selection, presence };
         return list;
     }
+    if (ArrayBuffer.isView(column)) {
+        const values = allocateTypedColumn(column, order.length);
+        for (let i = 0; i < order.length; i++) {
+            const value = column[order[i]];
+            // Typed arrays cannot represent padding or missing cells.
+            if (value === undefined)
+                return gatherArray(column, order, missingAsUndefined);
+            values[i] = value;
+        }
+        return values;
+    }
+    return gatherArray(column, order, missingAsUndefined);
+}
+
+/** @param {Column} column @param {ArrayLike<number>} order @param {boolean} missingAsUndefined */
+function gatherArray(column, order, missingAsUndefined) {
     const values = new Array(order.length);
     for (let i = 0; i < order.length; i++) {
         const row = order[i];

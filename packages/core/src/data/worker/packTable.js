@@ -53,18 +53,10 @@ export function createTablePacker() {
     /** @param {Column} column @param {Uint32Array | undefined} order */
     function packColumn(column, order) {
         if (!order) return encode(column);
-        // Keep narrow typed columns narrow when gathering selected rows.
-        if (ArrayBuffer.isView(column)) {
-            const Typed =
-                /** @type {new(length:number) => {[key:number]: unknown, length:number, buffer:ArrayBuffer}} */ (
-                    column.constructor
-                );
-            const values = new Typed(order.length);
-            for (let i = 0; i < order.length; i++) values[i] = column[order[i]];
-            transfer.push(values.buffer);
-            return values;
-        }
-        return encode(gatherColumn(column, order));
+        const gathered = gatherColumn(column, order);
+        if (ArrayBuffer.isView(gathered))
+            transfer.push(/** @type {ArrayBuffer} */ (gathered.buffer));
+        return encode(gathered);
     }
 
     /** @param {Block} block @returns {Block} */

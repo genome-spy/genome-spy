@@ -139,6 +139,15 @@ test("root and named flatten preserve shared GFF3-like child occurrences", () =>
     ]);
 });
 
+test("gathering typed values preserves padding and absent cells", () => {
+    const values = Uint8Array.of(4, 0);
+    const order = [1, -1, 2, 0];
+    const expected = [0, null, undefined, 4];
+    expect(gatherColumn(values, order, true)).toStrictEqual(expected);
+    delete expected[2];
+    expect(gatherColumn(values, order)).toStrictEqual(expected);
+});
+
 test("composes reordered packed lists that share their backing children", () => {
     /** @type {(true | null | undefined)[]} */
     const presence = [true, true, undefined, undefined, null, true];

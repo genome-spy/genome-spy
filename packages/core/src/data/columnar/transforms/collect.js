@@ -225,7 +225,7 @@ function radixKeys(blocks, name) {
                 const word = value === 0 ? 0 : bits[row];
                 keys[offset++] = value < 0 ? ~word : word ^ 0x80000000;
             }
-        } else if (Array.isArray(column)) {
+        } else if (Array.isArray(column) || column instanceof Float64Array) {
             // For short arrays, validation and radix setup cost more than sorting.
             if (length < 64) return;
             // Validate selected values before conversion can truncate or wrap
