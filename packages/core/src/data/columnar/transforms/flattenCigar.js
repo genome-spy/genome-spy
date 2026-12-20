@@ -4,8 +4,9 @@ import { bindField, fieldPath } from "../fields.js";
 import {
     cigarOps,
     cigarTypes,
-    countCigarOperations,
     createCigarWalker,
+    fitsUint32Span,
+    measureCigar,
 } from "../kernels/cigarUtils.js";
 import { createFieldGatherer } from "./expandBlock.js";
 
@@ -25,6 +26,7 @@ export function createFlattenCigar(
                 const readCigar = bindField(block, cigarPath);
                 const count = rowCount(block);
                 let length = 0;
+                let compact = true;
                 for (let i = 0; i < count; i++) {
                     const row = physicalIndex(block, i);
                     const start = readPosition(row);
@@ -32,17 +34,20 @@ export function createFlattenCigar(
                         throw new Error(
                             `Invalid CIGAR start coordinate: ${start}`
                         );
-                    length += countCigarOperations(readCigar(row));
+                    const cigar = measureCigar(readCigar(row));
+                    length += cigar.count;
+                    compact &&= fitsUint32Span(start, cigar.totalLength);
                 }
 
                 const order = new Uint32Array(length);
                 const cigarOp = allocateDictionaryColumn(length, cigarOps);
                 const cigarType = allocateDictionaryColumn(length, cigarTypes);
-                const cigarStart = new Float64Array(length);
-                const cigarEnd = new Float64Array(length);
-                const cigarLength = new Float64Array(length);
-                const readStart = new Float64Array(length);
-                const readEnd = new Float64Array(length);
+                const Storage = compact ? Uint32Array : Float64Array;
+                const cigarStart = new Storage(length);
+                const cigarEnd = new Storage(length);
+                const cigarLength = new Storage(length);
+                const readStart = new Storage(length);
+                const readEnd = new Storage(length);
 
                 const walk = createCigarWalker({ validated: true });
                 let row = 0;

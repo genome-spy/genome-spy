@@ -226,6 +226,23 @@ describe("FlattenCigar transform", () => {
         ).toEqual(["=", "X", "M", "=", "X"].map((op) => [op, "aligned"]));
     });
 
+    test("keeps ordinary blocks compact and preserves exceptional coordinates", () => {
+        const blocks = [
+            packRows([{ start: 100, cigar: "2M1I" }]),
+            packRows([{ start: 0xffffffff, cigar: "1M" }]),
+            packRows([{ start: 0, cigar: "4294967295I1I" }]),
+            packRows([{ start: -0.5, cigar: "1M" }]),
+        ];
+        const flatten = createFlattenCigar();
+        const [facet] = flatten.run([{ key: null, blocks }], {}, {});
+        const [ordinary, reference, query, fractional] = facet.blocks;
+        expect(ordinary.columns.cigarStart).toBeInstanceOf(Uint32Array);
+        expect(ordinary.columns.readEnd).toStrictEqual(Uint32Array.of(2, 3));
+        expect(reference.columns.cigarEnd[0]).toBe(2 ** 32);
+        expect(query.columns.readEnd[1]).toBe(2 ** 32);
+        expect(fractional.columns.cigarStart[0]).toBe(-0.5);
+    });
+
     test("copies only configured source fields to emitted rows", () => {
         /** @type {FlattenCigarParams} */
         const params = {

@@ -11,12 +11,16 @@ test("a packed reply preserves logical rows and leaves the worker's cached colum
     const values = Array.from({ length }, (_, i) => i + 0.25);
     const sparse = values.slice();
     delete sparse[8];
+    // The narrower selection excludes the only value that needs Float64.
+    const positions = values.map((_, i) => 0xffffffff - i);
+    positions[800] = -0;
     const label = lazyStringColumn(2, {
         read: (i) => ["A", "B"][i],
         decodeAll: () => ["A", "B"],
     });
     const columns = {
         x: values,
+        positions,
         quality: Uint8Array.from(values),
         group: values.map((_, i) => (i % 2 ? "left" : null)),
         label: gatherLazyStrings(
@@ -75,6 +79,8 @@ test("a packed reply preserves logical rows and leaves the worker's cached colum
         },
     });
     expect(all.length).toBe(selection.length);
+    expect(all.columns.positions).toBeInstanceOf(Float64Array);
+    expect(filtered.columns.positions).toBeInstanceOf(Uint32Array);
     expect(all.columns.quality).toBeInstanceOf(Uint8Array);
     expect(all.file).toEqual(block.file);
     expect(all.columns.x).toBe(alias.columns.x);

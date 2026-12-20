@@ -1,7 +1,7 @@
 import { mapBlocks, physicalIndex, rowCount } from "../block.js";
 import { dictionaryColumn } from "../dictionaryColumn.js";
 import { bindField, fieldPath, getColumn, markDenseColumn } from "../fields.js";
-import { createCigarWalker } from "../kernels/cigarUtils.js";
+import { createCigarWalker, fitsUint32Span } from "../kernels/cigarUtils.js";
 import { parseMdTag } from "../kernels/mdUtils.js";
 import { hasCell, readCell, readListElement } from "../nestedColumns.js";
 import { createFieldGatherer } from "./expandBlock.js";
@@ -187,7 +187,8 @@ function createMismatchColumns() {
     // Only aligned MD events emit rows. Grow as needed, then publish
     // exact-size buffers so worker replies don't copy spare capacity.
     let order = new Uint32Array(0);
-    let starts = new Float64Array(0);
+    /** @type {Uint32Array | Float64Array} */
+    let starts = new Uint32Array(0);
     let offsets = new Uint32Array(0);
     let references = new Uint8Array(0);
 
@@ -216,6 +217,9 @@ function createMismatchColumns() {
             if (!Array.isArray(scores)) scores = grow(scores);
         }
 
+        if (!fitsUint32Span(position, 1) && starts instanceof Uint32Array)
+            starts = new Float64Array(starts);
+
         order[length] = row;
         starts[length] = position;
         offsets[length] = offset;
@@ -243,7 +247,8 @@ function createMismatchColumns() {
 
     /** @param {Record<string, import("../block.js").Column>} columns */
     function finish(columns) {
-        const mismatchEnd = new Float64Array(length);
+        const Type = starts instanceof Uint32Array ? Uint32Array : Float64Array;
+        const mismatchEnd = new Type(length);
         for (let i = 0; i < length; i++) mismatchEnd[i] = starts[i] + 1;
         if (Array.isArray(observed)) markDenseColumn(observed);
         const generated = {

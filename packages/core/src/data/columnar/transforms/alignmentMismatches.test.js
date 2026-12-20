@@ -117,9 +117,9 @@ describe("AlignmentMismatches transform", () => {
     });
 
     test("grows columns in selection order without losing precision or unusual bases", () => {
-        // Switch to ordinary arrays mid-block, then grow again on a repeated read.
+        // Only the exclusive end overflows. The repeated read forces another growth.
         const length = 261;
-        const start = 2 ** 32;
+        const start = 2 ** 32 - length;
         const block = packRows([
             {
                 start,
@@ -138,6 +138,7 @@ describe("AlignmentMismatches transform", () => {
         );
         const rows = readRows(table);
         expect(rows).toHaveLength(2 * length + 1);
+        expect(rows[length - 1].mismatchEnd).toBe(2 ** 32);
         expect(rows[255]).toMatchObject({
             mismatchStart: start + 255,
             start,
@@ -362,7 +363,7 @@ describe("AlignmentMismatches transform", () => {
         );
         const output = facet.blocks[0];
         expect(getDenseFlatColumn(output, "mismatchStart")).toStrictEqual(
-            Float64Array.of(20, 21)
+            Uint32Array.of(20, 21)
         );
         const readQuality = bindField(output, ["baseQuality"]);
         expect(() => readQuality(0)).toThrow(/Invalid field "baseQuality"/);
