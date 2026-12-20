@@ -75,3 +75,18 @@ BigBed, BigWig and FigWig alongside new readers. Review all worker sources
 independently, fix findings, then measure and simplify production code.
 Run focused Vitest suites, Core type checks, dependency checks, lint, worker
 bundle and release checks. Keep the reconciled plan on the branch for review.
+
+## Decisions after plan review
+
+- Choose local parsing for a custom format on each resolved load, including
+  a reactive switch of format and a registered TSV override. A fixed region
+  can consume ready local data or a resident result. Keep an authored worker
+  transform active across the switch.
+- Isolate the explicit primary URL at binding time. A lookup in the same
+  view can reference an identical URL without acquiring that worker.
+- Restrict window processing hooks to interval owners. Track the load
+  signal for resident URLs too. Send the error phase separately because
+  cloning an Error loses extra properties. Check request and processing
+  diagnostics after replacing a URL.
+- Preserve physical file labels, fields and empty files independently of
+  the absolute fetch addresses required in the worker.
