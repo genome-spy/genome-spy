@@ -12,6 +12,7 @@ import {
 } from "../nestedColumns.js";
 import { readRows as rows } from "../tests/fixtures.js";
 import { createCollect } from "./collect.js";
+import { createDisplace1D } from "./displace1d.js";
 import { createFlatten } from "./flatten.js";
 import { createProject } from "./project.js";
 
@@ -99,6 +100,31 @@ test("expands packed lists and ordinary arrays in selected parent order with nul
             { name: "c" },
             { name: "d" },
         ]);
+    }
+});
+
+test("root lists follow sparse and repeated rows through layout", () => {
+    const root = listColumn(Uint32Array.of(0, 1, 2, 3), [
+        { id: "a" },
+        { id: "b" },
+        { id: "c" },
+    ]);
+    const layout = createDisplace1D({
+        type: "displace1d",
+        pos: "pos",
+        length: 1,
+    });
+    const flatten = createFlatten({});
+    for (const selection of [Uint32Array.of(2), Uint32Array.of(2, 2)]) {
+        const block = {
+            ...rootListBlock(root),
+            columns: { pos: [1, 2, 3] },
+            selection,
+        };
+        const output = layout.run([{ key: null, blocks: [block] }], {}, {});
+        expect(rows(flatten.run(output, {}, {}))).toEqual(
+            Array.from(selection, () => ({ id: "c" }))
+        );
     }
 });
 
