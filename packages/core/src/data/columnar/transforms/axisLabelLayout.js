@@ -25,13 +25,8 @@ function* axisRows(blocks, spec) {
         };
         const output = { ...block, columns };
         for (let i = 0, count = rowCount(block); i < count; i++) {
-            yield {
-                block,
-                index: physicalIndex(block, i),
-                output,
-                offsets,
-                visible,
-            };
+            const index = physicalIndex(block, i);
+            yield { block, index, output, offsets, visible };
         }
     }
 }

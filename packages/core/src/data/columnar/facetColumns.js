@@ -1,17 +1,23 @@
-import { physicalIndex, rowCount, separateRepeatedRows } from "./block.js";
+import {
+    gatherBlock,
+    physicalIndex,
+    rowCount,
+    separateRepeatedRows,
+} from "./block.js";
 import { bindField } from "./fields.js";
-import { gatherFields } from "./nestedColumns.js";
+
+/** @typedef {(path: readonly string[], factor?: number) => Float64Array} NumericReader */
 
 /**
  * Compute numeric columns in logical row order, once per facet.
  * @param {import("./block.js").Table} table
- * @param {(count: number, numeric: (path: readonly string[], factor?: number) => Float64Array, facetIndex: number) => Record<string, Float64Array>} compute
+ * @param {(count: number, numeric: NumericReader, facetIndex: number) => Record<string, Float64Array>} compute
  */
 export function mapFacetColumns(table, compute) {
     return table.map((facet, facetIndex) => {
         const count = facet.blocks.reduce((n, block) => n + rowCount(block), 0);
 
-        /** @param {readonly string[]} path @param {number} [factor] */
+        /** @type {NumericReader} */
         function numeric(path, factor = 1) {
             const values = new Float64Array(count);
             let offset = 0;
@@ -59,14 +65,12 @@ export function mapFacetColumns(table, compute) {
 
 /** @param {import("./block.js").Block} block @param {number} outputs */
 function prepareBlock(block, outputs) {
-    const { selection, columns, file } = block;
+    const { selection, columns } = block;
     if (!selection) return block;
 
     // Compact if the selected cells take fewer slots than the holes in the outputs.
-    const length = selection.length;
-    const holes = (block.length - length) * outputs;
-    if (length * Object.keys(columns).length < holes) {
-        return { length, file, columns: gatherFields(columns, selection) };
-    }
-    return separateRepeatedRows(block);
+    const holes = (block.length - selection.length) * outputs;
+    return selection.length * Object.keys(columns).length < holes
+        ? gatherBlock(block, selection)
+        : separateRepeatedRows(block);
 }

@@ -1,8 +1,9 @@
-import { gatherFields, readFields } from "./nestedColumns.js";
+import { gatherColumn, gatherFields, readFields } from "./nestedColumns.js";
 
+/** @typedef {import("./nestedColumns.js").List} List */
 /** @typedef {ArrayLike<unknown>} Column */
 /** @typedef {Readonly<Record<string, Column>>} Columns */
-/** @typedef {Readonly<{length: number, columns: Columns, selection?: Uint32Array, file?: unknown, root?: import("./nestedColumns.js").List}>} Block */
+/** @typedef {Readonly<{length: number, columns: Columns, selection?: Uint32Array, file?: unknown, root?: List}>} Block */
 /** @typedef {Readonly<{key: readonly unknown[] | null, blocks: readonly Block[], metadata?: Readonly<Record<string, unknown>>}>} Facet */
 /** @typedef {readonly Facet[]} Table */
 
@@ -88,11 +89,18 @@ export function separateRepeatedRows(block) {
         uniqueSelections.add(selection);
         return block;
     }
+    return gatherBlock(block, selection);
+}
+
+/** @param {Block} block @param {Uint32Array} selection @returns {Block} */
+export function gatherBlock(block, selection) {
+    const { root } = block;
     return {
         ...block,
         length: selection.length,
-        columns: gatherFields(block.columns, selection),
         selection: undefined,
+        columns: gatherFields(block.columns, selection),
+        root: root && /** @type {List} */ (gatherColumn(root, selection)),
     };
 }
 
