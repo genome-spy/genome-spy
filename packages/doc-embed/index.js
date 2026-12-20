@@ -1,6 +1,7 @@
 /* global IntersectionObserver, HTMLElement, console, customElements, document, fetch, setTimeout */
 
 import { embed as embedCore } from "@genome-spy/core";
+import DataflowWorker from "@genome-spy/core/worker?worker";
 import { html, css, LitElement, nothing } from "lit";
 import { styleMap } from "lit/directives/style-map.js";
 import { ref, createRef } from "lit/directives/ref.js";
@@ -68,6 +69,10 @@ async function embedToDoc(container, conf, baseUrl, runtime, prepareAppStyles) {
     const onError = (error) => {
         reportedErrors.add(error);
     };
+    const options = {
+        onError,
+        dataflowWorkerFactory: () => new DataflowWorker(),
+    };
 
     try {
         conf.baseUrl =
@@ -75,13 +80,13 @@ async function embedToDoc(container, conf, baseUrl, runtime, prepareAppStyles) {
             (baseUrl ? resolveSitePath(baseUrl) : examplesBaseUrl);
 
         if (runtime === "core") {
-            return await embedCore(container, conf, { onError });
+            return await embedCore(container, conf, options);
         } else if (runtime === "app") {
             const { appStyles, embed } = await import("./appEmbedRuntime.js");
             await prepareAppStyles(appStyles);
             return await embed(container, conf, {
                 embedMode: "embedded",
-                onError,
+                ...options,
             });
         } else {
             throw new Error(`Unknown GenomeSpy embed runtime: ${runtime}`);

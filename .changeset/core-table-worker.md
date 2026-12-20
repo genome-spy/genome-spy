@@ -1,6 +1,7 @@
 ---
 "@genome-spy/core": minor
 "@genome-spy/app": minor
+"@genome-spy/doc-embed": minor
 "@genome-spy/playground": minor
 ---
 
