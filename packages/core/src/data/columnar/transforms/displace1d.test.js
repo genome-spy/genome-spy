@@ -266,10 +266,13 @@ test("solves selected and dense blocks together using per-row lengths", () => {
         length: "length",
     });
 
-    const rows = readRows(
-        displace.run([{ key: null, blocks: [selected, dense] }], {}, {})
+    const result = displace.run(
+        [{ key: null, blocks: [selected, dense] }],
+        {},
+        {}
     );
-    expect(rows).toEqual([
+    expect(result[0].blocks[0].columns.pos).toBe(selected.columns.pos);
+    expect(readRows(result)).toEqual([
         { pos: 1, length: 4, displacement: -1.5 },
         { pos: 2, length: 4, displacement: 1.5 },
     ]);

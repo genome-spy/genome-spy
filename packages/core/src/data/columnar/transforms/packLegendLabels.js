@@ -1,58 +1,38 @@
-import { blockRows, bindBlockRowField } from "../blockRows.js";
+import { mapFacetColumns } from "../facetColumns.js";
 import { fieldPath } from "../fields.js";
 import { layoutLegendLabels } from "../kernels/legendLabelLayout.js";
 import { bindScalar } from "../expressions/scalar.js";
-import { hasCell, readCell } from "../nestedColumns.js";
-
-/** @param {string | number | undefined} value @param {number} fallback @param {string} property @param {import("../fields.js").LocateField} locate */
-function dimension(value, fallback, property, locate) {
-    return typeof value === "string"
-        ? bindBlockRowField(locate(value, property))
-        : () => value ?? fallback;
-}
 
 /** @param {import("../../../spec/transform.js").PackLegendLabelsParams} spec @param {import("../expressions/scalar.js").ExpressionCompiler} [compile] @param {import("../fields.js").LocateField} [locate] @returns {import("../graph.js").Operator} */
 export function createPackLegendLabels(spec, compile, locate = fieldPath) {
-    const width = dimension(spec.labelWidth, 0, "labelWidth", locate);
-    const size = dimension(spec.symbolSize, 100, "symbolSize", locate);
-    const stroke = dimension(
-        spec.symbolStrokeWidth,
-        0,
-        "symbolStrokeWidth",
-        locate
-    );
+    /** @param {string | number} value @param {string} property */
+    const dimension = (value, property) =>
+        typeof value === "string" ? locate(value, property) : value;
+    const width = dimension(spec.labelWidth ?? 0, "labelWidth");
+    const size = dimension(spec.symbolSize ?? 100, "symbolSize");
+    const stroke = dimension(spec.symbolStrokeWidth ?? 0, "symbolStrokeWidth");
     const extent = bindScalar(spec.yExtent, compile);
     return {
         name: "packLegendLabels",
         parameters: extent.parameters,
         run(table, values) {
             const yExtent = extent.read(values);
-            return table.map((facet) => {
-                const rows = Array.from(blockRows(facet.blocks));
-                const length = rows.length;
-                const layout = layoutLegendLabels(
+            return mapFacetColumns(table, (count, numeric) => {
+                /** @param {number | readonly string[]} value */
+                function reader(value) {
+                    if (typeof value === "number") return () => value;
+                    const values = numeric(value);
+                    return (/** @type {number} */ i) => values[i];
+                }
+
+                return layoutLegendLabels(
                     spec,
-                    length,
-                    (i) => width(rows[i]),
-                    (i) => size(rows[i]),
-                    (i) => stroke(rows[i]),
+                    count,
+                    reader(width),
+                    reader(size),
+                    reader(stroke),
                     yExtent
                 );
-                /** @type {Record<string, unknown[]>} */
-                const inherited = Object.create(null);
-                for (const [i, { block, index }] of rows.entries()) {
-                    for (const [name, column] of Object.entries(
-                        block.columns
-                    )) {
-                        if (hasCell(column, index))
-                            (inherited[name] ??= new Array(length))[i] =
-                                readCell(column, index);
-                    }
-                }
-                return {
-                    ...facet,
-                    blocks: [{ length, columns: { ...inherited, ...layout } }],
-                };
             });
         },
     };
