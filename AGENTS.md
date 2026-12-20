@@ -5,6 +5,10 @@ genomic data. The monorepo contains the WebGL-based declarative visualization
 core, the Lit/Redux cohort-analysis application, integrations and examples, and
 an early browser-side LLM agent with a thin Python relay.
 
+The [v2.0 milestone](https://github.com/genome-spy/genome-spy/milestone/5)
+focuses on modernizing the architecture and making the visualization schema
+and APIs more consistent and composable, including through breaking changes.
+
 ## Instruction and architecture routing
 
 - Before editing a package, read the nearest descendant `AGENTS.md` files for
