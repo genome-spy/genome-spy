@@ -196,6 +196,23 @@ describe("FlattenCigar transform", () => {
         ]);
     });
 
+    test("keeps typed lanes in selected read order across repeated operations", () => {
+        const block = {
+            length: 2,
+            columns: {
+                start: [10, 20],
+                cigar: ["1M", "2M1I"],
+                lane: Uint32Array.of(3, 7),
+            },
+            selection: Uint32Array.of(1, 0),
+        };
+        const flatten = createFlattenCigar({ copyFields: ["lane"] });
+        const [facet] = flatten.run([{ key: null, blocks: [block] }], {}, {});
+        expect(facet.blocks[0].columns.lane).toStrictEqual(
+            Uint32Array.of(7, 7, 3)
+        );
+    });
+
     test("copies only configured source fields to emitted rows", () => {
         /** @type {FlattenCigarParams} */
         const params = {

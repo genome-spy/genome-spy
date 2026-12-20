@@ -75,6 +75,7 @@ test("a packed reply preserves logical rows and leaves the worker's cached colum
         },
     });
     expect(all.length).toBe(selection.length);
+    expect(all.columns.quality).toBeInstanceOf(Uint8Array);
     expect(all.file).toEqual(block.file);
     expect(all.columns.x).toBe(alias.columns.x);
     expect(Array.from(materializeRows([all]))).toStrictEqual(expected);
