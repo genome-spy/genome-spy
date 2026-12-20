@@ -99,7 +99,11 @@ describe("GenomeSpyDocEmbed", () => {
         expect(appEmbed).toHaveBeenCalledWith(
             expect.any(HTMLDivElement),
             { baseUrl: "/docs/example-specs/", mark: "point" },
-            { embedMode: "embedded", onError: expect.any(Function) }
+            {
+                embedMode: "embedded",
+                onError: expect.any(Function),
+                dataflowWorkerFactory: expect.any(Function),
+            }
         );
         expect(element.appStyles).toBe(".genome-spy-app { color: red; }");
         expect(
@@ -118,7 +122,10 @@ describe("GenomeSpyDocEmbed", () => {
         expect(coreEmbed).toHaveBeenCalledWith(
             expect.any(HTMLDivElement),
             { baseUrl: "/docs/example-specs/", mark: "point" },
-            { onError: expect.any(Function) }
+            {
+                onError: expect.any(Function),
+                dataflowWorkerFactory: expect.any(Function),
+            }
         );
 
         element.remove();

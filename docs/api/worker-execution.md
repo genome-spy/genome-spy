@@ -5,10 +5,12 @@ If a pileup or aggregation makes zooming or brushing sluggish, set
 worker runs supported reads and transforms. The main thread handles input, axes,
 picking, and rendering.
 
-## Try it in Playground
+## Count selected points in a worker
 
 Drag across the points in the upper view to select a range. The lower view runs
 two transforms in a worker to count the selected points.
+
+<div><genome-spy-doc-embed height="auto">
 
 ```json
 {
@@ -42,14 +44,16 @@ two transforms in a worker to count the selected points.
 }
 ```
 
+</genome-spy-doc-embed></div>
+
 The worker receives the data once. As you drag, it receives new brush bounds and
 returns a single row. With just 100 points, the overhead can outweigh the
 savings.
 
 ## Enable workers in an embed
 
-**Playground and the Core and App development servers** already support worker
-execution. No setup is needed.
+**Documentation examples, Playground, and the Core and App development servers**
+already support worker execution. No setup is needed.
 
 **Core ES browser bundle.** Serve the entire `dist/bundle` directory so the
 browser can load the worker and its modules. Cross-origin hosting requires CORS

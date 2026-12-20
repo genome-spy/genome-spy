@@ -3,6 +3,8 @@ import rawPlugin from "vite-raw-plugin";
 import replace from "@rollup/plugin-replace";
 
 export default defineConfig({
+    base: "./",
+    worker: { format: "es" },
     resolve: {
         dedupe: ["lit"],
     },
