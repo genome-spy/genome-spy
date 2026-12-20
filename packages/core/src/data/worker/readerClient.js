@@ -103,15 +103,11 @@ export function createReaderClient(local, send) {
             if (!entry) return;
             if ("progress" in reply) entry.onProgress(...reply.progress);
             else if ("activity" in reply) entry.report(reply.activity);
-            else if ("error" in reply)
-                entry.reject(
-                    reply.errorPhase
-                        ? Object.assign(reply.error, {
-                              errorPhase: reply.errorPhase,
-                          })
-                        : reply.error
-                );
-            else if ("window" in reply) {
+            else if ("error" in reply) {
+                const { error, errorPhase } = reply;
+                if (errorPhase) Object.assign(error, { errorPhase });
+                entry.reject(error);
+            } else if ("window" in reply) {
                 // Publication follows the source's final coverage and prefetch checks.
                 const { reader, length } = reply;
                 /** @type {import("../sources/sourcePublication.js").ResidentBlock} */

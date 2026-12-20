@@ -64,7 +64,6 @@ describe("SequenceSource", () => {
                     viewStub
                 )
             )
-            // TODO: Test that the sequence is regenerated when the parameters change
         ).resolves.toEqual([{ x: 0 }, { x: 1 }, { x: 2 }]));
 
     test("reloads once with final values from a transaction", async () => {

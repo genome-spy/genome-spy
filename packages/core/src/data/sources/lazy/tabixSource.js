@@ -110,20 +110,20 @@ export default class TabixSource extends IntervalUrlSource {
         const { rowCount, featureLineCount } = Array.isArray(data)
             ? { rowCount: 0, featureLineCount: 0 }
             : data;
-        const counts = { rowCount, fileCount: handles.length };
-        const metadata =
-            this.params.metadataParam === undefined
-                ? undefined
-                : this.params.type === "vcf"
-                  ? {
-                        ...counts,
-                        sampleCounts: Object.freeze(
-                            handles.map((h) => h.sampleCount)
-                        ),
-                    }
-                  : this.params.type === "gff3"
-                    ? { ...counts, featureLineCount }
-                    : counts;
+        /** @type {import("../sourceMetadata.js").SourceMetadata} */
+        let metadata;
+        if (this.params.metadataParam !== undefined) {
+            const counts = { rowCount, fileCount: handles.length };
+            if (this.params.type === "vcf") {
+                const sampleCounts = Object.freeze(
+                    handles.map((h) => h.sampleCount)
+                );
+                metadata = { ...counts, sampleCounts };
+            } else if (this.params.type === "gff3") {
+                metadata = { ...counts, featureLineCount };
+            } else metadata = counts;
+        }
+
         this.reset();
         if ("files" in data) {
             for (const { file, chunks } of data.files)

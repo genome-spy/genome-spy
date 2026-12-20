@@ -116,10 +116,14 @@ test("reports invalid worker sequences without waiting for a table", async () =>
 
 test("keeps a custom reader's source-only result local", async () => {
     vi.stubGlobal("fetch", async () => new Response(""));
-    formats("worker-test", () => [{ x: 42 }]);
+    const original = formats("csv");
+    formats("csv", () => [{ x: 42 }]);
+    onTestFinished(() => {
+        formats("csv", original);
+    });
     const { factory, rows } = await launch({
         execution: "worker",
-        data: { url: "custom.worker-test" },
+        data: { url: "custom.csv" },
         mark: "point",
     });
     expect(rows()).toMatchObject([{ x: 42 }]);

@@ -22,7 +22,6 @@ import { toSourceUpdate } from "./sources/sourcePublication.js";
 import { NamedDataBinding } from "./namedDataScope.js";
 import createDataSource from "./sources/dataSourceFactory.js";
 import IntervalUrlSource from "./sources/lazy/intervalUrlSource.js";
-import SingleAxisLazySource from "./sources/lazy/singleAxisLazySource.js";
 import NamedSource, { isNamedData } from "./sources/namedSource.js";
 import UrlSource from "./sources/urlSource.js";
 import { getAuxiliaryDataInput } from "./transforms/auxiliaryData.js";
@@ -689,12 +688,13 @@ export default class ColumnarViewBinding {
             source.connectPublication((publication) => {
                 this.#pendingSources.set(handle, publication);
                 this.#requestSettlement();
+                // Mark pending worker outputs before a viewport source reports completion.
                 if (
                     !this.#initializing &&
                     publication.status !== "pending" &&
                     (source.replaysSynchronously ||
                         source instanceof UrlSource ||
-                        source instanceof SingleAxisLazySource)
+                        "ensureViewportData" in source)
                 )
                     this.runtime.flushNow({ afterTransaction: true });
             });

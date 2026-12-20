@@ -13,3 +13,6 @@ Set `"execution": "worker"` on a view to run supported transforms, sequence
 generation, built-in URL readers, genomic window reads and contact map tile
 decoding off the main thread. Custom formats load on the main thread. Loading
 indicators include the time spent processing new genomic windows.
+
+Sequences on either thread require finite bounds and a positive, finite step
+large enough to advance the current value.

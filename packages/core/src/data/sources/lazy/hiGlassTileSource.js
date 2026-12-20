@@ -28,7 +28,6 @@ export default class HiGlassTileSource extends DataSource {
 
     #metadataRequest = new AbortController();
     windowReader = createHiGlassReader(this.#metadataRequest.signal);
-    tileSource = true;
 
     /** @type {number} */
     #id;

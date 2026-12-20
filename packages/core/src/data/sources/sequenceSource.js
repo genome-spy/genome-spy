@@ -2,6 +2,7 @@ import {
     activateExprRefProps,
     withoutExprRef,
 } from "../../paramRuntime/paramUtils.js";
+import { materializeRows } from "../columnar/block.js";
 import { sequenceBlock } from "./sequence.js";
 import DataSource from "./dataSource.js";
 
@@ -56,18 +57,13 @@ export default class SequenceSource extends DataSource {
     }
 
     loadSynchronously() {
-        const bounds = this.#bounds();
-        const block = sequenceBlock(bounds);
+        const block = sequenceBlock(this.#bounds());
         this.reset();
-        if (this.acceptColumnBlock) {
-            this.acceptColumnBlock({ type: "file" }, block);
-        } else {
-            // Owner-local consumers such as sample identity request row chunks.
-            this.beginBatch({ type: "file" });
-            const values = block.columns[bounds.as];
-            for (let i = 0; i < block.length; i++)
-                this.appendRow({ [bounds.as]: values[i] });
-        }
+        if (this.acceptColumnBlock) this.acceptColumnBlock(block.file, block);
+        else
+            this.publishFileRows(block.file, [
+                Array.from(materializeRows([block])),
+            ]);
         this.complete();
     }
 

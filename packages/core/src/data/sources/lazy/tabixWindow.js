@@ -8,7 +8,7 @@ import {
 import { createWindowReader } from "./windowReader.js";
 
 /** @type {readonly (keyof import("../../formats/vcfTypes.js").ParsedVariant)[]} */
-const vcfFieldNames = [
+export const vcfFieldNames = [
     "CHROM",
     "POS",
     "ID",
@@ -20,8 +20,6 @@ const vcfFieldNames = [
     "FORMAT",
     "SAMPLES",
 ];
-
-export { vcfFieldNames };
 
 /** @typedef {"tabix"|"gff3"|"vcf"} Format */
 /** @typedef {import("../urlDescriptor.js").UrlDescriptor & {sourceUrl:string, prefix:string, columns?:string[]}} Descriptor */
@@ -61,73 +59,59 @@ export function createTabixReader(type, usePool = true) {
                 ])
             );
             const parser = await createParser(type, header, index, descriptor);
+
+            /** @type {import("../../../types/flowBatch.js").FileBatch} */
+            const batch = { type: "file", url: sourceUrl };
+            if (type === "vcf")
+                batch.fieldNames = [
+                    ...vcfFieldNames,
+                    ...Object.keys(fields ?? {}),
+                ];
             return {
-                file: { index, names, fields, sourceUrl, parser },
+                file: { index, names, batch, parser, fields },
                 header: { sampleCount: parser.sampleCount },
             };
         },
-        async read(handles, request, { signal, onProgress, beginProcessing }) {
+        async read(handles, request, context) {
             let rowCount = 0;
             let featureLineCount = 0;
+
+            /**
+             * @param {typeof handles[number]} handle
+             * @param {Request["regions"][number]} region
+             */
+            async function readRegion(
+                { index, names, parser, fields },
+                { chrom, startPos, endPos }
+            ) {
+                const name = names.get(chrom);
+                if (name === undefined) return [];
+
+                /** @type {string[]} */
+                const lines = [];
+                await index.getLines(name, startPos, endPos, {
+                    signal: context.signal,
+                    onProgress: context.onProgress,
+                    lineCallback: (line) => lines.push(line),
+                });
+                await context.beginProcessing?.();
+
+                const rows = parser.parse(lines, request);
+                if (type !== "gff3") attachDescriptorFieldsToData(rows, fields);
+                rowCount += rows.length;
+                featureLineCount += lines.length;
+                return rows;
+            }
+
             const files = await Promise.all(
-                handles.map(
-                    async ({ index, names, fields, sourceUrl, parser }) => {
-                        const chunks = await Promise.all(
-                            request.regions.map(
-                                async ({ chrom, startPos, endPos }) => {
-                                    const name = names.get(chrom);
-                                    /** @type {string[]} */
-                                    const lines = [];
-                                    if (name !== undefined) {
-                                        await index.getLines(
-                                            name,
-                                            startPos,
-                                            endPos,
-                                            {
-                                                signal,
-                                                onProgress,
-                                                lineCallback: (line) =>
-                                                    lines.push(line),
-                                            }
-                                        );
-                                        await beginProcessing?.();
-                                    }
-                                    const rows = parser.parse(lines, request);
-                                    // Flatten emits feature lines, discarding properties on the group array.
-                                    if (type === "gff3" && fields) {
-                                        for (const group of rows)
-                                            attachDescriptorFieldsToData(
-                                                /** @type {import("gff-nostream").GFF3Feature} */ (
-                                                    group
-                                                ),
-                                                fields
-                                            );
-                                    } else
-                                        attachDescriptorFieldsToData(
-                                            rows,
-                                            fields
-                                        );
-                                    rowCount += rows.length;
-                                    featureLineCount += lines.length;
-                                    return rows;
-                                }
-                            )
-                        );
-                        return {
-                            file: {
-                                type: /** @type {const} */ ("file"),
-                                url: sourceUrl,
-                                ...(type === "vcf" && {
-                                    fieldNames: [
-                                        ...vcfFieldNames,
-                                        ...Object.keys(fields ?? {}),
-                                    ],
-                                }),
-                            },
-                            chunks,
-                        };
-                    }
-                )
+                handles.map(async (handle) => ({
+                    file: handle.batch,
+                    chunks: await Promise.all(
+                        request.regions.map((region) =>
+                            readRegion(handle, region)
+                        )
+                    ),
+                }))
             );
             return { files, rowCount, featureLineCount };
         },
@@ -170,7 +154,16 @@ async function createParser(type, header, index, descriptor) {
                                 hasEscapes: line.includes("%"),
                             });
                     }
-                    return gff.parseRecords(records);
+                    const groups = gff.parseRecords(records);
+                    // Flatten emits feature lines and drops properties on the group array.
+                    if (descriptor.fields) {
+                        for (const group of groups)
+                            attachDescriptorFieldsToData(
+                                group,
+                                descriptor.fields
+                            );
+                    }
+                    return groups;
                 },
             };
         }

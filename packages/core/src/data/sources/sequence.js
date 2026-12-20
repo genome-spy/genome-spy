@@ -3,7 +3,6 @@
 /**
  * Repeated addition preserves the endpoint behavior of fractional steps.
  * @param {Sequence} sequence
- * @returns {import("../columnar/block.js").Block}
  */
 export function sequenceBlock({ start, stop, step, as }) {
     if (
@@ -13,11 +12,17 @@ export function sequenceBlock({ start, stop, step, as }) {
         step <= 0
     )
         throw Error("A sequence needs finite bounds and a positive step.");
+
     const values = [];
     for (let x = start; x < stop; x += step) {
         if (x + step === x)
             throw Error("Sequence step is too small to advance.");
         values.push(x);
     }
-    return { length: values.length, columns: { [as]: values } };
+
+    return {
+        length: values.length,
+        columns: { [as]: values },
+        file: { type: /** @type {const} */ ("file") },
+    };
 }

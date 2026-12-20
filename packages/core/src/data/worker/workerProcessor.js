@@ -6,8 +6,8 @@ import { createTableProcessor } from "./tableRunner.js";
 /** @typedef {Acceptance | import("./readerRunner.js").ReaderMessage | import("./tableRunner.js").TableInput} WorkerInput */
 
 /**
- * Interval readers have one foreground read or prefetch at a time. Keep
- * its candidate separate until the source accepts it. The ordered channel
+ * A source has one current load or prefetch at a time. Keep its candidate
+ * separate until the source accepts it. The ordered channel
  * delivers acceptance before the next read or dispatch using that window.
  * @param {(message:unknown, transfer?:ArrayBuffer[])=>void} send
  */
@@ -33,21 +33,17 @@ export function createWorkerProcessor(send) {
             if (data.type === "accept") {
                 if (candidate?.id !== data.reader)
                     throw Error("Missing worker window.");
-                if (data.file && candidate.blocks.length !== 1)
-                    throw Error("Expected one block for a file override.");
+                const { blocks } = candidate;
+                const { file, loadedDomain } = data;
+                if (file) {
+                    if (blocks.length !== 1)
+                        throw Error("Expected one block for a file override.");
+                    blocks[0] = { ...blocks[0], file };
+                }
+                const metadata = loadedDomain && { loadedDomain };
                 accepted = {
                     id: data.reader,
-                    table: [
-                        {
-                            key: null,
-                            metadata: data.loadedDomain && {
-                                loadedDomain: data.loadedDomain,
-                            },
-                            blocks: data.file
-                                ? [{ ...candidate.blocks[0], file: data.file }]
-                                : candidate.blocks,
-                        },
-                    ],
+                    table: [{ key: null, metadata, blocks }],
                 };
                 candidate = undefined;
             } else {

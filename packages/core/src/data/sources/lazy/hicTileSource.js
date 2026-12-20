@@ -33,7 +33,6 @@ export default class HicTileSource extends DataSource {
 
     #lifetime = new AbortController();
     windowReader = createHicReader(this.#lifetime.signal);
-    tileSource = true;
 
     /** @type {{key: string, controller: AbortController} | undefined} */
     #pending;

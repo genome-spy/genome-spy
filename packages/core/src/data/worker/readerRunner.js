@@ -88,16 +88,7 @@ export function createReaderProcessor(send, publish) {
             if (message.type === "load") {
                 const { request } = message;
                 if (request.type === "sequence") {
-                    publish(
-                        id,
-                        [
-                            {
-                                ...sequenceBlock(request.sequence),
-                                file: { type: "file" },
-                            },
-                        ],
-                        {}
-                    );
+                    publish(id, [sequenceBlock(request.sequence)], {});
                     return;
                 }
                 await import("../formats/registerBuiltInFormats.js");

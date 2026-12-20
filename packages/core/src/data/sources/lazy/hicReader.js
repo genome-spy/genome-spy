@@ -30,23 +30,12 @@ export function createHicReader(lifetime) {
         async read([reader], { tiles, binSize, normalization }, { signal }) {
             const result = [];
             // The filehandle coalesces overlapping reads across tile queries.
+            const read = (/** @type {Request["tiles"][number]} */ tile) =>
+                readTile(reader, tile, binSize, normalization, signal);
             for (let i = 0; i < tiles.length; i += 4) {
                 signal.throwIfAborted();
-                result.push(
-                    ...(await Promise.all(
-                        tiles
-                            .slice(i, i + 4)
-                            .map((tile) =>
-                                readTile(
-                                    reader,
-                                    tile,
-                                    binSize,
-                                    normalization,
-                                    signal
-                                )
-                            )
-                    ))
-                );
+                const batch = tiles.slice(i, i + 4);
+                result.push(...(await Promise.all(batch.map(read))));
             }
             return { tiles: result };
         },

@@ -101,3 +101,23 @@ The indexed review also identified custom TSV overrides. Compare registered
 reader identity against the same defaults as the URL path. Register overrides
 after importing Core and before creating views. Live registry mutation is
 outside the contract.
+
+## Integration outcome
+
+All three milestones landed together after the indexed checkpoint. The
+second implementation review covered the new readers and BAM, BigBed,
+BigWig and FigWig. Tests cover multi-file Tabix windows, a custom TSV reader
+feeding an aggregate, GFF3 flattening, VCF projection, a million-value
+sequence, Parquet range requests and contact map navigation. A Chromium
+test exercises relative BED loading and aggregation in a dedicated worker.
+
+- Eager inputs use a load request. Accepted input stays in the worker for
+  transforms. A large sequence still has to fit in memory. Reject invalid
+  bounds and steps that cannot advance, even on the main thread.
+- The host keeps the tile cache and sends only misses to the worker. This
+  preserves pan reuse and avoids transferring cached buffers on a hit.
+  Matrix transforms pay for a return trip. A local table with no transforms
+  takes the same short path for assembled tiles and custom readers.
+- A normalization change exposed a timing issue. Flush viewport publications
+  before signaling completion so readers cannot observe the previous matrix
+  as ready. Keep scheduling and readiness on the host.

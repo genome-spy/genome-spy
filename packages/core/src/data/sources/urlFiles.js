@@ -10,7 +10,7 @@ import { readDownload } from "./downloadProgress.js";
 import { readDelimitedColumns } from "../formats/delimitedRead.js";
 import { isBuiltInReader } from "../formats/builtInReader.js";
 import {
-    createDescriptorFieldAttacher,
+    attachDescriptorFieldsToData,
     loadUrlDescriptorOrSkip,
 } from "./urlDescriptor.js";
 
@@ -18,7 +18,7 @@ import {
 /** @typedef {import("../../types/flowBatch.js").FileBatch} FileBatch */
 /** @typedef {import("./urlSource.js").ProjectedUrlRead} ProjectedUrlRead */
 /** @typedef {{readColumns?: (content: ArrayBuffer, file: FileBatch, fields?: readonly string[]) => Promise<Block | Block[]>, readProjectedUrl?: (request: ProjectedUrlRead) => Promise<Block | Block[]>}} ColumnarFormat */
-/** @typedef {{file: import("../../types/flowBatch.js").FileBatch, blocks: Block[]} | {file: import("../../types/flowBatch.js").FileBatch, chunks: readonly (readonly import("../dataReadout.js").Datum[])[]}} ParsedFile */
+/** @typedef {import("./sourcePublication.js").SourceFile} SourceFile */
 /** @typedef {NonNullable<import("../../types/embedApi.js").DataLoadingEntry["activity"]>} Activity */
 /** @typedef {{report: (activity: Activity) => void, beginProcessing: () => Promise<void>}} DownloadActivity */
 
@@ -30,7 +30,7 @@ const textDecoder = new TextDecoder();
  * @param {UrlRequest} request
  * @param {AbortSignal} signal
  * @param {DownloadActivity} progress
- * @returns {Promise<import("./sourcePublication.js").SourceFile[]>}
+ * @returns {Promise<SourceFile[]>}
  */
 export async function readUrlFiles(
     { descriptors, format, projection, columnar },
@@ -66,7 +66,7 @@ export async function readUrlFiles(
 
     /**
      * @param {UrlRequest["descriptors"][number]} descriptor
-     * @returns {Promise<ParsedFile | undefined>}
+     * @returns {Promise<SourceFile[]>}
      */
     const loadFile = async (descriptor) => {
         const file = {
@@ -93,7 +93,7 @@ export async function readUrlFiles(
         const content = readRanges
             ? undefined
             : await loadUrlDescriptorOrSkip(descriptor, download, signal);
-        if (signal.aborted || (!readRanges && content === undefined)) return;
+        if (signal.aborted || (!readRanges && content === undefined)) return [];
 
         try {
             if (!readRanges) await beginProcessing();
@@ -108,23 +108,23 @@ export async function readUrlFiles(
                     : await readColumns(content, file, projection);
                 // Sparse range reads have no meaningful download percentage.
                 if (readRanges) await beginProcessing();
-                return {
-                    file: label,
-                    blocks: Array.isArray(data) ? data : [data],
-                };
+                const blocks = Array.isArray(data) ? data : [data];
+                return blocks.map((block) => ({ file: label, block }));
             }
 
             /** @type {any[]} */
             const data = await read(content, toVegaLoaderFormat(format));
-            if (signal.aborted) return;
-
-            if (descriptor.fields) {
-                const attach = createDescriptorFieldAttacher(descriptor.fields);
-                for (const row of data) attach(row);
-            }
-            return { file: label, chunks: [data] };
+            if (signal.aborted) return [];
+            return [
+                {
+                    file: label,
+                    chunks: [
+                        attachDescriptorFieldsToData(data, descriptor.fields),
+                    ],
+                },
+            ];
         } catch (e) {
-            if (signal.aborted) return;
+            if (signal.aborted) return [];
             if (e.errorPhase === "request") throw e;
             throw new Error(`Cannot parse: ${descriptor.url}: ${e.message}`, {
                 cause: e,
@@ -132,19 +132,7 @@ export async function readUrlFiles(
         }
     };
 
-    const files = await Promise.all(descriptors.map(loadFile));
-    if (signal.aborted) return;
-
-    /** @type {import("./sourcePublication.js").SourceFile[]} */
-    const result = [];
-    for (const batch of files) {
-        if (!batch) continue;
-        if ("blocks" in batch) {
-            for (const block of batch.blocks)
-                result.push({ file: batch.file, block });
-        } else result.push(batch);
-    }
-    return result;
+    return (await Promise.all(descriptors.map(loadFile))).flat();
 }
 /**
  * @param {Uint8Array} bytes

@@ -9,7 +9,7 @@ import { createTableClient } from "./tableClient.js";
 /** @typedef {import("../columnarViewBinding.js").BoundView} BoundView */
 /** @typedef {import("../columnar/graph.js").Graph} Graph */
 /** @typedef {import("./region.js").Spec} Spec */
-/** @typedef {import("../sources/dataSource.js").default & {windowReader:import("./readerRunner.js").Reader}} DataSourceWithReader */
+/** @typedef {import("../sources/dataSource.js").default & {windowReader:import("./readerRunner.js").Reader, useLocalReader?:boolean}} DataSourceWithReader */
 /** @typedef {DataSourceWithReader | UrlSource | import("../sources/sequenceSource.js").default} ReaderSource */
 
 /** Validate the worker's operator subset before any requests can start.
@@ -158,14 +158,7 @@ export class WorkerBindings {
                     throw new Error(
                         "Provide dataflowWorkerFactory or use the prebuilt ES browser bundle."
                     );
-                // Tile sources cache decoded misses on the host. A source-only
-                // view can publish straight from that cache without a round trip.
-                const plan =
-                    region.source &&
-                    "tileSource" in region.source &&
-                    !region.members.size
-                        ? undefined
-                        : graph.defer(region, createRegion);
+                const plan = graph.defer(region, createRegion);
                 const report =
                     reportError ??
                     ((error) => {
@@ -173,15 +166,11 @@ export class WorkerBindings {
                     });
                 const dispatch = createTableClient(plan, origins, {
                     source: region.source,
-                    complete: (reply) => {
-                        if (plan) this.complete(plan.output, reply);
-                    },
+                    complete: (reply) => this.complete(plan.output, reply),
                     owner,
                     workerFactory,
                     report,
                 });
-
-                if (!plan) continue;
 
                 // A failure can originate at any step, even an unexported one.
                 const callbacks = {

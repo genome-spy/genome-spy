@@ -103,8 +103,9 @@ through the main thread.
 Set `"execution": "worker"` on the view that defines the data source. These
 sources can use a worker even without transforms.
 
-- **Sequences** generate values in the worker. For a large sequence, put filters
-  or summaries in the same worker to reduce the data sent back.
+- **Sequences** generate values in the worker. Use finite bounds and a positive
+  step. The sequence must fit in memory. For a large sequence, put filters or
+  summaries in the same worker to reduce the data sent back.
 - **URL data** uses a worker for built-in formats, including CSV, TSV, JSON,
   BED, Arrow and Parquet. The main thread resolves URLs and reads URL lists.
   Register custom formats after importing Core and before creating views. Custom

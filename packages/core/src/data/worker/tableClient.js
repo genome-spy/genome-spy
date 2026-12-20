@@ -21,7 +21,7 @@ function prepareSide(side) {
 
 /**
  * Place one fixed region. Core owns the active request and latest demand.
- * @param {ReturnType<import("../columnar/graph.js").Graph["defer"]>|undefined} plan
+ * @param {ReturnType<import("../columnar/graph.js").Graph["defer"]>} plan
  * @param {import("./region.js").Origins} origins
  * @param {{source?:import("./placement.js").ReaderSource, workerFactory:()=>Worker, complete:(reply:Completion)=>void, report:(error:unknown)=>void, owner:View}} options
  */
@@ -30,20 +30,17 @@ export function createTableClient(
     origins,
     { source, workerFactory, complete, report, owner }
 ) {
-    const recipe = plan && workerRecipe(plan, origins);
+    const recipe = workerRecipe(plan, origins);
     const reader =
         source &&
         createReaderClient(
             "windowReader" in source ? source.windowReader : undefined,
             (message) => (worker ??= createWorker()).postMessage(message)
         );
-    if (source && "workerLoad" in source) source.workerLoad = reader.load;
-    else if (
-        source &&
-        "windowReader" in source &&
-        !("useLocalReader" in source && source.useLocalReader)
-    )
-        source.windowReader = reader.instance;
+    if (source) {
+        if ("workerLoad" in source) source.workerLoad = reader.load;
+        else if (!source.useLocalReader) source.windowReader = reader.instance;
+    }
 
     /** @type {Request | undefined} */
     let sent;
@@ -67,7 +64,7 @@ export function createTableClient(
     /** @param {import("../columnar/deferredWork.js").Dispatch} job */
     function run({ start, accepted }) {
         const { input, parameters, sides } = start;
-        // Custom readers already produced the final table on the host.
+        // Tile caches and custom readers can already own the final table.
         // Cloning it could fail even though no worker transform needs it.
         if (input.status === "ready" && !recipe.steps.length) {
             queueMicrotask(() => finish({ request: start, outcome: [input] }));
