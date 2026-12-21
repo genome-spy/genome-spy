@@ -173,7 +173,11 @@ only evidence and decisions. No shipped API changes.
 
 ## 1. Scope reservations to one visualization
 
-- [ ] Put the block supply on `ColumnarViewBinding`, shared by every identifier
+Implemented with a pool per binding and a cursor per operation. The focused
+allocator, worker and reactive pipeline suites passed (46 tests), as did Core
+and dataflow-bench type checks.
+
+- [x] Put the block supply on `ColumnarViewBinding`, shared by every identifier
       operation in that root. Supply an allocator explicitly to both automatic
       binding and
       [authored operator creation](../../packages/core/src/data/columnarOperators.js).
@@ -182,11 +186,11 @@ only evidence and decisions. No shipped API changes.
       allocator in the
       [direct operator test](../../packages/dataflow-bench/src/reactiveInputs.test.js).
       Keep Core lifecycle concerns outside the columnar graph and renderers.
-- [ ] Guard fresh block acquisition in this instance's pool. Test the final
+- [x] Guard fresh block acquisition in this instance's pool. Test the final
       legal block and exhaustion with a near-limit fixture. Ensure repeated
       attempts fail without advancing the cursor, reset can replay previously
       reserved blocks and another instance can still allocate.
-- [ ] Verify two roots can allocate independently. In one root interleave two
+- [x] Verify two roots can allocate independently. In one root interleave two
       worker results and a local sibling across several blocks. Replay with
       fewer and then more rows. Assert disjoint live allocations and bounded
       growth at the previous peak without asserting assignment order. Extend the

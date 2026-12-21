@@ -1,5 +1,6 @@
 import {
     Graph,
+    IdentifierPool,
     createCollect,
     createIdentifier,
     createLinearizeGenomicCoordinate,
@@ -133,6 +134,7 @@ export async function initializeColumnarViewData(root, onDataFlowBuilt) {
 /** Binds authored Core views to one columnar graph and owns its scheduled work. */
 export default class ColumnarViewBinding {
     #graph = new Graph();
+    #identifierPool = new IdentifierPool();
 
     /** @type {import("./worker/placement.js").WorkerBindings | undefined} */
     #workers;
@@ -566,7 +568,7 @@ export default class ColumnarViewBinding {
                     owner,
                     this.#graph.transform(
                         relation,
-                        createIdentifier(preserveExisting)
+                        createIdentifier(this.#identifierPool, preserveExisting)
                     )
                 );
             }
@@ -784,6 +786,7 @@ export default class ColumnarViewBinding {
                 const { operator, refs, debounce } = bindColumnarOperator(
                     spec,
                     view,
+                    this.#identifierPool,
                     sideSource,
                     facetBindings,
                     dictionaryHint

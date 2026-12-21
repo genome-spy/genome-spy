@@ -10,11 +10,12 @@ import IdentifierAllocator, {
 } from "../kernels/identifierAllocator.js";
 
 /**
+ * @param {import("../kernels/identifierAllocator.js").IdentifierPool} pool
  * @param {boolean} [preserveExisting] The bound ancestry contains an authored identifier.
  * @returns {import("../graph.js").Operator}
  */
-export function createIdentifier(preserveExisting = false) {
-    const allocator = new IdentifierAllocator();
+export function createIdentifier(pool, preserveExisting = false) {
+    const allocator = new IdentifierAllocator(pool);
     return {
         name: "identifier",
         run(table) {

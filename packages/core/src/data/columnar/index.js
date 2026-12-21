@@ -22,6 +22,7 @@ export { createRegexExtract } from "./transforms/regexExtract.js";
 export { createRegexFold } from "./transforms/regexFold.js";
 export { createLinearizeGenomicCoordinate } from "./transforms/linearizeGenomicCoordinate.js";
 export { createIdentifier } from "./transforms/identifier.js";
+export { IdentifierPool } from "./kernels/identifierAllocator.js";
 export { createSample } from "./transforms/sample.js";
 export { createMergeFacets } from "./transforms/mergeFacets.js";
 export { createCoverage } from "./transforms/coverage.js";

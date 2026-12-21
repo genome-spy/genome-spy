@@ -637,7 +637,18 @@ test("a point selection matches all worker-expanded pieces of the host record", 
                         ],
                         mark: "point",
                     },
+                    {
+                        name: "individualPieces",
+                        transform: [{ type: "project", fields: ["cigarOp"] }],
+                        mark: "point",
+                    },
                 ],
+            },
+            {
+                name: "independentReads",
+                execution: "worker",
+                transform: [{ type: "project", fields: ["name"] }],
+                mark: "point",
             },
         ],
     });
@@ -650,6 +661,12 @@ test("a point selection matches all worker-expanded pieces of the host record", 
     expect(pieces.map((row) => row.cigarOp)).toEqual(["M", "D", "M"]);
     const id = firstRow(readout("reads")).__uniqueId;
     expect(pieces.every((row) => row.__uniqueId === id)).toBe(true);
+
+    // Both worker branches dropped the shared ID and need fresh identities.
+    const ids = ["reads", "individualPieces", "independentReads"].flatMap(
+        (name) => Array.from(readout(name).getData(), (row) => row.__uniqueId)
+    );
+    expect(new Set(ids).size).toBe(2 + 4 + 2);
 });
 
 test("invalid worker requests fail before dispatch", async () => {
