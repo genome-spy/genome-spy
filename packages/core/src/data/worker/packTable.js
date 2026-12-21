@@ -2,6 +2,7 @@ import { mapBlocks, rowCount } from "../columnar/block.js";
 import { encodeStringColumn } from "../columnar/dictionaryColumn.js";
 import { isLazyStringColumn } from "../columnar/lazyStringColumn.js";
 import { gatherColumn } from "../columnar/nestedColumns.js";
+import { buildColumnarBins } from "../columnarXIndex.js";
 import { scanFieldDomain } from "../fieldDomain.js";
 import { prepareTable } from "./prepareTable.js";
 
@@ -25,6 +26,9 @@ export function createTablePacker() {
 
     /** @type {Map<Table, import("../fieldDomain.js").Summary[]>} */
     const domains = new Map();
+
+    /** @type {Map<readonly Block[], import("../columnarXIndex.js").PreparedIndex>} */
+    const indexes = new Map();
 
     /** @type {Map<Uint32Array | undefined, Map<Column, Column>>} */
     const packed = new Map();
@@ -87,8 +91,8 @@ export function createTablePacker() {
         );
     }
 
-    /** @param {Table} table @param {import("../fieldDomain.js").FieldDomain[]} [fields] */
-    function pack(table, fields = []) {
+    /** @param {Table} table @param {import("./region.js").OutputRequest} [request] */
+    function pack(table, request) {
         // Count rows across runs. A sorted file can contribute thousands of
         // one-row selections that together cover its entire backing storage.
         /** @type {Map<Columns, number>} */
@@ -121,10 +125,34 @@ export function createTablePacker() {
         }
 
         const result = prepareTable(mapBlocks(table, packBlock));
-        if (!fields.length) return result;
+        if (request?.index) {
+            const index = request.index;
+            for (const { blocks } of result) {
+                const count = blocks.reduce((n, b) => n + rowCount(b), 0);
+                if (count < MIN_ROWS) continue;
+                let bins;
+                try {
+                    bins = buildColumnarBins(
+                        blocks,
+                        count,
+                        index.domain,
+                        { field: index.x },
+                        { field: index.x2 }
+                    );
+                } catch {
+                    // The host can report the original encoding location.
+                    continue;
+                }
+                if (bins) {
+                    indexes.set(blocks, { ...index, bins });
+                    transfer.push(bins.bounds.buffer);
+                }
+            }
+        }
+        if (!request?.domains.length) return result;
 
         const summaries = [];
-        for (const field of fields) {
+        for (const field of request.domains) {
             try {
                 // Match the byte-code dictionary limit across the entire export.
                 const domain = scanFieldDomain(result, field, 256);
@@ -141,5 +169,5 @@ export function createTablePacker() {
         return result;
     }
 
-    return { pack, transfer, domains };
+    return { pack, transfer, domains, indexes };
 }

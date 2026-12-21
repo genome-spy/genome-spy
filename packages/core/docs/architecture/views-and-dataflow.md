@@ -186,6 +186,16 @@ failed scans use the normal readout path, preserving field diagnostics. The
 host still merges contributions, expands index bounds and owns scale state.
 Viewport queries and custom mark domains stay local.
 
+Each direct export can also request one
+[x range index](../../src/rendering/xIndex/README.md) independently of domain
+requests. The worker indexes sufficiently large facets in final draw order,
+including logical selections across files. The reply associates the new bin
+buffers with the returned facet blocks by identity. Canvas and WebGPU query
+the bins locally as the viewport moves. Planning is renderer-independent, so
+WebGL can receive bins it ignores. Later attachments can reuse matching bins
+but cannot add requests to the installed recipe. Small facets and unmatched
+fields or extents use local indexing.
+
 A lone filter on a host input still returns selection indices. Source-only URL
 and tile regions can have a host-owned input, so they also keep generated work
 local. A later view can run its generated operations locally on a previously

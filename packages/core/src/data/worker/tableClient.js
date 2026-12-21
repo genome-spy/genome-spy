@@ -1,3 +1,4 @@
+import { preparedIndexes } from "../columnarXIndex.js";
 import { annotateSpecError } from "../../utils/specError.js";
 import { createReaderClient } from "./readerClient.js";
 import { preparedDomains } from "../fieldDomain.js";
@@ -25,15 +26,15 @@ function prepareSide(side) {
  * Place one fixed region. Core owns the active request and latest demand.
  * @param {ReturnType<import("../columnar/graph.js").Graph["defer"]>} plan
  * @param {import("./region.js").Origins} origins
- * @param {{domains:import("../fieldDomain.js").FieldDomain[][], source?:import("./placement.js").ReaderSource, workerFactory:()=>Worker, identifierPool:import("../columnar/index.js").IdentifierPool, complete:(reply:Completion)=>void, report:(error:unknown)=>void, owner:View}} options
+ * @param {{requests:import("./region.js").OutputRequest[], source?:import("./placement.js").ReaderSource, workerFactory:()=>Worker, identifierPool:import("../columnar/index.js").IdentifierPool, complete:(reply:Completion)=>void, report:(error:unknown)=>void, owner:View}} options
  */
 export function createTableClient(
     plan,
     origins,
-    { source, workerFactory, identifierPool, complete, report, owner, domains }
+    { source, workerFactory, identifierPool, complete, report, owner, requests }
 ) {
     const recipe = workerRecipe(plan, origins);
-    recipe.domains = domains;
+    recipe.requests = requests;
     const reader =
         source &&
         createReaderClient(
@@ -132,6 +133,8 @@ export function createTableClient(
                 }
                 for (const [table, summaries] of data.domains ?? [])
                     preparedDomains.set(table, summaries);
+                for (const [blocks, index] of data.indexes ?? [])
+                    preparedIndexes.set(blocks, index);
                 if (Array.isArray(outcome)) {
                     for (const result of outcome) {
                         if (

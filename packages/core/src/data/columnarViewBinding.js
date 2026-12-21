@@ -257,7 +257,7 @@ export default class ColumnarViewBinding {
         const placingWorkers = bound.some(
             (view) => this.#views.get(view).worker
         );
-        let requestDomains;
+        let requests;
         if (placingWorkers) {
             // Reserve this batch during the lazy import. A failed first show
             // must not leave the view initialized with an empty readout.
@@ -277,7 +277,7 @@ export default class ColumnarViewBinding {
                         this.runtime.flushNow();
                     }
                 );
-                requestDomains = this.#workers.place(
+                requests = this.#workers.place(
                     root.context,
                     bound.map((view) => this.#views.get(view)),
                     this.#transformOrigins,
@@ -301,7 +301,8 @@ export default class ColumnarViewBinding {
         // Placement can reject this batch. Keep authored locus encodings
         // intact until the transforms they reference will survive a retry.
         for (const rewrite of rewrites) rewrite();
-        initializeBoundViews(bound, requestDomains);
+        const units = initializeBoundViews(bound, requests?.requestDomains);
+        requests?.requestIndexes(units);
         this.#refreshDictionaryHints();
         onDataFlowBuilt?.(dataFlow);
         const attaching = !this.#initializing;

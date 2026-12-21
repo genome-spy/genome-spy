@@ -31,6 +31,15 @@ export function bindRecord(block) {
 export function bindColumnarAccessor(block, accessor, readRecord) {
     const binding = accessor.fieldBinding;
     if (!binding) return (i) => accessor(readRecord(i));
+    return bindAccessorField(block, binding);
+}
+
+/**
+ * @param {Block} block
+ * @param {NonNullable<import("../../types/encoder.js").Accessor["fieldBinding"]>} binding
+ * @returns {ReadValue}
+ */
+export function bindAccessorField(block, binding) {
     const read = bindField(block, fieldPath(binding.field), binding.diagnostic);
     return binding.normalize
         ? (/** @type {number} */ i) => binding.normalize(read(i))

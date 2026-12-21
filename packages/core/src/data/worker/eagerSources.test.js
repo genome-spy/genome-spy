@@ -1,4 +1,9 @@
 import { afterEach, expect, onTestFinished, test, vi } from "vitest";
+import { startPerformanceProfiler } from "../../debug/performanceProfiler.js";
+import CanvasXIndexManager from "../../rendering/canvas2d/canvasXIndexManager.js";
+import { getMarkData } from "../../rendering/immediate/markData.js";
+import { getPackedMarkData } from "../../rendering/webgpu/webGpuMarkData.js";
+import PlacementSource from "../../view/layout/placementSource.js";
 import { getSpecErrorLocation } from "../../utils/specError.js";
 import { getRequiredScaleResolution } from "../../scales/scaleResolutionTestUtils.js";
 import { formats } from "vega-loader";
@@ -130,6 +135,99 @@ test("worker collects sorted locus marks within facets across input files", asyn
     ]);
     expect(Array.from(filtered.getFacetRows(["A"]))).toEqual([]);
     expect(Array.from(filtered.getFacetRows(["B"]))).toHaveLength(2);
+});
+
+test("worker ranges follow facet order in Canvas and reordered WebGPU placements", async () => {
+    // Split each facet across files in reverse order. A long first interval
+    // must still be a candidate when the viewport is near the middle.
+    vi.stubGlobal("fetch", async (/** @type {string} */ url) =>
+        Response.json(
+            ["A", "B"].flatMap((group) =>
+                Array.from({ length: 512 }, (_, i) => {
+                    const start = i + (url.endsWith("a.json") ? 512 : 0);
+                    return {
+                        group,
+                        start,
+                        end: start === 0 && group === "A" ? 600 : start + 1,
+                    };
+                })
+            )
+        )
+    );
+    const { view, reportError } = await launch({
+        execution: "worker",
+        data: { url: ["a.json", "b.json"] },
+        params: [{ name: "shortOnly", value: false }],
+        transform: [
+            {
+                type: "filter",
+                expr: "!shortOnly || datum.end - datum.start === 1",
+            },
+        ],
+        facet: { field: "group" },
+        spec: {
+            name: "spans",
+            mark: "rect",
+            encoding: {
+                x: {
+                    field: "start",
+                    type: "quantitative",
+                    buildIndex: true,
+                    scale: {
+                        domain: [400, 410],
+                        zoom: { extent: [0, 1024] },
+                        zero: false,
+                        nice: false,
+                    },
+                },
+                x2: { field: "end" },
+            },
+        },
+    });
+    expect(reportError).not.toHaveBeenCalled();
+    const { mark } = /** @type {import("../../view/unitView.js").default} */ (
+        view.getDescendants().find((v) => v.name === "spans")
+    );
+    const profiler = startPerformanceProfiler();
+    onTestFinished(() => {
+        Reflect.deleteProperty(
+            globalThis,
+            Symbol.for("genome-spy.performance-profiler")
+        );
+    });
+    const canvas = new CanvasXIndexManager();
+    const target = /** @type {[number,number]} */ ([0, 0]);
+    expect(canvas.prepare(mark)).toBe(true);
+    for (const id of ["A", "B"]) {
+        expect(canvas.query(getMarkData(mark, { facetId: [id] }), target)).toBe(
+            true
+        );
+        // The viewport includes one span of guard space on either side.
+        expect(target).toEqual([id === "A" ? 0 : 384, 448]);
+    }
+    const source = new PlacementSource();
+    source.replaceTopology([["B"], ["A"]], new Float32Array(8));
+    const { placementRanges } = getPackedMarkData(mark, source);
+    expect(placementRanges[0].xIndex(390, 420)).toEqual([384, 448]);
+    expect(placementRanges[1].xIndex(390, 420)).toEqual([1024, 1472]);
+    // Candidate parity alone would also pass if the host rebuilt the bins.
+    const { countTotals } = profiler.snapshot();
+    expect(countTotals.canvasXIndexBuilds).toBeUndefined();
+    expect(countTotals.webgpuXIndexBuilds).toBeUndefined();
+
+    view.paramRuntime.setValue("shortOnly", true);
+    await vi.waitFor(() =>
+        expect(getMarkData(mark, { facetId: ["A"] })).toHaveLength(1023)
+    );
+    expect(canvas.prepare(mark)).toBe(true);
+    canvas.query(getMarkData(mark, { facetId: ["A"] }), target);
+    expect(target).toEqual([383, 447]);
+
+    // The recipe is fixed. A wider extent needs different bins on the host.
+    const resolution = mark.unitView.getEncodingScaleResolution("x");
+    vi.spyOn(resolution, "zoomExtent", "get").mockReturnValue([0, 4096]);
+    const changed = getPackedMarkData(mark, source);
+    expect(changed.placementRanges[0].xIndex(390, 420)).toEqual([384, 512]);
 });
 
 test("worker domains follow facet and file order and leave large unions local", async () => {

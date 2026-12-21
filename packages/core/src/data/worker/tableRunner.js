@@ -154,8 +154,8 @@ export function createTableProcessor() {
     let base;
     let returnSelection = false;
 
-    /** @type {import("./region.js").Region["domains"]} */
-    let fields;
+    /** @type {import("./region.js").Region["requests"]} */
+    let outputs;
 
     /** @type {BlockRequest[]} */
     const requests = [];
@@ -213,7 +213,7 @@ export function createTableProcessor() {
             return { outcome: { selections }, transfer };
         }
 
-        const { pack, transfer, domains } = createTablePacker();
+        const { pack, transfer, domains, indexes } = createTablePacker();
 
         /** @type {import("../columnar/deferredWork.js").ExportResult[]} */
         const results = exports.map((result, i) => {
@@ -223,10 +223,10 @@ export function createTableProcessor() {
             if (request.accepted[slot] === workerRevision)
                 return { status: "unchanged", workerRevision };
 
-            const packed = pack(table, fields?.[slot]);
+            const packed = pack(table, outputs?.[slot]);
             return { status: "ready", table: packed, workerRevision };
         });
-        return { outcome: results, transfer, domains };
+        return { outcome: results, transfer, domains, indexes };
     }
 
     /** @param {TableMessage} message */
@@ -237,7 +237,7 @@ export function createTableProcessor() {
         // recover when parameters or input tables change on the next job.
         if (data.recipe) {
             const { steps } = data.recipe;
-            fields = data.recipe.domains;
+            outputs = data.recipe.requests;
             // Export slot zero means the reader owns the input. The host
             // cannot reconstruct a filtered table from indices alone.
             returnSelection =

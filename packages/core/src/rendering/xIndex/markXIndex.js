@@ -1,7 +1,12 @@
 import { isMarkClamped } from "../../marks/markUtils.js";
 import { isContinuous } from "vega-scale";
 import { getEncoderDataAccessor } from "../../encoder/encoder.js";
-import { createBinningRangeIndexer } from "../../utils/binnedIndex.js";
+import {
+    createRowIndexer,
+    preparedIndexes,
+} from "../../data/columnarXIndex.js";
+import { finiteNumber } from "../../encoder/accessor.js";
+import { createBinnedLookup } from "../../utils/binnedIndex.js";
 import forEachInBatch from "../../utils/forEachInBatch.js";
 
 /**
@@ -17,7 +22,7 @@ export function buildMarkXIndex(spec, data, start = 0, end = data.length) {
     if (start === end) {
         return undefined;
     }
-    const indexer = createMarkXIndexer(
+    const indexer = createRowIndexer(
         end - start,
         spec.indexDomain,
         spec.xAccessor,
@@ -28,16 +33,42 @@ export function buildMarkXIndex(spec, data, start = 0, end = data.length) {
 }
 
 /**
- * Builds the same bins for row arrays and ordered column selections.
- * @template T
- * @param {number} count
- * @param {[number, number]} domain
- * @param {(datum: T) => number} x
- * @param {(datum: T) => number} [x2]
+ * The binner already rejects non-numbers and non-finite values. Only
+ * identity and finiteNumber have equivalent behavior on raw fields.
+ * @param {MarkXIndexSpec} spec
+ * @returns {import("../../data/columnarXIndex.js").IndexRequest | undefined}
  */
-export function createMarkXIndexer(count, domain, x, x2) {
-    const binCount = Math.min(256, Math.ceil(Math.sqrt(count)));
-    return createBinningRangeIndexer(binCount, domain, x, x2);
+export function rangeIndexRequest(spec) {
+    const x = spec.xAccessor.fieldBinding;
+    const x2 = spec.x2Accessor?.fieldBinding;
+    if (
+        !x ||
+        !x2 ||
+        x.field === x2.field ||
+        (x.normalize && x.normalize !== finiteNumber) ||
+        (x2.normalize && x2.normalize !== finiteNumber)
+    )
+        return;
+    return { x: x.field, x2: x2.field, domain: spec.indexDomain };
+}
+
+/**
+ * @param {MarkXIndexSpec} spec
+ * @param {import("../../data/columnarXIndex.js").Batch} batch
+ * @param {number} [offset]
+ */
+export function preparedMarkXIndex(spec, batch, offset) {
+    const index = preparedIndexes.get(batch);
+    if (!index) return;
+    const request = rangeIndexRequest(spec);
+    if (
+        request &&
+        index.x === request.x &&
+        index.x2 === request.x2 &&
+        index.domain[0] === request.domain[0] &&
+        index.domain[1] === request.domain[1]
+    )
+        return createBinnedLookup(index.bins, offset);
 }
 
 /**
