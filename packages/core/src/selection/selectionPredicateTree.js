@@ -1,8 +1,10 @@
-import { isGradientSelectionChannel } from "./selection.js";
-import { validateParameterName } from "../paramRuntime/paramUtils.js";
+import {
+    isGradientSelectionChannel,
+    isSelectionActive,
+} from "./selectionState.js";
+import { validateParameterName } from "../paramRuntime/parameterName.js";
 import { UNIQUE_ID_KEY } from "../data/columnar/kernels/identifierAllocator.js";
 import { field } from "../utils/field.js";
-import { isSelectionActive } from "./selection.js";
 import {
     resolveCategoryInput,
     testCategorySelection,
@@ -30,6 +32,31 @@ export function expandNamedPredicateCondition(condition, predicates) {
         throw new Error(`Unknown predicate "${name}" in unit view.`);
     }
     return { ...condition, test: predicates[name] };
+}
+
+/**
+ * Normalizes direct and structured selection conditions.
+ *
+ * @param {import("../spec/channel.js").ParameterPredicate | import("../spec/channel.js").TestPredicate} condition
+ * @returns {SelectionPredicateTree | undefined}
+ */
+export function normalizeSelectionPredicate(condition) {
+    if (!("param" in condition) && !("test" in condition)) {
+        return undefined;
+    }
+    return normalizeSelectionPredicateTree(condition);
+}
+
+/**
+ * Returns the names referenced by a normalized selection predicate.
+ *
+ * @param {import("../types/encoder.js").Predicate | undefined} predicate
+ * @returns {string[]}
+ */
+export function getSelectionPredicateParams(predicate) {
+    return predicate?.selection
+        ? getSelectionPredicateTreeParams(predicate.selection)
+        : [];
 }
 
 /**

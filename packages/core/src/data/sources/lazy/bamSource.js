@@ -1,4 +1,4 @@
-import { withoutExprRef } from "../../../paramRuntime/paramUtils.js";
+import { withoutExprRef } from "../../../paramRuntime/exprRef.js";
 import { bamMetadata } from "../sourceMetadata.js";
 import { createBamReader, recordFields } from "./bamWindow.js";
 import { registerBuiltInLazyDataSource } from "./lazyDataSourceRegistry.js";

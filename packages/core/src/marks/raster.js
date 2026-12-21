@@ -6,10 +6,12 @@ import {
     readRasterTileData,
 } from "../data/rasterTile.js";
 import { UNIQUE_ID_KEY } from "../data/columnar/kernels/identifierAllocator.js";
-import { isFieldDef, isValueDef } from "../encoder/encoder.js";
+import { isFieldDef, isValueDef } from "../encoder/channelDef.js";
 import { supportsGridCoordinates } from "../scales/scaleRules.js";
-import { getSelectionPredicateParams } from "../selection/selection.js";
-import { selectionPredicateLeaves } from "../selection/selectionPredicateTree.js";
+import {
+    getSelectionPredicateParams,
+    selectionPredicateLeaves,
+} from "../selection/selectionPredicateTree.js";
 import { getCachedOrCall } from "../utils/propertyCacher.js";
 import ViewError from "../view/viewError.js";
 import {

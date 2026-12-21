@@ -11,6 +11,8 @@ import { getProjectedTextExtent } from "../fonts/textMetrics.js";
 import { hasEffectiveGroupingGaps } from "../genome/indexGapMapping.js";
 import { GAP_PEER } from "../marks/markUtils.js";
 
+export { getExternalAxisOverhang } from "./gridView/legendLayout.js";
+
 const CHROM_LAYER_NAME = "chromosome_ticks_and_labels";
 const LABELS_LAYER_NAME = "labels_main";
 const TICKS_AND_LABELS_LAYER_NAME = "ticks_and_labels";
@@ -99,24 +101,6 @@ function getAxisGeometry(axisProps) {
         anchor,
         offsetDirection,
     };
-}
-
-/**
- * Returns the horizontal or vertical space reserved by an outside axis.
- * Inside axes are drawn over the plot and therefore reserve no external space.
- *
- * @param {AxisView | undefined} axisView
- * @returns {number}
- */
-export function getExternalAxisOverhang(axisView) {
-    if (!axisView || axisView.axisProps.placement === "inside") {
-        return 0;
-    }
-
-    return Math.max(
-        axisView.getPerpendicularSize() + (axisView.axisProps.offset ?? 0),
-        0
-    );
 }
 
 /**

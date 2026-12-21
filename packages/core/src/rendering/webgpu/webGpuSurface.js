@@ -3,7 +3,7 @@ import { createRenderer } from "@genome-spy/webgpu-renderer";
 import {
     isPrimaryPositionalChannel,
     positionalChannels,
-} from "../../encoder/encoder.js";
+} from "../../encoder/channels.js";
 import {
     getWebGpuCategorySelectionBinding,
     getWebGpuChannelResolution,

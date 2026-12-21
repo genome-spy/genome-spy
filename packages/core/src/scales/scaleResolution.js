@@ -48,7 +48,7 @@ import {
     QUANTITATIVE,
 } from "./scaleResolutionConstants.js";
 
-import { getPrimaryChannel, isSecondaryChannel } from "../encoder/encoder.js";
+import { getPrimaryChannel, isSecondaryChannel } from "../encoder/channels.js";
 import { getCachedOrCall, invalidate } from "../utils/propertyCacher.js";
 import { resolveUrl } from "../utils/url.js";
 import { orderResolutionMembers } from "./resolutionMemberOrder.js";

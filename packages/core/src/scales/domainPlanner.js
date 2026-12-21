@@ -10,7 +10,8 @@ import {
     resolveConfiguredDomainValue,
 } from "./domainExpressions.js";
 import { getAccessorDomainKey, isScaleAccessor } from "../encoder/accessor.js";
-import { getEncoderAccessors, getPrimaryChannel } from "../encoder/encoder.js";
+import { getEncoderAccessors } from "../encoder/encoder.js";
+import { getPrimaryChannel } from "../encoder/channels.js";
 import {
     hasExplicitLocusUpperBound,
     isChromosomalLocusInterval,

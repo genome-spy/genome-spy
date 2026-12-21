@@ -1,5 +1,5 @@
 import { shallowArrayEquals } from "../../../utils/arrayUtils.js";
-import { isExprRef } from "../../../paramRuntime/paramUtils.js";
+import { isExprRef } from "../../../paramRuntime/exprRef.js";
 import { isContinuous } from "vega-scale";
 import ViewParamRuntime from "../../../paramRuntime/viewParamRuntime.js";
 import { toExternalIndexLikeInterval } from "../../../scales/indexLikeDomainUtils.js";

@@ -1,7 +1,7 @@
 import { inheritSpecOrigin } from "../utils/specOrigin.js";
 import Mark from "./mark.js";
 import { applyColorToPaintChannel } from "./markUtils.js";
-import { isChannelDefWithScale } from "../encoder/encoder.js";
+import { isChannelDefWithScale } from "../encoder/channelDef.js";
 import { fixRuleLikeEncoding } from "./ruleLikeEncoding.js";
 
 const HORIZONTAL = "horizontal";

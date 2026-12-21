@@ -12,7 +12,8 @@ import {
 import { attachViewLevelScaleProps } from "../scales/viewLevelScaleProps.js";
 import Animator from "../utils/animator.js";
 import LayerView from "./layerView.js";
-import { isMultiscaleSpec, normalizeMultiscaleSpec } from "./multiscale.js";
+import { normalizeMultiscaleSpec } from "./multiscale.js";
+import { isMultiscaleSpec } from "./viewSpecGuards.js";
 import { getPostScaleParams } from "./postScaleParams.js";
 import { renderToLayout } from "./testUtils.js";
 

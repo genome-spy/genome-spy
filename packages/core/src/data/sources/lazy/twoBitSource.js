@@ -1,4 +1,4 @@
-import { withoutExprRef } from "../../../paramRuntime/paramUtils.js";
+import { withoutExprRef } from "../../../paramRuntime/exprRef.js";
 import IntervalUrlSource from "./intervalUrlSource.js";
 import { registerBuiltInLazyDataSource } from "./lazyDataSourceRegistry.js";
 

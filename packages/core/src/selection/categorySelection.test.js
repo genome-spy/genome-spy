@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { scale } from "vega-scale";
+import { resolveCategoryInput } from "./categorySelection.js";
 import { createTestEmbed } from "../view/embedTestUtils.js";
 import Interaction from "../utils/interaction.js";
 import Point from "../view/layout/point.js";
@@ -238,6 +240,17 @@ test("expression helpers are reactive, scoped, detached semantic values", async 
             "selectionContains(null, 'color', 'A')"
         )()
     ).toThrow();
+});
+
+test("bin-ordinal scales select the original category field", () => {
+    // Vega classifies bin-ordinal as both discrete and discretizing.
+    const color = scale("bin-ordinal")();
+    const input = resolveCategoryInput(
+        { color: { field: "state", type: "ordinal" } },
+        "color",
+        () => color
+    );
+    expect(input.field).toBe("state");
 });
 
 test("categorical point selection rejects a continuous positional source", async () => {

@@ -1,12 +1,11 @@
 import { isString } from "vega-util";
+import { getPrimaryChannel, isSecondaryChannel } from "../encoder/channels.js";
 import {
     getChannelDefWithScale,
-    getPrimaryChannel,
     isExprDef,
     isFieldDef,
-    isSecondaryChannel,
     isValueDef,
-} from "../encoder/encoder.js";
+} from "../encoder/channelDef.js";
 import coalesce from "../utils/coalesce.js";
 
 import mergeObjects from "../utils/mergeObjects.js";

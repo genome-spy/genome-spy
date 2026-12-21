@@ -1,6 +1,9 @@
 import { createSelectionPredicate } from "../encoder/encoder.js";
-import { isSelectionActive, normalizeSelectionPredicate } from "./selection.js";
-import { getSelectionPredicateTreeParams } from "./selectionPredicateTree.js";
+import { isSelectionActive } from "./selectionState.js";
+import {
+    normalizeSelectionPredicate,
+    getSelectionPredicateTreeParams,
+} from "./selectionPredicateTree.js";
 
 /**
  * @typedef {"matching" | "nonmatching"} OrderPass

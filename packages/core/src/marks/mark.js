@@ -1,38 +1,40 @@
 import { isDiscrete } from "vega-scale";
 import { inheritSpecOrigin, cloneWithSpecOrigin } from "../utils/specOrigin.js";
-import createEncoders, {
-    createEncoder,
-    findChannelDefWithScale,
+import createEncoders, { createEncoder } from "../encoder/encoder.js";
+import {
     isChannelWithScale,
     isColorChannel,
-    isDatumDef,
     isDiscreteChannel,
+    isSecondaryChannel,
+    primaryPositionalChannels,
+    resolveSecondaryOffset,
+} from "../encoder/channels.js";
+import {
+    findChannelDefWithScale,
+    isDatumDef,
     isExprDef,
     isFieldDef,
     isNestedDiscreteOffsetDef,
-    isSecondaryChannel,
     isValueDef,
-    primaryPositionalChannels,
-    resolveSecondaryOffset,
-} from "../encoder/encoder.js";
+} from "../encoder/channelDef.js";
 import { createAccessor } from "../encoder/accessor.js";
 import { getCachedOrCall } from "../utils/propertyCacher.js";
 import { isScalar } from "../utils/variableTools.js";
-import { isExprRef } from "../paramRuntime/paramUtils.js";
+import { isExprRef } from "../paramRuntime/exprRef.js";
 import { UNIQUE_ID_KEY } from "../data/columnar/kernels/identifierAllocator.js";
 import { hasGroupingGaps } from "../genome/indexGapMapping.js";
 import { isIndexLikeDomainType } from "../scales/indexLikeDomainUtils.js";
 import { getConfiguredMarkDefaults } from "../config/markConfig.js";
 import { validatePositionalEndpointCoordinateSpaces } from "./markUtils.js";
-import { getSelectionPredicateParams } from "../selection/selection.js";
-import { normalizeOrderDefinition } from "../selection/order.js";
-import { createCategoryIndexer } from "../selection/categorySelection.js";
 import {
+    getSelectionPredicateParams,
     expandNamedPredicateCondition,
     getSelectionPredicateTreeParams,
     normalizeSelectionPredicateTree,
     selectionPredicateLeaves,
 } from "../selection/selectionPredicateTree.js";
+import { normalizeOrderDefinition } from "../selection/order.js";
+import { createCategoryIndexer } from "../selection/categorySelection.js";
 import { asArray } from "../utils/arrayUtils.js";
 import { isInChromeSubtree } from "../view/viewChrome.js";
 

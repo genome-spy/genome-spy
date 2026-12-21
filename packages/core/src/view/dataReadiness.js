@@ -1,21 +1,21 @@
 import ColumnarReadout from "../data/columnarReadout.js";
 import {
     areDataDependenciesReady,
+    getLazyBranch,
+    isLazyBranchReady,
+    isLazySource,
     iterateViewDataDependencies,
 } from "../data/dataReadiness.js";
 import UrlSource from "../data/sources/urlSource.js";
-import UnitView from "./unitView.js";
+import { isUnitSpec } from "./viewSpecGuards.js";
 
 /**
  * @typedef {import("../view/view.js").default} View
  * @typedef {import("../data/sources/dataSource.js").default} DataSource
  * @typedef {import("../data/dataReadout.js").DataReadout} DataReadout
- * @typedef {{readout: DataReadout, nodes: DataSource[]}} LazyBranch
- * @typedef {import("../data/sources/lazy/singleAxisLazySource.js").DataReadinessRequest} DataReadinessRequest
- * @typedef {DataSource & {
- *     isViewportReady: (request?: DataReadinessRequest) => boolean,
- *     ensureViewportData: (request?: DataReadinessRequest) => void
- * }} ViewportDataSource
+ * @typedef {import("../data/dataReadiness.js").LazyBranch} LazyBranch
+ * @typedef {import("../data/dataReadiness.js").DataReadinessRequest} DataReadinessRequest
+ * @typedef {import("../data/dataReadiness.js").ViewportDataSource} ViewportDataSource
  */
 
 /**
@@ -55,7 +55,7 @@ export function isSubtreeReady(subtreeRoot, readinessRequest, viewFilter) {
 
     const unitViews = subtreeRoot
         .getDescendants()
-        .filter((view) => view instanceof UnitView && shouldConsiderView(view));
+        .filter((view) => isUnitSpec(view.spec) && shouldConsiderView(view));
 
     if (unitViews.length === 0) {
         return subtreeRoot.isDataInitialized();
@@ -90,11 +90,6 @@ export function isSubtreeLazyReady(subtreeRoot, readinessRequest, viewFilter) {
     );
 }
 
-/** @param {DataSource} node @returns {node is ViewportDataSource} */
-function isLazySource(node) {
-    return "ensureViewportData" in node;
-}
-
 /**
  * @param {View} subtreeRoot
  * @param {(view: View) => boolean} [viewFilter]
@@ -105,35 +100,14 @@ function* iterateLazyBranches(subtreeRoot, viewFilter) {
     /** @type {View[]} */
     const views = [];
     subtreeRoot.visit((view) => {
-        if (view instanceof UnitView && shouldConsiderView(view))
-            views.push(view);
+        if (isUnitSpec(view.spec) && shouldConsiderView(view)) views.push(view);
     });
     for (const view of views) {
         const readout = view.getDataReadout();
         if (!readout) continue;
-        const nodes = Array.from(iterateViewDataDependencies(view));
-        if (
-            nodes.some(isLazySource) ||
-            (readout instanceof ColumnarReadout && readout.hasDeferredInput)
-        ) {
-            yield { readout, nodes };
-        }
+        const branch = getLazyBranch(view, readout);
+        if (branch) yield branch;
     }
-}
-
-/**
- * @param {LazyBranch} branch
- * @param {DataReadinessRequest | undefined} readinessRequest
- */
-function isLazyBranchReady({ readout, nodes }, readinessRequest) {
-    return (
-        readout.isPublicationReady() &&
-        nodes.every((node) => node.isDataReady()) &&
-        nodes.every(
-            (node) =>
-                !isLazySource(node) || node.isViewportReady(readinessRequest)
-        )
-    );
 }
 
 /**

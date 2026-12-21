@@ -14,7 +14,7 @@ import { readUrlFiles, loadResponse } from "./urlFiles.js";
 import {
     activateExprRefProps,
     withoutExprRef,
-} from "../../paramRuntime/paramUtils.js";
+} from "../../paramRuntime/exprRef.js";
 import { concatUrl, resolveUrl } from "../../utils/url.js";
 import {
     getUrlDescriptorExpressions,
@@ -269,10 +269,4 @@ export default class UrlSource extends DataSource {
     }
 }
 
-/**
- * @param {Partial<import("../../spec/data.js").Data>} data
- * @returns {data is import("../../spec/data.js").UrlData}
- */
-export function isUrlData(data) {
-    return "url" in data;
-}
+export { isUrlData } from "./dataUtils.js";

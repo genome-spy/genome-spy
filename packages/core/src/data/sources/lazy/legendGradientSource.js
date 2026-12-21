@@ -1,5 +1,5 @@
 import { shallowArrayEquals } from "../../../utils/arrayUtils.js";
-import { isExprRef } from "../../../paramRuntime/paramUtils.js";
+import { isExprRef } from "../../../paramRuntime/exprRef.js";
 import { DEFAULT_GRADIENT_TICK_COUNT } from "../../../config/defaults/legendDefaults.js";
 import {
     createNormalizedScale,

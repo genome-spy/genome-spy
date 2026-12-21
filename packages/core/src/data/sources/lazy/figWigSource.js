@@ -1,4 +1,4 @@
-import { withoutExprRef } from "../../../paramRuntime/paramUtils.js";
+import { withoutExprRef } from "../../../paramRuntime/exprRef.js";
 import { createFigWigReader } from "./figWigWindow.js";
 import { windowReaderHandles } from "./windowReader.js";
 import IntervalUrlSource from "./intervalUrlSource.js";

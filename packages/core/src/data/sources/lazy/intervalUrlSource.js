@@ -3,7 +3,7 @@ import { logError } from "../../../utils/errorPresentation.js";
 import {
     activateExprRefProps,
     withoutExprRef,
-} from "../../../paramRuntime/paramUtils.js";
+} from "../../../paramRuntime/exprRef.js";
 import { debounce } from "../../../utils/debounce.js";
 import {
     getUrlDescriptorExpressions,

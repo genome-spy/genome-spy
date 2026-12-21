@@ -31,7 +31,7 @@ import ViewError from "./viewError.js";
 import {
     activateExprRefProps,
     withoutExprRef,
-} from "../paramRuntime/paramUtils.js";
+} from "../paramRuntime/exprRef.js";
 
 /**
  * @typedef {"row" | "column"} FacetChannel

@@ -18,7 +18,7 @@ import {
 } from "../gl/columnarGeometryInput.js";
 
 import WebGLMark from "./webGlMark.js";
-import { isExprRef } from "../../../paramRuntime/paramUtils.js";
+import { isExprRef } from "../../../paramRuntime/exprRef.js";
 
 /** For GLSL uniforms */
 const alignments = {

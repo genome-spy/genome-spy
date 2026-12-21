@@ -1,5 +1,6 @@
-import InlineSource, { isInlineData } from "./inlineSource.js";
-import UrlSource, { isUrlData } from "./urlSource.js";
+import InlineSource from "./inlineSource.js";
+import UrlSource from "./urlSource.js";
+import { isInlineData, isUrlData } from "./dataUtils.js";
 import SequenceSource, { isSequenceGenerator } from "./sequenceSource.js";
 import { getSpecLocation } from "../../utils/specOrigin.js";
 import {

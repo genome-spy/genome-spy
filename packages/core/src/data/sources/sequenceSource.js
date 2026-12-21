@@ -1,7 +1,7 @@
 import {
     activateExprRefProps,
     withoutExprRef,
-} from "../../paramRuntime/paramUtils.js";
+} from "../../paramRuntime/exprRef.js";
 import { sequenceBlock } from "./sequence.js";
 import DataSource from "./dataSource.js";
 

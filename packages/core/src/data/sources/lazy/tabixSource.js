@@ -1,4 +1,4 @@
-import { withoutExprRef } from "../../../paramRuntime/paramUtils.js";
+import { withoutExprRef } from "../../../paramRuntime/exprRef.js";
 import { urlDescriptorKey } from "../urlDescriptor.js";
 import { createTabixReader, vcfFieldNames } from "./tabixWindow.js";
 import { isBuiltInReader } from "../../formats/builtInReader.js";

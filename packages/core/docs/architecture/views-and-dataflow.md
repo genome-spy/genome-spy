@@ -125,11 +125,14 @@ implement, bind, and test a columnar transform.
 - Visibility limits initialization to the required view tree and producer paths.
   Hidden producers remain active when visible consumers use their bound values.
   Other hidden branches are deferred.
-- `src/view/dataReadiness.js` checks accepted readouts and loader coverage. A
-  successful empty publication is ready. A pending lookup has no accepted
-  snapshot. Wholly eager branches are ignored by lazy-only waits. A lazy side
-  input still gates its eager primary's output. Waits clean up subscriptions
-  after success, failure, or cancellation.
+- `src/data/dataReadiness.js` checks publication and loader coverage for a
+  single branch. Viewport autoscaling checks each scale member directly.
+  A successful empty publication is ready. A pending lookup has no accepted
+  snapshot.
+- `src/view/dataReadiness.js` selects unit views in a subtree and manages
+  subscriptions until success, failure, or cancellation. Lazy-only waits skip
+  wholly eager branches but include deferred worker inputs and lazy side
+  inputs of eager primaries.
 - Scale finalization uses contribution readiness independently of
   effective-domain availability. A partial domain can support rendering and lazy
   requests before every contributor publishes. Loader failures are scoped to
@@ -400,8 +403,9 @@ sessions across child and gap surfaces.
   directly and need equivalent lifecycle wiring.
 - `src/data/flowInit.js` initializes encoders and semantic mark data after the
   view binding creates readouts. Renderer backends own resource lifetimes.
-- `src/genomeSpy/viewDataInit.js` centralizes visibility-triggered data
-  initialization and should run after visibility state changes.
+- `src/genomeSpy/viewDataInit.js` initializes visible views, creating the columnar
+  binding on first use. `src/genomeSpy/viewDataVisibility.js` tracks pending loads
+  and refreshes the existing binding after visibility changes.
 - `disposeSubtree` walks post-order, unregisters resolution members, and prunes
   dataflow branches.
 - `configureViewOpacity` runs in a separate post-resolution pass because dynamic

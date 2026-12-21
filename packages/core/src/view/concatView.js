@@ -20,7 +20,7 @@ import {
     getPrimaryChannel,
     getSecondaryChannel,
     isPositionalChannel,
-} from "../encoder/encoder.js";
+} from "../encoder/channels.js";
 
 /**
  * Creates a vertically or horizontally concatenated layout for children.

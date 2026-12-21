@@ -51,11 +51,13 @@ import GridChild, {
     createBackground,
     createBackgroundStroke,
 } from "@genome-spy/core/view/gridView/gridChild.js";
-import { getExternalAxisOverhang } from "@genome-spy/core/view/axisView.js";
 import { isAggregateSamplesSpec } from "./specGuards.js";
 import getViewAttributeInfo from "./viewAttributeInfoSource.js";
 import { translateAxisCoords } from "@genome-spy/core/view/gridView/gridView.js";
-import { arrangeLocalLegends } from "@genome-spy/core/view/gridView/legendLayout.js";
+import {
+    arrangeLocalLegends,
+    getExternalAxisOverhang,
+} from "@genome-spy/core/view/gridView/legendLayout.js";
 import { getLegendResolutionOwners } from "@genome-spy/core/view/gridView/legendCollection.js";
 import { isInsideLegend } from "@genome-spy/core/view/gridView/gridChildLegends.js";
 import Scrollbar from "@genome-spy/core/view/gridView/scrollbar.js";

@@ -1,24 +1,23 @@
-import GridView from "./gridView/gridView.js";
 import { isInChromeSubtree } from "./viewChrome.js";
 import { isHConcatSpec, isVConcatSpec } from "./viewSpecGuards.js";
 
-/**
- * Controller geometry stays in canvas coordinates. After a quarter turn,
- * local x increases upward and local y increases leftward.
- * @param {import("../spec/parameter.js").IntervalSelectionChannel} channel
- * @param {boolean} [rotated]
- */
-export function screenAxis(channel, rotated) {
-    return channel === (rotated ? "y" : "x") ? "x" : "y";
-}
+export { screenAxis, scaleFraction } from "../scales/scalePosition.js";
 
 /**
- * @param {"x" | "y"} axis
- * @param {number} fraction Distance from the left or top, in plot units.
- * @param {boolean} [rotated]
+ * GridView uses these projections during layout. Depend only on the geometry
+ * methods a view provides so projection code can also run without loading GridView.
+ *
+ * @typedef {import("./view.js").default & Partial<Pick<
+ *     import("./gridView/gridView.js").default,
+ *     "getAnnotationLayer" | "getTrackPlotGeometry"
+ * >>} ProjectionView
  */
-export function scaleFraction(axis, fraction, rotated) {
-    return axis === "x" && !rotated ? fraction : 1 - fraction;
+
+/** @param {import("./view.js").default} view */
+function isAnnotationLayer(view) {
+    /** @type {ProjectionView} */
+    const parent = view.layoutParent;
+    return parent?.getAnnotationLayer?.() === view;
 }
 
 /**
@@ -58,14 +57,7 @@ export function getScaleProjectionCoords(
         .filter(
             ({ view }) =>
                 !isInChromeSubtree(view) &&
-                !view
-                    .getLayoutAncestors()
-                    .some(
-                        (ancestor) =>
-                            ancestor.layoutParent instanceof GridView &&
-                            ancestor.layoutParent.getAnnotationLayer() ===
-                                ancestor
-                    ) &&
+                !view.getLayoutAncestors().some(isAnnotationLayer) &&
                 view.isVisible() &&
                 (!scopeView || view.getLayoutAncestors().includes(scopeView))
         )
@@ -104,9 +96,10 @@ export function getScaleProjectionCoords(
  * @returns {import("./layout/rectangle.js").default}
  */
 export function getRulerProjectionCoords(gridChild, channels, point) {
-    const { view } = gridChild;
+    /** @type {ProjectionView} */
+    const view = gridChild.view;
     const channel = channels[0];
-    return isRulerGapChannel(view, channels) && view instanceof GridView
+    return isRulerGapChannel(view, channels) && view.getTrackPlotGeometry
         ? (view.getTrackPlotGeometry(channel)?.content ?? view.coords)
         : gridChild.getProjectionCoords(channel, point);
 }

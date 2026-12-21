@@ -3,7 +3,7 @@ import { IntervalSelectionController } from "../gridView/intervalSelectionContro
 import Rectangle from "../layout/rectangle.js";
 import { tickFormat } from "../../scale/ticks.js";
 import { DEFAULT_GRADIENT_TICK_COUNT } from "../../config/defaults/legendDefaults.js";
-import { isExprRef } from "../../paramRuntime/paramUtils.js";
+import { isExprRef } from "../../paramRuntime/exprRef.js";
 
 /** @param {import("./legendBinding.js").LegendBinding} binding */
 export function gradientBrushLayers(binding) {

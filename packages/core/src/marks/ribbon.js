@@ -6,9 +6,9 @@ import {
 } from "./markUtils.js";
 import {
     getAttachmentChannel,
-    isValueDef,
     ribbonEndChannels,
-} from "../encoder/encoder.js";
+} from "../encoder/channels.js";
+import { isValueDef } from "../encoder/channelDef.js";
 import { inheritSpecOrigin } from "../utils/specOrigin.js";
 import ViewError from "../view/viewError.js";
 

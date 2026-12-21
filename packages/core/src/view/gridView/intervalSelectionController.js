@@ -3,7 +3,11 @@ import { clampRange } from "vega-util";
 import clamp from "../../utils/clamp.js";
 import { isIndexLikeDomainType } from "../../scales/indexLikeDomainUtils.js";
 import { createPrimitiveEventProxy } from "../../utils/interactionEvent.js";
-import { invertScalePosition } from "../../scales/scalePosition.js";
+import {
+    invertScalePosition,
+    screenAxis,
+    scaleFraction,
+} from "../../scales/scalePosition.js";
 import {
     asEventConfig,
     createEventPredicate,
@@ -11,8 +15,7 @@ import {
     validateEventType,
 } from "../../utils/interactionConfig.js";
 import { startPointerDrag } from "../../utils/pointerDrag.js";
-import { isExprRef } from "../../paramRuntime/paramUtils.js";
-import { screenAxis, scaleFraction } from "../scaleProjection.js";
+import { isExprRef } from "../../paramRuntime/exprRef.js";
 import Point from "../layout/point.js";
 import Rectangle from "../layout/rectangle.js";
 import {

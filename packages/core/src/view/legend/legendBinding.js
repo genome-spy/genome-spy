@@ -5,7 +5,7 @@ import {
 } from "../../selection/selection.js";
 import { updateCategorySelection } from "../../selection/categorySelection.js";
 import { createEventPredicate } from "../../utils/interactionConfig.js";
-import { isExprRef } from "../../paramRuntime/paramUtils.js";
+import { isExprRef } from "../../paramRuntime/exprRef.js";
 import { isInChromeSubtree } from "../viewChrome.js";
 import deepEqual from "../../utils/deepEqual.js";
 

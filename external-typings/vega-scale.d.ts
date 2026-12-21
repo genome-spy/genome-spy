@@ -12,6 +12,7 @@ type ColorInterpolator = Interpolator<Color>;
 
 declare module "vega-scale" {
     // TODO: Correct return type
+    export function scale(type: string): (() => any) | undefined;
     export function scale(
         type: string,
         scale: () => any,

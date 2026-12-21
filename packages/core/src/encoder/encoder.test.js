@@ -6,12 +6,14 @@ import {
     createEncoder,
     createConditionalBranches,
     createSimpleOrConditionalEncoder,
-    getDiscreteRange,
-    getDiscreteRangeMapper,
     getEncoderAccessors,
     getEncoderDataAccessor,
-    isNonMarkPropertyChannel,
 } from "./encoder.js";
+import {
+    getDiscreteRange,
+    getDiscreteRangeMapper,
+    isNonMarkPropertyChannel,
+} from "./channels.js";
 import { UNIQUE_ID_KEY } from "../data/columnar/kernels/identifierAllocator.js";
 import {
     createIntervalSelection,
