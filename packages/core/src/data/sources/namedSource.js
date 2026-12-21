@@ -63,8 +63,7 @@ export default class NamedSource extends DataSource {
         this.reset();
 
         if ("blocks" in data) {
-            for (const block of data.blocks)
-                this.acceptColumnBlock(file, block);
+            for (const block of data.blocks) this.publishBlock(file, block);
         } else {
             this.beginBatch(file);
             if (data.rows.length > 0) {

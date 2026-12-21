@@ -206,7 +206,7 @@ describe("TabixSource", () => {
         const source = context.dataFlow.dataSources.find(
             (source) => source instanceof TabixTsvSource
         );
-        await source.requestInterval([0, 200]);
+        await source.requestWindow([0, 200]);
         const unit = view
             .getDescendants()
             .find((view) => view.getDataReadout());
@@ -253,7 +253,7 @@ describe("TabixSource", () => {
         );
         const publications = captureSource(source);
 
-        await source.requestInterval([0, 100]);
+        await source.requestWindow([0, 100]);
 
         expect(indexUrlByUrl).toEqual(
             new Map([
@@ -295,7 +295,7 @@ describe("TabixSource", () => {
         );
         const publications = captureSource(source);
 
-        await source.requestInterval([0, 100]);
+        await source.requestWindow([0, 100]);
         expect(readSourceRows(publications)).toHaveLength(4);
         expect(publications.map(({ status }) => status)).toEqual([
             "pending",
@@ -310,7 +310,7 @@ describe("TabixSource", () => {
         });
 
         linesByUrl.clear();
-        await source.requestInterval([100, 200]);
+        await source.requestWindow([100, 200]);
         expect(readSourceRows(publications)).toEqual([]);
         expect(publications.map(({ status }) => status)).toEqual([
             "pending",
@@ -340,7 +340,7 @@ describe("TabixSource", () => {
         );
         const publications = captureSource(source);
 
-        await source.requestInterval([0, 100]);
+        await source.requestWindow([0, 100]);
 
         expect(readSourceRows(publications)).toEqual([
             {
@@ -376,7 +376,7 @@ describe("TabixSource", () => {
         );
         const publications = captureSource(source);
 
-        await source.requestInterval([0, 100]);
+        await source.requestWindow([0, 100]);
 
         expect(indexUrlByUrl).toEqual(
             new Map([
@@ -450,7 +450,7 @@ describe("TabixSource", () => {
         const source = context.dataFlow.dataSources.find(
             (source) => source instanceof TabixTsvSource
         );
-        await source.requestInterval([0, 100]);
+        await source.requestWindow([0, 100]);
 
         expect([...view.getDataReadout().getData()]).toMatchObject([
             {
@@ -495,7 +495,7 @@ describe("TabixSource", () => {
             /** @type {any} */ (view)
         );
 
-        await source.requestInterval([0, 100]);
+        await source.requestWindow([0, 100]);
 
         expect(openedUrls).toEqual([
             "variants/ovarian.vcf.gz",
@@ -531,7 +531,7 @@ describe("TabixSource", () => {
         );
         const publications = captureSource(source);
 
-        await source.requestInterval([0, 100]);
+        await source.requestWindow([0, 100]);
 
         expect(openedUrls).toEqual([]);
         expect(view.loadingStatuses.at(-1)).toEqual({ status: "complete" });

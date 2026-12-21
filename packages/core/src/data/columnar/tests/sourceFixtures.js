@@ -52,7 +52,7 @@ export function useWorker(source) {
     // resident storage with the full worker processor.
     const run = createReaderProcessor(
         (reply) => client.receive(structuredClone(reply)),
-        (reader, block, metadata) =>
+        (reader, [block], metadata) =>
             client.receive(
                 structuredClone({ reader, result: { ...metadata, block } })
             )

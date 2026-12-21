@@ -23,7 +23,7 @@ function prepareSide(side) {
  * Place one fixed region. Core owns the active request and latest demand.
  * @param {ReturnType<import("../columnar/graph.js").Graph["defer"]>} plan
  * @param {import("./region.js").Origins} origins
- * @param {{source?:import("./placement.js").DataSourceWithReader, workerFactory:()=>Worker, complete:(reply:Completion)=>void, report:(error:unknown)=>void, owner:View}} options
+ * @param {{source?:import("./placement.js").ReaderSource, workerFactory:()=>Worker, complete:(reply:Completion)=>void, report:(error:unknown)=>void, owner:View}} options
  */
 export function createTableClient(
     plan,
@@ -33,10 +33,14 @@ export function createTableClient(
     const recipe = workerRecipe(plan, origins);
     const reader =
         source &&
-        createReaderClient(source.windowReader, (message) =>
-            (worker ??= createWorker()).postMessage(message)
+        createReaderClient(
+            "windowReader" in source ? source.windowReader : undefined,
+            (message) => (worker ??= createWorker()).postMessage(message)
         );
-    if (source) source.windowReader = reader.instance;
+    if (source) {
+        if ("workerLoad" in source) source.workerLoad = reader.load;
+        else if (!source.useLocalReader) source.windowReader = reader.instance;
+    }
 
     /** @type {Request | undefined} */
     let sent;
@@ -60,6 +64,12 @@ export function createTableClient(
     /** @param {import("../columnar/deferredWork.js").Dispatch} job */
     function run({ start, accepted }) {
         const { input, parameters, sides } = start;
+        // Tile caches and custom readers can already own the final table.
+        // Cloning it could fail even though no worker transform needs it.
+        if (input.status === "ready" && !recipe.steps.length) {
+            queueMicrotask(() => finish({ request: start, outcome: [input] }));
+            return;
+        }
         const changed = input !== sent?.input;
         try {
             worker ??= createWorker();
@@ -77,7 +87,7 @@ export function createTableClient(
                     changed && input.status === "ready"
                         ? prepareTable(input.table)
                         : undefined,
-                windowId:
+                residentId:
                     changed && input.status === "resident"
                         ? input.id
                         : undefined,

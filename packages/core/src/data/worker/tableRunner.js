@@ -5,6 +5,7 @@ import {
     createCollect,
     createCoverage,
     createFilter,
+    createFlatten,
     createFlattenCigar,
     createFlattenSequence,
     createFormula,
@@ -42,6 +43,8 @@ function buildTableRunner(recipe, initial) {
                 return createCollect(spec);
             case "coverage":
                 return createCoverage(spec);
+            case "flatten":
+                return createFlatten(spec);
             case "flattenCigar":
                 return createFlattenCigar(spec);
             case "flattenSequence":
@@ -85,7 +88,7 @@ function buildTableRunner(recipe, initial) {
  * @typedef {object} TableInput
  * @property {import("./region.js").Region} [recipe]
  * @property {Table} [table]
- * @property {number} [windowId] Accepted reader request supplying a changed input.
+ * @property {number} [residentId] Accepted reader request supplying a changed input.
  * @property {(import("../columnar/graph.js").SourceUpdate | undefined)[]} sides
  * @property {ReadonlyMap<number, unknown>} parameterUpdates Changed slots since the last dispatch.
  * @property {readonly number[]} outputIndices Active slots in collector order.

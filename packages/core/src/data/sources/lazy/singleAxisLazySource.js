@@ -206,7 +206,7 @@ export default class SingleAxisLazySource extends DataSource {
             );
             return;
         } else {
-            this.acceptColumnBlock(file, data);
+            this.publishBlock(file, data);
         }
 
         this.completeWindow(metadata);

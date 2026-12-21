@@ -353,7 +353,7 @@ ExperimentLazySource.prototype.publishData = function(chunks,domain) {
                                 s.label === "figWigSource" ||
                                 s.label === "bigWigSource"
                         );
-                    await source.requestInterval(
+                    await source.requestWindow(
                         source.scaleResolution.getDomain()
                     );
                 });

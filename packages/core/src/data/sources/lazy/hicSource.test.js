@@ -1,3 +1,4 @@
+import { workerFixture } from "../../columnar/tests/sourceFixtures.js";
 import { HicFile } from "@gmod/hic";
 import { afterEach, expect, test, vi } from "vitest";
 import GenomeStore from "../../../genome/genomeStore.js";
@@ -15,7 +16,10 @@ import { matchHicContigs, planHicWindow } from "./hicTiles.js";
 /** @typedef {import("../../../spec/root.js").RootSpec} RootSpec */
 /** @typedef {import("./hicTiles.js").HicRasterTile} HicRasterTile */
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+});
 
 const chromosomes = [
     { index: 0, name: "All", size: 1 },
@@ -57,8 +61,9 @@ function contacts(x, y, count) {
 async function open(spec, contigs) {
     const genomeStore = new GenomeStore(".");
     await genomeStore.initialize({ name: "hicTest", contigs });
+    const worker = workerFixture();
     const { view } = await createHeadlessEngine(spec, {
-        contextOptions: { genomeStore },
+        contextOptions: { genomeStore, dataflowWorkerFactory: worker.factory },
     });
     renderToLayout(view, Rectangle.create(0, 0, 100, 100));
     const unit = view
@@ -73,6 +78,7 @@ async function open(spec, contigs) {
     return {
         view,
         source: hic,
+        worker,
         scale: unit.getScaleResolution("x"),
         ready: () =>
             awaitSubtreeLazyReady(
@@ -88,138 +94,159 @@ async function open(spec, contigs) {
     };
 }
 
-test("a rectangular .hic view keeps assembly axes, terminal bins, and normalized missing values", async () => {
-    const readMatrix = mockMetadata(chromosomes, [5]);
-    const read = vi
-        .spyOn(HicFile.prototype, "getContactRecords")
-        .mockImplementation(async (normalization, column, row, binSize) => ({
-            records: contacts(
-                column.start / binSize,
-                row.start / binSize,
-                normalization === "KR" ? 7 : 21
-            ),
-            appliedNormalization:
-                normalization === "SCALE" ? "NONE" : normalization,
-        }));
-    vi.spyOn(HicFile.prototype, "getNormalizationVector").mockImplementation(
-        async (_normalization, chr) =>
-            /** @type {any} */ ({
-                getValues: (
-                    /** @type {number} */ start,
-                    /** @type {number} */ end
-                ) =>
-                    Promise.resolve(
-                        Float64Array.from({ length: end - start }, (_, i) =>
-                            chr === "2" && i + start === 1 ? NaN : 1
-                        )
+test.each(/** @type {const} */ (["main", "worker"]))(
+    "a rectangular %s .hic view keeps assembly axes, terminal bins, and normalized missing values",
+    async (execution) => {
+        const readMatrix = mockMetadata(chromosomes, [5]);
+        const read = vi
+            .spyOn(HicFile.prototype, "getContactRecords")
+            .mockImplementation(
+                async (normalization, column, row, binSize) => ({
+                    records: contacts(
+                        column.start / binSize,
+                        row.start / binSize,
+                        normalization === "KR" ? 7 : 21
                     ),
-            })
-    );
-    const { view, source, scale, ready, data } = await open(
-        {
-            name: "contacts",
-            params: [{ name: "normalization", value: "KR" }],
-            data: {
-                lazy: {
-                    type: "hic",
-                    metadataParam: "matrix",
-                    url: "https://example.org/test.hic",
-                    normalization: { expr: "normalization" },
-                    debounce: 0,
-                },
-            },
-            mark: "raster",
-            encoding: {
-                x: {
-                    dimension: "column",
-                    type: "locus",
-                    scale: { domain: [0, 12], zoom: true },
-                },
-                y: {
-                    dimension: "row",
-                    type: "locus",
-                    scale: { domain: [13, 26] },
-                },
-                color: { field: "value", type: "quantitative" },
-            },
-        },
-        [
-            { name: "chr1", size: 13 },
-            { name: "chr2", size: 14 },
-        ]
-    );
-    try {
-        await vi.waitFor(() => expect(source.isViewportReady()).toBe(true));
-        expect(read).toHaveBeenCalledWith(
-            "KR",
-            { chr: "1", start: 10, end: 13 },
-            { chr: "2", start: 0, end: 10 },
-            5,
-            expect.objectContaining({ bothOrientations: true })
+                    appliedNormalization:
+                        normalization === "SCALE" ? "NONE" : normalization,
+                })
+            );
+        vi.spyOn(
+            HicFile.prototype,
+            "getNormalizationVector"
+        ).mockImplementation(
+            async (_normalization, chr) =>
+                /** @type {any} */ ({
+                    getValues: (
+                        /** @type {number} */ start,
+                        /** @type {number} */ end
+                    ) =>
+                        Promise.resolve(
+                            Float64Array.from(
+                                { length: end - start },
+                                (_, i) =>
+                                    chr === "2" && i + start === 1 ? NaN : 1
+                            )
+                        ),
+                })
         );
-        const matrix = () => source.paramRuntime.getValue("matrix");
-        expect(matrix()).toEqual({
-            binSize: 5,
-            normalization: "KR",
-            tileCount: 4,
-            cellCount: 9,
-        });
-        const tiles = data();
-        expect(tiles).toHaveLength(4);
-        expect(
-            tiles.find(
-                (tile) =>
-                    tile.dimensions.column.origin === 10 &&
-                    tile.dimensions.row.origin === 13
-            )
-        ).toMatchObject({
-            binSize: 5,
-            dimensions: {
-                column: { origin: 10, step: 3, count: 1 },
-                row: { origin: 13, step: 5, count: 2 },
+        const { view, source, scale, ready, data, worker } = await open(
+            {
+                name: "contacts",
+                execution,
+                params: [{ name: "normalization", value: "KR" }],
+                data: {
+                    lazy: {
+                        type: "hic",
+                        metadataParam: "matrix",
+                        url: "https://example.org/test.hic",
+                        normalization: { expr: "normalization" },
+                        debounce: 0,
+                    },
+                },
+                mark: "raster",
+                encoding: {
+                    x: {
+                        dimension: "column",
+                        type: "locus",
+                        scale: { domain: [0, 12], zoom: true },
+                    },
+                    y: {
+                        dimension: "row",
+                        type: "locus",
+                        scale: { domain: [13, 26] },
+                    },
+                    color: { field: "value", type: "quantitative" },
+                },
             },
-            fields: { value: Float32Array.of(7, NaN) },
-        });
-        expect(tiles[0].fields.value).toEqual(Float32Array.of(7, 0, NaN, NaN));
-
-        source.paramRuntime.setValue("normalization", "SCALE");
-        await source.paramRuntime.whenPropagated();
-        await expect(ready()).rejects.toThrow(
-            'normalization "SCALE" is unavailable'
+            [
+                { name: "chr1", size: 13 },
+                { name: "chr2", size: 14 },
+            ]
         );
+        try {
+            await vi.waitFor(() => expect(source.isViewportReady()).toBe(true));
+            expect(read).toHaveBeenCalledWith(
+                "KR",
+                { chr: "1", start: 10, end: 13 },
+                { chr: "2", start: 0, end: 10 },
+                5,
+                expect.objectContaining({ bothOrientations: true })
+            );
+            const matrix = () => source.paramRuntime.getValue("matrix");
+            expect(matrix()).toEqual({
+                binSize: 5,
+                normalization: "KR",
+                tileCount: 4,
+                cellCount: 9,
+            });
+            expect(worker.factory).toHaveBeenCalledTimes(
+                execution === "worker" ? 1 : 0
+            );
+            const tiles = data();
+            expect(tiles).toHaveLength(4);
+            expect(
+                tiles.find(
+                    (tile) =>
+                        tile.dimensions.column.origin === 10 &&
+                        tile.dimensions.row.origin === 13
+                )
+            ).toMatchObject({
+                binSize: 5,
+                dimensions: {
+                    column: { origin: 10, step: 3, count: 1 },
+                    row: { origin: 13, step: 5, count: 2 },
+                },
+                fields: { value: Float32Array.of(7, NaN) },
+            });
+            expect(tiles[0].fields.value).toEqual(
+                Float32Array.of(7, 0, NaN, NaN)
+            );
 
-        expect(matrix().normalization).toBe("KR");
+            source.paramRuntime.setValue("normalization", "SCALE");
+            await source.paramRuntime.whenPropagated();
+            await expect(ready()).rejects.toThrow(
+                'normalization "SCALE" is unavailable'
+            );
 
-        // A host can request an export as soon as the corrected param settles.
-        source.paramRuntime.setValue("normalization", "NONE");
-        await source.paramRuntime.whenPropagated();
-        await ready();
-        expect(data()[0].fields.value).toEqual(Float32Array.of(21, 0, 0, 0));
-        expect(matrix().normalization).toBe("NONE");
+            expect(matrix().normalization).toBe("KR");
 
-        read.mockClear();
-        source.paramRuntime.setValue("normalization", "KR");
-        await vi.waitFor(() => expect(data()).toEqual(tiles));
-        expect(read).not.toHaveBeenCalled();
+            // A host can request an export as soon as the corrected param settles.
+            source.paramRuntime.setValue("normalization", "NONE");
+            await source.paramRuntime.whenPropagated();
+            await ready();
+            expect(data()[0].fields.value).toEqual(
+                Float32Array.of(21, 0, 0, 0)
+            );
+            expect(matrix().normalization).toBe("NONE");
 
-        // Moving to an absent chromosome pair clears previously shown tiles.
-        readMatrix.mockResolvedValue(undefined);
-        read.mockClear();
-        await scale.zoomTo([13, 26], 0);
-        await vi.waitFor(() => expect(source.isViewportReady()).toBe(true));
-        expect(data()).toEqual([]);
-        expect(matrix()).toMatchObject({ tileCount: 0, cellCount: 0 });
-        expect(read).not.toHaveBeenCalled();
+            read.mockClear();
+            source.paramRuntime.setValue("normalization", "KR");
+            await vi.waitFor(() => expect(data()).toEqual(tiles));
+            expect(read).not.toHaveBeenCalled();
 
-        await scale.zoomTo([0, 12], 0);
-        await vi.waitFor(() => expect(source.isViewportReady()).toBe(true));
-        expect(data()).toEqual(tiles);
-        expect(matrix()).toMatchObject({ tileCount: 4, normalization: "KR" });
-        expect(read).not.toHaveBeenCalled();
-    } finally {
-        view.disposeSubtree();
+            // Moving to an absent chromosome pair clears previously shown tiles.
+            readMatrix.mockResolvedValue(undefined);
+            read.mockClear();
+            await scale.zoomTo([13, 26], 0);
+            await vi.waitFor(() => expect(source.isViewportReady()).toBe(true));
+            expect(data()).toEqual([]);
+            expect(matrix()).toMatchObject({ tileCount: 0, cellCount: 0 });
+            expect(read).not.toHaveBeenCalled();
+
+            await scale.zoomTo([0, 12], 0);
+            await vi.waitFor(() => expect(source.isViewportReady()).toBe(true));
+            expect(data()).toEqual(tiles);
+            expect(matrix()).toMatchObject({
+                tileCount: 4,
+                normalization: "KR",
+            });
+            expect(read).not.toHaveBeenCalled();
+        } finally {
+            view.disposeSubtree();
+        }
     }
-});
+);
 
 test("an existing chromosome pair reports its available bin sizes when the chosen level is missing", async () => {
     const contigs = [

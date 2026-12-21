@@ -604,7 +604,7 @@ it.each(["value", "missing"])(
                 : expect(wait).resolves.toBeUndefined();
 
         // Collector completion precedes transaction-end scale processing.
-        await source.requestInterval([0, 10]);
+        await source.requestWindow([0, 10]);
         await outcome;
         expect(
             context.dataFlow.loadingStatusRegistry.getSource(source)

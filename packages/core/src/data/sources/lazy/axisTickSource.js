@@ -219,12 +219,4 @@ function mergeExtraValues(ticks, extraValues) {
     return Array.from(merged).sort((a, b) => a - b);
 }
 
-/**
- * @param {import("../../../spec/data.js").LazyDataParams} params
- * @returns {params is import("../../../spec/data.js").AxisTicksData}
- */
-function isAxisTickSource(params) {
-    return params?.type == "axisTicks";
-}
-
-registerBuiltInLazyDataSource(isAxisTickSource, AxisTickSource);
+registerBuiltInLazyDataSource("axisTicks", AxisTickSource);

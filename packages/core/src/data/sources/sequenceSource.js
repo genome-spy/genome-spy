@@ -2,6 +2,7 @@ import {
     activateExprRefProps,
     withoutExprRef,
 } from "../../paramRuntime/paramUtils.js";
+import { sequenceBlock } from "./sequence.js";
 import DataSource from "./dataSource.js";
 
 /**
@@ -13,50 +14,71 @@ export function isSequenceGenerator(data) {
 }
 
 export default class SequenceSource extends DataSource {
+    /** @type {import("../worker/readerClient.js").WorkerLoad} */
+    workerLoad;
+
+    #controller = new AbortController();
+
     /**
-     *
      * @param {import("../../spec/data.js").SequenceGenerator} params
      * @param {import("../../view/view.js").default} view
      */
     constructor(params, view) {
         super(view);
+        this.registerDisposer(() => this.#controller.abort());
 
         this.sequence = activateExprRefProps(
             view.paramRuntime,
             params.sequence,
-            () => this.loadSynchronously(),
+            () => (this.workerLoad ? this.load() : this.loadSynchronously()),
             (disposer) => this.registerDisposer(disposer)
         );
 
-        if (!("start" in this.sequence)) {
+        if (!("start" in this.sequence))
             throw new Error("'start' is missing from sequence parameters!");
-        }
-        if (!("stop" in this.sequence)) {
+        if (!("stop" in this.sequence))
             throw new Error("'stop' is missing from sequence parameters!");
-        }
     }
 
     get label() {
         return "sequenceSource";
     }
 
-    loadSynchronously() {
+    #bounds() {
         const as = withoutExprRef(this.sequence.as) ?? "data";
         const start = withoutExprRef(this.sequence.start) ?? 0;
         const step = withoutExprRef(this.sequence.step) ?? 1;
         const stop = withoutExprRef(this.sequence.stop);
 
+        return { as, start, step, stop };
+    }
+
+    loadSynchronously() {
+        const block = sequenceBlock(this.#bounds());
         this.reset();
-        this.beginBatch({ type: "file" });
-
-        for (let x = start; x < stop; x += step) {
-            this.appendRow({ [as]: x });
-        }
-
+        this.publishBlock(block.file, block);
         this.complete();
     }
 
     async load() {
-        this.loadSynchronously();
+        if (!this.workerLoad) return this.loadSynchronously();
+        this.#controller.abort();
+        this.#controller = new AbortController();
+        const { signal } = this.#controller;
+        this.reset();
+
+        let result;
+        try {
+            result = await this.workerLoad(
+                { type: "sequence", sequence: this.#bounds() },
+                signal
+            );
+        } catch (error) {
+            if (!signal.aborted) this.complete(false, error);
+            return;
+        }
+        if (signal.aborted) return;
+        const residentId = result.block.accept();
+        this.complete(true, undefined, undefined, undefined, residentId);
     }
 }

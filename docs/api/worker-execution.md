@@ -100,25 +100,39 @@ through the main thread.
 
 ### Data sources
 
-**BAM, BigBed, BigWig, and FigWig** readers can run in a worker even without
-transforms. The main thread chooses the genomic window. The worker opens the
-files, reads the window, and runs any transforms. It also decompresses BAM
-alignments.
+Set `"execution": "worker"` on the view that defines the data source. These
+sources can use a worker even without transforms.
 
-BigBed and BigWig URL arrays and templates use one worker per source. Each
-BigWig file can use its own zoom level. FigWig caches bins across windows.
+- **Sequences** generate values in the worker. Use finite bounds and a positive
+  step. The sequence must fit in memory. For a large sequence, put filters or
+  summaries in the same worker to reduce the data sent back.
+- **URL data** uses a worker for built-in formats, including CSV, TSV, JSON,
+  BED, Arrow and Parquet. The main thread resolves URLs and reads URL lists.
+  Register custom formats after importing Core and before creating views. Custom
+  readers, including replacements for built-in formats, load data on the main
+  thread. Supported transforms still run in the worker.
+- **BAM, BigBed, BigWig, FigWig, Tabix TSV, GFF3 and VCF** read genomic windows
+  in the worker. The main thread chooses the window. A source with multiple
+  files uses one worker. For GFF3, start with `flatten` to access individual
+  features.
+- **Hi-C and HiGlass** fetch and decode missing tiles in the worker. The main
+  thread caches the tiles and assembles the visible matrix. Worker transforms on
+  a matrix require sending those tiles back to the worker.
 
-**Other sources** load on the main thread. To offload their processing, request
-a worker on a view with at least one explicit transform.
+Separate worker views load identical URLs independently. To share the data,
+define it once on a common parent and let child layers inherit it.
+
+Other sources load on the main thread. To offload their processing, request a
+worker on a view with at least one explicit supported transform.
 
 ### Transforms
 
-| Task                        | Supported transforms                                                                          |
-| --------------------------- | --------------------------------------------------------------------------------------------- |
-| Filter rows                 | `filter` with an expression or interval selection                                             |
-| Calculate and summarize     | `formula`, `bin`, `aggregate`, `stack`, `window`                                              |
-| Organize and combine tables | `collect`, `project`, `branch`, `publish`, `lookup` against a direct source or the same table |
-| Process alignments          | `pileup`, `coverage`, `flattenCigar`, `flattenSequence`, `alignmentMismatches`                |
+| Task                        | Supported transforms                                                                                     |
+| --------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Filter rows                 | `filter` with an expression or interval selection                                                        |
+| Calculate and summarize     | `formula`, `bin`, `aggregate`, `stack`, `window`                                                         |
+| Organize and combine tables | `collect`, `project`, `flatten`, `branch`, `publish`, `lookup` against a direct source or the same table |
+| Process alignments          | `pileup`, `coverage`, `flattenCigar`, `flattenSequence`, `alignmentMismatches`                           |
 
 GenomeSpy reports an error if a worker factory is missing or a transform cannot
 run where requested.

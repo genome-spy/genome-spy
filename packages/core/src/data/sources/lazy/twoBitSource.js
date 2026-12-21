@@ -72,12 +72,4 @@ async function loadTwoBitModules() {
     return { TwoBitFile, RemoteFileWithRangeCache };
 }
 
-/**
- * @param {import("../../../spec/data.js").LazyDataParams} params
- * @returns {params is import("../../../spec/data.js").TwoBitData}
- */
-function isTwoBitSource(params) {
-    return params.type === "twobit";
-}
-
-registerBuiltInLazyDataSource(isTwoBitSource, TwoBitSource);
+registerBuiltInLazyDataSource("twobit", TwoBitSource);

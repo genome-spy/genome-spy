@@ -1,70 +1,35 @@
 import { describe, expect, test, vi } from "vitest";
 import { readoutForSource } from "../columnar/tests/sourceFixtures.js";
+import { readDataSourceRows } from "../flowInit.js";
 import SequenceSource from "./sequenceSource.js";
 import { makeParamRuntimeProvider } from "../flowTestUtils.js";
 
-/**
- * @param {SequenceSource} source
- */
-async function collectSource(source) {
-    const collector = readoutForSource(source);
-
-    await source.load();
-
-    return [...collector.getData()];
-}
-
 describe("SequenceSource", () => {
-    /** @type {import("../../view/view.js").default} */
-    const viewStub = /** @type {any} */ (makeParamRuntimeProvider());
+    /** @param {import("../../spec/data.js").SequenceParams} sequence */
+    function createSource(sequence) {
+        const view = /** @type {any} */ (makeParamRuntimeProvider());
+        return new SequenceSource({ sequence }, view);
+    }
 
-    test("generates a sequence", () =>
-        expect(
-            collectSource(
-                new SequenceSource(
-                    { sequence: { start: 0, stop: 3 } },
-                    viewStub
-                )
-            )
-        ).resolves.toEqual([{ data: 0 }, { data: 1 }, { data: 2 }]));
+    test("uses the default field and stops before the upper bound", async () => {
+        const source = createSource({ start: 0, stop: 3 });
+        const collector = readoutForSource(source);
+        await source.load();
+        expect([...collector.getData()]).toEqual([
+            { data: 0 },
+            { data: 1 },
+            { data: 2 },
+        ]);
+    });
 
-    test("generates a sequence with a custom step", () =>
-        expect(
-            collectSource(
-                new SequenceSource(
-                    { sequence: { start: 0, stop: 5, step: 2 } },
-                    viewStub
-                )
-            )
-        ).resolves.toEqual([{ data: 0 }, { data: 2 }, { data: 4 }]));
-
-    test("generates a sequence with a custom field name", () =>
-        expect(
-            collectSource(
-                new SequenceSource(
-                    { sequence: { start: 0, stop: 3, as: "x" } },
-                    viewStub
-                )
-            )
-        ).resolves.toEqual([{ x: 0 }, { x: 1 }, { x: 2 }]));
-
-    test("accepts ExprRef parameters", async () =>
-        expect(
-            collectSource(
-                new SequenceSource(
-                    {
-                        sequence: {
-                            start: { expr: "0" },
-                            stop: { expr: "1 + 2" },
-                            step: { expr: "1" },
-                            as: "x",
-                        },
-                    },
-                    viewStub
-                )
-            )
-            // TODO: Test that the sequence is regenerated when the parameters change
-        ).resolves.toEqual([{ x: 0 }, { x: 1 }, { x: 2 }]));
+    test("provides named fields to row-only consumers", async () => {
+        const source = createSource({ start: 0, stop: 5, step: 2, as: "x" });
+        expect(await readDataSourceRows(source)).toEqual([
+            { x: 0 },
+            { x: 2 },
+            { x: 4 },
+        ]);
+    });
 
     test("reloads once with final values from a transaction", async () => {
         const view = /** @type {any} */ (makeParamRuntimeProvider());
@@ -126,15 +91,11 @@ describe("SequenceSource", () => {
         expect(load).not.toHaveBeenCalled();
     });
 
-    test("throws on missing 'start' parameter", () =>
-        expect(
-            // @ts-expect-error
-            () => new SequenceSource({ sequence: { stop: 3 } }, viewStub)
-        ).toThrow());
-
-    test("throws on missing 'stop' parameter", () =>
-        expect(
-            // @ts-expect-error
-            () => new SequenceSource({ sequence: { start: 0 } }, viewStub)
-        ).toThrow());
+    test.each([
+        { missing: "start", sequence: { stop: 3 } },
+        { missing: "stop", sequence: { start: 0 } },
+    ])("reports a missing $missing", ({ sequence, missing }) => {
+        // @ts-expect-error Missing required bound.
+        expect(() => createSource(sequence)).toThrow(missing);
+    });
 });

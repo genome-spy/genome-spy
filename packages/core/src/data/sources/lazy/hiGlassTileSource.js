@@ -1,3 +1,4 @@
+import { createHiGlassReader } from "./hiGlassReader.js";
 import DataSource from "../dataSource.js";
 import {
     activateExprRefProps,
@@ -7,7 +8,6 @@ import { debounce } from "../../../utils/debounce.js";
 import { resolveUrl } from "../../../utils/url.js";
 import { getResolvedTriangleDirection } from "../../../view/triangleProjection.js";
 import {
-    decodeTile,
     getTileWindow,
     mirrorDiagonal,
     transposeTile,
@@ -27,6 +27,10 @@ export default class HiGlassTileSource extends DataSource {
     #cacheBudgetBytes;
 
     #metadataRequest = new AbortController();
+    windowReader = createHiGlassReader(this.#metadataRequest.signal);
+
+    /** @type {number} */
+    #id;
 
     /** @type {{key: string, controller: AbortController} | undefined} */
     #pending;
@@ -115,13 +119,13 @@ export default class HiGlassTileSource extends DataSource {
         this.setLoadingStatus("loading");
         this.reset();
         try {
-            const response = await this.#fetch(
-                "tileset_info/",
-                [this.params.tileset],
-                signal
-            );
+            const descriptor = {
+                url: this.baseUrl.href,
+                tileset: this.params.tileset,
+            };
+            const { id, metadata } = await this.windowReader.open(descriptor);
             signal.throwIfAborted();
-            const metadata = response[this.params.tileset];
+            this.#id = id;
             this.#validateMetadata(metadata);
             this.#metadata = metadata;
             void this.#refresh();
@@ -245,15 +249,19 @@ export default class HiGlassTileSource extends DataSource {
             ? { key: window.key, controller }
             : undefined;
         try {
-            /** @type {Record<string, {dense: string, dtype: string}>} */
-            let response = {};
+            /** @type {Map<string,Float32Array>} */
+            let response;
             if (controller) {
                 this.setLoadingStatus("loading");
-                response = await this.#fetch(
-                    "tiles/",
-                    missing,
-                    controller.signal
+                const result = await this.windowReader.read(
+                    [this.#id],
+                    {
+                        ids: Array.from(missing),
+                        bins: this.#metadata.bins_per_dimension,
+                    },
+                    { signal: controller.signal }
                 );
+                response = result.tiles;
                 controller.signal.throwIfAborted();
                 // Navigation can change the viewport before the next fetch starts.
                 if (this.#window()?.key !== window.key) return;
@@ -317,12 +325,11 @@ export default class HiGlassTileSource extends DataSource {
     /**
      * @param {number} width
      * @param {{x: number, y: number, id: string, mirrored: boolean}[]} positions
-     * @param {Record<string, {dense: string, dtype: string}>} response
+     * @param {Map<string, Float32Array>} response
      * @returns {(import("../../rasterTile.js").RasterTile & {binSize: number})[]}
      */
     #readTiles(width, positions, response) {
-        const { bins_per_dimension: bins, mirror_tiles: mirrorTiles } =
-            this.#metadata;
+        const { bins_per_dimension: bins } = this.#metadata;
         const step = width / bins;
         try {
             return positions.map(({ x, y, id, mirrored }) => {
@@ -330,10 +337,9 @@ export default class HiGlassTileSource extends DataSource {
                 if (values) {
                     this.#cache.delete(id);
                 } else {
-                    if (!(id in response))
-                        throw new Error("HiGlass omitted tile " + id);
-                    values = decodeTile(response[id], bins);
-                    if (x === y && mirrorTiles !== false)
+                    values = response.get(id);
+                    if (!values) throw Error("HiGlass omitted tile " + id);
+                    if (x === y && this.#metadata.mirror_tiles !== false)
                         mirrorDiagonal(values, bins);
                 }
                 this.#cache.set(id, values);
@@ -353,19 +359,5 @@ export default class HiGlassTileSource extends DataSource {
             while (this.#cache.size * tileBytes > this.#cacheBudgetBytes)
                 this.#cache.delete(this.#cache.keys().next().value);
         }
-    }
-
-    /** @param {string} path @param {Iterable<string>} ids @param {AbortSignal} signal */
-    async #fetch(path, ids, signal) {
-        const url = new URL(path, this.baseUrl);
-        for (const id of ids) url.searchParams.append("d", id);
-        const response = await fetch(url, {
-            signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]),
-        });
-        if (!response.ok)
-            throw new Error(
-                `HiGlass returned HTTP ${response.status} for ${url}.`
-            );
-        return response.json();
     }
 }
