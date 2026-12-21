@@ -13,8 +13,8 @@ fields and finite hg38 zoom extent at the end of encoder initialization. On the
 the resident overview had four large interval builds. One run spent 10.5 ms in
 those calls. Transferring their bin bounds via structured clone took 8 KiB of
 array payload in total. Restoring queries over that data agreed with the
-original lookups at bin boundaries. This measures the opportunity, not a
-predicted end-to-end speedup. Message decoding alone still took 43 ms.
+original lookups at bin boundaries. The measurements isolate index preparation.
+Message decoding alone still took 43 ms.
 
 [Flatbush](https://github.com/mourner/flatbush) also separates transferable
 index storage from local queries. Keep Core's existing one-dimensional bins and
@@ -52,28 +52,51 @@ would add work without improving this contiguous draw-range contract.
 
 ## Stages
 
-1. **Separate bin storage from lookup.** Refactor `utils/binnedIndex.js` to
-   finalize typed bin bounds independently of query closures. Keep the existing
-   builder API for local callers. Verify actual transfer, offset queries,
-   half-open boundaries, empty gaps, zero-width and long overlapping spans, and
-   rejected input. Preserve the empty trailing sentinel at nonzero offsets. No
-   user documentation changes.
+1. **Completed. Separate bin storage from lookup.** Refactor
+   `utils/binnedIndex.js` to finalize typed bin bounds independently of query
+   closures. Keep the existing builder API for local callers. Verify actual
+   transfer, offset queries, half-open boundaries, empty gaps, zero-width and
+   long overlapping spans, and rejected input. Preserve the empty trailing
+   sentinel at nonzero offsets. No user documentation changes.
    `refactor(core): separate binned range data from lookup`
-2. **Prepare and consume worker indexes.** Share columnar construction, connect
-   requests and accepted replies, reuse indexes in `webGpuMarkData.js` and
-   `canvasXIndexManager.js`, and document ownership in Core's architecture
-   notes. Exercise the real collector and worker transfer with multiple facets
-   and files. Verify candidate parity, reordered offsets, explicit domains,
-   changed extents, empty or replaced outputs and fallback. Keep Canvas, WebGPU,
-   WebGL and SVG tests focused on their actual contracts.
+2. **Completed. Prepare and consume worker indexes.** Share columnar
+   construction, connect requests and accepted replies, reuse indexes in
+   `webGpuMarkData.js` and `canvasXIndexManager.js`, and document ownership in
+   Core's architecture notes. Exercise the real collector and worker transfer
+   with multiple facets and files. Verify candidate parity, reordered offsets,
+   explicit domains, changed extents, empty or replaced outputs and fallback.
+   Keep Canvas, WebGPU, WebGL and SVG tests focused on their actual contracts.
    `perf(core): build facet range indexes in dataflow workers`
 
 ## Integration and review
 
-Repeat the #900 zoom and pan in Chrome with WebGPU and Canvas. Compare prepared
-and local ranges, publication costs, transfer sizes, picking and SVG export.
-Check the corrected soft-clip toggle. Confirm the worker bundle stays
-renderer-independent. Review the diff, trim production lines, run focused tests,
-type, lint and release checks, and retain this plan for draft review. Reconcile
-and retire it before merge. Reconsider the approach if transfer overhead or
-worker build time outweighs the avoided host scan.
+The independent plan review called out explicit scale domains and empty gaps at
+nonzero offsets. Tests now cover both. Implementation review found no blocking
+issues. Its comparison with the previous implementation matched 16,530 queries,
+including fractional and genome-scale domains. The trimming pass brought the net
+increase in production JavaScript from 96 to 85 lines.
+
+Chrome checks on the #900 zoom, followed by a small pan, compared the same build
+with and without worker index requests. The sampled candidate ranges matched for
+WebGPU and Canvas. Both reused all four large interval indexes in the
+intermediate reply. Sampled picking ID lookups and SVG export worked. The
+default locus also published both 279,648-row soft-clip layers in WebGPU and
+cleared them on toggle-off.
+
+| Intermediate reply with 617,829 logical rows  | Two instrumented WebGPU runs |
+| --------------------------------------------- | ---------------------------- |
+| Local build time with worker indexes disabled | 10.3 and 8.3 ms              |
+| Worker build time with preparation enabled    | 11.0 and 11.6 ms             |
+| Additional typed payload for the four indexes | 8 KiB                        |
+| Host time reading the prepared message        | 38.0 and 39.1 ms             |
+
+The worker pays a comparable scan cost before sending the reply. Keeping that
+work off the UI thread is worthwhile during navigation. Total latency can still
+be limited by table serialization, Canvas row materialization and GPU
+preparation. WebGL can receive unused bins because requests are renderer
+independent. An in-memory bundle check confirmed that the worker imports no
+renderer or Vega scales. The 871 focused tests, Core type check, lint,
+dependency and release checks passed. The existing worker changeset covers this
+step.
+
+Retain the plan for draft review and remove it before merge.
