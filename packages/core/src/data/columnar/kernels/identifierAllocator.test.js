@@ -4,7 +4,7 @@ import IdentifierAllocator, {
     IdentifierPool,
 } from "./identifierAllocator.js";
 
-test("reserves disjoint ID blocks and reuses them after reset", () => {
+test("keeps producers disjoint and replays the same IDs after reset", () => {
     const pool = new IdentifierPool();
     const first = new IdentifierAllocator(pool);
     const second = new IdentifierAllocator(pool);
@@ -18,7 +18,6 @@ test("reserves disjoint ID blocks and reuses them after reset", () => {
     ];
 
     expect(start).toBeGreaterThan(0);
-    expect(new Set([other, ...ids]).size).toBe(BLOCK_SIZE + 2);
 
     // A smaller replay must not surrender the tail to another producer.
     first.reset();
@@ -26,7 +25,7 @@ test("reserves disjoint ID blocks and reuses them after reset", () => {
     const more = Array.from({ length: BLOCK_SIZE }, () => second.next());
     first.reset();
     const replay = Array.from({ length: ids.length }, () => first.next());
-    expect(new Set(replay)).toEqual(new Set(ids));
+    expect(replay).toEqual(ids);
     expect(new Set([...replay, other, ...more]).size).toBe(2 * BLOCK_SIZE + 2);
 });
 
@@ -43,7 +42,7 @@ test("exhaustion cannot wrap IDs or affect another visualization", () => {
     expect(() => allocator.next()).toThrow(/exhausted/);
 
     allocator.reset();
-    expect(ids).toContain(allocator.next());
+    expect(allocator.next()).toBe(ids[0]);
     expect(
         new IdentifierAllocator(new IdentifierPool()).next()
     ).toBeGreaterThan(0);
