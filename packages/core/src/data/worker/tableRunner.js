@@ -26,6 +26,7 @@ import { compileExpression } from "../../paramRuntime/expressionCompiler.js";
 import { buildRunner } from "./region.js";
 import { locatedFieldPath } from "../columnar/fields.js";
 import { createTablePacker } from "./packTable.js";
+import { scanFieldDomain } from "../fieldDomain.js";
 import { packSelection } from "./selection.js";
 
 /** @typedef {{slot:number, count:number, operator:ReturnType<typeof createIdentifier>}} BlockRequest */
@@ -154,6 +155,9 @@ export function createTableProcessor() {
     let base;
     let returnSelection = false;
 
+    /** @type {import("./region.js").Region["domains"]} */
+    let fields;
+
     /** @type {BlockRequest[]} */
     const requests = [];
 
@@ -211,19 +215,32 @@ export function createTableProcessor() {
         }
 
         const { pack, transfer } = createTablePacker();
+        /** @type {Map<Table, import("../fieldDomain.js").Summary[]>} */
+        const domains = new Map();
+
         /** @type {import("../columnar/deferredWork.js").ExportResult[]} */
         const results = exports.map((result, i) => {
             if (result.status !== "ready") return result;
             const { revision: workerRevision, facets: table } = result.snapshot;
-            return request.accepted[outputIndices[i]] === workerRevision
-                ? { status: "unchanged", workerRevision }
-                : {
-                      status: "ready",
-                      table: pack(table),
-                      workerRevision,
-                  };
+            const slot = outputIndices[i];
+            if (request.accepted[slot] === workerRevision)
+                return { status: "unchanged", workerRevision };
+
+            const packed = pack(table);
+            const summaries = [];
+            for (const field of fields?.[slot] ?? []) {
+                try {
+                    const values = Array.from(scanFieldDomain(packed, field));
+                    summaries.push({ ...field, values });
+                } catch {
+                    // Let the host attach the accessor diagnostic if this
+                    // field is actually read. Other outputs remain usable.
+                }
+            }
+            if (summaries.length) domains.set(packed, summaries);
+            return { status: "ready", table: packed, workerRevision };
         });
-        return { outcome: results, transfer };
+        return { outcome: results, transfer, domains };
     }
 
     /** @param {TableMessage} message */
@@ -234,6 +251,7 @@ export function createTableProcessor() {
         // recover when parameters or input tables change on the next job.
         if (data.recipe) {
             const { steps } = data.recipe;
+            fields = data.recipe.domains;
             // Export slot zero means the reader owns the input. The host
             // cannot reconstruct a filtered table from indices alone.
             returnSelection =

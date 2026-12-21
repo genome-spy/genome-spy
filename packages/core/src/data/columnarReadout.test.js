@@ -6,6 +6,8 @@ import { packRows } from "./columnar/fromRows.js";
 import { UNIQUE_ID_KEY } from "./columnar/kernels/identifierAllocator.js";
 import ColumnarReadout from "./columnarReadout.js";
 import { toRegularArray } from "../utils/domainArray.js";
+import { createTableProcessor } from "./worker/tableRunner.js";
+import { preparedDomains } from "./fieldDomain.js";
 import { createAccessor } from "../encoder/accessor.js";
 
 /** @param {ColumnarReadout} readout @param {Record<string, unknown>[]} rows @param {number} [revision] */
@@ -53,6 +55,72 @@ test("preserves distinct facets even when JSON representations match", () => {
             Array.from(readout.getFacetRows([label]), (row) => row.id)
         )
     ).toEqual([[0], [1, 7], [2], [3], [4], [5, 8], [6]]);
+});
+
+test("worker extrema respect selections and leave missing-field diagnostics to the accessor", () => {
+    const readout = new ColumnarReadout();
+    const compute = createTableProcessor();
+    const columns = { score: [3, Infinity, NaN, 8, 11] };
+    const runtime = {
+        createExpression: vi.fn(),
+        getSpecLocation: () => ({ origin: "test", path: ["field"] }),
+    };
+    const score = createAccessor(
+        "y2",
+        { field: "score" },
+        runtime,
+        "quantitative"
+    );
+    const missing = createAccessor(
+        "y",
+        { field: "missing", type: "quantitative" },
+        runtime
+    );
+
+    for (const [revision, rows] of [[0, 1, 2, 3], [4, 4], []].entries()) {
+        const block = { columns, length: 5, selection: Uint32Array.from(rows) };
+        const result = compute({
+            recipe: revision
+                ? undefined
+                : {
+                      steps: [],
+                      parameterCount: 0,
+                      sideCount: 0,
+                      outputs: [0],
+                      domains: [
+                          ["missing", "score"].map((field) => ({
+                              field,
+                              type: "quantitative",
+                              finite: true,
+                          })),
+                      ],
+                  },
+            table: [{ key: null, blocks: [block] }],
+            outputIndices: [0],
+            parameterUpdates: new Map(),
+            accepted: [],
+            sides: [],
+        });
+        if (!("domains" in result)) throw Error("Expected a worker table");
+        const [[table, summaries]] = result.domains;
+        readout.install({
+            status: "ready",
+            snapshot: snapshot(table, revision),
+        });
+        const local = readout.getDomain("quantitative", score);
+        expect(summaries.find((s) => s.field === "score").values).toEqual(
+            Array.from(local)
+        );
+        preparedDomains.set(table, summaries);
+        readout.getDomain("quantitative", score).extend(99);
+        expect(readout.getDomain("quantitative", score)).toEqual(local);
+        if (rows.length)
+            expect(() => readout.getDomain("quantitative", missing)).toThrow(
+                expect.objectContaining({
+                    specLocation: runtime.getSpecLocation(),
+                })
+            );
+    }
 });
 
 test("discovers used dictionary labels in logical first-use order", () => {

@@ -15,6 +15,8 @@ import {
     createViewMutationApi,
     createTopLevelDatasetApi,
 } from "../../view/viewMutationApi.js";
+import * as fieldDomains from "../fieldDomain.js";
+import { getRequiredScaleResolution } from "../../scales/scaleResolutionTestUtils.js";
 import { createTableProcessor } from "./tableRunner.js";
 
 /** Let eager views launch, then hold replies after the real computation.
@@ -90,6 +92,69 @@ async function setup(spec) {
         binding: context.columnarBinding,
     };
 }
+
+test("shared scales use one worker extent per changed output, even for paired channels", async () => {
+    // The test worker runs in this realm. Its scans and any repeated host
+    // scans are both visible here, including during initial scale binding.
+    const scan = vi.spyOn(fieldDomains, "scanFieldDomain");
+    onTestFinished(() => scan.mockRestore());
+    const { view, reply, sent } = await setup({
+        execution: "worker",
+        data: { values: [{ lane: 2 }, { lane: 4 }, { lane: 8 }] },
+        params: [{ name: "limit", value: 4 }],
+        transform: [{ type: "project", fields: ["lane"] }],
+        encoding: {
+            y: { field: "lane", type: "index" },
+            y2: { field: "lane" },
+            color: {
+                field: "lane",
+                type: "quantitative",
+                scale: { domain: [0, 10] },
+            },
+        },
+        layer: [
+            {
+                name: "low",
+                transform: [{ type: "filter", expr: "datum.lane <= limit" }],
+                mark: "rect",
+            },
+            {
+                name: "fixed",
+                transform: [{ type: "filter", expr: "datum.lane === 2" }],
+                mark: "rect",
+            },
+            {
+                execution: "main",
+                transform: [{ type: "formula", expr: "1", as: "local" }],
+                encoding: {
+                    y: { field: "local", type: "index" },
+                    y2: { field: "local" },
+                },
+                mark: "rect",
+            },
+        ],
+    });
+    const scale = getRequiredScaleResolution(view, "y");
+    const scans = () =>
+        scan.mock.calls.filter(([, field]) => field.field === "lane");
+    expect(scale.getDomain()).toEqual([1, 5]);
+    expect(scans()).toHaveLength(2);
+    expect(sent[0].recipe.domains.flat()).toHaveLength(2);
+
+    view.paramRuntime.setValue("limit", 8);
+    view.paramRuntime.flushNow();
+    expect(Array.from(scale.getDataDomain())).toEqual([1, 4]);
+    reply();
+    expect(Array.from(scale.getDataDomain())).toEqual([1, 8]);
+    expect(scans()).toHaveLength(3);
+
+    // Empty is an accepted contribution, not a miss or the previous extent.
+    view.paramRuntime.setValue("limit", 0);
+    view.paramRuntime.flushNow();
+    reply();
+    expect(Array.from(scale.getDataDomain())).toEqual([1, 2]);
+    expect(scans()).toHaveLength(4);
+});
 
 test("a brush updates both histogram collectors before either observer runs", async () => {
     const { view, readout, reply, sent } = await setup({
@@ -631,10 +696,15 @@ test("detaching a generated leaf keeps its sibling and late local reads usable",
     const old = firstRow(readout("first")).__uniqueId;
     const second = firstRow(readout("second")).__uniqueId;
     await api.remove(api.get({ scope: [], view: "first" }));
-    const pending = api.insert(api.root(), { name: "late", mark: "point" });
+    const pending = api.insert(api.root(), {
+        name: "late",
+        mark: "point",
+        encoding: { y: { field: "x", type: "index" } },
+    });
     await vi.waitFor(() => expect(sent).toHaveLength(2));
     reply();
     await pending;
+    expect(getRequiredScaleResolution(view, "y").getDomain()).toEqual([1, 3]);
     const late = firstRow(readout("late")).__uniqueId;
     expect(new Set([old, second, late]).size).toBe(3);
     expect(readout("second").findDatumByUniqueId(second)).toMatchObject({

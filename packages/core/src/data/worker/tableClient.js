@@ -1,5 +1,6 @@
 import { annotateSpecError } from "../../utils/specError.js";
 import { createReaderClient } from "./readerClient.js";
+import { preparedDomains } from "../fieldDomain.js";
 import { workerRecipe } from "./region.js";
 import { prepareTable } from "./prepareTable.js";
 import { applySelection } from "./selection.js";
@@ -24,14 +25,15 @@ function prepareSide(side) {
  * Place one fixed region. Core owns the active request and latest demand.
  * @param {ReturnType<import("../columnar/graph.js").Graph["defer"]>} plan
  * @param {import("./region.js").Origins} origins
- * @param {{source?:import("./placement.js").ReaderSource, workerFactory:()=>Worker, identifierPool:import("../columnar/index.js").IdentifierPool, complete:(reply:Completion)=>void, report:(error:unknown)=>void, owner:View}} options
+ * @param {{domains:import("../fieldDomain.js").FieldDomain[][], source?:import("./placement.js").ReaderSource, workerFactory:()=>Worker, identifierPool:import("../columnar/index.js").IdentifierPool, complete:(reply:Completion)=>void, report:(error:unknown)=>void, owner:View}} options
  */
 export function createTableClient(
     plan,
     origins,
-    { source, workerFactory, identifierPool, complete, report, owner }
+    { source, workerFactory, identifierPool, complete, report, owner, domains }
 ) {
     const recipe = workerRecipe(plan, origins);
+    recipe.domains = domains;
     const reader =
         source &&
         createReaderClient(
@@ -128,6 +130,8 @@ export function createTableClient(
                     instance.postMessage({ grants });
                     return;
                 }
+                for (const [table, summaries] of data.domains ?? [])
+                    preparedDomains.set(table, summaries);
                 if (Array.isArray(outcome)) {
                     for (const result of outcome) {
                         if (

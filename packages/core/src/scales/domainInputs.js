@@ -20,6 +20,8 @@ import { getPrimaryChannel } from "../encoder/channels.js";
 import deepEqual from "../utils/deepEqual.js";
 import { DOMAIN_UPDATE_PRIORITY } from "./domainRuntime.js";
 
+/** @typedef {(readout:import("../data/dataReadout.js").DataReadout, type:import("../spec/channel.js").Type, accessors:import("../types/encoder.js").ScaleAccessor[]) => void} RequestDomains */
+
 /**
  * Compile replaceable domain inputs for a shared scale. Membership, declaration
  * scope, accessors and viewport topology are resolved here, not during updates.
@@ -48,6 +50,7 @@ import { DOMAIN_UPDATE_PRIORITY } from "./domainRuntime.js";
  * @param {import("./domainPlanner.js").ViewportConstraintsGetter} options.getConstraints
  * @param {() => number[]} options.getZoomExtent
  * @param {import("../utils/domainArray.js").DomainArray | undefined} options.lastVisible
+ * @param {RequestDomains} [options.requestDomains]
  * @param {boolean} options.explicit
  * @param {boolean} options.ignoreSelectionInitial
  */
@@ -59,6 +62,7 @@ export default function createDomainInputs({
     type,
     configuredDomain,
     dataMembers,
+    requestDomains,
     getLocusExtent,
     viewport,
     viewportDependencies,
@@ -103,6 +107,22 @@ export default function createDomainInputs({
                 getDomainAccessors(member),
             ])
         );
+
+        // Authored domains need rows only for linked fallback or loaded extent.
+        const usesDataExtent =
+            typeof props.zoom === "object" && props.zoom.extent === "data";
+        /** @param {boolean} configured */
+        const needsData = (configured) =>
+            (type !== LOCUS && (!configured || !!link)) || usesDataExtent;
+
+        if (requestDomains && !viewport && needsData(explicit)) {
+            for (const [member, memberAccessors] of accessors) {
+                const { view, channel } = member;
+                const readout = view.getDataReadout();
+                if (readout && !view.mark.getDomainBinding?.(channel))
+                    requestDomains(readout, type, memberAccessors);
+            }
+        }
 
         // Subtree initialization rebinds after installing the encoders.
         const constraints = new Map(
@@ -212,14 +232,7 @@ export default function createDomainInputs({
                 linkedInterval != null &&
                 linkedInterval[0] === linkedInterval[1];
 
-            // Authored domains need rows only for linked fallback or loaded extent;
-            // genomic fallback comes from the assembly rather than loaded rows.
-            const usesDataExtent =
-                typeof props.zoom === "object" && props.zoom.extent === "data";
-            const needsData =
-                (type !== LOCUS && (!configuredDomain || !!link)) ||
-                usesDataExtent;
-            const data = needsData ? readData() : undefined;
+            const data = needsData(!!configuredDomain) ? readData() : undefined;
             fallback = defaultDomain(data);
 
             const domain = configuredDomain ?? fallback;

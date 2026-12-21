@@ -1,5 +1,6 @@
 import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { getSpecErrorLocation } from "../../utils/specError.js";
+import { getRequiredScaleResolution } from "../../scales/scaleResolutionTestUtils.js";
 import { formats } from "vega-loader";
 import { createDataflowDebugSnapshot } from "../../debug/dataflowDebugSnapshot.js";
 import { createHeadlessEngine } from "../../genomeSpy/headlessBootstrap.js";
@@ -144,11 +145,13 @@ test("a replacement can supersede a resident input while an ID grant is pending"
             data: { sequence: { start: 0, stop: { expr: "n" } } },
             params: [{ name: "n", value: 1 }],
             mark: "point",
+            encoding: { y: { field: "data", type: "index" } },
         },
         { contextOptions: { dataflowWorkerFactory: worker.factory } }
     );
     const readout = view.getDataReadout();
-    const observed = vi.fn(() => readout.getItemCount());
+    const scale = getRequiredScaleResolution(view, "y");
+    const observed = vi.fn(() => Array.from(scale.getDataDomain()));
     readout.observe(observed);
 
     view.paramRuntime.setValue("n", 20001);
@@ -157,9 +160,11 @@ test("a replacement can supersede a resident input while an ID grant is pending"
     await vi.waitFor(() =>
         expect(worker.sent.filter((m) => m.type === "accept")).toHaveLength(3)
     );
+    // A replacement source invalidates the collector until a current reply arrives.
+    expect(scale.getDataDomain()).toHaveLength(0);
     held.shift()();
     await vi.waitFor(() => expect(readout.getItemCount()).toBe(2));
-    expect(observed.mock.results.map((r) => r.value)).toEqual([2]);
+    expect(observed.mock.results.map((r) => r.value)).toEqual([[0, 1]]);
 
     view.paramRuntime.setValue("n", 50001);
     await vi.waitFor(() => expect(held).toHaveLength(1));

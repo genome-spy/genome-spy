@@ -1,0 +1,68 @@
+import { isFieldDef } from "../encoder/channelDef.js";
+import createDomain from "../utils/domainArray.js";
+import { physicalIndex, rowCount } from "./columnar/block.js";
+import { usedDictionaryValues } from "./columnar/dictionaryColumn.js";
+import {
+    bindField,
+    fieldPath,
+    getDictionaryColumn,
+} from "./columnar/fields.js";
+
+/** @typedef {import("./columnar/block.js").Table} Table */
+/** @typedef {import("../spec/channel.js").Type} Type */
+/** @typedef {{field:string, type:Type, finite:boolean}} FieldDomain */
+/** @typedef {FieldDomain & {values:import("../utils/domainArray.js").scalar[]}} Summary */
+
+// The collector retains the exact table returned by the worker. Rejected
+// replies cannot replace the summaries of a still-visible publication.
+/** @type {WeakMap<Table, Summary[]>} */
+export const preparedDomains = new WeakMap();
+
+/**
+ * Secondary channels can inherit their type. Keep the resolved type and
+ * the accessor's finite-number policy independent of the scale channel.
+ * @param {Type} type
+ * @param {import("../types/encoder.js").Accessor} accessor
+ * @returns {FieldDomain | undefined}
+ */
+export function fieldDomain(type, accessor) {
+    const channel = accessor.channelDef;
+    if (accessor.constant || !isFieldDef(channel)) return;
+    const path = fieldPath(channel.field);
+    if (path.length === 1)
+        return {
+            field: path[0],
+            type,
+            finite:
+                ("type" in channel ? channel.type : type) === "quantitative",
+        };
+}
+
+/** @param {FieldDomain} a @param {FieldDomain} b */
+export function sameDomain(a, b) {
+    return a.field === b.field && a.type === b.type && a.finite === b.finite;
+}
+
+/** @param {Table} table @param {FieldDomain} request */
+export function scanFieldDomain(table, { field, type, finite }) {
+    const domain = createDomain(type);
+    const path = [field];
+    const categorical = !finite && (type === "nominal" || type === "ordinal");
+    for (const { blocks } of table) {
+        for (const block of blocks) {
+            const length = rowCount(block);
+            if (!length) continue;
+            const column = categorical && getDictionaryColumn(block, field);
+            if (column) {
+                domain.extendAll(usedDictionaryValues(column, block.selection));
+                continue;
+            }
+            const read = bindField(block, path);
+            for (let i = 0; i < length; i++) {
+                const value = read(physicalIndex(block, i));
+                if (!finite || Number.isFinite(value)) domain.extend(value);
+            }
+        }
+    }
+    return domain;
+}

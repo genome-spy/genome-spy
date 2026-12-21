@@ -95,11 +95,11 @@ They support moving the work but don't show faster loading.
 
 ### 2. Supply numeric contributions from the worker
 
-- [ ] Reuse the readout's flat-field scan in the worker. Identify equivalent
+- [x] Reuse the readout's flat-field scan in the worker. Identify equivalent
       requests within an output by field path, resolved data type and effective
       finite-number policy. Return raw index extrema so the host expands the
       upper bound once. An empty contribution is a valid result.
-- [ ] [Placement](../../packages/core/src/data/worker/placement.js) precedes
+- [x] [Placement](../../packages/core/src/data/worker/placement.js) precedes
       [encoder initialization](../../packages/core/src/data/flowInit.js). Record
       direct output handles at placement. Collect requests from bound domain
       inputs after encoding rewrites, before the first dispatch in
@@ -108,20 +108,20 @@ They support moving the work but don't show faster loading.
       contributing channels even when one readout subscription covers several.
       Use actual directly exported relations. A local transform downstream of a
       worker also has `hasDeferredInput`, but its rows may differ.
-- [ ] Request flat fields only where the scale can use a data domain, including
+- [x] Request flat fields only where the scale can use a data domain, including
       linked selection fallback and a data-driven zoom extent. Avoid fixed
       palettes and assembly defaults. Leave constants, expressions, viewport
       scans, nested fields, custom mark bindings and any later unplanned demand
       on the existing local path. Preserve the host-input filter shortcut and
       zero-step host dispatch.
-- [ ] In [tableRunner](../../packages/core/src/data/worker/tableRunner.js),
+- [x] In [tableRunner](../../packages/core/src/data/worker/tableRunner.js),
       compute only for changed ready exports after ID grants and final sorting.
       Scan each field independently on the packed table. Use `outputIndices[i]`
       to select the request for a reply. Send plain values with that table. No
       work for inactive, unchanged or pending outputs. A failed optional field
       scan must preserve the existing host diagnostic when read, without failing
       an unrelated output or a hidden consumer.
-- [ ] Associate contributions with the exact returned table in
+- [x] Associate contributions with the exact returned table in
       [tableClient](../../packages/core/src/data/worker/tableClient.js). A weak
       key on the returned table, preserved as
       [snapshot.facets](../../packages/core/src/data/columnar/collector.js),
@@ -129,12 +129,12 @@ They support moving the work but don't show faster loading.
       select the visible data and its summaries together. Verify this with
       structured cloning. Never write directly to a live readout on message
       arrival. Keep reply metadata outside graph operators and snapshots.
-- [ ] Extend
+- [x] Extend
       [readout tests](../../packages/core/src/data/columnarReadout.test.js) to
       compare worker and host results for changed selections over shared
       columns, empty input, nonfinite values, inherited secondary types and
       missing-field diagnostics.
-- [ ] Compare worker and local results through a shared scale spanning two
+- [x] Compare worker and local results through a shared scale spanning two
       outputs and a local sibling. Hold a reply, supersede the input, change one
       branch and activate a late reader. Check provisional snapshots, unchanged
       outputs, failure recovery and disposal. Confirm zero host row scans for
