@@ -269,10 +269,4 @@ export default class UrlSource extends DataSource {
     }
 }
 
-/**
- * @param {Partial<import("../../spec/data.js").Data>} data
- * @returns {data is import("../../spec/data.js").UrlData}
- */
-export function isUrlData(data) {
-    return "url" in data;
-}
+export { isUrlData } from "./dataUtils.js";

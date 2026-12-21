@@ -2,13 +2,7 @@ import { read } from "vega-loader";
 import { getFormat, makeWrapper, toVegaLoaderFormat } from "./dataUtils.js";
 import DataSource from "./dataSource.js";
 
-/**
- * @param {Partial<import("../../spec/data.js").Data>} data
- * @returns {data is import("../../spec/data.js").InlineData}
- */
-export function isInlineData(data) {
-    return "values" in data;
-}
+export { isInlineData } from "./dataUtils.js";
 
 export default class InlineSource extends DataSource {
     /**

@@ -1,5 +1,4 @@
 import { formats } from "vega-loader";
-import { isInlineData } from "./inlineSource.js";
 
 const autoParseFormats = new Set(["csv", "tsv", "dsv"]);
 const compressionExtensions = new Set(["gz", "bgz", "bgzf"]);
@@ -149,12 +148,19 @@ export function isDsvDataFormat(dataFormat) {
 }
 
 /**
- *
- * @param {import("../../spec/data.js").DataSource} dataSource
- * @return {dataSource is import("../../spec/data.js").UrlData}
+ * @param {Partial<import("../../spec/data.js").Data>} data
+ * @returns {data is import("../../spec/data.js").InlineData}
  */
-export function isUrlData(dataSource) {
-    return "url" in dataSource;
+export function isInlineData(data) {
+    return "values" in data;
+}
+
+/**
+ * @param {Partial<import("../../spec/data.js").Data>} data
+ * @returns {data is import("../../spec/data.js").UrlData}
+ */
+export function isUrlData(data) {
+    return "url" in data;
 }
 
 /**
