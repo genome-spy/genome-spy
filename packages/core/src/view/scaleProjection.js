@@ -1,8 +1,24 @@
-import GridView from "./gridView/gridView.js";
 import { isInChromeSubtree } from "./viewChrome.js";
 import { isHConcatSpec, isVConcatSpec } from "./viewSpecGuards.js";
 
 export { screenAxis, scaleFraction } from "../scales/scalePosition.js";
+
+/**
+ * GridView uses these projections during layout. Depend only on the geometry
+ * methods a view provides so projection code can also run without loading GridView.
+ *
+ * @typedef {import("./view.js").default & Partial<Pick<
+ *     import("./gridView/gridView.js").default,
+ *     "getAnnotationLayer" | "getTrackPlotGeometry"
+ * >>} ProjectionView
+ */
+
+/** @param {import("./view.js").default} view */
+function isAnnotationLayer(view) {
+    /** @type {ProjectionView} */
+    const parent = view.layoutParent;
+    return parent?.getAnnotationLayer?.() === view;
+}
 
 /**
  * @param {import("./view.js").default} view
@@ -41,14 +57,7 @@ export function getScaleProjectionCoords(
         .filter(
             ({ view }) =>
                 !isInChromeSubtree(view) &&
-                !view
-                    .getLayoutAncestors()
-                    .some(
-                        (ancestor) =>
-                            ancestor.layoutParent instanceof GridView &&
-                            ancestor.layoutParent.getAnnotationLayer() ===
-                                ancestor
-                    ) &&
+                !view.getLayoutAncestors().some(isAnnotationLayer) &&
                 view.isVisible() &&
                 (!scopeView || view.getLayoutAncestors().includes(scopeView))
         )
@@ -87,9 +96,10 @@ export function getScaleProjectionCoords(
  * @returns {import("./layout/rectangle.js").default}
  */
 export function getRulerProjectionCoords(gridChild, channels, point) {
-    const { view } = gridChild;
+    /** @type {ProjectionView} */
+    const view = gridChild.view;
     const channel = channels[0];
-    return isRulerGapChannel(view, channels) && view instanceof GridView
+    return isRulerGapChannel(view, channels) && view.getTrackPlotGeometry
         ? (view.getTrackPlotGeometry(channel)?.content ?? view.coords)
         : gridChild.getProjectionCoords(channel, point);
 }
