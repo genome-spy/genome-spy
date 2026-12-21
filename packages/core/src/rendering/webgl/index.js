@@ -1,5 +1,5 @@
 import latoRegularBitmap from "./fonts/Lato-Regular.webp";
-import WebGLHelper, { readPickingPixel } from "./gl/webGLHelper.js";
+import WebGLHelper, { readPickingId } from "./gl/webGLHelper.js";
 import RenderCoordinator from "./renderCoordinator.js";
 import { exportCanvas, exportRaster } from "./canvasExport.js";
 import WebGLRendererResources from "./rendererResources.js";
@@ -71,14 +71,11 @@ export function createWebGLRenderingBackend(options) {
             }),
         readPickingId: (x, y) => {
             const dpr = glHelper.getDevicePixelRatio();
-            const pixel = readPickingPixel(
+            return readPickingId(
                 glHelper.gl,
                 glHelper._pickingBufferInfo,
                 x * dpr,
                 y * dpr
-            );
-            return (
-                pixel[0] | (pixel[1] << 8) | (pixel[2] << 16) | (pixel[3] << 24)
             );
         },
     };

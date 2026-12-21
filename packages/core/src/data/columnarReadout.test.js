@@ -278,6 +278,16 @@ test("finds sparse picking IDs in logical order across blocks and facets", () =>
                     key: ["first"],
                     blocks: [
                         packRows([{ id: "no picking ID" }]),
+                        {
+                            length: 2,
+                            columns: {
+                                [UNIQUE_ID_KEY]: Uint32Array.of(
+                                    0xffff_fffe,
+                                    0x8000_0000
+                                ),
+                            },
+                            selection: Uint32Array.of(1, 0),
+                        },
                         packRows([
                             early,
                             { id: "unset", [UNIQUE_ID_KEY]: undefined },
@@ -296,6 +306,9 @@ test("finds sparse picking IDs in logical order across blocks and facets", () =>
     });
 
     expect(readout.findDatumByUniqueId(early[UNIQUE_ID_KEY])).toEqual(early);
+    expect(readout.findDatumByUniqueId(0x8000_0000)).toEqual({
+        [UNIQUE_ID_KEY]: 0x8000_0000,
+    });
     expect(readout.findDatumByUniqueId(20)).toEqual(late);
     expect(readout.findDatumByUniqueId(21)).toBeUndefined();
 });

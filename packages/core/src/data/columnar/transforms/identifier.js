@@ -24,7 +24,7 @@ export function createIdentifier(pool, preserveExisting = false) {
                 if (preserveExisting && getColumn(input, UNIQUE_ID_KEY))
                     return input;
                 const block = separateRepeatedRows(input);
-                const ids = new Float64Array(block.length);
+                const ids = new Uint32Array(block.length);
                 for (let i = 0, count = rowCount(block); i < count; i++) {
                     ids[physicalIndex(block, i)] = allocator.next();
                 }

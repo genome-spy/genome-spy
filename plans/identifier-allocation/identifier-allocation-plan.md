@@ -1,9 +1,9 @@
 # Runtime record identifiers
 
 Give each GenomeSpy instance its own bounded supply of unsigned 32-bit record
-IDs. Halve the storage for newly generated ID columns and reclaim reservations
-when their owners can safely release them. Each implementation step must work
-with today's local and worker-backed tables and all renderers.
+IDs. Halve the storage for newly generated ID columns and reuse reservations on
+replay. Each implementation step must work with today's local and worker-backed
+tables and all renderers.
 
 This prepares the identity work in
 [worker-resident collectors (#900)](https://github.com/genome-spy/genome-spy/issues/900).
@@ -205,16 +205,16 @@ Tentative commit
 
 ## 2. Store generated IDs as u32 and fix high-bit picking
 
-- [ ] Generate `Uint32Array` in the existing transform, retaining
+- [x] Generate `Uint32Array` in the existing transform, retaining
       [repeated-row separation and physical indexing](../../packages/core/src/data/columnar/block.js).
       Leave inherited columns untouched. Keep placement unchanged.
-- [ ] Extend both Float64 fast paths in the
+- [x] Extend both Float64 fast paths in the
       [picking index](../../packages/core/src/data/pickingIndex.js) to Uint32.
       Preserve generic cell reads, sparse safe integers and the first logical
       occurrence of a repeated inherited ID. Verify the existing WebGPU series
       writer can copy dense u32 input and gather selected rows correctly. It
       still allocates a separate target.
-- [ ] Decode
+- [x] Decode
       [WebGL RGBA readback](../../packages/core/src/rendering/webgl/index.js) as
       unsigned with `>>> 0` on the combined value. Round-trip `0x80000000` and
       `0xfffffffe` as fixtures through picking and selection on WebGL, WebGPU
@@ -223,73 +223,54 @@ Tentative commit
       Check zero misses, mixed storage, sparse IDs and duplicate lookup. Add a
       Core patch changeset for the visible WebGL fix. No spec migration.
 
-Tentative commit `fix(core): preserve unsigned record IDs through picking`.
+## 3. Recycling deferred
 
-## 3. Reclaim blocks at safe disposal
+Keep each producer's reservations through replay. Retire its numbers on disposal
+and let the instance's pool go with its binding. The pool holds only a counter.
+A discarded operation's block list and any unreferenced columns can be
+collected. The capacity limit counts all reservations made during the instance's
+lifetime, including removed tracks.
 
-- [ ] Track reservations with their producing handle in the binding. Release
-      exactly once in `disposeViews` after successful graph disposal and readout
-      teardown. Include attachment rollback. Hiding, moving, replaying,
-      shrinking or rejecting removal must leave live reservations intact. Prefer
-      returned whole blocks before advancing the counter.
-- [ ] Graph dependency checks alone cannot prove safety. The
-      [selection state](../../packages/core/src/selection/selection.js) holds
-      numeric IDs, including values pushed to an
-      [outer owner](../../packages/core/src/paramRuntime/viewParamRuntime.js).
-      Inspect surviving values and pending targets at disposal. A plain outer
-      parameter can retain membership after its last selection declaration
-      disappears. Check the actual single ID and multi-selection map keys. Keep
-      referenced or uncertain blocks reserved until root teardown. Avoid global
-      selection resets and per-row tracking.
-- [ ] Use the existing
-      [presentation invalidation hook](../../packages/core/src/genomeSpyBase.js)
-      before reuse. It invalidates pending requests and the framebuffer, but
-      [clicks can read cached hover](../../packages/core/src/genomeSpy/interactionController.js).
-      Test removal followed by a click before the next render in a browser.
-      Discard retired hover and tooltip targets and reject picks against an
-      outdated scene. Extend the
-      [deferred pick probe](../../packages/core/src/data/columnarCoreProbe.test.js)
-      to exercise removal and reinsertion through the mutation API. Repeated
-      selection-free cycles must plateau. A late result must never target a
-      replacement. Preserve unrelated selected records and verify key-based
-      restoration through the embed API. Preserve the
-      [scene-scoped hit ID contract](../../packages/core/src/types/embedApi.d.ts).
-      If safe reuse requires a new ownership system, defer that case and record
-      the retained capacity. Milestones 1 and 2 remain usable.
+This decision avoids stale outer selections and delayed hits without adding
+lifetime tracking. Reconsider recycling if a real workload approaches the limit
+of 429,495 blocks. Check the
+[outer parameter owner](../../packages/core/src/paramRuntime/viewParamRuntime.js)
+even after its last alias leaves, and test
+[pending hits and cached hover](../../packages/core/src/genomeSpy/interactionController.js)
+before a replacement frame renders.
 
-Tentative commit `refactor(core): reuse record ID blocks after safe disposal`.
+## 4. Late assignment discarded
 
-## 4. Optional follow-up for final collection
+The current binding cannot guarantee compact output or stable membership on
+reordering. Keep automatic assignment before the unit sort. Revisit only with a
+concrete worker output contract in #900.
 
-**Discarded after stage 0.** The current binding cannot guarantee compact output
-or stable membership on reordering. Revisit only when #900 has a concrete worker
-output contract.
+## Integration results
 
-- [ ] Proceed only if the binding can prove eligibility locally and the move
-      removes work or enables worker sorting. Start with automatic assignment
-      after the unit sort, before the snapshot, for a single physical block with
-      no grouping, inherited identity or ID-dependent ordering. If the shape is
-      known only at runtime, keep today's placement until a worker can guarantee
-      compact output. Avoid graph-wide analysis. Compare local and worker-backed
-      sorted and faceted outputs, selection replay and picking using the same
-      fixtures. No worker message or public API change. Leave implicit storage
-      to a separate measured proposal if it changes the snapshot contract.
+- The final worker-backed pileup zoom completed on WebGPU, WebGL and Canvas. In
+  three warm WebGPU runs the pool stayed at 75 blocks. For the 100 kb reply, ID
+  storage fell from 3,919,144 to 1,959,572 bytes and median ID series fill from
+  1.4 to 0.5 ms. Median assignment took 1.7 ms. The long task took 56 ms versus
+  54 ms before, including 38 ms of message decoding. There is no demonstrated
+  improvement in overall frame latency. The 5 kb reply used 567,600 ID bytes,
+  with 0.6 ms for assignment and 0.1 ms for ID series fill.
+- Chrome checks with injected `0x80000000` and `0xfffffffe` fixtures passed
+  across all three renderers. Picks and misses, hover, click membership,
+  displayed colors and exported SVG fills agreed. Five Playwright facet tests
+  passed, including replacement during a pick and worker-backed updates.
+- The
+  [lambda phage gene map](../../examples/docs/examples/genomic-data/lambda-phage-gene-map.json)
+  matched all 34 labels to arrows across renderers. WebGL and Canvas also passed
+  coordinated hover. WebGPU failed to render this example because
+  `packHighPrecisionDomain` rejected a scale domain. Reproduced on the original
+  `dfc7d6ef8` code. This is separate from ID handling.
+- Focused Vitest suites passed, including disabled picking with selection
+  conditions, keyed selection restoration, sparse readout and WebGPU series
+  gathering. Workspace type checks, lint and release checks passed. The
+  changeset requests a Core patch.
+  [App persistence](../../packages/app/src/state/paramProvenanceBridge.js)
+  remains keyed by record fields.
+  [Undo timing (#881)](https://github.com/genome-spy/genome-spy/issues/881) is
+  separate.
 
-Tentative commit
-`refactor(core): assign automatic record IDs after final sorting`.
-
-## Integration and completion
-
-- [ ] Run focused Vitest suites for touched contracts, workspace type checks and
-      lint. Repeat the pileup trace and compare equal workloads. Verify hover,
-      clicks, zoom and replacement on WebGPU, WebGL and Canvas. Export SVG and
-      check that the same selected records retain their styling. Check the
-      [lambda phage gene map](../../examples/docs/examples/genomic-data/lambda-phage-gene-map.json)
-      for coordinated hover on arrows and labels. Separately check a mark with a
-      point-selection condition and picking disabled. Keep
-      [App persistence](../../packages/app/src/state/paramProvenanceBridge.js)
-      keyed by record fields.
-      [Undo timing (#881)](https://github.com/genome-spy/genome-spy/issues/881)
-      is separate.
-- [ ] Record measured wins, remaining capacity limits and the decision for #900.
-      Mark deferred work explicitly and retire this plan before merge.
+Retire this temporary plan before merge.

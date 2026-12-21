@@ -552,13 +552,13 @@ export function createOrUpdateTexture(gl, options, src, texture) {
 }
 
 /**
- *
+ * Decode the picking shader's little-endian RGBA bytes as an unsigned ID.
  * @param {WebGL2RenderingContext} gl
  * @param {import("twgl.js").FramebufferInfo} framebufferInfo
  * @param {number} x
  * @param {number} y
  */
-export function readPickingPixel(gl, framebufferInfo, x, y) {
+export function readPickingId(gl, framebufferInfo, x, y) {
     const { height, framebuffer } = framebufferInfo;
 
     const pixel = new Uint8Array(4);
@@ -574,5 +574,7 @@ export function readPickingPixel(gl, framebufferInfo, x, y) {
     );
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
-    return pixel;
+    return (
+        (pixel[0] | (pixel[1] << 8) | (pixel[2] << 16) | (pixel[3] << 24)) >>> 0
+    );
 }
