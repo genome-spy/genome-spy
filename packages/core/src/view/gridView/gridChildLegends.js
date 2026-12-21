@@ -14,6 +14,9 @@ import {
     resolveInitOnlyExprRef,
 } from "../../paramRuntime/paramUtils.js";
 import LegendView, { LegendRegionView } from "../legendView.js";
+import { INSIDE_LEGEND_ORIENTS } from "./legendLayout.js";
+
+export { INSIDE_LEGEND_ORIENTS, getLegendOverhang } from "./legendLayout.js";
 
 /**
  * @typedef {{
@@ -52,15 +55,6 @@ const LEGEND_PAINT_PROPS = new Set([
     "symbolBaseStrokeColor",
     "symbolOpacity",
 ]);
-
-export const INSIDE_LEGEND_ORIENTS = new Set(
-    /** @type {import("../../spec/legend.js").LegendOrient[]} */ ([
-        "top-left",
-        "top-right",
-        "bottom-left",
-        "bottom-right",
-    ])
-);
 
 const LEGEND_ORIENTS = new Set([
     "left",
@@ -627,15 +621,4 @@ export function disposeLegendViews(legends) {
     for (const legendView of Object.values(legends)) {
         legendView.disposeSubtree();
     }
-}
-
-/**
- * @param {GridChildLegends} legends
- * @param {import("../../spec/legend.js").LegendOrient} orient
- */
-export function getLegendOverhang(legends, orient) {
-    const region = legends[orient];
-    return region?.isActive()
-        ? region.getPerpendicularSize() + region.getOffset()
-        : 0;
 }

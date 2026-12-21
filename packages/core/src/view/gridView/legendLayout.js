@@ -1,12 +1,45 @@
-import { getExternalAxisOverhang } from "../axisView.js";
 import { getLargestSize } from "../layout/flexLayout.js";
 import Padding from "../layout/padding.js";
-import {
-    getLegendOverhang,
-    INSIDE_LEGEND_ORIENTS,
-} from "./gridChildLegends.js";
 
 const LEGEND_ZINDEX = 1;
+
+export const INSIDE_LEGEND_ORIENTS = new Set(
+    /** @type {import("../../spec/legend.js").LegendOrient[]} */ ([
+        "top-left",
+        "top-right",
+        "bottom-left",
+        "bottom-right",
+    ])
+);
+
+/**
+ * Returns the horizontal or vertical space reserved by an outside axis.
+ * Inside axes are drawn over the plot and therefore reserve no external space.
+ *
+ * @param {import("../axisView.js").default | undefined} axisView
+ * @returns {number}
+ */
+export function getExternalAxisOverhang(axisView) {
+    if (!axisView || axisView.axisProps.placement === "inside") {
+        return 0;
+    }
+
+    return Math.max(
+        axisView.getPerpendicularSize() + (axisView.axisProps.offset ?? 0),
+        0
+    );
+}
+
+/**
+ * @param {import("./gridChildLegends.js").GridChildLegends} legends
+ * @param {import("../../spec/legend.js").LegendOrient} orient
+ */
+export function getLegendOverhang(legends, orient) {
+    const region = legends[orient];
+    return region?.isActive()
+        ? region.getPerpendicularSize() + region.getOffset()
+        : 0;
+}
 
 /**
  * @param {import("../layout/flexLayout.js").SizeDef} height
