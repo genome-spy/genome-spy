@@ -125,11 +125,14 @@ implement, bind, and test a columnar transform.
 - Visibility limits initialization to the required view tree and producer paths.
   Hidden producers remain active when visible consumers use their bound values.
   Other hidden branches are deferred.
-- `src/view/dataReadiness.js` checks accepted readouts and loader coverage. A
-  successful empty publication is ready. A pending lookup has no accepted
-  snapshot. Wholly eager branches are ignored by lazy-only waits. A lazy side
-  input still gates its eager primary's output. Waits clean up subscriptions
-  after success, failure, or cancellation.
+- `src/data/dataReadiness.js` checks publication and loader coverage for a
+  single branch. Viewport autoscaling checks each scale member directly.
+  A successful empty publication is ready. A pending lookup has no accepted
+  snapshot.
+- `src/view/dataReadiness.js` selects unit views in a subtree and manages
+  subscriptions until success, failure, or cancellation. Lazy-only waits skip
+  wholly eager branches but include deferred worker inputs and lazy side
+  inputs of eager primaries.
 - Scale finalization uses contribution readiness independently of
   effective-domain availability. A partial domain can support rendering and lazy
   requests before every contributor publishes. Loader failures are scoped to
