@@ -29,16 +29,22 @@ columns. Hover over a cell to see both variant IDs and their squared
 correlation (r²).
 
 Dark cells indicate variants that tend to be inherited together. This can
-give several nearby variants similar scores. The scan does not adjust for
-ancestry or technical variation and cannot identify a causal variant on
-its own.
+give several nearby variants similar scores.
+
+When you zoom out beyond 10 kb, the matrix shows the variant most strongly
+associated with _ERAP2_ expression in each bin. LD blocks near the peak can
+look more pronounced because variants in neighboring bins may tag the same
+signal. The r² for any given pair stays the same as you zoom.
+
+The scan does not adjust for ancestry or technical variation and cannot
+identify a causal variant on its own.
 
 ## How it works
 
 Zoom out to see the sampled overview across all autosomes. As you zoom in,
 [Tabix](../../grammar/data/lazy/tabix-tsv.md) loads smaller genomic windows.
-A [web worker](../../api/worker-execution.md) selects the strongest association
-in each bin and computes [pairwise r²](../../grammar/transform/aggregate.md#correlation-matrices)
+A [web worker](../../api/worker-execution.md) selects variants and computes
+[pairwise r²](../../grammar/transform/aggregate.md#correlation-matrices)
 within each chromosome. At spans of 10 kb or less, the matrix includes all
 tested variants in the window. A [raster mark](../../grammar/mark/raster.md)
 draws the lower triangle.
