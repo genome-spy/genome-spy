@@ -1,4 +1,3 @@
-import { isLogarithmic } from "vega-scale";
 import { getScalePositionAdjustment } from "./scalePosition.js";
 import {
     boundsOverlap,
@@ -181,7 +180,11 @@ function getOverlapMethod(method, scale) {
         case "greedy":
             return method;
         case "auto":
-            return isLogarithmic(scale.type) || scale.type == "symlog"
+            // Keep the columnar engine independent of Vega's scale registry.
+            return scale.type === "log" ||
+                scale.type === "symlog" ||
+                scale.type === "sequential-log" ||
+                scale.type === "diverging-log"
                 ? "greedy"
                 : "parity";
         default:

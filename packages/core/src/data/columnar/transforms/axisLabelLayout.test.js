@@ -398,6 +398,8 @@ describe("axisLabelLayout", () => {
     test.each([
         ["linear", [true, false, true, false, true]],
         ["log", [true, true, false, true, false]],
+        ["sequential-log", [true, true, false, true, false]],
+        ["diverging-log", [true, true, false, true, false]],
         ["symlog", [true, true, false, true, false]],
     ])("resolves the auto method for %s scales", (scaleType, expected) => {
         const { resolution, layout } = createFixture({
