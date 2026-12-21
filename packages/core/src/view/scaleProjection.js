@@ -2,24 +2,7 @@ import GridView from "./gridView/gridView.js";
 import { isInChromeSubtree } from "./viewChrome.js";
 import { isHConcatSpec, isVConcatSpec } from "./viewSpecGuards.js";
 
-/**
- * Controller geometry stays in canvas coordinates. After a quarter turn,
- * local x increases upward and local y increases leftward.
- * @param {import("../spec/parameter.js").IntervalSelectionChannel} channel
- * @param {boolean} [rotated]
- */
-export function screenAxis(channel, rotated) {
-    return channel === (rotated ? "y" : "x") ? "x" : "y";
-}
-
-/**
- * @param {"x" | "y"} axis
- * @param {number} fraction Distance from the left or top, in plot units.
- * @param {boolean} [rotated]
- */
-export function scaleFraction(axis, fraction, rotated) {
-    return axis === "x" && !rotated ? fraction : 1 - fraction;
-}
+export { screenAxis, scaleFraction } from "../scales/scalePosition.js";
 
 /**
  * @param {import("./view.js").default} view
