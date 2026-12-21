@@ -1,5 +1,4 @@
 import { isNumber } from "vega-util";
-import { isStepSize } from "../view.js";
 
 /**
  *
@@ -360,6 +359,13 @@ export function isZeroSizeDef(sizeDef) {
 function z(value) {
     return value || 0;
 }
+
+/**
+ * @param {any} size
+ * @return {size is import("../../spec/view.js").Step}
+ */
+export const isStepSize = (size) =>
+    !!size && typeof size == "object" && "step" in size;
 
 /**
  *

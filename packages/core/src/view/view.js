@@ -2,6 +2,7 @@ import { refreshMeasurements } from "./layout/measure.js";
 import {
     parseSizeDef,
     isSizeDef,
+    isStepSize,
     FlexDimensions,
     ZERO_FLEXDIMENSIONS,
 } from "./layout/flexLayout.js";
@@ -35,6 +36,8 @@ import { NamedDataScope } from "../data/namedDataScope.js";
 import { bindMetadata } from "../data/sources/sourceMetadata.js";
 import { annotateSpecError } from "../utils/specError.js";
 import { warnOnce } from "../utils/warning.js";
+
+export { isStepSize };
 
 // TODO: View classes have too many responsibilities. Come up with a way
 // to separate the concerns. However, most concerns are tightly tied to
@@ -2041,14 +2044,6 @@ function asFiniteNumberArray(value, label, view) {
         return item;
     });
 }
-
-/**
- *
- * @param {any} size
- * @return {size is import("../spec/view.js").Step}
- */
-export const isStepSize = (size) =>
-    !!size && typeof size == "object" && "step" in size;
 
 /**
  * @param {any} value
