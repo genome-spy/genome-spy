@@ -51,18 +51,17 @@ function buildIndex(facets) {
         const length = rowCount(block);
         const column = getColumn(block, UNIQUE_ID_KEY);
         if (length && column) {
-            const readId =
-                column instanceof Float64Array
-                    ? (/** @type {number} */ row) =>
-                          column[physicalIndex(block, row)]
-                    : (/** @type {number} */ row) =>
-                          readCell(column, physicalIndex(block, row));
+            const flat =
+                column instanceof Uint32Array || column instanceof Float64Array;
+            const readId = flat
+                ? (/** @type {number} */ row) =>
+                      column[physicalIndex(block, row)]
+                : (/** @type {number} */ row) =>
+                      readCell(column, physicalIndex(block, row));
             // A full-length selection can use physical ID bounds without
             // gathering through the selection twice. Repeats only widen the bounds.
             const physicalIds =
-                column instanceof Float64Array && length === block.length
-                    ? column
-                    : undefined;
+                flat && length === block.length ? column : undefined;
             for (let i = 0; i < length; i++) {
                 const id = physicalIds ? physicalIds[i] : readId(i);
                 if (isPickingId(id)) {

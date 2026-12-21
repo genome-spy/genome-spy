@@ -28,10 +28,27 @@ vi.mock("./colorUtils.js", () => ({
 import scale from "../../../scale/scale.js";
 import scaleNull from "../../../utils/scaleNull.js";
 import { getContext } from "twgl.js";
-import WebGLHelper, { createProgram } from "./webGLHelper.js";
+import WebGLHelper, { createProgram, readPickingId } from "./webGLHelper.js";
 
 beforeEach(() => {
     vi.clearAllMocks();
+});
+
+test("picking preserves all four bytes when the high bit is set", () => {
+    const gl = {
+        bindFramebuffer: vi.fn(),
+        readPixels: vi.fn((...args) =>
+            args.at(-1).set([0x78, 0x56, 0x34, 0x92])
+        ),
+    };
+    expect(
+        readPickingId(
+            /** @type {any} */ (gl),
+            /** @type {any} */ ({ height: 1 }),
+            0,
+            0
+        )
+    ).toBe(0x9234_5678);
 });
 
 test("disabled color scales do not allocate a range texture", () => {

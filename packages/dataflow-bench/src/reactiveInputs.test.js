@@ -13,6 +13,7 @@ import {
     createSample,
     createValues,
     Graph,
+    IdentifierPool,
     packRows,
     structColumn,
 } from "../../core/src/data/columnar/index.js";
@@ -190,7 +191,7 @@ test("sample has distinct rows and identifier handles repeated physical position
         selection: Uint32Array.of(0, 0, 1, 2),
     };
     const pipeline = columnPipeline([
-        createIdentifier(),
+        createIdentifier(new IdentifierPool()),
         createSample({ size: 2 }, undefined, () => 0.4),
     ]);
     pipeline.submit([{ key: null, blocks: [block] }]);

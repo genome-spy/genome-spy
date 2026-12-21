@@ -1,7 +1,7 @@
 # Identifier
 
-The `"identifier"` transform adds a runtime-unique identifier (`__uniqueId`) to
-each row.
+The `"identifier"` transform gives each row a unique identifier (`__uniqueId`)
+within one visualization. Identifiers have no guaranteed order.
 
 GenomeSpy uses these identifiers internally for picking, including tooltips and
 point selections. It inserts an identifier transform automatically when a mark
@@ -11,9 +11,9 @@ inferred automatically, including on marks with picking disabled.
 
 Identifiers are runtime values. Do not use them as persistent record keys. For
 point selections that need to survive state persistence, use `encoding.key`, as
-described in the [non-visual channels
-section](../mark/index.md#non-visual-channels), with fields that identify rows
-independently of the current data flow.
+described in the
+[non-visual channels section](../mark/index.md#non-visual-channels), with fields
+that identify rows independently of the current data flow.
 
 ## Explicit identifiers
 
@@ -46,6 +46,6 @@ branching step:
 }
 ```
 
-Both layers receive the same identifier for all CIGAR elements derived from
-one input alignment. When a transform limits the fields copied to generated
-rows, include `"__uniqueId"` explicitly, as in the example above.
+Both layers receive the same identifier for all CIGAR elements derived from one
+input alignment. When a transform limits the fields copied to generated rows,
+include `"__uniqueId"` explicitly, as in the example above.
