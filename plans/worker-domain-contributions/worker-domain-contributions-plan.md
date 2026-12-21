@@ -4,16 +4,17 @@
 [Merged PR #903](https://github.com/genome-spy/genome-spy/pull/903) ·
 [Worker bundle boundary #904](https://github.com/genome-spy/genome-spy/pull/904)
 
-## Recommendation
+## Outcome
 
-Have the worker return requested field domains alongside each changed output.
-Prototype numeric extrema on the existing pileup before implementing the full
-path. Include ordered categorical values once a second example verifies their
-order and transfer size.
+[PR #905](https://github.com/genome-spy/genome-spy/pull/905) completes step 2 of
+#900. Changed worker outputs carry requested numeric extrema and ordered labels
+from small dictionaries. The host resolves scales using the summaries that
+belong to the accepted table. Unplanned reads and ineligible fields still use
+the host scanner.
 
-Keep the example, scale participation rules and local-only execution unchanged.
-Deduplicate equivalent requests within a worker output. Each contributing output
-still determines its own extent, including filtered overlays.
+The example, scale participation rules and local-only execution are unchanged.
+Equivalent requests share one scan within a worker output. Each contributing
+output still determines its own extent, including filtered overlays.
 
 The host still needs tables for synchronous access, Canvas, WebGL, WebGPU and
 SVG. This step reduces domain scans. It leaves large-message decoding, x
@@ -132,9 +133,9 @@ They support moving the work but don't show faster loading.
       arrival. Keep reply metadata outside graph operators and snapshots.
 - [x] Extend
       [readout tests](../../packages/core/src/data/columnarReadout.test.js) to
-      compare worker and host results for changed selections over shared
-      columns, empty input, nonfinite values, inherited secondary types and
-      missing-field diagnostics.
+      check worker and host results against expected values for selections over
+      shared columns, empty input, nonfinite values, inherited secondary types
+      and missing-field diagnostics.
 - [x] Compare worker and local results through a shared scale spanning two
       outputs and a local sibling. Hold a reply, supersede the input, change one
       branch and activate a late reader. Check provisional snapshots, unchanged
@@ -155,11 +156,11 @@ Commit `98b54616a` added 77 net non-comment Core production lines.
       Skip the whole field if any nonempty block is ineligible. Record any
       deferred cases explicitly against #900.
 - [x] Repeat the zoom, pan back and change minimum base quality. Compare matched
-      windows and output slots for host scan time, worker time, message bytes,
-      peak memory and time to the first correct detail frame. Confirm unchanged
-      outputs send no summaries. Check shared scales and picking on WebGPU,
-      Canvas and WebGL, plus SVG export. Stop if reduced host work comes at a
-      material latency or memory cost. Report net non-comment Core lines by
+      windows and output slots for host scan time, worker time, estimated
+      summary bytes, sampled JS heap and time to the detail frame. Confirm
+      unchanged outputs send no summaries. Check shared scales and picking on
+      WebGPU, Canvas and WebGL, plus SVG export. Stop if reduced host work comes
+      at a material latency or memory cost. Report net non-comment Core lines by
       stage.
 - [x] Run focused Vitest, Core type checks, lint, `npm run check:dataflow` and
       `npm -w @genome-spy/core run verify:bundle:minimal`. Update the dataflow
@@ -186,6 +187,23 @@ pre-review total to 87.
 Trimming removed 17 net production lines. The final change adds 70 against
 `5905c6a7e` in `packages/core/src` (JavaScript, excluding tests, comments and
 blank lines).
+
+### Bundle comparison
+
+The production Core ES builds at `5905c6a7e` and `4475a6485` used the same
+dependencies. The table counts static imports once per entry and shows the extra
+host code loaded when worker placement starts. Gzip sizes sum the individually
+compressed JavaScript files.
+
+| Code                                             | Net new source lines | Minified bytes added | Gzip bytes added |
+| ------------------------------------------------ | -------------------: | -------------------: | ---------------: |
+| Initial main bundle, including the shared reader |                   26 |                  892 |              795 |
+| Lazy worker setup on the host                    |                   29 |                  435 |              168 |
+| Worker bundle                                    |                   15 |                2,387 |              819 |
+
+The source column counts each change once. The worker bundle also includes the
+shared scanner and existing domain and dictionary helpers. Its byte counts
+include that code. The helpers do not pull Vega scales into the worker.
 
 ## Verification results
 
