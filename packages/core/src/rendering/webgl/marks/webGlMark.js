@@ -60,10 +60,8 @@ import { RASTER_COORDINATE_OFFSET } from "../../renderingConstants.js";
 import { InternMap } from "internmap";
 import facetKey from "../../../data/columnar/facetKey.js";
 import ViewError from "../../../view/viewError.js";
-import {
-    isExprRef,
-    validateParameterName,
-} from "../../../paramRuntime/paramUtils.js";
+import { validateParameterName } from "../../../paramRuntime/paramUtils.js";
+import { isExprRef } from "../../../paramRuntime/exprRef.js";
 import {
     isIntervalSelection,
     isMultiPointSelection,

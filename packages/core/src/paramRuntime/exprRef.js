@@ -1,0 +1,212 @@
+import { isString } from "vega-util";
+
+/**
+ * @typedef {import("../utils/expression.js").ExpressionFunction & {
+ *   dependencies: import("./types.js").ParamRef<any>[],
+ *   subscribe: (listener: () => void) => () => void,
+ *   invalidate: () => void,
+ *   identifier: () => string
+ * }} ExprRefFunction
+ */
+
+/**
+ * @typedef {{
+ *   scopeOwned?: boolean,
+ *   registerDisposer?: (disposer: () => void) => void
+ * }} WatchExpressionOptions
+ */
+
+/**
+ * @typedef {{
+ *   createExpression: (expr: string | import("../spec/parameter.js").ExprRef) => ExprRefFunction,
+ *   watchExpression?: (
+ *     expr: string | import("../spec/parameter.js").ExprRef,
+ *     listener: () => void,
+ *     options?: WatchExpressionOptions
+ *   ) => ExprRefFunction,
+ *   computed: <T>(
+ *     name: string,
+ *     deps: import("./types.js").ParamRef<any>[],
+ *     fn: () => T,
+ *     options?: { equals?: (a: T, b: T) => boolean }
+ *   ) => import("./types.js").ComputedParamRef<T>,
+ *   effect: (
+ *     deps: import("./types.js").ParamRef<any>[],
+ *     fn: () => void
+ *   ) => () => void
+ * }} ExprRefRuntime
+ */
+
+/**
+ * @param {any} x
+ * @returns {x is import("../spec/parameter.js").ExprRef}
+ */
+export function isExprRef(x) {
+    return typeof x == "object" && x != null && "expr" in x && isString(x.expr);
+}
+
+/**
+ * Removes ExprRef from the type and checks that the value is not an ExprRef.
+ * This is designed to be used with `activateExprRefProps`.
+ *
+ * @param {T | import("../spec/parameter.js").ExprRef} x
+ * @template T
+ * @returns {T}
+ */
+export function withoutExprRef(x) {
+    if (isExprRef(x)) {
+        throw new Error(
+            "ExprRef " +
+                JSON.stringify(x) +
+                " not allowed here. Expected a scalar value."
+        );
+    }
+    return /** @type {T} */ (x);
+}
+
+/**
+ * Takes a record of properties that may have ExprRefs as values. Converts the
+ * ExprRefs to getters and setups a listener that is called when any of the
+ * expressions (upstream parameters) change.
+ *
+ * @param {ExprRefRuntime} paramRuntime
+ * @param {T} props The properties object
+ * @param {(props: ReadonlySet<keyof T>) => void} [listener] Listener to be called when any of the expressions change
+ * @param {(disposer: () => void) => void} [registerDisposer]
+ * @param {{ key: keyof T, expr: import("../spec/parameter.js").ExprRef }[]} [additionalExpressions]
+ * @returns T
+ * @template {Record<string, any | import("../spec/parameter.js").ExprRef>} T
+ */
+export function activateExprRefProps(
+    paramRuntime,
+    props,
+    listener,
+    registerDisposer,
+    additionalExpressions = []
+) {
+    /** @type {Record<string, any | import("../spec/parameter.js").ExprRef>} */
+    const activatedProps = { ...props };
+
+    /** @type {{ key: keyof T, fn: ExprRefFunction }[]} */
+    const bindings = [];
+    for (const [key, value] of Object.entries(props)) {
+        if (isExprRef(value)) {
+            const fn = paramRuntime.createExpression(value);
+            const index = bindings.push({ key, fn }) - 1;
+            Object.defineProperty(activatedProps, key, {
+                enumerable: true,
+                get: listener ? () => values.get()[index] : () => fn(null),
+            });
+        } else {
+            activatedProps[key] = value;
+        }
+    }
+
+    if (!listener) {
+        return /** @type {T} */ (activatedProps);
+    }
+
+    for (const { key, expr } of additionalExpressions) {
+        bindings.push({
+            key,
+            fn: paramRuntime.createExpression(expr),
+        });
+    }
+    if (!bindings.length) {
+        return /** @type {T} */ (activatedProps);
+    }
+
+    const dependencies = Array.from(
+        new Set(bindings.flatMap(({ fn }) => fn.dependencies))
+    );
+    const values = paramRuntime.computed(
+        "expression properties",
+        dependencies,
+        () => bindings.map(({ fn }) => fn(null)),
+        { equals: shallowArrayEquals }
+    );
+    let previous = values.get();
+    const disposeEffect = paramRuntime.effect([values], () => {
+        const next = values.get();
+        const changed = new Set(
+            bindings
+                .filter((_, i) => previous[i] !== next[i])
+                .map(({ key }) => key)
+        );
+        previous = next;
+        listener(changed);
+    });
+
+    registerDisposer?.(values.dispose);
+    registerDisposer?.(disposeEffect);
+
+    return /** @type {T} */ (activatedProps);
+}
+
+/**
+ * @param {unknown[]} a
+ * @param {unknown[]} b
+ */
+function shallowArrayEquals(a, b) {
+    return a.every((value, i) => value === b[i]);
+}
+
+/**
+ * Resolves a literal or ExprRef for properties that may be parameterized during
+ * view construction but are not safe to update reactively. This is intended for
+ * structural options, such as layout regions or view ownership, where a later
+ * value change would require rebuilding part of the view hierarchy. ExprRefs
+ * are evaluated once and subscribed with a fail-fast listener.
+ *
+ * @param {ExprRefRuntime} paramRuntime
+ * @param {T | import("../spec/parameter.js").ExprRef} value
+ * @param {string} errorMessage Error thrown if an ExprRef changes after initialization
+ * @param {(disposer: () => void) => void} [registerDisposer]
+ * @returns {T}
+ * @template T
+ */
+export function resolveInitOnlyExprRef(
+    paramRuntime,
+    value,
+    errorMessage,
+    registerDisposer
+) {
+    if (!isExprRef(value)) {
+        return value;
+    }
+
+    const throwUnsupportedChange = () => {
+        throw new Error(errorMessage);
+    };
+    const fn = paramRuntime.watchExpression
+        ? paramRuntime.watchExpression(value, throwUnsupportedChange, {
+              scopeOwned: false,
+              registerDisposer,
+          })
+        : paramRuntime.createExpression(value);
+    if (!paramRuntime.watchExpression) {
+        const unsubscribe = fn.subscribe(throwUnsupportedChange);
+        registerDisposer?.(unsubscribe);
+    }
+
+    return fn();
+}
+
+/**
+ * Creates a function that always returns the same value.
+ *
+ * @param {any} value
+ * @returns {ExprRefFunction}
+ */
+export function makeConstantExprRef(value) {
+    return Object.assign(() => value, {
+        dependencies: [],
+        subscribe: () => () => /** @type {void} */ (undefined),
+        invalidate: () => /** @type {void} */ (undefined),
+        identifier: () => "constant",
+        scaleBindings: new Map(),
+        fields: [],
+        globals: [],
+        code: JSON.stringify(value),
+    });
+}

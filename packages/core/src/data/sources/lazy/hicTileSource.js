@@ -2,7 +2,7 @@ import { createHicReader } from "./hicReader.js";
 import {
     activateExprRefProps,
     withoutExprRef,
-} from "../../../paramRuntime/paramUtils.js";
+} from "../../../paramRuntime/exprRef.js";
 import { debounce } from "../../../utils/debounce.js";
 import { resolveUrl } from "../../../utils/url.js";
 import { getResolvedTriangleDirection } from "../../../view/triangleProjection.js";

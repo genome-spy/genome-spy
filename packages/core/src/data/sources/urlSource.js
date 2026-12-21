@@ -14,7 +14,7 @@ import { readUrlFiles, loadResponse } from "./urlFiles.js";
 import {
     activateExprRefProps,
     withoutExprRef,
-} from "../../paramRuntime/paramUtils.js";
+} from "../../paramRuntime/exprRef.js";
 import { concatUrl, resolveUrl } from "../../utils/url.js";
 import {
     getUrlDescriptorExpressions,

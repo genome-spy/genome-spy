@@ -1,7 +1,7 @@
 import ContainerView from "./containerView.js";
 import UnitView from "./unitView.js";
 import { isString } from "vega-util";
-import { isExprRef } from "../paramRuntime/paramUtils.js";
+import { isExprRef } from "../paramRuntime/exprRef.js";
 import {
     getProjectedTextExtent,
     measureText,

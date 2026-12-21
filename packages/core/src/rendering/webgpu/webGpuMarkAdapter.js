@@ -43,7 +43,7 @@ import { symlogScale } from "@genome-spy/webgpu-renderer/scales/symlog";
 import { thresholdScale } from "@genome-spy/webgpu-renderer/scales/threshold";
 
 import { isLargeIndexDomain } from "../../scales/indexLikeDomainUtils.js";
-import { isExprRef } from "../../paramRuntime/paramUtils.js";
+import { isExprRef } from "../../paramRuntime/exprRef.js";
 import { resolveSemanticPointRange } from "./semanticPointRange.js";
 import { getEncoderDataAccessor } from "../../encoder/encoder.js";
 import {

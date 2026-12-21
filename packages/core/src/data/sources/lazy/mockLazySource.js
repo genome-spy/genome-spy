@@ -1,5 +1,5 @@
 import SingleAxisLazySource from "./singleAxisLazySource.js";
-import { activateExprRefProps } from "../../../paramRuntime/paramUtils.js";
+import { activateExprRefProps } from "../../../paramRuntime/exprRef.js";
 import {
     createDescriptorFieldAttacher,
     getUrlDescriptorExpressions,

@@ -6,7 +6,7 @@ import {
 } from "./markUtils.js";
 import { primaryPositionalChannels } from "../encoder/channels.js";
 import { requestFont } from "../fonts/textMetrics.js";
-import { resolveInitOnlyExprRef } from "../paramRuntime/paramUtils.js";
+import { resolveInitOnlyExprRef } from "../paramRuntime/exprRef.js";
 
 /** @extends {Mark<import("../spec/mark.js").TextProps>} */
 export default class TextMark extends Mark {

@@ -16,7 +16,7 @@ import { isDiscrete, bandSpace } from "vega-scale";
 import ViewError from "./viewError.js";
 import ViewParamRuntime from "../paramRuntime/viewParamRuntime.js";
 import { collectConfiguredDomainExprRefs } from "../scales/domainExpressions.js";
-import { isExprRef } from "../paramRuntime/paramUtils.js";
+import { isExprRef } from "../paramRuntime/exprRef.js";
 import { InternMap } from "internmap";
 import facetKey from "../data/columnar/facetKey.js";
 import { endWithSlash } from "../utils/addBaseUrl.js";

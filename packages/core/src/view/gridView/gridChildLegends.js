@@ -15,7 +15,7 @@ import {
     activateExprRefProps,
     isExprRef,
     resolveInitOnlyExprRef,
-} from "../../paramRuntime/paramUtils.js";
+} from "../../paramRuntime/exprRef.js";
 import LegendView, { LegendRegionView } from "../legendView.js";
 import { INSIDE_LEGEND_ORIENTS } from "./legendLayout.js";
 

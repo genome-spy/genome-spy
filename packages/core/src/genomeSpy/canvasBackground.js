@@ -1,6 +1,6 @@
 import { getBuiltInThemeBackground } from "../config/themes.js";
 import { defaultThemeColor } from "../config/defaultThemeColors.js";
-import { isExprRef } from "../paramRuntime/paramUtils.js";
+import { isExprRef } from "../paramRuntime/exprRef.js";
 
 /**
  * Resolves the canvas background configured by the root spec or its selected

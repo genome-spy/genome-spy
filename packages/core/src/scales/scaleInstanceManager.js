@@ -17,7 +17,7 @@ import createScale, {
     getSchemeExpression,
     readSchemeName,
 } from "../scale/scale.js";
-import { isExprRef } from "../paramRuntime/paramUtils.js";
+import { isExprRef } from "../paramRuntime/exprRef.js";
 import { isScaleLocus } from "../genome/scaleLocus.js";
 import {
     hasGroupingGaps,

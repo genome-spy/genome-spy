@@ -16,7 +16,7 @@ import {
     resolveSelectionPredicateTree,
 } from "../selection/selectionPredicateTree.js";
 import { createAccessor } from "./accessor.js";
-import { isExprRef, makeConstantExprRef } from "../paramRuntime/paramUtils.js";
+import { isExprRef, makeConstantExprRef } from "../paramRuntime/exprRef.js";
 import { color } from "d3-color";
 import { annotateSpecError } from "../utils/specError.js";
 

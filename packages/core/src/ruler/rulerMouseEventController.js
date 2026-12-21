@@ -16,7 +16,7 @@ import { ViewInteractionListenerTracker } from "../view/viewInteractionListenerT
 import { createRulerValue } from "./rulerValue.js";
 import { normalizeRulerCoordinate } from "./rulerCoordinate.js";
 import { startPointerDrag } from "../utils/pointerDrag.js";
-import { isExprRef } from "../paramRuntime/paramUtils.js";
+import { isExprRef } from "../paramRuntime/exprRef.js";
 
 /**
  * Handles pointer-driven ruler updates for a single rendered view.

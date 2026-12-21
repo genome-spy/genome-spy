@@ -5,7 +5,7 @@ import { compileColumnExpression } from "../../data/columnar/expressions/compile
 import { compileExpression } from "../../paramRuntime/expressionCompiler.js";
 import { finiteNumber } from "../../encoder/accessor.js";
 import { isDatumDef, isExprDef, isValueDef } from "../../encoder/channelDef.js";
-import { isExprRef } from "../../paramRuntime/paramUtils.js";
+import { isExprRef } from "../../paramRuntime/exprRef.js";
 import { fieldPath, getDenseFlatColumn } from "../../data/columnar/fields.js";
 import {
     bindColumnarAccessor,

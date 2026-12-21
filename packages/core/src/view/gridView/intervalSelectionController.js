@@ -15,7 +15,7 @@ import {
     validateEventType,
 } from "../../utils/interactionConfig.js";
 import { startPointerDrag } from "../../utils/pointerDrag.js";
-import { isExprRef } from "../../paramRuntime/paramUtils.js";
+import { isExprRef } from "../../paramRuntime/exprRef.js";
 import Point from "../layout/point.js";
 import Rectangle from "../layout/rectangle.js";
 import {

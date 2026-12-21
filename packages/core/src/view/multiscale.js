@@ -1,5 +1,5 @@
 import { isArray, isObject } from "vega-util";
-import { isExprRef } from "../paramRuntime/paramUtils.js";
+import { isExprRef } from "../paramRuntime/exprRef.js";
 import { setPostScaleParams } from "./postScaleParams.js";
 
 export { isMultiscaleSpec } from "./viewSpecGuards.js";

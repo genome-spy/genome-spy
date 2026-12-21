@@ -1,5 +1,5 @@
 import clamp from "../../utils/clamp.js";
-import { isExprRef } from "../../paramRuntime/paramUtils.js";
+import { isExprRef } from "../../paramRuntime/exprRef.js";
 import { getScalePositionAdjustment } from "../../scales/scalePosition.js";
 import { getGapPeer } from "../../marks/markUtils.js";
 import { isValueDef } from "../../encoder/channelDef.js";

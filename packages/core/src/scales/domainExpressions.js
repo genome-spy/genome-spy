@@ -1,4 +1,4 @@
-import { isExprRef } from "../paramRuntime/paramUtils.js";
+import { isExprRef } from "../paramRuntime/exprRef.js";
 
 /**
  * Resolves a configured domain value recursively.
