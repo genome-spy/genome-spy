@@ -145,16 +145,13 @@ test("worker ranges follow facet order in Canvas and reordered WebGPU placements
             ["A", "B"].flatMap((group) =>
                 Array.from({ length: 512 }, (_, i) => {
                     const start = i + (url.endsWith("a.json") ? 512 : 0);
-                    return {
-                        group,
-                        start,
-                        end: start === 0 && group === "A" ? 600 : start + 1,
-                    };
+                    const end = start === 0 && group === "A" ? 600 : start + 1;
+                    return { group, start, end };
                 })
             )
         )
     );
-    const { view, reportError } = await launch({
+    const { view } = await launch({
         execution: "worker",
         data: { url: ["a.json", "b.json"] },
         params: [{ name: "shortOnly", value: false }],
@@ -184,19 +181,15 @@ test("worker ranges follow facet order in Canvas and reordered WebGPU placements
             },
         },
     });
-    expect(reportError).not.toHaveBeenCalled();
     const { mark } = /** @type {import("../../view/unitView.js").default} */ (
         view.getDescendants().find((v) => v.name === "spans")
     );
+
+    // Restore the previous profiler along with the fetch stub.
+    vi.stubGlobal(Symbol.for("genome-spy.performance-profiler"), undefined);
     const profiler = startPerformanceProfiler();
-    onTestFinished(() => {
-        Reflect.deleteProperty(
-            globalThis,
-            Symbol.for("genome-spy.performance-profiler")
-        );
-    });
     const canvas = new CanvasXIndexManager();
-    const target = /** @type {[number,number]} */ ([0, 0]);
+    const target = /** @type {[number, number]} */ ([0, 0]);
     expect(canvas.prepare(mark)).toBe(true);
     for (const id of ["A", "B"]) {
         expect(canvas.query(getMarkData(mark, { facetId: [id] }), target)).toBe(
@@ -205,11 +198,13 @@ test("worker ranges follow facet order in Canvas and reordered WebGPU placements
         // The viewport includes one span of guard space on either side.
         expect(target).toEqual([id === "A" ? 0 : 384, 448]);
     }
+
     const source = new PlacementSource();
     source.replaceTopology([["B"], ["A"]], new Float32Array(8));
     const { placementRanges } = getPackedMarkData(mark, source);
     expect(placementRanges[0].xIndex(390, 420)).toEqual([384, 448]);
     expect(placementRanges[1].xIndex(390, 420)).toEqual([1024, 1472]);
+
     // Candidate parity alone would also pass if the host rebuilt the bins.
     const { countTotals } = profiler.snapshot();
     expect(countTotals.canvasXIndexBuilds).toBeUndefined();

@@ -42,7 +42,6 @@ export function createRowIndexer(count, domain, x, x2) {
  * @param {Field} [x2]
  */
 export function buildColumnarBins(blocks, count, domain, x, x2) {
-    let offset = 0;
     /** @type {(row: number) => Scalar} */
     let readX;
     /** @type {(row: number) => Scalar} */
@@ -58,11 +57,12 @@ export function buildColumnarBins(blocks, count, domain, x, x2) {
         if (span) {
             readX = () => span[0];
             readX2 = () => span[1];
-            indexer(0, offset, offset + count);
+            indexer(0, 0, count);
             return indexer.getData();
         }
     }
 
+    let offset = 0;
     for (const block of blocks) {
         const length = rowCount(block);
         if (!length) continue;

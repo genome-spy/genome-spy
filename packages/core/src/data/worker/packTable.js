@@ -125,32 +125,28 @@ export function createTablePacker() {
         }
 
         const result = prepareTable(mapBlocks(table, packBlock));
-        if (request?.index) {
-            const index = request.index;
+        const index = request?.index;
+        if (index) {
+            const { domain } = index;
+            const x = { field: index.x };
+            const x2 = { field: index.x2 };
             for (const { blocks } of result) {
                 const count = blocks.reduce((n, b) => n + rowCount(b), 0);
                 if (count < MIN_ROWS) continue;
                 let bins;
                 try {
-                    bins = buildColumnarBins(
-                        blocks,
-                        count,
-                        index.domain,
-                        { field: index.x },
-                        { field: index.x2 }
-                    );
+                    bins = buildColumnarBins(blocks, count, domain, x, x2);
                 } catch {
-                    // The host can report the original encoding location.
+                    // Let the host attach the encoding location for missing fields.
                     continue;
                 }
-                if (bins) {
-                    indexes.set(blocks, { ...index, bins });
-                    transfer.push(bins.bounds.buffer);
-                }
+                if (!bins) continue;
+                indexes.set(blocks, { ...index, bins });
+                transfer.push(bins.bounds.buffer);
             }
         }
-        if (!request?.domains.length) return result;
 
+        if (!request?.domains.length) return result;
         const summaries = [];
         for (const field of request.domains) {
             try {

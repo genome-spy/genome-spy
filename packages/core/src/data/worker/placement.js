@@ -1,7 +1,4 @@
-import {
-    createMarkXIndexSpec,
-    rangeIndexRequest,
-} from "../../rendering/xIndex/markXIndex.js";
+import { rangeIndexRequest } from "../../rendering/xIndex/markXIndex.js";
 import { isIntervalSelection } from "../../selection/selection.js";
 import { annotateSpecError } from "../../utils/specError.js";
 import IntervalUrlSource from "../sources/lazy/intervalUrlSource.js";
@@ -300,8 +297,7 @@ export class WorkerBindings {
                 const output = byReadout.get(unit.getDataReadout());
                 if (!output || output.index) continue;
                 // One index per export. Other field pairs still build locally.
-                const spec = createMarkXIndexSpec(unit.mark);
-                if (spec) output.index = rangeIndexRequest(spec);
+                output.index = rangeIndexRequest(unit.mark);
             }
         }
         return { requestDomains, requestIndexes };

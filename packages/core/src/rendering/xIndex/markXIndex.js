@@ -33,23 +33,22 @@ export function buildMarkXIndex(spec, data, start = 0, end = data.length) {
 }
 
 /**
- * The binner already rejects non-numbers and non-finite values. Only
- * identity and finiteNumber have equivalent behavior on raw fields.
- * @param {MarkXIndexSpec} spec
- * @returns {import("../../data/columnarXIndex.js").IndexRequest | undefined}
+ * The binner already rejects non-numbers and non-finite values.
+ * @param {import("../../types/encoder.js").Accessor | undefined} accessor
  */
-export function rangeIndexRequest(spec) {
-    const x = spec.xAccessor.fieldBinding;
-    const x2 = spec.x2Accessor?.fieldBinding;
-    if (
-        !x ||
-        !x2 ||
-        x.field === x2.field ||
-        (x.normalize && x.normalize !== finiteNumber) ||
-        (x2.normalize && x2.normalize !== finiteNumber)
-    )
-        return;
-    return { x: x.field, x2: x2.field, domain: spec.indexDomain };
+function indexField(accessor) {
+    const binding = accessor?.fieldBinding;
+    if (binding && (!binding.normalize || binding.normalize === finiteNumber))
+        return binding.field;
+}
+
+/** @param {import("../../marks/mark.js").default} mark */
+export function rangeIndexRequest(mark) {
+    const spec = createMarkXIndexSpec(mark);
+    if (!spec) return;
+    const x = indexField(spec.xAccessor);
+    const x2 = indexField(spec.x2Accessor);
+    if (x && x2 && x !== x2) return { x, x2, domain: spec.indexDomain };
 }
 
 /**
@@ -59,14 +58,12 @@ export function rangeIndexRequest(spec) {
  */
 export function preparedMarkXIndex(spec, batch, offset) {
     const index = preparedIndexes.get(batch);
-    if (!index) return;
-    const request = rangeIndexRequest(spec);
     if (
-        request &&
-        index.x === request.x &&
-        index.x2 === request.x2 &&
-        index.domain[0] === request.domain[0] &&
-        index.domain[1] === request.domain[1]
+        index &&
+        index.x === indexField(spec.xAccessor) &&
+        index.x2 === indexField(spec.x2Accessor) &&
+        index.domain[0] === spec.indexDomain[0] &&
+        index.domain[1] === spec.indexDomain[1]
     )
         return createBinnedLookup(index.bins, offset);
 }
