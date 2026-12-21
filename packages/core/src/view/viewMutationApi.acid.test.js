@@ -55,6 +55,10 @@ async function workerLayerHarness() {
                     const data = globalThis.structuredClone(result, {
                         transfer: result.transfer,
                     });
+                    if ("blockRequests" in data) {
+                        this.onmessage(new MessageEvent("message", { data }));
+                        return;
+                    }
                     jobs.push((error) =>
                         this.onmessage?.(
                             new MessageEvent("message", {
@@ -104,7 +108,7 @@ test("worker layers survive reorder and serve a new local child without resendin
             { count: 1 },
         ]);
         await views.move(first, { index: 0 });
-        const label = await views.insert(first, {
+        const pending = views.insert(first, {
             name: "local",
             execution: "main",
             transform: [
@@ -113,24 +117,32 @@ test("worker layers survive reorder and serve a new local child without resendin
             mark: "text",
             encoding: { text: { field: "twice" } },
         });
+        // Finish the queued update, then activate the newly requested
+        // intermediate count without rebuilding the worker.
+        jobs[1]();
+        await waitForJobs(3);
+        jobs[2]();
+        const label = await pending;
         expect(getCollectorData(getRequiredView(view, "local"))).toMatchObject([
-            { twice: 2 },
+            { twice: 4 },
         ]);
-        expect(jobs).toHaveLength(2);
+        view.paramRuntime.setValue("limit", 0);
+        view.paramRuntime.flushNow();
+        await waitForJobs(4);
         expect(stop).not.toHaveBeenCalled();
         await views.remove(label);
         await views.remove(first);
         expect(stop).toHaveBeenCalledTimes(1);
 
-        // The retired worker still has a reply with count 2.
+        // The retired worker still has a reply with count 0.
         view.paramRuntime.setValue("limit", 1);
         view.paramRuntime.flushNow();
         const replacement = views.insert(views.root(), spec);
-        await waitForJobs(3);
-        jobs[2]();
+        await waitForJobs(5);
+        jobs[4]();
         const second = await replacement;
         expect(second.id).not.toBe(first.id);
-        jobs[1]();
+        jobs[3]();
         expect(getCollectorData(getRequiredView(view, "value"))).toMatchObject([
             { count: 1 },
         ]);

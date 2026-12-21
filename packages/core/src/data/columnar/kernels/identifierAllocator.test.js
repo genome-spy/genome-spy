@@ -33,7 +33,8 @@ test("exhaustion cannot wrap IDs or affect another visualization", () => {
     const pool = new IdentifierPool();
     // Skip to the last complete block without generating billions of IDs.
     const last = Math.floor(0xffff_ffff / BLOCK_SIZE) - 1;
-    for (let block = 1; block < last; block++) pool.reserveBlock();
+    pool.reserveBlocks(last - 1);
+    expect(pool.reserveBlocks(2)).toBeUndefined();
 
     const allocator = new IdentifierAllocator(pool);
     const ids = Array.from({ length: BLOCK_SIZE }, () => allocator.next());

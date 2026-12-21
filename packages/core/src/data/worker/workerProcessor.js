@@ -3,7 +3,7 @@ import { createTableProcessor } from "./tableRunner.js";
 
 /** @typedef {import("../columnar/block.js").Block} Block */
 /** @typedef {{type:"accept", reader:number, file?:import("../../types/flowBatch.js").FileBatch, loadedDomain?:readonly number[]}} Acceptance */
-/** @typedef {Acceptance | import("./readerRunner.js").ReaderMessage | import("./tableRunner.js").TableInput} WorkerInput */
+/** @typedef {Acceptance | import("./readerRunner.js").ReaderMessage | import("./tableRunner.js").TableMessage} WorkerInput */
 
 /**
  * A source has one current load or prefetch at a time. Keep its candidate
@@ -58,13 +58,13 @@ export function createWorkerProcessor(send) {
             }
             return;
         }
-        if (data.residentId !== undefined) {
+        if ("residentId" in data && data.residentId !== undefined) {
             if (data.residentId !== accepted?.id)
                 throw Error("Stale resident input.");
             data = { ...data, table: accepted.table };
             accepted = undefined;
         }
-        const { outcome, transfer } = compute(data);
-        send({ outcome }, transfer);
+        const { transfer, ...reply } = compute(data);
+        send(reply, transfer);
     };
 }

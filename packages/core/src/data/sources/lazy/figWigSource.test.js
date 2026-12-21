@@ -315,7 +315,9 @@ describe("FigWigSource", () => {
             expect(replies.find((m) => m.resident).resident).toEqual({
                 trackCount: 1,
             });
-            const [exported] = replies.find((m) => m.outcome).outcome;
+            // The first window may already have been replaced by a wider
+            // prefetch while the worker was waiting for its initial ID grant.
+            const [exported] = replies.findLast((m) => m.outcome).outcome;
             expect(exported.status).toBe("ready");
             const block = exported.table[0].blocks[0];
             if (aggregate) {

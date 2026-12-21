@@ -11,7 +11,7 @@ import { snapshot } from "./collector.js";
  * Parameters listed in readinessParameters are used only by ready().
  * Changing them rechecks readiness. Reuse a result that stays ready when
  * the execution inputs are unchanged.
- * @typedef {{name: string, outputFields?: readonly string[], parameters?: readonly string[], readinessParameters?: readonly string[], output?: ValueOutput, dictionaryKey?: string, dictionaryOutputs?: readonly string[], indexedExpressionFields?: readonly string[], traceDictionaryInput?: (field: string) => string | undefined, ready?: (values: Values, sides: Readonly<Record<string, Table>>) => boolean, run: (input: Table, values: Values, sides: Readonly<Record<string, Table>>) => Table}} Operator
+ * @typedef {{name: string, outputFields?: readonly string[], parameters?: readonly string[], readinessParameters?: readonly string[], output?: ValueOutput, dictionaryKey?: string, dictionaryOutputs?: readonly string[], indexedExpressionFields?: readonly string[], traceDictionaryInput?: (field: string) => string | undefined, ready?: (values: Values, sides: Readonly<Record<string, Table>>, primary: Table) => boolean, run: (input: Table, values: Values, sides: Readonly<Record<string, Table>>) => Table}} Operator
  */
 /** @typedef {Readonly<{value: unknown, revision: number}>} PublishedValue */
 /** @typedef {{status: "ready", table: Table, revision: number, value?: PublishedValue}} Publication */
@@ -684,7 +684,10 @@ export class Graph {
         let result;
         const { readinessParameters, output } = node.operator;
         try {
-            if (node.operator.ready && !node.operator.ready(values, tables)) {
+            if (
+                node.operator.ready &&
+                !node.operator.ready(values, tables, inputs[0].table)
+            ) {
                 result = pending;
             } else if (
                 readinessParameters &&

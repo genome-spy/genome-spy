@@ -5,12 +5,19 @@ export const BLOCK_SIZE = 10000;
 export class IdentifierPool {
     #nextBlock = 1;
 
-    reserveBlock() {
+    /**
+     * Return the first block, or leave the pool intact on exhaustion.
+     * @param {number} count
+     */
+    reserveBlocks(count) {
+        if (!Number.isSafeInteger(count) || count < 1)
+            throw new RangeError("Invalid record ID block count.");
+
         // Only hand out complete blocks that fit below the sentinel.
-        if ((this.#nextBlock + 1) * BLOCK_SIZE > 0xffff_ffff) {
-            throw new RangeError("Record identifier space exhausted.");
-        }
-        return this.#nextBlock++;
+        const first = this.#nextBlock;
+        if ((first + count) * BLOCK_SIZE > 0xffff_ffff) return;
+        this.#nextBlock += count;
+        return first;
     }
 }
 
@@ -19,7 +26,7 @@ export class IdentifierPool {
  * reset. An allocator belongs to one identifier operation.
  */
 export default class IdentifierAllocator {
-    /** @type {IdentifierPool} */
+    /** @type {IdentifierPool | undefined} */
     #pool;
 
     /** @type {number[]} */
@@ -28,9 +35,19 @@ export default class IdentifierAllocator {
     #usedBlocks = 0;
     #id = 0;
 
-    /** @param {IdentifierPool} pool */
+    /** @param {IdentifierPool | undefined} pool Undefined for externally granted ranges. */
     constructor(pool) {
         this.#pool = pool;
+    }
+
+    /** @param {number} rows */
+    missingBlocks(rows) {
+        return Math.max(0, Math.ceil(rows / BLOCK_SIZE) - this.#blocks.length);
+    }
+
+    /** @param {number} first @param {number} count */
+    grant(first, count) {
+        for (let i = 0; i < count; i++) this.#blocks.push(first + i);
     }
 
     reset() {
@@ -41,7 +58,11 @@ export default class IdentifierAllocator {
     next() {
         if (this.#id % BLOCK_SIZE === 0) {
             if (this.#usedBlocks === this.#blocks.length) {
-                this.#blocks.push(this.#pool.reserveBlock());
+                if (!this.#pool) throw Error("Missing record ID grant.");
+                const block = this.#pool.reserveBlocks(1);
+                if (block === undefined)
+                    throw new RangeError("Record identifier space exhausted.");
+                this.#blocks.push(block);
             }
             this.#id = this.#blocks[this.#usedBlocks++] * BLOCK_SIZE;
         }

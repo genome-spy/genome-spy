@@ -164,7 +164,20 @@ loads across settlements. It passes the planner to `Graph.defer` when
 installing a region. Graph owns dependency traversal, validation and
 publication. The view binding keeps the completion queue with its other
 pending inputs and resolves initialization waits after observers run.
-Guides, generated operations and final collectors remain local.
+
+Eligible regions include the facet membership collect and unit views' fixed
+assembly coordinate conversion, generated identifiers and final grouping or
+sorting, in that order. The worker retains the sorted snapshot. The host
+installs the returned table in its usual readout for rendering, domains, picking
+and export. Guides and encoding rewrites stay local.
+
+A lone filter on a host input still returns selection indices. Source-only URL
+and tile regions can have a host-owned input, so they also keep generated work
+local. A later view can run its generated operations locally on a previously
+available export. Removing a child detaches its host collector. The fixed worker
+keeps the installed steps and any activated output slots until disposal. Updates
+for surviving readers can still compute and send those outputs. Field diagnostics
+capture the encoding location and view path so they can outlive the child.
 
 BAM, BigBed, BigWig, FigWig and Tabix-backed owners can place a reader alone or share the same
 worker with their transforms. IntervalUrlSource retains descriptor
@@ -183,11 +196,19 @@ decompresses in its own thread. Both pack the same columns. Before posting
 a table in either direction, Core materializes any lazy string backings
 reachable from that table. Gathered strings keep their row mappings.
 
-Picking IDs come from the host allocator. Placement rejects an explicit
-`identifier` inside a worker because independent allocators would issue
-overlapping IDs. A worker can carry an upstream `__uniqueId` through
-expansion. The generated host identifier then preserves that identity
-for picking and point selections across the parts of a composite mark.
+One host pool coordinates picking IDs across local and worker operators. Before
+assigning IDs, a worker counts logical rows that need new IDs. An operator that
+outgrows its reservations stays pending. The table runner batches all current
+deficits into one request for ranges of 10,000-ID blocks. The host can deny an
+oversized range without consuming space for siblings. The worker updates only
+those operators' private parameters and settles again with cached inputs. Only
+the completed result reaches the host graph. Replay reuses reservations. The
+pool retires removed producers' blocks until teardown because point selections
+can outlive their producer.
+
+Explicit `identifier` still runs on the host. A worker can carry an upstream
+`__uniqueId` through expansion. Generated identifiers preserve that identity for
+picking and point selections across the parts of a composite mark.
 
 The [worker processor](../../src/data/worker/workerProcessor.js) keeps the newly
 packed blocks separate from the graph input. Its `resident` reply reports the
@@ -203,7 +224,7 @@ and rejects outstanding calls.
 The graph treats a resident source as part of the deferred region. Its input is
 a reference. Only exported results are local tables. The raw source occupies
 recipe slot zero. It stays inactive until a consumer outside the region needs
-it, including a generated locus transform or a nested worker. A source without
+it, for example a nested worker. A source without
 authored transforms takes the same path. A lone filter over resident columns
 returns a self-contained table because the host lacks the backing columns for a
 selection. Tabix TSV, GFF3 and VCF preserve one block per file. Sequence and
