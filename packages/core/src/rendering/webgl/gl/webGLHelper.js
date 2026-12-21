@@ -1,11 +1,9 @@
 import {
     addExtensionsToContext,
     createFramebufferInfo,
-    createTexture,
     getContext,
     isWebGL2,
     resizeFramebufferInfo,
-    setTextureFromArray,
 } from "twgl.js";
 import { isArray } from "vega-util";
 
@@ -16,6 +14,7 @@ import {
     createDiscreteTexture,
     createInterpolatedColorTexture,
 } from "./colorUtils.js";
+import { createOrUpdateTexture } from "./texture.js";
 import { getDiscreteRangeCountForGlsl } from "./glslScaleGenerator.js";
 import {
     getDiscreteRangeMapper,
@@ -28,6 +27,8 @@ import {
     computeHashTextureDimensions,
 } from "./hashTable.js";
 import CanvasSizeHelper from "../../../rendering/canvasSizeHelper.js";
+
+export { createOrUpdateTexture };
 
 export default class WebGLHelper {
     #finalized = false;
@@ -531,24 +532,6 @@ export function createProgram(gl, vertexShader, fragmentShader) {
         program,
         getProgramErrors,
     };
-}
-
-/**
- * @param {WebGLRenderingContext} gl
- * @param {Omit<import("twgl.js").TextureOptions, "src">} options
- * @param {number[] | ArrayBufferView} src
- * @param {WebGLTexture} [texture]
- */
-export function createOrUpdateTexture(gl, options, src, texture) {
-    if (texture) {
-        setTextureFromArray(gl, texture, src, options);
-    } else {
-        texture = createTexture(gl, {
-            ...options,
-            src,
-        });
-    }
-    return texture;
 }
 
 /**

@@ -4,7 +4,7 @@ const { createOrUpdateTextureMock } = vi.hoisted(() => ({
     createOrUpdateTextureMock: vi.fn((_gl, _options, src) => src),
 }));
 
-vi.mock("./webGLHelper.js", () => ({
+vi.mock("./texture.js", () => ({
     createOrUpdateTexture: createOrUpdateTextureMock,
 }));
 
