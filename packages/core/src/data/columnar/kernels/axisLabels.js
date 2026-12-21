@@ -180,7 +180,9 @@ function getOverlapMethod(method, scale) {
         case "greedy":
             return method;
         case "auto":
-            // Keep the columnar engine independent of Vega's scale registry.
+            // Mirror vega-scale's isLogarithmic for built-in scales. GenomeSpy
+            // also uses greedy placement for symlog. Importing the registry
+            // here would load it even for unrelated columnar operators.
             return scale.type === "log" ||
                 scale.type === "symlog" ||
                 scale.type === "sequential-log" ||
