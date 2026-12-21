@@ -1,5 +1,5 @@
 import { isString } from "vega-util";
-import { getPrimaryChannel, isSecondaryChannel } from "../encoder/encoder.js";
+import { getPrimaryChannel, isSecondaryChannel } from "../encoder/channels.js";
 import {
     getChannelDefWithScale,
     isExprDef,

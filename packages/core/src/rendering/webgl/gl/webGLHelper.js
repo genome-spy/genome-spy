@@ -20,7 +20,7 @@ import {
     getDiscreteRangeMapper,
     isColorChannel,
     isDiscreteChannel,
-} from "../../../encoder/encoder.js";
+} from "../../../encoder/channels.js";
 import { isMultiPointSelection } from "../../../selection/selection.js";
 import {
     buildHashTableSet,

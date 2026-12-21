@@ -13,7 +13,7 @@ import {
     getPrimaryChannel,
     isOffsetChannel,
     isPositionalChannel,
-} from "../../../encoder/encoder.js";
+} from "../../../encoder/channels.js";
 import { isFieldDef } from "../../../encoder/channelDef.js";
 import { peek } from "../../../utils/arrayUtils.js";
 import { isExprRef } from "../../../paramRuntime/paramUtils.js";

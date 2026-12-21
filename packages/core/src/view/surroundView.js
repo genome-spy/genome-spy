@@ -21,7 +21,7 @@ import {
     isSurroundSpec,
 } from "./viewSpecGuards.js";
 import { cloneWithSpecOrigin, inheritSpecOrigin } from "../utils/specOrigin.js";
-import { getPrimaryChannel, isChannelWithScale } from "../encoder/encoder.js";
+import { getPrimaryChannel, isChannelWithScale } from "../encoder/channels.js";
 import { findChannelDefWithScale } from "../encoder/channelDef.js";
 import {
     isRulerParameter,

@@ -16,7 +16,7 @@
  * Each tree has a stable reference scale for initialization, reset and
  * bookmarks, regardless of which scale was manipulated most recently.
  */
-import { getOffsetProperty } from "../encoder/encoder.js";
+import { getOffsetProperty } from "../encoder/channels.js";
 import { bisectLeft, bisectRight } from "d3-array";
 import { collectConfiguredDomainExprRefs } from "./domainExpressions.js";
 import { isViewportDomainRef } from "./domainPlanner.js";

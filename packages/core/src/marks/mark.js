@@ -1,14 +1,14 @@
 import { isDiscrete } from "vega-scale";
 import { inheritSpecOrigin, cloneWithSpecOrigin } from "../utils/specOrigin.js";
-import createEncoders, {
-    createEncoder,
+import createEncoders, { createEncoder } from "../encoder/encoder.js";
+import {
     isChannelWithScale,
     isColorChannel,
     isDiscreteChannel,
     isSecondaryChannel,
     primaryPositionalChannels,
     resolveSecondaryOffset,
-} from "../encoder/encoder.js";
+} from "../encoder/channels.js";
 import {
     findChannelDefWithScale,
     isDatumDef,

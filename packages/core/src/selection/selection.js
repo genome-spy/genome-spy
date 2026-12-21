@@ -4,7 +4,7 @@ import {
     getSecondaryChannel,
     isPrimaryPositionalChannel,
     isRibbonEndChannel,
-} from "../encoder/encoder.js";
+} from "../encoder/channels.js";
 import { validateParameterName } from "../paramRuntime/parameterName.js";
 import { field } from "../utils/field.js";
 import { asEventConfig } from "../utils/asEventConfig.js";

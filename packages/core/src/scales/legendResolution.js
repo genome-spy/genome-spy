@@ -1,4 +1,4 @@
-import { isColorChannel } from "../encoder/encoder.js";
+import { isColorChannel } from "../encoder/channels.js";
 import {
     findChannelDefWithScale,
     isFieldDef,

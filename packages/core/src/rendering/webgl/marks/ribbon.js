@@ -1,7 +1,7 @@
 import { fillAndStrokeChannels } from "../../../marks/markUtils.js";
 import InstancedStrip from "./instancedStrip.js";
 import { spanAttributes } from "./webGlMark.js";
-import { ribbonEndChannels } from "../../../encoder/encoder.js";
+import { ribbonEndChannels } from "../../../encoder/channels.js";
 import vertex from "./ribbon.vertex.glsl";
 import fragment from "./ribbon.fragment.glsl";
 

@@ -30,9 +30,9 @@ import {
     SELECTION_MEMBERSHIP_PREFIX,
     splitLargeHighPrecision,
 } from "../gl/glslScaleGenerator.js";
+import { getEncoderDataAccessor } from "../../../encoder/encoder.js";
 import {
     getDiscreteRangeMapper,
-    getEncoderDataAccessor,
     getPrimaryChannel,
     getAttachmentChannel,
     isRibbonEndChannel,
@@ -40,7 +40,7 @@ import {
     isChannelWithScale,
     isPositionalChannel,
     isPrimaryPositionalChannel,
-} from "../../../encoder/encoder.js";
+} from "../../../encoder/channels.js";
 import {
     findChannelDefWithScale,
     isDatumDef,

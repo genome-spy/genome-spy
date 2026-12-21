@@ -3,8 +3,8 @@ import { isScaleAccessor } from "../encoder/accessor.js";
 import {
     getEncoderAccessors,
     getEncoderDataAccessor,
-    primaryPositionalChannels,
 } from "../encoder/encoder.js";
+import { primaryPositionalChannels } from "../encoder/channels.js";
 import createDomain from "../utils/domainArray.js";
 import { isSubtreeLazyReady } from "../view/dataReadiness.js";
 import { isContinuous, isDiscrete } from "vega-scale";

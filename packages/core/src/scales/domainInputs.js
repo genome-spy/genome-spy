@@ -16,7 +16,7 @@ import {
     normalizeIntervalForSelection,
     readLinkedSelection,
 } from "./selectionDomainUtils.js";
-import { getPrimaryChannel } from "../encoder/encoder.js";
+import { getPrimaryChannel } from "../encoder/channels.js";
 import deepEqual from "../utils/deepEqual.js";
 import { DOMAIN_UPDATE_PRIORITY } from "./domainRuntime.js";
 

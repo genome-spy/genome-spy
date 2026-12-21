@@ -36,7 +36,7 @@ import {
     isVConcatSpec,
 } from "../viewSpecGuards.js";
 import { isRulerGapChannel } from "../scaleProjection.js";
-import { primaryPositionalChannels } from "../../encoder/encoder.js";
+import { primaryPositionalChannels } from "../../encoder/channels.js";
 import { createBackground, createBackgroundStroke } from "./viewBackground.js";
 
 export { createBackground, createBackgroundStroke };

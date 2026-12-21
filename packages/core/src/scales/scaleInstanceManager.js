@@ -1,7 +1,7 @@
 import deepEqual from "../utils/deepEqual.js";
 import { isDiscrete } from "vega-scale";
 import { color } from "d3-color";
-import { isColorChannel } from "../encoder/encoder.js";
+import { isColorChannel } from "../encoder/channels.js";
 import createIndexer from "../utils/indexer.js";
 import createDomain from "../utils/domainArray.js";
 import ViewParamRuntime from "../paramRuntime/viewParamRuntime.js";

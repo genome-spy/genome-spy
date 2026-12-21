@@ -4,7 +4,7 @@ import {
 } from "../../genome/indexGapMapping.js";
 import { createTexture } from "twgl.js";
 import { isDiscrete } from "vega-scale";
-import { isChannelWithScale } from "../../encoder/encoder.js";
+import { isChannelWithScale } from "../../encoder/channels.js";
 import { findChannelDefWithScale } from "../../encoder/channelDef.js";
 
 import WebGLArrowMark from "./marks/arrow.js";

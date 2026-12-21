@@ -3,7 +3,7 @@ import { isContinuous, isDiscrete } from "vega-scale";
 import {
     isPositionalChannel,
     isPrimaryPositionalChannel,
-} from "../encoder/encoder.js";
+} from "../encoder/channels.js";
 import { hasGroupingGaps } from "../genome/indexGapMapping.js";
 import {
     INDEX,

@@ -1,4 +1,4 @@
-import { isChannelWithScale } from "./encoder.js";
+import { isChannelWithScale } from "./channels.js";
 import {
     isChannelDefWithScale,
     isDatumDef,

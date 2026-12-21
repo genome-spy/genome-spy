@@ -4,7 +4,10 @@ import {
     fillAndStrokeChannels,
     fixFillAndStroke,
 } from "./markUtils.js";
-import { getAttachmentChannel, ribbonEndChannels } from "../encoder/encoder.js";
+import {
+    getAttachmentChannel,
+    ribbonEndChannels,
+} from "../encoder/channels.js";
 import { isValueDef } from "../encoder/channelDef.js";
 import { inheritSpecOrigin } from "../utils/specOrigin.js";
 import ViewError from "../view/viewError.js";

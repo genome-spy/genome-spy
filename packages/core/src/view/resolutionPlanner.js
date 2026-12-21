@@ -9,7 +9,7 @@ import {
     isPrimaryPositionalChannel,
     isOffsetChannel,
     isSecondaryChannel,
-} from "../encoder/encoder.js";
+} from "../encoder/channels.js";
 import { findChannelDefWithScale } from "../encoder/channelDef.js";
 import { isInChromeSubtree } from "./viewChrome.js";
 

@@ -4,7 +4,7 @@ import {
     fixCoveragePositional,
     fixHalfOpenRangedText,
 } from "./markUtils.js";
-import { primaryPositionalChannels } from "../encoder/encoder.js";
+import { primaryPositionalChannels } from "../encoder/channels.js";
 import { requestFont } from "../fonts/textMetrics.js";
 import { resolveInitOnlyExprRef } from "../paramRuntime/paramUtils.js";
 

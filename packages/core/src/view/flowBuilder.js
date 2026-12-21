@@ -3,7 +3,7 @@ import {
     isSecondaryChannel,
     isRibbonEndChannel,
     getPrimaryChannel,
-} from "../encoder/encoder.js";
+} from "../encoder/channels.js";
 import {
     isChannelDefWithScale,
     isChromPosDef,

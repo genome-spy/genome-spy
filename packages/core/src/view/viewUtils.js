@@ -4,7 +4,7 @@ import { withMeasurements } from "./layout/measure.js";
 import UnitView from "./unitView.js";
 // eslint-disable-next-line no-unused-vars
 import View, { VISIT_SKIP, VISIT_STOP } from "./view.js";
-import { primaryPositionalChannels } from "../encoder/encoder.js";
+import { primaryPositionalChannels } from "../encoder/channels.js";
 import { isFieldDef } from "../encoder/channelDef.js";
 import { rollup } from "d3-array";
 import { concatUrl, getDirectory } from "../utils/url.js";

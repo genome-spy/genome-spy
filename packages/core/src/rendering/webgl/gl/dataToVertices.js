@@ -3,10 +3,8 @@ import facetKey from "../../../data/columnar/facetKey.js";
 import { format } from "d3-format";
 import { isString } from "vega-util";
 import { SDF_PADDING } from "../fonts/bmFontMetrics.js";
-import {
-    getDiscreteRangeMapper,
-    getEncoderDataAccessor,
-} from "../../../encoder/encoder.js";
+import { getEncoderDataAccessor } from "../../../encoder/encoder.js";
+import { getDiscreteRangeMapper } from "../../../encoder/channels.js";
 import { isValueDef } from "../../../encoder/channelDef.js";
 import {
     HIGH_PRECISION_SPLIT_BASE,

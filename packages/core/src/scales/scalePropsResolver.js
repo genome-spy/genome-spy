@@ -4,7 +4,7 @@ import {
     isColorChannel,
     isOffsetChannel,
     isPrimaryPositionalChannel,
-} from "../encoder/encoder.js";
+} from "../encoder/channels.js";
 import { isNestedDiscreteOffsetDef } from "../encoder/channelDef.js";
 import mergeObjects from "../utils/mergeObjects.js";
 import {

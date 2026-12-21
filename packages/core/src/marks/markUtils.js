@@ -1,6 +1,6 @@
 import { endpointDirection } from "../view/neighborScale.js";
 import { inheritSpecOrigin, cloneWithSpecOrigin } from "../utils/specOrigin.js";
-import { getSecondaryChannel } from "../encoder/encoder.js";
+import { getSecondaryChannel } from "../encoder/channels.js";
 import {
     isValueDef,
     isChannelDefWithScale,

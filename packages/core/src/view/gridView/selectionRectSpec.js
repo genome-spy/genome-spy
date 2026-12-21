@@ -1,4 +1,4 @@
-import { primaryPositionalChannels } from "../../encoder/encoder.js";
+import { primaryPositionalChannels } from "../../encoder/channels.js";
 
 export const INTERVAL_DRAG_ACTIVE_PARAM = "intervalDragActive";
 
