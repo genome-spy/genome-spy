@@ -9,9 +9,13 @@ import { validateParameterName } from "../paramRuntime/parameterName.js";
 import { field } from "../utils/field.js";
 import { asEventConfig } from "../utils/asEventConfig.js";
 import {
-    getSelectionPredicateTreeParams,
-    normalizeSelectionPredicateTree,
-} from "./selectionPredicateTree.js";
+    isIntervalSelection,
+    isSinglePointSelection,
+    isMultiPointSelection,
+    isCategorySelection,
+    isSelectionActive,
+    isGradientSelectionChannel,
+} from "./selectionState.js";
 import {
     createCategorySelection,
     testCategorySelection,
@@ -298,31 +302,6 @@ function makeSelectionTestExpression(params, selection) {
  */
 
 /**
- * Normalizes direct and structured selection conditions.
- *
- * @param {import("../spec/channel.js").ParameterPredicate | import("../spec/channel.js").TestPredicate} condition
- * @returns {SelectionPredicateInfo | undefined}
- */
-export function normalizeSelectionPredicate(condition) {
-    if (!("param" in condition) && !("test" in condition)) {
-        return undefined;
-    }
-    return normalizeSelectionPredicateTree(condition);
-}
-
-/**
- * Returns the names referenced by a normalized selection predicate.
- *
- * @param {import("../types/encoder.js").Predicate | undefined} predicate
- * @returns {string[]}
- */
-export function getSelectionPredicateParams(predicate) {
-    return predicate?.selection
-        ? getSelectionPredicateTreeParams(predicate.selection)
-        : [];
-}
-
-/**
  * @param {Record<string, import("../types/encoder.js").Encoder>} encoders
  * @returns {import("./selectionPredicateTree.js").ResolvedSelectionPredicate[]}
  */
@@ -341,38 +320,6 @@ export function collectAppearanceSelections(encoders) {
         seen.add(key);
         return true;
     });
-}
-
-/**
- * @param {import("../types/selectionTypes.js").Selection} selection
- * @returns {selection is import("../types/selectionTypes.js").IntervalSelection}
- */
-export function isIntervalSelection(selection) {
-    return selection.type === "interval";
-}
-
-/**
- * @param {import("../types/selectionTypes.js").Selection} selection
- * @returns {selection is import("../types/selectionTypes.js").SinglePointSelection}
- */
-export function isSinglePointSelection(selection) {
-    return selection.type === "single";
-}
-
-/**
- * @param {import("../types/selectionTypes.js").Selection} selection
- * @returns {selection is import("../types/selectionTypes.js").MultiPointSelection}
- */
-export function isMultiPointSelection(selection) {
-    return selection.type === "multi";
-}
-
-/**
- * @param {import("../types/selectionTypes.js").Selection} selection
- * @returns {selection is import("../types/selectionTypes.js").CategoryPointSelection}
- */
-export function isCategorySelection(selection) {
-    return selection.type === "categories";
 }
 
 /** @param {import("../spec/parameter.js").PointSelectionConfig} select */
@@ -494,39 +441,6 @@ export function isIntervalSelectionConfig(config) {
 }
 
 /**
- * Returns whether a selection contributes membership to a union. This is
- * deliberately based on selection state, avoiding a row scan when all members
- * are empty.
- *
- * @param {import("../types/selectionTypes.js").Selection} selection
- * @returns {boolean}
- */
-export function isSelectionActive(selection) {
-    if (isSinglePointSelection(selection)) {
-        return selection.uniqueId != null;
-    }
-    if (isMultiPointSelection(selection)) {
-        return selection.data.size > 0;
-    }
-    if (isCategorySelection(selection)) {
-        return selection.values.size > 0;
-    }
-    if (isIntervalSelection(selection)) {
-        return isActiveIntervalSelection(selection);
-    }
-    throw new Error("Unsupported selection value.");
-}
-
-/**
- * @param {import("../types/selectionTypes.js").IntervalSelection} selection
- */
-export function isActiveIntervalSelection(selection) {
-    return Object.values(selection.intervals).some(
-        (interval) => interval && interval.length === 2
-    );
-}
-
-/**
  * @typedef {import("../types/selectionTypes.js").IntervalSelection} IntervalSelection
  * @typedef {Partial<Record<keyof IntervalSelection["intervals"], number>>} IntervalPoint
  * @param {IntervalSelection} selection
@@ -541,11 +455,6 @@ export function selectionContainsPoint(selection, point) {
             interval[0] <= point[channel] &&
             interval[1] >= point[channel]
     );
-}
-
-/** @param {string} channel @returns {channel is import("../spec/parameter.js").GradientSelectionChannel} */
-export function isGradientSelectionChannel(channel) {
-    return channel === "color" || channel === "fill" || channel === "stroke";
 }
 
 /** Decode the numeric legend initializer/bookmark boundary, never row values.
@@ -586,3 +495,9 @@ export function validateGradientIntervals(intervals, component) {
         );
     }
 }
+
+export * from "./selectionState.js";
+export {
+    normalizeSelectionPredicate,
+    getSelectionPredicateParams,
+} from "./selectionPredicateTree.js";

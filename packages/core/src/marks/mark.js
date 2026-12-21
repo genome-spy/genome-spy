@@ -26,15 +26,15 @@ import { hasGroupingGaps } from "../genome/indexGapMapping.js";
 import { isIndexLikeDomainType } from "../scales/indexLikeDomainUtils.js";
 import { getConfiguredMarkDefaults } from "../config/markConfig.js";
 import { validatePositionalEndpointCoordinateSpaces } from "./markUtils.js";
-import { getSelectionPredicateParams } from "../selection/selection.js";
-import { normalizeOrderDefinition } from "../selection/order.js";
-import { createCategoryIndexer } from "../selection/categorySelection.js";
 import {
+    getSelectionPredicateParams,
     expandNamedPredicateCondition,
     getSelectionPredicateTreeParams,
     normalizeSelectionPredicateTree,
     selectionPredicateLeaves,
 } from "../selection/selectionPredicateTree.js";
+import { normalizeOrderDefinition } from "../selection/order.js";
+import { createCategoryIndexer } from "../selection/categorySelection.js";
 import { asArray } from "../utils/arrayUtils.js";
 import { isInChromeSubtree } from "../view/viewChrome.js";
 

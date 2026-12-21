@@ -9,8 +9,8 @@ import {
     isFieldOrDatumDefWithCondition,
     isValueDefWithCondition,
 } from "./channelDef.js";
-import { normalizeSelectionPredicate } from "../selection/selection.js";
 import {
+    normalizeSelectionPredicate,
     compileSelectionPredicateTree,
     getSelectionPredicateTreeParams,
     resolveSelectionPredicateTree,
@@ -27,7 +27,7 @@ import { annotateSpecError } from "../utils/specError.js";
 
 /**
  * Creates a host-side predicate for selection-driven conditional encoding.
- * @param {import("../selection/selection.js").SelectionPredicateInfo} info
+ * @param {import("../selection/selectionPredicateTree.js").SelectionPredicateTree} info
  * @param {import("../spec/channel.js").Encoding} encoding
  * @param {{ findValue: (param: string) => any, findSelectionCapability?: import("../paramRuntime/viewParamRuntime.js").default["findSelectionCapability"] }} paramRuntime
  * @param {"intersects" | "encloses" | "endpoints"} [hitTestMode="intersects"]
